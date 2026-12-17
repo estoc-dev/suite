@@ -1,4 +1,4 @@
-export { byteStringIn, type CborItem, cborSequenceIn } from "./cbor.ts";
+export { CborSequence, type CborValue } from "./cbor.ts";
 export { Closure } from "./closure.ts";
 export {
   type Field,
@@ -24,7 +24,6 @@ export {
   readObjectFitting,
   readObjectNaming,
   TaggedObject,
-  taggedObjectIn,
   taggedObjectOf,
 } from "./object.ts";
 export { objectFormat } from "./object-format.ts";

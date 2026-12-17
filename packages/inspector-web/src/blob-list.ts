@@ -25,7 +25,7 @@ export async function blobListOf(bundle: Bundle): Promise<readonly ListedBlob[]>
     if (inspection === undefined || reachedLinks.has(link)) continue;
     reachedLinks.add(link);
     if (inspection.kind !== "object") continue;
-    for (const target of inspection.links) next.push(target);
+    for (const target of inspection.blob.links) next.push(target);
   }
   return blobs.map(({ blob, inspection }) => ({
     blob,

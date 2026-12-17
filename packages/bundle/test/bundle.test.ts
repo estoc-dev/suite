@@ -1,4 +1,4 @@
-import { Blob, DataObject, encodeObject, LinkValue } from "@estoc/object";
+import { Blob, DataObject, encodeObject, LinkValue, TaggedObject } from "@estoc/object";
 import { array, link, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
 import { decodeBundle, encodeBundle } from "../src/index.ts";
@@ -21,11 +21,12 @@ describe("a bundle", () => {
     );
   });
 
-  it("gives an object back as a blob that does not read as an object of another schema", () => {
+  it("gives an object back as a blob that reads as an object of its schema and not of another", () => {
     const bundle = decodeBundle(encodeBundle(root.link, [root, hello]));
     const blob = bundle.get(hello.link);
     assert.exists(blob);
-    // @ts-expect-error: the blob is typed as that of a Note, but the schema is Links.
-    expect(() => new DataObject(blob, links)).toThrow();
+    const object = new TaggedObject(blob);
+    expect(new DataObject(object, note).data).toEqual(hello.data);
+    expect(() => new DataObject(object, links)).toThrow(`not to ${links.link}`);
   });
 });

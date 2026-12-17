@@ -157,7 +157,7 @@ export function objectView(object: InspectedObject, reading: Reading | undefined
         <dd>{schemaView(object.schema, table)}</dd>
       </dl>
       {reading !== undefined && readingView(reading)}
-      {fieldTableView(table, object.links.slice(1))}
+      {fieldTableView(table, object.blob.links.slice(1))}
     </>
   );
 }

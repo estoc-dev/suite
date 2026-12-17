@@ -1,4 +1,4 @@
-import { Blob, encodeObject, SchemaObject, type ValueMap } from "@estoc/object";
+import { Blob, encodeObject, SchemaObject, TaggedObject, type ValueMap } from "@estoc/object";
 import { type Blobs, requireRows } from "@estoc/query";
 import { joined, type Sql, type SqliteConnection, type SqliteValue, sql, verbatim } from "@estoc/store/sqlite";
 import { columnNameOf, columnOf, fieldNamesOf } from "./columns.ts";
@@ -16,7 +16,7 @@ export function dataOf(rowSchema: SchemaObject, keptFields: Record<string, Sqlit
 const linkFunctionName = "link_of_object";
 
 function linkOfObject([schemaBytes, ...fieldValues]: readonly SqliteValue[]): SqliteValue {
-  const rowSchema = new SchemaObject(new Blob(schemaBytes as Uint8Array));
+  const rowSchema = new SchemaObject(new TaggedObject(new Blob(schemaBytes as Uint8Array)));
   const keptFields = Object.fromEntries(
     fieldNamesOf(rowSchema).map((fieldName, at) => [columnNameOf(fieldName), fieldValues[at] ?? null]),
   );

@@ -91,7 +91,8 @@ describe("an outbox", () => {
 
     const bundle = await bob.open(queue.takeOne());
     expect(bundle.link).toBe(signature.link);
-    expect(new Set(bundle.blobs())).toEqual(new Set((await queryable.store.closure(signature.link)).blobs.values()));
+    const { blobs } = await queryable.store.closure(signature.link);
+    expect(new Set(Array.from(bundle.blobs(), ({ link }) => link))).toEqual(new Set(blobs.keys()));
   });
 
   it("sends a bundle that came in at another mailbox as it came, though someone else wrote it", async () => {

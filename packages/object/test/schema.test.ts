@@ -1,8 +1,8 @@
-import { assert, describe, expect, expectTypeOf, it, vi } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import {
   AbsentBlob,
   Blob,
-  cborSequenceIn,
+  CborSequence,
   DataObject,
   encodeObject,
   encodeSchema,
@@ -15,7 +15,6 @@ import {
   SchemaObject,
   schemaRoot,
   TaggedObject,
-  taggedObjectIn,
   typeNameOf,
   type Value,
   type ValueMap,
@@ -25,23 +24,20 @@ import { documentHolding, schemaTaking } from "./documents.ts";
 const loginDocument = documentHolding("Login", "audience", "nonce");
 const login = encodeSchema(loginDocument);
 const other = schemaTaking("title");
-const blobOfDocument = (data: ValueMap) => new Blob(objectFormat.encode(new ObjectValue(schemaRoot.link, data)));
+const objectOfDocument = (data: ValueMap) =>
+  new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schemaRoot.link, data))));
 
 describe("a schema object", () => {
   it("reads back what encodeSchema wrote, an object of its document whose descriptor is the schema root", () => {
-    const read = new SchemaObject(new Blob(login.bytes));
+    const read = new SchemaObject(new TaggedObject(new Blob(login.bytes)));
     expect(read).toEqual(login);
     expect(read.link).toBe(login.link);
     expect({ title: read.title, fields: read.fields }).toEqual(loginDocument);
     expect(read.descriptor).toBe(schemaRoot.link);
   });
 
-  it("is not read of the schema root, which is no object", () => {
-    expect(() => new SchemaObject(schemaRoot)).toThrow();
-  });
-
   it("reads a schema written out by hand", () => {
-    expect(new SchemaObject(blobOfDocument(loginDocument)).link).toBe(login.link);
+    expect(new SchemaObject(objectOfDocument(loginDocument)).link).toBe(login.link);
   });
 
   it.each<[string, ValueMap]>([
@@ -54,8 +50,8 @@ describe("a schema object", () => {
       { title: "Note", fields: { $schema: { type: "string" }, schema: { type: "link" } } },
     ],
   ])("reads a schema with %s", (_, data) => {
-    const blob = blobOfDocument(data);
-    expect(new SchemaObject(blob).bytes).toEqual(blob.bytes);
+    const object = objectOfDocument(data);
+    expect(new SchemaObject(object).bytes).toEqual(object.bytes);
   });
 
   it.each<[string, Blob<never>, RegExp]>([
@@ -66,13 +62,7 @@ describe("a schema object", () => {
       /is written to/,
     ],
   ])("is not read of %s", (_, blob, reason) => {
-    expect(() => new SchemaObject(blob)).toThrow(reason);
-  });
-
-  it("is not read at compile time of an object of a schema", () => {
-    const object = encodeObject(other, { title: "Login" });
-    // @ts-expect-error: the blob is typed as that of an object of a schema, not of a schema.
-    expect(() => new SchemaObject(object)).toThrow(/is written to/);
+    expect(() => new SchemaObject(new TaggedObject(blob))).toThrow(reason);
   });
 
   it("links to the schema root alone, so its closure is the two of them", () => {
@@ -85,7 +75,7 @@ describe("a schema object", () => {
   });
 
   it("is not read as a data object of another schema", () => {
-    expect(() => new DataObject(new Blob(login.bytes), other)).toThrow(/is written to/);
+    expect(() => new DataObject(login, other)).toThrow(/is written to/);
   });
 
   it("is one blob however its fields are ordered", () => {
@@ -105,7 +95,7 @@ describe("a schema object", () => {
 describe("the schema root", () => {
   it("is a text, and no object", () => {
     expect(new TextDecoder("utf-8", { fatal: true }).decode(schemaRoot.bytes)).toBe("Estoc Schema");
-    expect(objectFormat.decode(schemaRoot.bytes)).toBeUndefined();
+    expect(() => new TaggedObject(schemaRoot)).toThrow();
   });
 
   it("is the schema of schemas", () => {
@@ -245,7 +235,7 @@ describe("the document of a schema object", () => {
       ],
     ],
   ])("is refused %s, for each of its problems", (_, data, problems) => {
-    expect(() => new SchemaObject(blobOfDocument(data))).toThrow(
+    expect(() => new SchemaObject(objectOfDocument(data))).toThrow(
       new Error(`the data does not fit its schema: ${problems.join("; ")}`),
     );
   });
@@ -340,12 +330,8 @@ describe("the schema of an object", () => {
 
 describe("an object of a schema", () => {
   it("is read from the tagged object, without reading its bytes again", () => {
-    // why: written by the format and read of an item, not by `encodeObject`, so that no decoded object is kept under its link and a reading of its bytes decodes them.
     const data = { audience: "a", nonce: "read of an item" };
-    const [item] = cborSequenceIn(objectFormat.encode(new ObjectValue(login.link, data))) ?? [];
-    assert.exists(item);
-    const object = taggedObjectIn(item);
-    assert.exists(object);
+    const object = new TaggedObject(new CborSequence(objectFormat.encode(new ObjectValue(login.link, data))).onlyItem);
     const decode = vi.spyOn(objectFormat, "decode");
     expect(new DataObject(object, login).data).toEqual(data);
     expect(decode).not.toHaveBeenCalled();

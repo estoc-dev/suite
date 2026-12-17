@@ -36,9 +36,8 @@ export type Inspection =
   | {
       readonly kind: "object";
       readonly link: Link<unknown>;
-      readonly blob: Blob<TaggedObject>;
+      readonly blob: TaggedObject;
       readonly data: ValueMap | undefined;
-      readonly links: readonly Link<unknown>[];
       readonly schema: NamedSchema;
     };
 
@@ -53,10 +52,15 @@ export async function inspect(link: Link<unknown>, reader: Reader): Promise<Insp
   const object = taggedObjectOf(blob);
   if (object === undefined) return { kind: "bytes", link, blob };
   const schemaResult = await schemaOf(object, reader);
-  if (!("schema" in schemaResult))
-    return { kind: "object", link, blob, data: undefined, links: object.links, schema: schemaResult };
+  if (!("schema" in schemaResult)) return { kind: "object", link, blob: object, data: undefined, schema: schemaResult };
   const { data, problems } = dataRead(object, schemaResult.schema);
-  return { kind: "object", link, blob, data, links: object.links, schema: namedSchema(schemaResult.schema, problems) };
+  return {
+    kind: "object",
+    link,
+    blob: object,
+    data,
+    schema: namedSchema(schemaResult.schema, problems),
+  };
 }
 
 type UnreadSchema = Extract<NamedSchema, { readonly kind: "absent" | "refused" }>;

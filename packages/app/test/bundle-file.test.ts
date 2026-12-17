@@ -81,7 +81,7 @@ describe("Receive Bundle File", () => {
   it("fails for a file that is not a bundle, and writes nothing", async () => {
     const queryable = emptyQueryable();
     const performed = perform(new Tasks(queryable, () => 7_000), receiveBundleFile, { file: image.bytes });
-    await expect(performed).rejects.toThrow("a bundle is a CBOR sequence");
+    await expect(performed).rejects.toThrow("the bytes are not a CBOR sequence");
     expect(await revisionOf(queryable)).toBe(0);
   });
 

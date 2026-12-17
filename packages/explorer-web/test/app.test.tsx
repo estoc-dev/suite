@@ -1,5 +1,15 @@
 import { ed25519, loadIdentity, SoftwareSigner, signatureSchema } from "@estoc/identity";
-import { Blob, DataObject, encodeObject, type Link, LinkValue, schemaRoot, setOf, type ValueMap } from "@estoc/object";
+import {
+  Blob,
+  DataObject,
+  encodeObject,
+  type Link,
+  LinkValue,
+  schemaRoot,
+  setOf,
+  TaggedObject,
+  type ValueMap,
+} from "@estoc/object";
 import { array, boolean, bytes, integer, link, optional, schema, set, string, unixMilliseconds } from "@estoc/schema";
 import { render } from "@solidjs/web";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -584,7 +594,7 @@ describe("the page of an action", () => {
       requestSchema: schema("Sign", {}),
       resultSchema: signatureSchema,
       perform: async () => ({
-        result: new DataObject(signatureBlob as Blob<never>, signatureSchema).data,
+        result: new DataObject(new TaggedObject(signatureBlob), signatureSchema).data,
         commits: [other],
       }),
     };

@@ -11,8 +11,7 @@
   },
   "dependencies": {
     "@noble/hashes": "^2.4.0",
-    "cbor2": "^2.4.2",
-    "lru-cache": "^11.5.3"
+    "cbor2": "^2.4.2"
   },
   "devDependencies": {
     "@types/node": "^26.6.2",

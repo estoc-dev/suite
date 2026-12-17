@@ -157,7 +157,7 @@ export class Runtime {
         return { ...rest, rows: rows.map((row) => attach(row.link, [row])) };
       }),
       answerTo(objectsCall, async ({ schema, start, limit, revision }) => {
-        const objects = heldBlobs.rowsOf(new SchemaObject(await readBlob(reader, schema.link)));
+        const objects = heldBlobs.rowsOf(new SchemaObject(new TaggedObject(await readBlob(reader, schema.link))));
         return linkPageOf(await snapshotOf(revision), objects.linkRows(), "link", start, limit);
       }),
       answerTo(schemasCall, async ({ start, limit, revision }) => {

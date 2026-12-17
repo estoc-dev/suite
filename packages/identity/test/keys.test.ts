@@ -1,4 +1,4 @@
-import { Blob, DataObject, ObjectValue, objectFormat, schemaRoot, type ValueMap } from "@estoc/object";
+import { Blob, DataObject, ObjectValue, objectFormat, schemaRoot, TaggedObject, type ValueMap } from "@estoc/object";
 import { bytes, schema } from "@estoc/schema";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
@@ -82,7 +82,7 @@ describe("a key", () => {
     const lookalike = schema("ed25519ctx", { publicKey: bytes() });
     const written = new Blob(objectFormat.encode(new ObjectValue(lookalike.link, { publicKey: ed25519Key })));
     await expect(readKey(written)).rejects.toThrow(`${lookalike.link} is not a schema read here`);
-    expect(() => keys.verify(new DataObject(written, lookalike))).toThrow(
+    expect(() => keys.verify(new DataObject(new TaggedObject(written), lookalike))).toThrow(
       `${lookalike.link} is not a schema read here`,
     );
   });

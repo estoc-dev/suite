@@ -1,7 +1,6 @@
-import { LRUCache } from "lru-cache";
-import type { CborItem } from "./cbor.ts";
+import type { CborValue } from "./cbor.ts";
 import { Blob, type Link } from "./link.ts";
-import { DecodedObject, decodedObjectIn, fieldsIn, objectFormat } from "./object-format.ts";
+import { DecodedObject, objectFormat, readFields } from "./object-format.ts";
 import type { Schema, SchemaObject } from "./schema.ts";
 import { ObjectValue, type ValueMap } from "./value.ts";
 
@@ -10,28 +9,28 @@ let fieldsOfObject: (object: TaggedObject) => ValueMap;
 export class TaggedObject extends Blob<TaggedObject> {
   readonly descriptor: Link<unknown>;
   /**
-   * why: it gives every link, more than the readers of the object may follow, as a reader checks each
-   * blob it follows and a blob left out would be missing when it is followed.
+   * why: every link in the bytes is given, not only those in fields, as a store keeps the closure of an object
+   * by them also when it cannot read the data as fields.
    */
   readonly links: readonly Link<unknown>[];
   readonly #decoded: DecodedObject;
 
-  constructor(source: Blob<unknown> | DecodedObject) {
-    super(source.bytes);
+  /** must: a CBOR item given here is one that `CborSequence` read, so that each map in it is a `CborMap`. */
+  constructor(source: Blob<unknown> | CborValue) {
     const decoded =
-      source instanceof DecodedObject
-        ? source
-        : source instanceof TaggedObject
-          ? source.#decoded
-          : decodedBlobOf(source);
-    if (decoded === undefined) throw new Error("the bytes are not an object");
+      source instanceof TaggedObject
+        ? source.#decoded
+        : source instanceof Blob
+          ? objectFormat.decode(source.bytes)
+          : new DecodedObject(source);
+    super(decoded.bytes);
     this.#decoded = decoded;
     this.descriptor = decoded.descriptor;
     this.links = decoded.links;
   }
 
   static {
-    fieldsOfObject = (object) => fieldsIn(object.#decoded);
+    fieldsOfObject = (object) => readFields(object.#decoded);
   }
 }
 
@@ -46,12 +45,11 @@ export function fieldsWrittenTo(schema: Schema, object: TaggedObject): ValueMap 
 }
 
 export function taggedObjectOf(blob: Blob<unknown>): TaggedObject | undefined {
-  return decodedBlobOf(blob) === undefined ? undefined : new TaggedObject(blob);
-}
-
-export function taggedObjectIn(item: CborItem): TaggedObject | undefined {
-  const decoded = decodedObjectIn(item);
-  return decoded === undefined ? undefined : new TaggedObject(decoded);
+  try {
+    return new TaggedObject(blob);
+  } catch {
+    return undefined;
+  }
 }
 
 export class DataObject<F extends ValueMap = ValueMap> extends TaggedObject {
@@ -59,11 +57,9 @@ export class DataObject<F extends ValueMap = ValueMap> extends TaggedObject {
   readonly data: F;
   readonly schema: SchemaObject<F>;
 
-  constructor(object: Blob<DataObject<F>> | Blob<TaggedObject>, schema: SchemaObject<F>) {
+  constructor(object: TaggedObject, schema: SchemaObject<F>) {
     super(object);
-    const fields = schema.dataOf(this);
-    this.data = validatedData.has(fields) ? (fields as F) : schema.validate(fields);
-    validatedData.add(fields);
+    this.data = schema.validate(schema.dataOf(this));
     this.schema = schema;
   }
 }
@@ -73,28 +69,8 @@ export interface Reader {
   get(link: Link<unknown>): Blob<unknown> | undefined | Promise<Blob<unknown> | undefined>;
 }
 
-/**
- * - why: a link names one blob, which does not change, so nothing kept here goes stale.
- * - why: a blob counts for the length of its bytes, as what it decodes to may hold most of them.
- */
-const decodedBlobs = new LRUCache<Link<unknown>, DecodedObject>({ max: 10_000, maxSize: 32 * 1024 * 1024 });
-
-function decodedBlobOf({ link, bytes }: Blob<unknown>): DecodedObject | undefined {
-  const kept = decodedBlobs.get(link);
-  if (kept !== undefined) return kept;
-  const object = objectFormat.decode(bytes);
-  if (object !== undefined) decodedBlobs.set(link, object, { size: bytes.byteLength });
-  return object;
-}
-
-/**
- * why: fields are known to fit by the identity of their map, as a decoded object, which names one descriptor,
- * reads its fields to one map, and no two decoded objects share one.
- */
-const validatedData = new WeakSet<ValueMap>();
-
 export function encodeObject<F extends ValueMap>(schema: SchemaObject<F>, data: NoInfer<F>): DataObject<F> {
-  return new DataObject(new Blob(objectFormat.encode(new ObjectValue(schema.link, data))), schema);
+  return new DataObject(new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schema.link, data)))), schema);
 }
 
 export function blobsOf(object: DataObject): Blob<unknown>[] {
@@ -111,13 +87,13 @@ export class AbsentBlob extends Error {
   }
 }
 
-export async function blobAt(reader: Reader, link: Link<unknown>): Promise<Blob<never> | undefined> {
+export async function blobAt(reader: Reader, link: Link<unknown>): Promise<Blob<unknown> | undefined> {
   const blob = await reader.get(link);
   if (blob !== undefined && blob.link !== link) throw new Error(`the blob given for ${link} is another blob`);
-  return blob as Blob<never> | undefined;
+  return blob;
 }
 
-export async function readBlob(reader: Reader, link: Link<unknown>): Promise<Blob<never>> {
+export async function readBlob(reader: Reader, link: Link<unknown>): Promise<Blob<unknown>> {
   const blob = await blobAt(reader, link);
   if (blob === undefined) throw new AbsentBlob(link);
   return blob;
@@ -128,7 +104,7 @@ export async function readObject<F extends ValueMap>(
   link: Link<unknown>,
   schema: SchemaObject<F>,
 ): Promise<DataObject<F>> {
-  return new DataObject(await readBlob(reader, link), schema);
+  return new DataObject(new TaggedObject(await readBlob(reader, link)), schema);
 }
 
 export async function readObjectNaming<F extends ValueMap>(

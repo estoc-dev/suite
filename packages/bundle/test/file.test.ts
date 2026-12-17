@@ -5,14 +5,16 @@ import { decodeBundle, encodeBundle } from "../src/index.ts";
 const bytesOf = (hex: string) => Uint8Array.from(Buffer.from(hex, "hex"));
 const hexOf = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
 
-// why: the objects are made with `objectFormat` alone, with a kind that is plain text rather than a
-// schema, so that the bytes written out below do not turn on how a schema is encoded.
+// why: the objects are made with `objectFormat` alone, with a descriptor that links to plain text rather
+// than to a schema, so that the bytes written out below do not turn on how a schema is encoded.
 const anything = new Blob(new TextEncoder().encode("Anything"));
 const hello = new Blob(objectFormat.encode(new ObjectValue(anything.link, { text: "hello" })));
 const image = new Blob(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-const root = new Blob(
-  objectFormat.encode(
-    new ObjectValue(anything.link, { links: [new LinkValue(hello.link), new LinkValue(image.link)] }),
+const root = new TaggedObject(
+  new Blob(
+    objectFormat.encode(
+      new ObjectValue(anything.link, { links: [new LinkValue(hello.link), new LinkValue(image.link)] }),
+    ),
   ),
 );
 const rootLink = root.link;
@@ -39,12 +41,12 @@ describe("the file of a bundle", () => {
     const bundle = decodeBundle(encodeBundle(rootLink, [root, hello, image, anything]));
     expect(bundle.root).toEqual(root);
     expect(bundle.link).toBe(rootLink);
-    expect(new TaggedObject(bundle.root).descriptor).toBe(anything.link);
+    expect(bundle.root.descriptor).toBe(anything.link);
     for (const blob of [root, hello, image, anything]) expect(bundle.get(blob.link)).toEqual(blob);
     expect([...bundle.blobs()]).toEqual([root, hello, image, anything]);
   });
 
-  it("that carries no blob is the bytes of its root, with its link", () => {
+  it("that carries no blob after its root is the bytes of that root, with its link", () => {
     const file = encodeBundle(rootLink, [root]);
     expect(file).toEqual(root.bytes);
     expect(decodeBundle(file).link).toBe(rootLink);
@@ -93,7 +95,7 @@ describe("the file of a bundle", () => {
     expect(bundle.get(image.link)).toBeUndefined();
   });
 
-  it("does not read the blobs it carries, so one that is no object is bytes as an image is", () => {
+  it("does not read the blobs after its root, so one that is no object is bytes as an image is", () => {
     const cut = new Blob(hello.bytes.slice(0, -1));
     const bundle = decodeBundle(encodeBundle(rootLink, [root, text, cut]));
     expect(bundle.get(text.link)).toEqual(text);
@@ -101,30 +103,35 @@ describe("the file of a bundle", () => {
   });
 
   it.each<[string, string, string | RegExp]>([
-    ["no bytes", "", /the root of a bundle is an object/],
-    ["a root that is text", hexOf(text.bytes), /a bundle is a CBOR sequence/],
+    ["no bytes", "", "the root of a bundle is an object, and the file holds none"],
+    ["a root that is undefined", "f7", /^the root of a bundle is an object$/],
+    ["a root that is JSON", hexOf(text.bytes), /the bytes are not a CBOR sequence/],
     ["a root that is a map under no tag", "a0", /the root of a bundle is an object/],
     ["a root that is a byte string, as a blob is", helloHex, /the root of a bundle is an object/],
-    ["a root cut short", rootHex.slice(0, -2), /a bundle is a CBOR sequence/],
+    ["a root cut short", rootHex.slice(0, -2), /the bytes are not a CBOR sequence/],
     [
       "a root whose array of indefinite length has no break",
       `da656f663f9f${rootHex.slice(12)}`,
-      /a bundle is a CBOR sequence/,
+      /the bytes are not a CBOR sequence/,
     ],
-    ["a root cut short in the last item of its array", objectHexHolding("82011901"), /a bundle is a CBOR sequence/],
+    [
+      "a root cut short in the last item of its array",
+      objectHexHolding("82011901"),
+      /the bytes are not a CBOR sequence/,
+    ],
     [
       "a root whose map of indefinite length ends after a key, with the blob it would link to",
       `${objectHexHolding(`bf${linkHexOf(image.link)}ff`)}${imageHex}`,
-      /a bundle is a CBOR sequence/,
+      /the bytes are not a CBOR sequence/,
     ],
     ["a blob twice", `${rootHex}${helloHex}${imageHex}${helloHex}`, `holds the blob ${hello.link} twice`],
     ["its root again as a blob", `${rootHex}${rootAsBlobHex}`, `holds the blob ${rootLink} twice`],
     [
       "a blob whose length runs past the end of the file",
       `${rootHex}49${hexOf(image.bytes)}`,
-      /a bundle is a CBOR sequence/,
+      /the bytes are not a CBOR sequence/,
     ],
-    ["a blob cut short in its head", `${rootHex}58`, /a bundle is a CBOR sequence/],
+    ["a blob cut short in its head", `${rootHex}58`, /the bytes are not a CBOR sequence/],
     ["an object after the root that is not in a byte string", `${rootHex}${hexOf(hello.bytes)}`, /is a byte string/],
     ["a string after the root", `${rootHex}6568656c6c6f`, /is a byte string/],
     ["an integer after the root", `${rootHex}00`, /is a byte string/],
@@ -147,11 +154,11 @@ describe("the file of a bundle", () => {
     ["an integer in a longer head", (link: string) => `821801${link}`],
     ["an integer equal to 2^53", (link: string) => `821b0020000000000000${link}`],
   ])("reads back a root whose data is %s, as it is written, with its blobs", (_, dataHex) => {
-    const written = new Blob(bytesOf(objectHexHolding(dataHex(linkHexOf(image.link)))));
-    expect(new TaggedObject(written).links).toEqual([anything.link, image.link]);
-    const bundle = decodeBundle(encodeBundle(written.link, [written, image]));
-    expect(bundle.root).toEqual(written);
-    expect(new TaggedObject(bundle.root).links).toEqual([anything.link, image.link]);
+    const writtenRoot = new TaggedObject(new Blob(bytesOf(objectHexHolding(dataHex(linkHexOf(image.link))))));
+    expect(writtenRoot.links).toEqual([anything.link, image.link]);
+    const bundle = decodeBundle(encodeBundle(writtenRoot.link, [writtenRoot, image]));
+    expect(bundle.root).toEqual(writtenRoot);
+    expect(bundle.root.links).toEqual([anything.link, image.link]);
     expect(bundle.get(image.link)).toEqual(image);
   });
 

@@ -12,7 +12,7 @@ import { actorFor, createIdentity, generateKey, heldKeys } from "@estoc/keyring"
 import { MailboxKey, mailboxSchema, outboundSchema, Post, send } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { acceptAccountOffer, fetchService, openInbox, recordedSignatures, Services } from "@estoc/mailbox-service";
-import { blobsOf, DataObject, encodeObject, type Link, LinkValue, readObjectNaming } from "@estoc/object";
+import { blobsOf, DataObject, encodeObject, type Link, LinkValue, readObjectNaming, TaggedObject } from "@estoc/object";
 import { identityVersions } from "@estoc/people";
 import {
   ascending,
@@ -139,7 +139,9 @@ describe("main.ts", { timeout: 20_000 }, () => {
     await once(socket, "open");
     const page = await new Client(socketChannel(socket)).page("Blobs", 0, 3);
     expect(page).toMatchObject({ start: 0, rowCount: blobs.length });
-    expect(page.rows.map((row) => new DataObject(row, committedBlobSchema).data.blob.link)).toEqual(blobs.slice(0, 3));
+    expect(page.rows.map((row) => new DataObject(new TaggedObject(row), committedBlobSchema).data.blob.link)).toEqual(
+      blobs.slice(0, 3),
+    );
     socket.terminate();
     expect(await runtime.stop()).toBe(0);
   });
@@ -170,7 +172,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
       ["Recorded Signatures", ["object", "signature"]],
     ]);
     const { rows } = await client.page("Held Keys", 0, 10);
-    expect(rows.map((row) => new DataObject(row, heldKeys.rowSchema).data)).toEqual([
+    expect(rows.map((row) => new DataObject(new TaggedObject(row), heldKeys.rowSchema).data)).toEqual([
       { key: new LinkValue(agentKey.key.link), secretKey: new LinkValue(agentKey.link) },
     ]);
     expect(await client.page("Held Mailbox Keys", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
@@ -180,16 +182,20 @@ describe("main.ts", { timeout: 20_000 }, () => {
     expect(await client.page("Opened Mailboxes", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     expect(await client.page("Recorded Identity Versions", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     const recorded = await client.page("Recorded Signatures", 0, 10);
-    expect(recorded.rows.map((row) => new DataObject(row, recordedSignatures.rowSchema).data.signature.link)).toEqual([
-      signature.link,
-    ]);
+    expect(
+      recorded.rows.map(
+        (row) => new DataObject(new TaggedObject(row), recordedSignatures.rowSchema).data.signature.link,
+      ),
+    ).toEqual([signature.link]);
     const arrivals = await client.page("Earliest Arrivals", 0, 100);
-    expect(arrivals.rows.map((row) => new DataObject(row, earliestArrivals.rowSchema).data.object.link)).toEqual(
-      expect.arrayContaining([note.link, noteSchema.link, signature.link, signedIdentity.link]),
-    );
+    expect(
+      arrivals.rows.map((row) => new DataObject(new TaggedObject(row), earliestArrivals.rowSchema).data.object.link),
+    ).toEqual(expect.arrayContaining([note.link, noteSchema.link, signature.link, signedIdentity.link]));
     const versions = await client.page("Identity Versions", 0, 10);
     expect(
-      versions.rows.map((row) => new DataObject(row, identityVersions.rowSchema).data.signedIdentity.link),
+      versions.rows.map(
+        (row) => new DataObject(new TaggedObject(row), identityVersions.rowSchema).data.signedIdentity.link,
+      ),
     ).toEqual([signedIdentity.link]);
   });
 
@@ -209,7 +215,9 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const { result, commits } = await client.perform(generateKey, { scheme: ed25519.name });
     const { key } = result.data;
     const heldKeyRows = (await client.page("Held Keys", 0, 10)).rows;
-    expect(heldKeyRows.map((row) => new DataObject(row, heldKeys.rowSchema).data.key.link)).toEqual([key.link]);
+    expect(heldKeyRows.map((row) => new DataObject(new TaggedObject(row), heldKeys.rowSchema).data.key.link)).toEqual([
+      key.link,
+    ]);
     socket.terminate();
     expect(await runtime.stop()).toBe(0);
     expect(commits).toHaveLength(1);

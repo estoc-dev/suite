@@ -17,7 +17,7 @@ export function blobOf({ link, blobs }: LinkWithBlobs): Blob<never> {
 
 export function dataOf({ link, blobs }: LinkWithBlobs): ValueMap {
   const object = new TaggedObject(blobOf({ link, blobs }));
-  return new SchemaObject(blobOf({ link: object.descriptor, blobs })).dataOf(object);
+  return new SchemaObject(new TaggedObject(blobOf({ link: object.descriptor, blobs }))).dataOf(object);
 }
 
 export const descriptorOf = (read: LinkWithBlobs): Link<unknown> => new TaggedObject(blobOf(read)).descriptor;

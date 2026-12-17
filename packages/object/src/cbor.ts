@@ -27,44 +27,22 @@ const createObject: ObjectCreator = (entries) =>
 
 const options = { ignoreGlobalTags: true, saveOriginal: true, createObject };
 
-let itemOf: (value: CborValue) => CborItem;
-let valueOfItem: (item: CborItem) => CborValue;
+export class CborSequence {
+  readonly items: readonly CborValue[];
 
-/**
- * why: an item is made by reading a sequence here alone, so that what reads it gets the maps and tags of this
- * reading, and not the ones another decoder gives.
- */
-export class CborItem {
-  readonly #value: CborValue;
-
-  private constructor(value: CborValue) {
-    this.#value = value;
+  constructor(bytes: Uint8Array) {
+    // why: cbor2 refuses bytes that are no CBOR sequence with errors of several classes, so every error it throws is taken to say so.
+    try {
+      this.items = [...decodeSequence<CborValue>(bytes, options)];
+    } catch (cause) {
+      throw new Error("the bytes are not a CBOR sequence", { cause });
+    }
   }
 
-  static {
-    itemOf = (value) => new CborItem(value);
-    valueOfItem = (item) => item.#value;
+  get onlyItem(): CborValue {
+    if (this.items.length !== 1) throw new Error(`the bytes hold ${this.items.length} CBOR items, not one`);
+    return this.items[0];
   }
-}
-
-export function cborSequenceIn(bytes: Uint8Array): readonly CborItem[] | undefined {
-  let values: CborValue[];
-  // why: cbor2 refuses bytes that are no CBOR sequence with errors of several classes, so every error it throws is taken to say so.
-  try {
-    values = [...decodeSequence<CborValue>(bytes, options)];
-  } catch {
-    return undefined;
-  }
-  return values.map(itemOf);
-}
-
-export function valueIn(item: CborItem): CborValue {
-  return valueOfItem(item);
-}
-
-export function byteStringIn(item: CborItem): Uint8Array | undefined {
-  const value = valueOfItem(item);
-  return value instanceof Uint8Array ? value : undefined;
 }
 
 export function bytesReadFor(tag: Tag): Uint8Array {

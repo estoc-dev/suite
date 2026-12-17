@@ -200,10 +200,10 @@ describe("a tagged object", () => {
 describe("a tagged object read from an item of a CBOR sequence", () => {
   const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
   const photo = new Blob(Uint8Array.of(0x89, 0x50, 0x4e, 0x47));
-  const written = encodeObject(pointer, { to: new LinkValue(photo.link) });
+  const writtenPointer = encodeObject(pointer, { to: new LinkValue(photo.link) });
 
   it("links to what its data links to, reads as fields by its schema, and has a closure that holds them", async () => {
-    const object = new TaggedObject(new CborSequence(written.bytes).onlyItem);
+    const object = new TaggedObject(new CborSequence(writtenPointer.bytes).onlyItem);
     expect(object.links).toEqual([pointer.link, photo.link]);
     expect(new DataObject(object, pointer).data).toEqual({ to: new LinkValue(photo.link) });
     const reader = new Map<Link<unknown>, Blob>([object, photo, ...pointer.blobs].map((blob) => [blob.link, blob]));

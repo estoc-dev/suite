@@ -1,4 +1,4 @@
-import type { DataObject } from "@estoc/object";
+import type { DataObject, TaggedObject } from "@estoc/object";
 import { bytes, type DataOf, link, schema, unixMilliseconds } from "@estoc/schema";
 
 export const mailboxSchema = schema("Mailbox", {
@@ -16,7 +16,7 @@ export const mailboxKeySchema = schema("Mailbox Key", {
 export type MailboxKeyData = DataOf<typeof mailboxKeySchema>;
 
 export const outboundSchema = schema("Outbound", {
-  bundle: link(),
+  bundle: link<TaggedObject>(),
   mailbox: link<DataObject<MailboxData>>(),
   at: unixMilliseconds(),
 });

@@ -40,6 +40,7 @@ import {
 } from "../src/index.ts";
 import { MemoryMailboxes } from "../src/mailboxes.ts";
 import { ARRIVALS_SUFFIX, arrivalCall, dropCall, pickUpCall } from "../src/pickup-calls.ts";
+import { computeCiphertextLink } from "../src/schemas.ts";
 import { loadMailboxService, type MailboxService, type ServiceOptions } from "../src/server.ts";
 import { SignCurrentServiceTask } from "../src/sign-current-service-task.ts";
 import { SqliteAccounts, SqliteMailboxes } from "../src/sqlite.ts";
@@ -862,7 +863,7 @@ const pickupRequest = (actor: FixedActor, mailbox: Pick<OpenedMailbox, "request"
 function receipt(actor: FixedActor, mailbox: Pick<OpenedMailbox, "request">, ciphertext: Uint8Array) {
   const object = encodeObject(receiptSchema, {
     mailbox: mailbox.request,
-    ciphertext: new LinkValue(new Blob(ciphertext).link as Link<Uint8Array>),
+    ciphertext: new LinkValue(computeCiphertextLink(ciphertext)),
   });
   return signedBlobsOf(object, actor);
 }

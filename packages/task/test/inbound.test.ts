@@ -55,6 +55,15 @@ describe("inboundSchema", () => {
 });
 
 describe("ReceiveBundleTask", () => {
+  it("is refused by the compiler where the root it is given is the link of a blob, which may hold no object", () => {
+    const note = object({ text: "a note" });
+    const image = utf8("an image");
+    new ReceiveBundleTask(bundleOf(note));
+    new ReceiveBundleTask({ link: note.link, blobs: () => [note, ...anything.blobs] });
+    // @ts-expect-error: the link of a blob says nothing of what its bytes hold.
+    new ReceiveBundleTask({ link: image.link, blobs: () => [image] });
+  });
+
   it("keeps a bundle in the store, and records that it came in at the time of the task", async () => {
     const { queryable, receive } = sides();
     const image = utf8("an image");

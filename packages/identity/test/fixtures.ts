@@ -12,7 +12,7 @@ interface LinkWithBlobs {
 export function blobOf({ link, blobs }: LinkWithBlobs): Blob {
   const found = blobs.find((blob) => blob.link === link);
   if (found === undefined) throw new Error(`the blobs of ${link} do not hold it`);
-  return found as Blob;
+  return found;
 }
 
 export function dataOf({ link, blobs }: LinkWithBlobs): ValueMap {

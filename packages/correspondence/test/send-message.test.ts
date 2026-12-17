@@ -32,8 +32,8 @@ const send = (from: Correspondent, written: Awaited<ReturnType<typeof write>>, e
   perform(from.tasks, sendMessage, written, environment);
 
 async function take(message: Link<unknown>, from: Correspondent, at: Correspondent): Promise<void> {
-  const blobs = [...(await from.queryable.store.closure(message)).blobs.values()];
-  await at.tasks.run(new ReceiveBundleTask({ link: message, blobs: () => blobs }));
+  const closure = await from.queryable.store.closure(message);
+  await at.tasks.run(new ReceiveBundleTask({ link: closure.root.link, blobs: () => closure.blobs.values() }));
 }
 
 describe("Send Message", () => {

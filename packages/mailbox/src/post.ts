@@ -1,5 +1,13 @@
 import type { Bundle } from "@estoc/bundle";
-import { type Blob, type DataObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
+import {
+  type Blob,
+  type DataObject,
+  encodeObject,
+  type Link,
+  LinkValue,
+  readObject,
+  type TaggedObject,
+} from "@estoc/object";
 import { secretSchema, type UnixMilliseconds } from "@estoc/schema";
 import { RefusedBatch } from "@estoc/store";
 import type { Tasks } from "@estoc/task";
@@ -13,7 +21,7 @@ import { type MailboxData, type MailboxKeyData, mailboxKeySchema, mailboxSchema 
 
 export interface Delivery {
   readonly direction: "inbound" | "outbound";
-  readonly bundle: Link<unknown>;
+  readonly bundle: Link<TaggedObject>;
   readonly mailbox: Link<DataObject<MailboxData>>;
   readonly at: UnixMilliseconds;
   readonly link: Link<DataObject>;
@@ -86,8 +94,8 @@ export class Outbox {
 
   async send(root: Link<unknown>): Promise<Delivery> {
     const closure = await (await this.#tasks.reading()).closure(root);
-    await this.#mailbox.send(root, closure.blobs.values());
-    return this.#tasks.run(new RecordOutboundTask(root, this.mailbox));
+    await this.#mailbox.send(closure.root.link, closure.blobs.values());
+    return this.#tasks.run(new RecordOutboundTask(closure.root.link, this.mailbox));
   }
 }
 

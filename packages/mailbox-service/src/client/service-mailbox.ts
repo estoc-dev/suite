@@ -1,13 +1,13 @@
 import { answerCalls, answerTo, Caller, channelClosingOnAbort } from "@estoc/channel";
 import type { SignedIdentityObject } from "@estoc/identity";
 import type { MailboxData } from "@estoc/mailbox";
-import { Blob, type DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { type DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import type { Actor } from "@estoc/people";
 import type { Reading } from "@estoc/task";
 import { socketChannel, socketChannelClosingWithoutSigns } from "@estoc/websocket";
 import { hex } from "@scure/base";
 import { ARRIVALS_SUFFIX, arrivalCall, dropCall, pickUpCall } from "../pickup-calls.ts";
-import { pickupRequestSchema, receiptSchema } from "../schemas.ts";
+import { computeCiphertextLink, pickupRequestSchema, receiptSchema } from "../schemas.ts";
 import { openingOf } from "./mailbox-opening.ts";
 import { latestServiceOf } from "./service.ts";
 
@@ -34,7 +34,7 @@ class PickupCaller {
   async drop(ciphertext: Uint8Array): Promise<void> {
     const receipt = encodeObject(receiptSchema, {
       mailbox: new LinkValue(this.#request),
-      ciphertext: new LinkValue(new Blob(ciphertext).link as Link<Uint8Array>),
+      ciphertext: new LinkValue(computeCiphertextLink(ciphertext)),
     });
     const { link, blobs } = await this.#sign(receipt);
     await this.#caller.call(dropCall, (attach) => ({ receipt: attach(link, blobs) }));

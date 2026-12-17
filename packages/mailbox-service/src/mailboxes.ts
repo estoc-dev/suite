@@ -1,6 +1,6 @@
-import { Blob, type Link } from "@estoc/object";
+import type { Link } from "@estoc/object";
 import type { UnixMilliseconds } from "@estoc/schema";
-import type { MailboxTerms } from "./schemas.ts";
+import { computeCiphertextLink, type MailboxTerms } from "./schemas.ts";
 
 export interface OpenMailbox {
   readonly request: Link<unknown>;
@@ -72,7 +72,7 @@ export class MemoryMailboxes implements Mailboxes {
     }: { readonly at: UnixMilliseconds; readonly since: UnixMilliseconds; readonly quotaBytes: number },
   ): Promise<boolean> {
     const queue = this.#removeExpired(sendId, since);
-    const link = new Blob(ciphertext).link as Link<Uint8Array>;
+    const link = computeCiphertextLink(ciphertext);
     if (queue.has(link)) return true;
     let bytes = ciphertext.length;
     for (const held of queue.values()) bytes += held.ciphertext.length;

@@ -329,7 +329,7 @@ describe("the schema of an object", () => {
 });
 
 describe("an object of a schema", () => {
-  it("is read from the tagged object, without reading its bytes again", () => {
+  it("is read from the tagged object, without decoding its bytes again", () => {
     const data = { audience: "a", nonce: "read of an item" };
     const object = new TaggedObject(new CborSequence(objectFormat.encode(new ObjectValue(login.link, data))).onlyItem);
     const decode = vi.spyOn(objectFormat, "decode");

@@ -1,6 +1,7 @@
-import { Blob, type Link } from "@estoc/object";
+import { Blob } from "@estoc/object";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { type Mailboxes, MemoryMailboxes, type OpenMailbox } from "../src/mailboxes.ts";
+import { computeCiphertextLink } from "../src/schemas.ts";
 import { SqliteMailboxes } from "../src/sqlite.ts";
 import { makeTemporaryPath, terms } from "./fixtures.ts";
 
@@ -82,7 +83,7 @@ describe.each([
     const [a, b] = [ciphertextOf(1), ciphertextOf(2)];
     for (const { sendId } of [one, two])
       for (const ciphertext of [a, b]) await mailboxes.put(sendId, ciphertext, limits);
-    await mailboxes.drop(one.sendId, [new Blob(a).link as Link<Uint8Array>]);
+    await mailboxes.drop(one.sendId, [computeCiphertextLink(a)]);
     expect(await readQueue(mailboxes, one.sendId)).toEqual([b]);
     expect(await readQueue(mailboxes, two.sendId)).toEqual([a, b]);
     await mailboxes.put(one.sendId, a, limits);

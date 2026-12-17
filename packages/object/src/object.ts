@@ -14,24 +14,24 @@ export class TaggedObject extends Blob {
    * by them also when it cannot read the data as fields.
    */
   readonly links: readonly Link<unknown>[];
-  readonly #decoded: DecodedObject;
+  readonly #decodedObject: DecodedObject;
 
   /** must: a CBOR item given here is one that `CborSequence` read, so that each map in it is a `CborMap`. */
   constructor(source: Blob | CborValue) {
-    const decoded =
+    const decodedObject =
       source instanceof TaggedObject
-        ? source.#decoded
+        ? source.#decodedObject
         : source instanceof Blob
           ? objectFormat.decode(source.bytes)
           : new DecodedObject(source);
-    super(decoded.bytes);
-    this.#decoded = decoded;
-    this.descriptor = decoded.descriptor;
-    this.links = decoded.links;
+    super(decodedObject.bytes);
+    this.#decodedObject = decodedObject;
+    this.descriptor = decodedObject.descriptor;
+    this.links = decodedObject.links;
   }
 
   static {
-    fieldsOfObject = (object) => readFields(object.#decoded);
+    fieldsOfObject = (object) => readFields(object.#decodedObject);
   }
 }
 

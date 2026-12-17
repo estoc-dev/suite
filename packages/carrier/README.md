@@ -34,7 +34,7 @@ carrier: keep each where its owner alone reads it.
 | Variable | Setting |
 |---|---|
 | `CARRIER_ORIGIN` | the origin the carrier is reached at, such as `https://mail.example` |
-| `CARRIER_DATABASE` | the path of the SQLite file that holds the store, with the key of the carrier in it, the accounts and the mailboxes |
+| `CARRIER_DATABASE` | the path of the SQLite file that holds the store, with the key of the carrier in it, and the mailboxes |
 | `CARRIER_PORT` | the port it listens at |
 | `CARRIER_HOST` | the address it listens at; 127.0.0.1 unless set |
 | `CARRIER_RETENTION_MILLISECONDS` | how long the offer of mailboxes keeps what waits; 30 days unless set |
@@ -48,12 +48,11 @@ it does not hold the Secret Key of the root. Once it
 serves, it writes a line with its origin, where it listens and the
 identifier of its identity. It speaks plain
 HTTP, for a proxy in front of it that holds the TLS certificate. A mailbox
-is picked up over a WebSocket at its pickup id, on which the carrier hands
-each ciphertext over as it arrives, so the proxy has to pass an upgrade
-through, as Caddy's `reverse_proxy` does. One process has to take both the
-posts to a mailbox and the WebSockets that pick up there, as a process calls
-only the WebSockets that it serves. It
-writes a line
+is picked up over a WebSocket at the url that senders post to, on which the
+carrier hands each ciphertext over as it arrives, so the proxy has to pass
+an upgrade through, as Caddy's `reverse_proxy` does. One process has to take
+both the posts to a mailbox and the WebSockets that pick up there, as a
+process calls only the WebSockets that it serves. It writes a line
 for each request it answers, with its method, its status and how long it
 took, and none for a WebSocket or for the calls on it. On
 SIGTERM it takes no more requests, answers those it took, and closes each
@@ -107,9 +106,7 @@ install -d -m 700 /var/backups/carrier
 SQLite keeps the mode of a file it writes over, so a backup made before in
 a file that others read stays readable to them: remove it.
 
-Restore it with the carrier stopped. An account that the database holds
-with no record of its acknowledgement gets a new acknowledgement when its
-acceptance is posted again.
+Restore it with the carrier stopped.
 
 `src/smoke.ts` checks a running carrier:
 
@@ -117,15 +114,11 @@ acceptance is posted again.
 node packages/carrier/src/smoke.ts https://mail.example
 ```
 
-It opens a mailbox there under the account of a test identity, sends it a
-message, and picks the message up, with what else waits there. The identity
-and the mailbox's secret key are fixed, so each run reaches the same account. While the carrier offers
-mailboxes on the same terms, each run reaches the same mailbox too. A change
-to `CARRIER_RETENTION_MILLISECONDS`, `CARRIER_QUOTA_BYTES` or
-`CARRIER_MESSAGE_LIMIT_BYTES` makes another offer,
-under which the next run opens another mailbox. Anyone who reads `smoke.ts`
-can sign as that identity and pick up at that mailbox, which is all right for
-an account that only tests a carrier.
+It opens a mailbox there, sends it a message, and picks the message up, with
+what else waits there. The mailbox's secret key is fixed, so each run reaches
+the same mailbox, which stays on the terms it was first opened on. Anyone who
+reads `smoke.ts` can pick up at that mailbox, which is all right for one that
+only tests a carrier.
 
 ## Running in Docker
 

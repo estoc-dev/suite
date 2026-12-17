@@ -13,30 +13,22 @@ import {
 import { Blob, encodeObject, type Link, LinkValue, readObjectNaming, type ValueMap } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { FunctionTable, type Queryable, type QueryableSnapshot, type Rows } from "@estoc/query";
-import { BlobsBackend, Store } from "@estoc/store";
+import { BlobsBackend, joinedBatch, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
-import { type Reading, type Task, Tasks, writtenObjectSchema } from "@estoc/task";
+import { type Reading, type Task, Tasks, writtenObjectSchema, writtenObjectsOf } from "@estoc/task";
 import { assert, onTestFinished } from "vitest";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
-import { type Accounts, MemoryAccounts } from "../src/accounts.ts";
 import { type MailboxTerms, type ServiceData, serviceSchema } from "../src/index.ts";
 import { type Mailboxes, MemoryMailboxes } from "../src/mailboxes.ts";
 import { serve } from "../src/node.ts";
 import { type Carrier, loadCarrier } from "../src/server.ts";
-import { WriteIdentityVersionTask } from "../src/write-identity-version-task.ts";
 
 export const signer = (scheme: CurveScheme, fill: number) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 
 export const memoryQueryable = (backend = new BlobsBackend(nodeDatabase())): Queryable =>
   new TableQueryable(new Store(backend), new FunctionTable(peopleFunctions));
-
-export function blobOf({ link, blobs }: { readonly link: Link<unknown>; readonly blobs: readonly Blob[] }) {
-  const found = blobs.find((blob) => blob.link === link);
-  if (found === undefined) throw new Error(`the blobs of ${link} do not hold it`);
-  return found;
-}
 
 export async function writtenObjectsIn(queryable: Queryable): Promise<Link<unknown>[]> {
   const links: Link<unknown>[] = [];
@@ -111,8 +103,8 @@ export async function setUpService({
 export const recordSecretKey = (store: Store, { link, blobs }: SecretKeyObject = serviceSecretKey) =>
   store.commit({ statements: [link], blobs });
 
-export const recordIdentityVersion = (queryable: Queryable, signedIdentity: SignedIdentityObject, at: number) =>
-  tasksAt(queryable, at).run(new WriteIdentityVersionTask(signedIdentity));
+export const recordIdentityVersion = (queryable: Queryable, { link, blobs }: SignedIdentityObject, at: number) =>
+  queryable.store.commit(joinedBatch({ roots: [link], blobs }, writtenObjectsOf([link], at)));
 
 async function recordsIdentityVersion(queryable: Queryable): Promise<boolean> {
   for (const link of await writtenObjectsIn(queryable))
@@ -159,7 +151,6 @@ export async function memoryCarrier({
   queryable = memoryQueryable(),
   offeredTerms = terms,
   clock,
-  accounts = new MemoryAccounts(),
   mailboxes = new MemoryMailboxes(),
   holder,
 }: {
@@ -169,7 +160,6 @@ export async function memoryCarrier({
   readonly queryable?: Queryable;
   readonly offeredTerms?: MailboxTerms;
   readonly clock?: { now: number };
-  readonly accounts?: Accounts;
   readonly mailboxes?: Mailboxes;
   readonly holder?: Pick<ReturnType<typeof taskHolder>, "tasksOver">;
 } = {}) {
@@ -179,11 +169,10 @@ export async function memoryCarrier({
   const service = await loadCarrier({
     origin,
     tasks: holder === undefined ? tasks : holder.tasksOver(tasks),
-    accounts,
     mailboxes,
     terms: offeredTerms,
   });
-  return { service, queryable, accounts, mailboxes };
+  return { service, queryable, mailboxes };
 }
 
 export async function startServer(

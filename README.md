@@ -30,7 +30,7 @@ that shows it for that connection alone.
 
 A signature does not say when it was made, and whoever holds a bundle can
 send it again. So a request either does no harm when it comes again, as
-opening an account at a carrier does not, or its object holds
+opening a mailbox at a carrier does not, or its object holds
 what makes it fresh, such as a nonce.
 
 ## Packages
@@ -112,8 +112,8 @@ semantics written elsewhere could not.
 - `@estoc/mailbox`: where messages to someone can be sent, sealed to the
   receiver's key, and the records of what came in and went out.
 - `@estoc/carrier`: a service that keeps messages for receivers
-  who are not online, reached by its identity, and opening an account
-  there by signing its offer.
+  who are not online, at mailboxes that it opens for anyone, each for a
+  public key, and hands them over to whoever holds the secret key.
 
 ## Development
 

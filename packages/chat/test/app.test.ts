@@ -1,12 +1,5 @@
 import { Client, Runtime, receiveBundleFile } from "@estoc/app";
-import {
-  acceptAccountOffer,
-  accountOfferSchema,
-  fetchService,
-  type MailboxTerms,
-  mailboxOfferSchema,
-  openInbox,
-} from "@estoc/carrier";
+import { fetchService, type MailboxTerms, mailboxOfferSchema, openInbox } from "@estoc/carrier";
 import { portChannel } from "@estoc/channel";
 import { makeCard, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
 import { ed25519, type SignatureData, type SignedIdentityData } from "@estoc/identity";
@@ -25,9 +18,6 @@ import { writeTextMessage } from "../src/index.ts";
 // identity version it carries.
 const offeredTerms: MailboxTerms = { ...terms, quotaBytes: 1 << 20, messageLimitBytes: 1 << 16 };
 
-const accountOffer = new LinkValue(
-  encodeObject(accountOfferSchema, { identity: new LinkValue(serviceRoot.link) }).link,
-);
 const mailboxOffer = new LinkValue(
   encodeObject(mailboxOfferSchema, { identity: new LinkValue(serviceRoot.link), ...offeredTerms }).link,
 );
@@ -57,8 +47,7 @@ type Card = LinkValue<DataObject<SignatureData>>;
 async function makeCardAt(origin: string, page: Client, name: string): Promise<void> {
   const actor = (await page.perform(createIdentity, { scheme: ed25519.name })).result.data.signedIdentity;
   await page.perform(fetchService, { origin });
-  await page.perform(acceptAccountOffer, { actor, offer: accountOffer });
-  const { mailbox } = (await page.perform(openInbox, { actor, offer: mailboxOffer })).result.data;
+  const { mailbox } = (await page.perform(openInbox, { offer: mailboxOffer })).result.data;
   await page.perform(makeCard, { actor, name, mailbox });
 }
 
@@ -117,7 +106,6 @@ describe("a client of the chat app", () => {
       [
         createIdentity,
         fetchService,
-        acceptAccountOffer,
         openInbox,
         makeCard,
         receiveBundleFile,

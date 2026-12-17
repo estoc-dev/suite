@@ -1,5 +1,5 @@
-import { Blob, type DataObject, type Link, ObjectValue, objectFormat } from "@estoc/object";
-import { array, bytes, type DataOf, integer, link, schema, string, unixMilliseconds } from "@estoc/schema";
+import { Blob, type Link, ObjectValue, objectFormat } from "@estoc/object";
+import { array, type DataOf, integer, link, schema, string, unixMilliseconds } from "@estoc/schema";
 
 export const serviceSchema = schema("Service", {
   origin: string(),
@@ -17,31 +17,6 @@ export const originSchema = schema("Origin", { origin: string() });
 
 export type OriginData = DataOf<typeof originSchema>;
 
-/**
- * why: it names the carrier by its identifier, so each carrier's offer has a link of its own, and a
- * signature over it accepts that carrier's offer alone.
- */
-export const accountOfferSchema = schema("Account offer", { identity: link() });
-
-export type AccountOfferData = DataOf<typeof accountOfferSchema>;
-
-export const acknowledgementSchema = schema("Acknowledgement", {
-  acceptance: link(),
-  at: unixMilliseconds(),
-});
-
-export type AcknowledgementData = DataOf<typeof acknowledgementSchema>;
-
-/**
- * why: 16 random bytes, so neither the id that senders post to nor the one that whoever holds the mailbox's
- * key picks up at can be worked out from the other, nor from what the mailbox is.
- */
-export const MAILBOX_ID = /^[0-9a-f]{32}$/;
-
-/**
- * why: it names the carrier by its identifier, as the offer of an account does, so a request for it
- * asks this carrier alone.
- */
 export const mailboxOfferSchema = schema("Mailbox offer", {
   identity: link(),
   retentionMilliseconds: integer(),
@@ -52,30 +27,6 @@ export const mailboxOfferSchema = schema("Mailbox offer", {
 export type MailboxOfferData = DataOf<typeof mailboxOfferSchema>;
 
 export type MailboxTerms = Omit<MailboxOfferData, "identity">;
-
-/** why: a request holds nothing else to set it apart, as `Post.openInbox` makes a new key for each mailbox. */
-export const mailboxRequestSchema = schema("Mailbox request", {
-  offer: link<DataObject<MailboxOfferData>>(),
-  key: bytes(),
-});
-
-export type MailboxRequestData = DataOf<typeof mailboxRequestSchema>;
-
-export const mailboxAcknowledgementSchema = schema("Mailbox acknowledgement", {
-  request: link(),
-  at: unixMilliseconds(),
-  sendId: bytes(),
-  pickupId: bytes(),
-});
-
-export type MailboxAcknowledgementData = DataOf<typeof mailboxAcknowledgementSchema>;
-
-export const openedMailboxSchema = schema("Opened mailbox", {
-  transport: link<DataObject>(),
-  acknowledgement: link(),
-});
-
-export type OpenedMailboxData = DataOf<typeof openedMailboxSchema>;
 
 export function computeCiphertextLink(ciphertext: Uint8Array): Link<Uint8Array> {
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: the link is that of a blob of the ciphertext, which the type of `Blob` does not carry.

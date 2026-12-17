@@ -1,6 +1,6 @@
 import { type App, Client, listedAction, Runtime } from "@estoc/app";
 import { type Channel, portChannel } from "@estoc/channel";
-import { type MailboxData, mailboxSchema, Post } from "@estoc/mailbox";
+import { type MailboxData, mailboxSchema, Post, type Transport } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import {
   type Blob,
@@ -13,37 +13,25 @@ import {
 } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import type { Queryable } from "@estoc/query";
-import { schema, string } from "@estoc/schema";
+import { type DataOf, schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { inboundSchema, Tasks } from "@estoc/task";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { recordedStatementsIn } from "../../../query/test/links-read.ts";
-import {
-  acceptAccountOffer,
-  accountOfferSchema,
-  fetchService,
-  mailboxOfferSchema,
-  openInbox,
-  receiveArrivals,
-} from "../../src/index.ts";
+import { fetchService, openInbox, receiveArrivals } from "../../src/index.ts";
 import type { Mailboxes } from "../../src/mailboxes.ts";
-import { memoryCarrier, memoryQueryable, serviceRoot, startServer, terms } from "../fixtures.ts";
-import { personWithRootSecretKey } from "./fixtures.ts";
+import { memoryCarrier, memoryQueryable, startServer } from "../fixtures.ts";
+import { offer } from "./fixtures.ts";
 
-const accountOffer = new LinkValue(
-  encodeObject(accountOfferSchema, { identity: new LinkValue(serviceRoot.link) }).link,
-);
-const mailboxOffer = new LinkValue(
-  encodeObject(mailboxOfferSchema, { identity: new LinkValue(serviceRoot.link), ...terms }).link,
-);
+const mailboxOffer = new LinkValue(offer.link);
 const noteSchema = schema("Note", { text: string() });
 const note = encodeObject(noteSchema, { text: "hello, Alice" });
 const laterNote = encodeObject(noteSchema, { text: "hello again, Alice" });
 
 const app: App = {
   lists: [],
-  actions: [listedAction(fetchService), listedAction(acceptAccountOffer), listedAction(openInbox)],
+  actions: [listedAction(fetchService), listedAction(openInbox)],
   triggers: [receiveArrivals],
   functions: peopleFunctions,
 };
@@ -89,7 +77,7 @@ async function startCarrier({ closedChannelCount = 0 } = {}) {
 }
 
 async function receiverAt(origin: string, backend = new BlobsBackend(nodeDatabase())) {
-  const { queryable, signedIdentity } = await personWithRootSecretKey(memoryQueryable(backend));
+  const queryable = memoryQueryable(backend);
   const { port1, port2 } = new MessageChannel();
   const runtime = new Runtime(queryable, app);
   const served = runtime.serve(portChannel(port2));
@@ -99,12 +87,10 @@ async function receiverAt(origin: string, backend = new BlobsBackend(nodeDatabas
     await served;
   });
   const client = new Client(channel);
-  const actor = new LinkValue(signedIdentity.link);
   await client.perform(fetchService, { origin });
-  await client.perform(acceptAccountOffer, { actor, offer: accountOffer });
   return {
     queryable,
-    openInbox: async () => (await client.perform(openInbox, { actor, offer: mailboxOffer })).result.data.mailbox.link,
+    openInbox: async () => (await client.perform(openInbox, { offer: mailboxOffer })).result.data.mailbox.link,
     runTriggers() {
       const controller = new AbortController();
       const triggerRun = runtime.runTriggers(controller.signal);
@@ -118,7 +104,7 @@ async function receiverAt(origin: string, backend = new BlobsBackend(nodeDatabas
   };
 }
 
-async function sendUrlOf(queryable: Queryable, mailbox: Link<DataObject<MailboxData>>): Promise<URL> {
+async function urlOf(queryable: Queryable, mailbox: Link<DataObject<MailboxData>>): Promise<URL> {
   const { transport } = (await readObject(queryable.store, mailbox, mailboxSchema)).data;
   return new URL((await readObject(queryable.store, transport.link, httpTransport.schema)).data.url);
 }
@@ -134,7 +120,7 @@ async function sendNote(queryable: Queryable, mailbox: Link<DataObject<MailboxDa
 }
 
 async function waitingCountAt(mailboxes: Mailboxes, queryable: Queryable, mailbox: Link<DataObject<MailboxData>>) {
-  return (await mailboxes.waitingCiphertexts((await sendUrlOf(queryable, mailbox)).pathname.slice(1), 0)).length;
+  return (await mailboxes.waitingCiphertexts((await urlOf(queryable, mailbox)).pathname.slice(1), 0)).length;
 }
 
 async function inboundCountOf(queryable: Queryable, bundle: Link<unknown>): Promise<number> {
@@ -198,11 +184,16 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
     expect(channelCount()).toBe(2);
   });
 
-  it("passes over a mailbox whose key the store holds with no record of a carrier opening it", async () => {
+  it("passes over a mailbox whose transport is not HTTP", async () => {
     const { origin, channelCount } = await startCarrier();
     const { queryable, openInbox, runTriggers } = await receiverAt(origin);
-    const elsewhere = encodeObject(httpTransport.schema, { url: `https://elsewhere.example/${"1".repeat(32)}` });
-    await new Post(new Tasks(queryable, Date.now), { transports: [httpTransport] }).openInbox(() => elsewhere);
+    const queueSchema = schema("Queue transport", { name: string() });
+    const queueTransport: Transport<DataOf<typeof queueSchema>> = {
+      schema: queueSchema,
+      routeTo: () => ({ deliver: async () => {} }),
+    };
+    const post = new Post(new Tasks(queryable, Date.now), { transports: [queueTransport] });
+    await post.openInbox(() => encodeObject(queueSchema, { name: "elsewhere" }));
     const mailbox = await openInbox();
     runTriggers();
 
@@ -216,7 +207,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
     const { queryable, openInbox, runTriggers } = await receiverAt(origin);
     const mailbox = await openInbox();
     const recordedBefore = await recordedStatementsIn(queryable);
-    const response = await fetch(await sendUrlOf(queryable, mailbox), { method: "POST", body: new Uint8Array(64) });
+    const response = await fetch(await urlOf(queryable, mailbox), { method: "POST", body: new Uint8Array(64) });
     expect(response.status).toBe(204);
 
     runTriggers();

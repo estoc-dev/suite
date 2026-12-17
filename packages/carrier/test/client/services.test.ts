@@ -3,8 +3,9 @@ import type { Signer } from "@estoc/identity";
 import { encodeObject, LinkValue, readObject } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { ReceiveBundleTask } from "@estoc/task";
+import { hex } from "@scure/base";
 import { assert, describe, expect, it } from "vitest";
-import { accountOfferSchema, mailboxOfferSchema, serviceSchema } from "../../src/index.ts";
+import { mailboxOfferSchema, serviceSchema } from "../../src/index.ts";
 import {
   actorOf,
   keys,
@@ -21,19 +22,17 @@ import {
   terms,
 } from "../fixtures.ts";
 import {
-  accountAt,
-  alice,
   client,
   inboundRowsOf,
-  keyOf,
+  mailboxOfferAt,
   mallory,
   offer,
-  openMailbox,
   receiveAtMailbox,
   removeAgent,
   signedService,
-  withAccount,
 } from "./fixtures.ts";
+
+const publicKey = new Uint8Array(32).fill(7);
 
 describe("a carrier reached at its origin", () => {
   it("is the identity that signed the Service there, which the store keeps as come in from that origin", async () => {
@@ -42,8 +41,7 @@ describe("a carrier reached at its origin", () => {
     const service = await services.fetch(origin);
     expect(service).toMatchObject({ origin, at: 2_000 });
     expect(service.signedIdentity.identity).toEqual(serviceIdentity(2_000));
-    expect(service.accountOffers.map((accountOffer) => accountOffer.service)).toEqual([service.signedIdentity]);
-    expect(service.accountOffers.map(({ link }) => link)).toEqual([offer.link]);
+    expect(service.mailboxOffers.map(({ link }) => link)).toEqual([offer.link]);
     expect(await inboundRowsOf(queryable)).toEqual([[service.link, origin]]);
     expect((await signatures.read(service.link, queryable.store)).signedIdentity.identity.link).toBe(
       serviceIdentity(2_000).link,
@@ -87,16 +85,8 @@ describe("a carrier reached at its origin", () => {
     const { queryable, services } = client();
     const { signedIdentity: later } = await serviceActor(2_000);
     await queryable.store.commit({ roots: [later.link], blobs: later.blobs });
-    const account = await (await accountAt(services, origin)).accept(await actorOf(alice));
-    expect(account.service.identity.link).toBe(serviceIdentity(1_000).link);
-  });
-
-  it("refuses an account offer that names another identifier than that of the identity that signed the Service", async () => {
-    const { origin } = await startServer(
-      async (_, origin) => new Response(await signedService(origin, [offer], await actorOf(mallory))),
-    );
-    const { services } = client();
-    await expect(services.fetch(origin)).rejects.toThrow(/lists an offer that names another identifier/);
+    const service = await services.fetch(origin);
+    expect(service.signedIdentity.identity.link).toBe(serviceIdentity(1_000).link);
   });
 
   it("refuses a mailbox offer that names another identifier, though the Service lists one of its own before it", async () => {
@@ -118,7 +108,7 @@ describe("a carrier reached at its origin", () => {
       async (_, origin) => new Response(await signedService(origin, [unread, offer], actor)),
     );
     const { services } = client();
-    expect((await services.fetch(origin)).accountOffers.map(({ link }) => link)).toEqual([offer.link]);
+    expect((await services.fetch(origin)).mailboxOffers.map(({ link }) => link)).toEqual([offer.link]);
   });
 });
 
@@ -143,19 +133,19 @@ describe("a carrier found by its identifier", () => {
     const { signedIdentity } = await services.fetch(first.origin);
     await expect(services.fetch(movedService.origin)).rejects.toThrow(/not at http:\/\/mail\.example/);
     await expect(services.latestOf(signedIdentity)).rejects.toThrow(/not at http:\/\/mail\.example/);
-    await expect(services.accountOffer(offer.link)).rejects.toThrow(/not at http:\/\/mail\.example/);
+    await expect(services.mailboxOffer(offer.link)).rejects.toThrow(/not at http:\/\/mail\.example/);
   });
 
-  it("gives the offer of an account that the latest Service lists, taken at its origin", async () => {
+  it("gives the offer of mailboxes that the latest Service lists, which opens one at its origin", async () => {
     const first = await startCarrier();
     const { services } = client();
     const { signedIdentity } = await services.fetch(first.origin);
     const movedService = await startCarrier({ queryable: first.queryable, clock: { now: 5_000 } });
     await services.fetch(movedService.origin);
     await first.close();
-    const account = (await services.latestOf(signedIdentity))?.accountOffers[0];
-    assert.exists(account);
-    expect((await account.accept(await actorOf(alice))).at).toBe(5_000);
+    const latestOffer = (await services.latestOf(signedIdentity))?.mailboxOffers[0];
+    assert.exists(latestOffer);
+    expect(new URL((await latestOffer.open(publicKey)).data.url).origin).toBe(movedService.origin);
   });
 
   it("is, of two Services at the same at, the one whose signature has the greater link, whichever the store took first", async () => {
@@ -191,7 +181,7 @@ describe("a carrier found by its identifier", () => {
     await receiveAtMailbox(queryable, bundle);
     const service = await services.latestOf(actor.signedIdentity);
     expect(service).toMatchObject({ origin: "https://mail.example", link: bundle.link });
-    expect(service?.accountOffers.map(({ link }) => link)).toEqual([offer.link]);
+    expect(service?.mailboxOffers.map(({ link }) => link)).toEqual([offer.link]);
   });
 
   it("is of the Services by keys that the current identity version lists, however late one by a key taken out is", async () => {
@@ -209,39 +199,30 @@ describe("a carrier found by its identifier", () => {
     const { signedIdentity } = await actorOf(serviceSigner);
     expect(await services.latestOf(signedIdentity)).toBeUndefined();
     await services.fetch(origin);
-    expect(await services.latestOf((await actorOf(alice)).signedIdentity)).toBeUndefined();
+    expect(await services.latestOf((await actorOf(mallory)).signedIdentity)).toBeUndefined();
   });
 });
 
 describe("an offer found by its link", () => {
-  it("is the offer of an account that the latest Service of the identity it names makes, taken at its origin", async () => {
+  it("is the offer of mailboxes that the latest Service of the identity it names makes, which opens one at its origin", async () => {
     const first = await startCarrier();
     const { services } = client();
     await services.fetch(first.origin);
     const movedService = await startCarrier({ queryable: first.queryable, clock: { now: 5_000 } });
     await services.fetch(movedService.origin);
     await first.close();
-    const account = await services.accountOffer(offer.link);
-    expect((await account.accept(await actorOf(alice))).at).toBe(5_000);
-  });
-
-  it("is the offer of mailboxes that the latest Service of the identity it names makes", async () => {
-    const { origin } = await startCarrier();
-    const { services } = client();
-    const {
-      mailboxOffers: [mailbox],
-    } = await services.fetch(origin);
-    assert.exists(mailbox);
-    expect(await services.mailboxOffer(mailbox.link)).toMatchObject({ link: mailbox.link, terms });
+    const mailboxOffer = await services.mailboxOffer(offer.link);
+    expect(mailboxOffer).toMatchObject({ link: offer.link, terms });
+    expect(new URL((await mailboxOffer.open(publicKey)).data.url).origin).toBe(movedService.origin);
   });
 
   it("is each offer of mailboxes that the latest Service of the identity it names lists, which opens a mailbox on its own terms", async () => {
-    const actor = await actorOf(alice);
-    const { run, queryable, services } = await withAccount(actor);
+    const run = await startCarrier();
+    const { services } = client();
     const identity = new LinkValue(serviceRoot.link);
     const listedTerms = [terms, { ...terms, messageLimitBytes: 2048 }];
     const mailboxOffers = listedTerms.map((each) => encodeObject(mailboxOfferSchema, { identity, ...each }));
-    const service = await signedService(run.origin, [offer, ...mailboxOffers], await serviceActor(1_000), 5_000);
+    const service = await signedService(run.origin, mailboxOffers, await serviceActor(1_000), 5_000);
     await tasksAt(run.queryable).run(new ReceiveBundleTask(decodeBundle(service)));
     const fetched = await services.fetch(run.origin);
     expect(fetched.mailboxOffers.map(({ link }) => link)).toEqual(mailboxOffers.map(({ link }) => link));
@@ -249,25 +230,19 @@ describe("an offer found by its link", () => {
     for (const [position, listedOffer] of mailboxOffers.entries()) {
       const mailboxOffer = await services.mailboxOffer(listedOffer.link);
       expect(mailboxOffer.terms).toEqual(listedTerms[position]);
-      const { transport } = await openMailbox(queryable, mailboxOffer, actor, keyOf(position));
-      const sendId = new URL(transport.data.url).pathname.slice(1);
-      expect((await run.mailboxes.mailboxNamed(sendId))?.terms).toEqual(listedTerms[position]);
+      const key = new Uint8Array(32).fill(position + 1);
+      await mailboxOffer.open(key);
+      expect((await run.mailboxes.mailboxWithKey(hex.encode(key)))?.terms).toEqual(listedTerms[position]);
     }
   });
 
   it("is not found once the latest Service of the identity it names offers another in its place", async () => {
     const first = await startCarrier();
     const { services } = client();
-    const {
-      mailboxOffers: [former],
-    } = await services.fetch(first.origin);
-    assert.exists(former);
+    const former = await mailboxOfferAt(services, first.origin);
     const laterTerms = { ...terms, messageLimitBytes: 2048 };
     const later = await startCarrier({ queryable: first.queryable, clock: { now: 5_000 }, offeredTerms: laterTerms });
-    const {
-      mailboxOffers: [latter],
-    } = await services.fetch(later.origin);
-    assert.exists(latter);
+    const latter = await mailboxOfferAt(services, later.origin);
     await expect(services.mailboxOffer(former.link)).rejects.toThrow(`does not offer ${former.link}`);
     expect((await services.mailboxOffer(latter.link)).terms).toEqual(laterTerms);
   });
@@ -276,8 +251,8 @@ describe("an offer found by its link", () => {
     const { queryable, services } = client();
     await queryable.store.commit({
       roots: [offer.link],
-      blobs: [offer, ...accountOfferSchema.blobs, ...serviceRoot.blobs],
+      blobs: [offer, ...mailboxOfferSchema.blobs, ...serviceRoot.blobs],
     });
-    await expect(services.accountOffer(offer.link)).rejects.toThrow(`no Service of ${serviceRoot.link}`);
+    await expect(services.mailboxOffer(offer.link)).rejects.toThrow(`no Service of ${serviceRoot.link}`);
   });
 });

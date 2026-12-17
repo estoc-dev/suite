@@ -1,38 +1,26 @@
-import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
+import { encodeBundle } from "@estoc/bundle";
 import type { ChannelService } from "@estoc/channel";
-import { type DataObject, isLink, type Link, readBlob, readObject, TaggedObject } from "@estoc/object";
+import { decodeMailboxPublicKey } from "@estoc/mailbox";
+import { isLink, type Link, readObject } from "@estoc/object";
 import { sendableBlobs } from "@estoc/store";
-import type { Tasks } from "@estoc/task";
-import type { Accounts } from "./accounts.ts";
-import { AcknowledgeAccountTask } from "./acknowledge-account-task.ts";
-import { AcknowledgeMailboxTask } from "./acknowledge-mailbox-task.ts";
-import { answer, bundleAnswer, Refusal, reasonOf } from "./answer.ts";
+import type { Reading, Tasks } from "@estoc/task";
+import { hex } from "@scure/base";
+import { answer, bundleAnswer } from "./answer.ts";
 import { readBody } from "./http.ts";
 import { servicesOf } from "./locations.ts";
 import type { Mailboxes, OpenMailbox } from "./mailboxes.ts";
 import type { Notary } from "./notary.ts";
 import { Pickups } from "./pickups.ts";
-import { type ReceivedRequest, receiveSignedRequest } from "./received-request.ts";
-import {
-  accountOfferSchema,
-  MAILBOX_ID,
-  type MailboxOfferData,
-  type MailboxTerms,
-  mailboxOfferSchema,
-  serviceSchema,
-} from "./schemas.ts";
+import { type MailboxOfferData, type MailboxTerms, mailboxOfferSchema, serviceSchema } from "./schemas.ts";
 import { ServiceOrigin } from "./service-origin.ts";
 import { SignCurrentServiceTask } from "./sign-current-service-task.ts";
 
-// why: anyone can post to a carrier, and a request is a few small blobs: a signature, its signed
-// identity, and what it signs.
-const REQUEST_LIMIT = 64 * 1024;
+const PUBLIC_KEY_LENGTH = 32;
 
 export interface CarrierOptions {
   /** why: set here rather than read from a request, whose host is the requester's to choose. */
   readonly origin: string;
   readonly tasks: Tasks;
-  readonly accounts: Accounts;
   readonly mailboxes: Mailboxes;
   readonly terms: MailboxTerms;
 }
@@ -40,17 +28,12 @@ export interface CarrierOptions {
 class Carrier {
   readonly #notary: Notary;
   readonly #tasks: Tasks;
-  readonly #accounts: Accounts;
   readonly #mailboxes: Mailboxes;
   readonly #pickups: Pickups;
 
-  constructor(
-    notary: Notary,
-    { origin, tasks, accounts, mailboxes }: Pick<CarrierOptions, "origin" | "tasks" | "accounts" | "mailboxes">,
-  ) {
+  constructor(notary: Notary, { origin, tasks, mailboxes }: Pick<CarrierOptions, "origin" | "tasks" | "mailboxes">) {
     this.#notary = notary;
     this.#tasks = tasks;
-    this.#accounts = accounts;
     this.#mailboxes = mailboxes;
     this.#pickups = new Pickups(origin, mailboxes, async () => (await tasks.reading()).at);
   }
@@ -62,6 +45,9 @@ class Carrier {
   /** why: it answers any origin, since no request carries credentials. */
   async fetch(request: Request): Promise<Response> {
     const { pathname } = new URL(request.url);
+    const name = pathname.slice(1);
+    const mailbox = await this.#mailboxes.mailboxWithKey(name);
+    if (mailbox !== undefined) return answerTo(request, "POST", () => this.#receive(request, mailbox));
     const reading = await this.#tasks.reading();
     const listings: { readonly link: Link<unknown>; readonly offers: readonly Link<unknown>[] }[] = [];
     for (const { link, object } of await servicesOf(this.#notary.identifier, reading)) {
@@ -70,17 +56,13 @@ class Carrier {
     }
     const [latest, ...earlier] = listings;
     if (latest === undefined) throw new Error("the store holds no Service of the carrier's");
-    if (pathname === "/") return answerTo(request, "GET", () => this.#answerWith(latest.link, 200));
-    const id = pathname.slice(1);
-    if (MAILBOX_ID.test(id)) {
-      const mailbox = await this.#mailboxes.mailboxNamed(id);
-      if (mailbox?.sendId !== id) return answer(404);
-      return answerTo(request, "POST", () => this.#receive(request, mailbox));
+    if (pathname === "/") return answerTo(request, "GET", () => answerWithClosure(latest.link, reading));
+    if (!isLink(name)) return answer(404);
+    if (latest.offers.some((offer) => offer === name)) {
+      const { data } = await readObject(reading, name, mailboxOfferSchema);
+      return answerTo(request, "POST", () => this.#open(request, data));
     }
-    if (!isLink(id)) return answer(404);
-    if (latest.offers.some((offer) => offer === id))
-      return answerTo(request, "POST", () => this.#acceptOffer(request, id));
-    if (earlier.some(({ offers }) => offers.some((offer) => offer === id))) return answer(410);
+    if (earlier.some(({ offers }) => offers.some((offer) => offer === name))) return answer(410);
     return answer(404);
   }
 
@@ -89,81 +71,53 @@ class Carrier {
    * channel is the proof of the mailbox's key.
    */
   async channelServiceAt(pathname: string): Promise<ChannelService | undefined> {
-    const id = pathname.slice(1);
-    const mailbox = await this.#mailboxes.mailboxNamed(id);
-    if (mailbox?.pickupId !== id) return undefined;
-    return this.#pickups.serviceOf(mailbox);
+    const mailbox = await this.#mailboxes.mailboxWithKey(pathname.slice(1));
+    return mailbox === undefined ? undefined : this.#pickups.serviceOf(mailbox);
   }
 
-  async #acceptOffer(request: Request, offer: Link<unknown>): Promise<Response> {
-    const reading = await this.#tasks.reading();
-    if (new TaggedObject(await readBlob(reading, offer)).descriptor === accountOfferSchema.link)
-      return this.#openAccount(request, offer);
-    return this.#openMailbox(request, await readObject(reading, offer, mailboxOfferSchema));
+  /**
+   * why: whoever opens a mailbox is not asked to prove that they hold its key, as opening one for the key
+   * of another gives them nothing to pick up there.
+   */
+  async #open(request: Request, { identity: _, ...terms }: MailboxOfferData): Promise<Response> {
+    const key = await readBody(request.body, PUBLIC_KEY_LENGTH);
+    if (key === undefined || !(await isMailboxPublicKey(key)))
+      return answer(400, `a mailbox is opened by an X25519 public key of ${PUBLIC_KEY_LENGTH} bytes`);
+    await this.#mailboxes.open({ hexKey: hex.encode(key), terms });
+    return answer(204);
   }
 
-  async #receiveSigned(request: Request): Promise<ReceivedRequest> {
-    const file = await readBody(request.body, REQUEST_LIMIT);
-    if (file === undefined) throw new Refusal(413, `a request holds at most ${REQUEST_LIMIT} bytes`);
-    let bundle: Bundle;
-    try {
-      bundle = decodeBundle(file);
-    } catch (error) {
-      throw new Refusal(400, reasonOf(error));
-    }
-    return receiveSignedRequest(bundle.link, bundle, this.#tasks);
-  }
-
-  async #openAccount(request: Request, offer: Link<unknown>): Promise<Response> {
-    const receivedRequest = await this.#receiveSigned(request);
-    const { identifier, acknowledgement } = await this.#tasks.run(
-      new AcknowledgeAccountTask(this.#notary, receivedRequest, offer),
-    );
-    const isNew = await this.#accounts.add(identifier, acknowledgement);
-    return this.#answerWith(acknowledgement, isNew ? 201 : 200);
-  }
-
-  async #openMailbox(request: Request, offer: DataObject<MailboxOfferData>): Promise<Response> {
-    const receivedRequest = await this.#receiveSigned(request);
-    const { mailbox, isOpen } = await this.#tasks.run(
-      new AcknowledgeMailboxTask(this.#notary, this.#accounts, this.#mailboxes, receivedRequest, offer),
-    );
-    // why: requests of one mailbox at once can each sign an acknowledgement, and each is
-    // answered with the one that opened it.
-    const keptMailbox = isOpen ? mailbox : await this.#mailboxes.open(mailbox);
-    const isOpenedByThisRequest = !isOpen && keptMailbox.acknowledgement === mailbox.acknowledgement;
-    return this.#answerWith(keptMailbox.acknowledgement, isOpenedByThisRequest ? 201 : 200);
-  }
-
-  async #receive(request: Request, { sendId, terms }: OpenMailbox): Promise<Response> {
+  async #receive(request: Request, { hexKey, terms }: OpenMailbox): Promise<Response> {
     const ciphertext = await readBody(request.body, terms.messageLimitBytes);
     if (ciphertext === undefined)
       return answer(413, `a message to this mailbox holds at most ${terms.messageLimitBytes} bytes`);
     const { at } = await this.#tasks.reading();
-    const waits = await this.#mailboxes.put(sendId, ciphertext, {
+    const waits = await this.#mailboxes.put(hexKey, ciphertext, {
       at,
       since: at - terms.retentionMilliseconds,
       quotaBytes: terms.quotaBytes,
     });
     if (!waits) return answer(429, `this mailbox holds at most ${terms.quotaBytes} bytes that wait`);
-    this.#pickups.tellOfArrivalAt(sendId);
+    this.#pickups.tellOfArrivalAt(hexKey);
     return answer(204);
-  }
-
-  /**
-   * why: an acknowledgement is written by the task before, so its closure is read by a reading that
-   * begins after.
-   */
-  async #answerWith(link: Link<unknown>, status: number): Promise<Response> {
-    const { blobs } = await (await this.#tasks.reading()).closure(link);
-    return bundleAnswer(status, encodeBundle(link, sendableBlobs(blobs.values())));
   }
 }
 
 export type { Carrier };
 
+const isMailboxPublicKey = (bytes: Uint8Array): Promise<boolean> =>
+  decodeMailboxPublicKey(bytes).then(
+    () => true,
+    () => false,
+  );
+
+async function answerWithClosure(link: Link<unknown>, reading: Reading): Promise<Response> {
+  const { blobs } = await reading.closure(link);
+  return bundleAnswer(encodeBundle(link, sendableBlobs(blobs.values())));
+}
+
 async function answerTo(request: Request, method: string, handle: () => Promise<Response>): Promise<Response> {
-  // why: a browser asks before it posts a bundle, or a ciphertext, to another origin.
+  // why: a browser asks before it posts a public key, or a ciphertext, to another origin.
   if (request.method === "OPTIONS") {
     return answer(204, null, {
       "access-control-allow-methods": method,
@@ -171,15 +125,10 @@ async function answerTo(request: Request, method: string, handle: () => Promise<
     });
   }
   if (request.method !== method) return answer(405, null, { allow: method });
-  try {
-    return await handle();
-  } catch (error) {
-    if (error instanceof Refusal) return answer(error.status, error.message);
-    throw error;
-  }
+  return handle();
 }
 
-export async function loadCarrier({ origin, terms, tasks, accounts, mailboxes }: CarrierOptions): Promise<Carrier> {
+export async function loadCarrier({ origin, terms, tasks, mailboxes }: CarrierOptions): Promise<Carrier> {
   const notary = await tasks.run(new SignCurrentServiceTask(new ServiceOrigin(origin), terms));
-  return new Carrier(notary, { origin, tasks, accounts, mailboxes });
+  return new Carrier(notary, { origin, tasks, mailboxes });
 }

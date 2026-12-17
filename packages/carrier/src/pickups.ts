@@ -1,6 +1,7 @@
 import { Caller, type Channel, type ChannelService } from "@estoc/channel";
 import { sealChallenge } from "@estoc/mailbox";
 import type { UnixMilliseconds } from "@estoc/schema";
+import { hex } from "@scure/base";
 import type { Mailboxes, OpenMailbox } from "./mailboxes.ts";
 import { proveMailboxKeyCall, takeCiphertextCall } from "./pickup-calls.ts";
 
@@ -19,7 +20,7 @@ class Pickup {
   }
 
   async isProvenAt(origin: string): Promise<boolean> {
-    const { challenge, isAnsweredBy } = await sealChallenge(this.mailbox.key, origin);
+    const { challenge, isAnsweredBy } = await sealChallenge(hex.decode(this.mailbox.hexKey), origin);
     const { result } = await this.#caller.call(proveMailboxKeyCall, () => ({ challenge }));
     return isAnsweredBy(result.nonce);
   }
@@ -29,7 +30,7 @@ class Pickup {
    * race would leave one more reaction on the promise of the close for as long as the channel is open.
    */
   async handOverUntilClosed(mailboxes: Mailboxes, now: () => Promise<UnixMilliseconds>): Promise<void> {
-    const { sendId, terms } = this.mailbox;
+    const { hexKey, terms } = this.mailbox;
     let isClosed = false;
     void this.#caller.isToldOfClose.then(() => {
       isClosed = true;
@@ -37,7 +38,7 @@ class Pickup {
     });
     while (!isClosed) {
       this.#wakeup = Promise.withResolvers();
-      const [earliest] = await mailboxes.waitingCiphertexts(sendId, (await now()) - terms.retentionMilliseconds);
+      const [earliest] = await mailboxes.waitingCiphertexts(hexKey, (await now()) - terms.retentionMilliseconds);
       if (earliest === undefined) {
         await this.#wakeup.promise;
         continue;
@@ -81,7 +82,7 @@ export class Pickups {
     };
   }
 
-  tellOfArrivalAt(sendId: string): void {
-    for (const pickup of this.#provenPickups) if (pickup.mailbox.sendId === sendId) pickup.tellOfArrival();
+  tellOfArrivalAt(hexKey: string): void {
+    for (const pickup of this.#provenPickups) if (pickup.mailbox.hexKey === hexKey) pickup.tellOfArrival();
   }
 }

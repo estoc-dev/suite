@@ -1,93 +1,60 @@
-import { DatabaseSync, type SQLOutputValue, type SQLTagStore } from "node:sqlite";
-import type { Link } from "@estoc/object";
+import { DatabaseSync, type SQLTagStore } from "node:sqlite";
 import type { UnixMilliseconds } from "@estoc/schema";
-import { readBytes, readLink, readNumber, readText } from "@estoc/store/sqlite";
-import type { Accounts } from "./accounts.ts";
+import { readBytes, readNumber, readText } from "@estoc/store/sqlite";
 import type { Mailboxes, OpenMailbox, WaitingCiphertext } from "./mailboxes.ts";
 import { computeCiphertextLink } from "./schemas.ts";
-
-export class SqliteAccounts implements Accounts {
-  readonly #database: DatabaseSync;
-  readonly #sql: SQLTagStore;
-
-  constructor(path: string) {
-    this.#database = openDatabase(
-      path,
-      "CREATE TABLE IF NOT EXISTS accounts (identifier TEXT PRIMARY KEY, acknowledgement TEXT NOT NULL);",
-    );
-    this.#sql = this.#database.createTagStore();
-  }
-
-  async add(identifier: Link<unknown>, acknowledgement: Link<unknown>): Promise<boolean> {
-    return this.#sql.run`INSERT OR IGNORE INTO accounts VALUES (${identifier}, ${acknowledgement})`.changes === 1;
-  }
-
-  async has(identifier: Link<unknown>): Promise<boolean> {
-    return this.#sql.get`SELECT 1 FROM accounts WHERE identifier = ${identifier}` !== undefined;
-  }
-
-  close(): void {
-    this.#database.close();
-  }
-}
 
 export class SqliteMailboxes implements Mailboxes {
   readonly #database: DatabaseSync;
   readonly #sql: SQLTagStore;
 
   constructor(path: string) {
-    this.#database = openDatabase(
-      path,
-      `
+    // why: given a bare name SQLite reads one that starts with `file:` as a URI, and `:memory:` as no file.
+    this.#database = new DatabaseSync(path.startsWith("/") ? path : `./${path}`);
+    // why: FULL, the default, leaves the journal's removal unsynced, so a write followed closely by a
+    // power loss can be rolled back.
+    this.#database.exec(`
+      PRAGMA synchronous = EXTRA;
       CREATE TABLE IF NOT EXISTS mailboxes (
-        request TEXT PRIMARY KEY,
-        acknowledgement TEXT NOT NULL,
-        key BLOB NOT NULL,
-        send_id TEXT NOT NULL UNIQUE,
-        pickup_id TEXT NOT NULL UNIQUE,
+        key TEXT PRIMARY KEY,
         retention_milliseconds INTEGER NOT NULL,
         quota_bytes INTEGER NOT NULL,
         message_limit_bytes INTEGER NOT NULL
       );
       CREATE TABLE IF NOT EXISTS messages (
-        send_id TEXT NOT NULL,
+        key TEXT NOT NULL,
         link TEXT NOT NULL,
         ciphertext BLOB NOT NULL,
         at INTEGER NOT NULL,
-        PRIMARY KEY (send_id, link)
+        PRIMARY KEY (key, link)
       );
-      `,
-    );
+    `);
     this.#sql = this.#database.createTagStore();
   }
 
-  async open(mailbox: OpenMailbox): Promise<OpenMailbox> {
-    const { request, acknowledgement, key, sendId, pickupId, terms } = mailbox;
-    const { changes } = this.#sql.run`
+  async open({ hexKey, terms }: OpenMailbox): Promise<void> {
+    this.#sql.run`
       INSERT OR IGNORE INTO mailboxes
-      VALUES (${request}, ${acknowledgement}, ${key}, ${sendId}, ${pickupId},
-        ${terms.retentionMilliseconds}, ${terms.quotaBytes}, ${terms.messageLimitBytes})
+      VALUES (${hexKey}, ${terms.retentionMilliseconds}, ${terms.quotaBytes}, ${terms.messageLimitBytes})
     `;
-    if (changes === 1) return mailbox;
-    const existingMailbox = await this.mailboxOpenedBy(request);
-    if (existingMailbox === undefined) throw new Error("another mailbox has the send or pickup id");
-    return existingMailbox;
   }
 
-  async mailboxOpenedBy(request: Link<unknown>): Promise<OpenMailbox | undefined> {
-    const row = this.#sql.get`SELECT * FROM mailboxes WHERE request = ${request}`;
-    return row && readMailbox(row);
-  }
-
-  async mailboxNamed(id: string): Promise<OpenMailbox | undefined> {
-    const row = this.#sql.get`
-      SELECT * FROM mailboxes WHERE send_id = ${id} OR pickup_id = ${id}
-    `;
-    return row && readMailbox(row);
+  async mailboxWithKey(hexKey: string): Promise<OpenMailbox | undefined> {
+    const row = this.#sql.get`SELECT * FROM mailboxes WHERE key = ${hexKey}`;
+    return (
+      row && {
+        hexKey,
+        terms: {
+          retentionMilliseconds: readNumber(row.retention_milliseconds),
+          quotaBytes: readNumber(row.quota_bytes),
+          messageLimitBytes: readNumber(row.message_limit_bytes),
+        },
+      }
+    );
   }
 
   async put(
-    sendId: string,
+    hexKey: string,
     ciphertext: Uint8Array,
     {
       at,
@@ -97,25 +64,25 @@ export class SqliteMailboxes implements Mailboxes {
   ): Promise<boolean> {
     const link = computeCiphertextLink(ciphertext);
     return this.#transaction(() => {
-      this.#removeExpired(sendId, since);
-      if (this.#sql.get`SELECT 1 FROM messages WHERE send_id = ${sendId} AND link = ${link}` !== undefined) return true;
+      this.#removeExpired(hexKey, since);
+      if (this.#sql.get`SELECT 1 FROM messages WHERE key = ${hexKey} AND link = ${link}` !== undefined) return true;
       const waitingBytes = readNumber(
-        this.#sql.get`SELECT total(length(ciphertext)) AS bytes FROM messages WHERE send_id = ${sendId}`?.bytes,
+        this.#sql.get`SELECT total(length(ciphertext)) AS bytes FROM messages WHERE key = ${hexKey}`?.bytes,
       );
       if (waitingBytes + ciphertext.length > quotaBytes) return false;
-      this.#sql.run`INSERT INTO messages VALUES (${sendId}, ${link}, ${ciphertext}, ${at})`;
+      this.#sql.run`INSERT INTO messages VALUES (${hexKey}, ${link}, ${ciphertext}, ${at})`;
       return true;
     });
   }
 
-  async waitingCiphertexts(sendId: string, since: UnixMilliseconds): Promise<readonly WaitingCiphertext[]> {
-    this.#removeExpired(sendId, since);
-    const rows = this.#sql.all`SELECT link, ciphertext FROM messages WHERE send_id = ${sendId} ORDER BY rowid`;
+  async waitingCiphertexts(hexKey: string, since: UnixMilliseconds): Promise<readonly WaitingCiphertext[]> {
+    this.#removeExpired(hexKey, since);
+    const rows = this.#sql.all`SELECT link, ciphertext FROM messages WHERE key = ${hexKey} ORDER BY rowid`;
     return rows.map((row) => {
       const link = readText(row.link);
       return {
         ciphertext: readBytes(row.ciphertext),
-        drop: async () => void this.#sql.run`DELETE FROM messages WHERE send_id = ${sendId} AND link = ${link}`,
+        drop: async () => void this.#sql.run`DELETE FROM messages WHERE key = ${hexKey} AND link = ${link}`,
       };
     });
   }
@@ -124,8 +91,8 @@ export class SqliteMailboxes implements Mailboxes {
     this.#database.close();
   }
 
-  #removeExpired(sendId: string, since: UnixMilliseconds): void {
-    this.#sql.run`DELETE FROM messages WHERE send_id = ${sendId} AND at < ${since}`;
+  #removeExpired(hexKey: string, since: UnixMilliseconds): void {
+    this.#sql.run`DELETE FROM messages WHERE key = ${hexKey} AND at < ${since}`;
   }
 
   #transaction<T>(write: () => T): T {
@@ -140,26 +107,4 @@ export class SqliteMailboxes implements Mailboxes {
       throw error;
     }
   }
-}
-
-const readMailbox = (row: Record<string, SQLOutputValue>): OpenMailbox => ({
-  request: readLink(row.request),
-  acknowledgement: readLink(row.acknowledgement),
-  key: readBytes(row.key),
-  sendId: readText(row.send_id),
-  pickupId: readText(row.pickup_id),
-  terms: {
-    retentionMilliseconds: readNumber(row.retention_milliseconds),
-    quotaBytes: readNumber(row.quota_bytes),
-    messageLimitBytes: readNumber(row.message_limit_bytes),
-  },
-});
-
-function openDatabase(path: string, schema: string): DatabaseSync {
-  // why: given a bare name SQLite reads one that starts with `file:` as a URI, and `:memory:` as no file.
-  const database = new DatabaseSync(path.startsWith("/") ? path : `./${path}`);
-  // why: FULL, the default, leaves the journal's removal unsynced, so a write followed closely by a
-  // power loss can be rolled back.
-  database.exec(`PRAGMA synchronous = EXTRA; ${schema}`);
-  return database;
 }

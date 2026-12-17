@@ -1,4 +1,12 @@
-import { type Blob, type Link, SchemaObject, TaggedObject, taggedObjectOf, type ValueMap } from "@estoc/object";
+import {
+  type Blob,
+  DataObject,
+  type Link,
+  SchemaObject,
+  TaggedObject,
+  taggedObjectOf,
+  type ValueMap,
+} from "@estoc/object";
 import { type CurveScheme, ed25519, eip191, solanaOffchain } from "../src/index.ts";
 
 export const schemes: readonly CurveScheme[] = [ed25519, eip191, solanaOffchain];
@@ -17,7 +25,8 @@ export function blobOf({ link, blobs }: LinkWithBlobs): Blob {
 
 export function dataOf({ link, blobs }: LinkWithBlobs): ValueMap {
   const object = new TaggedObject(blobOf({ link, blobs }));
-  return new SchemaObject(new TaggedObject(blobOf({ link: object.descriptor, blobs }))).dataOf(object);
+  const schema = new SchemaObject(new TaggedObject(blobOf({ link: object.descriptor, blobs })));
+  return new DataObject(object, schema).data;
 }
 
 export const descriptorOf = (read: LinkWithBlobs): Link<unknown> => new TaggedObject(blobOf(read)).descriptor;

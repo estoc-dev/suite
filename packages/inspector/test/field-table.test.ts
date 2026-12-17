@@ -2,15 +2,17 @@ import {
   Blob,
   type Link,
   LinkValue,
+  MisfitObject,
   ObjectValue,
   objectFormat,
   schemaRoot,
+  TaggedObject,
   type Value,
   type ValueMap,
 } from "@estoc/object";
 import { array, integer, link, optional, schema, set, string, unixMilliseconds } from "@estoc/schema";
-import { describe, expect, it } from "vitest";
-import { fieldTableOf, inspect, type Slot } from "../src/index.ts";
+import { assert, describe, expect, it } from "vitest";
+import { fieldTableOf, inspectObject, type Slot } from "../src/index.ts";
 import { readerOf } from "./fixtures.ts";
 
 const noteSchema = schema("Note", {
@@ -21,21 +23,15 @@ const noteSchema = schema("Note", {
 });
 const photo = new LinkValue(new Blob(new TextEncoder().encode("a photo")).link);
 
-async function inspectedTableOf(
-  data: ValueMap,
-  schemaLink: Link<unknown> = noteSchema.link,
-  ...others: readonly Blob[]
-) {
-  const blob = new Blob(objectFormat.encode(new ObjectValue(schemaLink, data)));
-  const inspection = await inspect(blob.link, readerOf(blob, ...noteSchema.blobs, ...others));
-  if (inspection.kind !== "object") throw new Error(`read as ${inspection.kind}`);
-  return { ...fieldTableOf(inspection), schema: inspection.schema };
+async function inspectionOf(data: ValueMap, schemaLink: Link<unknown> = noteSchema.link, ...others: readonly Blob[]) {
+  const object = new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schemaLink, data))));
+  return inspectObject(object, readerOf(...noteSchema.blobs, ...others));
 }
 
-async function tableOf(...given: Parameters<typeof inspectedTableOf>) {
-  const { rows, ...table } = await inspectedTableOf(...given);
-  if (rows === undefined) throw new Error("the data is not read as fields");
-  return { ...table, rows };
+async function tableOf(...given: Parameters<typeof inspectionOf>) {
+  const table = fieldTableOf(await inspectionOf(...given));
+  if (table === undefined) throw new Error("the data is not read as fields");
+  return table;
 }
 
 const slot = (
@@ -157,49 +153,40 @@ describe("the rows of an object", () => {
   });
 
   it("hold each problem at one slot", async () => {
-    const { rows, unplacedProblems, schema } = await tableOf({
-      replies: [photo, "a reply", 7],
-      title: "Hello",
-      at: "now",
-    });
-    if (schema.kind !== "schema") throw new Error(`the schema is ${schema.kind}`);
-    expect(schema.problems).toHaveLength(5);
-    expect(problemsIn(rows)).toHaveLength(5);
-    expect(unplacedProblems).toEqual([]);
+    const misfit = await inspectionOf({ replies: [photo, "a reply", 7], title: "Hello", at: "now" });
+    assert.instanceOf(misfit, MisfitObject);
+    const table = fieldTableOf(misfit);
+    expect(problemsIn(table?.rows ?? []).toSorted()).toEqual(misfit.problems.map(({ message }) => message).toSorted());
+    expect(misfit.problems).toHaveLength(5);
   });
 
-  it("hold the problem of a field whose name holds `: ` or `/`, when it reads as that of no other slot", async () => {
-    const named = schema("Named", { "label: detail": string(), "a/0": string() });
-    const { rows, unplacedProblems } = await tableOf({ "label: detail": 8, "a/0": 7 }, named.link, ...named.blobs);
-    expect(rows.map((row) => row.slot)).toEqual([slot(7, ["not a string"]), slot(8, ["not a string"])]);
-    expect(unplacedProblems).toEqual([]);
-  });
-
-  it("hold at no slot a problem that reads as that of more than one, and leave it unplaced", async () => {
+  it("hold each problem at its own value, where the name of a field reads as the place of another", async () => {
     const named = schema("Named", { a: array(string()), "a/0": string(), label: string(), "label: detail": string() });
-    const { rows, unplacedProblems } = await tableOf(
+    const { rows } = await tableOf(
       { a: ["valid nested text"], "a/0": 7, label: "valid field text", "label: detail": 8 },
       named.link,
       ...named.blobs,
     );
-    expect(problemsIn(rows)).toEqual([]);
-    expect(unplacedProblems).toEqual(["#/a/0: not a string", "#/label: detail: not a string"]);
+    expect(Object.fromEntries(rows.map(({ name, slot }) => [name, slot]))).toEqual({
+      a: slot(["valid nested text"], [], [{ key: "0", slot: slot("valid nested text") }]),
+      "a/0": slot(7, ["not a string"]),
+      label: slot("valid field text"),
+      "label: detail": slot(8, ["not a string"]),
+    });
   });
 
   it("are typed where the schema has fields, also where it has none of those that the data holds", async () => {
     const nothing = schema("Nothing", {});
     expect(await tableOf({ text: "a note", replies: [] })).toMatchObject({ isTyped: true });
     expect(await tableOf({ text: "a note" }, nothing.link, ...nothing.blobs)).toMatchObject({ isTyped: true });
-    expect(await inspectedTableOf({ text: "a note" }, photo.link)).toMatchObject({ isTyped: false });
   });
 
   it("are not typed for a schema, and hold each problem of it at the part of a field that it is of", async () => {
-    const { rows, isTyped, unplacedProblems } = await tableOf(
+    const { rows, isTyped } = await tableOf(
       { title: "Float", fields: { value: { type: "float" }, tags: { type: "array" } } },
       schemaRoot.link,
     );
     expect(isTyped).toBe(false);
-    expect(unplacedProblems).toEqual([]);
     expect(rows).toEqual([
       { name: "title", field: undefined, slot: slot("Float") },
       {
@@ -236,21 +223,39 @@ describe("the rows of an object", () => {
     ]);
   });
 
-  it("hold at no slot the problem of what a schema leaves out, which has no row, and leave it unplaced", async () => {
-    const { rows, unplacedProblems } = await tableOf({ fields: {} }, schemaRoot.link);
-    expect(rows.map(({ name }) => name)).toEqual(["fields"]);
-    expect(unplacedProblems).toEqual(["#/title: left out"]);
+  it("are the title and the fields of a schema that fits, with no problems", async () => {
+    const { rows, isTyped } = await tableOf({ title: "Empty", fields: {} }, schemaRoot.link);
+    expect(isTyped).toBe(false);
+    expect(rows).toEqual([
+      { name: "title", field: undefined, slot: slot("Empty") },
+      { name: "fields", field: undefined, slot: slot({}) },
+    ]);
   });
 
-  it("are none when the reader has no blob for its schema, which alone reads its data as fields", async () => {
-    const { rows } = await inspectedTableOf({ text: 7, title: "Hello" }, photo.link);
-    expect(rows).toBeUndefined();
+  it("end with what a schema leaves out, though the schema root has no fields to name it", async () => {
+    const { rows } = await tableOf({ fields: {} }, schemaRoot.link);
+    expect(rows).toEqual([
+      { name: "fields", field: undefined, slot: slot({}) },
+      { name: "title", field: undefined, slot: slot(undefined, ["left out"]) },
+    ]);
+  });
+});
+
+describe("an object whose data is not read as fields", () => {
+  const objectBytesHex = (data: string) =>
+    `da656f663f82da656f66215820${noteSchema.link.slice("sha256:".length)}${data}`;
+
+  it("has no table when the reader has no blob for its schema, which alone reads its data as fields", async () => {
+    expect(fieldTableOf(await inspectionOf({ text: 7, title: "Hello" }, photo.link))).toBeUndefined();
   });
 
-  it("are none when what it names as its schema is not one", async () => {
+  it("has no table when what it names as its schema is not one", async () => {
     const notSchema = new Blob(objectFormat.encode(new ObjectValue(noteSchema.link, { text: "a note", replies: [] })));
-    const { rows, schema } = await inspectedTableOf({ text: 7 }, notSchema.link, notSchema);
-    expect(schema.kind).toBe("refused");
-    expect(rows).toBeUndefined();
+    expect(fieldTableOf(await inspectionOf({ text: 7 }, notSchema.link, notSchema))).toBeUndefined();
+  });
+
+  it("has no table when its data is not a map", async () => {
+    const listing = new TaggedObject(new Blob(Uint8Array.from(Buffer.from(objectBytesHex("80"), "hex"))));
+    expect(fieldTableOf(await inspectObject(listing, readerOf(...noteSchema.blobs)))).toBeUndefined();
   });
 });

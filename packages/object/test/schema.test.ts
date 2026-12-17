@@ -1,6 +1,6 @@
+import { hexToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import {
-  AbsentBlob,
   Blob,
   CborSequence,
   DataObject,
@@ -8,10 +8,10 @@ import {
   encodeSchema,
   itemsOf,
   LinkValue,
+  MisfitObject,
   ObjectValue,
   objectFormat,
-  RefusedSchema,
-  readSchemaOf,
+  type Schema,
   SchemaObject,
   schemaRoot,
   TaggedObject,
@@ -36,7 +36,7 @@ describe("a schema object", () => {
     expect(read.descriptor).toBe(schemaRoot.link);
   });
 
-  it("reads a schema written out by hand", () => {
+  it("reads a schema from an object made of its document", () => {
     expect(new SchemaObject(objectOfDocument(loginDocument)).link).toBe(login.link);
   });
 
@@ -100,9 +100,8 @@ describe("the schema root", () => {
 
   it("is the schema of schemas", () => {
     expect(schemaRoot.title).toBe("Estoc Schema");
-    expect(schemaRoot.dataOf(login)).toEqual(loginDocument);
-    expect(schemaRoot.problemsIn({ title: "Note" })).toEqual(["#/fields: left out"]);
-    expect(() => schemaRoot.dataOf(encodeObject(other, { title: "Login" }))).toThrow(/is written to/);
+    expect(schemaRoot.checkObject(login)).toEqual(login);
+    expect(schemaRoot.checkObject(login)).toBeInstanceOf(SchemaObject);
   });
 
   it("is the schema of no data object at compile time", () => {
@@ -119,135 +118,125 @@ describe("the document of a schema object", () => {
   const note = (fields: Value) => ({ title: "Note", fields });
 
   it.each<[string, ValueMap, readonly string[]]>([
-    ["without a title", { fields: {} }, ["#/title: left out"]],
-    ["whose title is not a string", { title: 1, fields: {} }, ["#/title: not a string"]],
-    ["without fields", { title: "Note" }, ["#/fields: left out"]],
-    ["whose fields are an array", note([]), ["#/fields: not a map"]],
-    ["whose fields are a number", note(7), ["#/fields: not a map"]],
+    ["without a title", { fields: {} }, ['["title"]: left out']],
+    ["whose title is not a string", { title: 1, fields: {} }, ['["title"]: not a string']],
+    ["without fields", { title: "Note" }, ['["fields"]: left out']],
+    ["whose fields are an array", note([]), ['["fields"]: not a map']],
+    ["whose fields are a number", note(7), ['["fields"]: not a map']],
     [
       "with another member",
       { title: "Note", fields: {}, description: "A note." },
-      ["#/description: not a field of the schema"],
+      ['["description"]: not a field of the schema'],
     ],
-    ["with a field that is a type by name", note({ text: "string" }), ["#/fields/text: not a map"]],
+    ["with a field that is a type by name", note({ text: "string" }), ['["fields","text"]: not a map']],
     [
       "with a field that is a link, which no place in a document takes",
       note({ text: new LinkValue(login.link) }),
-      ["#/fields/text: not a map"],
+      ['["fields","text"]: not a map'],
     ],
-    ["with a field of no type", note({ text: {} }), ["#/fields/text: holds no type"]],
+    ["with a field of no type", note({ text: {} }), ['["fields","text"]: holds no type']],
     [
       "with a field of a type that is none of the seven",
       note({ at: { type: "number" } }),
-      ["#/fields/at/type: not one of array, set, link, bytes, integer, string, boolean"],
+      ['["fields","at","type"]: not one of array, set, link, bytes, integer, string, boolean'],
     ],
     [
       "with a field of a type that is named as what every object inherits",
       note({ at: { type: "constructor", format: "date" } }),
       [
-        "#/fields/at/type: not one of array, set, link, bytes, integer, string, boolean",
-        "#/fields/at/format: its type has no format",
+        '["fields","at","type"]: not one of array, set, link, bytes, integer, string, boolean',
+        '["fields","at","format"]: its type has no format',
       ],
     ],
     [
       "with a field whose type is a map",
       note({ at: { type: { toString: 1 }, format: "date" } }),
       [
-        "#/fields/at/type: not one of array, set, link, bytes, integer, string, boolean",
-        "#/fields/at/format: its type has no format",
+        '["fields","at","type"]: not one of array, set, link, bytes, integer, string, boolean',
+        '["fields","at","format"]: its type has no format',
       ],
     ],
     [
       "with a field holding another member",
       note({ text: { type: "string", title: "Text" } }),
-      ["#/fields/text/title: not a member of a type"],
+      ['["fields","text","title"]: not a member of a type'],
     ],
     [
       "with an array that says no items",
       note({ tags: { type: "array" } }),
-      ["#/fields/tags: does not say what its items are"],
+      ['["fields","tags"]: does not say what its items are'],
     ],
     [
       "with a set that says no items",
       note({ tags: { type: "set" } }),
-      ["#/fields/tags: does not say what its items are"],
+      ['["fields","tags"]: does not say what its items are'],
     ],
     [
       "with an array whose items are a type by name",
       note({ tags: { type: "array", items: "string" } }),
-      ["#/fields/tags/items: not a map"],
+      ['["fields","tags","items"]: not a map'],
     ],
     [
       "with an array of arrays",
       note({ rows: { type: "array", items: { type: "array", items: { type: "string" } } } }),
       [
-        "#/fields/rows/items/type: not one of link, bytes, integer, string, boolean",
-        "#/fields/rows/items/items: not a member of a type",
+        '["fields","rows","items","type"]: not one of link, bytes, integer, string, boolean',
+        '["fields","rows","items","items"]: not a member of a type',
       ],
     ],
     [
       "with a set of sets",
       note({ rows: { type: "set", items: { type: "set" } } }),
-      ["#/fields/rows/items/type: not one of link, bytes, integer, string, boolean"],
+      ['["fields","rows","items","type"]: not one of link, bytes, integer, string, boolean'],
     ],
     [
       "with an optional array",
       note({ tags: { type: "array", items: { type: "string" }, optional: true } }),
-      ["#/fields/tags/optional: an array or a set may hold no items, so it is not optional"],
+      ['["fields","tags","optional"]: an array or a set may hold no items, so it is not optional'],
     ],
     [
       "with an optional set",
       note({ tags: { type: "set", items: { type: "string" }, optional: true } }),
-      ["#/fields/tags/optional: an array or a set may hold no items, so it is not optional"],
+      ['["fields","tags","optional"]: an array or a set may hold no items, so it is not optional'],
     ],
     [
       "with items in what is not an array",
       note({ text: { type: "string", items: { type: "string" } } }),
-      ["#/fields/text/items: only an array or a set has items"],
+      ['["fields","text","items"]: only an array or a set has items'],
     ],
     [
       "with a format that its type has not",
       note({ at: { type: "integer", format: "unix-seconds" } }),
-      ["#/fields/at/format: not one of unix-milliseconds"],
+      ['["fields","at","format"]: not one of unix-milliseconds'],
     ],
     [
       "with a format on a type that has none",
       note({ nonce: { type: "bytes", format: "unix-milliseconds" } }),
-      ["#/fields/nonce/format: its type has no format"],
+      ['["fields","nonce","format"]: its type has no format'],
     ],
     [
       "with a field marked optional with false",
       note({ text: { type: "string", optional: false } }),
-      ["#/fields/text/optional: not true"],
+      ['["fields","text","optional"]: not true'],
     ],
     [
       "with optional items",
       note({ tags: { type: "array", items: { type: "string", optional: true } } }),
-      ["#/fields/tags/items/optional: not a member of a type"],
+      ['["fields","tags","items","optional"]: not a member of a type'],
     ],
     [
       "with several fields that are no type",
       { title: 1, fields: { at: { type: "number" }, text: { type: "string" }, tags: 7 } },
       [
-        "#/title: not a string",
-        "#/fields/at/type: not one of array, set, link, bytes, integer, string, boolean",
-        "#/fields/tags: not a map",
+        '["title"]: not a string',
+        '["fields","at","type"]: not one of array, set, link, bytes, integer, string, boolean',
+        '["fields","tags"]: not a map',
       ],
     ],
   ])("is refused %s, for each of its problems", (_, data, problems) => {
     expect(() => new SchemaObject(objectOfDocument(data))).toThrow(
       new Error(`the data does not fit its schema: ${problems.join("; ")}`),
     );
-  });
-});
-
-describe("the problems in data", () => {
-  it("are none where the data fits, and one for each member or field that does not", () => {
-    expect(login.problemsIn({ audience: "https://app.estoc.dev", nonce: "6f1c" })).toEqual([]);
-    expect(login.problemsIn({ audience: "https://app.estoc.dev", more: 1 })).toEqual([
-      "#/more: not a field of the schema",
-      "#/nonce: left out",
-    ]);
   });
 });
 
@@ -277,54 +266,81 @@ describe("the name of a type", () => {
   });
 });
 
-describe("the schema of an object", () => {
-  const readerOf = (...blobs: readonly Blob[]) => new Map(blobs.map((blob) => [blob.link, blob]));
-  const image = new Blob(Uint8Array.of(0x89, 0x50, 0x4e, 0x47));
+describe("an object checked against a schema", () => {
+  const taggedObjectHolding = (schema: Schema, data: ValueMap) =>
+    new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schema.link, data))));
 
-  it("is the schema root for a schema, read with no blob for the root", async () => {
-    expect(await readSchemaOf(readerOf(), new TaggedObject(login))).toBe(schemaRoot);
+  it("is a data object of the schema where its data fits", () => {
+    const data = { audience: "https://app.estoc.dev", nonce: "6f1c" };
+    const object = login.checkObject(taggedObjectHolding(login, data));
+    expect(object).toBeInstanceOf(DataObject);
+    expect(object).toMatchObject({ data, schema: login });
   });
 
-  it("is the schema its descriptor links to", async () => {
-    const schema = await readSchemaOf(
-      readerOf(login),
-      new TaggedObject(encodeObject(login, { audience: "a", nonce: "n" })),
+  it("is a misfit that holds its data and a problem for each member or field that does not fit", () => {
+    const object = taggedObjectHolding(login, { audience: "https://app.estoc.dev", more: 1 });
+    const misfit = login.checkObject(object);
+    expect(misfit).toEqual(
+      new MisfitObject(object, login, { audience: "https://app.estoc.dev", more: 1 }, [
+        { path: ["more"], message: "not a field of the schema" },
+        { path: ["nonce"], message: "left out" },
+      ]),
     );
-    expect(schema).toEqual(login);
+    expect(misfit).toHaveProperty("reason", '["more"]: not a field of the schema; ["nonce"]: left out');
   });
 
-  it.each<[string, Blob]>([
-    ["bytes", image],
-    ["an object of another schema", encodeObject(other, { title: "Login" })],
-  ])("is refused where its descriptor links to %s, by an error that has the link", async (_, descriptor) => {
-    const object = new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(descriptor.link, {}))));
-    const reading = readSchemaOf(readerOf(descriptor), object);
-    await expect(reading).rejects.toBeInstanceOf(RefusedSchema);
-    await expect(reading).rejects.toMatchObject({
-      link: descriptor.link,
-      message: `${descriptor.link} is not a schema`,
+  it("is a misfit without data where it is written to another schema, though it fits that one", () => {
+    const object = encodeObject(other, { title: "Login" });
+    const reason = `the object is written to ${other.link}, not to ${login.link}`;
+    const misfit = login.checkObject(object);
+    expect(misfit).toEqual(new MisfitObject(object, login, undefined, [{ path: [], message: reason }]));
+    expect(misfit).toHaveProperty("reason", reason);
+    expect(other.checkObject(object)).toEqual(object);
+  });
+
+  it("is a misfit without data where its data is not a map of fields", () => {
+    const listing = new TaggedObject(
+      new Blob(hexToBytes(`da656f663f82da656f66215820${login.link.slice("sha256:".length)}80`)),
+    );
+    expect(login.checkObject(listing)).toMatchObject({
+      data: undefined,
+      problems: [{ path: [], message: expect.stringContaining("map of its fields") }],
     });
   });
 
-  it("is refused where its descriptor is of the schema root and does not fit it", async () => {
-    const float = new Blob(
-      objectFormat.encode(new ObjectValue(schemaRoot.link, { title: "Float", fields: { v: { type: "float" } } })),
+  // why: written out by hand, as nothing in the package writes a value that no field holds.
+  it.each([
+    ["null", "f6", "not a value of the fields of an object"],
+    ["a float", "f93e00", "a number is an integer of magnitude up to 2^53 - 1"],
+    ["a tag other than that of a link", "c100", "the fields of an object hold no tag but that of a link"],
+    ["a map with a key that is no string", "a10000", "the keys of a map are strings"],
+  ])("is a misfit without data where a value in it is %s, with the path to that value", (_, hex, message) => {
+    const tagged = new TaggedObject(
+      new Blob(hexToBytes(`da656f663f82da656f66215820${login.link.slice("sha256:".length)}a1656e6f6e63658200${hex}`)),
     );
-    const object = new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(float.link, {}))));
-    const reading = readSchemaOf(readerOf(float), object);
-    await expect(reading).rejects.toBeInstanceOf(RefusedSchema);
-    await expect(reading).rejects.toThrow(/not one of/);
+    const problems = [{ path: ["nonce", "1"], message }];
+    expect(login.checkObject(tagged)).toEqual(new MisfitObject(tagged, login, undefined, problems));
+    expect(() => new DataObject(tagged, login)).toThrow(`["nonce","1"]: ${message}`);
   });
 
-  it("is not read where the blob of its descriptor is absent", async () => {
-    const object = new TaggedObject(encodeObject(login, { audience: "a", nonce: "n" }));
-    await expect(readSchemaOf(readerOf(), object)).rejects.toThrow(AbsentBlob);
+  it("is a misfit whose reason tells a field with a slash in its name from an item of another field", () => {
+    const paths = encodeSchema({
+      title: "Paths",
+      fields: { a: { type: "array", items: { type: "string" } }, "a/0": { type: "string" } },
+    });
+    expect(paths.checkObject(taggedObjectHolding(paths, { a: [7], "a/0": 8 }))).toHaveProperty(
+      "reason",
+      '["a","0"]: not a string; ["a/0"]: not a string',
+    );
   });
 
-  it("is not read, and not refused, where the reader fails, whose error it passes on", async () => {
-    const object = new TaggedObject(encodeObject(login, { audience: "a", nonce: "n" }));
-    const closed = new Error("the channel closed before the reply");
-    await expect(readSchemaOf({ get: () => Promise.reject(closed) }, object)).rejects.toBe(closed);
+  it("is a misfit of the schema root where it is written to it and its document does not fit", () => {
+    const float = taggedObjectHolding(schemaRoot, { title: "Float", fields: { v: { type: "float" } } });
+    expect(schemaRoot.checkObject(float)).toMatchObject({
+      schema: schemaRoot,
+      data: { title: "Float" },
+      problems: [{ path: ["fields", "v", "type"], message: expect.stringContaining("not one of") }],
+    });
   });
 });
 

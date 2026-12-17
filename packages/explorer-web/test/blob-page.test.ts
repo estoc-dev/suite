@@ -38,22 +38,17 @@ const signature = await signatures.sign(body, agent, signedIdentity);
 describe("the page of a blob", () => {
   it("holds what the reader gives for the link, read as an object where it is one", async () => {
     const reader = readerOf(body, ...markdownBodySchema.blobs);
-    expect((await readBlobPage(reader, body.link)).inspection).toMatchObject({
-      kind: "object",
-      link: body.link,
-      data: { text: "## Identity\n" },
-      schema: { kind: "schema", link: markdownBodySchema.link, problems: [] },
-    });
+    expect((await readBlobPage(reader, body.link)).inspection).toEqual(body);
   });
 
   it("holds no reading for bytes that are not an object, and for a link with no blob", async () => {
     const blob = new Blob(Uint8Array.of(0, 10, 255));
     expect(await readBlobPage(readerOf(blob), blob.link)).toEqual({
-      inspection: { kind: "bytes", link: blob.link, blob },
+      inspection: blob,
       reading: undefined,
     });
     expect(await readBlobPage(readerOf(), body.link)).toEqual({
-      inspection: { kind: "absent", link: body.link },
+      inspection: new AbsentBlob(body.link),
       reading: undefined,
     });
   });
@@ -83,7 +78,7 @@ describe("the reading of a blob", () => {
     const expectedReading = {
       kind: "unread",
       as: bodyReading,
-      error: new Error("the data does not fit its schema: #/text: not a string"),
+      error: new Error('the data does not fit its schema: ["text"]: not a string'),
     };
     expect(await readingAt(misfit, markdownBodySchema.blobs)).toEqual(expectedReading);
     expect(await readingAt(misfit)).toEqual(expectedReading);

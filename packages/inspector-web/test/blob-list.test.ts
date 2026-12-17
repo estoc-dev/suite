@@ -16,25 +16,18 @@ const listOf = (root: DataObject, blobs: Iterable<Blob>) =>
 describe("the blob list of a bundle", () => {
   it("has the root, then the blobs as the bundle carries them", async () => {
     const blobs = await listOf(note, [photo, reply]);
-    expect(blobs.map(({ inspection }) => inspection.link)).toEqual([note.link, photo.link, reply.link]);
     expect(blobs.map(({ blob }) => blob.link)).toEqual([note.link, photo.link, reply.link]);
     expect(blobs.map(({ isRoot }) => isRoot)).toEqual([true, false, false]);
   });
 
   it("has what each blob reads as through the bundle", async () => {
     const blobs = await listOf(note, [photo, ...noteSchema.blobs]);
-    expect(blobs.map(({ inspection }) => inspection.kind)).toEqual(["object", "bytes", "object", "bytes"]);
-    expect(blobs.map(({ inspection }) => inspection.kind === "object" && inspection.schema.kind)).toEqual([
-      "schema",
-      false,
-      "root",
-      false,
-    ]);
+    expect(blobs.map(({ inspection }) => inspection)).toEqual([note, photo, noteSchema, new Blob(schemaRoot.bytes)]);
   });
 
   it("reaches from the root the blobs that links in data and the schemas named lead to", async () => {
     const blobs = await listOf(note, [reply, photo, ...noteSchema.blobs]);
-    expect(blobs.map(({ inspection }) => inspection.link)).toEqual([
+    expect(blobs.map(({ blob }) => blob.link)).toEqual([
       note.link,
       reply.link,
       photo.link,

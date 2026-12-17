@@ -1,4 +1,4 @@
-import { decodeSequence, getEncoded, type ObjectCreator, type Simple, type Tag } from "cbor2";
+import { decodeSequence, getEncoded, type ObjectCreator, SequenceEvents, type Simple, type Tag } from "cbor2";
 
 /** why: the entries of a map are kept as CBOR gives them, as two keys that CBOR tells apart, such as 1 and 1.0, are one key of a JavaScript map. */
 export class CborMap {
@@ -43,6 +43,17 @@ export class CborSequence {
   get onlyItem(): CborValue {
     if (this.items.length !== 1) throw new Error(`the bytes hold ${this.items.length} CBOR items, not one`);
     return this.items[0];
+  }
+}
+
+const tagMajorType = 6;
+
+export function startsWithTag(bytes: Uint8Array, tag: number): boolean {
+  try {
+    const head = new SequenceEvents(bytes).peek();
+    return head !== undefined && head[0] === tagMajorType && head[2] === tag;
+  } catch {
+    return false;
   }
 }
 

@@ -1,8 +1,10 @@
-import type { CborValue } from "./cbor.ts";
+import { type CborValue, startsWithTag } from "./cbor.ts";
 import { Blob, type Link } from "./link.ts";
 import { DecodedObject, objectFormat, readFields } from "./object-format.ts";
+import { describeProblems, type Problem } from "./problem.ts";
 import type { Schema, SchemaObject } from "./schema.ts";
 import { ObjectValue, type ValueMap } from "./value.ts";
+import { objectTag, UnreadableData } from "./value-encoding.ts";
 
 let fieldsOfObject: (object: TaggedObject) => ValueMap;
 
@@ -45,12 +47,65 @@ export function fieldsWrittenTo(schema: Schema, object: TaggedObject): ValueMap 
   return fieldsOfObject(object);
 }
 
-export function taggedObjectOf(blob: Blob): TaggedObject | undefined {
+export class MalformedObject {
+  readonly blob: Blob;
+  readonly reason: string;
+
+  constructor(blob: Blob, reason: string) {
+    this.blob = blob;
+    this.reason = reason;
+  }
+}
+
+export class MisfitObject {
+  readonly object: TaggedObject;
+  readonly schema: Schema;
+  readonly data: ValueMap | undefined;
+  readonly problems: readonly Problem[];
+
+  constructor(object: TaggedObject, schema: Schema, data: ValueMap | undefined, problems: readonly Problem[]) {
+    this.object = object;
+    this.schema = schema;
+    this.data = data;
+    this.problems = problems;
+  }
+
+  get reason(): string {
+    return describeProblems(this.problems);
+  }
+}
+
+const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+export function misfitOf(
+  object: TaggedObject,
+  schema: Schema,
+  problemsOf: (data: ValueMap) => Iterable<Problem>,
+): MisfitObject | undefined {
+  let data: ValueMap;
+  try {
+    data = fieldsWrittenTo(schema, object);
+  } catch (error) {
+    const problem = error instanceof UnreadableData ? error.problem : { path: [], message: reasonOf(error) };
+    return new MisfitObject(object, schema, undefined, [problem]);
+  }
+  const problems = Array.from(problemsOf(data));
+  return problems.length === 0 ? undefined : new MisfitObject(object, schema, data, problems);
+}
+
+export const hasObjectTag = (blob: Blob): boolean => startsWithTag(blob.bytes, objectTag);
+
+export function checkObject(blob: Blob): TaggedObject | MalformedObject {
   try {
     return new TaggedObject(blob);
-  } catch {
-    return undefined;
+  } catch (error) {
+    return new MalformedObject(blob, reasonOf(error));
   }
+}
+
+export function taggedObjectOf(blob: Blob): TaggedObject | undefined {
+  const object = checkObject(blob);
+  return object instanceof TaggedObject ? object : undefined;
 }
 
 export class DataObject<F extends ValueMap = ValueMap> extends TaggedObject {
@@ -60,7 +115,7 @@ export class DataObject<F extends ValueMap = ValueMap> extends TaggedObject {
 
   constructor(object: TaggedObject, schema: SchemaObject<F>) {
     super(object);
-    this.data = schema.validate(schema.dataOf(this));
+    this.data = schema.validate(fieldsWrittenTo(schema, this));
     this.schema = schema;
   }
 }
@@ -120,14 +175,8 @@ export async function readObjectNaming<F extends ValueMap>(
 export function objectFitting<F extends ValueMap>(blob: Blob, schema: SchemaObject<F>): DataObject<F> | undefined {
   const object = taggedObjectOf(blob);
   if (object === undefined) return undefined;
-  let fields: ValueMap;
-  try {
-    fields = schema.dataOf(object);
-  } catch {
-    return undefined;
-  }
-  if (schema.problemsIn(fields).length > 0) return undefined;
-  return new DataObject(object, schema);
+  const checkedObject = schema.checkObject(object);
+  return checkedObject instanceof DataObject ? checkedObject : undefined;
 }
 
 export async function readObjectFitting<F extends ValueMap>(

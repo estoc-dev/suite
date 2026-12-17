@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { markdownBodyOf, markdownBodySchema } from "@estoc/blog";
-import { inspect } from "@estoc/inspector";
+import { inspectObject } from "@estoc/inspector";
 import {
   AbsentBlob,
   Blob,
@@ -10,6 +10,7 @@ import {
   objectFormat,
   SchemaObject,
   schemaRoot,
+  TaggedObject,
   type ValueMap,
 } from "@estoc/object";
 import { array, schema, string, unixMilliseconds } from "@estoc/schema";
@@ -25,12 +26,10 @@ async function viewOf(
   data: ValueMap,
   reading?: Reading,
 ): Promise<HTMLElement> {
-  const blob = new Blob(objectFormat.encode(new ObjectValue(objectSchema.link, data)));
-  const blobs = [blob, ...(objectSchema instanceof SchemaObject ? objectSchema.blobs : [objectSchema])];
+  const object = new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(objectSchema.link, data))));
+  const blobs = objectSchema instanceof SchemaObject ? objectSchema.blobs : [objectSchema];
   const reader = new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
-  const inspection = await inspect(blob.link, reader);
-  if (inspection.kind !== "object") throw new Error(`read as ${inspection.kind}`);
-  return objectView(inspection, reading);
+  return objectView(await inspectObject(object, reader), reading);
 }
 
 const textsOf = (view: HTMLElement, selector: string) =>
@@ -39,7 +38,7 @@ const textsOf = (view: HTMLElement, selector: string) =>
 const partsOf = (view: HTMLElement) => Array.from(view.children, ({ className, tagName }) => className || tagName);
 
 describe("the view of an object", () => {
-  it("lists once, under the schema, a problem that reads as that of more than one value", async () => {
+  it("marks a problem at its own value, where the name of a field reads as the place of another", async () => {
     const named = schema("Named", { a: array(string()), "a/0": string(), label: string(), "label: detail": string() });
     const view = await viewOf(named, {
       a: ["valid nested text"],
@@ -47,11 +46,12 @@ describe("the view of an object", () => {
       label: "valid field text",
       "label: detail": 8,
     });
-    expect(textsOf(view, "table .problem")).toEqual([]);
-    expect(textsOf(view, ".head .problem")).toEqual([
-      "The data does not fit it: 2 problems.",
-      "#/a/0: not a string",
-      "#/label: detail: not a string",
+    expect(textsOf(view, ".head .problem")).toEqual(["The data does not fit it: 2 problems."]);
+    expect(textsOf(view, "tbody tr")).toEqual([
+      "a" + "array · 1 item" + '0"valid nested text"' + "array of string",
+      "a/0" + "7" + "not a string" + "string",
+      "label" + '"valid field text"' + "string",
+      "label: detail" + "8" + "not a string" + "string",
     ]);
   });
 
@@ -93,16 +93,16 @@ describe("the view of an object", () => {
     const caption = new Blob(new TextEncoder().encode("a caption"));
     const linkHex = (link: Link<unknown>) => `da656f66215820${Buffer.from(digestOf(link)).toString("hex")}`;
     const album = schema("Album", { title: string() });
-    const object = new Blob(
-      Uint8Array.from(
-        Buffer.from(`da656f663f82${linkHex(album.link)}83${linkHex(photo.link)}01${linkHex(caption.link)}`, "hex"),
+    const object = new TaggedObject(
+      new Blob(
+        Uint8Array.from(
+          Buffer.from(`da656f663f82${linkHex(album.link)}83${linkHex(photo.link)}01${linkHex(caption.link)}`, "hex"),
+        ),
       ),
     );
     const viewOver = async (...blobs: Blob[]) => {
-      const reader = new Map<Link<unknown>, Blob>([object, ...blobs].map((blob) => [blob.link, blob]));
-      const inspection = await inspect(object.link, reader);
-      if (inspection.kind !== "object") throw new Error(`read as ${inspection.kind}`);
-      return objectView(inspection);
+      const reader = new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
+      return objectView(await inspectObject(object, reader));
     };
 
     it.each([
@@ -113,6 +113,24 @@ describe("the view of an object", () => {
       expect(textsOf(view, "section > .note")).toEqual(["The data is not read as fields."]);
       expect(textsOf(view, ".data-links a")).toEqual([photo.link, caption.link]);
       expect(view.querySelector("table")).toBeNull();
+    });
+
+    it("says why under its schema, where its data is not a map", async () => {
+      const view = await viewOver(...album.blobs);
+      expect(textsOf(view, ".head .problem")).toEqual([
+        "The data does not fit it: the data of an object read by a schema is a map of its fields.",
+      ]);
+    });
+
+    it("says under its schema where the value is that no field holds, and still links to what the data links to", async () => {
+      const titleHex = Buffer.from("title").toString("hex");
+      const bytes = Buffer.from(`da656f663f82${linkHex(album.link)}a165${titleHex}82${linkHex(photo.link)}f6`, "hex");
+      const reader = new Map<Link<unknown>, Blob>(album.blobs.map((blob) => [blob.link, blob]));
+      const view = objectView(await inspectObject(new TaggedObject(new Blob(Uint8Array.from(bytes))), reader));
+      expect(textsOf(view, ".head .problem")).toEqual([
+        'The data does not fit it: ["title","1"]: not a value of the fields of an object.',
+      ]);
+      expect(textsOf(view, ".data-links a")).toEqual([photo.link]);
     });
   });
 
@@ -137,7 +155,7 @@ describe("the view of an object", () => {
   });
 
   it("says above its fields why the page could not read the object as a body", async () => {
-    const error = new Error("the data does not fit its schema: #/text: not a string");
+    const error = new Error('the data does not fit its schema: ["text"]: not a string');
     const view = await viewOf(markdownBodySchema, { text: 7 }, { kind: "unread", as: bodyReading, error });
     expect(textsOf(view, ".reading p")).toEqual(["Not read by this page as the body of a post", error.message]);
     expect(view.querySelector(".rendered")).toBeNull();

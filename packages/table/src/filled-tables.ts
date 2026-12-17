@@ -1,6 +1,6 @@
 import {
   Closure,
-  type DataObject,
+  DataObject,
   encodeObject,
   type Link,
   LinkValue,
@@ -51,7 +51,7 @@ const columnsOf = (rowSchema: SchemaObject | undefined): Sql =>
 
 function valuesOf(rowSchema: SchemaObject | undefined, member: TaggedObject): Sql {
   if (rowSchema === undefined) return joined([], "");
-  const data = rowSchema.dataOf(member);
+  const data = new DataObject(member, rowSchema).data;
   return joined(
     fieldNamesOf(rowSchema).map((fieldName) => {
       const value = memberOf(data, fieldName);

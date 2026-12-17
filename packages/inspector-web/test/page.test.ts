@@ -42,7 +42,7 @@ describe("reading a file", () => {
     expect(file).toMatchObject({ kind: "open", name: "album.eof" });
     if (file.kind !== "open") throw new Error(file.kind);
     expect(file.bundle.link).toBe(album.link);
-    expect(file.blobs.map(({ inspection }) => inspection.link)).toEqual([album.link, photo.link]);
+    expect(file.blobs.map(({ blob }) => blob.link)).toEqual([album.link, photo.link]);
   });
 
   it("gives a refusal for bytes that are not a bundle", async () => {
@@ -64,18 +64,22 @@ describe("the page of a file", () => {
 
   it("is at the root for a fragment that names no link", async () => {
     const page = await pageOf(readFile(albumFile), "");
-    expect(page).toMatchObject({ kind: "open", inspection: { kind: "object", link: album.link } });
+    expect(page).toMatchObject({
+      kind: "open",
+      link: album.link,
+      inspection: { object: { link: album.link }, schema: { link: albumSchema.link } },
+    });
   });
 
   it("is at the link that the fragment names", async () => {
     const page = await pageOf(readFile(albumFile), fragmentOf(photo.link));
-    expect(page).toMatchObject({ kind: "open", inspection: { kind: "bytes", link: photo.link } });
+    expect(page).toMatchObject({ kind: "open", link: photo.link, inspection: photo });
   });
 
   it("has the body the page reads an object as, at the link of the object", async () => {
     const page = await pageOf(readFile(postFile), fragmentOf(body.link));
     expect(page).toMatchObject({
-      inspection: { link: body.link },
+      link: body.link,
       reading: { kind: "read", value: { link: body.link, html: "<h2>Identity</h2>\n" } },
     });
   });
@@ -83,12 +87,15 @@ describe("the page of a file", () => {
   it("has why the page could not read a body, where the file leaves out the blob of its schema", async () => {
     const misfit = new Blob(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
     const page = await pageOf(readFile(new File([encodeBundle(misfit.link, [misfit])], "misfit.eof")), "");
-    expect(page).toMatchObject({ inspection: { schema: { kind: "absent" } }, reading: { kind: "unread" } });
+    expect(page).toMatchObject({
+      inspection: { schema: { link: markdownBodySchema.link } },
+      reading: { kind: "unread" },
+    });
   });
 
   it("has no more than the fields of an object of a schema the page does not read", async () => {
     const page = await pageOf(readFile(postFile), "");
-    expect(page).toMatchObject({ inspection: { link: post.link }, reading: undefined });
+    expect(page).toMatchObject({ link: post.link, reading: undefined });
   });
 
   it("is read from its file alone, though a file opened before gives what it lacks", async () => {

@@ -241,7 +241,7 @@ describe("answerCalls", () => {
       `no call takes parameters written to ${pauseCall.parameters.link}`,
     ],
     ["whose parameters are not an object", new Blob(Uint8Array.of(1)), "not an object"],
-    ["whose parameters do not fit it", encodedUnder(halfCall.parameters, {}), "#/of: left out"],
+    ["whose parameters do not fit it", encodedUnder(halfCall.parameters, {}), '["of"]: left out'],
     ["whose result cannot be written", encodedUnder(halfCall.parameters, { of: 3 }), "a number is an integer"],
   ])("answers a call %s with why it failed", async (_, parameters, reason) => {
     expect(await replyTo(parameters, [parameters])).toEqual({ id: 7, error: expect.stringContaining(reason) });
@@ -416,11 +416,11 @@ describe("attachObject", () => {
     await expect(
       // @ts-expect-error: the schema holds `right`, which this data leaves out.
       caller.call(sumCall, (attach) => ({ pair: attachObject(attach, pairSchema, dataWithoutRight) })),
-    ).rejects.toThrow("#/right: left out");
+    ).rejects.toThrow('["right"]: left out');
     await expect(
       // @ts-expect-error: the schema holds `right`, which this data leaves out.
       caller.call(sumCall, (attach) => ({ pair: attachObject(attach, pairSchema, pairOf(1)) })),
-    ).rejects.toThrow("#/right: left out");
+    ).rejects.toThrow('["right"]: left out');
   });
 });
 

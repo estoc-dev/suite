@@ -9,6 +9,8 @@ import { blobListView } from "../src/blob-list-view.ts";
 const photo = new Blob(Uint8Array.of(0, 10, 255));
 const albumSchema = schema("Album", { cover: link() });
 const album = encodeObject(albumSchema, { cover: new LinkValue(photo.link) });
+const misfit = new Blob(objectFormat.encode(new ObjectValue(albumSchema.link, { cover: 7 })));
+const cutShort = new Blob(album.bytes.slice(0, -1));
 const stray = new Blob(objectFormat.encode(new ObjectValue(album.link, {})));
 
 const textsOf = (view: HTMLElement, selector: string) =>
@@ -16,7 +18,9 @@ const textsOf = (view: HTMLElement, selector: string) =>
 
 describe("the view of a blob list", () => {
   it("has a blob an item, with what it reads as and its size", async () => {
-    const bundle = decodeBundle(encodeBundle(album.link, [album, photo, ...albumSchema.blobs, stray]));
+    const bundle = decodeBundle(
+      encodeBundle(album.link, [album, photo, ...albumSchema.blobs, stray, misfit, cutShort]),
+    );
     const view = blobListView(await blobListOf(bundle), photo.link);
     const sizeOf = ({ bytes }: Blob) => `${bytes.length} bytes`;
     expect(textsOf(view, "li")).toEqual([
@@ -26,6 +30,9 @@ describe("the view of a blob list", () => {
       `${schemaRoot.link}bytes${sizeOf(schemaRoot)}`,
       `${stray.link}not reached from the root` +
         `object written to ${album.link}, which is not a schema of Estoc Schema${sizeOf(stray)}`,
+      `${misfit.link}not reached from the root` +
+        `Album ${albumSchema.link}, which its data does not fit${sizeOf(misfit)}`,
+      `${cutShort.link}not reached from the root` + `malformed object${sizeOf(cutShort)}`,
     ]);
   });
 

@@ -33,9 +33,7 @@ export class Post {
     return new Outbox(boundMailbox, this.#tasks);
   }
 
-  async openInbox(
-    makeTransport: (publicKey: Uint8Array) => Blob<DataObject> | Promise<Blob<DataObject>>,
-  ): Promise<Inbox> {
+  async openInbox(makeTransport: (publicKey: Uint8Array) => Blob | Promise<Blob>): Promise<Inbox> {
     const secretKey = crypto.getRandomValues(new Uint8Array(32));
     const key = await MailboxKey.fromSecretKey(secretKey);
     const decoded = decodeTransport(await makeTransport(key.publicKey), this.#transports);

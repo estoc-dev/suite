@@ -162,7 +162,7 @@ describe("the file of a bundle", () => {
     expect(bundle.get(image.link)).toEqual(image);
   });
 
-  it.each<[string, Blob<unknown>]>([
+  it.each<[string, Blob]>([
     ["bytes that are no object", image],
     ["text", text],
     ["a file that carries a blob", new Blob(bytesOf(`${rootHex}${imageHex}`))],

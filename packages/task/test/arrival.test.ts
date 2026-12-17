@@ -22,7 +22,7 @@ const letter = (text: string, from: DataObject, enclosedNote?: DataObject) =>
     ...(enclosedNote === undefined ? {} : { enclosedNote: new LinkValue(enclosedNote.link) }),
   });
 
-const blobsWith = (...blobs: readonly Blob<unknown>[]) => [
+const blobsWith = (...blobs: readonly Blob[]) => [
   ...blobs,
   ...cardSchema.blobs,
   ...noteSchema.blobs,
@@ -44,7 +44,7 @@ function sides() {
   return {
     queryable,
     snapshot: () => snapshotOf(queryable),
-    async receive(at: number, root: DataObject, ...others: readonly Blob<unknown>[]) {
+    async receive(at: number, root: DataObject, ...others: readonly Blob[]) {
       const bundle = decodeBundle(encodeBundle(root.link, [root, ...blobsWith(...others)]));
       await tasksAt(queryable, at).run(new ReceiveBundleTask(bundle));
     },

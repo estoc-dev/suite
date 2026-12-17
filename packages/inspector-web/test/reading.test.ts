@@ -17,15 +17,14 @@ import { readingOf } from "../src/reading.ts";
 import { readings } from "../src/readings.ts";
 import { signatureReading } from "../src/signature-reading.ts";
 
-const readerOf = (blobs: readonly Blob<unknown>[]) =>
-  new Map<Link<unknown>, Blob<unknown>>(blobs.map((blob) => [blob.link, blob]));
+const readerOf = (blobs: readonly Blob[]) => new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
 
-async function readingAt(blob: Blob<unknown>, others: readonly Blob<unknown>[] = []) {
+async function readingAt(blob: Blob, others: readonly Blob[] = []) {
   const reader = readerOf([blob, ...others]);
   return readingOf(await inspect(blob.link, reader), reader, readings);
 }
 
-function blobOf({ link, blobs }: Signature): Blob<unknown> {
+function blobOf({ link, blobs }: Signature): Blob {
   const found = blobs.find((blob) => blob.link === link);
   if (found === undefined) throw new Error(`the blobs of ${link} do not hold it`);
   return found;

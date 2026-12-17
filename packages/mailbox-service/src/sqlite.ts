@@ -91,7 +91,7 @@ export class SqliteMailboxes implements Mailboxes {
       quotaBytes,
     }: { readonly at: UnixMilliseconds; readonly since: UnixMilliseconds; readonly quotaBytes: number },
   ): Promise<boolean> {
-    const { link } = new Blob<Uint8Array>(ciphertext);
+    const link = new Blob(ciphertext).link as Link<Uint8Array>;
     return this.#transaction(() => {
       this.#removeExpired(sendId, since);
       if (this.#sql.get`SELECT 1 FROM messages WHERE send_id = ${sendId} AND link = ${link}` !== undefined) return true;

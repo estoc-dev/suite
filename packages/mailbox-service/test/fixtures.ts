@@ -32,7 +32,7 @@ export const signer = (scheme: CurveScheme, fill: number) =>
 export const memoryQueryable = (backend = new BlobsBackend(nodeDatabase())): Queryable =>
   new TableQueryable(new Store(backend), new FunctionTable(peopleFunctions));
 
-export function blobOf({ link, blobs }: { readonly link: Link<unknown>; readonly blobs: readonly Blob<unknown>[] }) {
+export function blobOf({ link, blobs }: { readonly link: Link<unknown>; readonly blobs: readonly Blob[] }) {
   const found = blobs.find((blob) => blob.link === link);
   if (found === undefined) throw new Error(`the blobs of ${link} do not hold it`);
   return found;

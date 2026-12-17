@@ -31,13 +31,12 @@ async function viewOver(
   return root;
 }
 
-const viewAt = (link: Link<unknown>, ...blobs: readonly Blob<unknown>[]) =>
-  viewOver(sourceHolding(sourceOf(), ...blobs), link);
+const viewAt = (link: Link<unknown>, ...blobs: readonly Blob[]) => viewOver(sourceHolding(sourceOf(), ...blobs), link);
 
 function viewOf(
   objectSchema: SchemaObject | typeof schemaRoot,
   data: ValueMap,
-  ...others: readonly Blob<unknown>[]
+  ...others: readonly Blob[]
 ): Promise<HTMLElement> {
   const blob = new Blob(objectFormat.encode(new ObjectValue(objectSchema.link, data)));
   const blobs = objectSchema instanceof SchemaObject ? objectSchema.blobs : [objectSchema];

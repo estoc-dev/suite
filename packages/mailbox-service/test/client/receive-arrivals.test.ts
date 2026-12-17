@@ -229,7 +229,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
     let isDiskFull = false;
     let refusedPutCount = 0;
     const backend = new (class extends BlobsBackend {
-      override put(blobs: Iterable<Blob<unknown>>): Promise<number> {
+      override put(blobs: Iterable<Blob>): Promise<number> {
         if (!isDiskFull) return super.put(blobs);
         refusedPutCount += 1;
         return Promise.reject(new Error("the disk is full"));
@@ -313,7 +313,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a service
     let isHeld = false;
     let heldPutCount = 0;
     const backend = new (class extends BlobsBackend {
-      override async put(blobs: Iterable<Blob<unknown>>): Promise<number> {
+      override async put(blobs: Iterable<Blob>): Promise<number> {
         if (isHeld) {
           heldPutCount += 1;
           await taking.promise;

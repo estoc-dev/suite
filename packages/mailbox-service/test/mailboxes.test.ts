@@ -82,7 +82,7 @@ describe.each([
     const [a, b] = [ciphertextOf(1), ciphertextOf(2)];
     for (const { sendId } of [one, two])
       for (const ciphertext of [a, b]) await mailboxes.put(sendId, ciphertext, limits);
-    await mailboxes.drop(one.sendId, [new Blob<Uint8Array>(a).link]);
+    await mailboxes.drop(one.sendId, [new Blob(a).link as Link<Uint8Array>]);
     expect(await readQueue(mailboxes, one.sendId)).toEqual([b]);
     expect(await readQueue(mailboxes, two.sendId)).toEqual([a, b]);
     await mailboxes.put(one.sendId, a, limits);

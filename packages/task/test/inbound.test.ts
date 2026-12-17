@@ -20,7 +20,7 @@ const anything = schema("Anything", {
 });
 const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
 const object = (data: DataOf<typeof anything>) => encodeObject(anything, data);
-const bundleOf = (root: DataObject, blobs: Iterable<Blob<unknown>> = [...anything.blobs]) =>
+const bundleOf = (root: DataObject, blobs: Iterable<Blob> = [...anything.blobs]) =>
   decodeBundle(encodeBundle(root.link, [root, ...blobs]));
 
 function sides() {

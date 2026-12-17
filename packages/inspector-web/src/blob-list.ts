@@ -3,7 +3,7 @@ import { type Inspection, inspect } from "@estoc/inspector";
 import type { Blob, Link } from "@estoc/object";
 
 export interface ListedBlob {
-  readonly blob: Blob<unknown>;
+  readonly blob: Blob;
   readonly inspection: Inspection;
   readonly isRoot: boolean;
   /**

@@ -17,7 +17,7 @@ const card = (name: string) => encodeObject(cardSchema, { name });
 const takenCardAt = (of: { readonly link: Link<unknown> }, at: number) =>
   encodeObject(takenSchema, { card: new LinkValue(of.link), at });
 const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
-const batchOf = (statements: readonly DataObject[], blobs: readonly Blob<unknown>[] = []) => ({
+const batchOf = (statements: readonly DataObject[], blobs: readonly Blob[] = []) => ({
   statements: statements.map(({ link }) => link),
   blobs: [...statements, ...blobs],
 });

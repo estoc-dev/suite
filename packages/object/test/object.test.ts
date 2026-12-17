@@ -45,7 +45,7 @@ const namedSchema = encodeSchema({
   fields: { $schema: { type: "string" }, schema: { type: "link" } },
 });
 const greeting = { audience: "https://app.estoc.dev", nonce: "6f1c" };
-const malformed: [string, Blob<never>][] = [
+const malformed: [string, Blob][] = [
   ["of no bytes", new Blob(new Uint8Array())],
   ["that is a map under no tag", new Blob(hexToBytes("a0"))],
   ["that is a link alone", new Blob(hexToBytes(`da656f66215820${texts.link.slice("sha256:".length)}`))],
@@ -206,9 +206,7 @@ describe("a tagged object read from an item of a CBOR sequence", () => {
     const object = new TaggedObject(new CborSequence(written.bytes).onlyItem);
     expect(object.links).toEqual([pointer.link, photo.link]);
     expect(new DataObject(object, pointer).data).toEqual({ to: new LinkValue(photo.link) });
-    const reader = new Map<Link<unknown>, Blob<unknown>>(
-      [object, photo, ...pointer.blobs].map((blob) => [blob.link, blob]),
-    );
+    const reader = new Map<Link<unknown>, Blob>([object, photo, ...pointer.blobs].map((blob) => [blob.link, blob]));
     expect([...(await Closure.readFrom(reader, object.link)).blobs.keys()]).toContain(photo.link);
   });
 });

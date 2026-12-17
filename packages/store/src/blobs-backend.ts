@@ -15,7 +15,7 @@ export const blobsAtRevision = (revision: number): Sql =>
 
 const latestRevision = sql`SELECT coalesce(max(revision), 0) AS revision FROM blobs`;
 
-function* sqlPutting(blobs: Iterable<Blob<unknown>>): Iterable<Sql> {
+function* sqlPutting(blobs: Iterable<Blob>): Iterable<Sql> {
   for (const { link, bytes } of blobs) yield sql`INSERT OR IGNORE INTO blobs (link, bytes) VALUES (${link}, ${bytes})`;
   // why: numbered once all of them are in, as the first one numbered makes its revision the latest. The latest is
   // not read ahead of them either, as a transaction that starts by reading may be refused as it comes to write.
@@ -56,7 +56,7 @@ export class BlobsBackend {
     }
   }
 
-  async get(link: Link<unknown>): Promise<Blob<never> | undefined> {
+  async get(link: Link<unknown>): Promise<Blob | undefined> {
     const [kept] = this.#run(sql`SELECT bytes FROM blobs WHERE link = ${link}`);
     return kept && new Blob(kept.bytes as Uint8Array);
   }
@@ -74,7 +74,7 @@ export class BlobsBackend {
    * snapshot takes the blobs put by its revision to hold the closure of each object among them, and
    * nothing here checks that they do.
    */
-  async put(blobs: Iterable<Blob<unknown>>): Promise<number> {
+  async put(blobs: Iterable<Blob>): Promise<number> {
     const [latest] = runInTransactionOn(this.connection, sqlPutting(blobs));
     return latest?.revision as number;
   }

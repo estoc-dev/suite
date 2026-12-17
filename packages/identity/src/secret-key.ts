@@ -14,7 +14,7 @@ export interface SecretKeyObject {
   readonly link: Link<unknown>;
   readonly key: KeyObject;
   readonly signer: Signer;
-  readonly blobs: readonly Blob<unknown>[];
+  readonly blobs: readonly Blob[];
 }
 
 export class SecretKeys {

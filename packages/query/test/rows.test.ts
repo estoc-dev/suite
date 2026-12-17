@@ -1413,8 +1413,8 @@ describe("rows declared", () => {
   });
 
   it("give the blobs in the closure of their object, each once, but for what a link they are compared with leads to", async () => {
-    const closureOf = async ({ query }: RowsOfAnyFields, ...others: readonly Blob<unknown>[]) => {
-      const blobs = new Map<Link<unknown>, Blob<unknown>>([...query.blobs, ...others].map((blob) => [blob.link, blob]));
+    const closureOf = async ({ query }: RowsOfAnyFields, ...others: readonly Blob[]) => {
+      const blobs = new Map<Link<unknown>, Blob>([...query.blobs, ...others].map((blob) => [blob.link, blob]));
       expect(query.blobs).toHaveLength(new Set(query.blobs.map(({ link }) => link)).size);
       const closure = await Closure.readFrom(blobs, query.object.link);
       return { linksGiven: [...blobs.keys()].toSorted(), linksInClosure: [...closure.blobs.keys()].toSorted() };
@@ -1432,8 +1432,8 @@ describe("rows declared", () => {
   });
 
   describe("at a link", () => {
-    const readerOf = (...blobs: readonly Blob<unknown>[]): Reader => {
-      const held = new Map<Link<unknown>, Blob<unknown>>(blobs.map((blob) => [blob.link, blob]));
+    const readerOf = (...blobs: readonly Blob[]): Reader => {
+      const held = new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
       return { get: (blobLink) => held.get(blobLink) };
     };
     const blobsOf = (...declared: readonly RowsOfAnyFields[]) => declared.flatMap(({ query }) => query.blobs);
@@ -1445,9 +1445,8 @@ describe("rows declared", () => {
     };
     const functionWrittenAs = (declared: RowsOfAnyFields, data: ValueMap) =>
       new Blob(objectFormat.encode(new ObjectValue(functionOf(declared).object.schema.link, data)));
-    const declaredBy = (blob: Blob<unknown>, ...others: readonly Blob<unknown>[]) =>
-      collectionAt(readerOf(blob, ...others), blob.link);
-    const linkOfBlob = ({ link }: Blob<unknown>) => new LinkValue(link);
+    const declaredBy = (blob: Blob, ...others: readonly Blob[]) => collectionAt(readerOf(blob, ...others), blob.link);
+    const linkOfBlob = ({ link }: Blob) => new LinkValue(link);
 
     const aParcel = encodeObject(parcel, { at: 1, to: new LinkValue(parcel.link), note: "", stops: [] });
     const late = parcels.rowsWhere("note", "late");

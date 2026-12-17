@@ -175,7 +175,7 @@ abstract class RowsJoinedBySame<F extends ValueMap, G extends ValueMap> extends 
     });
   }
 
-  protected override get parameterBlobs(): readonly Blob<unknown>[] {
+  protected override get parameterBlobs(): readonly Blob[] {
     return this.same.flatMap(blobsOf);
   }
 }

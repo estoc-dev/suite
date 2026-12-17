@@ -61,7 +61,7 @@ async function sendTo(
   network: MemoryNetwork,
   queryable: Queryable,
   mailbox: Link<DataObject<MailboxData>>,
-  blobs: Blob<unknown>[],
+  blobs: Blob[],
 ) {
   await (await mailboxAt(mailbox, queryable.store, { transports: [network.transport] })).send(signature.link, blobs);
 }
@@ -147,7 +147,7 @@ describe("an outbox", () => {
   it("refuses a root when the store no longer gives a blob of its closure, and sends and records nothing", async () => {
     let lostLink: Link<unknown> | undefined;
     const backend = new (class extends BlobsBackend {
-      override get(link: Link<unknown>): Promise<Blob<never> | undefined> {
+      override get(link: Link<unknown>): Promise<Blob | undefined> {
         return link === lostLink ? Promise.resolve(undefined) : super.get(link);
       }
     })(nodeDatabase());
@@ -224,7 +224,7 @@ describe("an inbox", () => {
     const network = new MemoryNetwork();
     let writesLeft = 1;
     const backend = new (class extends BlobsBackend {
-      override put(blobs: Iterable<Blob<unknown>>): Promise<number> {
+      override put(blobs: Iterable<Blob>): Promise<number> {
         return writesLeft-- > 0 ? super.put(blobs) : Promise.reject(new Error("the disk is full"));
       }
     })(nodeDatabase());
@@ -293,7 +293,7 @@ describe("an inbox", () => {
     const network = new MemoryNetwork();
     let isDiskFull = false;
     const backend = new (class extends BlobsBackend {
-      override put(blobs: Iterable<Blob<unknown>>): Promise<number> {
+      override put(blobs: Iterable<Blob>): Promise<number> {
         return isDiskFull ? Promise.reject(new Error("the disk is full")) : super.put(blobs);
       }
     })(nodeDatabase());

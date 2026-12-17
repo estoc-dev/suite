@@ -7,9 +7,9 @@ import { batchWriting } from "./batch-writing.ts";
 export class SignTask implements Task<Signature> {
   readonly #actor: Actor;
   readonly #object: DataObject;
-  readonly #blobs: readonly Blob<unknown>[];
+  readonly #blobs: readonly Blob[];
 
-  constructor(actor: Actor, object: DataObject, blobs: readonly Blob<unknown>[]) {
+  constructor(actor: Actor, object: DataObject, blobs: readonly Blob[]) {
     this.#actor = actor;
     this.#object = object;
     this.#blobs = blobs;

@@ -27,7 +27,7 @@ async function viewOf(
 ): Promise<HTMLElement> {
   const blob = new Blob(objectFormat.encode(new ObjectValue(objectSchema.link, data)));
   const blobs = [blob, ...(objectSchema instanceof SchemaObject ? objectSchema.blobs : [objectSchema])];
-  const reader = new Map<Link<unknown>, Blob<unknown>>(blobs.map((blob) => [blob.link, blob]));
+  const reader = new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
   const inspection = await inspect(blob.link, reader);
   if (inspection.kind !== "object") throw new Error(`read as ${inspection.kind}`);
   return objectView(inspection, reading);
@@ -98,8 +98,8 @@ describe("the view of an object", () => {
         Buffer.from(`da656f663f82${linkHex(album.link)}83${linkHex(photo.link)}01${linkHex(caption.link)}`, "hex"),
       ),
     );
-    const viewOver = async (...blobs: Blob<unknown>[]) => {
-      const reader = new Map<Link<unknown>, Blob<unknown>>([object, ...blobs].map((blob) => [blob.link, blob]));
+    const viewOver = async (...blobs: Blob[]) => {
+      const reader = new Map<Link<unknown>, Blob>([object, ...blobs].map((blob) => [blob.link, blob]));
       const inspection = await inspect(object.link, reader);
       if (inspection.kind !== "object") throw new Error(`read as ${inspection.kind}`);
       return objectView(inspection);

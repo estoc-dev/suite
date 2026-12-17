@@ -2,7 +2,7 @@ import { type Blob, blobsOf, type DataObject, type Link, LinkValue, setOf } from
 
 export const linkTo = ({ link }: { readonly link: Link<unknown> }): LinkValue<unknown> => new LinkValue(link);
 
-export function blobsOfDeclaration(object: DataObject, linkedBlobs: readonly Blob<unknown>[]): Blob<unknown>[] {
+export function blobsOfDeclaration(object: DataObject, linkedBlobs: readonly Blob[]): Blob[] {
   const blobs = [...blobsOf(object), ...linkedBlobs];
   return [...new Map(blobs.map((blob) => [blob.link, blob])).values()];
 }

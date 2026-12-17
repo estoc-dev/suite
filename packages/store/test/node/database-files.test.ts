@@ -51,7 +51,7 @@ function openOn(blobs: SqliteDatabase, derived: SqliteDatabase): BlobsBackend {
 
 const openAt = ({ blobsPath, derivedPath }: FilePaths) => openOn(nodeDatabase(blobsPath), nodeDatabase(derivedPath));
 
-function writeTo({ blobsPath, derivedPath }: FilePaths, blobs: Iterable<Blob<unknown>>): Promise<void> {
+function writeTo({ blobsPath, derivedPath }: FilePaths, blobs: Iterable<Blob>): Promise<void> {
   const writer = backendOn(nodeDatabase(blobsPath), nodeDatabase(derivedPath));
   return writer
     .put(blobs)

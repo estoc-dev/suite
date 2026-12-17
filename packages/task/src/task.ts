@@ -6,8 +6,7 @@ import type { Batch, Snapshot } from "@estoc/store";
 export interface Reading {
   readonly at: UnixMilliseconds;
   readonly snapshot: QueryableSnapshot;
-  get<T>(link: Link<T>): Promise<Blob<T> | undefined>;
-  get(link: Link<unknown>): Promise<Blob<unknown> | undefined>;
+  get(link: Link<unknown>): Promise<Blob | undefined>;
   closure(link: Link<unknown>): Promise<Closure<TaggedObject>>;
 }
 
@@ -51,9 +50,7 @@ class StoreReading implements Reading {
     this.snapshot = snapshot;
   }
 
-  get<T>(link: Link<T>): Promise<Blob<T> | undefined>;
-  get(link: Link<unknown>): Promise<Blob<unknown> | undefined>;
-  get(link: Link<unknown>): Promise<Blob<unknown> | undefined> {
+  get(link: Link<unknown>): Promise<Blob | undefined> {
     return this.#blobs.get(link);
   }
 

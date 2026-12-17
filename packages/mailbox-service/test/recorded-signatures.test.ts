@@ -17,7 +17,7 @@ const signature = encodeObject(signatureSchema, {
 });
 const blobs = [signature, note, signer, ...signatureSchema.blobs, ...noteSchema.blobs];
 
-async function queryableHolding(more: readonly Blob<unknown>[] = []): Promise<Queryable> {
+async function queryableHolding(more: readonly Blob[] = []): Promise<Queryable> {
   const queryable = memoryQueryable();
   await queryable.store.commit({
     roots: [signature.link, ...more.map(({ link }) => link)],

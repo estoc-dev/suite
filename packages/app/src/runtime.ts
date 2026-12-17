@@ -127,7 +127,7 @@ export class Runtime {
         ...Object.values(targetSchemas).filter((schema) => schema !== undefined),
       ]),
     ];
-    const schemaBlobs = new Map<Link<unknown>, Blob<unknown>>(
+    const schemaBlobs = new Map<Link<unknown>, Blob>(
       shownSchemas.flatMap(({ blobs }) => blobs.map((blob) => [blob.link, blob])),
     );
     const reader: Reader = { get: async (link) => (await store.get(link)) ?? schemaBlobs.get(link) };

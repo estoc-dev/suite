@@ -14,5 +14,5 @@ export type InboundObject = DataObject<InboundData>;
 
 export interface ReceivedBundle {
   readonly link: Link<never>;
-  blobs(): Iterable<Blob<unknown>>;
+  blobs(): Iterable<Blob>;
 }

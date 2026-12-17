@@ -16,7 +16,7 @@ export type ValueComparedWith<T> = T extends LinkValue<unknown> ? LinkValue<unkn
 
 export type LinkedField<F extends ValueMap> = FieldGiving<F, LinkValue<unknown>>;
 
-export type MemberLinkedBy<T> = T extends LinkValue<infer M extends Blob<unknown>> ? M : never;
+export type MemberLinkedBy<T> = T extends LinkValue<infer M extends Blob> ? M : never;
 
 export type FieldGiving<F extends ValueMap, T> = {
   [M in keyof F & string]: [F[M]] extends [T] ? M : never;
@@ -150,7 +150,7 @@ export class TakenFields<F extends ValueMap, G extends ValueMap> {
 }
 
 /** why: the members are taken whole and not each of a union apart, as members of two kinds are of the class common to both. */
-export type CollectionOf<M extends Blob<unknown>> = [M] extends [DataObject<infer G extends ValueMap>]
+export type CollectionOf<M extends Blob> = [M] extends [DataObject<infer G extends ValueMap>]
   ? Rows<G>
   : [M] extends [TaggedObject]
     ? Objects

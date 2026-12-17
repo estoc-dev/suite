@@ -9,7 +9,7 @@ import { recordSchema } from "./record.ts";
  * - why: the store of the other party refuses a bundle with a Record in it, so one is refused here,
  *   where the sender sees it.
  */
-export function* sendableBlobs<B extends Blob<unknown>>(blobs: Iterable<B>): Generator<B> {
+export function* sendableBlobs<B extends Blob>(blobs: Iterable<B>): Generator<B> {
   for (const blob of blobs) {
     const descriptor = taggedObjectOf(blob)?.descriptor;
     if (descriptor === secretSchema.link) throw new Error(`${blob.link} is a Secret, which is not sent`);

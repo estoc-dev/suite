@@ -47,7 +47,7 @@ async function readingOf(queryable: Queryable, rows: Rows<IdentityVersionData>) 
   return data;
 }
 
-async function queryableHolding(roots: readonly Link<unknown>[], blobs: readonly Blob<unknown>[]): Promise<Queryable> {
+async function queryableHolding(roots: readonly Link<unknown>[], blobs: readonly Blob[]): Promise<Queryable> {
   const queryable = new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
   await queryable.store.commit({ roots, blobs: [...blobs, ...signedIdentities.schema.blobs] });
   return queryable;

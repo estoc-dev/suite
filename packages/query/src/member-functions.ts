@@ -29,16 +29,16 @@ abstract class DeclaredFunction<D extends ValueMap = ValueMap> {
   abstract readonly of: string;
   abstract readonly object: DataObject<D>;
 
-  protected get parameterBlobs(): readonly Blob<unknown>[] {
+  protected get parameterBlobs(): readonly Blob[] {
     return [];
   }
 
-  get blobs(): Blob<unknown>[] {
+  get blobs(): Blob[] {
     return blobsOfDeclaration(this.object, this.parameterBlobs);
   }
 
   /** why: given the bytes of the member and no reader, so what it gives is settled by the link of the member. */
-  abstract membersGivenOf(member: Blob<unknown>): readonly TaggedObject[];
+  abstract membersGivenOf(member: Blob): readonly TaggedObject[];
 
   abstract membersOf(collection: Blobs): Blobs;
 }
@@ -53,7 +53,7 @@ class ObjectOfBlob extends DeclaredFunction<DataOf<typeof ObjectOfBlob.schema>> 
   readonly of = "objectOfBlob";
   readonly object = encodeObject(ObjectOfBlob.schema, {});
 
-  membersGivenOf(member: Blob<unknown>): readonly TaggedObject[] {
+  membersGivenOf(member: Blob): readonly TaggedObject[] {
     const object = taggedObjectOf(member);
     return object === undefined ? [] : [object];
   }
@@ -80,11 +80,11 @@ class RowOfSchema<G extends ValueMap = ValueMap> extends DeclaredFunction<DataOf
     this.object = encodeObject(RowOfSchema.schema, { rowSchema: linkTo(rowSchema) });
   }
 
-  protected override get parameterBlobs(): readonly Blob<unknown>[] {
+  protected override get parameterBlobs(): readonly Blob[] {
     return this.rowSchema.blobs;
   }
 
-  membersGivenOf(member: Blob<unknown>): readonly TaggedObject[] {
+  membersGivenOf(member: Blob): readonly TaggedObject[] {
     const row = objectFitting(member, this.rowSchema);
     return row === undefined ? [] : [row];
   }
@@ -108,7 +108,7 @@ class HeldObjectOfObject extends DeclaredFunction<DataOf<typeof HeldObjectOfObje
   readonly of = "heldObjectOfObject";
   readonly object = encodeObject(HeldObjectOfObject.schema, {});
 
-  membersGivenOf(member: Blob<unknown>): readonly TaggedObject[] {
+  membersGivenOf(member: Blob): readonly TaggedObject[] {
     const object = taggedObjectOf(member);
     if (object === undefined) return [];
     return [

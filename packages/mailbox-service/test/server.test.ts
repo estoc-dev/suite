@@ -844,7 +844,7 @@ type OpenedMailbox = Awaited<ReturnType<typeof openMailbox>>;
 
 interface SignedBlobs {
   readonly signature: Signature["link"];
-  readonly blobs: readonly Blob<unknown>[];
+  readonly blobs: readonly Blob[];
 }
 
 async function signedBlobsOf(object: DataObject, actor: FixedActor): Promise<SignedBlobs> {
@@ -858,7 +858,7 @@ const pickupRequest = (actor: FixedActor, mailbox: Pick<OpenedMailbox, "request"
 function receipt(actor: FixedActor, mailbox: Pick<OpenedMailbox, "request">, ciphertext: Uint8Array) {
   const object = encodeObject(receiptSchema, {
     mailbox: mailbox.request,
-    ciphertext: new LinkValue(new Blob<Uint8Array>(ciphertext).link),
+    ciphertext: new LinkValue(new Blob(ciphertext).link as Link<Uint8Array>),
   });
   return signedBlobsOf(object, actor);
 }
@@ -936,7 +936,7 @@ async function arrivalCallsAt(
 class WatchedBackend extends BlobsBackend {
   onGet: ((link: Link<unknown>) => void) | undefined;
 
-  override async get(link: Link<unknown>): Promise<Blob<never> | undefined> {
+  override async get(link: Link<unknown>): Promise<Blob | undefined> {
     this.onGet?.(link);
     return super.get(link);
   }

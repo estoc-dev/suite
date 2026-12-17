@@ -84,7 +84,7 @@ function inputView({ name, field, target }: FormField, session: ActionSession): 
   );
 }
 
-function ResultView(props: { session: ActionSession; result: Blob<unknown> }) {
+function ResultView(props: { session: ActionSession; result: Blob }) {
   const page = createMemo(() => props.session.readPageOf(props.result));
   return <Loading fallback={<p class="note">Reading the result.</p>}>{blobPageView(page())}</Loading>;
 }

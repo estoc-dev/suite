@@ -13,7 +13,7 @@ export const noteSchema = schema("Note", { text: string(), image: optional(link(
 export const image = new Blob(new TextEncoder().encode("not an object"));
 export const note = encodeObject(noteSchema, { text: "with an image", image: new LinkValue(image.link) });
 
-export const noteBlobs: readonly Blob<unknown>[] = [schemaRoot, noteSchema, image, note];
+export const noteBlobs: readonly Blob[] = [schemaRoot, noteSchema, image, note];
 
 export const emptyQueryable = () => new TableQueryable(new Store(new BlobsBackend(nodeDatabase())));
 

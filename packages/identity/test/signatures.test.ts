@@ -32,7 +32,7 @@ import {
 import { blobOf, byLink as blobsByLink, dataOf, descriptorOf, schemes } from "./fixtures.ts";
 
 const { identities, signatures, publish } = identityKit;
-const verified = async (blob: Blob<never>, blobs: Reader = new Map()) =>
+const verified = async (blob: Blob, blobs: Reader = new Map()) =>
   signatures.verify(new DataObject(new TaggedObject(blob), signatureSchema), blobs);
 
 const signer = (scheme: CurveScheme, fill = 1) => SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
@@ -40,7 +40,7 @@ const key = (scheme: CurveScheme, fill = 1) => signer(scheme, fill).key;
 const written = (signature: Signature, data: ValueMap) =>
   new Blob(objectFormat.encode(new ObjectValue(descriptorOf(signature), data)));
 const rewritten = (signature: Signature, change: ValueMap) => written(signature, { ...dataOf(signature), ...change });
-const linksOf = (blobs: readonly Blob<unknown>[]) => blobs.map((blob) => blob.link);
+const linksOf = (blobs: readonly Blob[]) => blobs.map((blob) => blob.link);
 const byLink = (...identities: SignedIdentityObject[]) => blobsByLink(identities.flatMap(({ blobs }) => blobs));
 const identityOf = (signature: Signature) => byLink(signature.signedIdentity);
 const sign = async (object: { readonly link: Link<unknown> }, by: Signer) =>
@@ -127,7 +127,7 @@ describe("a signature", () => {
     ).rejects.toThrow();
   });
 
-  it.each<[string, (signature: Signature) => Blob<never>]>([
+  it.each<[string, (signature: Signature) => Blob]>([
     [
       "written to another schema",
       (signature) => new Blob(objectFormat.encode(new ObjectValue(note.link, dataOf(signature)))),
@@ -245,7 +245,7 @@ describe("what a signature signs", () => {
 });
 
 describe("the implementation of the signature schema", () => {
-  const read = async (blob: Blob<never>, blobs: Reader = new Map()) =>
+  const read = async (blob: Blob, blobs: Reader = new Map()) =>
     signatures.implementation.read(new DataObject(new TaggedObject(blob), signatureSchema), blobs);
 
   it("reads a signature as verifying it does", async () => {

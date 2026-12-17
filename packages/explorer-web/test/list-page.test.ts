@@ -1,4 +1,4 @@
-import { AbsentBlob, Blob, LinkValue } from "@estoc/object";
+import { AbsentBlob, Blob, type Link, LinkValue, type SchemaObject } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { readListPage, readRowSchema } from "../src/list-page.ts";
 import { ascendingBy, entriesOf, entrySchema, type GivenList, listOf, sourceOf } from "./fixtures.ts";
@@ -29,7 +29,7 @@ describe("the row schema of a list", () => {
   });
 
   it("is not read where the source gives no blob for it", async () => {
-    const absent = new Blob(new Uint8Array([1])).link;
+    const absent = new Blob(new Uint8Array([1])).link as Link<SchemaObject>;
     await expect(readRowSchema(sourceOf(), absent)).rejects.toThrow(new AbsentBlob(absent));
   });
 });

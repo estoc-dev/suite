@@ -119,7 +119,7 @@ export class Rows<out F extends ValueMap> extends Objects {
     return membersLinkedAt(this, field);
   }
 
-  collectionLinkedAt<N extends FieldGiving<F, LinkValue<Blob<unknown>>>>(field: N): CollectionOf<MemberLinkedBy<F[N]>> {
+  collectionLinkedAt<N extends FieldGiving<F, LinkValue<Blob>>>(field: N): CollectionOf<MemberLinkedBy<F[N]>> {
     // why: the class is that of the rows the query tells there, and the types tell them of the field.
     return linkedCollectionAt(this, field) as CollectionOf<MemberLinkedBy<F[N]>>;
   }

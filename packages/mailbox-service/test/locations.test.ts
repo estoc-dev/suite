@@ -12,7 +12,7 @@ const service = encodeObject(serviceSchema, { origin: "https://mail.example", at
 const misfit = new Blob(objectFormat.encode(new ObjectValue(serviceSchema.link, { at: "soon" })));
 const signedBlobs = [note, service, misfit, ...noteSchema.blobs, ...serviceSchema.blobs];
 
-async function queryableHolding(roots: readonly Link<unknown>[], blobs: readonly Blob<unknown>[]): Promise<Queryable> {
+async function queryableHolding(roots: readonly Link<unknown>[], blobs: readonly Blob[]): Promise<Queryable> {
   const queryable = memoryQueryable();
   await queryable.store.commit({ roots, blobs: [...blobs, ...signedBlobs, ...signatures.schema.blobs] });
   return queryable;

@@ -36,7 +36,7 @@ export class SchemaObject<F extends ValueMap = ValueMap> extends TaggedObject {
     this.fields = fields;
   }
 
-  get blobs(): readonly Blob<unknown>[] {
+  get blobs(): readonly Blob[] {
     return [this, schemaRoot];
   }
 

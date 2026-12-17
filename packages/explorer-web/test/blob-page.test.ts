@@ -16,10 +16,10 @@ import { bodyReading } from "../src/body-reading.tsx";
 import { signatureReading } from "../src/signature-reading.tsx";
 import { readerOf } from "./fixtures.ts";
 
-const readingAt = async (blob: Blob<unknown>, others: readonly Blob<unknown>[] = []) =>
+const readingAt = async (blob: Blob, others: readonly Blob[] = []) =>
   (await readBlobPage(readerOf(blob, ...others), blob.link)).reading;
 
-function blobOf({ link, blobs }: Signature): Blob<unknown> {
+function blobOf({ link, blobs }: Signature): Blob {
   const found = blobs.find((blob) => blob.link === link);
   if (found === undefined) throw new Error(`the blobs of ${link} do not hold it`);
   return found;

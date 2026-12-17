@@ -5,7 +5,7 @@ import { isRecord, type RecordObject, recordOf } from "./record.ts";
 export interface Batch {
   readonly roots?: Iterable<Link<unknown>>;
   readonly statements?: Iterable<Link<unknown>>;
-  readonly blobs: Iterable<Blob<unknown>>;
+  readonly blobs: Iterable<Blob>;
 }
 
 export function joinedBatch(...batches: readonly Batch[]): Batch {
@@ -20,8 +20,8 @@ export class RefusedBatch extends Error {
   override readonly name = "RefusedBatch";
 }
 
-export function hashedBlobs(blobs: Iterable<Blob<unknown>>): Map<Link<unknown>, Blob<unknown>> {
-  const batchBlobs = new Map<Link<unknown>, Blob<unknown>>();
+export function hashedBlobs(blobs: Iterable<Blob>): Map<Link<unknown>, Blob> {
+  const batchBlobs = new Map<Link<unknown>, Blob>();
   for (const blob of blobs) {
     const { link } = blob;
     if (isRecord(blob)) throw new RefusedBatch(`${link} is a Record, which a batch does not give`);
@@ -31,13 +31,13 @@ export function hashedBlobs(blobs: Iterable<Blob<unknown>>): Map<Link<unknown>, 
 }
 
 export interface HashedBatch {
-  readonly blobs: ReadonlyMap<Link<unknown>, Blob<unknown>>;
+  readonly blobs: ReadonlyMap<Link<unknown>, Blob>;
   readonly records: readonly Link<unknown>[];
 }
 
 export function recordsOf(
   statements: Iterable<Link<unknown>>,
-  givenBlobs: ReadonlyMap<Link<unknown>, Blob<unknown>>,
+  givenBlobs: ReadonlyMap<Link<unknown>, Blob>,
 ): RecordObject[] {
   const records: RecordObject[] = [];
   for (const statement of statements) {
@@ -58,7 +58,7 @@ export function recordsOf(
 
 export function hashedBatchWith(
   records: readonly RecordObject[],
-  givenBlobs: ReadonlyMap<Link<unknown>, Blob<unknown>>,
+  givenBlobs: ReadonlyMap<Link<unknown>, Blob>,
 ): HashedBatch {
   const blobs = new Map(givenBlobs);
   for (const record of records) for (const blob of blobsOf(record)) blobs.set(blob.link, blob);
@@ -76,10 +76,10 @@ interface BatchStep {
  */
 export async function blobsReachedFrom(
   roots: Iterable<Link<unknown>>,
-  blobs: ReadonlyMap<Link<unknown>, Blob<unknown>>,
+  blobs: ReadonlyMap<Link<unknown>, Blob>,
   backend: Pick<BlobsBackend, "has">,
-): Promise<Iterable<Blob<unknown>>> {
-  const reachedBlobs = new Map<Link<unknown>, Blob<unknown>>();
+): Promise<Iterable<Blob>> {
+  const reachedBlobs = new Map<Link<unknown>, Blob>();
   const heldLinks = new Set<Link<unknown>>();
   const steps: BatchStep[] = Array.from(roots, (target) => ({ target }));
   for (const { source, target } of steps) {

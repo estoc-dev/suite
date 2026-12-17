@@ -24,8 +24,7 @@ const notes = lineages.schemaLineageOf([v1, v2]);
 
 const untitledNote = encodeObject(noteV1, { text: "hello" });
 const titledNote = encodeObject(noteV2, { title: "Greeting", body: "hello" });
-const byLink = (blobs: readonly Blob<unknown>[]) =>
-  new Map<Link<unknown>, Blob<unknown>>(blobs.map((blob) => [blob.link, blob]));
+const byLink = (blobs: readonly Blob[]) => new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
 
 describe("the schema lineage of versions", () => {
   it("is the lineage of their schemas, in their order", () => {

@@ -26,7 +26,7 @@ export interface Lineage {
   readonly head: LineageNodeObject;
   readonly nodes: readonly LineageNodeObject[];
   readonly items: readonly Link<unknown>[];
-  readonly blobs: readonly Blob<unknown>[];
+  readonly blobs: readonly Blob[];
   appending(item: { readonly link: Link<unknown> }): Lineage;
 }
 

@@ -4,7 +4,7 @@ import { encode } from "cbor2";
 /** must: a reader validates an object before relying on its fields and verifies a signature before relying on its signer. */
 export class Bundle {
   readonly root: TaggedObject;
-  readonly #blobs: ReadonlyMap<Link<unknown>, Blob<unknown>>;
+  readonly #blobs: ReadonlyMap<Link<unknown>, Blob>;
 
   constructor({ items }: CborSequence) {
     this.root = parseRoot(items);
@@ -16,18 +16,16 @@ export class Bundle {
     return this.root.link as Link<never>;
   }
 
-  get<T>(link: Link<T>): Blob<T> | undefined;
-  get(link: Link<unknown>): Blob<unknown> | undefined;
-  get(link: Link<unknown>): Blob<unknown> | undefined {
+  get(link: Link<unknown>): Blob | undefined {
     return this.#blobs.get(link);
   }
 
-  blobs(): Iterable<Blob<unknown>> {
+  blobs(): Iterable<Blob> {
     return this.#blobs.values();
   }
 }
 
-function checkRoot(root: Blob<unknown>): void {
+function checkRoot(root: Blob): void {
   try {
     new TaggedObject(root);
   } catch (cause) {
@@ -52,10 +50,10 @@ function joined(chunks: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
 
 export const bundleExtension = ".eof";
 
-export function encodeBundle(root: Link<unknown>, blobs: Iterable<Blob<unknown>>): Uint8Array<ArrayBuffer> {
+export function encodeBundle(root: Link<unknown>, blobs: Iterable<Blob>): Uint8Array<ArrayBuffer> {
   const givenLinks = new Set<Link<unknown>>();
   const otherBlobs: Uint8Array[] = [];
-  let rootBlob: Blob<unknown> | undefined;
+  let rootBlob: Blob | undefined;
   for (const blob of blobs) {
     const { link } = blob;
     if (givenLinks.has(link)) continue;
@@ -77,13 +75,13 @@ function parseRoot(items: readonly CborValue[]): TaggedObject {
   }
 }
 
-function parseBlob(item: CborValue): Blob<unknown> {
+function parseBlob(item: CborValue): Blob {
   if (!(item instanceof Uint8Array)) throw new Error("a blob after the root is a byte string");
   return new Blob(item);
 }
 
-function indexBlobs(root: TaggedObject, others: readonly Blob<unknown>[]): ReadonlyMap<Link<unknown>, Blob<unknown>> {
-  const blobs = new Map<Link<unknown>, Blob<unknown>>([[root.link, root]]);
+function indexBlobs(root: TaggedObject, others: readonly Blob[]): ReadonlyMap<Link<unknown>, Blob> {
+  const blobs = new Map<Link<unknown>, Blob>([[root.link, root]]);
   for (const blob of others) {
     if (blobs.has(blob.link)) throw new Error(`the file holds the blob ${blob.link} twice`);
     blobs.set(blob.link, blob);

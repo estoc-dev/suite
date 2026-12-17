@@ -23,6 +23,6 @@ export function recordOf(statement: Link<TaggedObject>): RecordObject {
   return encodeObject(recordSchema, { object: new LinkValue(statement) });
 }
 
-export function isRecord(blob: Blob<unknown>): boolean {
+export function isRecord(blob: Blob): boolean {
   return taggedObjectOf(blob)?.descriptor === recordSchema.link;
 }

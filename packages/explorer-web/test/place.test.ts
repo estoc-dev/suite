@@ -1,8 +1,8 @@
-import { Blob } from "@estoc/object";
+import { Blob, type Link } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { fragmentOf, placeIn } from "../src/place.ts";
 
-const blob = new Blob(Uint8Array.of(0, 10, 255)).link;
+const blob = new Blob(Uint8Array.of(0, 10, 255)).link as Link<never>;
 const other = new Blob(Uint8Array.of(1)).link;
 
 describe("the fragment of a place", () => {

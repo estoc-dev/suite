@@ -43,7 +43,7 @@ const writtenSigned = (data: ValueMap) =>
 // names an identity that does not read is refused for the identity, whatever its signature.
 const unsignedOf = (identity: Link<unknown>) =>
   writtenSigned({ identity: new LinkValue(identity), signature: new Uint8Array() });
-const readFrom = (blob: Blob<never>, ...blobs: Blob<unknown>[]) => {
+const readFrom = (blob: Blob, ...blobs: Blob[]) => {
   const signedIdentityBlob = unsignedOf(blob.link);
   return signedIdentities.read(signedIdentityBlob.link, byLink([signedIdentityBlob, blob, ...blobs]));
 };
@@ -55,7 +55,7 @@ const signedFrom = async (root: SoftwareSigner, data: ValueMap) => {
   });
   return { link: signedIdentityBlob.link, blobs: [signedIdentityBlob, blob] };
 };
-const linksOf = (blobs: readonly Blob<unknown>[]) => blobs.map((blob) => blob.link);
+const linksOf = (blobs: readonly Blob[]) => blobs.map((blob) => blob.link);
 
 describe("an identity", () => {
   it("names its root by the link of the root's object, and holds its agents and its at", () => {
@@ -143,7 +143,7 @@ describe("an identity", () => {
 });
 
 describe("a signed identity", () => {
-  const readSignedFrom = (blob: Blob<never>, ...blobs: readonly Blob<unknown>[]) =>
+  const readSignedFrom = (blob: Blob, ...blobs: readonly Blob[]) =>
     signedIdentities.read(blob.link, byLink([blob, ...blobs]));
   const signedBy = async (by: SoftwareSigner, identity = identities.encode(by.key, { at: 0 })) => ({
     identity: new LinkValue(identity.link),
@@ -413,7 +413,7 @@ describe("an identity that follows another", () => {
 
 describe("the implementation of the signed identity schema", () => {
   const root = signer(ed25519, 4);
-  const read = async (blob: Blob<never>, blobs: readonly Blob<unknown>[]) =>
+  const read = async (blob: Blob, blobs: readonly Blob[]) =>
     signedIdentities.implementation.read(new DataObject(new TaggedObject(blob), signedIdentitySchema), byLink(blobs));
 
   it("reads a signed identity as verifying it does", async () => {

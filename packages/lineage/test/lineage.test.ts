@@ -7,8 +7,7 @@ const note = schema("Note", { text: string() });
 const first = encodeObject(note, { text: "first" });
 const second = encodeObject(note, { text: "second" });
 const third = encodeObject(note, { text: "third" });
-const byLink = (blobs: readonly Blob<unknown>[]) =>
-  new Map<Link<unknown>, Blob<unknown>>(blobs.map((blob) => [blob.link, blob]));
+const byLink = (blobs: readonly Blob[]) => new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
 const linksOf = (nodes: readonly LineageNodeObject[]) => nodes.map((node) => node.link);
 
 describe("a lineage started with an item", () => {

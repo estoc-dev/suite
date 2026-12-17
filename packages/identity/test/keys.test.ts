@@ -14,7 +14,7 @@ import {
 import { blobOf, byLink, dataOf, descriptorOf, schemes } from "./fixtures.ts";
 
 const { keys } = identityKit;
-const readKey = (blob: Blob<never>) => keys.read(blob.link, new Map([[blob.link, blob]]));
+const readKey = (blob: Blob) => keys.read(blob.link, new Map([[blob.link, blob]]));
 
 const secretKey = new Uint8Array(32).fill(1);
 const publicKeyOf = (scheme: CurveScheme) => SoftwareSigner.fromSecretKey(scheme, secretKey).key.publicKey;

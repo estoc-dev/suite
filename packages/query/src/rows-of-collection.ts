@@ -63,7 +63,7 @@ class RowsOfFunction extends RowsOfCollection<DataOf<typeof RowsOfFunction.schem
     });
   }
 
-  protected override get parameterBlobs(): readonly Blob<unknown>[] {
+  protected override get parameterBlobs(): readonly Blob[] {
     return this.rowSchema.blobs;
   }
 }

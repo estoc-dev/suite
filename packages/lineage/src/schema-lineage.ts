@@ -7,10 +7,10 @@ import type { Lineage } from "./lineage.ts";
  */
 export class SchemaLineage<T> {
   readonly lineage: Lineage;
-  readonly blobs: readonly Blob<unknown>[];
+  readonly blobs: readonly Blob[];
   readonly #implementations: Implementations<T>;
 
-  constructor(lineage: Lineage, schemaBlobs: readonly Blob<unknown>[], implementations: Implementations<T>) {
+  constructor(lineage: Lineage, schemaBlobs: readonly Blob[], implementations: Implementations<T>) {
     this.lineage = lineage;
     this.blobs = [...lineage.blobs, ...schemaBlobs];
     this.#implementations = implementations;
@@ -20,7 +20,7 @@ export class SchemaLineage<T> {
     return this.#implementations.read(link, reader);
   }
 
-  hasSchemaNamedBy(blob: Blob<unknown>): boolean {
+  hasSchemaNamedBy(blob: Blob): boolean {
     return this.lineage.items.includes(new TaggedObject(blob).descriptor);
   }
 }

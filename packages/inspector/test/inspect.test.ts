@@ -34,11 +34,11 @@ const note = encodeObject(noteSchema, {
   files: [new LinkValue(photo.link)],
 });
 
-function objectOf(schemaLink: Link<unknown>, data: ValueMap): Blob<never> {
+function objectOf(schemaLink: Link<unknown>, data: ValueMap): Blob {
   return new Blob(objectFormat.encode(new ObjectValue(schemaLink, data)));
 }
 
-async function inspectedObject(blob: Blob<unknown>, ...others: readonly Blob<unknown>[]) {
+async function inspectedObject(blob: Blob, ...others: readonly Blob[]) {
   const inspection = await inspect(blob.link, readerOf(blob, ...others));
   if (inspection.kind !== "object") throw new Error(`read as ${inspection.kind}`);
   return inspection;
@@ -128,7 +128,7 @@ describe("an object", () => {
 });
 
 describe("the schema an object names", () => {
-  async function refusalOf(blob: Blob<unknown>, ...others: readonly Blob<unknown>[]) {
+  async function refusalOf(blob: Blob, ...others: readonly Blob[]) {
     const { data, schema } = await inspectedObject(blob, ...others);
     expect(data).toBeUndefined();
     if (schema.kind !== "refused") throw new Error(`read as ${schema.kind}`);

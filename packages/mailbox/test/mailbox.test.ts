@@ -64,8 +64,8 @@ describe("a mailbox", () => {
   });
 });
 
-const readerOf = (...blobs: Blob<unknown>[]) => {
-  const byLink = new Map<Link<unknown>, Blob<unknown>>(blobs.map((blob) => [blob.link, blob]));
+const readerOf = (...blobs: Blob[]) => {
+  const byLink = new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
   return { get: (link: Link<unknown>) => byLink.get(link) };
 };
 

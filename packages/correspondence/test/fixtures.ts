@@ -48,7 +48,7 @@ export const cardOf = (name: string, mailbox: ReturnType<typeof mailboxNamed>, a
 
 export interface HeldObject {
   readonly link: Link<unknown>;
-  readonly blobs: readonly Blob<unknown>[];
+  readonly blobs: readonly Blob[];
 }
 
 export type HeldSignature = HeldObject & { readonly link: Link<DataObject<SignatureData>> };

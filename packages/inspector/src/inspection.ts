@@ -32,7 +32,7 @@ export type NamedSchema =
 
 export type Inspection =
   | { readonly kind: "absent"; readonly link: Link<unknown> }
-  | { readonly kind: "bytes"; readonly link: Link<unknown>; readonly blob: Blob<unknown> }
+  | { readonly kind: "bytes"; readonly link: Link<unknown>; readonly blob: Blob }
   | {
       readonly kind: "object";
       readonly link: Link<unknown>;

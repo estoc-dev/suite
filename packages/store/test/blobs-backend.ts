@@ -4,9 +4,9 @@ import { type BlobsBackend, blobsAtRevision } from "../src/index.ts";
 import { runOn } from "../src/sqlite.ts";
 
 export const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
-export const blobsOf = (...texts: string[]): Blob<never>[] => texts.map(utf8);
+export const blobsOf = (...texts: string[]): Blob[] => texts.map(utf8);
 
-export const sortedLinksOf = (blobs: readonly Blob<unknown>[]) => blobs.map(({ link }) => link).sort();
+export const sortedLinksOf = (blobs: readonly Blob[]) => blobs.map(({ link }) => link).sort();
 
 export async function sortedLinksIn(backend: BlobsBackend, revision?: number): Promise<Link<unknown>[]> {
   const blobs = blobsAtRevision(revision ?? (await backend.revision()));

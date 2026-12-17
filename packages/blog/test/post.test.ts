@@ -3,8 +3,7 @@ import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { bodies, markdownBodyOf, markdownBodySchema, postSchema } from "../src/index.ts";
 
-const byLink = (blobs: readonly Blob<unknown>[]) =>
-  new Map<Link<unknown>, Blob<unknown>>(blobs.map((blob) => [blob.link, blob]));
+const byLink = (blobs: readonly Blob[]) => new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
 
 async function htmlOf(text: string): Promise<string> {
   const body = markdownBodyOf(text);

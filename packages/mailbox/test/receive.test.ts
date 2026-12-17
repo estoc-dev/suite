@@ -23,7 +23,7 @@ async function openReceiver(network = new MemoryNetwork()) {
   const tasks = new Tasks(queryable, () => ++latestTime);
   const queue = network.queue();
   const inbox = await new Post(tasks, { transports: [network.transport] }).openInbox(() => queue.transport);
-  const sendToIt = async (blobs: Blob<unknown>[]) => {
+  const sendToIt = async (blobs: Blob[]) => {
     await (await mailboxAt(inbox.mailbox, queryable.store, { transports: [network.transport] })).send(
       signature.link,
       blobs,

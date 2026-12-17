@@ -15,9 +15,13 @@ function clientOfNotes(): Client {
     new FunctionTable(notesApp.functions),
   );
   const { port1, port2 } = new MessageChannel();
-  onTestFinished(() => port1.close());
-  new Runtime(queryable, notesApp).serve(portChannel(port2));
-  return new Client(portChannel(port1));
+  const served = new Runtime(queryable, notesApp).serve(portChannel(port2));
+  const channel = portChannel(port1);
+  onTestFinished(async () => {
+    channel.close();
+    await served;
+  });
+  return new Client(channel);
 }
 
 describe("a client of the notes app", () => {

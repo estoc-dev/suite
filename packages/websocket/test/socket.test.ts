@@ -1,9 +1,8 @@
 import { once } from "node:events";
-import type { AddressInfo } from "node:net";
 import { runInNewContext } from "node:vm";
 import { type ChannelEnds, describeChannel, recordEventsOf } from "@estoc/channel/conformance";
-import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { WebSocket, WebSocketServer } from "ws";
+import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
+import { type RawData, WebSocket, WebSocketServer } from "ws";
 import { socketChannel, socketChannelClosingWithoutSigns } from "../src/index.ts";
 
 async function startSockets(isTaking = true): Promise<{ sockets: WebSocketServer; url: string }> {
@@ -13,8 +12,13 @@ async function startSockets(isTaking = true): Promise<{ sockets: WebSocketServer
     sockets.close();
   });
   await once(sockets, "listening");
-  return { sockets, url: `ws://127.0.0.1:${(sockets.address() as AddressInfo).port}` };
+  const address = sockets.address();
+  assert(typeof address === "object" && address !== null);
+  return { sockets, url: `ws://127.0.0.1:${address.port}` };
 }
+
+const waitForPeer = (sockets: WebSocketServer) =>
+  new Promise<WebSocket>((resolve) => sockets.once("connection", resolve));
 
 function openSocket(url: string): WebSocket {
   const socket = new WebSocket(url);
@@ -24,10 +28,10 @@ function openSocket(url: string): WebSocket {
 
 async function socketEnds(nearChannelOf = socketChannel): Promise<ChannelEnds> {
   const { sockets, url } = await startSockets();
-  const connection = once(sockets, "connection");
+  const connection = waitForPeer(sockets);
   const socket = openSocket(url);
   const near = nearChannelOf(socket);
-  const [[peer]] = (await Promise.all([connection, once(socket, "open")])) as [[WebSocket], unknown];
+  const [peer] = await Promise.all([connection, once(socket, "open")]);
   return {
     near,
     far: socketChannel(peer),
@@ -65,9 +69,9 @@ function openFakeSocket(channelOf = socketChannelClosingWithoutSigns) {
 describe("a channel over a socket", () => {
   it("sends what it is given before the socket opens once it opens", async () => {
     const { sockets, url } = await startSockets();
-    const connection = once(sockets, "connection");
+    const connection = waitForPeer(sockets);
     socketChannel(openSocket(url)).send(Uint8Array.of(1));
-    const [peer] = (await connection) as [WebSocket];
+    const peer = await connection;
     const { events } = recordEventsOf(socketChannel(peer));
     await expect.poll(() => events).toEqual([1]);
   });
@@ -92,9 +96,9 @@ describe("a channel over a socket", () => {
     "closes when the socket brings the text %j, which its receiver is not given",
     async (text) => {
       const { sockets, url } = await startSockets();
-      const connection = once(sockets, "connection");
+      const connection = waitForPeer(sockets);
       const receiver = recordEventsOf(socketChannel(openSocket(url)));
-      const [peer] = (await connection) as [WebSocket];
+      const peer = await connection;
       const isPeerClosed = once(peer, "close");
       peer.send(text);
       await receiver.isToldOfClose;
@@ -105,10 +109,12 @@ describe("a channel over a socket", () => {
 
   it("answers a request for a sign with one, which its receiver is not given", async () => {
     const { sockets, url } = await startSockets();
-    const connection = once(sockets, "connection");
+    const connection = waitForPeer(sockets);
     const receiver = recordEventsOf(socketChannel(openSocket(url)));
-    const [peer] = (await connection) as [WebSocket];
-    const answer = once(peer, "message") as Promise<[Buffer, boolean]>;
+    const peer = await connection;
+    const answer = new Promise<[RawData, boolean]>((resolve) =>
+      peer.once("message", (data, isBinary) => resolve([data, isBinary])),
+    );
     peer.send("ping");
     const [data, isBinary] = await answer;
     expect([data.toString(), isBinary]).toEqual(["pong", false]);

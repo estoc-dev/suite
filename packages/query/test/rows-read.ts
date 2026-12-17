@@ -27,7 +27,7 @@ import {
   string,
 } from "@estoc/schema";
 import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
   ascending,
@@ -87,7 +87,7 @@ const cardOf = (data: Partial<DataOf<typeof card>>): Card =>
     ...data,
   });
 
-const variedCards: readonly Card[] = [
+const variedCards: readonly [Card, Card, Card, ...Card[]] = [
   cardOf({ at: 300, rank: 2, to: toThere }),
   cardOf({ at: 5, rank: 2 }),
   cardOf({ at: 5, isOpen: true }),
@@ -105,7 +105,7 @@ type Parcel = DataObject<DataOf<typeof parcel>>;
 const parcelOf = (data: Partial<DataOf<typeof parcel>>): Parcel =>
   encodeObject(parcel, { at: 0, to: toHere, note: "", ...data });
 
-const variedParcels: readonly Parcel[] = [
+const variedParcels: readonly [Parcel, Parcel, ...Parcel[]] = [
   parcelOf({ at: 300, weight: 2, to: toThere }),
   parcelOf({ at: 5, weight: 2, note: "fragile" }),
   parcelOf({ at: 7 }),
@@ -343,7 +343,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     it("are those of the snapshot read, also once those written after it were read", async () => {
       const store = newStore();
       const queryable = queryableOn(store);
-      const [first, second, third] = variedCards as [Card, Card, Card];
+      const [first, second, third] = variedCards;
       await hold(store, first);
       const early = await store.snapshot();
       await hold(store, second);
@@ -360,7 +360,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     it("are those of the snapshot bound, also where they are read once more blobs are written", async () => {
       const store = newStore();
       const queryable = queryableOn(store);
-      const [first, second] = variedCards as [Card, Card];
+      const [first, second] = variedCards;
       await hold(store, first);
       const early = queryable.readsAt(await store.snapshot());
       await hold(store, second);
@@ -431,7 +431,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     it("are those of the snapshot read, also once those written after it were read", async () => {
       const store = newStore();
       const queryable = queryableOn(store);
-      const [first, second] = variedParcels as [Parcel, Parcel];
+      const [first, second] = variedParcels;
       await record(store, first);
       await hold(store, second);
       const early = await store.snapshot();
@@ -716,7 +716,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
   describe("the members given of each member", () => {
     async function readsOfLinked() {
       const store = newStore();
-      const [first] = variedParcels as [Parcel];
+      const [first] = variedParcels;
       const held = parcelOf({ at: 1 });
       await record(store, ...variedParcels, encodeObject(other, { at: 1 }));
       await hold(store, held, receiptOf(held, 2), receiptOf(first, 3), receiptOf(here, 4));
@@ -2324,7 +2324,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       return [...links].toSorted();
     }
 
-    const byTo = [parcels.rowsWhere("to", toHere), parcels.rowsWhere("to", toThere)];
+    const byTo = [parcels.rowsWhere("to", toHere), parcels.rowsWhere("to", toThere)] as const;
 
     it("are what is given of the rows that hold each value under the field, put together", async () => {
       const { snapshot, queryable } = await storeOfSent();
@@ -2459,7 +2459,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
         group.groupedBy("note").rowsOfEachGroup(firstByAt);
       const firstAlone = (...groups: readonly Rows<DataOf<typeof parcel>>[]) =>
         givenOfEachAlone(queryable, snapshot, groups, firstByAt);
-      const [ofHere, ofThere] = byTo as [Rows<DataOf<typeof parcel>>, Rows<DataOf<typeof parcel>>];
+      const [ofHere, ofThere] = byTo;
 
       expect(await firstsOf(parcels.groupedBy("to").rowsOfEachGroup(firstOfEachNote))).toEqual(
         await firstAlone(ofHere.rowsWhere("note", ""), ofHere.rowsWhere("note", "late"), ofThere.rowsWhere("note", "")),
@@ -2560,7 +2560,8 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
           groupsKept.push(group);
           return group;
         });
-        const [groupKept] = groupsKept as [Group];
+        const [groupKept] = groupsKept;
+        assert.exists(groupKept);
         const firstOfEach = grouped.rowsOfEachGroup(() => firstByAt(groupKept));
         expect(sortedLinksOf(await queryable.readsAt(snapshot).rowsOf(firstOfEach))).toEqual(
           await givenOfEachAlone(queryable, snapshot, byTo, firstByAt),
@@ -2600,7 +2601,8 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
         rowsOfGroups.push(group);
         return group;
       });
-      const [group] = rowsOfGroups as [Rows<DataOf<typeof parcel>>];
+      const [group] = rowsOfGroups;
+      assert.exists(group);
       const givenOfAnotherGroup = parcels.groupedBy("at").rowsOfEachGroup((another) => another.union(group));
       const refusal = "the rows of a group of Parcel are read outside what is given of each group";
 

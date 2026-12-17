@@ -1,9 +1,10 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
-import { type AddressInfo, createServer } from "node:net";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { assert } from "vitest";
 
 // why: not from `import.meta.url`, which a test file that runs with a DOM has as an address that is not of a file.
 const main = join(import.meta.dirname, "../../../mailbox-service/src/main.ts");
@@ -21,7 +22,9 @@ export async function startMailboxService(): Promise<RunningService> {
   const folder = await mkdtemp(join(tmpdir(), "chat-web-service-"));
   const probe = createServer().listen(0, "127.0.0.1");
   await once(probe, "listening");
-  const { port } = probe.address() as AddressInfo;
+  const address = probe.address();
+  assert(typeof address === "object" && address !== null);
+  const { port } = address;
   probe.close();
   const origin = `http://127.0.0.1:${port}`;
   const env = {

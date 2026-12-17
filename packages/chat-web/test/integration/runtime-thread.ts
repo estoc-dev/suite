@@ -1,4 +1,5 @@
-import { workerData } from "node:worker_threads";
+import assert from "node:assert/strict";
+import { MessagePort, workerData } from "node:worker_threads";
 import { Runtime } from "@estoc/app";
 import { portChannel } from "@estoc/channel";
 import { chatApp } from "@estoc/chat/app";
@@ -7,7 +8,8 @@ import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 
-const { calls, growth } = workerData as { readonly calls: MessagePort; readonly growth: MessagePort };
+const { calls, growth } = workerData;
+assert(calls instanceof MessagePort && growth instanceof MessagePort);
 const runtime = new Runtime(
   new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(chatApp.functions)),
   chatApp,

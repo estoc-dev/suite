@@ -38,16 +38,17 @@ function pageOfChat(): Client {
     new FunctionTable(chatApp.functions),
   );
   const { port1, port2 } = new MessageChannel();
-  onTestFinished(() => port1.close());
   const runtime = new Runtime(queryable, chatApp);
-  void runtime.serve(portChannel(port2));
+  const served = runtime.serve(portChannel(port2));
+  const channel = portChannel(port1);
   const controller = new AbortController();
   const triggerRun = runtime.runTriggers(controller.signal);
   onTestFinished(async () => {
+    channel.close();
     controller.abort();
-    await triggerRun;
+    await Promise.all([served, triggerRun]);
   });
-  return new Client(portChannel(port1));
+  return new Client(channel);
 }
 
 type Actor = LinkValue<DataObject<SignedIdentityData>>;

@@ -80,6 +80,11 @@ const phone = signer(ed25519, 5);
 const otherServiceSecretKey = secretKey(ed25519, 4);
 
 const request = (path: string, init?: RequestInit) => new Request(new URL(path, "https://mail.example"), init);
+
+const streamedPost = (path: string, body: ReadableStream<Uint8Array>) => {
+  const init: RequestInit & { duplex: "half" } = { method: "POST", body, duplex: "half" };
+  return request(path, init);
+};
 const getRoot = (service: MailboxService) => service.fetch(request("/"));
 const post = (service: MailboxService, id: string, body: Uint8Array<ArrayBuffer>) =>
   service.fetch(request(`/${id}`, { method: "POST", body }));
@@ -312,9 +317,7 @@ describe("a mailbox service", () => {
       },
       { highWaterMark: 0 },
     );
-    const pendingResponse = service.fetch(
-      request(`/${acceptId}`, { method: "POST", body, duplex: "half" } as RequestInit),
-    );
+    const pendingResponse = service.fetch(streamedPost(`/${acceptId}`, body));
     await firstPull;
     const second = await publish(wallet, { prior: removed, agents: [phone.key], at: 2_000 });
     expect((await postAcceptance(service, await acceptanceBy(phone, second, offer))).status).toBe(201);
@@ -978,7 +981,7 @@ describe("a mailbox service whose store holds a later identity version than a re
         },
         { highWaterMark: 0 },
       );
-      return service.fetch(request(`/${id}`, { method: "POST", body, duplex: "half" } as RequestInit));
+      return service.fetch(streamedPost(`/${id}`, body));
     };
     return { service, actor, holdLaterVersion, postHoldingLaterVersion, root: await rootOf(service) };
   }

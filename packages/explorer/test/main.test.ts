@@ -2,7 +2,6 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
@@ -229,7 +228,9 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const mailboxServer = createServer((incoming) => void incoming.resume());
     onTestFinished(() => void mailboxServer.close());
     await once(mailboxServer.listen(0, "127.0.0.1"), "listening");
-    const { port } = mailboxServer.address() as AddressInfo;
+    const address = mailboxServer.address();
+    assert(typeof address === "object" && address !== null);
+    const { port } = address;
     const transport = encodeObject(httpTransport.schema, { url: `http://127.0.0.1:${port}/` });
     const { publicKey } = await MailboxKey.fromSecretKey(crypto.getRandomValues(new Uint8Array(32)));
     const mailbox = encodeObject(mailboxSchema, { key: publicKey, transport: new LinkValue(transport.link) });
@@ -245,11 +246,13 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
     await once(socket, "open");
     const request = { mailbox: new LinkValue(mailbox.link), root: new LinkValue(note.link) };
-    const posted = once(mailboxServer, "request");
+    const pendingResponse = new Promise<ServerResponse>((resolve) =>
+      mailboxServer.once("request", (_, outgoing) => resolve(outgoing)),
+    );
     const reply = expect(new Client(socketChannel(socket)).perform(send, request)).rejects.toThrow(
       "the channel closed before the reply",
     );
-    const [, outgoing] = (await posted) as [unknown, ServerResponse];
+    const outgoing = await pendingResponse;
     const exitCode = runtime.stop();
     await once(socket, "close");
     outgoing.writeHead(200).end();

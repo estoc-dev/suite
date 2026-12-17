@@ -7,7 +7,7 @@ import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { render } from "@solidjs/web";
-import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { assert, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { type NotesSource, NotesView } from "../src/notes-view.tsx";
 
 function clientOfNotes(): Client {
@@ -16,9 +16,13 @@ function clientOfNotes(): Client {
     new FunctionTable(notesApp.functions),
   );
   const { port1, port2 } = new MessageChannel();
-  onTestFinished(() => port1.close());
-  new Runtime(queryable, notesApp).serve(portChannel(port2));
-  return new Client(portChannel(port1));
+  const served = new Runtime(queryable, notesApp).serve(portChannel(port2));
+  const channel = portChannel(port1);
+  onTestFinished(async () => {
+    channel.close();
+    await served;
+  });
+  return new Client(channel);
 }
 
 function sourceOf(client: Client, reading: { isFailing: boolean }): NotesSource {
@@ -46,7 +50,11 @@ const textsOf = (root: HTMLElement) => Array.from(root.querySelectorAll(".notes 
 const alertsOf = (root: HTMLElement) => Array.from(root.querySelectorAll("[role=alert]"), (alert) => alert.textContent);
 const buttonNamed = (within: Element, name: string) =>
   Array.from(within.querySelectorAll("button")).find((button) => button.textContent === name);
-const newTextOf = (root: HTMLElement) => root.querySelector("[aria-label='New note']") as HTMLTextAreaElement;
+const newTextOf = (root: HTMLElement) => {
+  const text = root.querySelector("[aria-label='New note']");
+  assert.instanceOf(text, HTMLTextAreaElement);
+  return text;
+};
 const revisedTextsOf = (root: Element) =>
   Array.from(root.querySelectorAll<HTMLTextAreaElement>("[aria-label='Text of the note']"));
 

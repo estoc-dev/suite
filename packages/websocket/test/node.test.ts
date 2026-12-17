@@ -1,10 +1,10 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { type AddressInfo, connect } from "node:net";
+import { connect } from "node:net";
 import { setImmediate } from "node:timers/promises";
 import type { Channel, ChannelService } from "@estoc/channel";
 import { recordEventsOf } from "@estoc/channel/conformance";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket } from "ws";
 import { socketChannel } from "../src/index.ts";
 import { serveChannels } from "../src/node.ts";
@@ -17,7 +17,9 @@ async function startChannels(serviceOf: Parameters<typeof serveChannels>[1]) {
     server.close();
   });
   await once(server.listen(0, "127.0.0.1"), "listening");
-  return { channels, url: `ws://127.0.0.1:${(server.address() as AddressInfo).port}` };
+  const address = server.address();
+  assert(typeof address === "object" && address !== null);
+  return { channels, url: `ws://127.0.0.1:${address.port}` };
 }
 
 function openSocket(url: string): WebSocket {

@@ -1,6 +1,14 @@
-import { Blob, type Link } from "@estoc/object";
+import { Blob } from "@estoc/object";
 import { BlobsBackend, blobsAtRevision } from "../../../src/index.ts";
-import { attachDerivedDatabase, runInTransactionOn, runOn, type SqliteDatabase, sql } from "../../../src/sqlite.ts";
+import {
+  attachDerivedDatabase,
+  readLink,
+  readText,
+  runInTransactionOn,
+  runOn,
+  type SqliteDatabase,
+  sql,
+} from "../../../src/sqlite.ts";
 import { openOriginDirectory, wasmMemoryDatabase } from "../../../src/wasm.ts";
 import type { Attachment, Call, Medium, Put, PutBeside, Reply } from "./calls.ts";
 
@@ -66,7 +74,7 @@ async function putAndReadTexts({ blobs }: OpenBackend, texts: readonly string[])
   const heldBlobs = blobsAtRevision(await blobs.revision());
   const linkRows = runOn(blobs.connection, sql`SELECT link FROM (${heldBlobs}) ORDER BY revision`);
   return Promise.all(
-    linkRows.map(async ({ link }) => new TextDecoder().decode((await blobs.get(link as Link<unknown>))?.bytes)),
+    linkRows.map(async ({ link }) => new TextDecoder().decode((await blobs.get(readLink(link)))?.bytes)),
   );
 }
 
@@ -85,7 +93,7 @@ async function putAndReadTextsBeside({ heldTexts, besideTexts }: PutBeside): Pro
       besideTexts.map((text) => sql`INSERT INTO beside.texts VALUES (${text})`),
     );
     const texts = runOn(connection, sql`SELECT text FROM beside.texts ORDER BY rowid`);
-    return [await putAndReadTexts(backend, heldTexts), texts.map(({ text }) => text as string)];
+    return [await putAndReadTexts(backend, heldTexts), texts.map(({ text }) => readText(text))];
   } finally {
     runOn(connection, sql`DETACH DATABASE beside`);
   }

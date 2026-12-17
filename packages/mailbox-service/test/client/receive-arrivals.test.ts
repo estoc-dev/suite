@@ -94,10 +94,14 @@ async function startService({ closedArrivalChannelCount = 0 } = {}) {
 async function receiverAt(origin: string, backend = new BlobsBackend(nodeDatabase())) {
   const { queryable, signedIdentity } = await personWithRootSecretKey(memoryQueryable(backend));
   const { port1, port2 } = new MessageChannel();
-  onTestFinished(() => port1.close());
   const runtime = new Runtime(queryable, app);
-  void runtime.serve(portChannel(port2));
-  const client = new Client(portChannel(port1));
+  const served = runtime.serve(portChannel(port2));
+  const channel = portChannel(port1);
+  onTestFinished(async () => {
+    channel.close();
+    await served;
+  });
+  const client = new Client(channel);
   const actor = new LinkValue(signedIdentity.link);
   await client.perform(fetchService, { origin });
   await client.perform(acceptAccountOffer, { actor, offer: accountOffer });

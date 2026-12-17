@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { hexToBytes } from "@noble/hashes/utils.js";
-import { decode, Tag } from "cbor2";
 import { afterEach, describe, expect, it, test, vi } from "vitest";
 import {
   AbsentBlob,
@@ -251,13 +250,6 @@ describe("a tagged object read from an item of a CBOR sequence", () => {
       [object, photo, ...pointer.blobs].map((blob) => [blob.link, blob]),
     );
     expect([...(await Closure.readFrom(reader, object.link)).blobs.keys()]).toContain(photo.link);
-  });
-
-  it("is read of such an item alone, and not of a tag that cbor2 decodes by other options", () => {
-    const tag = decode(written.bytes, { ignoreGlobalTags: true, saveOriginal: true });
-    expect(tag).toBeInstanceOf(Tag);
-    // @ts-expect-error: a tag is not an item of a sequence read by this package, whose maps keep every entry.
-    expect(() => new TaggedObject(tag as Tag)).toThrow();
   });
 });
 

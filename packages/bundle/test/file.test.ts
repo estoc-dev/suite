@@ -103,7 +103,8 @@ describe("the file of a bundle", () => {
   });
 
   it.each<[string, string, string | RegExp]>([
-    ["no bytes", "", /the root of a bundle is an object/],
+    ["no bytes", "", "the root of a bundle is an object, and the file holds none"],
+    ["a root that is undefined", "f7", /^the root of a bundle is an object$/],
     ["a root that is text", hexOf(text.bytes), /the bytes are not a CBOR sequence/],
     ["a root that is a map under no tag", "a0", /the root of a bundle is an object/],
     ["a root that is a byte string, as a blob is", helloHex, /the root of a bundle is an object/],

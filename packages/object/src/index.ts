@@ -1,4 +1,4 @@
-export { type CborItem, CborSequence } from "./cbor.ts";
+export { CborSequence, type CborValue } from "./cbor.ts";
 export { Closure } from "./closure.ts";
 export {
   type Field,

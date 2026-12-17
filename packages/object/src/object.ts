@@ -1,5 +1,5 @@
 import { LRUCache } from "lru-cache";
-import { CborItem } from "./cbor.ts";
+import type { CborValue } from "./cbor.ts";
 import { Blob, type Link } from "./link.ts";
 import { DecodedObject, fieldsOfDecoded, objectFormat } from "./object-format.ts";
 import type { Schema, SchemaObject } from "./schema.ts";
@@ -16,13 +16,13 @@ export class TaggedObject extends Blob<TaggedObject> {
   readonly links: readonly Link<unknown>[];
   readonly #decoded: DecodedObject;
 
-  constructor(source: Blob<unknown> | CborItem) {
+  constructor(source: Blob<unknown> | CborValue) {
     const decoded =
-      source instanceof CborItem
-        ? new DecodedObject(source)
-        : source instanceof TaggedObject
-          ? source.#decoded
-          : decodedBlobOf(source);
+      source instanceof TaggedObject
+        ? source.#decoded
+        : source instanceof Blob
+          ? decodedBlobOf(source)
+          : new DecodedObject(source);
     super(decoded.bytes);
     this.#decoded = decoded;
     this.descriptor = decoded.descriptor;

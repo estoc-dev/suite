@@ -1,4 +1,4 @@
-import { Blob, type CborItem, CborSequence, type Link, TaggedObject } from "@estoc/object";
+import { Blob, CborSequence, type CborValue, type Link, TaggedObject } from "@estoc/object";
 import { encode } from "cbor2";
 
 /** must: a reader validates an object before relying on its fields and verifies a signature before relying on its signer. */
@@ -7,9 +7,8 @@ export class Bundle {
   readonly #blobs: ReadonlyMap<Link<unknown>, Blob<unknown>>;
 
   constructor({ items }: CborSequence) {
-    const [rootItem, ...blobItems] = items;
-    this.root = parseRoot(rootItem);
-    this.#blobs = indexBlobs(this.root, blobItems.map(parseBlob));
+    this.root = parseRoot(items);
+    this.#blobs = indexBlobs(this.root, items.slice(1).map(parseBlob));
   }
 
   /** why: the root may be any object, a signature included, so its link goes wherever a link to one type is taken. */
@@ -69,19 +68,18 @@ export function encodeBundle(root: Link<unknown>, blobs: Iterable<Blob<unknown>>
   return joined([rootBlob.bytes, ...otherBlobs]);
 }
 
-function parseRoot(item: CborItem | undefined): TaggedObject {
-  if (item === undefined) throw new Error("the root of a bundle is an object, and the file holds none");
+function parseRoot(items: readonly CborValue[]): TaggedObject {
+  if (items.length === 0) throw new Error("the root of a bundle is an object, and the file holds none");
   try {
-    return new TaggedObject(item);
+    return new TaggedObject(items[0]);
   } catch (cause) {
     throw new Error("the root of a bundle is an object", { cause });
   }
 }
 
-function parseBlob(item: CborItem): Blob<unknown> {
-  const bytes = item.byteString;
-  if (bytes === undefined) throw new Error("a blob after the root is a byte string");
-  return new Blob(bytes);
+function parseBlob(item: CborValue): Blob<unknown> {
+  if (!(item instanceof Uint8Array)) throw new Error("a blob after the root is a byte string");
+  return new Blob(item);
 }
 
 function indexBlobs(root: TaggedObject, others: readonly Blob<unknown>[]): ReadonlyMap<Link<unknown>, Blob<unknown>> {

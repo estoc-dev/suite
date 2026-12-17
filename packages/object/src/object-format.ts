@@ -1,5 +1,5 @@
 import { Tag } from "cbor2";
-import { bytesReadFor, type CborItem, CborMap, CborSequence, type CborValue, valueOfItem } from "./cbor.ts";
+import { bytesReadFor, CborMap, CborSequence, type CborValue } from "./cbor.ts";
 import type { Link } from "./link.ts";
 import { LinkValue, ObjectValue, type ValueMap } from "./value.ts";
 import { bytesOf, cborMapOf, cborValueOf, dataMapOf, linkOf, linkTag, objectTag } from "./value-encoding.ts";
@@ -32,11 +32,10 @@ function* parseLinks(value: CborValue): Generator<Link<unknown>> {
     }
 }
 
-function parseObjectTag(item: CborItem): Tag {
-  const value = valueOfItem(item);
-  if (!(value instanceof Tag) || value.tag !== objectTag)
+function parseObjectTag(item: CborValue): Tag {
+  if (!(item instanceof Tag) || item.tag !== objectTag)
     throw new Error("the CBOR item is not an object, as it is not under the tag of one");
-  return value;
+  return item;
 }
 
 function parseDescriptorAndData({ contents }: Tag): { descriptor: Link<unknown>; data: CborValue } {
@@ -58,7 +57,7 @@ export class DecodedObject {
   readonly #data: CborValue;
   #fields: ValueMap | undefined;
 
-  constructor(item: CborItem) {
+  constructor(item: CborValue) {
     const tag = parseObjectTag(item);
     const { descriptor, data } = parseDescriptorAndData(tag);
     this.bytes = bytesReadFor(tag);

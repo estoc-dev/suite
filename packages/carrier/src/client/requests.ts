@@ -6,7 +6,7 @@ import { readBody } from "../http.ts";
 const ANSWER_LIMIT = 1024 * 1024;
 
 // why: a redirect would take the request to another origin than the one the client chose, or the
-// one the Service names.
+// one the offer names.
 const REQUEST = {
   redirect: "error",
   credentials: "omit",

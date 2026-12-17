@@ -1,9 +1,14 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Blob, encodeObject, LinkValue, schemaRoot } from "@estoc/object";
+import { Blob, encodeObject, LinkValue, schemaRoot, type ValueMap } from "@estoc/object";
+import { FunctionTable, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { link, optional, schema, string } from "@estoc/schema";
+import { BlobsBackend, Store } from "@estoc/store";
+import { nodeDatabase } from "@estoc/store/node";
+import { TableQueryable } from "@estoc/table";
 import { onTestFinished } from "vitest";
+import { explorerApp } from "../src/app.ts";
 
 export const noteSchema = schema("Note", { text: string(), image: optional(link()) });
 export const image = new Blob(new TextEncoder().encode("not an object"));
@@ -15,4 +20,12 @@ export async function makeTemporaryFolder(): Promise<string> {
   const folder = await mkdtemp(join(tmpdir(), "explorer-"));
   onTestFinished(() => rm(folder, { recursive: true }));
   return folder;
+}
+
+export const memoryQueryable = (): Queryable =>
+  new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(explorerApp.functions));
+
+export async function dataIn<F extends ValueMap>(queryable: Queryable, rows: Rows<F>): Promise<F[]> {
+  const snapshot = new QueryableSnapshot(queryable, await queryable.store.snapshot());
+  return (await snapshot.rowsOf(rows)).map(({ data }) => data);
 }

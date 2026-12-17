@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client, Runtime } from "@estoc/app";
-import { fetchService, openInbox } from "@estoc/carrier";
+import { fetchMailboxOffer, openInbox } from "@estoc/carrier";
 import { portChannel } from "@estoc/channel";
 import { chatApp, writtenCardsList } from "@estoc/chat/app";
 import { makeCard } from "@estoc/correspondence";
@@ -179,9 +179,8 @@ async function cardsOfOneIdentity(pagesOrigin: string, names: readonly [earlier:
   const [earlier] = (await client.rowsOf(writtenCardsList, 0)).rows;
   assert.exists(earlier);
   const actor = earlier.data.signedIdentity;
-  const [offer] = (await client.perform(fetchService, { origin: carrierOrigin })).result.data.mailboxOffers;
-  assert.exists(offer);
-  const { mailbox } = (await client.perform(openInbox, { offer })).result.data;
+  const { mailboxOffer } = (await client.perform(fetchMailboxOffer, { origin: carrierOrigin })).result.data;
+  const { mailbox } = (await client.perform(openInbox, { offer: mailboxOffer })).result.data;
   const later = (await client.perform(makeCard, { actor, name: names[1], mailbox })).result.data;
   const cardAt = async (card: Link<unknown>, mailbox: Link<DataObject<MailboxData>>) => {
     const { transport } = (await readObject(queryable.store, mailbox, mailboxSchema)).data;

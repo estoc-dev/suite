@@ -1,5 +1,5 @@
 import { type App, listedAction, listOf, receiveBundleFile } from "@estoc/app";
-import { fetchService, openInbox, receiveArrivals } from "@estoc/carrier";
+import { fetchMailboxOffer, openInbox, receiveArrivals } from "@estoc/carrier";
 import {
   contacts,
   givenCards,
@@ -45,7 +45,7 @@ export const chatApp: App = {
   lists: [contactsList, writtenCardsList, givenCardsList, chatMessagesList],
   actions: [
     listedAction(createIdentity),
-    listedAction(fetchService),
+    listedAction(fetchMailboxOffer),
     listedAction(openInbox),
     listedAction(makeCard),
     listedAction(receiveBundleFile),

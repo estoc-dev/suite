@@ -1,18 +1,13 @@
 import { type App, listedAction, listOf, storeLists } from "@estoc/app";
-import {
-  fetchService,
-  locations,
-  openInbox,
-  receiveArrivals,
-  recordedIdentityVersions,
-  recordedSignatures,
-} from "@estoc/carrier";
+import { fetchMailboxOffer, openInbox, receiveArrivals } from "@estoc/carrier";
 import { createIdentity, generateKey, heldKeys } from "@estoc/keyring";
 import { heldMailboxKeys, type Options, recordedOutbounds, send } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { identityVersions, peopleFunctions } from "@estoc/people";
 import { ascending } from "@estoc/query";
 import { earliestArrivals } from "@estoc/task";
+import { recordedIdentityVersions } from "./recorded-identity-versions.ts";
+import { recordedSignatures } from "./recorded-signatures.ts";
 
 const environment: Options = { transports: [httpTransport] };
 
@@ -32,7 +27,6 @@ export const explorerApp: App = {
     listOf(heldMailboxKeys, "Held Mailbox Keys", [ascending("key")]),
     listOf(recordedOutbounds, "Recorded Outbounds", [ascending("at"), ascending("bundle"), ascending("mailbox")]),
     listOf(earliestArrivals, "Earliest Arrivals", [ascending("object")]),
-    listOf(locations, "Locations", [ascending("identifier"), ascending("at"), ascending("service")]),
     listOf(recordedIdentityVersions, "Recorded Identity Versions", [
       ascending("identifier"),
       ascending("signedIdentity"),
@@ -43,7 +37,7 @@ export const explorerApp: App = {
     listedAction(generateKey, environment),
     listedAction(createIdentity, environment),
     listedAction(send, environment),
-    listedAction(fetchService, environment),
+    listedAction(fetchMailboxOffer, environment),
     listedAction(openInbox, environment),
   ],
   triggers: [receiveArrivals],

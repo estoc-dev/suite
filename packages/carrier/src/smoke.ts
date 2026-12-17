@@ -1,12 +1,7 @@
 import { MailboxKey } from "@estoc/mailbox";
-import { peopleFunctions } from "@estoc/people";
-import { FunctionTable } from "@estoc/query";
-import { BlobsBackend, Store } from "@estoc/store";
-import { nodeDatabase } from "@estoc/store/node";
-import { TableQueryable } from "@estoc/table";
-import { Tasks } from "@estoc/task";
 import { equalBytes } from "@noble/curves/utils.js";
-import { Services } from "./client/services.ts";
+import { CarrierOrigin } from "./carrier-origin.ts";
+import { fetchMailboxOfferAt } from "./client/mailbox-offer.ts";
 import { takeCiphertexts } from "./client/take-ciphertexts.ts";
 
 // why: each run reaches the mailbox of the one key, so runs leave no more than one mailbox at a carrier.
@@ -21,11 +16,7 @@ export interface TestMailbox {
 }
 
 export async function openTestMailbox(origin: string): Promise<TestMailbox> {
-  const queryable = new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
-  const {
-    mailboxOffers: [offer],
-  } = await new Services(new Tasks(queryable, Date.now)).fetch(origin);
-  if (offer === undefined) throw new Error(`${origin} offers no mailboxes`);
+  const offer = await fetchMailboxOfferAt(new CarrierOrigin(origin));
   const key = await MailboxKey.fromSecretKey(MAILBOX_SECRET_KEY);
   const { url } = (await offer.open(key.publicKey)).data;
   return {

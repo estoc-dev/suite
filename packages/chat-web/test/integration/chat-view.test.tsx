@@ -1,7 +1,6 @@
 import { join } from "node:path";
 import { Worker as Thread, MessageChannel as ThreadMessageChannel } from "node:worker_threads";
 import { Client, Growth, receiveBundleFile } from "@estoc/app";
-import { fetchService } from "@estoc/carrier";
 import { portChannel } from "@estoc/channel";
 import { writeTextMessage } from "@estoc/chat";
 import { chatMessagesList, givenCardsList, writtenCardsList } from "@estoc/chat/app";
@@ -241,8 +240,9 @@ describe("the page of a chat that is opened at the link of a card", () => {
     await makeCardAtCarrier(bob.client, origin, "Bob");
     await makeCardAtCarrier(alice.client, origin, "Alice");
     await addContact(bob, alice);
-    const { service } = (await alice.client.perform(fetchService, { origin })).result.data;
-    const fragment = cardFragmentOf(await alice.client.bundleFileOf(service.link));
+    await recordCardOf(alice, bob);
+    const message = await writeOwnCard(bob, alice);
+    const fragment = cardFragmentOf(await bob.client.bundleFileOf(message.link));
     location.hash = fragment;
     const root = show(alice, origin);
     await pickContact(root, "Bob");

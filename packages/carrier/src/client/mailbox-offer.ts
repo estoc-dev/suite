@@ -1,27 +1,36 @@
 import { httpTransport } from "@estoc/mailbox/http";
-import { type DataObject, encodeObject, type Link } from "@estoc/object";
+import { DataObject, encodeObject } from "@estoc/object";
 import type { DataOf } from "@estoc/schema";
 import { hex } from "@scure/base";
-import type { MailboxOfferData, MailboxTerms } from "../schemas.ts";
-import type { ServiceOrigin } from "../service-origin.ts";
-import { postPublicKey } from "./requests.ts";
+import { CarrierOrigin } from "../carrier-origin.ts";
+import { type MailboxOfferData, mailboxOfferSchema } from "../schemas.ts";
+import { fetchBundle, postPublicKey } from "./requests.ts";
 
 type HttpTransportData = DataOf<typeof httpTransport.schema>;
 
 export class MailboxOffer {
-  readonly link: Link<DataObject<MailboxOfferData>>;
-  readonly terms: MailboxTerms;
-  readonly #origin: ServiceOrigin;
+  readonly object: DataObject<MailboxOfferData>;
+  readonly #origin: CarrierOrigin;
 
-  constructor(offer: DataObject<MailboxOfferData>, origin: ServiceOrigin) {
-    const { identity: _, ...terms } = offer.data;
-    this.link = offer.link;
-    this.terms = terms;
-    this.#origin = origin;
+  constructor(object: DataObject<MailboxOfferData>) {
+    this.object = object;
+    this.#origin = new CarrierOrigin(object.data.origin);
   }
 
+  /**
+   * why: where the offer came from is not asked, as the carrier at the origin that it names opens a mailbox
+   * only by the offer that it makes itself.
+   */
   async open(publicKey: Uint8Array): Promise<DataObject<HttpTransportData>> {
-    await postPublicKey(this.#origin.urlAt(`/${this.link}`), publicKey);
+    await postPublicKey(this.#origin.urlAt(`/${this.object.link}`), publicKey);
     return encodeObject(httpTransport.schema, { url: this.#origin.urlAt(`/${hex.encode(publicKey)}`).href });
   }
+}
+
+export async function fetchMailboxOfferAt(origin: CarrierOrigin): Promise<MailboxOffer> {
+  const { root } = await fetchBundle(origin.urlAt("/"));
+  const object = new DataObject(root, mailboxOfferSchema);
+  if (object.data.origin !== origin.toString())
+    throw new Error(`the Mailbox offer at ${origin} names ${object.data.origin}`);
+  return new MailboxOffer(object);
 }

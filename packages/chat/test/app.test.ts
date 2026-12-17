@@ -1,26 +1,22 @@
 import { Client, Runtime, receiveBundleFile } from "@estoc/app";
-import { fetchService, type MailboxTerms, mailboxOfferSchema, openInbox } from "@estoc/carrier";
+import { fetchMailboxOffer, type MailboxTerms, openInbox } from "@estoc/carrier";
 import { portChannel } from "@estoc/channel";
 import { makeCard, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
 import { ed25519, type SignatureData, type SignedIdentityData } from "@estoc/identity";
 import { createIdentity } from "@estoc/keyring";
-import { type DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { type DataObject, type Link, LinkValue } from "@estoc/object";
 import { FunctionTable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
-import { serviceRoot, startCarrier, terms } from "../../carrier/test/fixtures.ts";
+import { startCarrier, terms } from "../../carrier/test/fixtures.ts";
 import { chatApp, chatMessagesList, contactsList, givenCardsList, writtenCardsList } from "../src/app.ts";
 import { writeTextMessage } from "../src/index.ts";
 
 // why: the terms that a carrier of the fixtures offers take no message as long as a signed text with the
 // identity version it carries.
 const offeredTerms: MailboxTerms = { ...terms, quotaBytes: 1 << 20, messageLimitBytes: 1 << 16 };
-
-const mailboxOffer = new LinkValue(
-  encodeObject(mailboxOfferSchema, { identity: new LinkValue(serviceRoot.link), ...offeredTerms }).link,
-);
 
 function pageOfChat(): Client {
   const queryable = new TableQueryable(
@@ -46,7 +42,7 @@ type Card = LinkValue<DataObject<SignatureData>>;
 
 async function makeCardAt(origin: string, page: Client, name: string): Promise<void> {
   const actor = (await page.perform(createIdentity, { scheme: ed25519.name })).result.data.signedIdentity;
-  await page.perform(fetchService, { origin });
+  const { mailboxOffer } = (await page.perform(fetchMailboxOffer, { origin })).result.data;
   const { mailbox } = (await page.perform(openInbox, { offer: mailboxOffer })).result.data;
   await page.perform(makeCard, { actor, name, mailbox });
 }
@@ -105,7 +101,7 @@ describe("a client of the chat app", () => {
     expect((await page.actions()).map(({ request }) => request.link)).toEqual(
       [
         createIdentity,
-        fetchService,
+        fetchMailboxOffer,
         openInbox,
         makeCard,
         receiveBundleFile,

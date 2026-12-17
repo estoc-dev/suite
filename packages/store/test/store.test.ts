@@ -1,7 +1,7 @@
 import { AbsentBlob, Blob, digestOf, encodeObject, type Link, LinkValue, schemaRoot } from "@estoc/object";
 import { array, type DataOf, link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { type Batch, BlobsBackend, RefusedBatch, Store } from "../src/index.ts";
+import { type Batch, BlobsBackend, OutdatedSnapshot, RefusedBatch, Store } from "../src/index.ts";
 import { memoryDatabase } from "./databases.ts";
 
 // why: every field these tests write, each optional or an array, so that one schema takes all their objects.
@@ -186,6 +186,24 @@ describe("a store", () => {
     expect(revision).toBe((await store.snapshot()).revision);
     expect(await store.commit(batchOf([object({ text: "second" })]))).toBe(revision + 1);
     expect(await store.commit(batchOf([first], anything.blobs))).toBe(revision + 1);
+  });
+
+  it("puts a batch given a snapshot it is still at, and refuses with an OutdatedSnapshot one given a snapshot it took blobs since, keeping none of it", async () => {
+    const store = newStore();
+    const snapshot = await store.snapshot();
+    expect(await store.commit(batchOf([object({ text: "first" })], anything.blobs), snapshot)).toBe(
+      snapshot.revision + 1,
+    );
+    const second = object({ text: "second" });
+    await expect(store.commit(batchOf([second]), snapshot)).rejects.toThrow(OutdatedSnapshot);
+    expect(await store.get(second.link)).toBeUndefined();
+  });
+
+  it("refuses a batch given a snapshot of another store", async () => {
+    const [store, other] = [newStore(), newStore()];
+    await expect(
+      store.commit(batchOf([object({ text: "first" })], anything.blobs), await other.snapshot()),
+    ).rejects.toThrow("another store");
   });
 
   it("takes a string that is a link as a whole as a string, and does not ask for the blob it names", async () => {

@@ -1,6 +1,6 @@
 import { Blob, type Link } from "@estoc/object";
 import { describe, expect, it } from "vitest";
-import { type BlobsBackend, blobsAtRevision } from "../src/index.ts";
+import { type BlobsBackend, blobsAtRevision, OutdatedSnapshot } from "../src/index.ts";
 import { readLink, runOn } from "../src/sqlite.ts";
 
 export const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
@@ -68,6 +68,15 @@ export function describeBlobsBackend(name: string, openNew: () => Promise<BlobsB
       expect(await backend.put(blobsOf("b", "a"))).toBe(1);
       expect(await backend.put(blobsOf("a", "d"))).toBe(2);
       expect(await backend.revision()).toBe(2);
+    });
+
+    it("puts after the revision it is at, and refuses with an OutdatedSnapshot after an earlier one, putting none of the blobs", async () => {
+      const backend = await openNew();
+      const earlier = await backend.put(blobsOf("a"));
+      expect(await backend.put(blobsOf("b"), earlier)).toBe(earlier + 1);
+      await expect(backend.put(blobsOf("c"), earlier)).rejects.toThrow(OutdatedSnapshot);
+      expect(await backend.has(utf8("c").link)).toBe(false);
+      expect(await backend.revision()).toBe(earlier + 1);
     });
 
     it("leaves nothing of a put that fails partway", async () => {

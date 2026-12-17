@@ -14,6 +14,7 @@ import {
   secretKey,
   signatures,
   tasksOver,
+  writtenCardsIn,
 } from "./fixtures.ts";
 
 const [aliceKey, bobKey] = [secretKey(1), secretKey(2)];
@@ -103,6 +104,18 @@ describe("Make Card", () => {
     const revision = await revisionOf(queryable);
     await expect(perform(tasksOver(queryable), makeCard, request)).rejects.toThrow(bob.identity.identifier);
     expect(await revisionOf(queryable)).toBe(revision);
+  });
+
+  it("gives a Signature for one of two performed at once for two identities at one mailbox, and fails for the other", async () => {
+    const queryable = await aliceQueryable(bob, mailbox);
+    await recordSecretKey(queryable.store, bobKey);
+    const tasks = tasksOver(queryable);
+    const outcomes = await Promise.allSettled([
+      perform(tasks, makeCard, request),
+      perform(tasks, makeCard, { ...request, actor: new LinkValue(bob.link), name: "Bob" }),
+    ]);
+    expect(outcomes.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(await writtenCardsIn(queryable)).toHaveLength(1);
   });
 
   it("fails for an actor of whose keys the store records no Secret Key, and writes nothing", async () => {

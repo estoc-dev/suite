@@ -25,13 +25,14 @@ export interface Snapshot {
  * - must: Records are not signed, and `commit` records any statement, so it is no boundary between
  *   the programs that share a store. A program records what it composed itself, and puts an object
  *   that came from elsewhere inside a statement of its own; the store does not enforce it.
- * - must: there is no transaction that reads and then writes. Two devices that each find something
- *   missing will both write it, so write what has to come out as one so that every device writes the
- *   same object, with the same link.
+ * - must: given a snapshot, `commit` refuses the batch with an `OutdatedSnapshot` where the store took
+ *   blobs since, so a batch it puts was made from all that the store held. That holds within one store
+ *   only: two devices that each find something missing will both write it, so write what has to come
+ *   out as one so that every device writes the same object, with the same link.
  */
 export interface Store {
   get(link: Link<unknown>): Promise<Blob | undefined>;
-  commit(batch: Batch): Promise<number>;
+  commit(batch: Batch, snapshot?: Snapshot): Promise<number>;
   closure(link: Link<unknown>): Promise<Closure<TaggedObject>>;
   snapshot(): Promise<Snapshot>;
   snapshotAt(revision: number): Promise<Snapshot>;
@@ -79,11 +80,14 @@ export class StoreOf implements SqliteStore {
     return blobAt(this.#backend, link);
   }
 
-  async commit({ roots = [], statements = [], blobs }: Batch): Promise<number> {
+  async commit({ roots = [], statements = [], blobs }: Batch, snapshot?: Snapshot): Promise<number> {
+    if (snapshot !== undefined && !snapshot.isOf(this))
+      throw new Error("the snapshot is of another store than the one the batch is committed to");
     const givenBlobs = hashedBlobs(blobs);
     const hashedBatch = hashedBatchWith(recordsOf(statements, givenBlobs), givenBlobs);
     return this.#backend.put(
       await blobsReachedFrom([...roots, ...hashedBatch.records], hashedBatch.blobs, this.#backend),
+      snapshot?.revision,
     );
   }
 

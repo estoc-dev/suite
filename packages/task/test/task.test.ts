@@ -158,6 +158,29 @@ describe("a task", () => {
     expect(toldRevisions).toEqual([]);
   });
 
+  it("is asked again at a later reading where the store took blobs before its batch was put, and gives the output of that one", async () => {
+    const queryable = newQueryable();
+    const toldRevisions: number[] = [];
+    const tasks = new Tasks(queryable, tickingClock(1000), (revision) => toldRevisions.push(revision));
+    const readings: { at: number; texts: string[] }[] = [];
+    const output = await tasks.run({
+      async outcomeAt(reading) {
+        const texts = await textsOfNotesListedIn(reading);
+        readings.push({ at: reading.at, texts });
+        if (readings.length === 1) await record(queryable, "soup", 1);
+        const { batch } = await taskWritingNote("salad").outcomeAt(reading);
+        return { output: texts, batch };
+      },
+    });
+    expect(readings).toEqual([
+      { at: 1000, texts: [] },
+      { at: 1001, texts: ["soup"] },
+    ]);
+    expect(output).toEqual(["soup"]);
+    expect(toldRevisions).toEqual([(await queryable.store.snapshot()).revision]);
+    expect(await textsOfNotesListedIn(await tasks.reading())).toEqual(["salad", "soup"]);
+  });
+
   it("has nothing put when it gives no batch", async () => {
     const queryable = newQueryable();
     const output = await new Tasks(queryable, tickingClock(1000)).run({ outcomeAt: async () => ({ output: "soup" }) });

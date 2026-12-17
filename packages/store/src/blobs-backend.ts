@@ -1,4 +1,5 @@
 import { Blob, type Link } from "@estoc/object";
+import { OutdatedSnapshot } from "./batch.ts";
 import {
   readBytes,
   readNumber,
@@ -76,8 +77,9 @@ export class BlobsBackend {
    * snapshot takes the blobs put by its revision to hold the closure of each object among them, and
    * nothing here checks that they do.
    */
-  async put(blobs: Iterable<Blob>): Promise<number> {
-    const [latest] = runInTransactionOn(this.connection, sqlPutting(blobs));
+  async put(blobs: Iterable<Blob>, revisionRead?: number): Promise<number> {
+    const statements = revisionRead === undefined ? sqlPutting(blobs) : this.#sqlPuttingAfter(revisionRead, blobs);
+    const [latest] = runInTransactionOn(this.connection, statements);
     return readNumber(latest?.revision);
   }
 
@@ -88,6 +90,19 @@ export class BlobsBackend {
 
   close(): void {
     this.connection.close();
+  }
+
+  /**
+   * why: the transaction starts by writing, as one that starts by reading may be refused as it comes to write. Once
+   * it writes, no other connection puts blobs until it ends, so the revision read is the one the blobs come after.
+   */
+  *#sqlPuttingAfter(revision: number, blobs: Iterable<Blob>): Iterable<Sql> {
+    yield sql`DELETE FROM blobs WHERE false`;
+    const [latest] = this.#run(latestRevision);
+    const current = readNumber(latest?.revision);
+    if (current !== revision)
+      throw new OutdatedSnapshot(`the store took blobs since revision ${revision}, and is at ${current}`);
+    yield* sqlPutting(blobs);
   }
 
   #run(statement: Sql): Record<string, SqliteValue>[] {

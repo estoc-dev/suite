@@ -20,6 +20,10 @@ export class RefusedBatch extends Error {
   override readonly name = "RefusedBatch";
 }
 
+export class OutdatedSnapshot extends Error {
+  override readonly name = "OutdatedSnapshot";
+}
+
 export function hashedBlobs(blobs: Iterable<Blob>): Map<Link<unknown>, Blob> {
   const batchBlobs = new Map<Link<unknown>, Blob>();
   for (const blob of blobs) {

@@ -7,7 +7,7 @@ import { Worker } from "node:worker_threads";
 import { encodeObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { BlobsBackend, Store } from "../../src/index.ts";
+import { BlobsBackend, OutdatedSnapshot, Store } from "../../src/index.ts";
 import { nodeDatabase } from "../../src/node.ts";
 import { blobsOf, describeBlobsBackend, sortedLinksIn, sortedLinksOf, utf8 } from "../blobs-backend.ts";
 
@@ -56,6 +56,15 @@ describe("a backend of blobs in a file", () => {
     expect(await one.revision()).toBe(2);
     expect(await one.put(blobsOf("three"))).toBe(2);
     expect(await sortedLinksIn(one, 1)).toEqual(sortedLinksOf(blobsOf("one", "two")));
+  });
+
+  it("refuses to put after a revision where another backend open on the same file put since", async () => {
+    const path = await makeTemporaryPath();
+    const [one, other] = [openBlobs(path), openBlobs(path)];
+    const revision = await one.put(blobsOf("one"));
+    await other.put(blobsOf("two"));
+    await expect(one.put(blobsOf("three"), revision)).rejects.toThrow(OutdatedSnapshot);
+    expect(await other.has(utf8("three").link)).toBe(false);
   });
 
   it("puts once another connection has committed what it was writing to the file", async () => {

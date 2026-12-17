@@ -1,4 +1,3 @@
-import { LRUCache } from "lru-cache";
 import type { CborValue } from "./cbor.ts";
 import { Blob, type Link } from "./link.ts";
 import { DecodedObject, objectFormat, readFields } from "./object-format.ts";
@@ -22,7 +21,7 @@ export class TaggedObject extends Blob<TaggedObject> {
       source instanceof TaggedObject
         ? source.#decoded
         : source instanceof Blob
-          ? decodedBlobOf(source)
+          ? objectFormat.decode(source.bytes)
           : new DecodedObject(source);
     super(decoded.bytes);
     this.#decoded = decoded;
@@ -60,9 +59,7 @@ export class DataObject<F extends ValueMap = ValueMap> extends TaggedObject {
 
   constructor(object: TaggedObject, schema: SchemaObject<F>) {
     super(object);
-    const fields = schema.dataOf(this);
-    this.data = validatedData.has(fields) ? (fields as F) : schema.validate(fields);
-    validatedData.add(fields);
+    this.data = schema.validate(schema.dataOf(this));
     this.schema = schema;
   }
 }
@@ -71,26 +68,6 @@ export class DataObject<F extends ValueMap = ValueMap> extends TaggedObject {
 export interface Reader {
   get(link: Link<unknown>): Blob<unknown> | undefined | Promise<Blob<unknown> | undefined>;
 }
-
-/**
- * - why: a link names one blob, which does not change, so nothing kept here goes stale.
- * - why: a blob counts for the length of its bytes, as what it decodes to may hold most of them.
- */
-const decodedBlobs = new LRUCache<Link<unknown>, DecodedObject>({ max: 10_000, maxSize: 32 * 1024 * 1024 });
-
-function decodedBlobOf({ link, bytes }: Blob<unknown>): DecodedObject {
-  const kept = decodedBlobs.get(link);
-  if (kept !== undefined) return kept;
-  const object = objectFormat.decode(bytes);
-  decodedBlobs.set(link, object, { size: bytes.byteLength });
-  return object;
-}
-
-/**
- * why: fields are known to fit by the identity of their map, as a decoded object, which names one descriptor,
- * reads its fields to one map, and no two decoded objects share one.
- */
-const validatedData = new WeakSet<ValueMap>();
 
 export function encodeObject<F extends ValueMap>(schema: SchemaObject<F>, data: NoInfer<F>): DataObject<F> {
   return new DataObject(new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schema.link, data)))), schema);

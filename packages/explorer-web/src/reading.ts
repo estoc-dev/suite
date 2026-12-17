@@ -1,5 +1,5 @@
 import type { InspectedObject } from "@estoc/inspector";
-import { DataObject, type Implementations, type Reader, TaggedObject } from "@estoc/object";
+import { DataObject, type Implementations, type Reader } from "@estoc/object";
 import type { JSX } from "@solidjs/web";
 
 export interface ReadingAs<T> {
@@ -25,7 +25,7 @@ export async function readingOf(
       return {
         kind: "read",
         as,
-        value: await implementation.read(new DataObject(new TaggedObject(object.blob), implementation.schema), reader),
+        value: await implementation.read(new DataObject(object.blob, implementation.schema), reader),
       };
     } catch (error) {
       return { kind: "unread", as, error };

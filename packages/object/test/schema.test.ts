@@ -36,11 +36,6 @@ describe("a schema object", () => {
     expect(read.descriptor).toBe(schemaRoot.link);
   });
 
-  it("is not read of the schema root, which is no object", () => {
-    // @ts-expect-error: the schema root is a blob and no object.
-    expect(() => new SchemaObject(schemaRoot)).toThrow();
-  });
-
   it("reads a schema written out by hand", () => {
     expect(new SchemaObject(objectOfDocument(loginDocument)).link).toBe(login.link);
   });
@@ -100,7 +95,7 @@ describe("a schema object", () => {
 describe("the schema root", () => {
   it("is a text, and no object", () => {
     expect(new TextDecoder("utf-8", { fatal: true }).decode(schemaRoot.bytes)).toBe("Estoc Schema");
-    expect(() => objectFormat.decode(schemaRoot.bytes)).toThrow();
+    expect(() => new TaggedObject(schemaRoot)).toThrow();
   });
 
   it("is the schema of schemas", () => {
@@ -335,7 +330,6 @@ describe("the schema of an object", () => {
 
 describe("an object of a schema", () => {
   it("is read from the tagged object, without reading its bytes again", () => {
-    // why: written by the format and read of an item, not by `encodeObject`, so that no decoded object is kept under its link and a reading of its bytes decodes them.
     const data = { audience: "a", nonce: "read of an item" };
     const object = new TaggedObject(new CborSequence(objectFormat.encode(new ObjectValue(login.link, data))).onlyItem);
     const decode = vi.spyOn(objectFormat, "decode");

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { hexToBytes } from "@noble/hashes/utils.js";
-import { afterEach, describe, expect, it, test, vi } from "vitest";
+import { describe, expect, it, test } from "vitest";
 import {
   AbsentBlob,
   Blob,
@@ -147,60 +147,20 @@ describe("an object read by its link", () => {
 });
 
 describe("what a blob decodes to", () => {
-  // why: encoded by the format alone, not by `encodeObject`, so that no decoded object is kept under their link before the test reads them.
-  const written = (nonce: string) => new Blob(objectFormat.encode(new ObjectValue(login.link, { ...greeting, nonce })));
-
-  afterEach(() => vi.restoreAllMocks());
-
-  it("is kept under its link, so that while it is kept the blob is decoded once however it is read, and validated once for both a data object and readObject", async () => {
-    const blob = written("read four ways");
+  it("is the same however the blob is read", async () => {
+    const data = { ...greeting, nonce: "read four ways" };
+    const blob = new Blob(objectFormat.encode(new ObjectValue(login.link, data)));
     const { link } = blob;
-    const decode = vi.spyOn(objectFormat, "decode");
-    const validate = vi.spyOn(login, "validate");
     expect(taggedObjectOf(blob)?.descriptor).toBe(login.link);
-    expect(login.dataOf(new TaggedObject(blob))).toEqual({ ...greeting, nonce: "read four ways" });
-    expect(new DataObject(new TaggedObject(blob), login).link).toBe(link);
-    expect((await readObject(new Map([[link, blob]]), link, login)).link).toBe(link);
-    expect(decode).toHaveBeenCalledTimes(1);
-    expect(validate).toHaveBeenCalledTimes(1);
+    expect(login.dataOf(new TaggedObject(blob))).toEqual(data);
+    expect(new DataObject(new TaggedObject(blob), login).data).toEqual(data);
+    expect((await readObject(new Map([[link, blob]]), link, login)).data).toEqual(data);
   });
 
   test("a blob whose data does not fit its schema is refused each time it is read", () => {
     const blob = new Blob(objectFormat.encode(new ObjectValue(login.link, { audience: 1 })));
     expect(() => new DataObject(new TaggedObject(blob), login)).toThrow(/does not fit its schema/);
     expect(() => new DataObject(new TaggedObject(blob), login)).toThrow(/does not fit its schema/);
-  });
-
-  describe("of a blob with many bytes in it", () => {
-    const attachment = encodeSchema({
-      title: "Attachment",
-      fields: { name: { type: "string" }, bytes: { type: "bytes" } },
-    });
-    const MiB = 1024 * 1024;
-    const writtenWith = (name: string, length: number) =>
-      new Blob(objectFormat.encode(new ObjectValue(attachment.link, { name, bytes: new Uint8Array(length) })));
-
-    it("is kept until the blobs read after it are longer together than what is kept", () => {
-      const [first, second, third] = [
-        writtenWith("first", 12 * MiB),
-        writtenWith("second", 12 * MiB),
-        writtenWith("third", 12 * MiB),
-      ];
-      for (const blob of [first, second, third]) new DataObject(new TaggedObject(blob), attachment);
-      const decode = vi.spyOn(objectFormat, "decode");
-      expect(new DataObject(new TaggedObject(third), attachment).data.name).toBe("third");
-      expect(decode).not.toHaveBeenCalled();
-      expect(new DataObject(new TaggedObject(first), attachment).data.name).toBe("first");
-      expect(decode).toHaveBeenCalledTimes(1);
-    });
-
-    it("is not kept where the blob alone is longer than that, and is read as any other", () => {
-      const blob = writtenWith("alone", 33 * MiB);
-      const decode = vi.spyOn(objectFormat, "decode");
-      expect(new DataObject(new TaggedObject(blob), attachment).data.name).toBe("alone");
-      expect(new DataObject(new TaggedObject(blob), attachment).data.name).toBe("alone");
-      expect(decode).toHaveBeenCalledTimes(2);
-    });
   });
 });
 

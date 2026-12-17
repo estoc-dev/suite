@@ -140,6 +140,6 @@ export function objectView(object: InspectedObject, reading?: Reading): HTMLElem
       h("dd", null, schemaView(object.schema, table)),
     ),
     reading !== undefined && readingView(reading),
-    fieldTableView(table, object.links.slice(1)),
+    fieldTableView(table, object.blob.links.slice(1)),
   );
 }

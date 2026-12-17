@@ -1,27 +1,15 @@
-import type { SignatureData } from "@estoc/identity";
-import type { DataObject } from "@estoc/object";
-import { array, bytes, link, schema } from "@estoc/schema";
+import { bytes, schema } from "@estoc/schema";
 
-export const ARRIVALS_SUFFIX = "/arrivals";
-
-/** must: attach the signature with the blobs that it carries and the object that it signs. */
-const signatureLink = link<DataObject<SignatureData>>();
-
-export const pickUpCall = {
-  parameters: schema("Pick Up Parameters", { request: signatureLink }),
-  result: schema("Pick Up Result", { ciphertexts: array(bytes()) }),
-};
-
-export const dropCall = {
-  parameters: schema("Drop Parameters", { receipt: signatureLink }),
-  result: schema("Drop Result", {}),
+export const proveMailboxKeyCall = {
+  parameters: schema("Prove Mailbox Key Parameters", { challenge: bytes() }),
+  result: schema("Prove Mailbox Key Result", { nonce: bytes() }),
 };
 
 /**
- * why: no signature is asked of whoever opens the channel, who learns only when ciphertexts arrive:
- * what waits is picked up by a signed request.
+ * must: a receiver gives a result once it is done with the ciphertext, as the carrier drops it at a result,
+ * and keeps it at an error.
  */
-export const arrivalCall = {
-  parameters: schema("Arrival Parameters", {}),
-  result: schema("Arrival Result", {}),
+export const takeCiphertextCall = {
+  parameters: schema("Take Ciphertext Parameters", { ciphertext: bytes() }),
+  result: schema("Take Ciphertext Result", {}),
 };

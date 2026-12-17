@@ -1,7 +1,7 @@
 import { type Bundle, encodeBundle } from "@estoc/bundle";
 import { ed25519, eip191, identityKit, type SignedIdentityObject, type Signer, solanaOffchain } from "@estoc/identity";
 import { GenerateKeyTask, signerFor } from "@estoc/keyring";
-import { mailboxSchema } from "@estoc/mailbox";
+import { MailboxKey, mailboxSchema } from "@estoc/mailbox";
 import { httpTransport as http } from "@estoc/mailbox/http";
 import { type DataObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
@@ -92,7 +92,7 @@ export async function signedService(origin: string, offers: readonly DataObject[
 
 export async function writeMailbox(queryable: Queryable, url: string) {
   const transport = encodeObject(http.schema, { url });
-  const mailbox = encodeObject(mailboxSchema, { key: keyOf(7), transport: new LinkValue(transport.link) });
+  const mailbox = encodeObject(mailboxSchema, { key: mailboxKey.publicKey, transport: new LinkValue(transport.link) });
   await queryable.store.commit({
     roots: [mailbox.link],
     blobs: [mailbox, ...mailboxSchema.blobs, transport, ...http.schema.blobs],
@@ -114,6 +114,7 @@ export async function removeAgent(queryable: Queryable) {
 }
 
 export const keyOf = (fill: number) => new Uint8Array(32).fill(fill);
+export const mailboxKey = await MailboxKey.fromSecretKey(keyOf(7));
 
 export function firstOffersOf({ accountOffers: [accountOffer], mailboxOffers: [mailboxOffer] }: Service) {
   assert.exists(accountOffer);
@@ -129,7 +130,12 @@ export async function withAccount(actor: FixedActor, options: Parameters<typeof 
   return { run, queryable, services, offer: mailboxOffer };
 }
 
-export async function openMailbox(queryable: Queryable, offer: MailboxOffer, actor: FixedActor, key = keyOf(7)) {
+export async function openMailbox(
+  queryable: Queryable,
+  offer: MailboxOffer,
+  actor: FixedActor,
+  key = mailboxKey.publicKey,
+) {
   const transport = await offer.open(actor, key);
   const mailbox = encodeObject(mailboxSchema, { key, transport: new LinkValue(transport.link) });
   await queryable.store.commit({ roots: [mailbox.link], blobs: [mailbox, ...mailboxSchema.blobs] });

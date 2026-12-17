@@ -7,13 +7,11 @@ import type { Accounts } from "./accounts.ts";
 import { AcknowledgeAccountTask } from "./acknowledge-account-task.ts";
 import { AcknowledgeMailboxTask } from "./acknowledge-mailbox-task.ts";
 import { answer, bundleAnswer, Refusal, reasonOf } from "./answer.ts";
-import { ArrivalCallers } from "./arrival-callers.ts";
 import { readBody } from "./http.ts";
 import { servicesOf } from "./locations.ts";
 import type { Mailboxes, OpenMailbox } from "./mailboxes.ts";
 import type { Notary } from "./notary.ts";
-import { ARRIVALS_SUFFIX } from "./pickup-calls.ts";
-import { pickupServiceOf } from "./pickup-service.ts";
+import { Pickups } from "./pickups.ts";
 import { type ReceivedRequest, receiveSignedRequest } from "./received-request.ts";
 import {
   accountOfferSchema,
@@ -44,16 +42,17 @@ class Carrier {
   readonly #tasks: Tasks;
   readonly #accounts: Accounts;
   readonly #mailboxes: Mailboxes;
-  readonly #arrivalCallers = new ArrivalCallers();
+  readonly #pickups: Pickups;
 
   constructor(
     notary: Notary,
-    { tasks, accounts, mailboxes }: Pick<CarrierOptions, "tasks" | "accounts" | "mailboxes">,
+    { origin, tasks, accounts, mailboxes }: Pick<CarrierOptions, "origin" | "tasks" | "accounts" | "mailboxes">,
   ) {
     this.#notary = notary;
     this.#tasks = tasks;
     this.#accounts = accounts;
     this.#mailboxes = mailboxes;
+    this.#pickups = new Pickups(origin, mailboxes, async () => (await tasks.reading()).at);
   }
 
   get identifier(): Link<unknown> {
@@ -86,18 +85,14 @@ class Carrier {
   }
 
   /**
-   * why: it serves a page of any origin, as `fetch` answers one: what lets a pickup or a receipt in is
-   * its signature, and the channel of arrivals takes no call.
+   * why: it serves a page of any origin, as `fetch` answers one: what has it hand ciphertexts over on a
+   * channel is the proof of the mailbox's key.
    */
   async channelServiceAt(pathname: string): Promise<ChannelService | undefined> {
-    const path = pathname.slice(1);
-    const isForArrivals = path.endsWith(ARRIVALS_SUFFIX);
-    const id = isForArrivals ? path.slice(0, -ARRIVALS_SUFFIX.length) : path;
+    const id = pathname.slice(1);
     const mailbox = await this.#mailboxes.mailboxNamed(id);
     if (mailbox?.pickupId !== id) return undefined;
-    return isForArrivals
-      ? this.#arrivalCallers.serviceAt(mailbox.sendId)
-      : pickupServiceOf(mailbox, this.#tasks, this.#mailboxes);
+    return this.#pickups.serviceOf(mailbox);
   }
 
   async #acceptOffer(request: Request, offer: Link<unknown>): Promise<Response> {
@@ -151,7 +146,7 @@ class Carrier {
       quotaBytes: terms.quotaBytes,
     });
     if (!waits) return answer(429, `this mailbox holds at most ${terms.quotaBytes} bytes that wait`);
-    this.#arrivalCallers.tellOfArrivalAt(sendId);
+    this.#pickups.tellOfArrivalAt(sendId);
     return answer(204);
   }
 
@@ -186,5 +181,5 @@ async function answerTo(request: Request, method: string, handle: () => Promise<
 
 export async function loadCarrier({ origin, terms, tasks, accounts, mailboxes }: CarrierOptions): Promise<Carrier> {
   const notary = await tasks.run(new SignCurrentServiceTask(new ServiceOrigin(origin), terms));
-  return new Carrier(notary, { tasks, accounts, mailboxes });
+  return new Carrier(notary, { origin, tasks, accounts, mailboxes });
 }

@@ -11,7 +11,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { sendableBlobs } from "@estoc/store";
-import { publicKeyFrom, seal } from "./key.ts";
+import { decodeMailboxPublicKey, seal } from "./key.ts";
 import { type MailboxData, mailboxSchema } from "./schema.ts";
 
 /**
@@ -82,12 +82,11 @@ export async function mailboxAt(
   { transports }: Options,
 ): Promise<Mailbox> {
   const { data } = await readObject(reader, link, mailboxSchema);
-  if (data.key.length !== 32) throw new Error("a mailbox's key is an x25519 public key, 32 bytes");
   const decoded = decodeTransport(await readBlob(reader, data.transport.link), transports);
   if (decoded.transport === undefined)
     throw new UndeliveredMessage("gone", `no transport given takes ${decoded.descriptor}`);
   const route = decoded.transport.routeTo(decoded.object.data);
-  return new Mailbox(link, await publicKeyFrom(data.key), route);
+  return new Mailbox(link, await decodeMailboxPublicKey(data.key), route);
 }
 
 type DecodedTransport =

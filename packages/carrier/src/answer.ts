@@ -14,7 +14,7 @@ export function bundleAnswer(status: number, file: Uint8Array<ArrayBuffer>): Res
 
 export const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-/** why: an error and not a `Response`, as a call over a channel is refused with a reason and takes no status. */
+/** why: an error and not a `Response`, as the tasks and helpers that read a request refuse it, and make no answer. */
 export class Refusal extends Error {
   readonly status: number;
 

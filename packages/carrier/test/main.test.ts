@@ -104,7 +104,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     expect(await first.stop()).toBe(0);
     const second = await start(settings);
     expect(second.line).toContain(`as ${root}`);
-    expect(await mailbox.pickUp()).toEqual([new Uint8Array([1])]);
+    await mailbox.takeUntil(new Uint8Array([1]));
     expect(await second.stop()).toBe(0);
   });
 

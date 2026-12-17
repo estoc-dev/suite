@@ -1,6 +1,7 @@
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { Blob, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { link, schema, secretSchema, string } from "@estoc/schema";
+import { DeserializeError } from "@hpke/core";
 import { describe, expect, it } from "vitest";
 import { MailboxKey, mailboxAt, mailboxSchema, UndeliveredMessage } from "../src/index.ts";
 import { decodeTransport } from "../src/mailbox.ts";
@@ -86,9 +87,7 @@ describe("a mailbox at a link", () => {
       key: new Uint8Array(length),
       transport: new LinkValue(transport.link),
     });
-    await expect(mailboxAt(mailbox.link, readerOf(mailbox, transport), options)).rejects.toThrow(
-      /a mailbox's key is an x25519 public key/,
-    );
+    await expect(mailboxAt(mailbox.link, readerOf(mailbox, transport), options)).rejects.toThrow(DeserializeError);
   });
 
   it("is refused when the reader does not hold its transport object", async () => {

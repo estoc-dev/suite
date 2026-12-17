@@ -13,7 +13,7 @@ interface Socket {
   addEventListener(type: "close", listener: () => void): void;
 }
 
-const SIGN_INTERVAL_MILLISECONDS = 10_000;
+const SIGN_INTERVAL_MILLISECONDS = 30_000;
 // why: a sign and a request for one are text, which no message of a channel is.
 const SIGN_REQUEST = "ping";
 const SIGN = "pong";

@@ -5,10 +5,19 @@ import { computeCiphertextLink, type MailboxTerms } from "./schemas.ts";
 export interface OpenMailbox {
   readonly request: Link<unknown>;
   readonly acknowledgement: Link<unknown>;
-  readonly identifier: Link<unknown>;
+  readonly key: Uint8Array;
   readonly sendId: string;
   readonly pickupId: string;
   readonly terms: MailboxTerms;
+}
+
+export interface WaitingCiphertext {
+  readonly ciphertext: Uint8Array;
+  /**
+   * why: drops these bytes wherever they wait at the mailbox, and not the one time they were put, as a
+   * reply to them says that the receiver holds them, however often they came to wait.
+   */
+  drop(): Promise<void>;
 }
 
 /**
@@ -34,8 +43,8 @@ export interface Mailboxes {
     ciphertext: Uint8Array,
     limits: { readonly at: UnixMilliseconds; readonly since: UnixMilliseconds; readonly quotaBytes: number },
   ): Promise<boolean>;
-  drop(sendId: string, receipts: readonly Link<Uint8Array>[]): Promise<void>;
-  queue(sendId: string, since: UnixMilliseconds): AsyncIterable<Uint8Array>;
+  /** must: an implementation gives what waits the earliest put first. */
+  waitingCiphertexts(sendId: string, since: UnixMilliseconds): Promise<readonly WaitingCiphertext[]>;
 }
 
 type HeldMessage = { readonly ciphertext: Uint8Array; readonly at: UnixMilliseconds };
@@ -81,13 +90,9 @@ export class MemoryMailboxes implements Mailboxes {
     return true;
   }
 
-  async drop(sendId: string, receipts: readonly Link<Uint8Array>[]): Promise<void> {
-    const queue = this.#queues.get(sendId);
-    for (const link of receipts) queue?.delete(link);
-  }
-
-  async *queue(sendId: string, since: UnixMilliseconds): AsyncIterable<Uint8Array> {
-    for (const { ciphertext } of [...this.#removeExpired(sendId, since).values()]) yield ciphertext;
+  async waitingCiphertexts(sendId: string, since: UnixMilliseconds): Promise<readonly WaitingCiphertext[]> {
+    const queue = this.#removeExpired(sendId, since);
+    return [...queue].map(([link, { ciphertext }]) => ({ ciphertext, drop: async () => void queue.delete(link) }));
   }
 
   #removeExpired(sendId: string, since: UnixMilliseconds): Map<Link<Uint8Array>, HeldMessage> {

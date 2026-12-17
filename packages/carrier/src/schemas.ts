@@ -33,8 +33,8 @@ export const acknowledgementSchema = schema("Acknowledgement", {
 export type AcknowledgementData = DataOf<typeof acknowledgementSchema>;
 
 /**
- * why: 16 random bytes, so neither the id that senders post to nor the one that the account picks up at
- * can be worked out from the other, nor from what the mailbox is.
+ * why: 16 random bytes, so neither the id that senders post to nor the one that whoever holds the mailbox's
+ * key picks up at can be worked out from the other, nor from what the mailbox is.
  */
 export const MAILBOX_ID = /^[0-9a-f]{32}$/;
 
@@ -53,10 +53,7 @@ export type MailboxOfferData = DataOf<typeof mailboxOfferSchema>;
 
 export type MailboxTerms = Omit<MailboxOfferData, "identity">;
 
-/**
- * why: a request holds nothing to set it apart, since each mailbox has a key of its own and so each
- * request is one of its own too.
- */
+/** why: a request holds nothing else to set it apart, as `Post.openInbox` makes a new key for each mailbox. */
 export const mailboxRequestSchema = schema("Mailbox request", {
   offer: link<DataObject<MailboxOfferData>>(),
   key: bytes(),
@@ -80,15 +77,7 @@ export const openedMailboxSchema = schema("Opened mailbox", {
 
 export type OpenedMailboxData = DataOf<typeof openedMailboxSchema>;
 
-export const pickupRequestSchema = schema("Pickup request", { mailbox: link() });
-
-export type PickupRequestData = DataOf<typeof pickupRequestSchema>;
-
-export const receiptSchema = schema("Receipt", { mailbox: link(), ciphertext: link<Uint8Array>() });
-
 export function computeCiphertextLink(ciphertext: Uint8Array): Link<Uint8Array> {
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: the link is that of a blob of the ciphertext, which the type of `Blob` does not carry.
   return new Blob(ciphertext).link as Link<Uint8Array>;
 }
-
-export type ReceiptData = DataOf<typeof receiptSchema>;

@@ -22,8 +22,11 @@ object and the objects it links to, and gives a value, such as a
 What one program asks of another, and what the other answers, is a
 bundle: an object as the root, and blobs carried with it. Who asks is
 whoever stands behind the root, read with the same verifiers as any
-object, so neither side rests on a connection, a session or a credential.
-The same bundle can go over HTTP, through a mailbox, or as a file.
+object, so neither side rests on a session or a credential. The same bundle
+can go over HTTP, through a mailbox, or as a file. Picking up at a mailbox
+rests on a connection: the key of a mailbox does not sign, so whoever picks
+up shows that they hold it by opening what the carrier seals to it, and
+that shows it for that connection alone.
 
 A signature does not say when it was made, and whoever holds a bundle can
 send it again. So a request either does no harm when it comes again, as

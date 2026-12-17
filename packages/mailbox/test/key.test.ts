@@ -2,8 +2,8 @@ import { encodeBundle } from "@estoc/bundle";
 import { Blob, encodeObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
-import { MailboxKey } from "../src/index.ts";
-import { publicKeyFrom, seal } from "../src/key.ts";
+import { MailboxKey, sealChallenge } from "../src/index.ts";
+import { decodeMailboxPublicKey, seal } from "../src/key.ts";
 
 const utf8 = (text: string) => new TextEncoder().encode(text);
 const bob = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(2));
@@ -11,7 +11,8 @@ const carol = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(3));
 const note = schema("Note", { text: string() });
 const root = encodeObject(note, { text: "hello" });
 const blob = new Blob(utf8("blob"));
-const sealTo = async (key: MailboxKey, plaintext: Uint8Array) => seal(await publicKeyFrom(key.publicKey), plaintext);
+const sealTo = async (key: MailboxKey, plaintext: Uint8Array) =>
+  seal(await decodeMailboxPublicKey(key.publicKey), plaintext);
 const ciphertext = await sealTo(bob, encodeBundle(root.link, [root, blob]));
 
 describe("a mailbox key", () => {
@@ -56,5 +57,36 @@ describe("a mailbox key", () => {
 
   it("is not made from a secret key of 31 bytes", async () => {
     await expect(MailboxKey.fromSecretKey(new Uint8Array(31))).rejects.toThrow();
+  });
+});
+
+describe("a challenge sealed to a mailbox key", () => {
+  const origin = "https://carrier.example";
+
+  it("opens with that key, at the origin that sealed it, to what answers it, which no other challenge takes", async () => {
+    const sealedChallenge = await sealChallenge(bob.publicKey, origin);
+    const nonce = await bob.openChallenge(sealedChallenge.challenge, origin);
+    expect(sealedChallenge.isAnsweredBy(nonce)).toBe(true);
+    expect((await sealChallenge(bob.publicKey, origin)).isAnsweredBy(nonce)).toBe(false);
+  });
+
+  it("rejects a changed, shortened or empty nonce", async () => {
+    const sealedChallenge = await sealChallenge(bob.publicKey, origin);
+    const nonce = await bob.openChallenge(sealedChallenge.challenge, origin);
+    expect(sealedChallenge.isAnsweredBy(nonce.map((byte, at) => (at === 0 ? byte ^ 1 : byte)))).toBe(false);
+    expect(sealedChallenge.isAnsweredBy(nonce.subarray(1))).toBe(false);
+    expect(sealedChallenge.isAnsweredBy(new Uint8Array())).toBe(false);
+  });
+
+  it("does not open with another key, nor at another origin", async () => {
+    const { challenge } = await sealChallenge(bob.publicKey, origin);
+    await expect(carol.openChallenge(challenge, origin)).rejects.toThrow(/does not open with this key/);
+    await expect(bob.openChallenge(challenge, "https://other.example")).rejects.toThrow(/does not open with this key/);
+  });
+
+  it("is no message, and a message is no challenge", async () => {
+    const { challenge } = await sealChallenge(bob.publicKey, origin);
+    await expect(bob.open(challenge)).rejects.toThrow(/does not open with this key/);
+    await expect(bob.openChallenge(ciphertext, origin)).rejects.toThrow(/does not open with this key/);
   });
 });

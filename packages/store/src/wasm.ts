@@ -65,7 +65,11 @@ class WasmConnection implements SqliteConnection {
   #valueOf(value: WasmPointer): SqliteValue {
     const { capi, wasm } = this.#sqlite3;
     const type = capi.sqlite3_value_type(value);
-    if (type !== capi.SQLITE_TEXT && type !== capi.SQLITE_BLOB) return capi.sqlite3_value_to_js(value) as SqliteValue;
+    if (type !== capi.SQLITE_TEXT && type !== capi.SQLITE_BLOB) {
+      const scalar = capi.sqlite3_value_to_js(value);
+      if (typeof scalar === "number" || scalar === null) return scalar;
+      throw new Error(`the integer ${scalar} is too large to be a number`);
+    }
     const start = capi.sqlite3_value_blob(value);
     const bytes = wasm.heap8u().slice(start, start + capi.sqlite3_value_bytes(value));
     return type === capi.SQLITE_TEXT ? utf8.decode(bytes) : bytes;
@@ -88,6 +92,7 @@ class WasmConnection implements SqliteConnection {
           if (typeof result === "number") capi.sqlite3_result_double(context, result);
           else capi.sqlite3_result_js(context, result);
         } catch (error) {
+          // biome-ignore lint/nursery/noUnsafeTypeAssertion: the library writes what is thrown as text, whatever its type, though its type takes an `Error`.
           capi.sqlite3_result_error_js(context, error as Error);
         }
       },
@@ -281,7 +286,7 @@ export async function openOriginDirectory<const Names extends readonly string[],
       // why: the pool is the one kept under its name, paused where what was made of it failed before.
       await pool.unpauseVfs();
       await pool.reserveMinimumCapacity(new Set([...pool.getFileNames(), ...paths]).size);
-      // why: TypeScript has what `map` gives as an array of any length, and it is as long as the names.
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: TypeScript has what `map` gives as an array of any length, and it is as long as the names.
       const databases = fileNames.map((fileName) => directory.databaseNamed(fileName)) as DatabasesNamed<Names>;
       return await make(databases);
     } catch (error) {

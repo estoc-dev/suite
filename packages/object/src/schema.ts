@@ -17,6 +17,7 @@ class SchemaRoot extends Blob {
 
   validate(data: ValueMap): SchemaDocument {
     requireNone(this.problemsIn(data));
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: data with no problems for the root schema is what `SchemaDocument` tells.
     return data as SchemaDocument;
   }
 }
@@ -50,6 +51,7 @@ export class SchemaObject<F extends ValueMap = ValueMap> extends TaggedObject {
 
   validate(data: ValueMap): F {
     requireNone(this.problemsIn(data));
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: data with no problems for this schema is what `F` labels.
     return data as F;
   }
 }

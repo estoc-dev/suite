@@ -92,6 +92,7 @@ export function placeIn(fragment: string): Place | undefined {
   if (list !== null) return { list, ...start };
   if (parameters.get("schemas") === "") return { schemas: "all", ...start };
   const schema = parameters.get("objects");
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: a link does not tell what it links to, and the address names a schema there.
   if (schema !== null) return isLink(schema) ? { objectsOf: schema as Link<SchemaObject>, ...start } : undefined;
   const target = parameters.get("sources");
   return target !== null && isLink(target) ? { sourcesOf: target, ...start } : undefined;

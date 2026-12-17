@@ -2,7 +2,9 @@ import { latestOnly } from "./latest.ts";
 import { type Page, pageOf, readFile } from "./page.ts";
 import { pageView } from "./page-view.ts";
 
-const app = document.querySelector("#app") as HTMLElement;
+const appFound = document.querySelector("#app");
+if (appFound === null) throw new Error("the page holds no element #app");
+const app = appFound;
 
 let fileTask: ReturnType<typeof readFile> | undefined;
 

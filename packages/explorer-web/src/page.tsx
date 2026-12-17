@@ -14,5 +14,7 @@ export function showExplorer(channel: Channel): void {
       }),
     close: () => channel.close(),
   });
-  render(() => <App source={client} />, document.querySelector("#app") as HTMLElement);
+  const app = document.querySelector("#app");
+  if (app === null) throw new Error("the page holds no element #app");
+  render(() => <App source={client} />, app);
 }

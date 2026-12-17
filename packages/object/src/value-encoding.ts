@@ -24,7 +24,7 @@ function stringOf(value: string): string {
 
 // why: cbor2 writes a Node Buffer as a map of its JSON, and reads the byte strings of a Buffer as Buffers.
 export function plainBytesOf(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
-  return new Uint8Array(bytes.buffer as ArrayBuffer, bytes.byteOffset, bytes.byteLength);
+  return new Uint8Array(bytes);
 }
 
 export function cborValueOf(value: Value): unknown {
@@ -67,6 +67,7 @@ export function dataMapOf(map: CborMap): ValueMap {
 }
 
 export function bytesOf(cbor: unknown): Uint8Array<ArrayBuffer> {
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: cbor2 encodes into an `ArrayBuffer` of its own, though its type admits a shared one.
   return encode(cbor, cdeEncodeOptions) as Uint8Array<ArrayBuffer>;
 }
 

@@ -167,11 +167,8 @@ export function requireRows(collection: Blobs): asserts collection is Rows<Value
   if (!isRows(collection)) throw new Error(`the members are ${membersTold(collection)}, which hold no fields`);
 }
 
-/**
- * why: cast, as the schema is shared by the rows of every kind alike and says that a field holds a link and not
- * what the link leads to, which the types tell alone.
- */
 export const rowsOfSharedSchema = <F extends ValueMap>(query: CollectionQuery, rowSchema: SchemaObject): Rows<F> =>
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the schema is shared by the rows of every kind alike and says that a field holds a link and not what the link leads to, which the types tell alone.
   new Rows(query, rowSchema as SchemaObject<F>);
 
 export function collectionLike(collection: Blobs, query: CollectionQuery): Blobs {

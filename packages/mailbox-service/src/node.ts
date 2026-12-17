@@ -1,5 +1,4 @@
 import { createServer, type IncomingMessage } from "node:http";
-import type { AddressInfo } from "node:net";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { serveChannels } from "@estoc/websocket/node";
@@ -41,7 +40,8 @@ export async function serve(
     }
   });
   await new Promise<void>((resolve) => server.listen(port, host, resolve));
-  const address = server.address() as AddressInfo;
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("the server listens on no TCP port");
   const origin = `http://${address.family === "IPv6" ? `[${address.address}]` : address.address}:${address.port}`;
   return {
     origin,
@@ -56,7 +56,9 @@ export async function serve(
 function requestOf(incoming: IncomingMessage, origin: string): Request {
   const method = incoming.method ?? "GET";
   const body = method === "GET" || method === "HEAD" ? null : bodyOf(incoming);
-  return new Request(new URL(incoming.url ?? "/", origin), { method, body, duplex: "half" } as RequestInit);
+  // why: Node takes `duplex` to send a stream as the body, and `RequestInit` has no type for it.
+  const init: RequestInit & { duplex: "half" } = { method, body, duplex: "half" };
+  return new Request(new URL(incoming.url ?? "/", origin), init);
 }
 
 /**

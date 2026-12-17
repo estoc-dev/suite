@@ -32,6 +32,7 @@ export { encodedOrderOf, type SetValue, setOf } from "./set.ts";
 export {
   hasLoneSurrogate,
   isInteger,
+  isValueList,
   isValueMap,
   LinkValue,
   linksIn,

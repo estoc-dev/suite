@@ -442,6 +442,7 @@ export function ChatView(props: { source: ChatSource; growth: Pick<Growth, "revi
   async function addCardIn(offeredFragment: string): Promise<RecordedContactData> {
     const file = cardFileIn(offeredFragment);
     const { root } = (await props.source.perform(receiveBundleFile, { file })).result.data;
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: `recordCard` reads the root as a card of `signatureSchema`, and refuses one of another schema.
     await props.source.perform(recordCard, { card: root as LinkValue<DataObject<SignatureData>> });
     const contact = (await read()).contacts.find(({ card }) => card.link === root.link);
     if (contact === undefined) throw new Error("The link holds no card that the contacts of this store list.");

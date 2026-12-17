@@ -1,6 +1,5 @@
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 import { extname, join, resolve, sep } from "node:path";
 import type { Runtime } from "@estoc/app";
 import { serveChannels } from "@estoc/websocket/node";
@@ -47,7 +46,9 @@ export async function serve(runtime: Runtime, pages: string, port: number): Prom
     request.headers.origin === origin ? (channel) => runtime.serve(channel) : 403,
   );
   await new Promise<void>((resolve) => server.listen(port, "127.0.0.1", resolve));
-  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("the server listens on no TCP port");
+  const origin = `http://127.0.0.1:${address.port}`;
   return {
     origin,
     async close() {

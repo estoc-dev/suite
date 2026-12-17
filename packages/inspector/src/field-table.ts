@@ -1,4 +1,4 @@
-import { type Field, isValueMap, itemsOf, memberOf, type Value } from "@estoc/object";
+import { type Field, isValueList, isValueMap, itemsOf, memberOf, type Value } from "@estoc/object";
 import type { Inspection } from "./inspection.ts";
 import { meaningOf } from "./meaning.ts";
 
@@ -82,6 +82,6 @@ function* readingsOf(problem: string): Generator<{ readonly path: string; readon
 
 function partsOf(value: Value | undefined): (readonly [string, Value])[] {
   if (value === undefined) return [];
-  if (Array.isArray(value)) return (value as readonly Value[]).map((item, index) => [String(index), item]);
+  if (isValueList(value)) return value.map((item, index) => [String(index), item]);
   return isValueMap(value) ? Object.entries(value) : [];
 }

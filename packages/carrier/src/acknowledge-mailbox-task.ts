@@ -1,3 +1,4 @@
+import { decodeMailboxPublicKey } from "@estoc/mailbox";
 import { blobsOf, type DataObject, encodeObject, LinkValue } from "@estoc/object";
 import type { Reading, Task, TaskOutcome } from "@estoc/task";
 import { hex } from "@scure/base";
@@ -37,6 +38,11 @@ export class AcknowledgeMailboxTask implements Task<AcknowledgedMailbox> {
     const { signature, object } = await this.#receivedRequest.signedObjectHonoredIn(reading, mailboxRequestSchema);
     if (object.data.offer.link !== this.#offer.link)
       throw new Refusal(400, `the request asks for ${object.data.offer.link}, not the offer`);
+    // why: the key is read here, though only a pickup seals to it, so that no mailbox is acknowledged where
+    // no one can pick up.
+    await decodeMailboxPublicKey(object.data.key).catch(() => {
+      throw new Refusal(400, "the request names no X25519 public key of 32 bytes");
+    });
     const { identifier } = signature.signedIdentity.identity;
     if (!(await this.#accounts.has(identifier))) throw new Refusal(403, `${identifier} has no account here`);
     const openMailbox = await this.#mailboxes.mailboxOpenedBy(signature.link);

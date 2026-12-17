@@ -3,7 +3,7 @@ import type { Link } from "@estoc/object";
 import type { UnixMilliseconds } from "@estoc/schema";
 import { readBytes, readLink, readNumber, readText } from "@estoc/store/sqlite";
 import type { Accounts } from "./accounts.ts";
-import type { Mailboxes, OpenMailbox } from "./mailboxes.ts";
+import type { Mailboxes, OpenMailbox, WaitingCiphertext } from "./mailboxes.ts";
 import { computeCiphertextLink } from "./schemas.ts";
 
 export class SqliteAccounts implements Accounts {
@@ -108,18 +108,16 @@ export class SqliteMailboxes implements Mailboxes {
     });
   }
 
-  async drop(sendId: string, receipts: readonly Link<Uint8Array>[]): Promise<void> {
-    this.#transaction(() => {
-      for (const link of receipts) this.#sql.run`DELETE FROM messages WHERE send_id = ${sendId} AND link = ${link}`;
-    });
-  }
-
-  async *queue(sendId: string, since: UnixMilliseconds): AsyncIterable<Uint8Array> {
+  async waitingCiphertexts(sendId: string, since: UnixMilliseconds): Promise<readonly WaitingCiphertext[]> {
     this.#removeExpired(sendId, since);
-    // why: read whole, so that no statement holds a read lock on the file while the caller goes
-    // through the ciphertexts.
-    const rows = this.#sql.all`SELECT ciphertext FROM messages WHERE send_id = ${sendId} ORDER BY rowid`;
-    for (const { ciphertext } of rows) yield readBytes(ciphertext);
+    const rows = this.#sql.all`SELECT link, ciphertext FROM messages WHERE send_id = ${sendId} ORDER BY rowid`;
+    return rows.map((row) => {
+      const link = readText(row.link);
+      return {
+        ciphertext: readBytes(row.ciphertext),
+        drop: async () => void this.#sql.run`DELETE FROM messages WHERE send_id = ${sendId} AND link = ${link}`,
+      };
+    });
   }
 
   close(): void {

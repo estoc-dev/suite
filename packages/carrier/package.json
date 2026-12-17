@@ -26,6 +26,7 @@
     "@estoc/table": "workspace:*",
     "@estoc/task": "workspace:*",
     "@estoc/websocket": "workspace:*",
+    "@noble/curves": "^2.4.0",
     "@scure/base": "^2.4.0"
   },
   "devDependencies": {

@@ -1,7 +1,6 @@
 import { Blob } from "@estoc/object";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { type Mailboxes, MemoryMailboxes, type OpenMailbox } from "../src/mailboxes.ts";
-import { computeCiphertextLink } from "../src/schemas.ts";
 import { SqliteMailboxes } from "../src/sqlite.ts";
 import { makeTemporaryPath, terms } from "./fixtures.ts";
 
@@ -25,9 +24,7 @@ async function openInTemporaryFolder(): Promise<Mailboxes> {
 }
 
 async function readQueue(mailboxes: Mailboxes, sendId: string, since = 0): Promise<Uint8Array[]> {
-  const ciphertexts: Uint8Array[] = [];
-  for await (const ciphertext of mailboxes.queue(sendId, since)) ciphertexts.push(ciphertext);
-  return ciphertexts;
+  return (await mailboxes.waitingCiphertexts(sendId, since)).map(({ ciphertext }) => ciphertext);
 }
 
 describe.each([
@@ -76,17 +73,45 @@ describe.each([
     expect(await readQueue(mailboxes, sendId)).toEqual([b]);
   });
 
-  it("lets what drop names wait no more at that mailbox alone, until it is put again, as the latest", async () => {
+  it("lets a ciphertext that is dropped wait no more at that mailbox alone, until it is put again, as the latest", async () => {
     const mailboxes = await open();
     const one = await mailboxes.open(mailboxRequested("one"));
     const two = await mailboxes.open(mailboxRequested("two"));
     const [a, b] = [ciphertextOf(1), ciphertextOf(2)];
     for (const { sendId } of [one, two])
       for (const ciphertext of [a, b]) await mailboxes.put(sendId, ciphertext, limits);
-    await mailboxes.drop(one.sendId, [computeCiphertextLink(a)]);
+    const [waitingA] = await mailboxes.waitingCiphertexts(one.sendId, 0);
+    assert.exists(waitingA);
+    await waitingA.drop();
     expect(await readQueue(mailboxes, one.sendId)).toEqual([b]);
     expect(await readQueue(mailboxes, two.sendId)).toEqual([a, b]);
     await mailboxes.put(one.sendId, a, limits);
     expect(await readQueue(mailboxes, one.sendId)).toEqual([b, a]);
+  });
+
+  it("lets a ciphertext wait no more at a drop given before it was put again, as the drop is of its bytes", async () => {
+    const mailboxes = await open();
+    const { sendId } = await mailboxes.open(mailboxRequested("one"));
+    const [a, b] = [ciphertextOf(1), ciphertextOf(2)];
+    await mailboxes.put(sendId, a, limits);
+    const [waitingA] = await mailboxes.waitingCiphertexts(sendId, 0);
+    assert.exists(waitingA);
+    await waitingA.drop();
+    for (const ciphertext of [b, a]) await mailboxes.put(sendId, ciphertext, limits);
+    expect(await readQueue(mailboxes, sendId)).toEqual([b, a]);
+    await waitingA.drop();
+    expect(await readQueue(mailboxes, sendId)).toEqual([b]);
+  });
+
+  it("does nothing at the drop of a ciphertext that waits no more", async () => {
+    const mailboxes = await open();
+    const { sendId } = await mailboxes.open(mailboxRequested("one"));
+    const [a, b] = [ciphertextOf(1), ciphertextOf(2)];
+    await mailboxes.put(sendId, a, limits);
+    const [waitingA] = await mailboxes.waitingCiphertexts(sendId, 0);
+    assert.exists(waitingA);
+    await mailboxes.put(sendId, b, { ...limits, at: 2, since: 2 });
+    await waitingA.drop();
+    expect(await readQueue(mailboxes, sendId)).toEqual([b]);
   });
 });

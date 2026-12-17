@@ -1,7 +1,7 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { answerCalls, answerTo, portChannel } from "@estoc/channel";
 import { ed25519, eip191, type SignedIdentityObject, type Signer } from "@estoc/identity";
-import { MailboxKey } from "@estoc/mailbox";
+import { decodeMailboxPublicKey, MailboxKey } from "@estoc/mailbox";
 import {
   type Blob,
   type DataObject,
@@ -858,9 +858,7 @@ function openedMailboxOf({ signature, acknowledgement }: Awaited<ReturnType<type
 type OpenedMailbox = Awaited<ReturnType<typeof openMailbox>>;
 
 async function waitingAt(mailboxes: Mailboxes, { sendId }: OpenedMailbox) {
-  const ciphertexts: Uint8Array[] = [];
-  for await (const ciphertext of mailboxes.queue(sendId, 0)) ciphertexts.push(ciphertext);
-  return ciphertexts;
+  return (await mailboxes.waitingCiphertexts(sendId, 0)).map(({ ciphertext }) => ciphertext);
 }
 
 /** why: each ciphertext is replied to once the test releases it, so what waits for a reply is told apart. */
@@ -1115,6 +1113,14 @@ describe("a carrier's offer of mailboxes", () => {
       },
     ],
     [
+      "that names its key in the SPKI encoding of Web Crypto, not as its 32 bytes",
+      async (service, actor) => {
+        const publicKey = await decodeMailboxPublicKey(mailboxKey.publicKey);
+        const key = new Uint8Array(await crypto.subtle.exportKey("spki", publicKey));
+        return (await mailboxRequest(actor, (await rootOf(service)).mailbox.offer, key)).file;
+      },
+    ],
+    [
       "that is an acceptance of the offer of mailboxes",
       async (service, actor) => {
         const signature = await actor.sign((await rootOf(service)).mailbox.offer);
@@ -1122,14 +1128,16 @@ describe("a carrier's offer of mailboxes", () => {
       },
     ],
   ])("answers 400 to a request %s, and opens no mailbox", async (_, body) => {
-    const { service, queryable } = await memoryCarrier();
+    const { service, queryable, mailboxes } = await memoryCarrier();
     const actor = await actorOf(alice);
     await openAccount(service, actor);
     const recordsBefore = await recordedObjectsOf(queryable);
-    const response = await postMailboxRequest(service, await body(service, actor));
+    const file = await body(service, actor);
+    const response = await postMailboxRequest(service, file);
     expect(response.status).toBe(400);
     expect(await response.text()).not.toBe("");
     expect(await recordedObjectsOf(queryable)).toEqual(recordsBefore);
+    expect(await mailboxes.mailboxOpenedBy(decodeBundle(file).link)).toBeUndefined();
   });
 
   it("keeps the mailboxes it opened on the terms of their offer once it offers other terms", async () => {
@@ -1249,6 +1257,36 @@ describe("a mailbox that a carrier opened", () => {
     await expect.poll(() => pickup.taken).toEqual([ciphertextOf(2)]);
   });
 
+  it.each<[string, () => Promise<Mailboxes>]>([
+    ["a MemoryMailboxes", async () => new MemoryMailboxes()],
+    [
+      "a SqliteMailboxes",
+      async () => {
+        const mailboxes = new SqliteMailboxes(await makeTemporaryPath());
+        onTestFinished(() => mailboxes.close());
+        return mailboxes;
+      },
+    ],
+  ])(
+    "hands over at a reply what waits by then, and not what stopped waiting while the reply was awaited, kept by %s",
+    async (_, open) => {
+      const clock = { now: 1_000 };
+      const { service, mailbox } = await serviceWithMailbox({ clock, mailboxes: await open() });
+      const [first, expired, later] = [ciphertextOf(1), ciphertextOf(2), ciphertextOf(3)];
+      expect((await post(service, mailbox.sendId, first)).status).toBe(204);
+      clock.now += 1;
+      expect((await post(service, mailbox.sendId, expired)).status).toBe(204);
+      clock.now += terms.retentionMilliseconds - 1;
+      const replies = heldReplies();
+      const pickup = await pickupAt(service, mailbox, replies);
+      await expect.poll(() => pickup.taken).toEqual([first]);
+      clock.now += 2;
+      expect((await post(service, mailbox.sendId, later)).status).toBe(204);
+      replies.release();
+      await expect.poll(() => pickup.taken).toEqual([first, later]);
+    },
+  );
+
   it("does not count what waited longer than the retention its offer names toward its quota", async () => {
     const clock = { now: 1_000 };
     const { service, mailboxes, mailbox } = await serviceWithMailbox({ clock });
@@ -1298,7 +1336,7 @@ describe("a mailbox that a carrier opened", () => {
     await expect.poll(() => pickup.taken).toEqual([ciphertextOf(1), ciphertextOf(2)]);
   });
 
-  it("hands a ciphertext over on each channel open at its mailbox, and on none at another", async () => {
+  it("hands a ciphertext over on each channel open at its mailbox while none has replied to it, and on none at another", async () => {
     const { service, actor, mailbox } = await serviceWithMailbox();
     const other = await openMailbox(service, actor, otherMailboxKey.publicKey);
     const [first, second] = [

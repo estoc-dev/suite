@@ -19,10 +19,8 @@ export class ServiceMailbox {
   }
 
   /**
-   * - why: the challenge is opened at the origin of the Service, which is the one connected to, so a challenge
-   *   that a carrier passes on from another origin does not open.
-   * - why: it ends once the channel closes, which the carrier does where `take` failed, so what was not taken
-   *   is handed over again on a channel that is opened after.
+   * why: the challenge is opened at the origin of the Service, which is the one connected to, so a challenge
+   * that a carrier passes on from another origin does not open.
    */
   async takeCiphertexts(
     key: MailboxKey,

@@ -3,7 +3,6 @@ import { sealChallenge } from "@estoc/mailbox";
 import type { UnixMilliseconds } from "@estoc/schema";
 import type { Mailboxes, OpenMailbox } from "./mailboxes.ts";
 import { proveMailboxKeyCall, takeCiphertextCall } from "./pickup-calls.ts";
-import { computeCiphertextLink } from "./schemas.ts";
 
 class Pickup {
   readonly mailbox: OpenMailbox;
@@ -26,10 +25,8 @@ class Pickup {
   }
 
   /**
-   * - why: one ciphertext is handed over at a time, and dropped at the reply to it, so what the receiver took
-   *   and what the carrier dropped are the same.
-   * - why: the close wakes what an arrival wakes, rather than be raced against it after each round, as each
-   *   race would leave one more reaction on the promise of the close for as long as the channel is open.
+   * why: the close wakes what an arrival wakes, rather than be raced against it after each round, as each
+   * race would leave one more reaction on the promise of the close for as long as the channel is open.
    */
   async handOverUntilClosed(mailboxes: Mailboxes, now: () => Promise<UnixMilliseconds>): Promise<void> {
     const { sendId, terms } = this.mailbox;
@@ -40,11 +37,14 @@ class Pickup {
     });
     while (!isClosed) {
       this.#wakeup = Promise.withResolvers();
-      for await (const ciphertext of mailboxes.queue(sendId, (await now()) - terms.retentionMilliseconds)) {
-        await this.#caller.call(takeCiphertextCall, () => ({ ciphertext }));
-        await mailboxes.drop(sendId, [computeCiphertextLink(ciphertext)]);
+      const [earliest] = await mailboxes.waitingCiphertexts(sendId, (await now()) - terms.retentionMilliseconds);
+      if (earliest === undefined) {
+        await this.#wakeup.promise;
+        continue;
       }
-      await this.#wakeup.promise;
+      const { ciphertext } = earliest;
+      await this.#caller.call(takeCiphertextCall, () => ({ ciphertext }));
+      await earliest.drop();
     }
   }
 }

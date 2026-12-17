@@ -1,5 +1,6 @@
 import { type Bundle, decodeBundle } from "@estoc/bundle";
 import { Aes128Gcm, CipherSuite, DhkemX25519HkdfSha256, HkdfSha256 } from "@hpke/core";
+import { equalBytes } from "@noble/curves/utils.js";
 import { base64urlnopad } from "@scure/base";
 
 // why: HPKE (RFC 9180) in base mode, which seals to the receiver's key alone and so does not say who
@@ -15,9 +16,7 @@ const messageInfo = encoder.encode("Estoc Message");
  */
 const challengeInfo = (origin: string) => encoder.encode(`Estoc Mailbox Key Challenge ${origin}`);
 
-const isSameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((byte, at) => byte === b[at]);
-
-export function publicKeyFrom(bytes: Uint8Array): Promise<CryptoKey> {
+export function decodeMailboxPublicKey(bytes: Uint8Array): Promise<CryptoKey> {
   return suite.kem.deserializePublicKey(bytes);
 }
 
@@ -45,8 +44,8 @@ export interface SealedChallenge {
 /** why: an X25519 key signs nothing, so whoever holds its secret key shows it by opening what is sealed to it. */
 export async function sealChallenge(key: Uint8Array, origin: string): Promise<SealedChallenge> {
   const nonce = crypto.getRandomValues(new Uint8Array(32));
-  const challenge = await sealWith(challengeInfo(origin), await publicKeyFrom(key), nonce);
-  return { challenge, isAnsweredBy: (answer) => isSameBytes(answer, nonce) };
+  const challenge = await sealWith(challengeInfo(origin), await decodeMailboxPublicKey(key), nonce);
+  return { challenge, isAnsweredBy: (answer) => equalBytes(answer, nonce) };
 }
 
 /**
@@ -69,11 +68,11 @@ export class MailboxKey {
     const { x } = await crypto.subtle.exportKey("jwk", privateKey);
     if (x === undefined) throw new Error("the JWK of an X25519 private key holds no public key");
     const publicKey = base64urlnopad.decode(x);
-    return new MailboxKey({ privateKey, publicKey: await publicKeyFrom(publicKey) }, publicKey);
+    return new MailboxKey({ privateKey, publicKey: await decodeMailboxPublicKey(publicKey) }, publicKey);
   }
 
   hasPublicKey(publicKey: Uint8Array): boolean {
-    return isSameBytes(publicKey, this.publicKey);
+    return equalBytes(publicKey, this.publicKey);
   }
 
   async open(ciphertext: Uint8Array): Promise<Bundle> {

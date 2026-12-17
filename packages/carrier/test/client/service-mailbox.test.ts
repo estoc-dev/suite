@@ -87,9 +87,9 @@ async function takeCiphertextsAt(
 }
 
 async function waitingAt(mailboxes: Mailboxes, sendUrl: string) {
-  const ciphertexts: Uint8Array[] = [];
-  for await (const ciphertext of mailboxes.queue(new URL(sendUrl).pathname.slice(1), 0)) ciphertexts.push(ciphertext);
-  return ciphertexts;
+  return (await mailboxes.waitingCiphertexts(new URL(sendUrl).pathname.slice(1), 0)).map(
+    ({ ciphertext }) => ciphertext,
+  );
 }
 
 const UNHELD_BYTE_COUNT = 1024;
@@ -472,7 +472,7 @@ describe("a mailbox acknowledgement that came in at a mailbox", () => {
     ],
     ["someone else signed it of their own request, for their own offer", async (_, other) => [other, other, mallory]],
     ["someone else signed it of the account's request", async (account, other) => [other, account, serviceSigner]],
-  ])("does not open the mailbox for the account to pick up, though %s", async (_, partiesOf) => {
+  ])("does not count the mailbox as one of a carrier's to pick up at, though %s", async (_, partiesOf) => {
     const account = await actorOf(alice);
     const [by, requester, offerer] = await partiesOf(account, await actorOf(mallory));
     const { queryable, mailbox } = await clientHolding(await mailboxAcknowledgementBy(by, requester, offerer, sendId));

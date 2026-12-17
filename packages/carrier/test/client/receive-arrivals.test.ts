@@ -134,9 +134,7 @@ async function sendNote(queryable: Queryable, mailbox: Link<DataObject<MailboxDa
 }
 
 async function waitingCountAt(mailboxes: Mailboxes, queryable: Queryable, mailbox: Link<DataObject<MailboxData>>) {
-  let count = 0;
-  for await (const _ of mailboxes.queue((await sendUrlOf(queryable, mailbox)).pathname.slice(1), 0)) count += 1;
-  return count;
+  return (await mailboxes.waitingCiphertexts((await sendUrlOf(queryable, mailbox)).pathname.slice(1), 0)).length;
 }
 
 async function inboundCountOf(queryable: Queryable, bundle: Link<unknown>): Promise<number> {

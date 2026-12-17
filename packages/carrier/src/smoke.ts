@@ -7,6 +7,7 @@ import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { Tasks } from "@estoc/task";
+import { equalBytes } from "@noble/curves/utils.js";
 import { serviceMailboxAt } from "./client/service-mailbox.ts";
 import { Services } from "./client/services.ts";
 import { KeepMailboxTask } from "./keep-mailbox-task.ts";
@@ -18,8 +19,6 @@ const IDENTITY_KEY = new Uint8Array(32).fill(1);
 const MAILBOX_SECRET_KEY = new Uint8Array(32).fill(2);
 
 const TAKE_TIMEOUT_MILLISECONDS = 10_000;
-
-const isSameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((byte, at) => byte === b[at]);
 
 export interface TestMailbox {
   readonly url: string;
@@ -63,7 +62,7 @@ export async function openTestMailbox(origin: string): Promise<TestMailbox> {
       const timer = setTimeout(() => controller.abort(), TAKE_TIMEOUT_MILLISECONDS);
       let isTaken = false;
       const take = async (ciphertext: Uint8Array) => {
-        if (!isSameBytes(ciphertext, awaited)) return;
+        if (!equalBytes(ciphertext, awaited)) return;
         isTaken = true;
         setTimeout(() => controller.abort());
       };

@@ -2,6 +2,7 @@ import { identityKit } from "@estoc/identity";
 import { type MailboxData, mailboxSchema } from "@estoc/mailbox";
 import { type DataObject, type Link, readObject } from "@estoc/object";
 import type { Reading } from "@estoc/task";
+import { equalBytes } from "@noble/curves/utils.js";
 import { acknowledgementOpening } from "../acknowledgements.ts";
 import { mailboxAcknowledgementSchema, mailboxRequestSchema } from "../schemas.ts";
 
@@ -29,6 +30,6 @@ export async function openingOf(
   const { request, pickupId } = (await readObject(reading, object, mailboxAcknowledgementSchema)).data;
   const requestSignature = await signatures.read(request.link, reading);
   const { key: requestedKey } = (await readObject(reading, requestSignature.object, mailboxRequestSchema)).data;
-  if (requestedKey.length !== key.length || requestedKey.some((byte, at) => byte !== key[at])) return undefined;
+  if (!equalBytes(requestedKey, key)) return undefined;
   return { service: signedIdentity.identity.identifier, pickupId };
 }

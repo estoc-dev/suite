@@ -56,9 +56,9 @@ only the WebSockets that it serves. It
 writes a line
 for each request it answers, with its method, its status and how long it
 took, and none for a WebSocket or for the calls on it. On
-SIGTERM it takes no more requests, answers those it took, closes each
-WebSocket and finishes the calls that came in on it, and then closes the
-files.
+SIGTERM it takes no more requests, answers those it took, and closes each
+WebSocket, which fails a call on it that waits for its reply. It closes the
+files once what served each WebSocket has ended.
 
 A body comes in as the carrier reads it, a chunk at a time. Once a body goes
 past the carrier's limit for it, the carrier reads no more chunks of it and

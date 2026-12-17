@@ -4,7 +4,6 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "carrier:setup": "CARRIER_DATABASE=.carrier.db node ../carrier/src/main.ts setup",
     "carrier": "CARRIER_ORIGIN=http://127.0.0.1:4755 CARRIER_PORT=4755 CARRIER_DATABASE=.carrier.db node ../carrier/src/main.ts",
     "build": "vite build",
     "typecheck": "tsc",

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { Client, type OrderingFieldData } from "@estoc/app";
-import { fetchService, openInbox, recordedSignatures, Services } from "@estoc/carrier";
+import { fetchMailboxOffer, openInbox } from "@estoc/carrier";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { createIdentity, generateKey, heldKeys } from "@estoc/keyring";
 import { MailboxKey, mailboxSchema, outboundSchema, Post, send } from "@estoc/mailbox";
@@ -24,13 +24,14 @@ import {
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
-import { earliestArrivals, Tasks, writtenObjectsOf } from "@estoc/task";
+import { earliestArrivals, perform, Tasks, writtenObjectsOf } from "@estoc/task";
 import { socketChannel } from "@estoc/websocket";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket } from "ws";
 import { startCarrier } from "../../carrier/test/fixtures.ts";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
 import { explorerApp } from "../src/app.ts";
+import { recordedSignatures } from "../src/recorded-signatures.ts";
 import { makeTemporaryFolder, note, noteBlobs, noteSchema } from "./fixtures.ts";
 
 const main = fileURLToPath(new URL("../src/main.ts", import.meta.url));
@@ -111,13 +112,9 @@ async function openInboxAt(origin: string, database: string) {
   try {
     const queryable = new TableQueryable(new Store(backend), new FunctionTable(explorerApp.functions));
     const tasks = new Tasks(queryable, Date.now);
-    const {
-      mailboxOffers: [mailboxOffer],
-    } = await new Services(tasks).fetch(origin);
-    assert.exists(mailboxOffer);
-    const post = new Post(tasks, { transports: [httpTransport] });
-    const { mailbox } = await post.openInbox((publicKey) => mailboxOffer.open(publicKey));
-    return { mailbox, blobs: [...(await queryable.store.closure(mailbox)).blobs.values()] };
+    const { mailboxOffer } = (await perform(tasks, fetchMailboxOffer, { origin })).result.data;
+    const { link } = (await perform(tasks, openInbox, { offer: mailboxOffer })).result.data.mailbox;
+    return { mailbox: link, blobs: [...(await queryable.store.closure(link)).blobs.values()] };
   } finally {
     backend.close();
   }
@@ -160,7 +157,6 @@ describe("main.ts", { timeout: 20_000 }, () => {
       ["Held Mailbox Keys", ["key"]],
       ["Recorded Outbounds", ["at", "bundle", "mailbox"]],
       ["Earliest Arrivals", ["object"]],
-      ["Locations", ["identifier", "at", "service"]],
       ["Recorded Identity Versions", ["identifier", "signedIdentity"]],
       ["Recorded Signatures", ["object", "signature"]],
     ]);
@@ -170,7 +166,6 @@ describe("main.ts", { timeout: 20_000 }, () => {
     ]);
     expect(await client.page("Held Mailbox Keys", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     expect(await client.page("Recorded Outbounds", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
-    expect(await client.page("Locations", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     expect(await client.page("Recorded Identity Versions", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     const recorded = await client.page("Recorded Signatures", 0, 10);
     expect(
@@ -198,7 +193,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     await once(socket, "open");
     const client = new Client(socketChannel(socket));
     expect((await client.actions()).map(({ request }) => request.link)).toEqual(
-      [generateKey, createIdentity, send, fetchService, openInbox].map(({ requestSchema }) => requestSchema.link),
+      [generateKey, createIdentity, send, fetchMailboxOffer, openInbox].map(({ requestSchema }) => requestSchema.link),
     );
 
     const { result, commits } = await client.perform(generateKey, { scheme: ed25519.name });

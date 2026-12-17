@@ -9,7 +9,7 @@ import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
 import { takeCiphertexts } from "../../src/client/take-ciphertexts.ts";
 import type { Mailboxes } from "../../src/mailboxes.ts";
 import { memoryCarrier, memoryQueryable, startCarrier, startServer, terms } from "../fixtures.ts";
-import { client, mailboxOfferAt } from "./fixtures.ts";
+import { mailboxOfferAt } from "./fixtures.ts";
 
 const keyOf = (fill: number) => new Uint8Array(32).fill(fill);
 const mailboxKey = await MailboxKey.fromSecretKey(keyOf(7));
@@ -17,7 +17,7 @@ const mailboxKey = await MailboxKey.fromSecretKey(keyOf(7));
 const postTo = (url: string, ciphertext: Uint8Array<ArrayBuffer>) => fetch(url, { method: "POST", body: ciphertext });
 
 const openMailboxAt = async (origin: string): Promise<string> =>
-  (await (await mailboxOfferAt(client().services, origin)).open(mailboxKey.publicKey)).data.url;
+  (await (await mailboxOfferAt(origin)).open(mailboxKey.publicKey)).data.url;
 
 async function carrierWithMailbox() {
   const run = await startCarrier();
@@ -106,7 +106,7 @@ async function startRelayTo(origin: string) {
 }
 
 async function startCarrierBehindRelay(options: Parameters<typeof memoryCarrier>[0]) {
-  let run: Awaited<ReturnType<typeof memoryCarrier>> | undefined;
+  let run: ReturnType<typeof memoryCarrier> | undefined;
   const server = await startServer(
     async (request) => {
       assert.exists(run);
@@ -118,15 +118,15 @@ async function startCarrierBehindRelay(options: Parameters<typeof memoryCarrier>
     },
   );
   const relay = await startRelayTo(server.origin);
-  run = await memoryCarrier({ ...options, origin: relay.origin });
+  run = memoryCarrier({ ...options, origin: relay.origin });
   return { relay, mailboxes: run.mailboxes };
 }
 
 describe("a mailbox that a carrier opened", () => {
   it("has what a sender's post sends there handed over to whoever holds its key, which its inbox receives", async () => {
     const run = await startCarrier();
-    const { queryable, services } = client();
-    const offer = await mailboxOfferAt(services, run.origin);
+    const queryable = memoryQueryable();
+    const offer = await mailboxOfferAt(run.origin);
     const options = { transports: [httpTransport] };
     const tasks = new Tasks(queryable, Date.now);
     let url = "";

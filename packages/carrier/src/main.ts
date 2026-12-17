@@ -1,89 +1,44 @@
-import { access, open } from "node:fs/promises";
-import { ed25519 } from "@estoc/identity";
-import { CreateIdentityTask } from "@estoc/keyring";
-import { peopleFunctions } from "@estoc/people";
-import { FunctionTable } from "@estoc/query";
-import { BlobsBackend, Store } from "@estoc/store";
-import { nodeDatabase } from "@estoc/store/node";
-import { TableQueryable } from "@estoc/table";
-import { Tasks } from "@estoc/task";
 import { serve } from "./node.ts";
-import { loadCarrier } from "./server.ts";
+import { Carrier } from "./server.ts";
 import { SqliteMailboxes } from "./sqlite.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const MIB = 1024 * 1024;
 
-const [command, ...rest] = process.argv.slice(2);
-if (command === undefined) await start();
-else if (command === "setup" && rest.length === 0) await setUp();
-else {
-  console.error("Usage: main.ts, or main.ts setup, each set up by the environment");
-  process.exitCode = 1;
-}
-
-async function start(): Promise<void> {
-  const origin = settingNamed("CARRIER_ORIGIN");
-  const database = settingNamed("CARRIER_DATABASE");
-  const port = Number(settingNamed("CARRIER_PORT"));
-  const terms = {
-    retentionMilliseconds: Number(process.env.CARRIER_RETENTION_MILLISECONDS ?? 30 * DAY),
-    quotaBytes: Number(process.env.CARRIER_QUOTA_BYTES ?? 64 * MIB),
-    messageLimitBytes: Number(process.env.CARRIER_MESSAGE_LIMIT_BYTES ?? MIB),
-  };
-  // why: SQLite makes a file that is missing, which would be a carrier that is not set up.
-  await access(database);
-  const backend = new BlobsBackend(nodeDatabase(database));
-  const mailboxes = new SqliteMailboxes(database);
-  const queryable = new TableQueryable(new Store(backend), new FunctionTable(peopleFunctions));
-  const carrier = await loadCarrier({
-    origin,
-    tasks: new Tasks(queryable, Date.now),
-    mailboxes,
-    terms,
-  });
-  const server = await serve(
-    {
-      async fetch(request) {
-        const since = performance.now();
-        let status = 500;
-        try {
-          const response = await carrier.fetch(request);
-          status = response.status;
-          return response;
-        } finally {
-          console.log(`${request.method} ${status} ${Math.round(performance.now() - since)} ms`);
-        }
-      },
-      channelServiceAt: (pathname) => carrier.channelServiceAt(pathname),
+const origin = settingNamed("CARRIER_ORIGIN");
+const port = Number(settingNamed("CARRIER_PORT"));
+const terms = {
+  retentionMilliseconds: Number(process.env.CARRIER_RETENTION_MILLISECONDS ?? 30 * DAY),
+  quotaBytes: Number(process.env.CARRIER_QUOTA_BYTES ?? 64 * MIB),
+  messageLimitBytes: Number(process.env.CARRIER_MESSAGE_LIMIT_BYTES ?? MIB),
+};
+const mailboxes = new SqliteMailboxes(settingNamed("CARRIER_DATABASE"));
+const carrier = new Carrier({ origin, terms, mailboxes, now: Date.now });
+const server = await serve(
+  {
+    async fetch(request) {
+      const since = performance.now();
+      let status = 500;
+      try {
+        const response = await carrier.fetch(request);
+        status = response.status;
+        return response;
+      } finally {
+        console.log(`${request.method} ${status} ${Math.round(performance.now() - since)} ms`);
+      }
     },
-    port,
-    process.env.CARRIER_HOST,
-  );
-  const stop = async () => {
-    await server.close();
-    for (const file of [backend, mailboxes]) file.close();
-  };
-  process.once("SIGTERM", stop).once("SIGINT", stop);
-  // why: whoever waits for this line can ask it to stop from then on, so it comes once the signals are heard.
-  console.log(`${origin} is served at ${server.origin} as ${carrier.identifier}`);
-}
-
-async function setUp(): Promise<void> {
-  const database = settingNamed("CARRIER_DATABASE");
-  // why: the database holds the key of the carrier, and SQLite gives the files it makes beside a
-  // database the database's mode.
-  await (await open(database, "wx", 0o600)).close();
-  const backend = new BlobsBackend(nodeDatabase(database));
-  try {
-    const queryable = new TableQueryable(new Store(backend), new FunctionTable(peopleFunctions));
-    const tasks = new Tasks(queryable, Date.now);
-    const signedIdentity = await tasks.run(new CreateIdentityTask(ed25519));
-    console.log(signedIdentity.identity.identifier);
-  } finally {
-    backend.close();
-  }
-}
+    channelServiceAt: (pathname) => carrier.channelServiceAt(pathname),
+  },
+  port,
+  process.env.CARRIER_HOST,
+);
+const stop = async () => {
+  await server.close();
+  mailboxes.close();
+};
+process.once("SIGTERM", stop).once("SIGINT", stop);
+// why: whoever waits for this line can ask it to stop from then on, so it comes once the signals are heard.
+console.log(`${origin} is served at ${server.origin}`);
 
 function settingNamed(name: string): string {
   const value = process.env[name];

@@ -2,16 +2,7 @@ import { type App, Client, listedAction, Runtime } from "@estoc/app";
 import { type Channel, portChannel } from "@estoc/channel";
 import { type MailboxData, mailboxSchema, Post, type Transport } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import {
-  type Blob,
-  type DataObject,
-  encodeObject,
-  type Link,
-  LinkValue,
-  readObject,
-  readObjectNaming,
-} from "@estoc/object";
-import { peopleFunctions } from "@estoc/people";
+import { type Blob, type DataObject, encodeObject, type Link, readObject, readObjectNaming } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { type DataOf, schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
@@ -19,21 +10,19 @@ import { nodeDatabase } from "@estoc/store/node";
 import { inboundSchema, Tasks } from "@estoc/task";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { recordedStatementsIn } from "../../../query/test/links-read.ts";
-import { fetchService, openInbox, receiveArrivals } from "../../src/index.ts";
+import { fetchMailboxOffer, openInbox, receiveArrivals } from "../../src/index.ts";
 import type { Mailboxes } from "../../src/mailboxes.ts";
 import { memoryCarrier, memoryQueryable, startServer } from "../fixtures.ts";
-import { offer } from "./fixtures.ts";
 
-const mailboxOffer = new LinkValue(offer.link);
 const noteSchema = schema("Note", { text: string() });
 const note = encodeObject(noteSchema, { text: "hello, Alice" });
 const laterNote = encodeObject(noteSchema, { text: "hello again, Alice" });
 
 const app: App = {
   lists: [],
-  actions: [listedAction(fetchService), listedAction(openInbox)],
+  actions: [listedAction(fetchMailboxOffer), listedAction(openInbox)],
   triggers: [receiveArrivals],
-  functions: peopleFunctions,
+  functions: [],
 };
 
 // why: the channel of a mailbox is opened again a second after it closed.
@@ -45,7 +34,7 @@ async function startCarrier({ closedChannelCount = 0 } = {}) {
   let channelsLeftToClose = closedChannelCount;
   let channelCount = 0;
   const channels = new Set<Channel>();
-  let run: Awaited<ReturnType<typeof memoryCarrier>> | undefined;
+  let run: ReturnType<typeof memoryCarrier> | undefined;
   const server = await startServer(
     async (request) => {
       if (run === undefined) throw new Error("the carrier is asked before it is loaded");
@@ -65,7 +54,7 @@ async function startCarrier({ closedChannelCount = 0 } = {}) {
       };
     },
   );
-  run = await memoryCarrier({ origin: server.origin });
+  run = memoryCarrier({ origin: server.origin });
   return {
     mailboxes: run.mailboxes,
     origin: server.origin,
@@ -87,7 +76,7 @@ async function receiverAt(origin: string, backend = new BlobsBackend(nodeDatabas
     await served;
   });
   const client = new Client(channel);
-  await client.perform(fetchService, { origin });
+  const { mailboxOffer } = (await client.perform(fetchMailboxOffer, { origin })).result.data;
   return {
     queryable,
     openInbox: async () => (await client.perform(openInbox, { offer: mailboxOffer })).result.data.mailbox.link,

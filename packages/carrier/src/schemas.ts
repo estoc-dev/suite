@@ -1,24 +1,12 @@
-import { Blob, type Link, ObjectValue, objectFormat } from "@estoc/object";
-import { array, type DataOf, integer, link, schema, string, unixMilliseconds } from "@estoc/schema";
-
-export const serviceSchema = schema("Service", {
-  origin: string(),
-  at: unixMilliseconds(),
-  offers: array(link()),
-});
-
-export type ServiceData = DataOf<typeof serviceSchema>;
-
-export function formOf({ at: _, ...content }: ServiceData): Link<unknown> {
-  return new Blob(objectFormat.encode(new ObjectValue(serviceSchema.link, content))).link;
-}
+import { Blob, type Link } from "@estoc/object";
+import { type DataOf, integer, schema, string } from "@estoc/schema";
 
 export const originSchema = schema("Origin", { origin: string() });
 
 export type OriginData = DataOf<typeof originSchema>;
 
 export const mailboxOfferSchema = schema("Mailbox offer", {
-  identity: link(),
+  origin: string(),
   retentionMilliseconds: integer(),
   quotaBytes: integer(),
   messageLimitBytes: integer(),
@@ -26,7 +14,7 @@ export const mailboxOfferSchema = schema("Mailbox offer", {
 
 export type MailboxOfferData = DataOf<typeof mailboxOfferSchema>;
 
-export type MailboxTerms = Omit<MailboxOfferData, "identity">;
+export type MailboxTerms = Omit<MailboxOfferData, "origin">;
 
 export function computeCiphertextLink(ciphertext: Uint8Array): Link<Uint8Array> {
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: the link is that of a blob of the ciphertext, which the type of `Blob` does not carry.

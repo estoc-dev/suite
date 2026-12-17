@@ -29,7 +29,7 @@ class Pickup {
    * why: the close wakes what an arrival wakes, rather than be raced against it after each round, as each
    * race would leave one more reaction on the promise of the close for as long as the channel is open.
    */
-  async handOverUntilClosed(mailboxes: Mailboxes, now: () => Promise<UnixMilliseconds>): Promise<void> {
+  async handOverUntilClosed(mailboxes: Mailboxes, now: () => UnixMilliseconds): Promise<void> {
     const { hexKey, terms } = this.mailbox;
     let isClosed = false;
     void this.#caller.isToldOfClose.then(() => {
@@ -38,7 +38,7 @@ class Pickup {
     });
     while (!isClosed) {
       this.#wakeup = Promise.withResolvers();
-      const [earliest] = await mailboxes.waitingCiphertexts(hexKey, (await now()) - terms.retentionMilliseconds);
+      const [earliest] = await mailboxes.waitingCiphertexts(hexKey, now() - terms.retentionMilliseconds);
       if (earliest === undefined) {
         await this.#wakeup.promise;
         continue;
@@ -57,10 +57,10 @@ class Pickup {
 export class Pickups {
   readonly #origin: string;
   readonly #mailboxes: Mailboxes;
-  readonly #now: () => Promise<UnixMilliseconds>;
+  readonly #now: () => UnixMilliseconds;
   readonly #provenPickups = new Set<Pickup>();
 
-  constructor(origin: string, mailboxes: Mailboxes, now: () => Promise<UnixMilliseconds>) {
+  constructor(origin: string, mailboxes: Mailboxes, now: () => UnixMilliseconds) {
     this.#origin = origin;
     this.#mailboxes = mailboxes;
     this.#now = now;

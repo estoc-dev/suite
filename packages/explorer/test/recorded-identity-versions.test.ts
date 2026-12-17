@@ -1,10 +1,13 @@
-import { ed25519 } from "@estoc/identity";
+import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { Blob, digestOf, type Link, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
-import { type Queryable, QueryableSnapshot } from "@estoc/query";
+import type { Queryable } from "@estoc/query";
 import { writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
-import { recordedIdentityVersions } from "../src/index.ts";
-import { dataOf, keys, memoryQueryable, publish, signedIdentities, signer } from "./fixtures.ts";
+import { recordedIdentityVersions } from "../src/recorded-identity-versions.ts";
+import { dataIn, memoryQueryable } from "./fixtures.ts";
+
+const { keys, signedIdentities, publish } = identityKit;
+const signer = (fill: number) => SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(fill));
 
 async function queryableRecording(
   recordedLinks: readonly Link<unknown>[],
@@ -17,19 +20,16 @@ async function queryableRecording(
   return queryable;
 }
 
-const recordedIdentityVersionsIn = async (queryable: Queryable) =>
-  dataOf(new QueryableSnapshot(queryable, await queryable.store.snapshot()), recordedIdentityVersions);
-
 describe("the recorded identity versions", () => {
   it("hold the identifier and the link of a Signed Identity that a Written Object among the records links to, and none of one that is held and not recorded", async () => {
-    const recordedVersion = await publish(signer(ed25519, 61), { at: 1_000 });
-    const unrecordedVersion = await publish(signer(ed25519, 62), { at: 1_000 });
+    const recordedVersion = await publish(signer(61), { at: 1_000 });
+    const unrecordedVersion = await publish(signer(62), { at: 1_000 });
     const queryable = await queryableRecording(
       [recordedVersion.link],
       [recordedVersion.link, unrecordedVersion.link],
       [...recordedVersion.blobs, ...unrecordedVersion.blobs],
     );
-    expect(await recordedIdentityVersionsIn(queryable)).toEqual([
+    expect(await dataIn(queryable, recordedIdentityVersions)).toEqual([
       {
         identifier: new LinkValue(recordedVersion.identity.identifier),
         signedIdentity: new LinkValue(recordedVersion.link),
@@ -38,22 +38,22 @@ describe("the recorded identity versions", () => {
   });
 
   it("hold none of what was written that is not a Signed Identity", async () => {
-    const rootKey = keys.encode(signer(ed25519, 63).key);
+    const rootKey = keys.encode(signer(63).key);
     const queryable = await queryableRecording([rootKey.link], [rootKey.link], rootKey.blobs);
-    expect(await recordedIdentityVersionsIn(queryable)).toEqual([]);
+    expect(await dataIn(queryable, recordedIdentityVersions)).toEqual([]);
   });
 
   it("hold none of a Signed Identity written that another key signed", async () => {
-    const { identity, blobs } = await publish(signer(ed25519, 64), { at: 1_000 });
+    const { identity, blobs } = await publish(signer(64), { at: 1_000 });
     const forgedBlob = new Blob(
       objectFormat.encode(
         new ObjectValue(signedIdentities.schema.link, {
           identity: new LinkValue(identity.link),
-          signature: await signer(ed25519, 65).sign(digestOf(identity.link)),
+          signature: await signer(65).sign(digestOf(identity.link)),
         }),
       ),
     );
     const queryable = await queryableRecording([forgedBlob.link], [forgedBlob.link], [forgedBlob, ...blobs]);
-    expect(await recordedIdentityVersionsIn(queryable)).toEqual([]);
+    expect(await dataIn(queryable, recordedIdentityVersions)).toEqual([]);
   });
 });

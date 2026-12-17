@@ -1,217 +1,67 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  type CurveScheme,
-  ed25519,
-  identityKit,
-  type SecretKeyObject,
-  type SignedIdentityObject,
-  type Signer,
-  SoftwareSigner,
-} from "@estoc/identity";
-import { Blob, encodeObject, type Link, LinkValue, readObjectNaming, type ValueMap } from "@estoc/object";
-import { peopleFunctions } from "@estoc/people";
-import { FunctionTable, type Queryable, type QueryableSnapshot, type Rows } from "@estoc/query";
-import { BlobsBackend, joinedBatch, Store } from "@estoc/store";
+import { encodeObject } from "@estoc/object";
+import type { Queryable } from "@estoc/query";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
-import { type Reading, type Task, Tasks, writtenObjectSchema, writtenObjectsOf } from "@estoc/task";
 import { assert, onTestFinished } from "vitest";
-import { recordedStatementsIn } from "../../query/test/links-read.ts";
-import { type MailboxTerms, type ServiceData, serviceSchema } from "../src/index.ts";
+import { type MailboxTerms, mailboxOfferSchema } from "../src/index.ts";
 import { type Mailboxes, MemoryMailboxes } from "../src/mailboxes.ts";
 import { serve } from "../src/node.ts";
-import { type Carrier, loadCarrier } from "../src/server.ts";
-
-export const signer = (scheme: CurveScheme, fill: number) =>
-  SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
+import { Carrier } from "../src/server.ts";
 
 export const memoryQueryable = (backend = new BlobsBackend(nodeDatabase())): Queryable =>
-  new TableQueryable(new Store(backend), new FunctionTable(peopleFunctions));
-
-export async function writtenObjectsIn(queryable: Queryable): Promise<Link<unknown>[]> {
-  const links: Link<unknown>[] = [];
-  for (const statement of await recordedStatementsIn(queryable)) {
-    const writtenObject = await readObjectNaming(queryable.store, statement, writtenObjectSchema);
-    if (writtenObject !== undefined) links.push(writtenObject.data.object.link);
-  }
-  return links;
-}
-
-export const dataOf = async <F extends ValueMap>(source: QueryableSnapshot, rows: Rows<F>): Promise<F[]> =>
-  (await source.rowsOf(rows)).map(({ data }) => data);
+  new TableQueryable(new Store(backend));
 
 export async function makeTemporaryPath(): Promise<string> {
   const folder = await mkdtemp(join(tmpdir(), "carrier-"));
   onTestFinished(() => rm(folder, { recursive: true }));
-  return join(folder, "service.db");
+  return join(folder, "carrier.db");
 }
 
-export const { keys, identities, signedIdentities, signatures, publish } = identityKit;
-
-export const secretKey = (scheme: CurveScheme, fill: number) =>
-  identityKit.secretKeys.encode(scheme, new Uint8Array(32).fill(fill));
-
-export const tasksAt = (queryable: Queryable, at = 0): Tasks => new Tasks(queryable, () => at);
-
-export const readingOf = (queryable: Queryable, at = 0): Promise<Reading> => new Tasks(queryable, () => at).reading();
-
-export const actorSigningBy = (by: Signer, signedIdentity: SignedIdentityObject) => ({
-  identifier: signedIdentity.identity.identifier,
-  sign: (object: { readonly link: Link<unknown> }) => signatures.sign(object, by, signedIdentity),
-  signedIdentity,
-});
-export type FixedActor = Pick<ReturnType<typeof actorSigningBy>, "identifier" | "sign">;
-export const actorOf = async (by: Signer) => actorSigningBy(by, await publish(by, { at: 0 }));
-
-export async function unverifiedSignatureOver(object: Link<unknown>, by: Signer) {
-  const { signedIdentity, signature } = await (await actorOf(by)).sign({
-    link: new Blob(new TextEncoder().encode("what the bytes sign")).link,
-  });
-  const retargetedSignature = encodeObject(signatures.schema, {
-    signedIdentity: new LinkValue(signedIdentity.link),
-    object: new LinkValue(object),
-    signature,
-  });
-  return { link: retargetedSignature.link, blobs: [retargetedSignature, ...signedIdentity.blobs] };
-}
 export const terms: MailboxTerms = { retentionMilliseconds: 60_000, quotaBytes: 4096, messageLimitBytes: 1024 };
 
-export const serviceSecretKey = secretKey(ed25519, 9);
-export const serviceSigner = serviceSecretKey.signer;
-export const serviceRoot = keys.encode(serviceSigner.key);
-export const serviceIdentity = (start: number) => identities.encode(serviceSigner.key, { at: start });
-export const serviceActor = async (start: number) =>
-  actorSigningBy(serviceSigner, await signedIdentities.sign(serviceSigner, serviceIdentity(start)));
+export const offerAt = (origin: string, offeredTerms: MailboxTerms = terms) =>
+  encodeObject(mailboxOfferSchema, { origin, ...offeredTerms });
 
-export async function setUpService({
-  start = 1_000,
-  by = serviceSecretKey,
-  queryable,
-}: {
-  readonly start?: number;
-  readonly by?: SecretKeyObject;
-  readonly queryable: Queryable;
-}) {
-  await recordSecretKey(queryable.store, by);
-  const signedIdentity = await publish(by.signer, { at: start });
-  await recordIdentityVersion(queryable, signedIdentity, start);
-  return signedIdentity;
-}
-
-export const recordSecretKey = (store: Store, { link, blobs }: SecretKeyObject = serviceSecretKey) =>
-  store.commit({ statements: [link], blobs });
-
-export const recordIdentityVersion = (queryable: Queryable, { link, blobs }: SignedIdentityObject, at: number) =>
-  queryable.store.commit(joinedBatch({ roots: [link], blobs }, writtenObjectsOf([link], at)));
-
-async function recordsIdentityVersion(queryable: Queryable): Promise<boolean> {
-  for (const link of await writtenObjectsIn(queryable))
-    if ((await readObjectNaming(queryable.store, link, signedIdentities.schema)) !== undefined) return true;
-  return false;
-}
-
-type TaskConstructor = abstract new (...parameters: never[]) => Task<unknown>;
-
-/**
- * why: a task held with its reading has read nothing by it yet, so what its store takes in while it
- * is held shows whether it reads by that reading. A task that also reads what no snapshot holds is
- * held with its outcome, so tasks held at once have each read what none of the others writes.
- */
-export function taskHolder(taskType: TaskConstructor, heldWith: "reading" | "outcome") {
-  const pending: (() => void)[] = [];
-  const hold = async (task: Task<unknown>) => {
-    if (holder.isHolding && task instanceof taskType) await new Promise<void>((release) => pending.push(release));
-  };
-  const holder = {
-    isHolding: false,
-    pending,
-    release: () => pending.shift()?.(),
-    tasksOver: (tasks: Tasks): Tasks => ({
-      reading: () => tasks.reading(),
-      run: <O>(task: Task<O>) =>
-        tasks.run<O>({
-          outcomeAt: async (reading) => {
-            if (heldWith === "reading") await hold(task);
-            const outcome = await task.outcomeAt(reading);
-            if (heldWith === "outcome") await hold(task);
-            return outcome;
-          },
-        }),
-    }),
-  };
-  return holder;
-}
-
-export async function memoryCarrier({
-  start = 1_000,
-  by = serviceSecretKey,
-  origin = "https://mail.example",
-  queryable = memoryQueryable(),
-  offeredTerms = terms,
-  clock,
-  mailboxes = new MemoryMailboxes(),
-  holder,
-}: {
-  readonly start?: number;
-  readonly by?: SecretKeyObject;
-  readonly origin?: string;
-  readonly queryable?: Queryable;
+interface MemoryCarrierOptions {
   readonly offeredTerms?: MailboxTerms;
   readonly clock?: { now: number };
   readonly mailboxes?: Mailboxes;
-  readonly holder?: Pick<ReturnType<typeof taskHolder>, "tasksOver">;
-} = {}) {
-  if (!(await recordsIdentityVersion(queryable))) await setUpService({ start, by, queryable });
-  let now = start;
-  const tasks = new Tasks(queryable, clock === undefined ? () => now++ : () => clock.now);
-  const carrier = await loadCarrier({
-    origin,
-    tasks: holder === undefined ? tasks : holder.tasksOver(tasks),
-    mailboxes,
-    terms: offeredTerms,
-  });
-  return { carrier, queryable, mailboxes };
+}
+
+export function memoryCarrier({
+  origin = "https://mail.example",
+  offeredTerms = terms,
+  clock = { now: 1_000 },
+  mailboxes = new MemoryMailboxes(),
+}: MemoryCarrierOptions & { readonly origin?: string } = {}) {
+  return { carrier: new Carrier({ origin, terms: offeredTerms, mailboxes, now: () => clock.now }), mailboxes };
 }
 
 export async function startServer(
-  handle: (request: Request, origin: string) => Promise<Response>,
+  handle: Carrier["fetch"],
   channelServiceAt: Carrier["channelServiceAt"] = async () => undefined,
 ) {
-  const server = await serve({ fetch: (request) => handle(request, server.origin), channelServiceAt }, 0);
+  const server = await serve({ fetch: handle, channelServiceAt }, 0);
   onTestFinished(() => server.close());
   return server;
 }
 
-export async function startCarrier(
-  options: Parameters<typeof memoryCarrier>[0] = {},
-  answer?: (carrier: Carrier, request: Request) => Promise<Response>,
-) {
-  let run: Awaited<ReturnType<typeof memoryCarrier>> | undefined;
+export async function startCarrier(options: MemoryCarrierOptions = {}) {
+  let run: ReturnType<typeof memoryCarrier> | undefined;
   const server = await startServer(
     async (request) => {
       assert.exists(run);
-      return answer !== undefined && request.method === "POST"
-        ? answer(run.carrier, request)
-        : run.carrier.fetch(request);
+      return run.carrier.fetch(request);
     },
     async (pathname) => {
       assert.exists(run);
       return run.carrier.channelServiceAt(pathname);
     },
   );
-  run = await memoryCarrier({ ...options, origin: server.origin });
+  run = memoryCarrier({ ...options, origin: server.origin });
   return { ...run, origin: server.origin, close: () => server.close() };
-}
-
-export async function signedAtOrigins(service: ServiceData, origins: readonly string[]) {
-  const actor = await serviceActor(1_000);
-  const signedServices = await Promise.all(
-    origins.map(async (origin) => {
-      const object = encodeObject(serviceSchema, { ...service, origin });
-      return { object, signature: await actor.sign(object) };
-    }),
-  );
-  return signedServices.sort((a, b) => (a.signature.link < b.signature.link ? 1 : -1));
 }

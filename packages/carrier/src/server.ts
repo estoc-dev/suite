@@ -1,45 +1,39 @@
 import { encodeBundle } from "@estoc/bundle";
 import type { ChannelService } from "@estoc/channel";
 import { decodeMailboxPublicKey } from "@estoc/mailbox";
-import { isLink, type Link, readObject } from "@estoc/object";
-import { sendableBlobs } from "@estoc/store";
-import type { Reading, Tasks } from "@estoc/task";
+import { blobsOf, type DataObject, encodeObject } from "@estoc/object";
+import type { UnixMilliseconds } from "@estoc/schema";
 import { hex } from "@scure/base";
 import { answer, bundleAnswer } from "./answer.ts";
+import { CarrierOrigin } from "./carrier-origin.ts";
 import { readBody } from "./http.ts";
-import { servicesOf } from "./locations.ts";
 import type { Mailboxes, OpenMailbox } from "./mailboxes.ts";
-import type { Notary } from "./notary.ts";
 import { Pickups } from "./pickups.ts";
-import { type MailboxOfferData, type MailboxTerms, mailboxOfferSchema, serviceSchema } from "./schemas.ts";
-import { ServiceOrigin } from "./service-origin.ts";
-import { SignCurrentServiceTask } from "./sign-current-service-task.ts";
+import { type MailboxOfferData, type MailboxTerms, mailboxOfferSchema } from "./schemas.ts";
 
 const PUBLIC_KEY_LENGTH = 32;
 
 export interface CarrierOptions {
   /** why: set here rather than read from a request, whose host is the requester's to choose. */
   readonly origin: string;
-  readonly tasks: Tasks;
-  readonly mailboxes: Mailboxes;
   readonly terms: MailboxTerms;
+  readonly mailboxes: Mailboxes;
+  readonly now: () => UnixMilliseconds;
 }
 
-class Carrier {
-  readonly #notary: Notary;
-  readonly #tasks: Tasks;
+export class Carrier {
+  readonly #offer: DataObject<MailboxOfferData>;
+  readonly #terms: MailboxTerms;
   readonly #mailboxes: Mailboxes;
+  readonly #now: () => UnixMilliseconds;
   readonly #pickups: Pickups;
 
-  constructor(notary: Notary, { origin, tasks, mailboxes }: Pick<CarrierOptions, "origin" | "tasks" | "mailboxes">) {
-    this.#notary = notary;
-    this.#tasks = tasks;
+  constructor({ origin, terms, mailboxes, now }: CarrierOptions) {
+    this.#offer = encodeObject(mailboxOfferSchema, { origin: new CarrierOrigin(origin).toString(), ...terms });
+    this.#terms = terms;
     this.#mailboxes = mailboxes;
-    this.#pickups = new Pickups(origin, mailboxes, async () => (await tasks.reading()).at);
-  }
-
-  get identifier(): Link<unknown> {
-    return this.#notary.identifier;
+    this.#now = now;
+    this.#pickups = new Pickups(origin, mailboxes, now);
   }
 
   /** why: it answers any origin, since no request carries credentials. */
@@ -54,24 +48,10 @@ class Carrier {
     }
     const { pathname } = new URL(request.url);
     const name = pathname.slice(1);
+    if (pathname === "/") return answerTo(request, "GET", async () => answerWithObject(this.#offer));
+    if (name === this.#offer.link) return answerTo(request, "POST", () => this.#open(request));
     const mailbox = await this.#mailboxes.mailboxWithKey(name);
-    if (mailbox !== undefined) return answerTo(request, "POST", () => this.#receive(request, mailbox));
-    const reading = await this.#tasks.reading();
-    const listings: { readonly link: Link<unknown>; readonly offers: readonly Link<unknown>[] }[] = [];
-    for (const { link, object } of await servicesOf(this.#notary.identifier, reading)) {
-      const { offers } = (await readObject(reading, object, serviceSchema)).data;
-      listings.push({ link, offers: offers.map((offer) => offer.link) });
-    }
-    const [latest, ...earlier] = listings;
-    if (latest === undefined) throw new Error("the store holds no Service of the carrier's");
-    if (pathname === "/") return answerTo(request, "GET", () => answerWithClosure(latest.link, reading));
-    if (!isLink(name)) return answer(404);
-    if (latest.offers.some((offer) => offer === name)) {
-      const { data } = await readObject(reading, name, mailboxOfferSchema);
-      return answerTo(request, "POST", () => this.#open(request, data));
-    }
-    if (earlier.some(({ offers }) => offers.some((offer) => offer === name))) return answer(410);
-    return answer(404);
+    return mailbox === undefined ? answer(404) : answerTo(request, "POST", () => this.#receive(request, mailbox));
   }
 
   /**
@@ -87,11 +67,11 @@ class Carrier {
    * why: whoever opens a mailbox is not asked to prove that they hold its key, as opening one for the key
    * of another gives them nothing to pick up there.
    */
-  async #open(request: Request, { identity: _, ...terms }: MailboxOfferData): Promise<Response> {
+  async #open(request: Request): Promise<Response> {
     const key = await readBody(request.body, PUBLIC_KEY_LENGTH);
     if (key === undefined || !(await isMailboxPublicKey(key)))
       return answer(400, `a mailbox is opened by an X25519 public key of ${PUBLIC_KEY_LENGTH} bytes`);
-    await this.#mailboxes.open({ hexKey: hex.encode(key), terms });
+    await this.#mailboxes.open({ hexKey: hex.encode(key), terms: this.#terms });
     return answer(204);
   }
 
@@ -99,7 +79,7 @@ class Carrier {
     const ciphertext = await readBody(request.body, terms.messageLimitBytes);
     if (ciphertext === undefined)
       return answer(413, `a message to this mailbox holds at most ${terms.messageLimitBytes} bytes`);
-    const { at } = await this.#tasks.reading();
+    const at = this.#now();
     const waits = await this.#mailboxes.put(hexKey, ciphertext, {
       at,
       since: at - terms.retentionMilliseconds,
@@ -111,25 +91,15 @@ class Carrier {
   }
 }
 
-export type { Carrier };
-
 const isMailboxPublicKey = (bytes: Uint8Array): Promise<boolean> =>
   decodeMailboxPublicKey(bytes).then(
     () => true,
     () => false,
   );
 
-async function answerWithClosure(link: Link<unknown>, reading: Reading): Promise<Response> {
-  const { blobs } = await reading.closure(link);
-  return bundleAnswer(encodeBundle(link, sendableBlobs(blobs.values())));
-}
+const answerWithObject = (object: DataObject): Response => bundleAnswer(encodeBundle(object.link, blobsOf(object)));
 
 async function answerTo(request: Request, method: string, handle: () => Promise<Response>): Promise<Response> {
   if (request.method !== method) return answer(405, null, { allow: method });
   return handle();
-}
-
-export async function loadCarrier({ origin, terms, tasks, mailboxes }: CarrierOptions): Promise<Carrier> {
-  const notary = await tasks.run(new SignCurrentServiceTask(new ServiceOrigin(origin), terms));
-  return new Carrier(notary, { origin, tasks, mailboxes });
 }

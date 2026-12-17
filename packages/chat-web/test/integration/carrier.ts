@@ -33,8 +33,6 @@ export async function startCarrier(): Promise<RunningCarrier> {
     CARRIER_DATABASE: join(folder, "carrier.db"),
     CARRIER_PORT: String(port),
   };
-  const [setupCode] = await once(spawn(process.execPath, [main, "setup"], { env, stdio: "ignore" }), "exit");
-  if (setupCode !== 0) throw new Error(`main.ts setup exited with ${setupCode}`);
   const child = spawn(process.execPath, [main], { env, stdio: ["ignore", "pipe", "inherit"] });
   await new Promise<void>((resolve, reject) => {
     child.stdout.once("data", () => resolve());

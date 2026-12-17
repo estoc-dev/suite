@@ -1,26 +1,40 @@
-import { identityKit } from "@estoc/identity";
 import { mailboxKeySchema, mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { type Link, LinkValue, readObject, TaggedObject } from "@estoc/object";
+import { type DataObject, type Link, type LinkValue, readObject, TaggedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { inboundSchema, perform, Tasks, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { recordedStatementsIn } from "../../../query/test/links-read.ts";
-import { fetchService, mailboxOfferSchema, openInbox, serviceSchema } from "../../src/index.ts";
-import { memoryQueryable, serviceRoot, startCarrier } from "../fixtures.ts";
-import { offer } from "./fixtures.ts";
+import {
+  fetchMailboxOffer,
+  type MailboxOfferData,
+  mailboxOfferSchema,
+  openInbox,
+  originSchema,
+} from "../../src/index.ts";
+import type { Mailboxes } from "../../src/mailboxes.ts";
+import { memoryCarrier, memoryQueryable, startCarrier, startServer, terms } from "../fixtures.ts";
 
-const { signatures } = identityKit;
-const mailboxOffer = new LinkValue(offer.link);
 const clock = () => 9_000;
 const tasksOf = (queryable: Queryable, tasksClock: () => number = Date.now) => new Tasks(queryable, tasksClock);
 
+const fetchOffer = async (origin: string, queryable: Queryable) =>
+  (await perform(tasksOf(queryable), fetchMailboxOffer, { origin })).result.data.mailboxOffer;
+
 async function clientAtCarrier() {
-  const { origin, close } = await startCarrier();
+  const { origin, mailboxes, close } = await startCarrier();
   const queryable = memoryQueryable();
-  await perform(tasksOf(queryable), fetchService, { origin });
-  return { origin, close, queryable };
+  return { origin, mailboxes, close, queryable, offer: await fetchOffer(origin, queryable) };
 }
+
+async function openedUrlBy(offer: LinkValue<DataObject<MailboxOfferData>>, queryable: Queryable): Promise<URL> {
+  const { mailbox } = (await perform(tasksOf(queryable), openInbox, { offer })).result.data;
+  const { transport } = (await readObject(queryable.store, mailbox.link, mailboxSchema)).data;
+  return new URL((await readObject(queryable.store, transport.link, httpTransport.schema)).data.url);
+}
+
+const isOpenAt = async (mailboxes: Mailboxes, { pathname }: URL): Promise<boolean> =>
+  (await mailboxes.mailboxWithKey(pathname.slice(1))) !== undefined;
 
 function schemasAt(queryable: Queryable, links: readonly Link<unknown>[]) {
   return Promise.all(
@@ -37,44 +51,52 @@ async function inboundAt(queryable: Queryable, link: Link<unknown> | undefined) 
   return (await readObject(queryable.store, link, inboundSchema)).data;
 }
 
-describe("Fetch Service", () => {
-  it("gives the signature over the Service at the origin", async () => {
-    const { origin } = await startCarrier();
-    const queryable = memoryQueryable();
-
-    const { result } = await perform(tasksOf(queryable), fetchService, { origin });
-    const signature = await signatures.read(result.data.service.link, queryable.store);
-    expect(signature.signedIdentity.identity.identifier).toBe(serviceRoot.link);
-    expect((await readObject(queryable.store, signature.object, serviceSchema)).data.origin).toBe(origin);
+describe("Fetch Mailbox Offer", () => {
+  it("gives the Mailbox offer of the carrier at the origin, which the store then holds", async () => {
+    const { origin, queryable, offer } = await clientAtCarrier();
+    expect((await readObject(queryable.store, offer.link, mailboxOfferSchema)).data).toEqual({ origin, ...terms });
   });
 
-  it("gives the Mailbox offer that the Service lists", async () => {
-    const { origin } = await startCarrier();
-    const queryable = memoryQueryable();
-
-    const { mailboxOffers } = (await perform(tasksOf(queryable), fetchService, { origin })).result.data;
-    expect(mailboxOffers.map(({ link }) => link)).toEqual([mailboxOffer.link]);
-  });
-
-  it("commits the bundle it took and the Inbound of it at the time of the task that took it, and nothing else", async () => {
+  it("commits the offer it took and the Inbound of it from that origin at the time of the task that took it, and nothing else", async () => {
     const { origin } = await startCarrier();
     const queryable = memoryQueryable();
     const recordedBefore = await recordedStatementsIn(queryable);
 
-    const { result, commits } = await perform(tasksOf(queryable, clock), fetchService, { origin });
+    const { result, commits } = await perform(tasksOf(queryable, clock), fetchMailboxOffer, { origin });
     expect(commits).toHaveLength(2);
     const [bundle, inbound] = commits;
-    expect(bundle).toBe(result.data.service.link);
-    expect(await inboundAt(queryable, inbound)).toMatchObject({ bundle: { link: bundle }, at: 9_000 });
+    expect(bundle).toBe(result.data.mailboxOffer.link);
+    const { via, ...received } = await inboundAt(queryable, inbound);
+    expect(received).toEqual({ bundle: result.data.mailboxOffer, at: 9_000 });
+    assert.exists(via);
+    expect((await readObject(queryable.store, via.link, originSchema)).data).toEqual({ origin });
     expect(await recordedStatementsIn(queryable)).toEqual([...recordedBefore, inbound].sort());
+  });
+
+  it.each([
+    ["a url with a path", "https://mail.example/inbox"],
+    ["plain http to another machine", "http://mail.example"],
+    ["not a url", "mail.example"],
+  ])("refuses %s as the origin", async (_, origin) => {
+    await expect(fetchOffer(origin, memoryQueryable())).rejects.toThrow();
+  });
+
+  it("refuses an offer that names another origin, and commits nothing", async () => {
+    const { carrier } = memoryCarrier({ origin: "https://mail.example" });
+    const { origin } = await startServer((request) => carrier.fetch(request));
+    const queryable = memoryQueryable();
+    const recordedBefore = await recordedStatementsIn(queryable);
+
+    await expect(fetchOffer(origin, queryable)).rejects.toThrow(/names https:\/\/mail\.example/);
+    expect(await recordedStatementsIn(queryable)).toEqual(recordedBefore);
   });
 });
 
 describe("Open Inbox", () => {
   it("gives a mailbox at the carrier, and the Mailbox Key of it that the store records", async () => {
-    const { origin, queryable } = await clientAtCarrier();
+    const { origin, queryable, offer } = await clientAtCarrier();
 
-    const { result } = await perform(tasksOf(queryable), openInbox, { offer: mailboxOffer });
+    const { result } = await perform(tasksOf(queryable), openInbox, { offer });
     const { mailbox, mailboxKey } = result.data;
     const { transport } = (await readObject(queryable.store, mailbox.link, mailboxSchema)).data;
     const { url } = (await readObject(queryable.store, transport.link, httpTransport.schema)).data;
@@ -82,11 +104,23 @@ describe("Open Inbox", () => {
     expect((await new Post(tasksOf(queryable), { transports: [] }).inbox(mailboxKey.link)).mailbox).toBe(mailbox.link);
   });
 
+  it("opens the mailbox at the carrier whose offer it is given, of two on the same terms whose offers the store holds", async () => {
+    const [first, second] = [await startCarrier(), await startCarrier()];
+    const queryable = memoryQueryable();
+    const firstOffer = await fetchOffer(first.origin, queryable);
+    await fetchOffer(second.origin, queryable);
+
+    const url = await openedUrlBy(firstOffer, queryable);
+    expect(url.origin).toBe(first.origin);
+    expect(await isOpenAt(first.mailboxes, url)).toBe(true);
+    expect(await isOpenAt(second.mailboxes, url)).toBe(false);
+  });
+
   it("commits the Mailbox Key and the Written Object of the mailbox, and nothing else", async () => {
-    const { queryable } = await clientAtCarrier();
+    const { queryable, offer } = await clientAtCarrier();
     const recordedBefore = await recordedStatementsIn(queryable);
 
-    const { result, commits } = await perform(tasksOf(queryable, clock), openInbox, { offer: mailboxOffer });
+    const { result, commits } = await perform(tasksOf(queryable, clock), openInbox, { offer });
     expect(await schemasAt(queryable, commits)).toEqual([mailboxKeySchema.link, writtenObjectSchema.link]);
     const [mailboxKey, writtenObject] = commits;
     expect(mailboxKey).toBe(result.data.mailboxKey.link);
@@ -103,11 +137,11 @@ describe("Open Inbox", () => {
   });
 
   it("fails while the carrier is not reached, and commits nothing", async () => {
-    const { queryable, close } = await clientAtCarrier();
+    const { queryable, close, offer } = await clientAtCarrier();
     await close();
     const recordedBefore = await recordedStatementsIn(queryable);
 
-    await expect(perform(tasksOf(queryable), openInbox, { offer: mailboxOffer })).rejects.toThrow();
+    await expect(perform(tasksOf(queryable), openInbox, { offer })).rejects.toThrow();
     expect(await recordedStatementsIn(queryable)).toEqual(recordedBefore);
   });
 });

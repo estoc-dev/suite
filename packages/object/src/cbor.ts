@@ -47,15 +47,17 @@ export class CborItem {
   }
 }
 
-export function cborSequenceIn(bytes: Uint8Array): readonly CborItem[] | undefined {
-  let values: CborValue[];
-  // why: cbor2 refuses bytes that are no CBOR sequence with errors of several classes, so every error it throws is taken to say so.
-  try {
-    values = [...decodeSequence<CborValue>(bytes, options)];
-  } catch {
-    return undefined;
+export class CborSequence {
+  readonly items: readonly CborItem[];
+
+  constructor(bytes: Uint8Array) {
+    // why: cbor2 refuses bytes that are no CBOR sequence with errors of several classes, so every error it throws is taken to say so.
+    try {
+      this.items = [...decodeSequence<CborValue>(bytes, options)].map(itemOf);
+    } catch (cause) {
+      throw new Error("the bytes are not a CBOR sequence", { cause });
+    }
   }
-  return values.map(itemOf);
 }
 
 export function valueIn(item: CborItem): CborValue {

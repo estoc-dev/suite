@@ -46,7 +46,7 @@ describe("the view of a page", () => {
   it("names a file that is not a bundle, with why it is refused", async () => {
     const view = viewOf(await pageOf(readFile(new File([photoBytes], "photo.jpg")), ""));
     expect(textsOf(view, "[role=alert] p:first-child")).toEqual([
-      "photo.jpg is not a bundle: a bundle is a CBOR sequence.",
+      "photo.jpg is not a bundle: the bytes are not a CBOR sequence.",
     ]);
   });
 

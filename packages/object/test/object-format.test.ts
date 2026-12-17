@@ -25,12 +25,7 @@ const linkHex = (link: Link<unknown>) => `da656f66215820${link.slice("sha256:".l
 const objectHex = (fields: string, descriptorHex = linkHex(descriptor)) => `${objectHead}${descriptorHex}${fields}`;
 const objectHexHolding = (value: string) => objectHex(`a16176${value}`);
 
-const decoded = (bytes: Uint8Array) => {
-  const object = objectFormat.decode(bytes);
-  if (object === undefined) throw new Error("the bytes are not an object");
-  return object;
-};
-const decodeHex = (hex: string) => decoded(hexToBytes(hex));
+const decodeHex = (hex: string) => objectFormat.decode(hexToBytes(hex));
 const fieldsOfHex = (hex: string) => fieldsIn(decodeHex(hex));
 const encoded = (data: ValueMap) => objectFormat.encode(new ObjectValue(descriptor, data));
 
@@ -110,7 +105,7 @@ describe("an object", () => {
 
   it("keeps a member named __proto__ as a member", () => {
     const source = JSON.parse('{"__proto__":{"__proto__":1}}');
-    const fields = fieldsIn(decoded(encoded(source)));
+    const fields = fieldsIn(objectFormat.decode(encoded(source)));
     expect(Object.hasOwn(fields, "__proto__")).toBe(true);
     expect(Object.entries(fields)).toEqual([["__proto__", JSON.parse('{"__proto__":1}')]]);
   });
@@ -154,30 +149,59 @@ describe("the fields of an object", () => {
 
 describe("decoding", () => {
   it.each([
-    ["a byte after the object", `${objectHex("a0")}00`],
-    ["a second object after the first", objectHex("a0").repeat(2)],
-    ["no bytes", ""],
-    ["a map under no tag", "a0"],
-    ["a descriptor and data under no tag", `82${linkHex(descriptor)}a0`],
-    ["a link under no tag of the format", linkHex(descriptor)],
-    ["a descriptor without data", `da656f663f81${linkHex(descriptor)}`],
-    ["a third item after its data", `da656f663f83${linkHex(descriptor)}a0a0`],
-    ["a descriptor named by a string", objectHex("a0", "6473656c66")],
-    ["a descriptor named by a hash that is bytes", objectHex("a0", `5820${a.slice("sha256:".length)}`)],
-    ["a link of 31 bytes in the data", objectHex(`da656f6621581f${"00".repeat(31)}`)],
-    ["a link around a string in the data", objectHex("da656f66216161")],
-    ["a link in chunks of 31 bytes in all", objectHex(`da656f66215f5810${"00".repeat(16)}4f${"00".repeat(15)}ff`)],
-    ["invalid UTF-8 in a key of the data", objectHex("a161ff01")],
-    ["a chunk of a string that is not a string", objectHex("7f01ff")],
-    ["a string of indefinite length without its break", objectHex("7f6161")],
-    ["a break outside an item of indefinite length", objectHex("ff")],
-    ["a simple value under 32 in two bytes", objectHex("f810")],
-    ["an array cut short in its last item", objectHex("82011901")],
-    ["a map of indefinite length that ends after a key", objectHex(`bf${linkHex(a)}ff`)],
-    ["a map of indefinite length that ends after a key, inside an array", objectHex(`81bf0102${linkHex(a)}ff`)],
-    ["an object of indefinite length without its break", `da656f663f9f${linkHex(descriptor)}a0`],
-  ])("refuses %s", (_, hex) => {
-    expect(() => decodeHex(hex)).toThrow();
+    ["a byte after the object", `${objectHex("a0")}00`, "an object is one CBOR item"],
+    ["a second object after the first", objectHex("a0").repeat(2), "an object is one CBOR item"],
+    ["no bytes", "", "an object is one CBOR item"],
+    ["a map under no tag", "a0", "not under the tag of one"],
+    ["a descriptor and data under no tag", `82${linkHex(descriptor)}a0`, "not under the tag of one"],
+    ["a link under no tag of the format", linkHex(descriptor), "not under the tag of one"],
+    ["a descriptor without data", `da656f663f81${linkHex(descriptor)}`, "an object is an array of two"],
+    ["a third item after its data", `da656f663f83${linkHex(descriptor)}a0a0`, "an object is an array of two"],
+    ["a descriptor named by a string", objectHex("a0", "6473656c66"), "an object is an array of two"],
+    [
+      "a descriptor named by a hash that is bytes",
+      objectHex("a0", `5820${a.slice("sha256:".length)}`),
+      "an object is an array of two",
+    ],
+    [
+      "a link of 31 bytes in the data",
+      objectHex(`da656f6621581f${"00".repeat(31)}`),
+      "a link is the 32 bytes of a SHA-256",
+    ],
+    ["a link around a string in the data", objectHex("da656f66216161"), "a link is the 32 bytes of a SHA-256"],
+    [
+      "a link in chunks of 31 bytes in all",
+      objectHex(`da656f66215f5810${"00".repeat(16)}4f${"00".repeat(15)}ff`),
+      "a link is the 32 bytes of a SHA-256",
+    ],
+    ["invalid UTF-8 in a key of the data", objectHex("a161ff01"), "the bytes are not a CBOR sequence"],
+    ["a chunk of a string that is not a string", objectHex("7f01ff"), "the bytes are not a CBOR sequence"],
+    ["a string of indefinite length without its break", objectHex("7f6161"), "the bytes are not a CBOR sequence"],
+    ["a break outside an item of indefinite length", objectHex("ff"), "the bytes are not a CBOR sequence"],
+    ["a simple value under 32 in two bytes", objectHex("f810"), "the bytes are not a CBOR sequence"],
+    ["an array cut short in its last item", objectHex("82011901"), "the bytes are not a CBOR sequence"],
+    [
+      "a map of indefinite length that ends after a key",
+      objectHex(`bf${linkHex(a)}ff`),
+      "the bytes are not a CBOR sequence",
+    ],
+    [
+      "a map of indefinite length that ends after a key, inside an array",
+      objectHex(`81bf0102${linkHex(a)}ff`),
+      "the bytes are not a CBOR sequence",
+    ],
+    [
+      "an object of indefinite length without its break",
+      `da656f663f9f${linkHex(descriptor)}a0`,
+      "the bytes are not a CBOR sequence",
+    ],
+    [
+      "a descriptor of 31 bytes",
+      objectHex("a0", `da656f6621581f${"00".repeat(31)}`),
+      "a link is the 32 bytes of a SHA-256",
+    ],
+  ])("refuses %s", (_, hex, reason) => {
+    expect(() => decodeHex(hex)).toThrow(reason);
   });
 
   it.each([
@@ -230,12 +254,12 @@ describe("encoding", () => {
   it.each([1, 64, 100, 5000])("gives plain bytes, not a Node Buffer, around %i bytes", (length) => {
     const bytes = encoded({ v: new Uint8Array(length) });
     expect(Buffer.isBuffer(bytes)).toBe(false);
-    expect(fieldsIn(decoded(bytes))).toEqual({ v: new Uint8Array(length) });
+    expect(fieldsIn(objectFormat.decode(bytes))).toEqual({ v: new Uint8Array(length) });
   });
 
   it("refuses a field that nests too deep to be read, and writes one less deep", () => {
     const nested = (levels: number): Value => (levels === 0 ? new LinkValue(a) : [nested(levels - 1)]);
-    expect(decoded(encoded({ v: nested(100) })).links).toEqual([descriptor, a]);
+    expect(objectFormat.decode(encoded({ v: nested(100) })).links).toEqual([descriptor, a]);
     expect(() => encoded({ v: nested(1000) })).toThrow("nests too deep to be read");
   });
 
@@ -251,7 +275,7 @@ describe("the links in an object", () => {
       list: [new LinkValue(a), { nested: [new LinkValue(b)] }],
       again: new LinkValue(b),
     });
-    expect(decoded(objectFormat.encode(value)).links).toEqual([descriptor, a, b, b]);
+    expect(objectFormat.decode(objectFormat.encode(value)).links).toEqual([descriptor, a, b, b]);
   });
 
   it("leave out a hash that is bytes, and a string that reads as a link, as a member or as a key", () => {
@@ -260,7 +284,7 @@ describe("the links in an object", () => {
       text: a,
       map: { [a]: 1 },
     });
-    expect(decoded(objectFormat.encode(value)).links).toEqual([descriptor]);
+    expect(objectFormat.decode(objectFormat.encode(value)).links).toEqual([descriptor]);
   });
 
   it.each([

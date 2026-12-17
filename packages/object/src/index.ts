@@ -1,4 +1,4 @@
-export { byteStringIn, type CborItem, cborSequenceIn } from "./cbor.ts";
+export { byteStringIn, type CborItem, CborSequence } from "./cbor.ts";
 export { Closure } from "./closure.ts";
 export {
   type Field,

@@ -24,7 +24,6 @@ export class TaggedObject extends Blob<TaggedObject> {
         : source instanceof TaggedObject
           ? source.#decoded
           : decodedBlobOf(source);
-    if (decoded === undefined) throw new Error("the bytes are not an object");
     this.#decoded = decoded;
     this.descriptor = decoded.descriptor;
     this.links = decoded.links;
@@ -46,12 +45,15 @@ export function fieldsWrittenTo(schema: Schema, object: TaggedObject): ValueMap 
 }
 
 export function taggedObjectOf(blob: Blob<unknown>): TaggedObject | undefined {
-  return decodedBlobOf(blob) === undefined ? undefined : new TaggedObject(blob);
+  try {
+    return new TaggedObject(blob);
+  } catch {
+    return undefined;
+  }
 }
 
-export function taggedObjectIn(item: CborItem): TaggedObject | undefined {
-  const decoded = decodedObjectIn(item);
-  return decoded === undefined ? undefined : new TaggedObject(decoded);
+export function taggedObjectIn(item: CborItem): TaggedObject {
+  return new TaggedObject(decodedObjectIn(item));
 }
 
 export class DataObject<F extends ValueMap = ValueMap> extends TaggedObject {
@@ -79,11 +81,11 @@ export interface Reader {
  */
 const decodedBlobs = new LRUCache<Link<unknown>, DecodedObject>({ max: 10_000, maxSize: 32 * 1024 * 1024 });
 
-function decodedBlobOf({ link, bytes }: Blob<unknown>): DecodedObject | undefined {
+function decodedBlobOf({ link, bytes }: Blob<unknown>): DecodedObject {
   const kept = decodedBlobs.get(link);
   if (kept !== undefined) return kept;
   const object = objectFormat.decode(bytes);
-  if (object !== undefined) decodedBlobs.set(link, object, { size: bytes.byteLength });
+  decodedBlobs.set(link, object, { size: bytes.byteLength });
   return object;
 }
 

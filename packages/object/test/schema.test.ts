@@ -2,7 +2,7 @@ import { assert, describe, expect, expectTypeOf, it, vi } from "vitest";
 import {
   AbsentBlob,
   Blob,
-  cborSequenceIn,
+  CborSequence,
   DataObject,
   encodeObject,
   encodeSchema,
@@ -105,7 +105,7 @@ describe("a schema object", () => {
 describe("the schema root", () => {
   it("is a text, and no object", () => {
     expect(new TextDecoder("utf-8", { fatal: true }).decode(schemaRoot.bytes)).toBe("Estoc Schema");
-    expect(objectFormat.decode(schemaRoot.bytes)).toBeUndefined();
+    expect(() => objectFormat.decode(schemaRoot.bytes)).toThrow();
   });
 
   it("is the schema of schemas", () => {
@@ -342,10 +342,9 @@ describe("an object of a schema", () => {
   it("is read from the tagged object, without reading its bytes again", () => {
     // why: written by the format and read of an item, not by `encodeObject`, so that no decoded object is kept under its link and a reading of its bytes decodes them.
     const data = { audience: "a", nonce: "read of an item" };
-    const [item] = cborSequenceIn(objectFormat.encode(new ObjectValue(login.link, data))) ?? [];
+    const [item] = new CborSequence(objectFormat.encode(new ObjectValue(login.link, data))).items;
     assert.exists(item);
     const object = taggedObjectIn(item);
-    assert.exists(object);
     const decode = vi.spyOn(objectFormat, "decode");
     expect(new DataObject(object, login).data).toEqual(data);
     expect(decode).not.toHaveBeenCalled();

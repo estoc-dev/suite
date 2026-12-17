@@ -6,8 +6,8 @@ import {
   AbsentBlob,
   Blob,
   blobsOf,
+  CborSequence,
   Closure,
-  cborSequenceIn,
   DataObject,
   encodeObject,
   encodeSchema,
@@ -245,10 +245,9 @@ describe("a tagged object read from an item of a CBOR sequence", () => {
   const written = encodeObject(pointer, { to: new LinkValue(photo.link) });
 
   it("links to what its data links to, reads as fields by its schema, and has a closure that holds them", async () => {
-    const [item] = cborSequenceIn(written.bytes) ?? [];
+    const [item] = new CborSequence(written.bytes).items;
     assert.exists(item);
     const object = taggedObjectIn(item);
-    assert.exists(object);
     expect(object.links).toEqual([pointer.link, photo.link]);
     expect(new DataObject(object, pointer).data).toEqual({ to: new LinkValue(photo.link) });
     const reader = new Map<Link<unknown>, Blob<unknown>>(

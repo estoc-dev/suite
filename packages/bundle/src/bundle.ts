@@ -1,19 +1,27 @@
-import { Blob, byteStringIn, cborSequenceIn, type Link, TaggedObject, taggedObjectIn } from "@estoc/object";
+import {
+  Blob,
+  byteStringIn,
+  type CborItem,
+  CborSequence,
+  type Link,
+  TaggedObject,
+  taggedObjectIn,
+} from "@estoc/object";
 import { encode } from "cbor2";
 
 /** must: a reader validates an object before relying on its fields and verifies a signature before relying on its signer. */
 export class Bundle {
-  /** why: any object, a signature included, so neither it nor its link names a type. */
-  readonly root: Blob<never>;
+  readonly root: TaggedObject;
   readonly #blobs: ReadonlyMap<Link<unknown>, Blob<unknown>>;
 
-  constructor(root: Blob<never>, blobs: ReadonlyMap<Link<unknown>, Blob<unknown>>) {
+  constructor(root: TaggedObject, blobs: ReadonlyMap<Link<unknown>, Blob<unknown>>) {
     this.root = root;
-    this.#blobs = new Map([[root.link, root], ...blobs]);
+    this.#blobs = blobs;
   }
 
+  /** why: the root may be any object, a signature included, so its link goes wherever a link to one type is taken. */
   get link(): Link<never> {
-    return this.root.link;
+    return this.root.link as Link<never>;
   }
 
   get<T>(link: Link<T>): Blob<T> | undefined;
@@ -68,24 +76,40 @@ export function encodeBundle(root: Link<unknown>, blobs: Iterable<Blob<unknown>>
   return joined([rootBlob.bytes, ...otherBlobs]);
 }
 
+function rootIn(item: CborItem | undefined): TaggedObject {
+  if (item === undefined) throw new Error("the root of a bundle is an object, and the file holds none");
+  try {
+    return taggedObjectIn(item);
+  } catch (cause) {
+    throw new Error("the root of a bundle is an object", { cause });
+  }
+}
+
+function blobIn(item: CborItem): Blob<unknown> {
+  const bytes = byteStringIn(item);
+  if (bytes === undefined) throw new Error("a blob after the root is a byte string");
+  return new Blob(bytes);
+}
+
+function blobsByLink(root: TaggedObject, others: readonly Blob<unknown>[]): ReadonlyMap<Link<unknown>, Blob<unknown>> {
+  const blobs = new Map<Link<unknown>, Blob<unknown>>([[root.link, root]]);
+  for (const blob of others) {
+    if (blobs.has(blob.link)) throw new Error(`the file holds the blob ${blob.link} twice`);
+    blobs.set(blob.link, blob);
+  }
+  return blobs;
+}
+
+function bundleIn({ items }: CborSequence): Bundle {
+  const [rootItem, ...blobItems] = items;
+  const root = rootIn(rootItem);
+  return new Bundle(root, blobsByLink(root, blobItems.map(blobIn)));
+}
+
 /**
  * why: the blobs after the root have no limit in number or size but the length of the file, as
  * nothing in it is compressed and its length bounds what reading them takes.
  */
 export function decodeBundle(file: Uint8Array): Bundle {
-  const items = cborSequenceIn(file);
-  if (items === undefined) throw new Error("a bundle is a CBOR sequence");
-  const [first, ...rest] = items;
-  const root = first === undefined ? undefined : taggedObjectIn(first);
-  if (root === undefined) throw new Error("the root of a bundle is an object");
-  const blobs = new Map<Link<unknown>, Blob<unknown>>();
-  for (const item of rest) {
-    const bytes = byteStringIn(item);
-    if (bytes === undefined) throw new Error("a blob after the root is a byte string");
-    const blob = new Blob<unknown>(bytes);
-    const { link } = blob;
-    if (link === root.link || blobs.has(link)) throw new Error(`the file holds the blob ${link} twice`);
-    blobs.set(link, blob);
-  }
-  return new Bundle(new Blob<never>(root.bytes), blobs);
+  return bundleIn(new CborSequence(file));
 }

@@ -46,7 +46,8 @@ describe("Send", () => {
     });
     const bundle = await bob.open(queue.takeOne());
     expect(bundle.link).toBe(hello.link);
-    expect(new Set(bundle.blobs())).toEqual(new Set((await queryable.store.closure(hello.link)).blobs.values()));
+    const { blobs } = await queryable.store.closure(hello.link);
+    expect(new Set(Array.from(bundle.blobs(), ({ link }) => link))).toEqual(new Set(blobs.keys()));
   });
 
   it("commits the Outbound it gives, and nothing else", async () => {

@@ -1,5 +1,5 @@
 import { Tag } from "cbor2";
-import { bytesReadFor, type CborItem, CborMap, type CborValue, cborSequenceIn, valueIn } from "./cbor.ts";
+import { bytesReadFor, type CborItem, CborMap, CborSequence, type CborValue, valueIn } from "./cbor.ts";
 import type { Link } from "./link.ts";
 import { LinkValue, ObjectValue, type ValueMap } from "./value.ts";
 import { bytesOf, cborMapOf, cborValueOf, dataMapOf, linkOf, linkTag, objectTag } from "./value-encoding.ts";
@@ -21,11 +21,9 @@ function isLinkTag(value: CborValue): value is Tag {
   return value instanceof Tag && value.tag === linkTag;
 }
 
-function* linksInCbor(value: CborValue): Generator<Link<unknown> | undefined> {
-  if (isLinkTag(value)) {
-    const { contents } = value;
-    yield contents instanceof Uint8Array && contents.length === 32 ? linkOf(contents) : undefined;
-  } else if (value instanceof Tag) yield* linksInCbor(value.contents as CborValue);
+function* linksInCbor(value: CborValue): Generator<Link<unknown>> {
+  if (isLinkTag(value)) yield linkOf(value.contents);
+  else if (value instanceof Tag) yield* linksInCbor(value.contents as CborValue);
   else if (Array.isArray(value)) for (const item of value) yield* linksInCbor(item);
   else if (value instanceof CborMap)
     for (const [key, member] of value.entries) {
@@ -41,14 +39,17 @@ interface ObjectInCbor {
   readonly data: CborValue;
 }
 
-function objectIn(value: CborValue): ObjectInCbor | undefined {
-  if (!(value instanceof Tag) || value.tag !== objectTag) return undefined;
-  const { contents } = value;
-  if (!Array.isArray(contents) || contents.length !== 2 || !isLinkTag(contents[0])) return undefined;
-  const links = [...linksInCbor(contents)];
-  const [descriptor] = links;
-  if (descriptor === undefined || !links.every((link) => link !== undefined)) return undefined;
-  return { bytes: bytesReadFor(value), descriptor, links, data: contents[1] };
+function objectTagIn(item: CborItem): Tag {
+  const value = valueIn(item);
+  if (!(value instanceof Tag) || value.tag !== objectTag)
+    throw new Error("the CBOR item is not an object, as it is not under the tag of one");
+  return value;
+}
+
+function descriptorAndDataIn({ contents }: Tag): Pick<ObjectInCbor, "descriptor" | "data"> {
+  if (!Array.isArray(contents) || contents.length !== 2 || !isLinkTag(contents[0]))
+    throw new Error("an object is an array of two, the link to its descriptor and its data");
+  return { descriptor: linkOf(contents[0].contents), data: contents[1] };
 }
 
 let fieldsOfDecoded: (object: DecodedObject) => ValueMap;
@@ -91,25 +92,36 @@ export function fieldsIn(object: DecodedObject): ValueMap {
   return fieldsOfDecoded(object);
 }
 
-export function decodedObjectIn(item: CborItem): DecodedObject | undefined {
-  const object = objectIn(valueIn(item));
-  return object === undefined ? undefined : new DecodedObject(object);
+export function decodedObjectIn(item: CborItem): DecodedObject {
+  const tag = objectTagIn(item);
+  const { descriptor, data } = descriptorAndDataIn(tag);
+  const links = [...linksInCbor(tag)];
+  return new DecodedObject({ bytes: bytesReadFor(tag), descriptor, links, data });
 }
 
-function decodedObjectOf(bytes: Uint8Array): DecodedObject | undefined {
-  const sequence = cborSequenceIn(bytes);
-  const item = sequence?.length === 1 ? sequence[0] : undefined;
-  return item === undefined ? undefined : decodedObjectIn(item);
+function onlyItemIn({ items }: CborSequence): CborItem {
+  const [item] = items;
+  if (item === undefined || items.length > 1)
+    throw new Error(`an object is one CBOR item, and the bytes hold ${items.length}`);
+  return item;
+}
+
+function decodedObjectOf(bytes: Uint8Array): DecodedObject {
+  return decodedObjectIn(onlyItemIn(new CborSequence(bytes)));
 }
 
 export const objectFormat = {
   encode(object: ObjectValue): Uint8Array<ArrayBuffer> {
     const bytes = bytesOf(new Tag(objectTag, [cborValueOf(new LinkValue(object.descriptor)), cborMapOf(object.data)]));
     // why: what is written is read back rather than measured as it is written, so that one reading decides what an object is.
-    if (decodedObjectOf(bytes) === undefined) throw new Error("the object nests too deep to be read");
+    try {
+      decodedObjectOf(bytes);
+    } catch (cause) {
+      throw new Error("the object nests too deep to be read", { cause });
+    }
     return bytes;
   },
-  decode(bytes: Uint8Array): DecodedObject | undefined {
+  decode(bytes: Uint8Array): DecodedObject {
     return decodedObjectOf(bytes);
   },
 };

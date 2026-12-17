@@ -44,10 +44,10 @@ import {
   queryableOfNote,
 } from "./fixtures.ts";
 
-const committedBlobsIn = (rows: readonly Blob<never>[]) =>
+const committedBlobsIn = (rows: readonly Blob<unknown>[]) =>
   rows.map((row) => new DataObject(new TaggedObject(row), committedBlobSchema).data);
 
-const recordedStatementsIn = (rows: readonly Blob<never>[]) =>
+const recordedStatementsIn = (rows: readonly Blob<unknown>[]) =>
   rows.map((row) => new DataObject(new TaggedObject(row), recordedStatementSchema).data);
 
 const newestThenBy = (field: string) => [
@@ -59,12 +59,12 @@ const blobsByLink = (blobs: readonly Blob<unknown>[]) =>
   blobs.toSorted((one, other) => (one.link < other.link ? -1 : 1));
 const noteBlobsByLink = blobsByLink(noteBlobs);
 
-const linkPairsIn = (rows: readonly Blob<never>[]) =>
+const linkPairsIn = (rows: readonly Blob<unknown>[]) =>
   rows
     .map((row) => new DataObject(new TaggedObject(row), heldLinkSchema).data)
     .map(({ target, source }) => [target.link, source.link]);
 
-const objectPairsIn = (rows: readonly Blob<never>[]) =>
+const objectPairsIn = (rows: readonly Blob<unknown>[]) =>
   rows
     .map((row) => new DataObject(new TaggedObject(row), heldObjectSchema).data)
     .map(({ schema, object }) => [schema.link, object.link]);
@@ -484,7 +484,7 @@ describe("a client of a runtime that is given the list of an index", () => {
 
   const revisionOf = async (queryable: Queryable): Promise<number> => (await queryable.store.snapshot()).revision;
 
-  const textsIn = (rows: readonly Blob<never>[]) =>
+  const textsIn = (rows: readonly Blob<unknown>[]) =>
     rows.map((row) => new DataObject(new TaggedObject(row), notedTextSchema).data.text);
 
   it("lists it where the app does, by the name it is given, the schema of the index and the order of the list", async () => {

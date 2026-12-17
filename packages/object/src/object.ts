@@ -110,13 +110,13 @@ export class AbsentBlob extends Error {
   }
 }
 
-export async function blobAt(reader: Reader, link: Link<unknown>): Promise<Blob<never> | undefined> {
+export async function blobAt(reader: Reader, link: Link<unknown>): Promise<Blob<unknown> | undefined> {
   const blob = await reader.get(link);
   if (blob !== undefined && blob.link !== link) throw new Error(`the blob given for ${link} is another blob`);
-  return blob as Blob<never> | undefined;
+  return blob;
 }
 
-export async function readBlob(reader: Reader, link: Link<unknown>): Promise<Blob<never>> {
+export async function readBlob(reader: Reader, link: Link<unknown>): Promise<Blob<unknown>> {
   const blob = await blobAt(reader, link);
   if (blob === undefined) throw new AbsentBlob(link);
   return blob;

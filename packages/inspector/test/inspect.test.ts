@@ -60,7 +60,7 @@ describe("a blob that is not an object", () => {
 describe("an object", () => {
   it("gives its data, and its links, its descriptor first", async () => {
     const { link, blob, data, links } = await inspectedObject(note, ...noteSchema.blobs);
-    expect({ link, blob, data }).toEqual({ link: note.link, blob: note, data: note.data });
+    expect({ link, blob, data }).toEqual({ link: note.link, blob: new TaggedObject(note), data: note.data });
     expect(links).toEqual([noteSchema.link, photo.link, reply.link]);
   });
 

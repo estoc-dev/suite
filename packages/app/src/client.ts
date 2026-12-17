@@ -43,7 +43,7 @@ export interface LinkPage {
 }
 
 export interface Page extends Omit<RowPage, "rows"> {
-  readonly rows: readonly Blob<never>[];
+  readonly rows: readonly Blob<unknown>[];
 }
 
 export interface ListDescription extends Omit<ListData, "order"> {
@@ -144,7 +144,7 @@ export class Client implements Reader {
     );
   }
 
-  async performEncoded(request: Blob<DataObject>): Promise<{ result: Blob<never>; commits: Link<unknown>[] }> {
+  async performEncoded(request: Blob<DataObject>): Promise<{ result: Blob<unknown>; commits: Link<unknown>[] }> {
     const { result, attachments } = await this.#caller.call(performCall, (attach) => ({
       request: attach(request.link, [request]),
     }));

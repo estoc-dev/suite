@@ -117,6 +117,26 @@ describe("a string that a statement gives", () => {
   });
 });
 
+describe("an integer of more bits than a number holds", () => {
+  it("fails the statement that gives it", () => {
+    const connection = memoryDatabase().open();
+    onTestFinished(() => connection.close());
+    expect(() => runOn(connection, sql`SELECT 9007199254740993 AS value`)).toThrow("too large");
+  });
+
+  it("fails the statement that passes it to a function, and the function is not called", () => {
+    const connection = memoryDatabase().open();
+    onTestFinished(() => connection.close());
+    const given: (readonly SqliteValue[])[] = [];
+    connection.defineFunctionNamed("counted", (values) => {
+      given.push(values);
+      return null;
+    });
+    expect(() => runOn(connection, sql`SELECT counted(9007199254740993)`)).toThrow("too large");
+    expect(given).toEqual([]);
+  });
+});
+
 describe("a function defined on a connection", () => {
   const values: readonly SqliteValue[] = [
     "",

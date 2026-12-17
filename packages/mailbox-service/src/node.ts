@@ -56,8 +56,9 @@ export async function serve(
 function requestOf(incoming: IncomingMessage, origin: string): Request {
   const method = incoming.method ?? "GET";
   const body = method === "GET" || method === "HEAD" ? null : bodyOf(incoming);
-  // biome-ignore lint/nursery/noUnsafeTypeAssertion: Node takes `duplex` to send a stream as the body, and `RequestInit` has no type for it.
-  return new Request(new URL(incoming.url ?? "/", origin), { method, body, duplex: "half" } as RequestInit);
+  // why: Node takes `duplex` to send a stream as the body, and `RequestInit` has no type for it.
+  const init: RequestInit & { duplex: "half" } = { method, body, duplex: "half" };
+  return new Request(new URL(incoming.url ?? "/", origin), init);
 }
 
 /**

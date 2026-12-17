@@ -31,6 +31,6 @@ export function setOf<T extends Value>(items: Iterable<T>): SetValue<T> {
     const last = uniqueItems.at(-1);
     if (last === undefined || sortCoreDeterministic(last, encodedItem) !== 0) uniqueItems.push(encodedItem);
   }
-  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the items are put in order here, which is what the mark tells.
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the items are in strictly increasing encoded order here, which is what the mark tells.
   return uniqueItems.map(([item]) => item) as readonly T[] as SetValue<T>;
 }

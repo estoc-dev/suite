@@ -16,6 +16,7 @@ export function dataOf(rowSchema: SchemaObject, keptFields: Record<string, Sqlit
 const linkFunctionName = "link_of_object";
 
 function linkOfObject([schemaBytes, ...fieldValues]: readonly SqliteValue[]): SqliteValue {
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: `sqlLinked` gives the function the bytes of the row schema first.
   const rowSchema = new SchemaObject(new TaggedObject(new Blob(schemaBytes as Uint8Array)));
   const keptFields = Object.fromEntries(
     fieldNamesOf(rowSchema).map((fieldName, at) => [columnNameOf(fieldName), fieldValues[at] ?? null]),

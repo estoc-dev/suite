@@ -4,7 +4,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig(({ command }) => ({
   plugins: [solid()],
   define: {
-    MAILBOX_SERVICE_ORIGIN: JSON.stringify(command === "serve" ? "http://127.0.0.1:4755" : "https://mailbox.estoc.dev"),
+    CARRIER_ORIGIN: JSON.stringify(command === "serve" ? "http://127.0.0.1:4755" : "https://mailbox.estoc.dev"),
   },
   server: { host: "127.0.0.1", port: 4754, strictPort: true },
   test: {
@@ -24,7 +24,7 @@ export default defineConfig(({ command }) => ({
           environment: "happy-dom",
           include: ["test/integration/*.test.{ts,tsx}"],
           testTimeout: 30_000,
-          // why: what a page shows next waits on a service in another process, which a busy machine takes more
+          // why: what a page shows next waits on a carrier in another process, which a busy machine takes more
           // than the second of the default for.
           expect: { poll: { timeout: 10_000 } },
         },

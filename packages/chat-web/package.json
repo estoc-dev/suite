@@ -4,8 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "service:setup": "MAILBOX_DATABASE=.service.db node ../mailbox-service/src/main.ts setup",
-    "service": "MAILBOX_ORIGIN=http://127.0.0.1:4755 MAILBOX_PORT=4755 MAILBOX_DATABASE=.service.db node ../mailbox-service/src/main.ts",
+    "carrier:setup": "CARRIER_DATABASE=.carrier.db node ../carrier/src/main.ts setup",
+    "carrier": "CARRIER_ORIGIN=http://127.0.0.1:4755 CARRIER_PORT=4755 CARRIER_DATABASE=.carrier.db node ../carrier/src/main.ts",
     "build": "vite build",
     "typecheck": "tsc",
     "test": "vitest run"
@@ -18,7 +18,7 @@
     "@estoc/identity": "workspace:*",
     "@estoc/keyring": "workspace:*",
     "@estoc/mailbox": "workspace:*",
-    "@estoc/mailbox-service": "workspace:*",
+    "@estoc/carrier": "workspace:*",
     "@estoc/object": "workspace:*",
     "@scure/base": "^2.4.0",
     "@solidjs/web": "2.0.3",

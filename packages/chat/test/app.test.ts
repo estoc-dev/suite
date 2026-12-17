@@ -1,8 +1,4 @@
 import { Client, Runtime, receiveBundleFile } from "@estoc/app";
-import { portChannel } from "@estoc/channel";
-import { makeCard, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
-import { ed25519, type SignatureData, type SignedIdentityData } from "@estoc/identity";
-import { createIdentity } from "@estoc/keyring";
 import {
   acceptAccountOffer,
   accountOfferSchema,
@@ -10,18 +6,22 @@ import {
   type MailboxTerms,
   mailboxOfferSchema,
   openInbox,
-} from "@estoc/mailbox-service";
+} from "@estoc/carrier";
+import { portChannel } from "@estoc/channel";
+import { makeCard, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
+import { ed25519, type SignatureData, type SignedIdentityData } from "@estoc/identity";
+import { createIdentity } from "@estoc/keyring";
 import { type DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { FunctionTable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
-import { serviceRoot, startService, terms } from "../../mailbox-service/test/fixtures.ts";
+import { serviceRoot, startCarrier, terms } from "../../carrier/test/fixtures.ts";
 import { chatApp, chatMessagesList, contactsList, givenCardsList, writtenCardsList } from "../src/app.ts";
 import { writeTextMessage } from "../src/index.ts";
 
-// why: the terms that the fixtures of the service offer take no message as long as a signed text with the
+// why: the terms that a carrier of the fixtures offers take no message as long as a signed text with the
 // identity version it carries.
 const offeredTerms: MailboxTerms = { ...terms, quotaBytes: 1 << 20, messageLimitBytes: 1 << 16 };
 
@@ -130,9 +130,9 @@ describe("a client of the chat app", () => {
   });
 });
 
-describe("two pages of the chat app that each opened a mailbox at one service and recorded the card file of the other", () => {
+describe("two pages of the chat app that each opened a mailbox at one carrier and recorded the card file of the other", () => {
   it("each read in Written Cards the identity to write as and the card to hand over, and in Chat Messages the texts that the two wrote and sent to each other, which the trigger of the app received", async () => {
-    const { origin } = await startService({ offeredTerms });
+    const { origin } = await startCarrier({ offeredTerms });
     const [alicePage, bobPage] = [pageOfChat(), pageOfChat()];
     await makeCardAt(origin, alicePage, "Alice");
     await makeCardAt(origin, bobPage, "Bob");
@@ -159,9 +159,9 @@ describe("two pages of the chat app that each opened a mailbox at one service an
   });
 });
 
-describe("two pages of the chat app that each opened a mailbox at one service, of which one recorded the card file of the other", () => {
+describe("two pages of the chat app that each opened a mailbox at one carrier, of which one recorded the card file of the other", () => {
   it("each read in Given Cards the card that the one gave the other in a message, and in Chat Messages the texts that the two then wrote and sent to each other", async () => {
-    const { origin } = await startService({ offeredTerms });
+    const { origin } = await startCarrier({ offeredTerms });
     const [alicePage, bobPage] = [pageOfChat(), pageOfChat()];
     await makeCardAt(origin, alicePage, "Alice");
     await makeCardAt(origin, bobPage, "Bob");

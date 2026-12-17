@@ -1,24 +1,24 @@
 import { join } from "node:path";
 import { Worker as Thread, MessageChannel as ThreadMessageChannel } from "node:worker_threads";
 import { Client, Growth, receiveBundleFile } from "@estoc/app";
+import { fetchService } from "@estoc/carrier";
 import { portChannel } from "@estoc/channel";
 import { writeTextMessage } from "@estoc/chat";
 import { chatMessagesList, givenCardsList, writtenCardsList } from "@estoc/chat/app";
 import { makeCard, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
 import type { SignatureData } from "@estoc/identity";
-import { fetchService } from "@estoc/mailbox-service";
 import type { DataObject, LinkValue } from "@estoc/object";
 import { render } from "@solidjs/web";
 import { afterEach, assert, describe, expect, it, onTestFinished } from "vitest";
 import { cardFragmentOf } from "../../src/card-link.ts";
 import { ChatView } from "../../src/chat-view.tsx";
-import { makeCardAtService } from "../../src/start.ts";
-import { type RunningService, startMailboxService } from "./service.ts";
+import { makeCardAtCarrier } from "../../src/start.ts";
+import { type RunningCarrier, startCarrier } from "./carrier.ts";
 
-async function startService(): Promise<RunningService> {
-  const service = await startMailboxService();
-  onTestFinished(() => service.stop());
-  return service;
+async function startTestCarrier(): Promise<RunningCarrier> {
+  const carrier = await startCarrier();
+  onTestFinished(() => carrier.stop());
+  return carrier;
 }
 
 interface Page {
@@ -27,7 +27,7 @@ interface Page {
 }
 
 // why: the runtime is in a thread of its own, as that of a page is in a worker: the `fetch` and the
-// `WebSocket` that the actions and the trigger reach the service by are then those of Node and not of the DOM
+// `WebSocket` that the actions and the trigger reach the carrier by are then those of Node and not of the DOM
 // that this file runs with.
 function startChatPage(): Page {
   const calls = new ThreadMessageChannel();
@@ -48,10 +48,10 @@ function startChatPage(): Page {
 
 type Source = Pick<Client, "rowsOf" | "perform" | "bundleFileOf">;
 
-function show({ client, growth }: Page, serviceOrigin: string, source: Source = client): HTMLElement {
+function show({ client, growth }: Page, carrierOrigin: string, source: Source = client): HTMLElement {
   const root = document.createElement("div");
   document.body.append(root);
-  const dispose = render(() => <ChatView source={source} growth={growth} serviceOrigin={serviceOrigin} />, root);
+  const dispose = render(() => <ChatView source={source} growth={growth} carrierOrigin={carrierOrigin} />, root);
   onTestFinished(() => {
     dispose();
     root.remove();
@@ -109,9 +109,9 @@ async function start(root: HTMLElement, name: string): Promise<void> {
   buttonNamed(root, "Start")?.click();
 }
 
-async function showStarted(page: Page, serviceOrigin: string, name: string): Promise<HTMLElement> {
-  await makeCardAtService(page.client, serviceOrigin, name);
-  const root = show(page, serviceOrigin);
+async function showStarted(page: Page, carrierOrigin: string, name: string): Promise<HTMLElement> {
+  await makeCardAtCarrier(page.client, carrierOrigin, name);
+  const root = show(page, carrierOrigin);
   await expect.poll(() => root.querySelector("h1")?.textContent).toBe(name);
   return root;
 }
@@ -197,8 +197,8 @@ afterEach(() => {
 });
 
 describe("the page of a chat whose store has written no card", () => {
-  it("asks for a name, and shows the name and a link of the card that it makes at the service once it starts", async () => {
-    const { origin } = await startService();
+  it("asks for a name, and shows the name and a link of the card that it makes once it starts", async () => {
+    const { origin } = await startTestCarrier();
     const page = startChatPage();
     const root = show(page, origin);
     await start(root, "Alice");
@@ -208,8 +208,8 @@ describe("the page of a chat whose store has written no card", () => {
     expect(buttonNamed(root, "Start")).toBeUndefined();
   });
 
-  it("says that the service was not reached and asks for the name again, with no card written", async () => {
-    const { origin, stop } = await startService();
+  it("shows an alert when the carrier is not reached, and asks for the name again with no card written", async () => {
+    const { origin, stop } = await startTestCarrier();
     await stop();
     const page = startChatPage();
     const root = show(page, origin);
@@ -222,9 +222,9 @@ describe("the page of a chat whose store has written no card", () => {
 
 describe("the page of a chat that is opened at the link of a card", () => {
   it("lists the one the card is of among the contacts once it is asked to add it, gives them its own card, shows the conversation with them and takes the card out of the address", async () => {
-    const { origin } = await startService();
+    const { origin } = await startTestCarrier();
     const [alice, bob] = [startChatPage(), startChatPage()];
-    await makeCardAtService(bob.client, origin, "Bob");
+    await makeCardAtCarrier(bob.client, origin, "Bob");
     location.hash = cardFragmentOf((await writtenCardAt(bob)).file);
     const root = await showStarted(alice, origin, "Alice");
     expect(contactNamesIn(root)).toEqual([]);
@@ -236,10 +236,10 @@ describe("the page of a chat that is opened at the link of a card", () => {
   });
 
   it("says that a link which holds a signature over what is no card adds no contact, keeps asking and keeps the conversation that is shown", async () => {
-    const { origin } = await startService();
+    const { origin } = await startTestCarrier();
     const [alice, bob] = [startChatPage(), startChatPage()];
-    await makeCardAtService(bob.client, origin, "Bob");
-    await makeCardAtService(alice.client, origin, "Alice");
+    await makeCardAtCarrier(bob.client, origin, "Bob");
+    await makeCardAtCarrier(alice.client, origin, "Alice");
     await addContact(bob, alice);
     const { service } = (await alice.client.perform(fetchService, { origin })).result.data;
     const fragment = cardFragmentOf(await alice.client.bundleFileOf(service.link));
@@ -256,10 +256,10 @@ describe("the page of a chat that is opened at the link of a card", () => {
   });
 
   it("adds the card that it was asked to add and keeps asking about the card that the address came to hold meanwhile", async () => {
-    const { origin } = await startService();
+    const { origin } = await startTestCarrier();
     const [alice, bob, carol] = [startChatPage(), startChatPage(), startChatPage()];
-    await makeCardAtService(bob.client, origin, "Bob");
-    await makeCardAtService(carol.client, origin, "Carol");
+    await makeCardAtCarrier(bob.client, origin, "Bob");
+    await makeCardAtCarrier(carol.client, origin, "Carol");
     const carolFragment = cardFragmentOf((await writtenCardAt(carol)).file);
     location.hash = cardFragmentOf((await writtenCardAt(bob)).file);
     const root = await showStarted(alice, origin, "Alice");
@@ -277,10 +277,10 @@ describe("the page of a chat that is opened at the link of a card", () => {
   });
 
   it("adds the card that it was asked to add and keeps the card that the address holds before the page is told of it", async () => {
-    const { origin } = await startService();
+    const { origin } = await startTestCarrier();
     const [alice, bob, carol] = [startChatPage(), startChatPage(), startChatPage()];
-    await makeCardAtService(bob.client, origin, "Bob");
-    await makeCardAtService(carol.client, origin, "Carol");
+    await makeCardAtCarrier(bob.client, origin, "Bob");
+    await makeCardAtCarrier(carol.client, origin, "Carol");
     const carolFragment = cardFragmentOf((await writtenCardAt(carol)).file);
     location.hash = cardFragmentOf((await writtenCardAt(bob)).file);
     // why: the address of a page holds the next card before `hashchange` is dispatched. A listener that is
@@ -314,9 +314,9 @@ describe("the page of a chat that is opened at the link of a card", () => {
   });
 
   it("takes the card out of the address and adds no contact once the card is declined", async () => {
-    const { origin } = await startService();
+    const { origin } = await startTestCarrier();
     const [alice, bob] = [startChatPage(), startChatPage()];
-    await makeCardAtService(bob.client, origin, "Bob");
+    await makeCardAtCarrier(bob.client, origin, "Bob");
     location.hash = cardFragmentOf((await writtenCardAt(bob)).file);
     const root = await showStarted(alice, origin, "Alice");
 
@@ -327,7 +327,7 @@ describe("the page of a chat that is opened at the link of a card", () => {
   });
 
   it("says why a fragment that holds no card is not added, and keeps asking", async () => {
-    const { origin } = await startService();
+    const { origin } = await startTestCarrier();
     location.hash = "#bm90IGEgY2FyZA";
     const root = await showStarted(startChatPage(), origin, "Alice");
 
@@ -337,9 +337,9 @@ describe("the page of a chat that is opened at the link of a card", () => {
   });
 
   it("asks to add a card that the address comes to hold while the page is shown", async () => {
-    const { origin } = await startService();
+    const { origin } = await startTestCarrier();
     const [alice, bob] = [startChatPage(), startChatPage()];
-    await makeCardAtService(bob.client, origin, "Bob");
+    await makeCardAtCarrier(bob.client, origin, "Bob");
     const root = await showStarted(alice, origin, "Alice");
     expect(buttonNamed(root, "Add to contacts")).toBeUndefined();
 
@@ -350,10 +350,10 @@ describe("the page of a chat that is opened at the link of a card", () => {
 
 describe("the page of a chat with a contact", () => {
   it("shows a text as its own once it is written, empties the field, and the mailbox of the contact takes the text", async () => {
-    const { origin } = await startService();
+    const { origin } = await startTestCarrier();
     const [alice, bob] = [startChatPage(), startChatPage()];
-    await makeCardAtService(bob.client, origin, "Bob");
-    await makeCardAtService(alice.client, origin, "Alice");
+    await makeCardAtCarrier(bob.client, origin, "Bob");
+    await makeCardAtCarrier(alice.client, origin, "Alice");
     await addContact(bob, alice);
     const root = show(alice, origin);
     await pickContact(root, "Bob");
@@ -368,10 +368,10 @@ describe("the page of a chat with a contact", () => {
   });
 
   it("shows a text that the contact sent once the store receives it, with nothing done on the page", async () => {
-    const { origin } = await startService();
+    const { origin } = await startTestCarrier();
     const [alice, bob] = [startChatPage(), startChatPage()];
-    await makeCardAtService(bob.client, origin, "Bob");
-    await makeCardAtService(alice.client, origin, "Alice");
+    await makeCardAtCarrier(bob.client, origin, "Bob");
+    await makeCardAtCarrier(alice.client, origin, "Alice");
     await addContact(bob, alice);
     const root = show(alice, origin);
     await pickContact(root, "Bob");
@@ -382,10 +382,10 @@ describe("the page of a chat with a contact", () => {
   });
 
   it("says of a text that was written and not sent that no send of it is recorded, and sends it to the contact once asked to", async () => {
-    const { origin } = await startService();
+    const { origin } = await startTestCarrier();
     const [alice, bob] = [startChatPage(), startChatPage()];
-    await makeCardAtService(bob.client, origin, "Bob");
-    await makeCardAtService(alice.client, origin, "Alice");
+    await makeCardAtCarrier(bob.client, origin, "Bob");
+    await makeCardAtCarrier(alice.client, origin, "Alice");
     await addContact(bob, alice);
     const request = {
       actor: (await writtenCardAt(alice)).signedIdentity,
@@ -405,10 +405,10 @@ describe("the page of a chat with a contact", () => {
   });
 
   it("says nothing more of a text once it is sent on request, though the lists are not read after it", async () => {
-    const { origin } = await startService();
+    const { origin } = await startTestCarrier();
     const [alice, bob] = [startChatPage(), startChatPage()];
-    await makeCardAtService(bob.client, origin, "Bob");
-    await makeCardAtService(alice.client, origin, "Alice");
+    await makeCardAtCarrier(bob.client, origin, "Bob");
+    await makeCardAtCarrier(alice.client, origin, "Alice");
     await addContact(bob, alice);
     const request = {
       actor: (await writtenCardAt(alice)).signedIdentity,
@@ -435,10 +435,10 @@ describe("the page of a chat with a contact", () => {
   });
 
   it("shows a text that is written and says that the mailbox of the contact is not known to have taken it when that mailbox is not reached", async () => {
-    const { origin, stop } = await startService();
+    const { origin, stop } = await startTestCarrier();
     const [alice, bob] = [startChatPage(), startChatPage()];
-    await makeCardAtService(bob.client, origin, "Bob");
-    await makeCardAtService(alice.client, origin, "Alice");
+    await makeCardAtCarrier(bob.client, origin, "Bob");
+    await makeCardAtCarrier(alice.client, origin, "Alice");
     await addContact(bob, alice);
     const root = show(alice, origin);
     await pickContact(root, "Bob");
@@ -451,10 +451,10 @@ describe("the page of a chat with a contact", () => {
   });
 
   it("sends a text that is written though the lists are not read after it", async () => {
-    const { origin } = await startService();
+    const { origin } = await startTestCarrier();
     const [alice, bob] = [startChatPage(), startChatPage()];
-    await makeCardAtService(bob.client, origin, "Bob");
-    await makeCardAtService(alice.client, origin, "Alice");
+    await makeCardAtCarrier(bob.client, origin, "Bob");
+    await makeCardAtCarrier(alice.client, origin, "Alice");
     await addContact(bob, alice);
     let areListsRead = true;
     const rowsOf: Client["rowsOf"] = (...parameters) =>
@@ -479,9 +479,9 @@ describe("the page of a chat with two contacts", () => {
     sourceOver: (client: Client) => Source = (client) => client,
   ) {
     const [alice, first, second] = [startChatPage(), startChatPage(), startChatPage()];
-    await makeCardAtService(first.client, origin, names[0]);
-    await makeCardAtService(second.client, origin, names[1]);
-    await makeCardAtService(alice.client, origin, "Alice");
+    await makeCardAtCarrier(first.client, origin, names[0]);
+    await makeCardAtCarrier(second.client, origin, names[1]);
+    await makeCardAtCarrier(alice.client, origin, "Alice");
     await addContact(first, alice);
     await addContact(second, alice);
     const root = show(alice, origin, sourceOver(alice.client));
@@ -490,7 +490,7 @@ describe("the page of a chat with two contacts", () => {
   }
 
   it("shows no conversation until one is picked, and keeps the one picked with what is typed there once a later card lists the other before it", async () => {
-    const { origin } = await startService();
+    const { origin } = await startTestCarrier();
     const { root, alice, second: carol } = await showWithContacts(origin, ["Bob", "Carol"]);
     expect(conversationHeadOf(root)).toEqual([]);
     expect(messageFieldOf(root)).toBeNull();
@@ -507,7 +507,7 @@ describe("the page of a chat with two contacts", () => {
   });
 
   it("shows an empty field for one contact while what was typed for the other is kept for that other, and writes to the one picked", async () => {
-    const { origin } = await startService();
+    const { origin } = await startTestCarrier();
     const { root, first: bob, second: carol } = await showWithContacts(origin, ["Bob", "Carol"]);
     contactNamed(root, "Bob")?.click();
     await expect.poll(() => conversationHeadOf(root)[0]).toBe("Bob");
@@ -528,7 +528,7 @@ describe("the page of a chat with two contacts", () => {
   });
 
   it("keeps a text whose writing fails while the other contact is shown and says why once the first is picked again, and writes the text once asked again", async () => {
-    const { origin } = await startService();
+    const { origin } = await startTestCarrier();
     const heldWriting = Promise.withResolvers<never>();
     let isWritingHeld = true;
     const {
@@ -568,7 +568,7 @@ describe("the page of a chat with two contacts", () => {
   });
 
   it("says what came of a send that fails while the other contact is shown once the first is picked again, and sends the text once asked to", async () => {
-    const { origin } = await startService();
+    const { origin } = await startTestCarrier();
     const heldSend = Promise.withResolvers<never>();
     let isSendHeld = true;
     const {
@@ -606,7 +606,7 @@ describe("the page of a chat with two contacts", () => {
   });
 
   it("shows the identifier of each of two that have one name, beside the name and over the conversation", async () => {
-    const { origin } = await startService();
+    const { origin } = await startTestCarrier();
     const { root, first, second } = await showWithContacts(origin, ["Sam", "Sam"]);
     const identifiers = [first, second].map(async (page) => shortNameOf((await writtenCardAt(page)).identifier.link));
     const [firstIdentifier, secondIdentifier] = await Promise.all(identifiers);
@@ -626,10 +626,10 @@ describe("the page of a chat with two contacts", () => {
 
 describe("the page of a chat that gave no card to one whose card its store holds", () => {
   it("lists the one whose card it recorded under Others by the name on the card, and under Contacts once a card of its own is written to them, which it sends once asked to", async () => {
-    const { origin } = await startService();
+    const { origin } = await startTestCarrier();
     const [alice, bob] = [startChatPage(), startChatPage()];
-    await makeCardAtService(bob.client, origin, "Bob");
-    await makeCardAtService(alice.client, origin, "Alice");
+    await makeCardAtCarrier(bob.client, origin, "Bob");
+    await makeCardAtCarrier(alice.client, origin, "Alice");
     await recordCardOf(bob, alice);
     const root = show(alice, origin);
     await expect.poll(() => othersIn(root)).toEqual(["Bob"]);
@@ -647,10 +647,10 @@ describe("the page of a chat that gave no card to one whose card its store holds
   });
 
   it("writes and sends each text to one who gave it a card with no card of its own given, and lists them under Contacts from the first text on", async () => {
-    const { origin } = await startService();
+    const { origin } = await startTestCarrier();
     const [alice, bob] = [startChatPage(), startChatPage()];
-    await makeCardAtService(bob.client, origin, "Bob");
-    await makeCardAtService(alice.client, origin, "Alice");
+    await makeCardAtCarrier(bob.client, origin, "Bob");
+    await makeCardAtCarrier(alice.client, origin, "Alice");
     await addContact(alice, bob);
     const root = show(alice, origin);
     await expect.poll(() => othersIn(root)).toEqual(["Bob"]);
@@ -670,10 +670,10 @@ describe("the page of a chat that gave no card to one whose card its store holds
 
 describe("the page of a chat that one who gave it no card wrote to", () => {
   it("lists the one who wrote under Others by their identifier, and shows there what they wrote with no field to write back", async () => {
-    const { origin } = await startService();
+    const { origin } = await startTestCarrier();
     const [alice, bob] = [startChatPage(), startChatPage()];
-    await makeCardAtService(bob.client, origin, "Bob");
-    await makeCardAtService(alice.client, origin, "Alice");
+    await makeCardAtCarrier(bob.client, origin, "Bob");
+    await makeCardAtCarrier(alice.client, origin, "Alice");
     const root = show(alice, origin);
     await sayText(bob, alice, "hi Alice");
 

@@ -1,8 +1,7 @@
 import type { Client } from "@estoc/app";
 import { type NoteVersionObject, reviseNote, writeNote } from "@estoc/notes";
 import { notesList } from "@estoc/notes/app";
-import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, For, Loading, Match, refresh, Show, Switch } from "solid-js";
+import { type ReactNode, Suspense, startTransition, use, useCallback, useEffect, useRef, useState } from "react";
 
 export type NotesSource = Pick<Client, "rowsOf" | "perform">;
 
@@ -15,23 +14,70 @@ type NotesReading =
 const shownRowsOf = (reading: NotesReading): readonly NoteVersionObject[] =>
   "rows" in reading ? reading.rows : reading.earlierRows;
 
-const failureView = (error: unknown): JSX.Element => (
-  <p class="problem" role="alert">
+// why: the whole list is read, so a note stays on the page, with what is being typed for it, as others are written.
+// why: a reading that fails keeps the rows that were read before it, as an error that is thrown would take those
+// rows, and the forms that are open in them, off the page.
+const readNotes = (source: NotesSource, earlierRows: readonly NoteVersionObject[]): Promise<NotesReading> =>
+  source.rowsOf(notesList, 0).then(
+    ({ rows }) => ({ rows }),
+    (error: unknown) => ({ failure: { error }, earlierRows }),
+  );
+
+// why: reading again settles once the list shows what was read, not once it is read, as a form that closed before
+// that would show the note as it was before the action.
+function useNotesReading(source: NotesSource): {
+  readonly reading: Promise<NotesReading>;
+  readAgain(): Promise<void>;
+  settleReadingsThrough(shownReading: Promise<NotesReading>): void;
+} {
+  const [reading, setReading] = useState(() => readNotes(source, []));
+  // why: a reading starts from the one that was started last, which the page may not show yet.
+  const lastReading = useRef(reading);
+  const pendingReadings = useRef<{ readonly reading: Promise<NotesReading>; readonly settle: () => void }[]>([]);
+  // why: a reading that a later one replaced before it was shown is settled with that later one.
+  const settleReadingsThrough = useCallback((shownReading: Promise<NotesReading>) => {
+    const index = pendingReadings.current.findIndex((pending) => pending.reading === shownReading);
+    for (const pending of pendingReadings.current.splice(0, index + 1)) pending.settle();
+  }, []);
+  return {
+    reading,
+    readAgain() {
+      const next = lastReading.current.then((earlier) => readNotes(source, shownRowsOf(earlier)));
+      lastReading.current = next;
+      const display = new Promise<void>((settle) => pendingReadings.current.push({ reading: next, settle }));
+      // why: in a transition the page keeps the notes it shows until the next reading is done, instead of
+      // saying again that it reads them.
+      startTransition(() => setReading(next));
+      return display;
+    },
+    settleReadingsThrough,
+  };
+}
+
+const failureView = (error: unknown): ReactNode => (
+  <p className="problem" role="alert">
     {error instanceof Error ? error.message : String(error)}
   </p>
 );
 
-function TextForm(props: {
+function TextForm({
+  label,
+  text,
+  actionName,
+  onSubmit,
+  onDone,
+  children,
+}: {
   label: string;
   text: string;
   actionName: string;
   onSubmit: (text: string) => Promise<void>;
   onDone?: () => void;
-  children?: JSX.Element;
+  children?: ReactNode;
 }) {
-  const [isSubmitting, setIsSubmitting] = createSignal(false);
-  const [failure, setFailure] = createSignal<{ readonly error: unknown }>();
-  let field!: HTMLTextAreaElement;
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [failure, setFailure] = useState<{ readonly error: unknown }>();
+  const field = useRef<HTMLTextAreaElement>(null);
   return (
     <form
       onSubmit={async (event) => {
@@ -39,7 +85,8 @@ function TextForm(props: {
         // why: an event names the form only while it is dispatched.
         const form = event.currentTarget;
         setIsSubmitting(true);
-        const submissionFailure = await props.onSubmit(field.value).then(
+        // biome-ignore lint/style/noNonNullAssertion: the field is in the form that is submitted.
+        const submissionFailure = await onSubmit(field.current!.value).then(
           () => undefined,
           (error: unknown) => ({ error }),
         );
@@ -47,132 +94,141 @@ function TextForm(props: {
         setIsSubmitting(false);
         if (submissionFailure !== undefined) return;
         form.reset();
-        props.onDone?.();
+        onDone?.();
       }}
     >
       {/* why: what is typed while the action runs would be lost as the form is emptied, so nothing is typed then. */}
-      <fieldset disabled={isSubmitting()}>
-        <textarea ref={field} aria-label={props.label} rows="3" defaultValue={props.text} />
-        <p class="foot">
-          <button type="submit">{props.actionName}</button>
-          {props.children}
+      <fieldset disabled={isSubmitting}>
+        <textarea ref={field} aria-label={label} rows={3} defaultValue={text} />
+        <p className="foot">
+          <button type="submit">{actionName}</button>
+          {children}
         </p>
       </fieldset>
-      <Show when={failure()}>{(shownFailure) => failureView(shownFailure().error)}</Show>
+      {failure !== undefined && failureView(failure.error)}
     </form>
   );
 }
 
-function NoteView(props: {
+function NoteView({
+  version,
+  isRevisable,
+  onRevise,
+}: {
   version: NoteVersionObject;
   isRevisable: boolean;
   onRevise: (text: string) => Promise<void>;
 }) {
-  const [isRevising, setIsRevising] = createSignal(false);
-  const editedAt = () => new Date(props.version.data.at);
-  return (
-    <Show
-      when={isRevising()}
-      fallback={
-        <>
-          <p class="text">{props.version.data.text}</p>
-          <p class="foot">
-            <time class="muted" datetime={editedAt().toISOString()}>
-              {editedAt().toLocaleString()}
-            </time>
-            <Show when={props.isRevisable}>
-              <button type="button" class="quiet" onClick={() => setIsRevising(true)}>
-                Revise
-              </button>
-            </Show>
-          </p>
-        </>
-      }
-    >
+  const [isRevising, setIsRevising] = useState(false);
+  if (isRevising)
+    return (
       <TextForm
         label="Text of the note"
-        text={props.version.data.text}
+        text={version.data.text}
         actionName="Save"
-        onSubmit={(text) => props.onRevise(text)}
+        onSubmit={onRevise}
         onDone={() => setIsRevising(false)}
       >
-        <button type="button" class="quiet" onClick={() => setIsRevising(false)}>
+        <button type="button" className="quiet" onClick={() => setIsRevising(false)}>
           Cancel
         </button>
       </TextForm>
-    </Show>
+    );
+  const editedAt = new Date(version.data.at);
+  return (
+    <>
+      <p className="text">{version.data.text}</p>
+      <p className="foot">
+        <time className="muted" dateTime={editedAt.toISOString()}>
+          {editedAt.toLocaleString()}
+        </time>
+        {isRevisable && (
+          <button type="button" className="quiet" onClick={() => setIsRevising(true)}>
+            Revise
+          </button>
+        )}
+      </p>
+    </>
   );
 }
 
-export function NotesView(props: { source: NotesSource }) {
-  // why: the whole list is read, so a note stays on the page, with what is being typed for it, as others are written.
-  // why: a reading that fails keeps the rows that were read before it, as an error that is thrown would take those
-  // rows, and the forms that are open in them, off the page.
-  const reading = createMemo<NotesReading>((earlier) =>
-    props.source.rowsOf(notesList, 0).then(
-      ({ rows }) => ({ rows }),
-      (error: unknown) => ({ failure: { error }, earlierRows: earlier === undefined ? [] : shownRowsOf(earlier) }),
-    ),
+function NotesList({
+  reading,
+  onShow,
+  onReadAgain,
+  onRevise,
+}: {
+  reading: Promise<NotesReading>;
+  onShow: (reading: Promise<NotesReading>) => void;
+  onReadAgain: () => void;
+  onRevise: (version: NoteVersionObject, text: string) => Promise<void>;
+}) {
+  const shownReading = use(reading);
+  // why: the list says when it shows a reading, as the view that holds the reading commits it while a list that
+  // was not shown yet still waits for it.
+  useEffect(() => {
+    onShow(reading);
+  }, [reading, onShow]);
+  const failure = "failure" in shownReading ? shownReading.failure : undefined;
+  const lastEditedFirst = [...shownRowsOf(shownReading)].reverse();
+  return (
+    <>
+      {failure !== undefined && (
+        <>
+          {failureView(failure.error)}
+          <p className="foot">
+            <button type="button" className="quiet" onClick={onReadAgain}>
+              Read again
+            </button>
+          </p>
+        </>
+      )}
+      {lastEditedFirst.length > 0 ? (
+        <ul className="notes">
+          {lastEditedFirst.map((version) => (
+            <li key={version.data.note.link} className="card">
+              <NoteView
+                version={version}
+                isRevisable={failure === undefined}
+                onRevise={(text) => onRevise(version, text)}
+              />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        failure === undefined && <p className="note">The store has no notes.</p>
+      )}
+    </>
   );
-  const failure = createMemo(() => {
-    const current = reading();
-    return "failure" in current ? current.failure : undefined;
-  });
-  const lastEditedFirst = createMemo(() => [...shownRowsOf(reading())].reverse());
+}
 
-  // why: a form that closed before the notes are read again would show the note as it was before the action.
+export function NotesView({ source }: { source: NotesSource }) {
+  const { reading, readAgain, settleReadingsThrough } = useNotesReading(source);
+
   async function readAfter(action: Promise<unknown>): Promise<void> {
     await action;
-    await refresh(reading);
+    await readAgain();
   }
 
   return (
     <main>
       <h1>Notes</h1>
-      <section class="card">
+      <section className="card">
         <TextForm
           label="New note"
           text=""
           actionName="Write"
-          onSubmit={(text) => readAfter(props.source.perform(writeNote, { text }))}
+          onSubmit={(text) => readAfter(source.perform(writeNote, { text }))}
         />
       </section>
-      <Loading fallback={<p class="note">Reading the notes.</p>}>
-        <Show when={failure()}>
-          {(shownFailure) => (
-            <>
-              {failureView(shownFailure().error)}
-              <p class="foot">
-                <button type="button" class="quiet" onClick={() => refresh(reading)}>
-                  Read again
-                </button>
-              </p>
-            </>
-          )}
-        </Show>
-        <Switch>
-          <Match when={lastEditedFirst().length > 0}>
-            <ul class="notes">
-              <For each={lastEditedFirst()} keyed={(version) => version.data.note.link}>
-                {(version) => (
-                  <li class="card">
-                    <NoteView
-                      version={version()}
-                      isRevisable={failure() === undefined}
-                      onRevise={(text) =>
-                        readAfter(props.source.perform(reviseNote, { note: version().data.note, text }))
-                      }
-                    />
-                  </li>
-                )}
-              </For>
-            </ul>
-          </Match>
-          <Match when={failure() === undefined}>
-            <p class="note">The store has no notes.</p>
-          </Match>
-        </Switch>
-      </Loading>
+      <Suspense fallback={<p className="note">Reading the notes.</p>}>
+        <NotesList
+          reading={reading}
+          onShow={settleReadingsThrough}
+          onReadAgain={() => void readAgain()}
+          onRevise={(version, text) => readAfter(source.perform(reviseNote, { note: version.data.note, text }))}
+        />
+      </Suspense>
     </main>
   );
 }

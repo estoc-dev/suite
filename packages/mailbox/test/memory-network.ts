@@ -5,9 +5,9 @@ import { type Route, type Transport, UndeliveredMessage } from "../src/index.ts"
 import { type MailboxBundle, mailboxBundle } from "./mailbox-bundle.ts";
 
 export interface Faults {
-  readonly twice?: boolean;
+  readonly deliversTwice?: boolean;
   readonly isLatestFirst?: boolean;
-  readonly lost?: (deliveryIndex: number) => boolean;
+  readonly isLost?: (deliveryIndex: number) => boolean;
 }
 
 export interface Queue {
@@ -75,8 +75,8 @@ export class MemoryNetwork {
 
   #deliver({ waiting, turnedBackAs }: QueueState, ciphertext: Uint8Array): void {
     if (turnedBackAs !== undefined) throw new UndeliveredMessage(turnedBackAs, "the queue turns it back");
-    if (this.#faults.lost?.(this.#deliveries++)) return;
+    if (this.#faults.isLost?.(this.#deliveries++)) return;
     waiting.push(ciphertext);
-    if (this.#faults.twice) waiting.push(ciphertext);
+    if (this.#faults.deliversTwice) waiting.push(ciphertext);
   }
 }

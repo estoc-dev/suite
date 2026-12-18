@@ -89,7 +89,7 @@ describe("Send Message", () => {
 
   it("sends a lost message again, and the other side lists it once", async () => {
     const { alice, bob } = await aliceWithContactBob(
-      new Correspondents({ lost: (deliveryIndex) => deliveryIndex === 0 }),
+      new Correspondents({ isLost: (deliveryIndex) => deliveryIndex === 0 }),
     );
     const written = await write(alice, bob);
     await send(alice, written);

@@ -164,7 +164,7 @@ describe("a conversation", () => {
   });
 
   it("shows a line that arrived twice once, though each arrival is recorded", async () => {
-    const { alice, bob } = await chat({ twice: true });
+    const { alice, bob } = await chat({ deliversTwice: true });
     await alice.say("hi Bob");
     await alice.say("lunch at noon?");
     await bob.receiveWhatWaits();
@@ -177,7 +177,7 @@ describe("a conversation", () => {
   });
 
   it("shows a line that was lost and sent again once, when it first went out and when it came in", async () => {
-    const { alice, bob } = await chat({ lost: (n) => n === 0 });
+    const { alice, bob } = await chat({ isLost: (n) => n === 0 });
     const lostLine = await alice.say("hi Bob");
     await alice.say("lunch at noon?");
     await bob.receiveWhatWaits();
@@ -214,7 +214,7 @@ describe("a conversation", () => {
   });
 
   it("reads the same when the statements are recorded in another order and more than once", async () => {
-    const { alice, bob } = await chat({ twice: true, isLatestFirst: true });
+    const { alice, bob } = await chat({ deliversTwice: true, isLatestFirst: true });
     await alice.say("hi Bob");
     await bob.receiveWhatWaits();
     await bob.say("hi Alice");

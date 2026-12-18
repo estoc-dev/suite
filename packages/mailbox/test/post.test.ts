@@ -255,7 +255,7 @@ describe("an inbox", () => {
   });
 
   it("keeps a bundle each time it arrives, with a record of each time it came in", async () => {
-    const network = new MemoryNetwork({ twice: true });
+    const network = new MemoryNetwork({ deliversTwice: true });
     const { queryable, queue, inbox } = await openReceiver(network);
     await sendTo(network, queryable, inbox.mailbox, signatureBlobs);
 

@@ -1,4 +1,3 @@
-import { encodeBundle } from "@estoc/bundle";
 import {
   type Blob,
   DataObject,
@@ -10,7 +9,6 @@ import {
   TaggedObject,
   type ValueMap,
 } from "@estoc/object";
-import { sendableBlobs } from "@estoc/store";
 import { MailboxPublicKey } from "./key.ts";
 import { type MailboxData, mailboxSchema } from "./schema.ts";
 
@@ -68,7 +66,7 @@ export class Mailbox {
   }
 
   async send(root: Link<unknown>, blobs: Iterable<Blob>): Promise<void> {
-    await this.#route.deliver(await this.#key.seal(encodeBundle(root, sendableBlobs(blobs))));
+    await this.#route.deliver(await this.#key.seal(root, blobs));
   }
 }
 

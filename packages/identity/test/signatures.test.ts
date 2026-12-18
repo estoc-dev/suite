@@ -32,7 +32,7 @@ import {
 } from "../src/index.ts";
 import { blobOf, byLink as blobsByLink, dataOf, descriptorOf, schemes } from "./fixtures.ts";
 
-const { identities, signatures, publish } = identityKit;
+const { identities, keys, signatures, publish } = identityKit;
 const verifySignature = async (blob: Blob, blobs: Reader = new Map()) =>
   signatures.verify(new DataObject(new TaggedObject(blob), signatureSchema), blobs);
 
@@ -113,8 +113,10 @@ describe("a signature", () => {
     ["its signature in hex, which is a string", (f) => ({ ...f, signature: bytesToHex(f.signature) })],
     ["its object named by the bytes of its hash, which are no link", (f) => ({ ...f, object: digestOf(hello.link) })],
     ["its object's link as a bare string", (f) => ({ ...f, object: hello.link })],
-    ["a field besides signedIdentity, object and signature", (f) => ({ ...f, role: "buyer" })],
+    ["a field besides signedIdentity, key, object and signature", (f) => ({ ...f, role: "buyer" })],
     ["no signature", ({ signature: _, ...f }) => f],
+    ["no key", ({ key: _, ...f }) => f],
+    ["its key named by the bytes of its public key, which are no link", (f) => ({ ...f, key: key(ed25519).publicKey })],
     ["its object named by a map that holds its link", (f) => ({ ...f, object: { link: hello.link } })],
     [
       "an identity written in place of the link to its signed identity",
@@ -162,14 +164,14 @@ describe("a signature", () => {
 });
 
 describe("a signature by an agent", () => {
-  it("by the second agent reads back with that agent as its key, named by its index after the root's", async () => {
+  it("by the second agent reads back with that agent as its key, which it names by a link", async () => {
     const signedIdentity = await publish(signer(ed25519), { agents: [key(ed25519, 2), key(ed25519, 3)] });
     const signature = await signatures.sign(hello, signer(ed25519, 3), signedIdentity);
     const read = await verifySignature(blobOf(signature), identityOf(signature));
     expect(read.signedIdentity).toEqual(signedIdentity);
     expect(read.key).toEqual(signedIdentity.identity.agents[1]);
-    expect(read.signature[0]).toBe(2);
-    expect(read.signature).toHaveLength(65);
+    expect(dataOf(read).key).toEqual(new LinkValue(keys.encode(key(ed25519, 3)).link));
+    expect(read.signature).toEqual(await signer(ed25519, 3).sign(digestOf(hello.link), digestOf(signedIdentity.link)));
   });
 
   it("in another scheme than its root is read in the agent's scheme", async () => {
@@ -179,16 +181,16 @@ describe("a signature by an agent", () => {
     expect(isSameKey(read.key, key(ed25519, 2))).toBe(true);
   });
 
-  it.each<[string, (signature: Uint8Array) => Uint8Array]>([
-    ["another agent's index", (signature) => Uint8Array.of(1, ...signature.subarray(1))],
-    ["the root's index", (signature) => Uint8Array.of(0, ...signature.subarray(1))],
-    ["an index past its agents", (signature) => Uint8Array.of(3, ...signature.subarray(1))],
-    ["no index", (signature) => signature.subarray(1)],
-    ["no bytes", () => new Uint8Array()],
+  it.each<[string, ValueMap]>([
+    ["another agent's key", { key: new LinkValue(keys.encode(key(ed25519, 2)).link) }],
+    ["the root's key", { key: new LinkValue(keys.encode(key(ed25519)).link) }],
+    ["a key that its identity does not list", { key: new LinkValue(keys.encode(key(ed25519, 4)).link) }],
+    ["its own key in another scheme", { key: new LinkValue(keys.encode(key(solanaOffchain, 3)).link) }],
+    ["no bytes of a signature", { signature: new Uint8Array() }],
   ])("is refused with %s", async (_, change) => {
     const signedIdentity = await publish(signer(ed25519), { agents: [key(ed25519, 2), key(ed25519, 3)] });
     const signature = await signatures.sign(hello, signer(ed25519, 3), signedIdentity);
-    const blob = rewriteSignature(signature, { signature: change(signature.signature) });
+    const blob = rewriteSignature(signature, change);
     await expect(verifySignature(blob, identityOf(signature))).rejects.toThrow(/does not verify/);
   });
 
@@ -206,17 +208,17 @@ describe("a signature by an agent", () => {
 describe("a signature by a root", () => {
   const [wallet, laptop] = [signer(eip191), signer(ed25519, 2)];
 
-  it("is named by index 0, before the agents", async () => {
+  it("names the root's key, as one by an agent names the agent's", async () => {
     const signedIdentity = await publish(wallet, { agents: [laptop.key] });
     const signature = await signatures.sign(hello, wallet, signedIdentity);
     const read = await verifySignature(blobOf(signature), identityOf(signature));
     expect(read.key).toEqual(signedIdentity.identity.root);
-    expect(read.signature[0]).toBe(0);
+    expect(dataOf(read).key).toEqual(new LinkValue(signedIdentity.identity.root.link));
   });
 });
 
 describe("what a signature signs", () => {
-  it("is the signed identity it names, not only its root and the index of its agent", async () => {
+  it("is the signed identity it names, not only its root and the key of its agent", async () => {
     const [root, agent] = [signer(ed25519), signer(ed25519, 3)];
     const signedIdentity = await publish(root, { agents: [agent.key, key(ed25519, 2)] });
     const other = await publish(root, { agents: [agent.key] });

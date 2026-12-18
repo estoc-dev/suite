@@ -42,9 +42,10 @@ async function queryableHolding(roots: readonly Link<unknown>[], blobs: readonly
   return queryable;
 }
 
-const retargeted = ({ signedIdentity, signature }: Signature, object: Link<unknown>) =>
+const retargeted = ({ signedIdentity, key, signature }: Signature, object: Link<unknown>) =>
   encodeObject(signatures.schema, {
     signedIdentity: new LinkValue(signedIdentity.link),
+    key: new LinkValue(key.link),
     object: new LinkValue(object),
     signature,
   });

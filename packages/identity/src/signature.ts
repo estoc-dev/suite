@@ -10,7 +10,6 @@ import {
   readObject,
 } from "@estoc/object";
 import { bytes, type DataOf, link, schema } from "@estoc/schema";
-import { concatBytes } from "@noble/hashes/utils.js";
 import { distinctBlobsOf } from "./blobs.ts";
 import { isSameKey, type KeyObject, verify } from "./key/interface.ts";
 import type { SignedIdentities, SignedIdentityObject } from "./signed-identity.ts";
@@ -22,6 +21,7 @@ import type { Signer } from "./signer.ts";
  */
 export const signatureSchema = schema("Signature", {
   signedIdentity: link(),
+  key: link(),
   object: link(),
   signature: bytes(),
 });
@@ -69,15 +69,13 @@ export class Signatures {
     signer: Signer,
     signedIdentity: SignedIdentityObject,
   ): Promise<Signature> {
-    const index = signedIdentity.identity.signers.findIndex((key) => isSameKey(key, signer.key));
-    if (index < 0) throw new Error(`the signer's key does not sign for ${signedIdentity.identity.link}`);
+    const key = signedIdentity.identity.signers.find((listed) => isSameKey(listed, signer.key));
+    if (key === undefined) throw new Error(`the signer's key does not sign for ${signedIdentity.identity.link}`);
     const data = {
       signedIdentity: new LinkValue(signedIdentity.link),
+      key: new LinkValue(key.link),
       object: new LinkValue(object.link),
-      signature: concatBytes(
-        Uint8Array.of(index),
-        await signer.sign(digestOf(object.link), digestOf(signedIdentity.link)),
-      ),
+      signature: await signer.sign(digestOf(object.link), digestOf(signedIdentity.link)),
     };
     return this.#signatureOf(encodeObject(this.schema, data), signedIdentity);
   }
@@ -85,9 +83,8 @@ export class Signatures {
   #signatureOf(signature: DataObject<SignatureData>, signedIdentity: SignedIdentityObject): Signature {
     const object = signature.data.object.link;
     const value = signature.data.signature;
-    const [index] = value;
-    const key = index === undefined ? undefined : signedIdentity.identity.signers[index];
-    if (key === undefined || !verify(key, digestOf(object), value.subarray(1), digestOf(signedIdentity.link))) {
+    const key = signedIdentity.identity.signers.find(({ link }) => link === signature.data.key.link);
+    if (key === undefined || !verify(key, digestOf(object), value, digestOf(signedIdentity.link))) {
       throw new Error(`the signature does not verify for ${object}`);
     }
     return {

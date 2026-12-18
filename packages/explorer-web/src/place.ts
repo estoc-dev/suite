@@ -35,12 +35,15 @@ export interface FilledField {
 
 /**
  * why: `filledField` sets that field of the form once for each entry of the browser history at the
- * place, not on each visit, so a form that was shown is as it was left on going back to it.
+ * place, not on each visit, so a visit back to an entry keeps what was typed in that field since.
  */
 export interface ActionPlace {
   readonly action: Link<unknown>;
   readonly filledField?: FilledField;
 }
+
+/** must: tells the entry of the browser history at a place from every other entry. */
+export type HistoryEntryID = string;
 
 export type Place = ListPlace | LinksPlace | BlobPlace | typeof actionsPlace | ActionPlace;
 

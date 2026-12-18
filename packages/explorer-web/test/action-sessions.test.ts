@@ -1,6 +1,6 @@
 import { Blob, encodeObject, LinkValue } from "@estoc/object";
 import { link, optional, schema, string } from "@estoc/schema";
-import { describe, expect, it, vi } from "vitest";
+import { assert, describe, expect, it, vi } from "vitest";
 import type { ActionSource } from "../src/action-page.ts";
 import { ActionSessions } from "../src/action-sessions.ts";
 import { entrySchema, type GivenAction, sourceOf, sourceWithActions, sourceWithLinks } from "./fixtures.ts";
@@ -110,7 +110,7 @@ describe("the session of an action", () => {
     const session = await sessionOf(greet);
     session.setText("words", " good day ");
     expect(["words", "to"].map((field) => session.textOf(field))).toEqual([" good day ", ""]);
-    expect(session.state()).toBeUndefined();
+    expect(session.state).toBeUndefined();
   });
 
   it("has the runtime perform the action on the texts, and holds the bytes of the result and the commits", async () => {
@@ -123,10 +123,10 @@ describe("the session of an action", () => {
     session.setText("to", entry.link);
     await session.perform();
     const { bytes } = encodeObject(greetingSchema, { text: "hello!", to: new LinkValue(entry.link) });
-    expect(session.state()).toEqual({ kind: "performed", result: new Blob(bytes), commits });
+    expect(session.state).toMatchObject({ kind: "performed", result: new Blob(bytes), commits });
   });
 
-  it("reads the page of a result that the source has since stopped giving blobs for", async () => {
+  it("reads the page of its result where the source has since stopped giving blobs", async () => {
     let isClosed = false;
     const source = sourceWithActions(sourceOf(), greet);
     const session = await sessionOver({
@@ -137,10 +137,13 @@ describe("the session of an action", () => {
       },
     });
     isClosed = true;
+    session.setText("words", "hello");
+    session.setText("to", entry.link);
+    await session.perform();
+    const { state } = session;
+    assert(state?.kind === "performed");
     const result = encodeObject(greetingSchema, { text: "hello!", to: new LinkValue(entry.link) });
-    expect(await session.readPageOf(result)).toMatchObject({
-      inspection: result,
-    });
+    expect(await state.resultPage).toMatchObject({ status: "fulfilled", value: { inspection: result } });
   });
 
   it("reads the first of the objects held that are written to a schema, and how many there are", async () => {
@@ -160,7 +163,7 @@ describe("the session of an action", () => {
     };
     const session = await sessionOf({ ...tick, perform });
     await session.perform();
-    expect(session.state()).toEqual({ kind: "failed", error: new Error("the mailbox gave no answer") });
+    expect(session.state).toEqual({ kind: "failed", error: new Error("the mailbox gave no answer") });
   });
 
   it("holds why a request was refused, and asks nothing of the runtime", async () => {
@@ -168,7 +171,7 @@ describe("the session of an action", () => {
     const session = await sessionOf({ ...greet, perform });
     session.setText("to", "somewhere");
     await session.perform();
-    expect(session.state()).toEqual({
+    expect(session.state).toEqual({
       kind: "failed",
       error: new Error('the field to takes a link, which "somewhere" is not'),
     });

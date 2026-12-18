@@ -1,17 +1,15 @@
-import { createMemo, For, Show } from "solid-js";
-import type { ActionSessions } from "./action-sessions.ts";
+import type { ActionForm } from "./action-page.ts";
 import { fragmentOf } from "./place.ts";
 
-export function ActionsView(props: { sessions: ActionSessions }) {
-  const forms = createMemo(async () => (await props.sessions.all()).map(({ form }) => form));
+export function ActionsView({ forms }: { forms: readonly ActionForm[] }) {
   return (
     <>
       <h1>Actions</h1>
-      <p class="note">
+      <p className="note">
         Performed by the runtime on its store. The runtime writes neither a request nor its result to the store.
       </p>
-      <section class="card">
-        <Show when={forms().length > 0} fallback={<p class="note">The runtime lists no action.</p>}>
+      <section className="card">
+        {forms.length > 0 ? (
           <table>
             <thead>
               <tr>
@@ -21,22 +19,22 @@ export function ActionsView(props: { sessions: ActionSessions }) {
               </tr>
             </thead>
             <tbody>
-              <For each={forms()}>
-                {(form) => (
-                  <tr>
-                    <td>
-                      <a class="link" href={fragmentOf({ action: form.request.link })}>
-                        {form.request.title}
-                      </a>
-                    </td>
-                    <td class="mono">{form.fields.map(({ name }) => name).join(", ")}</td>
-                    <td>{form.result.title}</td>
-                  </tr>
-                )}
-              </For>
+              {forms.map((form) => (
+                <tr key={form.request.link}>
+                  <td>
+                    <a className="link" href={fragmentOf({ action: form.request.link })}>
+                      {form.request.title}
+                    </a>
+                  </td>
+                  <td className="mono">{form.fields.map(({ name }) => name).join(", ")}</td>
+                  <td>{form.result.title}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
-        </Show>
+        ) : (
+          <p className="note">The runtime lists no action.</p>
+        )}
       </section>
     </>
   );

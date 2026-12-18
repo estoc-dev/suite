@@ -1,123 +1,125 @@
-import { type Blob, type Link, type SchemaObject, typeNameOf } from "@estoc/object";
-import type { JSX } from "@solidjs/web";
-import { createMemo, Errored, For, Loading, Match, Show, Switch } from "solid-js";
+import { type Link, type SchemaObject, typeNameOf } from "@estoc/object";
+import { type ChangeEvent, type ReactNode, Suspense, use, useCallback, useSyncExternalStore } from "react";
 import { entryOf, type FormField } from "./action-page.ts";
-import type { ActionSession, ActionSessions } from "./action-sessions.ts";
+import type { ActionSession } from "./action-sessions.ts";
+import type { BlobPage } from "./blob-page.ts";
 import { blobPageView } from "./blob-view.tsx";
 import { remainingLinksView } from "./links-view.tsx";
-import type { ActionPlace } from "./place.ts";
+import type { ActionReading, Candidates } from "./place-reading.ts";
 import { messageOf } from "./text.ts";
 import { linkView } from "./value-view.tsx";
 
-const schemaView = ({ title, link }: SchemaObject): JSX.Element => (
+function useSessionValue<T>(session: ActionSession, read: (session: ActionSession) => T): T {
+  const subscribe = useCallback((onChange: () => void) => session.subscribe(onChange), [session]);
+  return useSyncExternalStore(subscribe, () => read(session));
+}
+
+const schemaView = ({ title, link }: SchemaObject): ReactNode => (
   <>
-    <span class="title">{title}</span> {linkView(link)}
+    <span className="title">{title}</span> {linkView(link)}
   </>
 );
 
-function CandidatesView(props: { session: ActionSession; name: string; target: SchemaObject; isAdded: boolean }) {
-  const target = () => props.target.link;
-  const objects = createMemo(() => props.session.readObjectsOf(target()));
+function CandidatesView({
+  session,
+  name,
+  candidates: { target, objects },
+  isAdded,
+}: {
+  session: ActionSession;
+  name: string;
+  candidates: Candidates;
+  isAdded: boolean;
+}) {
+  if (objects.status === "rejected") return <span className="problem">{messageOf(objects.reason)}</span>;
+  if (objects.value.links.length === 0)
+    return <span className="muted">The store holds no object that fits {target.title}.</span>;
   const take = (object: Link<unknown>) => {
-    const fieldText = props.session.textOf(props.name).trim();
-    props.session.setText(props.name, props.isAdded && fieldText !== "" ? `${fieldText}\n${object}` : object);
+    const fieldText = session.textOf(name).trim();
+    session.setText(name, isAdded && fieldText !== "" ? `${fieldText}\n${object}` : object);
   };
   return (
-    <Errored fallback={(error) => <span class="problem">{messageOf(error())}</span>}>
-      <Loading fallback={<span class="muted">Reading the objects held.</span>}>
-        <Show
-          when={objects().links.length > 0}
-          fallback={<span class="muted">The store holds no object that fits {props.target.title}.</span>}
-        >
-          <ul class="items candidates">
-            <For each={objects().links}>
-              {(object) => (
-                <li>
-                  <button type="button" class="quiet" onClick={() => take(object)}>
-                    {props.isAdded ? "Add" : "Use"}
-                  </button>
-                  {linkView(object)}
-                </li>
-              )}
-            </For>
-          </ul>
-          {remainingLinksView(objects(), { objectsOf: target() })}
-        </Show>
-      </Loading>
-    </Errored>
+    <>
+      <ul className="items candidates">
+        {objects.value.links.map((object) => (
+          <li key={object}>
+            <button type="button" className="quiet" onClick={() => take(object)}>
+              {isAdded ? "Add" : "Use"}
+            </button>
+            {linkView(object)}
+          </li>
+        ))}
+      </ul>
+      {remainingLinksView(objects.value, { objectsOf: target.link })}
+    </>
   );
 }
 
-function inputView({ name, field, target }: FormField, session: ActionSession): JSX.Element {
+function InputView({
+  session,
+  formField: { name, field },
+  candidates,
+}: {
+  session: ActionSession;
+  formField: FormField;
+  candidates: Candidates | undefined;
+}) {
+  const text = useSessionValue(session, (current) => current.textOf(name));
   const entry = entryOf(field);
-  if (entry === undefined) return <span class="muted">The page has no input for this type.</span>;
-  const keep = (event: { currentTarget: { value: string } }) => session.setText(name, event.currentTarget.value);
+  if (entry === undefined) return <span className="muted">The page has no input for this type.</span>;
+  const keep = (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+    session.setText(name, event.currentTarget.value);
   return (
     <>
       {entry === "links" ? (
         <>
-          <textarea
-            class="mono"
-            aria-label={name}
-            rows="3"
-            spellcheck={false}
-            value={session.textOf(name)}
-            onInput={keep}
-          />
-          <span class="muted">Separate links with spaces or new lines.</span>
+          <textarea className="mono" aria-label={name} rows={3} spellCheck={false} value={text} onChange={keep} />
+          <span className="muted">Separate links with spaces or new lines.</span>
         </>
       ) : (
         <input
-          class="mono"
+          className="mono"
           type="text"
           aria-label={name}
-          autocomplete="off"
-          spellcheck={false}
-          value={session.textOf(name)}
-          onInput={keep}
+          autoComplete="off"
+          spellCheck={false}
+          value={text}
+          onChange={keep}
         />
       )}
-      {entry !== "text" && target !== undefined && (
-        <CandidatesView session={session} name={name} target={target} isAdded={entry === "links"} />
+      {candidates !== undefined && (
+        <CandidatesView session={session} name={name} candidates={candidates} isAdded={entry === "links"} />
       )}
     </>
   );
 }
 
-function ResultView(props: { session: ActionSession; result: Blob }) {
-  const page = createMemo(() => props.session.readPageOf(props.result));
-  return <Loading fallback={<p class="note">Reading the result.</p>}>{blobPageView(page())}</Loading>;
+function ResultView({ reading }: { reading: Promise<PromiseSettledResult<BlobPage>> }) {
+  const page = use(reading);
+  return page.status === "rejected" ? <p className="problem">{messageOf(page.reason)}</p> : blobPageView(page.value);
 }
 
-function FormView(props: { session: ActionSession }) {
-  const form = () => props.session.form;
-  const state = () => props.session.state();
-  const failedState = () => {
-    const currentState = state();
-    return currentState?.kind === "failed" ? currentState : undefined;
-  };
-  const performedState = () => {
-    const currentState = state();
-    return currentState?.kind === "performed" ? currentState : undefined;
-  };
+export function ActionView({ reading: { session, candidatesByField } }: { reading: ActionReading }) {
+  const { form } = session;
+  const state = useSessionValue(session, (current) => current.state);
   return (
     <>
-      <h1>{form().request.title}</h1>
+      <h1>{form.request.title}</h1>
       <form
-        class="card"
+        className="card"
         onSubmit={(event) => {
           event.preventDefault();
-          void props.session.perform();
+          void session.perform();
         }}
       >
-        <dl class="head">
+        <dl className="head">
           <dt>Request</dt>
-          <dd>{schemaView(form().request)}</dd>
+          <dd>{schemaView(form.request)}</dd>
           <dt>Result</dt>
-          <dd>{schemaView(form().result)}</dd>
+          <dd>{schemaView(form.result)}</dd>
         </dl>
-        <Show when={form().fields.length > 0}>
-          <table class="fields">
+        {form.fields.length > 0 && (
+          <table className="fields">
             <thead>
               <tr>
                 <th>Field</th>
@@ -126,83 +128,69 @@ function FormView(props: { session: ActionSession }) {
               </tr>
             </thead>
             <tbody>
-              <For each={form().fields}>
-                {(field) => (
-                  <tr>
-                    <td>
-                      <span class="mono name">{field.name}</span>
-                    </td>
-                    <td class="entry">{inputView(field, props.session)}</td>
-                    <td>
-                      <span class="mono">{typeNameOf(field.field)}</span>
-                      {field.field.optional === true && <span class="muted"> · optional</span>}
-                      {field.target !== undefined && (
-                        <>
-                          <span class="muted"> · to </span>
-                          <a class="link" href={`#${field.target.link}`} title={field.target.link}>
-                            {field.target.title}
-                          </a>
-                        </>
-                      )}
-                    </td>
-                  </tr>
-                )}
-              </For>
+              {form.fields.map((formField) => (
+                <tr key={formField.name}>
+                  <td>
+                    <span className="mono name">{formField.name}</span>
+                  </td>
+                  <td className="entry">
+                    <InputView
+                      session={session}
+                      formField={formField}
+                      candidates={candidatesByField.get(formField.name)}
+                    />
+                  </td>
+                  <td>
+                    <span className="mono">{typeNameOf(formField.field)}</span>
+                    {formField.field.optional === true && <span className="muted"> · optional</span>}
+                    {formField.target !== undefined && (
+                      <>
+                        <span className="muted"> · to </span>
+                        <a className="link" href={`#${formField.target.link}`} title={formField.target.link}>
+                          {formField.target.title}
+                        </a>
+                      </>
+                    )}
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
-        </Show>
-        <p class="perform">
-          <button type="submit" disabled={state()?.kind === "performing"}>
+        )}
+        <p className="perform">
+          <button type="submit" disabled={state?.kind === "performing"}>
             Perform
           </button>
-          <Show when={state()?.kind === "performing"}>
-            <span class="muted">The runtime is performing it.</span>
-          </Show>
+          {state?.kind === "performing" && <span className="muted">The runtime is performing it.</span>}
         </p>
       </form>
-      <Switch>
-        <Match when={failedState()}>
-          {(failed) => (
-            <p class="problem" role="alert">
-              {messageOf(failed().error)}
-            </p>
-          )}
-        </Match>
-        <Match when={performedState()}>
-          {(performed) => (
-            <>
-              <h2>Result</h2>
-              <section class="card">
-                <ResultView session={props.session} result={performed().result} />
-              </section>
-              <h2>Commits</h2>
-              <section class="card">
-                <Show
-                  when={performed().commits.length > 0}
-                  fallback={<p class="note">The action committed nothing.</p>}
-                >
-                  <ul class="items commits">
-                    <For each={performed().commits}>{(commit) => <li>{linkView(commit)}</li>}</For>
-                  </ul>
-                </Show>
-              </section>
-            </>
-          )}
-        </Match>
-      </Switch>
+      {state?.kind === "failed" && (
+        <p className="problem" role="alert">
+          {messageOf(state.error)}
+        </p>
+      )}
+      {state?.kind === "performed" && (
+        <>
+          <h2>Result</h2>
+          <section className="card">
+            <Suspense fallback={<p className="note">Reading the result.</p>}>
+              <ResultView reading={state.resultPage} />
+            </Suspense>
+          </section>
+          <h2>Commits</h2>
+          <section className="card">
+            {state.commits.length > 0 ? (
+              <ul className="items commits">
+                {state.commits.map((commit) => (
+                  <li key={commit}>{linkView(commit)}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="note">The action committed nothing.</p>
+            )}
+          </section>
+        </>
+      )}
     </>
-  );
-}
-
-export function ActionView(props: { sessions: ActionSessions; place: ActionPlace; historyEntry: string }) {
-  const session = createMemo(() => props.sessions.enter(props.place, props.historyEntry));
-  return (
-    <Show
-      when={session()}
-      keyed
-      fallback={<p class="note">The runtime lists no action that takes a request written to that schema.</p>}
-    >
-      {(shown) => <FormView session={shown} />}
-    </Show>
   );
 }

@@ -1,5 +1,5 @@
 import { mkdirSync, writeFileSync } from "node:fs";
-import { markdownBodyOf, markdownBodySchema, postSchema } from "@estoc/blog";
+import { encodeMarkdownBody, markdownBodySchema, postSchema } from "@estoc/blog";
 import { encodeBundle } from "@estoc/bundle";
 import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
 import {
@@ -67,7 +67,7 @@ const misfitSchema = encodeUncheckedObject(schemaRoot.link, {
   fields: { value: { type: "float" }, tags: { type: "array" }, text: "string" },
 });
 const writtenToNote = encodeUncheckedObject(note.link, { text: "written to a note, which is not a schema" });
-const body = markdownBodyOf(
+const body = encodeMarkdownBody(
   [
     "## A heading",
     "",

@@ -1,4 +1,4 @@
-import { markdownBodyOf, markdownBodySchema } from "@estoc/blog";
+import { encodeMarkdownBody, markdownBodySchema } from "@estoc/blog";
 import {
   ed25519,
   eip191,
@@ -36,7 +36,7 @@ function blobOf({ link, blobs }: Signature): Blob {
   return found;
 }
 
-const body = markdownBodyOf("## Identity\n");
+const body = encodeMarkdownBody("## Identity\n");
 const readBody = { link: body.link, html: "<h2>Identity</h2>\n" };
 
 const schemes = [ed25519, eip191, solanaOffchain];

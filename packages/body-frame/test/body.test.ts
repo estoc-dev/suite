@@ -1,20 +1,20 @@
-import { markdownBodyOf } from "@estoc/blog";
+import { encodeMarkdownBody } from "@estoc/blog";
 import { type Blob, encodeObject, type Link } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { bodies } from "../src/index.ts";
 
-const byLink = (blobs: readonly Blob[]) => new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
+const indexBlobs = (blobs: readonly Blob[]) => new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
 
 async function readHtml(text: string): Promise<string> {
-  const body = markdownBodyOf(text);
-  return (await bodies.read(body.link, byLink([body]))).html;
+  const body = encodeMarkdownBody(text);
+  return (await bodies.read(body.link, indexBlobs([body]))).html;
 }
 
 describe("a Markdown body", () => {
   it("is read by the schema that it names", async () => {
-    const body = markdownBodyOf("Most of our online identities depend on platforms.\n");
-    expect(await bodies.read(body.link, byLink([body]))).toEqual({
+    const body = encodeMarkdownBody("Most of our online identities depend on platforms.\n");
+    expect(await bodies.read(body.link, indexBlobs([body]))).toEqual({
       link: body.link,
       html: "<p>Most of our online identities depend on platforms.</p>\n",
     });
@@ -37,6 +37,6 @@ describe("a Markdown body", () => {
 describe("a body written to a schema that is not listed", () => {
   it("is refused", async () => {
     const body = encodeObject(schema("Plain Body", { text: string() }), { text: "plain" });
-    await expect(bodies.read(body.link, byLink([body]))).rejects.toThrow("is not a schema read here");
+    await expect(bodies.read(body.link, indexBlobs([body]))).rejects.toThrow("is not a schema read here");
   });
 });

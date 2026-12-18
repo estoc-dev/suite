@@ -1,4 +1,4 @@
-import { markdownBodyOf, markdownBodySchema } from "@estoc/blog";
+import { encodeMarkdownBody, markdownBodySchema } from "@estoc/blog";
 import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
 import {
   Blob,
@@ -222,7 +222,7 @@ describe("the view of a blob", () => {
   });
 
   it("shows the body the page reads the object as, rendered above its fields", async () => {
-    const body = markdownBodyOf("a *word* and <b>markup</b>");
+    const body = encodeMarkdownBody("a *word* and <b>markup</b>");
     const view = await viewAt(body.link, body, ...markdownBodySchema.blobs);
     expect(textsOf(view, ".reading .band")).toEqual(["Read by this page as the body of a post"]);
     expect(textsOf(view, ".rendered em")).toEqual(["word"]);

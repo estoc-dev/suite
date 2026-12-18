@@ -1,6 +1,6 @@
-import { answerCalls, answerTo, serveFrameChannels } from "@estoc/channel";
+import { answerCalls, answerTo, Caller, serveFrameChannels } from "@estoc/channel";
 import { bodies } from "./body.ts";
-import { showCall, showChannelName } from "./show-call.ts";
+import { heightChannelName, setHeightCall, showCall, showChannelName } from "./calls.ts";
 
 serveFrameChannels(window, [
   [
@@ -9,10 +9,24 @@ serveFrameChannels(window, [
       answerCalls(channel, [
         answerTo(showCall, async ({ body }, { attachments }) => {
           document.body.innerHTML = (await bodies.read(body.link, attachments)).html;
-          // why: the root element is as tall as the body laid out, where its scroll height is no less than the
-          // height of the frame, which is yet to be set from this one.
-          return { height: Math.ceil(document.documentElement.getBoundingClientRect().height) };
+          return {};
         }),
       ]),
+  ],
+  [
+    heightChannelName,
+    async (channel) => {
+      const caller = new Caller(channel);
+      const root = document.documentElement;
+      const observer = new ResizeObserver(() => {
+        // why: the call fails only as the channel closes, and by then the page has no frame to fit.
+        void caller
+          .call(setHeightCall, () => ({ height: Math.ceil(root.getBoundingClientRect().height) }))
+          .catch(() => {});
+      });
+      observer.observe(root);
+      await caller.isToldOfClose;
+      observer.disconnect();
+    },
   ],
 ]);

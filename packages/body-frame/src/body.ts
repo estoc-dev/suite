@@ -7,7 +7,6 @@ export interface Body {
   readonly html: string;
 }
 
-/** why: HTML in the text renders as text, not markup, so a post by anyone can be put on a page. */
 export const markdownBody: Implementation<Body, MarkdownBodyData> = {
   schema: markdownBodySchema,
   read: ({ link, data }) => ({ link, html: micromark(data.text) }),

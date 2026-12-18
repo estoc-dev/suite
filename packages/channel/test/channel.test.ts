@@ -12,9 +12,10 @@ import {
   channelOver,
   portChannel,
   ServingWorker,
+  serveFrameChannels,
   serveWorkerChannels,
 } from "../src/index.ts";
-import { halfCall, thirdCall } from "./fixtures.ts";
+import { halfCall, thirdCall } from "./call-kinds.ts";
 
 const halfAnswer = answerTo(halfCall, async ({ of }) => ({ half: of / 2 }));
 
@@ -275,5 +276,25 @@ describe("a serving worker", () => {
     await call;
     await setImmediate();
     expect(unhandledRejections).toEqual([failure]);
+  });
+});
+
+describe("a frame that serves channels", () => {
+  it.each([
+    ["serves", "the page that holds it", true],
+    ["does not serve", "another window", false],
+  ] as const)("%s a port that %s sent", (_, __, isSentByParent) => {
+    const parent = new EventTarget();
+    const scope = Object.assign(new EventTarget(), { parent });
+    const service = vi.fn(waitingService);
+    serveFrameChannels(scope, [["halves", service]]);
+    const [, port] = ports();
+    scope.dispatchEvent(
+      Object.assign(new Event("message"), {
+        data: { name: "halves", port },
+        source: isSentByParent ? parent : new EventTarget(),
+      }),
+    );
+    expect(service).toHaveBeenCalledTimes(isSentByParent ? 1 : 0);
   });
 });

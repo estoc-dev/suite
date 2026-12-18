@@ -16,7 +16,8 @@ import { integer, link, schema } from "@estoc/schema";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { callSchema, replySchema } from "../src/call.ts";
 import { answerCalls, answerTo, attachObject, Caller, type Channel, refuseCalls } from "../src/index.ts";
-import { channelEnds, halfCall } from "./fixtures.ts";
+import { halfCall } from "./call-kinds.ts";
+import { channelEnds } from "./fixtures.ts";
 
 const halfAnswer = answerTo(halfCall, async ({ of }) => ({ half: of / 2 }));
 

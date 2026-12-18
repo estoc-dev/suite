@@ -128,6 +128,35 @@ interface NamedPort {
 }
 
 /**
+ * why: a worker or a frame that ended sent no `null` on its ports, which is how an end tells the other of
+ * its close, so the channel is told at `end` that the other end closed: what had arrived from it still
+ * waits for the receiver.
+ */
+function portChannelClosingAt(port: MessagePort, end: Promise<void>): Channel {
+  const { send, close, listen } = portCarrier(port);
+  return channelOver({
+    send,
+    close,
+    listen: (onMessage, onClose) => {
+      listen(onMessage, onClose);
+      void end.then(() => {
+        port.close();
+        onClose();
+      });
+    },
+  });
+}
+
+type NamedServices = Iterable<readonly [name: string, service: ChannelService]>;
+
+function serveNamedPort(servicesByName: ReadonlyMap<string, ChannelService>, { name, port }: NamedPort): void {
+  const channel = portChannel(port);
+  // why: a channel whose service ended, or whose name has none, is left with no receiver at this end,
+  // and closing it tells the page so.
+  void Promise.resolve(servicesByName.get(name)?.(channel)).finally(() => channel.close());
+}
+
+/**
  * - must: make this in the step that makes the worker, as a worker that did not load gives its error once.
  * - must: the worker serves its channels with `serveWorkerChannels`.
  * - must: whoever ends the worker does it with `terminate` here.
@@ -147,21 +176,7 @@ export class ServingWorker {
   channelNamed(name: string): Channel {
     const { port1, port2 } = new MessageChannel();
     this.#worker.postMessage({ name, port: port2 } satisfies NamedPort, [port2]);
-    const { send, close, listen } = portCarrier(port1);
-    return channelOver({
-      send,
-      close,
-      listen: (onMessage, onClose) => {
-        listen(onMessage, onClose);
-        // why: a worker that ended sent no `null` on its ports, which is how an end tells the other of its
-        // close, so the channel is told from here that the other end closed: what had arrived from it
-        // still waits for the receiver.
-        void this.#end.promise.then(() => {
-          port1.close();
-          onClose();
-        });
-      },
-    });
+    return portChannelClosingAt(port1, this.#end.promise);
   }
 
   terminate(): void {
@@ -175,17 +190,59 @@ export class ServingWorker {
  *   a channel that a page opens as soon as the worker is made.
  * - must: the worker is sent nothing but by a `ServingWorker`.
  */
-export function serveWorkerChannels(
-  scope: Pick<EventTarget, "addEventListener">,
-  services: Iterable<readonly [name: string, service: ChannelService]>,
+export function serveWorkerChannels(scope: Pick<EventTarget, "addEventListener">, services: NamedServices): void {
+  const servicesByName = new Map(services);
+  scope.addEventListener("message", (event) =>
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the scope is a worker, to which `ServingWorker` sends named ports.
+    serveNamedPort(servicesByName, (event as MessageEvent<NamedPort>).data),
+  );
+}
+
+type Frame = Pick<HTMLIFrameElement, "contentWindow" | "addEventListener" | "remove">;
+
+/**
+ * - must: make this in the step that puts the frame in a document, as a frame gives its load once.
+ * - must: the document of the frame serves its channels with `serveFrameChannels`.
+ * - must: whoever takes the frame out of its document does it with `remove` here.
+ */
+export class ServingFrame {
+  readonly #frame: Frame;
+  readonly #load = Promise.withResolvers<void>();
+  readonly #end = Promise.withResolvers<void>();
+
+  constructor(frame: Frame) {
+    this.#frame = frame;
+    frame.addEventListener("load", () => this.#load.resolve(), { once: true });
+  }
+
+  channelNamed(name: string): Channel {
+    const { port1, port2 } = new MessageChannel();
+    // why: the document listens only once it loaded, and a sandboxed one has an origin that no target but
+    // "*" names, so the port goes to whatever document the frame holds by then.
+    void this.#load.promise.then(() =>
+      this.#frame.contentWindow?.postMessage({ name, port: port2 } satisfies NamedPort, "*", [port2]),
+    );
+    return portChannelClosingAt(port1, this.#end.promise);
+  }
+
+  remove(): void {
+    this.#frame.remove();
+    this.#end.resolve();
+  }
+}
+
+/**
+ * - must: call this as the script of the document starts and before it awaits anything, so the listener is
+ *   in place by the load of the frame.
+ * - must: the page that holds the frame sends it nothing but by a `ServingFrame`.
+ */
+export function serveFrameChannels(
+  scope: Pick<Window, "addEventListener"> & { readonly parent: object },
+  services: NamedServices,
 ): void {
   const servicesByName = new Map(services);
-  scope.addEventListener("message", (event) => {
-    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the scope is a worker, to which `ServingWorker` sends named ports.
-    const { name, port } = (event as MessageEvent<NamedPort>).data;
-    const channel = portChannel(port);
-    // why: a channel whose service ended, or whose name has none, is left with no receiver at this end,
-    // and closing it tells the page so.
-    void Promise.resolve(servicesByName.get(name)?.(channel)).finally(() => channel.close());
+  scope.addEventListener("message", ({ source, data }) => {
+    // why: any window that holds this one can send to it, and only the page that holds the frame opens channels.
+    if (source === scope.parent) serveNamedPort(servicesByName, data);
   });
 }

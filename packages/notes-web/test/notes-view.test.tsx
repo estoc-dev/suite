@@ -6,7 +6,8 @@ import { FunctionTable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
-import { render } from "@solidjs/web";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
 import { assert, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { type NotesSource, NotesView } from "../src/notes-view.tsx";
 
@@ -38,9 +39,11 @@ function sourceOf(client: Client, reading: { isFailing: boolean }): NotesSource 
 function show(source: NotesSource): HTMLElement {
   const root = document.createElement("div");
   document.body.append(root);
-  const dispose = render(() => <NotesView source={source} />, root);
+  const reactRoot = createRoot(root);
+  // why: the page is shown before the test looks at it, while React otherwise renders it later.
+  flushSync(() => reactRoot.render(<NotesView source={source} />));
   onTestFinished(() => {
-    dispose();
+    reactRoot.unmount();
     root.remove();
   });
   return root;

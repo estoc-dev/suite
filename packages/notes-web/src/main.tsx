@@ -1,6 +1,6 @@
 import { Client, callsChannel } from "@estoc/app";
 import { ServingWorker } from "@estoc/channel";
-import { render } from "@solidjs/web";
+import { createRoot } from "react-dom/client";
 import { NotesView } from "./notes-view.tsx";
 
 // why: Vite bundles the worker it finds at an address that is made this way.
@@ -9,4 +9,4 @@ const worker = new ServingWorker(new Worker(new URL("./worker.ts", import.meta.u
 const client = new Client(callsChannel(worker));
 const app = document.querySelector("#app");
 if (app === null) throw new Error("the page holds no element #app");
-render(() => <NotesView source={client} />, app);
+createRoot(app).render(<NotesView source={client} />);

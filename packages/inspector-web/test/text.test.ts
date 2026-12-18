@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hexOf, messageOf, sizeOf } from "../src/text.ts";
-
-describe("the hex of bytes", () => {
-  it("is two lowercase digits a byte", () => {
-    expect(hexOf(Uint8Array.of(0, 10, 255))).toBe("000aff");
-  });
-});
+import { messageOf, sizeOf } from "../src/text.ts";
 
 describe("the size of bytes", () => {
   it.each([

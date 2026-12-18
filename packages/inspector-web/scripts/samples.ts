@@ -29,7 +29,8 @@ const noteSchema = schema("Note", {
   photo: optional(link()),
   summary: optional(string()),
 });
-const written = (schema: Link<unknown>, data: ValueMap) => new Blob(objectFormat.encode(new ObjectValue(schema, data)));
+const encodeUncheckedObject = (schema: Link<unknown>, data: ValueMap) =>
+  new Blob(objectFormat.encode(new ObjectValue(schema, data)));
 const photo = new Blob(new TextEncoder().encode("a photo"));
 const reply = encodeObject(noteSchema, {
   text: "a reply",
@@ -48,24 +49,24 @@ const note = encodeObject(noteSchema, {
   tags: setOf(["second", "first", "third"]),
   photo: new LinkValue(photo.link),
 });
-const misfit = written(noteSchema.link, {
+const misfit = encodeUncheckedObject(noteSchema.link, {
   text: 7,
   replies: [new LinkValue(reply.link), "a reply", [new LinkValue(reply.link)]],
   tags: ["second", "first", "first"],
   title: "Hello",
 });
 const pathSchema = schema("Paths", { a: array(string()), "a/0": string(), label: string(), "label: detail": string() });
-const misfitWithPathNames = written(pathSchema.link, {
+const misfitWithPathNames = encodeUncheckedObject(pathSchema.link, {
   a: ["a string"],
   "a/0": 7,
   label: "a string",
   "label: detail": 8,
 });
-const misfitSchema = written(schemaRoot.link, {
+const misfitSchema = encodeUncheckedObject(schemaRoot.link, {
   title: "Float",
   fields: { value: { type: "float" }, tags: { type: "array" }, text: "string" },
 });
-const writtenToNote = written(note.link, { text: "written to a note, which is not a schema" });
+const writtenToNote = encodeUncheckedObject(note.link, { text: "written to a note, which is not a schema" });
 const body = markdownBodyOf(
   [
     "## A heading",
@@ -83,7 +84,7 @@ const body = markdownBodyOf(
     "",
   ].join("\n"),
 );
-const misfitBody = written(markdownBodySchema.link, { text: 7 });
+const misfitBody = encodeUncheckedObject(markdownBodySchema.link, { text: 7 });
 const post = encodeObject(postSchema, {
   title: "A post",
   description: "What a post links to.",

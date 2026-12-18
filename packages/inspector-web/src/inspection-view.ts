@@ -1,12 +1,14 @@
 import { isObjectInspection, type LinkInspection, textOf } from "@estoc/inspector";
 import { AbsentBlob, MalformedObject } from "@estoc/object";
+import { bytesToHex } from "@noble/hashes/utils.js";
 import { h, mono } from "./dom.ts";
+import type { LinkView } from "./link-view.ts";
 import { objectView } from "./object-view.ts";
 import type { Reading } from "./reading.ts";
-import { hexOf, sizeOf } from "./text.ts";
+import { sizeOf } from "./text.ts";
 
-export function inspectionView(inspection: LinkInspection, reading?: Reading): HTMLElement {
-  if (isObjectInspection(inspection)) return objectView(inspection, reading);
+export function inspectionView(inspection: LinkInspection, linkView: LinkView, reading?: Reading): HTMLElement {
+  if (isObjectInspection(inspection)) return objectView(inspection, linkView, reading);
   if (inspection instanceof AbsentBlob)
     return h(
       "section",
@@ -37,7 +39,7 @@ export function inspectionView(inspection: LinkInspection, reading?: Reading): H
       : h("p", { class: "note" }, "Not an object of the Estoc Object Format: bytes, which link to nothing."),
     bytes.length > 0 &&
       (text === undefined
-        ? h("p", { class: "mono bytes dump" }, hexOf(bytes))
+        ? h("p", { class: "mono bytes dump" }, bytesToHex(bytes))
         : h("p", { class: "mono string dump" }, text)),
   );
 }

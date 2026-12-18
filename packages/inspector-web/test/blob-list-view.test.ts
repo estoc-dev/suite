@@ -5,7 +5,9 @@ import { link, schema } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { blobListOf } from "../src/blob-list.ts";
 import { blobListView } from "../src/blob-list-view.ts";
+import { bundleLinkView } from "../src/link-view.ts";
 
+const linkView = bundleLinkView(undefined, () => {});
 const photo = new Blob(Uint8Array.of(0, 10, 255));
 const albumSchema = schema("Album", { cover: link() });
 const album = encodeObject(albumSchema, { cover: new LinkValue(photo.link) });
@@ -21,7 +23,7 @@ describe("the view of a blob list", () => {
     const bundle = decodeBundle(
       encodeBundle(album.link, [album, photo, ...albumSchema.blobs, stray, misfit, cutShort]),
     );
-    const view = blobListView(await blobListOf(bundle), photo.link);
+    const view = blobListView(await blobListOf(bundle), photo.link, linkView);
     const sizeOf = ({ bytes }: Blob) => `${bytes.length} bytes`;
     expect(textsOf(view, "li")).toEqual([
       `${album.link}root` + `Album ${albumSchema.link}${sizeOf(album)}`,
@@ -38,7 +40,7 @@ describe("the view of a blob list", () => {
 
   it("marks as shown the blob of the link given, and no other", async () => {
     const bundle = decodeBundle(encodeBundle(album.link, [album, photo]));
-    const view = blobListView(await blobListOf(bundle), photo.link);
+    const view = blobListView(await blobListOf(bundle), photo.link, linkView);
     expect(Array.from(view.querySelectorAll("li"), (item) => item.getAttribute("aria-current"))).toEqual([
       null,
       "true",
@@ -47,7 +49,7 @@ describe("the view of a blob list", () => {
 
   it("says of an object whose schema the bundle leaves out that no blob is given for it", async () => {
     const bundle = decodeBundle(encodeBundle(album.link, [album]));
-    const view = blobListView(await blobListOf(bundle), album.link);
+    const view = blobListView(await blobListOf(bundle), album.link, linkView);
     expect(textsOf(view, "li")).toEqual([
       `${album.link}root` +
         `object written to ${albumSchema.link}, for which no blob is given${album.bytes.length} bytes`,

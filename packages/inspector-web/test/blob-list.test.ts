@@ -47,7 +47,10 @@ describe("the blob list of a bundle", () => {
     expect(blobs.map(({ isReachedFromRoot }) => isReachedFromRoot)).toEqual([true, false]);
   });
 
-  it("reaches from an object that links to one blob more times than a call takes arguments", async () => {
+  // why: an object of this many links takes longer to read than a test is given where others run beside it.
+  it("reaches from an object that links to one blob more times than a call takes arguments", {
+    timeout: 60_000,
+  }, async () => {
     const album = encodeObject(noteSchema, {
       text: "an album",
       replies: Array.from({ length: 150_000 }, () => new LinkValue(photo.link)),

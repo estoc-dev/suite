@@ -1,14 +1,14 @@
 import { identityKit, type Signature } from "@estoc/identity";
 import { Implementations } from "@estoc/object";
 import { type Child, h } from "./dom.ts";
-import { linkView } from "./link-view.ts";
+import type { LinkView } from "./link-view.ts";
 import type { ReadingAs } from "./reading.ts";
 
 // why: said beside the links, as they do not say by which identity versions the signature is honored.
 const honoredBy =
   "Honored by the identity version it carries and those that version follows alone. The page looks at no others to verify it, a later one in the same file among them.";
 
-function signatureView({ signedIdentity, key, object }: Signature): Child {
+function signatureView({ signedIdentity, key, object }: Signature, linkView: LinkView): Child {
   return [
     h(
       "dl",

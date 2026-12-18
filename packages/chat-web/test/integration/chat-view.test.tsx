@@ -189,10 +189,30 @@ async function pickContact(root: HTMLElement, name: string): Promise<void> {
 
 const addOf = (root: HTMLElement) => ({
   contacts: contactNamesIn(root).sort(),
-  shown: root.querySelector(".conversation h2")?.textContent,
+  shownName: root.querySelector(".conversation h2")?.textContent,
   isAsking: buttonNamed(root, "Add to contacts") !== undefined,
   fragment: location.hash,
 });
+
+// why: the address of a page holds the next card before `hashchange` is dispatched. A listener that is added
+// before those of the page keeps the event from them here, and the page is told once it is released.
+function holdHashChangeTo(fragment: string) {
+  const arrival = Promise.withResolvers<void>();
+  const hold = (event: Event) => {
+    if (location.hash !== fragment) return;
+    event.stopImmediatePropagation();
+    arrival.resolve();
+  };
+  window.addEventListener("hashchange", hold);
+  onTestFinished(() => window.removeEventListener("hashchange", hold));
+  return {
+    arrival: arrival.promise,
+    release() {
+      window.removeEventListener("hashchange", hold);
+      window.dispatchEvent(new Event("hashchange"));
+    },
+  };
+}
 
 afterEach(() => {
   location.hash = "";
@@ -232,7 +252,9 @@ describe("the page of a chat that is opened at the link of a card", () => {
     expect(contactNamesIn(root)).toEqual([]);
 
     buttonNamed(root, "Add to contacts")?.click();
-    await expect.poll(() => addOf(root)).toEqual({ contacts: ["Bob"], shown: "Bob", isAsking: false, fragment: "" });
+    await expect
+      .poll(() => addOf(root))
+      .toEqual({ contacts: ["Bob"], shownName: "Bob", isAsking: false, fragment: "" });
     await expect.poll(() => givenCardNamesIn(bob)).toEqual(["Alice"]);
     await expect.poll(() => cardSendNotesIn(root)).toEqual([]);
   });
@@ -276,7 +298,7 @@ describe("the page of a chat that is opened at the link of a card", () => {
     buttonNamed(root, "Add to contacts")?.click();
     await expect
       .poll(() => addOf(root))
-      .toEqual({ contacts: ["Bob", "Carol"], shown: "Carol", isAsking: false, fragment: "" });
+      .toEqual({ contacts: ["Bob", "Carol"], shownName: "Carol", isAsking: false, fragment: "" });
   });
 
   it("adds the card that it was asked to add and keeps the card that the address holds before the page is told of it", async () => {
@@ -286,34 +308,59 @@ describe("the page of a chat that is opened at the link of a card", () => {
     await makeCardAtCarrier(carol.client, origin, "Carol");
     const carolFragment = cardFragmentOf((await writtenCardAt(carol)).file);
     location.hash = cardFragmentOf((await writtenCardAt(bob)).file);
-    // why: the address of a page holds the next card before `hashchange` is dispatched. A listener that is
-    // added before those of the page keeps the event from them here, and the page is told later.
-    const heldHashChange = Promise.withResolvers<void>();
-    const holdHashChange = (event: Event) => {
-      if (location.hash !== carolFragment) return;
-      event.stopImmediatePropagation();
-      heldHashChange.resolve();
-    };
-    window.addEventListener("hashchange", holdHashChange);
-    onTestFinished(() => window.removeEventListener("hashchange", holdHashChange));
+    const heldHashChange = holdHashChangeTo(carolFragment);
     const root = await showStarted(alice, origin, "Alice");
     const askingOfBob = buttonNamed(root, "Add to contacts");
 
     askingOfBob?.click();
     location.hash = carolFragment;
-    await heldHashChange.promise;
+    await heldHashChange.arrival;
     await expect.poll(() => contactNamesIn(root)).toEqual(["Bob"]);
     await expect.poll(() => askingOfBob?.closest("fieldset")?.disabled).toBe(false);
     expect(buttonNamed(root, "Add to contacts")).toBe(askingOfBob);
     expect(location.hash).toBe(carolFragment);
 
-    window.removeEventListener("hashchange", holdHashChange);
-    window.dispatchEvent(new Event("hashchange"));
+    heldHashChange.release();
     await expect.poll(() => buttonNamed(root, "Add to contacts")).not.toBe(askingOfBob);
     buttonNamed(root, "Add to contacts")?.click();
     await expect
       .poll(() => addOf(root))
-      .toEqual({ contacts: ["Bob", "Carol"], shown: "Carol", isAsking: false, fragment: "" });
+      .toEqual({ contacts: ["Bob", "Carol"], shownName: "Carol", isAsking: false, fragment: "" });
+  });
+
+  it("adds no card when it is asked to while the address holds a card that the page is not told of yet, and adds that card once told of it", async () => {
+    const { origin } = await startTestCarrier();
+    const [alice, bob, carol] = [startChatPage(), startChatPage(), startChatPage()];
+    await makeCardAtCarrier(bob.client, origin, "Bob");
+    await makeCardAtCarrier(carol.client, origin, "Carol");
+    await makeCardAtCarrier(alice.client, origin, "Alice");
+    const carolFragment = cardFragmentOf((await writtenCardAt(carol)).file);
+    location.hash = cardFragmentOf((await writtenCardAt(bob)).file);
+    const heldHashChange = holdHashChangeTo(carolFragment);
+    let performCount = 0;
+    const root = show(alice, origin, {
+      rowsOf: (...parameters) => alice.client.rowsOf(...parameters),
+      perform: (action, request) => {
+        performCount += 1;
+        return alice.client.perform(action, request);
+      },
+      bundleFileOf: (card) => alice.client.bundleFileOf(card),
+    });
+    await expect.poll(() => buttonNamed(root, "Add to contacts")).toBeDefined();
+    const askingOfBob = buttonNamed(root, "Add to contacts");
+
+    location.hash = carolFragment;
+    await heldHashChange.arrival;
+    askingOfBob?.click();
+    expect(performCount).toBe(0);
+
+    heldHashChange.release();
+    await expect.poll(() => buttonNamed(root, "Add to contacts")).not.toBe(askingOfBob);
+    buttonNamed(root, "Add to contacts")?.click();
+    await expect
+      .poll(() => addOf(root))
+      .toEqual({ contacts: ["Carol"], shownName: "Carol", isAsking: false, fragment: "" });
+    await expect.poll(() => givenCardNamesIn(carol)).toEqual(["Alice"]);
   });
 
   it("takes the card out of the address and adds no contact once the card is declined", async () => {

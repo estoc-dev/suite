@@ -253,12 +253,12 @@ function ConversationView({
       {conversation.messages.length === 0 && <p className="note">No messages yet.</p>}
       {ownUnsentCards.length > 0 && (
         <ul className="given-cards">
-          {ownUnsentCards.map((given) => (
-            <li key={given.message.link}>
+          {ownUnsentCards.map((card) => (
+            <li key={card.message.link}>
               <SendOfMessage
                 what="your card"
-                startedSend={sends.startedSendOf(given.message.link)}
-                onSend={() => void sends.start(given.message)}
+                startedSend={sends.startedSendOf(card.message.link)}
+                onSend={() => void sends.start(card.message)}
               />
             </li>
           ))}
@@ -272,13 +272,13 @@ function ConversationView({
 function Peers({
   label,
   conversations,
-  shown,
+  shownOther,
   onPick,
   children,
 }: {
   label: string;
   conversations: readonly Conversation[];
-  shown: Link<unknown> | undefined;
+  shownOther: Link<unknown> | undefined;
   onPick: (other: Link<unknown>) => void;
   children?: ReactNode;
 }) {
@@ -293,7 +293,7 @@ function Peers({
               type="button"
               className="peer"
               title={conversation.other}
-              aria-current={conversation.other === shown ? "true" : undefined}
+              aria-current={conversation.other === shownOther ? "true" : undefined}
               onClick={() => onPick(conversation.other)}
             >
               {conversation.cardOfOther === undefined ? (
@@ -353,6 +353,7 @@ function StartedChat({
           <OfferedCard
             key={offeredFragment}
             onAdd={async () => {
+              if (!isOfferedAtAddress(offeredFragment)) return;
               const { identifier } = await onAddCardIn(offeredFragment);
               void sends.start(await giveOwnCardTo(identifier));
               if (onDismissOfferedCardIn(offeredFragment)) setPickedOther(identifier.link);
@@ -363,7 +364,7 @@ function StartedChat({
         <Peers
           label="Contacts"
           conversations={conversations.contacts}
-          shown={shownConversation?.other}
+          shownOther={shownConversation?.other}
           onPick={setPickedOther}
         >
           {conversations.contacts.length === 0 && (
@@ -374,7 +375,7 @@ function StartedChat({
           <Peers
             label="Others"
             conversations={conversations.others}
-            shown={shownConversation?.other}
+            shownOther={shownConversation?.other}
             onPick={setPickedOther}
           />
         )}
@@ -439,6 +440,10 @@ function useChatReading(source: ChatSource, growth: Pick<Growth, "revisionPast">
   return { reading, failure, read };
 }
 
+// why: by the address and not by the fragment that is shown, as the address holds the next card before
+// `hashchange` tells of it, and the prompt says which card it is about by the address alone.
+const isOfferedAtAddress = (offeredFragment: string): boolean => location.hash === offeredFragment;
+
 function useOfferedFragment() {
   const [fragment, setFragment] = useState(location.hash);
 
@@ -450,10 +455,8 @@ function useOfferedFragment() {
     return () => window.removeEventListener("hashchange", showFragment);
   }, []);
 
-  // why: by the address and not by the fragment that is shown, as the address holds another card before
-  // `hashchange` tells of it, and that card is still to be answered.
   function dismissOfferedCardIn(offeredFragment: string): boolean {
-    if (location.hash !== offeredFragment) return false;
+    if (!isOfferedAtAddress(offeredFragment)) return false;
     history.replaceState(null, "", `${location.pathname}${location.search}`);
     setFragment("");
     return true;

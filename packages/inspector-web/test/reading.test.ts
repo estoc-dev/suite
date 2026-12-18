@@ -112,10 +112,9 @@ describe("the reading of an object", () => {
   });
 
   it("is that the signature does not verify, for one whose bytes are altered", async () => {
-    const bytes = signature.signature.map((byte, index) => (index === 0 ? byte ^ 1 : byte));
+    const bytes = signature.signature.map((byte, index) => (index === 1 ? byte ^ 1 : byte));
     const altered = encodeObject(signatureSchema, {
       signedIdentity: new LinkValue(signedIdentity.link),
-      key: new LinkValue(signature.key.link),
       object: new LinkValue(signature.object),
       signature: bytes,
     });

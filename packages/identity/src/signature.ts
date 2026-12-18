@@ -21,7 +21,6 @@ import type { Signer } from "./signer.ts";
  */
 export const signatureSchema = schema("Signature", {
   signedIdentity: link(),
-  key: link(),
   object: link(),
   signature: bytes(),
 });
@@ -69,11 +68,11 @@ export class Signatures {
     signer: Signer,
     signedIdentity: SignedIdentityObject,
   ): Promise<Signature> {
-    const key = signedIdentity.identity.signers.find((listed) => isSameKey(listed, signer.key));
-    if (key === undefined) throw new Error(`the signer's key does not sign for ${signedIdentity.identity.link}`);
+    if (!signedIdentity.identity.signers.some((key) => isSameKey(key, signer.key))) {
+      throw new Error(`the signer's key does not sign for ${signedIdentity.identity.link}`);
+    }
     const data = {
       signedIdentity: new LinkValue(signedIdentity.link),
-      key: new LinkValue(key.link),
       object: new LinkValue(object.link),
       signature: await signer.sign(digestOf(object.link), digestOf(signedIdentity.link)),
     };
@@ -83,10 +82,9 @@ export class Signatures {
   #signatureOf(signature: DataObject<SignatureData>, signedIdentity: SignedIdentityObject): Signature {
     const object = signature.data.object.link;
     const value = signature.data.signature;
-    const key = signedIdentity.identity.signers.find(({ link }) => link === signature.data.key.link);
-    if (key === undefined || !verify(key, digestOf(object), value, digestOf(signedIdentity.link))) {
-      throw new Error(`the signature does not verify for ${object}`);
-    }
+    const by = digestOf(signedIdentity.link);
+    const key = signedIdentity.identity.signers.find((signer) => verify(signer, digestOf(object), value, by));
+    if (key === undefined) throw new Error(`the signature does not verify for ${object}`);
     return {
       link: signature.link,
       signedIdentity,

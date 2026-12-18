@@ -12,7 +12,6 @@ const note = encodeObject(noteSchema, { text: "signed" });
 const signer = encodeObject(noteSchema, { text: "signer" });
 const signature = encodeObject(signatureSchema, {
   signedIdentity: new LinkValue(signer.link),
-  key: new LinkValue(signer.link),
   object: new LinkValue(note.link),
   signature: new Uint8Array(64),
 });

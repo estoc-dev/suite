@@ -98,7 +98,6 @@ describe("the messages of a store", () => {
     const [overHello, signed] = [await signatures.sign(hello, aliceKey.signer, alice), await signedBy(toBob, laptop)];
     const retargeted = encodeObject(signatures.schema, {
       signedIdentity: new LinkValue(alice.link),
-      key: new LinkValue(overHello.key.link),
       object: new LinkValue(toBob.link),
       signature: overHello.signature,
     });

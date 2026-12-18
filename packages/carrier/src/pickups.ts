@@ -1,5 +1,5 @@
 import { Caller, type Channel, type ChannelService } from "@estoc/channel";
-import { sealChallenge } from "@estoc/mailbox";
+import { MailboxPublicKey } from "@estoc/mailbox";
 import type { UnixMilliseconds } from "@estoc/schema";
 import { hex } from "@scure/base";
 import type { Mailboxes, OpenMailbox } from "./mailboxes.ts";
@@ -20,7 +20,8 @@ class Pickup {
   }
 
   async verifyMailboxKey(origin: string): Promise<boolean> {
-    const { challenge, isAnsweredBy } = await sealChallenge(hex.decode(this.mailbox.hexKey), origin);
+    const key = await MailboxPublicKey.decode(hex.decode(this.mailbox.hexKey));
+    const { challenge, isAnsweredBy } = await key.sealChallenge(origin);
     const { result } = await this.#caller.call(proveMailboxKeyCall, () => ({ challenge }));
     return isAnsweredBy(result.nonce);
   }

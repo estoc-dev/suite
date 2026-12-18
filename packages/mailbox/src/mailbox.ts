@@ -11,7 +11,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { sendableBlobs } from "@estoc/store";
-import { decodeMailboxPublicKey, seal } from "./key.ts";
+import { MailboxPublicKey } from "./key.ts";
 import { type MailboxData, mailboxSchema } from "./schema.ts";
 
 /**
@@ -58,17 +58,17 @@ export interface Options {
 
 export class Mailbox {
   readonly link: Link<DataObject<MailboxData>>;
-  readonly #key: CryptoKey;
+  readonly #key: MailboxPublicKey;
   readonly #route: Route;
 
-  constructor(link: Link<DataObject<MailboxData>>, key: CryptoKey, route: Route) {
+  constructor(link: Link<DataObject<MailboxData>>, key: MailboxPublicKey, route: Route) {
     this.link = link;
     this.#key = key;
     this.#route = route;
   }
 
   async send(root: Link<unknown>, blobs: Iterable<Blob>): Promise<void> {
-    await this.#route.deliver(await seal(this.#key, encodeBundle(root, sendableBlobs(blobs))));
+    await this.#route.deliver(await this.#key.seal(encodeBundle(root, sendableBlobs(blobs))));
   }
 }
 
@@ -86,7 +86,7 @@ export async function mailboxAt(
   if (decoded.transport === undefined)
     throw new UndeliveredMessage("gone", `no transport given takes ${decoded.descriptor}`);
   const route = decoded.transport.routeTo(decoded.object.data);
-  return new Mailbox(link, await decodeMailboxPublicKey(data.key), route);
+  return new Mailbox(link, await MailboxPublicKey.decode(data.key), route);
 }
 
 type DecodedTransport =

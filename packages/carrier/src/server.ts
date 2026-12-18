@@ -1,6 +1,6 @@
 import { encodeBundle } from "@estoc/bundle";
 import type { ChannelService } from "@estoc/channel";
-import { decodeMailboxPublicKey } from "@estoc/mailbox";
+import { MailboxPublicKey } from "@estoc/mailbox";
 import { blobsOf, type DataObject, encodeObject } from "@estoc/object";
 import type { UnixMilliseconds } from "@estoc/schema";
 import { hex } from "@scure/base";
@@ -92,7 +92,7 @@ export class Carrier {
 }
 
 const isMailboxPublicKey = (bytes: Uint8Array): Promise<boolean> =>
-  decodeMailboxPublicKey(bytes).then(
+  MailboxPublicKey.decode(bytes).then(
     () => true,
     () => false,
   );

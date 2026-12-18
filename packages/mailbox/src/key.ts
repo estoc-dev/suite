@@ -16,36 +16,42 @@ const messageInfo = encoder.encode("Estoc Message");
  */
 const challengeInfo = (origin: string) => encoder.encode(`Estoc Mailbox Key Challenge ${origin}`);
 
-export function decodeMailboxPublicKey(bytes: Uint8Array): Promise<CryptoKey> {
-  return suite.kem.deserializePublicKey(bytes);
-}
-
-async function sealWith(
-  info: Uint8Array,
-  publicKey: CryptoKey,
-  plaintext: Uint8Array,
-): Promise<Uint8Array<ArrayBuffer>> {
-  const { enc, ct } = await suite.seal({ recipientPublicKey: publicKey, info }, plaintext);
-  const ciphertext = new Uint8Array(enc.byteLength + ct.byteLength);
-  ciphertext.set(new Uint8Array(enc));
-  ciphertext.set(new Uint8Array(ct), enc.byteLength);
-  return ciphertext;
-}
-
-export function seal(publicKey: CryptoKey, plaintext: Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
-  return sealWith(messageInfo, publicKey, plaintext);
-}
-
 export interface SealedChallenge {
   readonly challenge: Uint8Array<ArrayBuffer>;
   isAnsweredBy(nonce: Uint8Array): boolean;
 }
 
-/** why: an X25519 key signs nothing, so whoever holds its secret key shows it by opening what is sealed to it. */
-export async function sealChallenge(key: Uint8Array, origin: string): Promise<SealedChallenge> {
-  const nonce = crypto.getRandomValues(new Uint8Array(32));
-  const challenge = await sealWith(challengeInfo(origin), await decodeMailboxPublicKey(key), nonce);
-  return { challenge, isAnsweredBy: (answer) => equalBytes(answer, nonce) };
+export class MailboxPublicKey {
+  readonly bytes: Uint8Array;
+  readonly #key: CryptoKey;
+
+  private constructor(bytes: Uint8Array, key: CryptoKey) {
+    this.bytes = bytes;
+    this.#key = key;
+  }
+
+  static async decode(bytes: Uint8Array): Promise<MailboxPublicKey> {
+    return new MailboxPublicKey(bytes, await suite.kem.deserializePublicKey(bytes));
+  }
+
+  seal(plaintext: Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
+    return this.#sealWith(messageInfo, plaintext);
+  }
+
+  /** why: an X25519 key signs nothing, so whoever holds its secret key shows it by opening what is sealed to it. */
+  async sealChallenge(origin: string): Promise<SealedChallenge> {
+    const nonce = crypto.getRandomValues(new Uint8Array(32));
+    const challenge = await this.#sealWith(challengeInfo(origin), nonce);
+    return { challenge, isAnsweredBy: (answer) => equalBytes(answer, nonce) };
+  }
+
+  async #sealWith(info: Uint8Array, plaintext: Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
+    const { enc, ct } = await suite.seal({ recipientPublicKey: this.#key, info }, plaintext);
+    const ciphertext = new Uint8Array(enc.byteLength + ct.byteLength);
+    ciphertext.set(new Uint8Array(enc));
+    ciphertext.set(new Uint8Array(ct), enc.byteLength);
+    return ciphertext;
+  }
 }
 
 /**
@@ -68,7 +74,7 @@ export class MailboxKey {
     const { x } = await crypto.subtle.exportKey("jwk", privateKey);
     if (x === undefined) throw new Error("the JWK of an X25519 private key holds no public key");
     const publicKey = base64urlnopad.decode(x);
-    return new MailboxKey({ privateKey, publicKey: await decodeMailboxPublicKey(publicKey) }, publicKey);
+    return new MailboxKey({ privateKey, publicKey: await suite.kem.deserializePublicKey(publicKey) }, publicKey);
   }
 
   hasPublicKey(publicKey: Uint8Array): boolean {

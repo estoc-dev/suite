@@ -20,7 +20,7 @@ const secretKey = new Uint8Array(32).fill(1);
 const publicKeyOf = (scheme: CurveScheme) => SoftwareSigner.fromSecretKey(scheme, secretKey).key.publicKey;
 const ed25519Key = publicKeyOf(ed25519);
 const eip191Key = publicKeyOf(eip191);
-const written = (scheme: CurveScheme, data: ValueMap) =>
+const encodeKeyBlob = (scheme: CurveScheme, data: ValueMap) =>
   new Blob(
     objectFormat.encode(
       new ObjectValue(descriptorOf(keys.encode(SoftwareSigner.fromSecretKey(scheme, secretKey).key)), data),
@@ -75,14 +75,14 @@ describe("a key", () => {
     ["the scheme written as a field", ed25519, { publicKey: ed25519Key, scheme: "ed25519" }, /does not fit/],
     ["no public key", ed25519, {}, /does not fit/],
   ])("is refused with %s", async (_, scheme, data, reason) => {
-    await expect(readKey(written(scheme, data))).rejects.toThrow(reason);
+    await expect(readKey(encodeKeyBlob(scheme, data))).rejects.toThrow(reason);
   });
 
   it("is refused written to the schema of a scheme it does not support, though shaped the same", async () => {
     const lookalike = schema("ed25519ctx", { publicKey: bytes() });
-    const written = new Blob(objectFormat.encode(new ObjectValue(lookalike.link, { publicKey: ed25519Key })));
-    await expect(readKey(written)).rejects.toThrow(`${lookalike.link} is not a schema read here`);
-    expect(() => keys.verify(new DataObject(new TaggedObject(written), lookalike))).toThrow(
+    const lookalikeBlob = new Blob(objectFormat.encode(new ObjectValue(lookalike.link, { publicKey: ed25519Key })));
+    await expect(readKey(lookalikeBlob)).rejects.toThrow(`${lookalike.link} is not a schema read here`);
+    expect(() => keys.verify(new DataObject(new TaggedObject(lookalikeBlob), lookalike))).toThrow(
       `${lookalike.link} is not a schema read here`,
     );
   });

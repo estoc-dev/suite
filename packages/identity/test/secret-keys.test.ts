@@ -21,8 +21,9 @@ import { byLink, closure, dataOf, schemes } from "./fixtures.ts";
 const { keys, secretKeys } = identityKit;
 const secret = new Uint8Array(32).fill(1);
 const digest = new Uint8Array(32).fill(7);
-const written = (schema: Link<unknown>, data: ValueMap) => new Blob(objectFormat.encode(new ObjectValue(schema, data)));
-const heldSecret = written(secretSchema.link, { bytes: secret });
+const encodeBlob = (schema: Link<unknown>, data: ValueMap) =>
+  new Blob(objectFormat.encode(new ObjectValue(schema, data)));
+const heldSecret = encodeBlob(secretSchema.link, { bytes: secret });
 const secretBlobs = [heldSecret, ...secretSchema.blobs];
 
 const plain: Scheme = { name: "plain", publicKeyLength: 32, verify: () => false };
@@ -71,7 +72,7 @@ describe("a Secret Key", () => {
 
   it("is refused when its secret is not that of its key", async () => {
     const other = keys.encode(SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2)).key);
-    const blob = written(secretKeys.schema.link, {
+    const blob = encodeBlob(secretKeys.schema.link, {
       key: new LinkValue(other.link),
       secret: new LinkValue(heldSecret.link),
     });
@@ -85,7 +86,7 @@ describe("a Secret Key", () => {
     async (scheme) => {
       const kit = loadIdentity([...schemes, scheme]);
       const key = kit.keys.encode({ scheme, publicKey: new Uint8Array(scheme.publicKeyLength).fill(3) });
-      const blob = written(kit.secretKeys.schema.link, {
+      const blob = encodeBlob(kit.secretKeys.schema.link, {
         key: new LinkValue(key.link),
         secret: new LinkValue(heldSecret.link),
       });

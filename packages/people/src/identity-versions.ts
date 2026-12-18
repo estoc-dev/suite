@@ -1,4 +1,4 @@
-import { hasSigner, identityKit, type Signature, type SignedIdentityObject } from "@estoc/identity";
+import { identityKit, type Signature, type SignedIdentityObject } from "@estoc/identity";
 import { type Link, LinkValue, type Reader, readObjectFitting } from "@estoc/object";
 import { type Blobs, descending, heldBlobs, NamedFunction, type Rows } from "@estoc/query";
 import { type DataOf, link, schema, unixMilliseconds } from "@estoc/schema";
@@ -74,7 +74,7 @@ async function isHonored(
   const current = currentAmong(heldVersions);
   if (current === undefined) return false;
   const { identity } = await signedIdentities.read(current.signedIdentity.link, reader);
-  return hasSigner(identity, key);
+  return identity.hasSigner(key);
 }
 
 export function peopleIn(reading: Reading): People {

@@ -1,16 +1,5 @@
-import {
-  type Blob,
-  type DataObject,
-  encodeObject,
-  type Implementation,
-  Implementations,
-  type Link,
-  LinkValue,
-  type Reader,
-  readObject,
-} from "@estoc/object";
+import { type Blob, type DataObject, encodeObject, type Link, LinkValue, type Reader, readObject } from "@estoc/object";
 import { type DataOf, link, optional, schema } from "@estoc/schema";
-import { SchemaLineage } from "./schema-lineage.ts";
 
 export const lineageNodeSchema = schema("Lineage Node", {
   previous: optional(link<LineageNodeObject>()),
@@ -21,64 +10,45 @@ export type LineageNodeData = DataOf<typeof lineageNodeSchema>;
 
 export interface LineageNodeObject extends DataObject<LineageNodeData> {}
 
-export interface Lineage {
+/**
+ * must: anyone builds a lineage, of their own items or anyone's, and nothing in it says who may
+ * append to it or which head is current: the program chooses which head to take.
+ */
+export class Lineage {
   readonly first: LineageNodeObject;
   readonly head: LineageNodeObject;
   readonly nodes: readonly LineageNodeObject[];
   readonly items: readonly Link<unknown>[];
   readonly blobs: readonly Blob[];
-  appending(item: { readonly link: Link<unknown> }): Lineage;
-}
 
-/**
- * must: anyone builds a lineage, of their own items or anyone's, and nothing in it says who may
- * append to it or which head is current: the program chooses which head to take.
- */
-export class Lineages {
-  readonly schema = lineageNodeSchema;
-
-  startingWith(item: { readonly link: Link<unknown> }): Lineage {
-    return lineageOf([], encodeObject(lineageNodeSchema, { item: new LinkValue(item.link) }));
+  /** must: `before` runs from the first node to the one `head` names as previous, each naming the one before it. */
+  constructor(before: readonly LineageNodeObject[], head: LineageNodeObject) {
+    this.first = before[0] ?? head;
+    this.head = head;
+    this.nodes = [...before, head];
+    this.items = this.nodes.map((node) => node.data.item.link);
+    this.blobs = [...this.nodes, ...lineageNodeSchema.blobs];
   }
 
-  schemaLineageOf<T>(versions: readonly [Implementation<T>, ...Implementation<T>[]]): SchemaLineage<T> {
-    const [first, ...later] = versions;
-    return new SchemaLineage(
-      later.reduce((earlier, { schema }) => earlier.appending(schema), this.startingWith(first.schema)),
-      versions.flatMap(({ schema }) => schema.blobs),
-      new Implementations(versions),
+  static startingWith(item: { readonly link: Link<unknown> }): Lineage {
+    return new Lineage([], encodeObject(lineageNodeSchema, { item: new LinkValue(item.link) }));
+  }
+
+  appending(item: { readonly link: Link<unknown> }): Lineage {
+    return new Lineage(
+      this.nodes,
+      encodeObject(lineageNodeSchema, { previous: new LinkValue(this.head.link), item: new LinkValue(item.link) }),
     );
   }
-
-  async read(link: Link<LineageNodeObject>, reader: Reader): Promise<Lineage> {
-    return this.#readLineageEndingIn(await readObject(reader, link, this.schema), reader);
-  }
-
-  async #readLineageEndingIn(head: LineageNodeObject, reader: Reader): Promise<Lineage> {
-    // why: a node names the one before it by its hash, so the nodes do not loop back.
-    const before: LineageNodeObject[] = [];
-    for (let node = head; node.data.previous !== undefined; ) {
-      node = await readObject(reader, node.data.previous.link, this.schema);
-      before.push(node);
-    }
-    return lineageOf(before.reverse(), head);
-  }
 }
 
-function lineageOf(before: readonly LineageNodeObject[], head: LineageNodeObject): Lineage {
-  const nodes = [...before, head];
-  return {
-    first: before[0] ?? head,
-    head,
-    nodes,
-    items: nodes.map((node) => node.data.item.link),
-    blobs: [...nodes, ...lineageNodeSchema.blobs],
-    appending: (item) =>
-      lineageOf(
-        nodes,
-        encodeObject(lineageNodeSchema, { previous: new LinkValue(head.link), item: new LinkValue(item.link) }),
-      ),
-  };
+export async function readLineage(link: Link<LineageNodeObject>, reader: Reader): Promise<Lineage> {
+  const head = await readObject(reader, link, lineageNodeSchema);
+  // why: a node names the one before it by its hash, so the nodes do not loop back.
+  const before: LineageNodeObject[] = [];
+  for (let node = head; node.data.previous !== undefined; ) {
+    node = await readObject(reader, node.data.previous.link, lineageNodeSchema);
+    before.push(node);
+  }
+  return new Lineage(before.reverse(), head);
 }
-
-export const lineages = new Lineages();

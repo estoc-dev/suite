@@ -1,5 +1,5 @@
-import { type Blob, type Implementations, type Link, type Reader, TaggedObject } from "@estoc/object";
-import type { Lineage } from "./lineage.ts";
+import { type Blob, type Implementation, Implementations, type Link, type Reader, TaggedObject } from "@estoc/object";
+import { Lineage } from "./lineage.ts";
 
 /**
  * must: a schema does not say which version it follows, and the lineage says it with no more
@@ -10,10 +10,11 @@ export class SchemaLineage<T> {
   readonly blobs: readonly Blob[];
   readonly #implementations: Implementations<T>;
 
-  constructor(lineage: Lineage, schemaBlobs: readonly Blob[], implementations: Implementations<T>) {
-    this.lineage = lineage;
-    this.blobs = [...lineage.blobs, ...schemaBlobs];
-    this.#implementations = implementations;
+  constructor(versions: readonly [Implementation<T>, ...Implementation<T>[]]) {
+    const [first, ...later] = versions;
+    this.lineage = later.reduce((earlier, { schema }) => earlier.appending(schema), Lineage.startingWith(first.schema));
+    this.blobs = [...this.lineage.blobs, ...versions.flatMap(({ schema }) => schema.blobs)];
+    this.#implementations = new Implementations(versions);
   }
 
   read(link: Link<unknown>, reader: Reader): Promise<T> {

@@ -1,9 +1,8 @@
 export {
-  type Lineage,
+  Lineage,
   type LineageNodeData,
   type LineageNodeObject,
-  type Lineages,
   lineageNodeSchema,
-  lineages,
+  readLineage,
 } from "./lineage.ts";
-export type { SchemaLineage } from "./schema-lineage.ts";
+export { SchemaLineage } from "./schema-lineage.ts";

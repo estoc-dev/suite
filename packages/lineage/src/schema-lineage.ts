@@ -1,26 +1,34 @@
-import { type Blob, type Implementations, type Link, type Reader, TaggedObject } from "@estoc/object";
-import type { Lineage } from "./lineage.ts";
+import {
+  type Blob,
+  type Implementation,
+  Implementations,
+  type Link,
+  type Reader,
+  type TaggedObject,
+} from "@estoc/object";
+import { Lineage } from "./lineage.ts";
 
 /**
- * must: a schema does not say which version it follows, and the lineage says it with no more
- * authority than any other: the same versions in the same order give the same head.
+ * must: a schema does not say which version it follows, and a schema lineage says it with no more
+ * authority than any other: the program chooses which one to take.
  */
 export class SchemaLineage<T> {
   readonly lineage: Lineage;
   readonly blobs: readonly Blob[];
   readonly #implementations: Implementations<T>;
 
-  constructor(lineage: Lineage, schemaBlobs: readonly Blob[], implementations: Implementations<T>) {
-    this.lineage = lineage;
-    this.blobs = [...lineage.blobs, ...schemaBlobs];
-    this.#implementations = implementations;
+  constructor(versions: readonly [Implementation<T>, ...Implementation<T>[]]) {
+    const [first, ...later] = versions;
+    this.lineage = later.reduce((earlier, { schema }) => earlier.appending(schema), Lineage.startingWith(first.schema));
+    this.blobs = [...this.lineage.blobs, ...versions.flatMap(({ schema }) => schema.blobs)];
+    this.#implementations = new Implementations(versions);
   }
 
   read(link: Link<unknown>, reader: Reader): Promise<T> {
     return this.#implementations.read(link, reader);
   }
 
-  hasSchemaNamedBy(blob: Blob): boolean {
-    return this.lineage.items.includes(new TaggedObject(blob).descriptor);
+  hasSchemaNamedBy(object: TaggedObject): boolean {
+    return this.lineage.items.includes(object.descriptor);
   }
 }

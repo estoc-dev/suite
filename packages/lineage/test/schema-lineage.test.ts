@@ -1,7 +1,7 @@
-import { Blob, encodeObject, type Implementation, type Link, ObjectValue, objectFormat } from "@estoc/object";
+import { Blob, Closure, encodeObject, type Implementation, type Link, ObjectValue, objectFormat } from "@estoc/object";
 import { type DataOf, schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { lineages } from "../src/index.ts";
+import { Lineage, SchemaLineage } from "../src/index.ts";
 
 interface Note {
   readonly title?: string;
@@ -20,7 +20,7 @@ const v2: Implementation<Note, DataOf<typeof noteV2>> = {
   schema: noteV2,
   read: ({ data }) => ({ title: data.title, text: data.body }),
 };
-const notes = lineages.schemaLineageOf([v1, v2]);
+const notes = new SchemaLineage([v1, v2]);
 
 const untitledNote = encodeObject(noteV1, { text: "hello" });
 const titledNote = encodeObject(noteV2, { title: "Greeting", body: "hello" });
@@ -32,18 +32,16 @@ describe("the schema lineage of versions", () => {
   });
 
   it("starts with the first node of the series of the first version's schema", () => {
-    expect(notes.lineage.first.link).toBe(lineages.startingWith(noteV1).first.link);
+    expect(notes.lineage.first.link).toBe(Lineage.startingWith(noteV1).first.link);
   });
 
   it("has the head of every schema lineage of the same versions in the same order", () => {
-    expect(lineages.schemaLineageOf([v1, v2]).lineage.head.link).toBe(notes.lineage.head.link);
-    expect(lineages.schemaLineageOf([v2, v1]).lineage.head.link).not.toBe(notes.lineage.head.link);
+    expect(new SchemaLineage([v1, v2]).lineage.head.link).toBe(notes.lineage.head.link);
+    expect(new SchemaLineage([v2, v1]).lineage.head.link).not.toBe(notes.lineage.head.link);
   });
 
   it("holds the closure of its head in its blobs", async () => {
-    const blobs = byLink(notes.blobs);
-    expect((await lineages.read(notes.lineage.head.link, blobs)).items).toEqual(notes.lineage.items);
-    for (const link of [noteV1.link, noteV2.link]) expect(blobs.has(link)).toBe(true);
+    await expect(Closure.readFrom(byLink(notes.blobs), notes.lineage.head.link)).resolves.toBeInstanceOf(Closure);
   });
 
   it("has the schema that an object of a version names, and no other", () => {
@@ -53,7 +51,7 @@ describe("the schema lineage of versions", () => {
   });
 
   it("refuses two versions of one schema", () => {
-    expect(() => lineages.schemaLineageOf([v1, v2, { ...v1 }])).toThrow(`${noteV1.link} is given two implementations`);
+    expect(() => new SchemaLineage([v1, v2, { ...v1 }])).toThrow(`${noteV1.link} is given two implementations`);
   });
 });
 

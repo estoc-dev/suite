@@ -58,6 +58,11 @@ const newTextOf = (root: HTMLElement) => {
   assert.instanceOf(text, HTMLTextAreaElement);
   return text;
 };
+// why: the fields of a disabled set are disabled in a browser, which the document of the test does not work out.
+const newNoteFormOf = (root: HTMLElement) => ({
+  text: newTextOf(root).value,
+  isDisabled: newTextOf(root).closest("fieldset")?.disabled,
+});
 const revisedTextsOf = (root: Element) =>
   Array.from(root.querySelectorAll<HTMLTextAreaElement>("[aria-label='Text of the note']"));
 
@@ -71,6 +76,7 @@ async function write(root: HTMLElement, text: string): Promise<void> {
   newTextOf(root).value = text;
   buttonNamed(root, "Write")?.click();
   await expect.poll(() => textsOf(root)).toContain(text);
+  await expect.poll(() => newNoteFormOf(root)).toEqual({ text: "", isDisabled: false });
 }
 
 function noteShowing(root: HTMLElement, text: string): Element {
@@ -171,14 +177,48 @@ describe("the page of notes", () => {
     });
     newTextOf(root).value = "milk";
     buttonNamed(root, "Write")?.click();
-    // why: the fields of a disabled set are disabled in a browser, which the document of the test does not work out.
+    await expect.poll(() => newNoteFormOf(root).isDisabled).toBe(true);
     const fields = newTextOf(root).closest("fieldset");
-    await expect.poll(() => fields?.disabled).toBe(true);
     expect(fields?.contains(buttonNamed(root, "Write") ?? null)).toBe(true);
     finish();
     await expect.poll(() => textsOf(root)).toEqual(["milk"]);
-    expect(fields?.disabled).toBe(false);
-    expect(newTextOf(root).value).toBe("");
+    await expect.poll(() => newNoteFormOf(root)).toEqual({ text: "", isDisabled: false });
+  });
+
+  it("empties the text a note was written from only once it shows the note, when the note is written before the notes are read the first time", async () => {
+    const client = clientOfNotes();
+    const releases: (() => void)[] = [];
+    let performance: Promise<unknown> | undefined;
+    const root = show({
+      rowsOf: async (list, start) => {
+        await new Promise<void>((release) => releases.push(release));
+        return client.rowsOf(list, start);
+      },
+      perform: (action, request) => {
+        const performed = client.perform(action, request);
+        performance = performed;
+        return performed;
+      },
+    });
+    let textsAtReset: (string | null)[] | undefined;
+    newTextOf(root)
+      .closest("form")
+      ?.addEventListener("reset", () => {
+        textsAtReset = textsOf(root);
+      });
+    expect(root.textContent).toContain("Reading the notes.");
+
+    newTextOf(root).value = "milk";
+    buttonNamed(root, "Write")?.click();
+    await expect.poll(() => performance).toBeDefined();
+    await performance;
+    for (const release of releases.splice(0)) release();
+    await expect.poll(() => releases).toHaveLength(1);
+    expect(newNoteFormOf(root)).toEqual({ text: "milk", isDisabled: true });
+
+    for (const release of releases.splice(0)) release();
+    await expect.poll(() => newNoteFormOf(root)).toEqual({ text: "", isDisabled: false });
+    expect(textsAtReset).toEqual(["milk"]);
   });
 
   it("says why a note was not revised, and keeps the text it was to be revised to", async () => {

@@ -1,7 +1,7 @@
 import type { Client } from "@estoc/app";
 import { type NoteVersionObject, reviseNote, writeNote } from "@estoc/notes";
 import { notesList } from "@estoc/notes/app";
-import { type ReactNode, Suspense, startTransition, use, useEffect, useRef, useState } from "react";
+import { type ReactNode, Suspense, startTransition, use, useCallback, useEffect, useRef, useState } from "react";
 
 export type NotesSource = Pick<Client, "rowsOf" | "perform">;
 
@@ -23,32 +23,34 @@ const readNotes = (source: NotesSource, earlierRows: readonly NoteVersionObject[
     (error: unknown) => ({ failure: { error }, earlierRows }),
   );
 
-// why: reading again settles once the page shows what was read, not once it is read, as a form that closed before
+// why: reading again settles once the list shows what was read, not once it is read, as a form that closed before
 // that would show the note as it was before the action.
 function useNotesReading(source: NotesSource): {
   readonly reading: Promise<NotesReading>;
   readAgain(): Promise<void>;
+  settleReadingsThrough(shownReading: Promise<NotesReading>): void;
 } {
   const [reading, setReading] = useState(() => readNotes(source, []));
   // why: a reading starts from the one that was started last, which the page may not show yet.
   const lastReading = useRef(reading);
-  const unshownReadings = useRef<{ readonly reading: Promise<NotesReading>; readonly settle: () => void }[]>([]);
-  useEffect(() => {
-    // why: a reading that a later one replaced before it was shown is settled with that later one.
-    const index = unshownReadings.current.findIndex((unshown) => unshown.reading === reading);
-    for (const shown of unshownReadings.current.splice(0, index + 1)) shown.settle();
-  }, [reading]);
+  const pendingReadings = useRef<{ readonly reading: Promise<NotesReading>; readonly settle: () => void }[]>([]);
+  // why: a reading that a later one replaced before it was shown is settled with that later one.
+  const settleReadingsThrough = useCallback((shownReading: Promise<NotesReading>) => {
+    const index = pendingReadings.current.findIndex((pending) => pending.reading === shownReading);
+    for (const pending of pendingReadings.current.splice(0, index + 1)) pending.settle();
+  }, []);
   return {
     reading,
     readAgain() {
       const next = lastReading.current.then((earlier) => readNotes(source, shownRowsOf(earlier)));
       lastReading.current = next;
-      const shown = new Promise<void>((settle) => unshownReadings.current.push({ reading: next, settle }));
+      const display = new Promise<void>((settle) => pendingReadings.current.push({ reading: next, settle }));
       // why: in a transition the page keeps the notes it shows until the next reading is done, instead of
       // saying again that it reads them.
       startTransition(() => setReading(next));
-      return shown;
+      return display;
     },
+    settleReadingsThrough,
   };
 }
 
@@ -152,14 +154,21 @@ function NoteView({
 
 function NotesList({
   reading,
+  onShow,
   onReadAgain,
   onRevise,
 }: {
   reading: Promise<NotesReading>;
+  onShow: (reading: Promise<NotesReading>) => void;
   onReadAgain: () => void;
   onRevise: (version: NoteVersionObject, text: string) => Promise<void>;
 }) {
   const shownReading = use(reading);
+  // why: the list says when it shows a reading, as the view that holds the reading commits it while a list that
+  // was not shown yet still waits for it.
+  useEffect(() => {
+    onShow(reading);
+  }, [reading, onShow]);
   const failure = "failure" in shownReading ? shownReading.failure : undefined;
   const lastEditedFirst = [...shownRowsOf(shownReading)].reverse();
   return (
@@ -194,7 +203,7 @@ function NotesList({
 }
 
 export function NotesView({ source }: { source: NotesSource }) {
-  const { reading, readAgain } = useNotesReading(source);
+  const { reading, readAgain, settleReadingsThrough } = useNotesReading(source);
 
   async function readAfter(action: Promise<unknown>): Promise<void> {
     await action;
@@ -215,6 +224,7 @@ export function NotesView({ source }: { source: NotesSource }) {
       <Suspense fallback={<p className="note">Reading the notes.</p>}>
         <NotesList
           reading={reading}
+          onShow={settleReadingsThrough}
           onReadAgain={() => void readAgain()}
           onRevise={(version, text) => readAfter(source.perform(reviseNote, { note: version.data.note, text }))}
         />

@@ -37,20 +37,19 @@ export function answerTo<P extends ValueMap, R extends ValueMap>(
 }
 
 /** why: the platform can cut the text of an error inside a surrogate pair, and an object holds no half of one. */
-const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error)).toWellFormed();
+const formatReason = (error: unknown): string =>
+  (error instanceof Error ? error.message : String(error)).toWellFormed();
 
-/** why: the result is written inside the `try`, as one that cannot be written fails its call like any other. */
 async function replyTo(call: Message<Call>, attachResult: AttachResult): Promise<Uint8Array<ArrayBuffer>> {
   const { id } = call.data;
   try {
     const reply = new MessageWriter();
     return reply.encode(replySchema, { id, result: await attachResult(call, reply) });
   } catch (error) {
-    return new MessageWriter().encode(replySchema, { id, error: reasonOf(error) });
+    return new MessageWriter().encode(replySchema, { id, error: formatReason(error) });
   }
 }
 
-/** why: each call is answered as it is done and not in turn, so a long one holds up none after it. */
 function answerEach(channel: Channel, attachResult: AttachResult): Promise<void> {
   const unfinishedCalls = new Set<Promise<void>>();
   return new Promise((resolve) => {
@@ -67,11 +66,11 @@ function answerEach(channel: Channel, attachResult: AttachResult): Promise<void>
         }
         // why: the answer runs after the call is among the unfinished, so that one that closes the
         // channel before it first waits is still waited for.
-        const answering = Promise.resolve()
+        const pendingAnswer = Promise.resolve()
           .then(() => replyTo(call, attachResult))
           .then((reply) => channel.send(reply))
-          .finally(() => unfinishedCalls.delete(answering));
-        unfinishedCalls.add(answering);
+          .finally(() => unfinishedCalls.delete(pendingAnswer));
+        unfinishedCalls.add(pendingAnswer);
       },
       () => resolve(Promise.allSettled(unfinishedCalls).then(() => {})),
     );

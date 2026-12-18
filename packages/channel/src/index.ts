@@ -8,7 +8,9 @@ export {
   channelClosingOnAbort,
   channelOver,
   portChannel,
+  ServingFrame,
   ServingWorker,
+  serveFrameChannels,
   serveWorkerChannels,
 } from "./channel.ts";
 export { type Attach, attachObject } from "./message.ts";

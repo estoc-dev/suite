@@ -1,28 +1,26 @@
-import type { Client } from "@estoc/app";
+import type { LinkPage } from "@estoc/app";
 import { isObjectInspection, textOf } from "@estoc/inspector";
-import { AbsentBlob, DataObject, type Link, MalformedObject } from "@estoc/object";
-import type { JSX } from "@solidjs/web";
-import { createMemo, Errored, For, Loading, Show } from "solid-js";
-import { fieldsTaking } from "./action-page.ts";
-import type { ActionSessions } from "./action-sessions.ts";
-import { type BlobPage, readBlobPage } from "./blob-page.ts";
-import { shownLinkLimit } from "./link-page.ts";
+import { AbsentBlob, type Link, MalformedObject } from "@estoc/object";
+import { type ReactNode, Suspense, use } from "react";
+import type { TakingField } from "./action-page.ts";
+import type { BlobPage } from "./blob-page.ts";
 import { remainingLinksView } from "./links-view.tsx";
 import { objectView } from "./object-view.tsx";
 import { fragmentOf } from "./place.ts";
+import type { BlobReading } from "./place-reading.ts";
 import { hexOf, messageOf, quantityOf } from "./text.ts";
 import { linkView } from "./value-view.tsx";
 
-export function blobPageView({ inspection, reading }: BlobPage): JSX.Element {
+export function blobPageView({ inspection, reading }: BlobPage): ReactNode {
   if (isObjectInspection(inspection)) return objectView(inspection, reading);
   if (inspection instanceof AbsentBlob)
     return (
       <>
-        <dl class="head">
+        <dl className="head">
           <dt>Link</dt>
-          <dd class="mono">{inspection.link}</dd>
+          <dd className="mono">{inspection.link}</dd>
         </dl>
-        <p class="note">The runtime gives no blob for it.</p>
+        <p className="note">The runtime gives no blob for it.</p>
       </>
     );
   const isMalformed = inspection instanceof MalformedObject;
@@ -30,32 +28,43 @@ export function blobPageView({ inspection, reading }: BlobPage): JSX.Element {
   const text = textOf(bytes);
   return (
     <>
-      <dl class="head">
+      <dl className="head">
         <dt>Link</dt>
-        <dd class="mono">{link}</dd>
+        <dd className="mono">{link}</dd>
         <dt>Size</dt>
         <dd>{quantityOf(bytes.length, "byte", "bytes")}</dd>
       </dl>
       {isMalformed ? (
-        <p class="problem">Starts as an object of the Estoc Object Format, and is not one: {inspection.reason}.</p>
+        <p className="problem">Starts as an object of the Estoc Object Format, and is not one: {inspection.reason}.</p>
       ) : (
-        <p class="note">Not an object of the Estoc Object Format: bytes, which link to nothing.</p>
+        <p className="note">Not an object of the Estoc Object Format: bytes, which link to nothing.</p>
       )}
       {bytes.length > 0 &&
-        (text === undefined ? <p class="mono bytes dump">{hexOf(bytes)}</p> : <p class="mono string dump">{text}</p>)}
+        (text === undefined ? (
+          <p className="mono bytes dump">{hexOf(bytes)}</p>
+        ) : (
+          <p className="mono string dump">{text}</p>
+        ))}
     </>
   );
 }
 
-const problemView = (error: () => unknown) => <p class="problem">{messageOf(error())}</p>;
+const problemView = (error: unknown) => <p className="problem">{messageOf(error)}</p>;
 
-function TakingActionsView(props: { sessions: ActionSessions; object: Link<unknown>; schema: Link<unknown> }) {
-  const forms = createMemo(async () => (await props.sessions.all()).map(({ form }) => form));
-  const fields = createMemo(() => fieldsTaking(forms(), props.schema));
+function TakingActionsView({
+  reading,
+  object,
+}: {
+  reading: Promise<PromiseSettledResult<readonly TakingField[]>>;
+  object: Link<unknown>;
+}) {
+  const fields = use(reading);
+  if (fields.status === "rejected") return problemView(fields.reason);
+  if (fields.value.length === 0) return null;
   return (
-    <Show when={fields().length > 0}>
+    <>
       <h2>Actions</h2>
-      <section class="card">
+      <section className="card">
         <table>
           <thead>
             <tr>
@@ -64,75 +73,59 @@ function TakingActionsView(props: { sessions: ActionSessions; object: Link<unkno
             </tr>
           </thead>
           <tbody>
-            <For each={fields()}>
-              {({ form, field }) => (
-                <tr>
-                  <td>
-                    <a
-                      class="link"
-                      href={fragmentOf({
-                        action: form.request.link,
-                        filledField: { name: field.name, link: props.object },
-                      })}
-                    >
-                      {form.request.title}
-                    </a>
-                  </td>
-                  <td>
-                    <span class="mono name">{field.name}</span>
-                  </td>
-                </tr>
-              )}
-            </For>
+            {fields.value.map(({ form, field }) => (
+              <tr key={`${form.request.link} ${field.name}`}>
+                <td>
+                  <a
+                    className="link"
+                    href={fragmentOf({ action: form.request.link, filledField: { name: field.name, link: object } })}
+                  >
+                    {form.request.title}
+                  </a>
+                </td>
+                <td>
+                  <span className="mono name">{field.name}</span>
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </section>
-    </Show>
+    </>
   );
 }
 
-function LinkedFromView(props: { source: Pick<Client, "sourcesOf">; link: Link<unknown> }) {
-  const sources = createMemo(() => props.source.sourcesOf(props.link, 0, shownLinkLimit));
+function LinkedFromView({ reading, link }: { reading: Promise<PromiseSettledResult<LinkPage>>; link: Link<unknown> }) {
+  const sources = use(reading);
+  if (sources.status === "rejected") return problemView(sources.reason);
+  if (sources.value.links.length === 0) return <p className="note">Nothing the store holds links to it.</p>;
   return (
-    <Show when={sources().links.length > 0} fallback={<p class="note">Nothing the store holds links to it.</p>}>
-      <ul class="items sources">
-        <For each={sources().links}>{(source) => <li>{linkView(source)}</li>}</For>
+    <>
+      <ul className="items sources">
+        {sources.value.links.map((source) => (
+          <li key={source}>{linkView(source)}</li>
+        ))}
       </ul>
-      {remainingLinksView(sources(), { sourcesOf: props.link })}
-    </Show>
+      {remainingLinksView(sources.value, { sourcesOf: link })}
+    </>
   );
 }
 
-export function BlobView(props: {
-  source: Pick<Client, "get" | "sourcesOf">;
-  sessions: ActionSessions;
-  link: Link<unknown>;
-}) {
-  const page = createMemo(() => readBlobPage(props.source, props.link));
-  const fittingObject = createMemo(() => {
-    const { inspection } = page();
-    return inspection instanceof DataObject ? inspection : undefined;
-  });
+export function BlobView({ reading: { link, page, sources, takingFields } }: { reading: BlobReading }) {
   return (
     <>
       <h1>Blob</h1>
-      <section class="card">{blobPageView(page())}</section>
-      <Show when={fittingObject()}>
-        {(object) => (
-          <Errored fallback={problemView}>
-            <Loading>
-              <TakingActionsView sessions={props.sessions} object={object().link} schema={object().schema.link} />
-            </Loading>
-          </Errored>
-        )}
-      </Show>
+      <section className="card">{blobPageView(page)}</section>
+      {takingFields !== undefined && (
+        <Suspense>
+          <TakingActionsView reading={takingFields} object={link} />
+        </Suspense>
+      )}
       <h2>Linked from</h2>
-      <section class="card">
-        <Errored fallback={problemView}>
-          <Loading fallback={<p class="note">Reading what links to it.</p>}>
-            <LinkedFromView source={props.source} link={props.link} />
-          </Loading>
-        </Errored>
+      <section className="card">
+        <Suspense fallback={<p className="note">Reading what links to it.</p>}>
+          <LinkedFromView reading={sources} link={link} />
+        </Suspense>
       </section>
     </>
   );

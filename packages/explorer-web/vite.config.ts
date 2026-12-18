@@ -1,11 +1,11 @@
-import solid from "@solidjs/vite-plugin";
+import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 const runtimeOrigin = "http://127.0.0.1:4750";
 const port = 4751;
 
 export default defineConfig({
-  plugins: [solid()],
+  plugins: [react()],
   build: {
     rolldownOptions: { input: ["index.html", "socket.html"] },
   },

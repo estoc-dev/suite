@@ -1,10 +1,10 @@
 import { DataObject, type Implementations, type Reader, type TaggedObject } from "@estoc/object";
-import type { JSX } from "@solidjs/web";
+import type { ReactNode } from "react";
 
 export interface ReadingAs<T> {
   readonly name: string;
   readonly implementations: Implementations<T>;
-  viewOf(value: T): JSX.Element;
+  viewOf(value: T): ReactNode;
 }
 
 export type Reading<T = unknown> =

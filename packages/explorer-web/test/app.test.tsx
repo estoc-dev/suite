@@ -11,7 +11,8 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { array, boolean, bytes, integer, link, optional, schema, set, string, unixMilliseconds } from "@estoc/schema";
-import { render } from "@solidjs/web";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { ActionSource } from "../src/action-page.ts";
 import { App } from "../src/app.tsx";
@@ -34,7 +35,15 @@ type AppSource = Source & ActionSource & LinkSource;
 
 function show(source: AppSource): HTMLElement {
   const root = document.createElement("div");
-  onTestFinished(render(() => <App source={source} />, root));
+  document.body.append(root);
+  const reactRoot = createRoot(root);
+  // why: the page is shown, and listens for navigations, before the test looks at it or navigates, while React
+  // otherwise renders it later.
+  flushSync(() => reactRoot.render(<App source={source} />));
+  onTestFinished(() => {
+    reactRoot.unmount();
+    root.remove();
+  });
   return root;
 }
 
@@ -99,7 +108,9 @@ const hrefsOf = (root: HTMLElement, selector: string) =>
 function type(root: HTMLElement, field: string, text: string): void {
   const input = root.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[aria-label="${field}"]`);
   if (input === null) throw new Error(`the page has no input for ${field}`);
-  input.value = text;
+  // why: set as a browser sets what is typed, as React tells of no change where the value is set the way the page
+  // sets it.
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")?.set?.call(input, text);
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
@@ -546,9 +557,9 @@ describe("the page of an action", () => {
     type(root, "words", "good day");
     type(root, "to", entry.link);
     perform(root);
-    await vi.waitFor(() => expect(textsOf(root, "h2")).toEqual(["Result", "Commits"]));
     const result = encodeObject(greetingSchema, { text: "good day!", to: new LinkValue(entry.link) });
-    expect(textsOf(root, "section .head dd")[0]).toBe(result.link);
+    await vi.waitFor(() => expect(textsOf(root, "section .head dd")[0]).toBe(result.link));
+    expect(textsOf(root, "h2")).toEqual(["Result", "Commits"]);
     expect(textsOf(root, "section tbody tr")).toEqual([`to${entry.link}link`, 'text"good day!"string']);
     expect(hrefsOf(root, "section tbody a")).toEqual([[entry.link, `#${entry.link}`]]);
     expect(hrefsOf(root, ".commits a")).toEqual([

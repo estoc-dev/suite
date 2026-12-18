@@ -11,7 +11,7 @@ export const signatureReading: ReadingAs<Signature> = {
   implementations: new Implementations([identityKit.signatures.implementation]),
   viewOf: ({ signedIdentity, key, object }) => (
     <>
-      <dl class="head">
+      <dl className="head">
         <dt>Identifier</dt>
         <dd>{linkView(signedIdentity.identity.identifier)}</dd>
         <dt>Key</dt>
@@ -19,7 +19,7 @@ export const signatureReading: ReadingAs<Signature> = {
         <dt>Object</dt>
         <dd>{linkView(object)}</dd>
       </dl>
-      <p class="note">{honoredBy}</p>
+      <p className="note">{honoredBy}</p>
     </>
   ),
 };

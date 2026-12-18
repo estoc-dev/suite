@@ -13,21 +13,25 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { array, bytes, link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
-import { render } from "@solidjs/web";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { ActionSource } from "../src/action-page.ts";
 import { ActionSessions } from "../src/action-sessions.ts";
 import { BlobView } from "../src/blob-view.tsx";
 import type { LinkSource } from "../src/link-page.ts";
+import { readBlob } from "../src/place-reading.ts";
 import { type GivenAction, sourceHolding, sourceOf, sourceWithActions, sourceWithLinks } from "./fixtures.ts";
 
 async function viewOver(
   source: ActionSource & Pick<LinkSource, "sourcesOf">,
   link: Link<unknown>,
 ): Promise<HTMLElement> {
+  const reading = await readBlob(source, new ActionSessions(source), link);
   const root = document.createElement("div");
-  onTestFinished(render(() => <BlobView source={source} sessions={new ActionSessions(source)} link={link} />, root));
-  await vi.waitFor(() => expect(root.querySelector(".head")).not.toBeNull());
+  const reactRoot = createRoot(root);
+  flushSync(() => reactRoot.render(<BlobView reading={reading} />));
+  onTestFinished(() => reactRoot.unmount());
   return root;
 }
 

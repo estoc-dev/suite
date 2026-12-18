@@ -96,16 +96,19 @@ export function describeChannel(carrier: string, ends: () => ChannelEnds | Promi
       });
     });
 
-    it.each(["near", "far"] as const)("tells the receiver of each end once when the %s end closes", async (closing) => {
-      const { near, far } = await ends();
-      const nearReceiver = recordEventsOf(near);
-      const farReceiver = recordEventsOf(far);
-      ({ near, far })[closing].close();
-      await Promise.all([nearReceiver.isToldOfClose, farReceiver.isToldOfClose]);
-      await setImmediate();
-      expect(nearReceiver.events).toEqual(["closed"]);
-      expect(farReceiver.events).toEqual(["closed"]);
-    });
+    it.each(["near", "far"] as const)(
+      "tells the receiver of each end once when the %s end closes",
+      async (closingEnd) => {
+        const { near, far } = await ends();
+        const nearReceiver = recordEventsOf(near);
+        const farReceiver = recordEventsOf(far);
+        ({ near, far })[closingEnd].close();
+        await Promise.all([nearReceiver.isToldOfClose, farReceiver.isToldOfClose]);
+        await setImmediate();
+        expect(nearReceiver.events).toEqual(["closed"]);
+        expect(farReceiver.events).toEqual(["closed"]);
+      },
+    );
 
     it("tells its receiver at once when its end closes, and gives it nothing that arrives later", async () => {
       const { near, far } = await ends();

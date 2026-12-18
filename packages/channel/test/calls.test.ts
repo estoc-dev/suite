@@ -31,14 +31,18 @@ const reversalCall = {
   result: schema("Reversal Result", { reversedBlob: link() }),
 };
 
-const reversed = ({ bytes }: Blob) => new Blob(bytes.toReversed());
+const reverseBlob = ({ bytes }: Blob) => new Blob(bytes.toReversed());
 
 const reversalAnswer = answerTo(reversalCall, async ({ blob }, { attachments, attach }) => {
-  const reversedBlob = reversed(await readBlob(attachments, blob.link));
+  const reversedBlob = reverseBlob(await readBlob(attachments, blob.link));
   return { reversedBlob: attach(reversedBlob.link, [reversedBlob]) };
 });
 
-function messageOf<F extends ValueMap>(schema: SchemaObject<F>, data: NoInfer<F>, attachments: Iterable<Blob> = []) {
+function encodeMessage<F extends ValueMap>(
+  schema: SchemaObject<F>,
+  data: NoInfer<F>,
+  attachments: Iterable<Blob> = [],
+) {
   const object = encodeObject(schema, data);
   return encodeBundle(object.link, [object, ...attachments]);
 }
@@ -121,7 +125,7 @@ describe("a caller", () => {
     const { result, attachments } = await new Caller(near).call(reversalCall, (attach) => ({
       blob: attach(last.link, blobs),
     }));
-    expect(await attachments.get(result.reversedBlob.link)).toEqual(reversed(last));
+    expect(await attachments.get(result.reversedBlob.link)).toEqual(reverseBlob(last));
   });
 
   const halfResult = encodeObject(halfCall.result, { half: 2 });
@@ -146,7 +150,7 @@ describe("a caller", () => {
     far.receive(
       (message) => {
         const { id } = new DataObject(decodeBundle(message).root, callSchema).data;
-        far.send(messageOf(replySchema, { id, ...reply }, attachments));
+        far.send(encodeMessage(replySchema, { id, ...reply }, attachments));
       },
       () => {},
     );
@@ -165,11 +169,11 @@ describe("a caller", () => {
   it.each([
     ["its own end", 0],
     ["the far end", 1],
-  ])("fails the calls that wait when %s of the channel closes, and those made after", async (_, closing) => {
+  ])("fails the calls that wait when %s of the channel closes, and those made after", async (_, closingEnd) => {
     const ends = channelEnds();
     const caller = new Caller(ends[0]);
     const call = caller.call(halfCall, () => ({ dividend: 4 }));
-    ends[closing]?.close();
+    ends[closingEnd]?.close();
     await expect(call).rejects.toThrow("the channel closed before the reply");
     await expect(caller.call(halfCall, () => ({ dividend: 4 }))).rejects.toThrow("the channel is closed");
   });
@@ -190,7 +194,7 @@ describe("a caller", () => {
   it.each([
     ["its own end", 0],
     ["the far end", 1],
-  ])("is told of the close once %s of the channel closes, and not before", async (_, closing) => {
+  ])("is told of the close once %s of the channel closes, and not before", async (_, closingEnd) => {
     const ends = channelEnds();
     const caller = new Caller(ends[0]);
     let isTold = false;
@@ -199,7 +203,7 @@ describe("a caller", () => {
     });
     await setImmediate();
     expect(isTold).toBe(false);
-    ends[closing]?.close();
+    ends[closingEnd]?.close();
     await caller.isToldOfClose;
   });
 
@@ -228,7 +232,7 @@ describe("answerCalls", () => {
         (message) => resolve(new DataObject(decodeBundle(message).root, replySchema).data),
         () => {},
       );
-      near.send(messageOf(callSchema, { id: 7, parameters: new LinkValue(parameters.link) }, attachments));
+      near.send(encodeMessage(callSchema, { id: 7, parameters: new LinkValue(parameters.link) }, attachments));
     });
   }
 
@@ -273,7 +277,7 @@ describe("answerCalls", () => {
 
   it.each([
     ["is not a bundle", Uint8Array.of(1)],
-    ["is a bundle of another object than a call", messageOf(halfCall.parameters, { dividend: 4 })],
+    ["is a bundle of another object than a call", encodeMessage(halfCall.parameters, { dividend: 4 })],
   ])("closes a channel that brings what %s", async (_, message) => {
     const [near, far] = channelEnds();
     answerCalls(far, [halfAnswer]);

@@ -1,9 +1,16 @@
-import { type Blob, type Implementation, Implementations, type Link, type Reader, TaggedObject } from "@estoc/object";
+import {
+  type Blob,
+  type Implementation,
+  Implementations,
+  type Link,
+  type Reader,
+  type TaggedObject,
+} from "@estoc/object";
 import { Lineage } from "./lineage.ts";
 
 /**
- * must: a schema does not say which version it follows, and the lineage says it with no more
- * authority than any other: the same versions in the same order give the same head.
+ * must: a schema does not say which version it follows, and a schema lineage says it with no more
+ * authority than any other: the program chooses which one to take.
  */
 export class SchemaLineage<T> {
   readonly lineage: Lineage;
@@ -21,7 +28,7 @@ export class SchemaLineage<T> {
     return this.#implementations.read(link, reader);
   }
 
-  hasSchemaNamedBy(blob: Blob): boolean {
-    return this.lineage.items.includes(new TaggedObject(blob).descriptor);
+  hasSchemaNamedBy(object: TaggedObject): boolean {
+    return this.lineage.items.includes(object.descriptor);
   }
 }

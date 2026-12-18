@@ -21,7 +21,7 @@ const second = encodeObject(note, { text: "second" });
 const third = encodeObject(note, { text: "third" });
 const other = encodeObject(note, { text: "other" });
 
-const headSchema = schema("Head", { of: link(), head: link<LineageNodeObject>() });
+const headSchema = schema("Head", { key: link(), head: link<LineageNodeObject>() });
 type Head = DataOf<typeof headSchema>;
 type HeadIndex = Rows<Head>;
 
@@ -34,10 +34,10 @@ const headsOfEachLineage = (label: string, headsOf: (lineage: Lineage) => Iterab
   });
 
 const headsOfEachSeries = headsOfEachLineage("heads of series", ({ first, head }) => [
-  { of: new LinkValue(first.link), head: new LinkValue(head.link) },
+  { key: new LinkValue(first.link), head: new LinkValue(head.link) },
 ]);
 const headsOfEachItem = headsOfEachLineage("heads of items", ({ items, head }) =>
-  items.map((item) => ({ of: new LinkValue(item), head: new LinkValue(head.link) })),
+  items.map((item) => ({ key: new LinkValue(item), head: new LinkValue(head.link) })),
 );
 const headsOfSeries: HeadIndex = writtenObjects.rowsOfFunction(headsOfEachSeries);
 const headsOfItems: HeadIndex = writtenObjects.rowsOfFunction(headsOfEachItem);
@@ -64,7 +64,7 @@ async function readHeads(
 ): Promise<Link<LineageNodeObject>[]> {
   const heads: Link<LineageNodeObject>[] = [];
   for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(
-    rows.rowsWhere("of", new LinkValue(key)).orderedBy(ascending("head")),
+    rows.rowsWhere("key", new LinkValue(key)).orderedBy(ascending("head")),
   ))
     heads.push(data.head.link);
   return heads;
@@ -119,11 +119,11 @@ const notes = new SchemaLineage([v1, v2]);
 
 describe("an index that reads by a schema lineage", () => {
   it("holds the rows of the written objects of every version, and none of another schema", async () => {
-    const titled = schema("Titled", { text: string(), title: string() });
+    const titledRowSchema = schema("Titled", { text: string(), title: string() });
     const titledNotesOfObject = new NamedFunction(
       crypto.randomUUID(),
       "titled notes",
-      titled,
+      titledRowSchema,
       async function* (closure) {
         if (!notes.hasSchemaNamedBy(closure.root)) return;
         const { text, title } = await notes.read(closure.root.link, closure);
@@ -132,15 +132,15 @@ describe("an index that reads by a schema lineage", () => {
     );
     const queryable = newQueryable(titledNotesOfObject);
     await recordHeads(queryable, Lineage.startingWith(first));
-    const untitled = encodeObject(note, { text: "untitled" });
+    const untitledObject = encodeObject(note, { text: "untitled" });
     const titledObject = encodeObject(titledNote, { title: "Greeting", body: "titled" });
     await queryable.store.commit({
-      roots: [untitled.link, titledObject.link],
-      blobs: [untitled, titledObject, ...notes.blobs],
+      roots: [untitledObject.link, titledObject.link],
+      blobs: [untitledObject, titledObject, ...notes.blobs],
     });
-    await queryable.store.commit(writtenObjectsOf([untitled.link, titledObject.link], Date.now()));
+    await queryable.store.commit(writtenObjectsOf([untitledObject.link, titledObject.link], Date.now()));
     const titledNotes = writtenObjects.rowsOfFunction(titledNotesOfObject);
-    const rows: DataOf<typeof titled>[] = [];
+    const rows: DataOf<typeof titledRowSchema>[] = [];
     for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(
       titledNotes.orderedBy(ascending("text")),
     ))

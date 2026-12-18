@@ -1,7 +1,7 @@
-import { Blob, encodeObject, type Implementation, type Link, ObjectValue, objectFormat } from "@estoc/object";
+import { Blob, Closure, encodeObject, type Implementation, type Link, ObjectValue, objectFormat } from "@estoc/object";
 import { type DataOf, schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { Lineage, readLineage, SchemaLineage } from "../src/index.ts";
+import { Lineage, SchemaLineage } from "../src/index.ts";
 
 interface Note {
   readonly title?: string;
@@ -41,9 +41,7 @@ describe("the schema lineage of versions", () => {
   });
 
   it("holds the closure of its head in its blobs", async () => {
-    const blobs = byLink(notes.blobs);
-    expect((await readLineage(notes.lineage.head.link, blobs)).items).toEqual(notes.lineage.items);
-    for (const link of [noteV1.link, noteV2.link]) expect(blobs.has(link)).toBe(true);
+    await expect(Closure.readFrom(byLink(notes.blobs), notes.lineage.head.link)).resolves.toBeInstanceOf(Closure);
   });
 
   it("has the schema that an object of a version names, and no other", () => {

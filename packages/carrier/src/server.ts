@@ -1,6 +1,6 @@
 import { encodeBundle } from "@estoc/bundle";
 import type { ChannelService } from "@estoc/channel";
-import { decodeMailboxPublicKey } from "@estoc/mailbox";
+import { MailboxPublicKey } from "@estoc/mailbox";
 import { blobsOf, type DataObject, encodeObject } from "@estoc/object";
 import type { UnixMilliseconds } from "@estoc/schema";
 import { hex } from "@scure/base";
@@ -10,8 +10,6 @@ import { readBody } from "./http.ts";
 import type { Mailboxes, OpenMailbox } from "./mailboxes.ts";
 import { Pickups } from "./pickups.ts";
 import { type MailboxOfferData, type MailboxTerms, mailboxOfferSchema } from "./schemas.ts";
-
-const PUBLIC_KEY_LENGTH = 32;
 
 export interface CarrierOptions {
   /** why: set here rather than read from a request, whose host is the requester's to choose. */
@@ -68,10 +66,11 @@ export class Carrier {
    * of another gives them nothing to pick up there.
    */
   async #open(request: Request): Promise<Response> {
-    const key = await readBody(request.body, PUBLIC_KEY_LENGTH);
-    if (key === undefined || !(await isMailboxPublicKey(key)))
-      return answer(400, `a mailbox is opened by an X25519 public key of ${PUBLIC_KEY_LENGTH} bytes`);
-    await this.#mailboxes.open({ hexKey: hex.encode(key), terms: this.#terms });
+    const body = await readBody(request.body, MailboxPublicKey.byteLength);
+    const key = body === undefined ? undefined : await MailboxPublicKey.decode(body).catch(() => undefined);
+    if (key === undefined)
+      return answer(400, `a mailbox is opened by an X25519 public key of ${MailboxPublicKey.byteLength} bytes`);
+    await this.#mailboxes.open({ hexKey: hex.encode(key.bytes), terms: this.#terms });
     return answer(204);
   }
 
@@ -90,12 +89,6 @@ export class Carrier {
     return answer(204);
   }
 }
-
-const isMailboxPublicKey = (bytes: Uint8Array): Promise<boolean> =>
-  decodeMailboxPublicKey(bytes).then(
-    () => true,
-    () => false,
-  );
 
 const answerWithObject = (object: DataObject): Response => bundleAnswer(encodeBundle(object.link, blobsOf(object)));
 

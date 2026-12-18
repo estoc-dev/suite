@@ -177,7 +177,7 @@ describe("a sale sent to a registry", () => {
   };
 
   it("is in force when every message arrives twice, the latest first", async () => {
-    const { send, take } = await withRegistry({ twice: true, isLatestFirst: true });
+    const { send, take } = await withRegistry({ deliversTwice: true, isLatestFirst: true });
     await send(buyer);
     await send(seller);
     const receivedBundles = await take();
@@ -186,7 +186,7 @@ describe("a sale sent to a registry", () => {
   });
 
   it("is not in force while the buyer's signature is lost, and is once the buyer sends it again", async () => {
-    const { send, take } = await withRegistry({ lost: (n) => n === 0 });
+    const { send, take } = await withRegistry({ isLost: (n) => n === 0 });
     await send(buyer);
     await send(seller);
     const receivedBundles = await take();

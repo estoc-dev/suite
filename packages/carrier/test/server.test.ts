@@ -1,6 +1,6 @@
 import { decodeBundle } from "@estoc/bundle";
 import { answerCalls, answerTo, portChannel } from "@estoc/channel";
-import { decodeMailboxPublicKey, MailboxKey } from "@estoc/mailbox";
+import { MailboxKey } from "@estoc/mailbox";
 import { DataObject } from "@estoc/object";
 import { hex } from "@scure/base";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
@@ -178,7 +178,12 @@ describe("a carrier's offer of mailboxes", () => {
     [
       "the SPKI encoding of a key by Web Crypto",
       async () =>
-        new Uint8Array(await crypto.subtle.exportKey("spki", await decodeMailboxPublicKey(mailboxKey.publicKey))),
+        new Uint8Array(
+          await crypto.subtle.exportKey(
+            "spki",
+            await crypto.subtle.importKey("raw", new Uint8Array(mailboxKey.publicKey), "X25519", true, []),
+          ),
+        ),
     ],
   ])("answers 400 to %s in place of the 32 bytes of a key, and opens no mailbox", async (_, body) => {
     const { carrier, mailboxes } = memoryCarrier();

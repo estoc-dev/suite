@@ -1,4 +1,6 @@
-import { type Bundle, decodeBundle } from "@estoc/bundle";
+import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
+import type { Blob, Link } from "@estoc/object";
+import { sendableBlobs } from "@estoc/store";
 import { Aes128Gcm, CipherSuite, DhkemX25519HkdfSha256, HkdfSha256 } from "@hpke/core";
 import { equalBytes } from "@noble/curves/utils.js";
 import { base64urlnopad } from "@scure/base";
@@ -16,48 +18,51 @@ const messageInfo = encoder.encode("Estoc Message");
  */
 const challengeInfo = (origin: string) => encoder.encode(`Estoc Mailbox Key Challenge ${origin}`);
 
-export function decodeMailboxPublicKey(bytes: Uint8Array): Promise<CryptoKey> {
-  return suite.kem.deserializePublicKey(bytes);
-}
-
-async function sealWith(
-  info: Uint8Array,
-  publicKey: CryptoKey,
-  plaintext: Uint8Array,
-): Promise<Uint8Array<ArrayBuffer>> {
-  const { enc, ct } = await suite.seal({ recipientPublicKey: publicKey, info }, plaintext);
-  const ciphertext = new Uint8Array(enc.byteLength + ct.byteLength);
-  ciphertext.set(new Uint8Array(enc));
-  ciphertext.set(new Uint8Array(ct), enc.byteLength);
-  return ciphertext;
-}
-
-export function seal(publicKey: CryptoKey, plaintext: Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
-  return sealWith(messageInfo, publicKey, plaintext);
-}
-
 export interface SealedChallenge {
   readonly challenge: Uint8Array<ArrayBuffer>;
   isAnsweredBy(nonce: Uint8Array): boolean;
 }
 
-/** why: an X25519 key signs nothing, so whoever holds its secret key shows it by opening what is sealed to it. */
-export async function sealChallenge(key: Uint8Array, origin: string): Promise<SealedChallenge> {
-  const nonce = crypto.getRandomValues(new Uint8Array(32));
-  const challenge = await sealWith(challengeInfo(origin), await decodeMailboxPublicKey(key), nonce);
-  return { challenge, isAnsweredBy: (answer) => equalBytes(answer, nonce) };
+export class MailboxPublicKey {
+  static readonly byteLength = suite.kem.publicKeySize;
+  readonly bytes: Uint8Array;
+  readonly #key: CryptoKey;
+
+  private constructor(bytes: Uint8Array, key: CryptoKey) {
+    this.bytes = bytes;
+    this.#key = key;
+  }
+
+  static async decode(bytes: Uint8Array): Promise<MailboxPublicKey> {
+    return new MailboxPublicKey(bytes, await suite.kem.deserializePublicKey(bytes));
+  }
+
+  async seal(root: Link<unknown>, blobs: Iterable<Blob>): Promise<Uint8Array<ArrayBuffer>> {
+    return this.#sealWith(messageInfo, encodeBundle(root, sendableBlobs(blobs)));
+  }
+
+  /** why: an X25519 key signs nothing, so whoever holds its secret key shows it by opening what is sealed to it. */
+  async sealChallenge(origin: string): Promise<SealedChallenge> {
+    const nonce = crypto.getRandomValues(new Uint8Array(32));
+    const challenge = await this.#sealWith(challengeInfo(origin), nonce);
+    return { challenge, isAnsweredBy: (answer) => equalBytes(answer, nonce) };
+  }
+
+  async #sealWith(info: Uint8Array, plaintext: Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
+    const { enc, ct } = await suite.seal({ recipientPublicKey: this.#key, info }, plaintext);
+    const ciphertext = new Uint8Array(enc.byteLength + ct.byteLength);
+    ciphertext.set(new Uint8Array(enc));
+    ciphertext.set(new Uint8Array(ct), enc.byteLength);
+    return ciphertext;
+  }
 }
 
-/**
- * why: the holder keeps the 32 secret bytes, as for a signer, rather than a key Web Crypto holds,
- * so the same key opens messages after a restart.
- */
 export class MailboxKey {
   readonly publicKey: Uint8Array;
-  readonly #keys: CryptoKeyPair;
+  readonly #privateKey: CryptoKey;
 
-  private constructor(keys: CryptoKeyPair, publicKey: Uint8Array) {
-    this.#keys = keys;
+  private constructor(privateKey: CryptoKey, publicKey: Uint8Array) {
+    this.#privateKey = privateKey;
     this.publicKey = publicKey;
   }
 
@@ -67,8 +72,7 @@ export class MailboxKey {
     // private key.
     const { x } = await crypto.subtle.exportKey("jwk", privateKey);
     if (x === undefined) throw new Error("the JWK of an X25519 private key holds no public key");
-    const publicKey = base64urlnopad.decode(x);
-    return new MailboxKey({ privateKey, publicKey: await decodeMailboxPublicKey(publicKey) }, publicKey);
+    return new MailboxKey(privateKey, base64urlnopad.decode(x));
   }
 
   hasPublicKey(publicKey: Uint8Array): boolean {
@@ -87,7 +91,7 @@ export class MailboxKey {
     const { encSize } = suite.kem;
     try {
       const plaintext = await suite.open(
-        { recipientKey: this.#keys, enc: ciphertext.subarray(0, encSize), info },
+        { recipientKey: this.#privateKey, enc: ciphertext.subarray(0, encSize), info },
         ciphertext.subarray(encSize),
       );
       return new Uint8Array(plaintext);

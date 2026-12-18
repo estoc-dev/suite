@@ -34,6 +34,8 @@ export class Post {
   }
 
   async openInbox(makeTransport: (publicKey: Uint8Array) => Blob | Promise<Blob>): Promise<Inbox> {
+    // why: the secret key is 32 bytes that the store keeps, as for a signer, rather than a key that Web Crypto
+    // makes and holds, so the same key opens messages after a restart.
     const secretKey = crypto.getRandomValues(new Uint8Array(32));
     const key = await MailboxKey.fromSecretKey(secretKey);
     const decoded = decodeTransport(await makeTransport(key.publicKey), this.#transports);

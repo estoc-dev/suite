@@ -36,7 +36,7 @@ describe("a conversation of two stores that each recorded the card of the other"
   });
 
   it("lists once a message that arrived twice", async () => {
-    const { alice, bob, a, b } = await aliceAndBob(new Correspondents({ twice: true }));
+    const { alice, bob, a, b } = await aliceAndBob(new Correspondents({ deliversTwice: true }));
     await say(alice, bob, "hi Bob");
     await receiveWhatWaits(bob);
     expect(await linesIn(bob)).toEqual([[a, b, "hi Bob"]]);

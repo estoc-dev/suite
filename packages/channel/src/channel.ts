@@ -201,37 +201,35 @@ export function serveWorkerChannels(scope: Pick<EventTarget, "addEventListener">
   serveNamedPorts(scope, new Map(services));
 }
 
-type Frame = Pick<HTMLIFrameElement, "contentWindow" | "addEventListener" | "remove">;
-
 /**
- * - must: make this before the frame first loads, which the step that puts it in a document does.
- * - must: the document that the frame first loads serves its channels with `serveFrameChannels`.
+ * - must: the document that `attributes` have the frame load first serves its channels with
+ *   `serveFrameChannels`.
  * - must: the page trusts that document with what it sends on these channels, as nothing here tells which
  *   document took them.
- * - must: whoever takes the frame out of its document does it with `remove` here.
+ * - must: the frame leaves its document by `remove` here, and not along with `parent`.
  */
 export class ServingFrame {
-  readonly #frame: Frame;
+  readonly #frame: HTMLIFrameElement;
   readonly #documentPort: MessagePort;
-  readonly #loadListener = new AbortController();
   readonly #end = Promise.withResolvers<void>();
 
-  constructor(frame: Frame) {
-    this.#frame = frame;
+  constructor(parent: Element, attributes: Readonly<Record<string, string>>) {
+    const frame = parent.ownerDocument.createElement("iframe");
+    for (const [name, value] of Object.entries(attributes)) frame.setAttribute(name, value);
     const { port1, port2 } = new MessageChannel();
-    this.#documentPort = port1;
-    const { signal } = this.#loadListener;
     frame.addEventListener(
       "load",
       () => {
-        // why: before its load the frame holds the empty document that it starts with, or one whose script
-        // has not started, and neither takes the port. A sandboxed document has an origin that no target
-        // but "*" names.
+        // why: the listener of the document may not be in place before the load. Only "*" addresses an
+        // opaque origin, which a sandboxed document has.
         frame.contentWindow?.postMessage(port2, "*", [port2]);
-        frame.addEventListener("load", () => this.#endChannels(), { once: true, signal });
+        frame.addEventListener("load", () => this.#endChannels(), { once: true });
       },
-      { once: true, signal },
+      { once: true },
     );
+    parent.append(frame);
+    this.#frame = frame;
+    this.#documentPort = port1;
   }
 
   channelNamed(name: string): Channel {
@@ -248,7 +246,6 @@ export class ServingFrame {
   }
 
   #endChannels(): void {
-    this.#loadListener.abort();
     this.#documentPort.close();
     this.#end.resolve();
   }

@@ -43,13 +43,13 @@ async function openPage(): Promise<Page> {
   return page;
 }
 
-function sandboxedFrameIn(page: Page): Frame {
+function findSandboxedFrame(page: Page): Frame {
   const [frame] = page.frames().filter((frame) => frame !== page.mainFrame());
   assert.exists(frame);
   return frame;
 }
 
-const dividendsReceivedIn = (page: Page) => sandboxedFrameIn(page).evaluate(() => globalThis.dividendsReceived);
+const readDividends = (page: Page) => findSandboxedFrame(page).evaluate(() => globalThis.dividendsReceived);
 
 const closedBeforeReply = "Error: the channel closed before the reply";
 
@@ -69,7 +69,7 @@ describe("the channels to a sandboxed frame", () => {
       globalThis.openSandboxedFrame();
       globalThis.waitInFrame(4);
     });
-    await expect.poll(() => dividendsReceivedIn(page)).toEqual([4]);
+    await expect.poll(() => readDividends(page)).toEqual([4]);
     const outcome = await page.evaluate(() => {
       globalThis.removeSandboxedFrame();
       return globalThis.waitingCallOutcome;
@@ -83,23 +83,34 @@ describe("the channels to a sandboxed frame", () => {
       globalThis.openSandboxedFrame();
       globalThis.waitInFrame(4);
     });
-    await expect.poll(() => dividendsReceivedIn(page)).toEqual([4]);
-    await sandboxedFrameIn(page).evaluate(() => void setTimeout(() => location.reload()));
+    await expect.poll(() => readDividends(page)).toEqual([4]);
+    await findSandboxedFrame(page).evaluate(() => void setTimeout(() => location.reload()));
     expect(await page.evaluate(() => globalThis.waitingCallOutcome)).toBe(closedBeforeReply);
     expect(await page.evaluate(() => globalThis.halveInFrame(8).catch(String))).toBe(closedBeforeReply);
-    expect(await dividendsReceivedIn(page)).toEqual([]);
+    expect(await readDividends(page)).toEqual([]);
   });
 
-  it("give a call made before the frame was removed to no document that the frame loads once it is put back", async () => {
+  it("close once the frame is removed before it loads, which fails a call that no document took", async () => {
     const page = await openPage();
-    const outcomes = await page.evaluate(async () => {
+    const outcome = await page.evaluate(() => {
       globalThis.openSandboxedFrame();
-      const callBeforeRemoval = globalThis.halveInFrame(12).catch(String);
+      const call = globalThis.halveInFrame(12).catch(String);
       globalThis.removeSandboxedFrame();
-      globalThis.openSandboxedFrame();
-      return [await callBeforeRemoval, await globalThis.halveInFrame(14)];
+      return call;
     });
-    expect(outcomes).toEqual([closedBeforeReply, 7]);
-    expect(await dividendsReceivedIn(page)).toEqual([14]);
+    expect(outcome).toBe(closedBeforeReply);
+  });
+
+  it("stay open when a frame that was removed before theirs was opened is removed again", async () => {
+    const page = await openPage();
+    const half = await page.evaluate(() => {
+      const earlierFrame = globalThis.openSandboxedFrame();
+      earlierFrame.remove();
+      globalThis.openSandboxedFrame();
+      earlierFrame.remove();
+      return globalThis.halveInFrame(14);
+    });
+    expect(half).toBe(7);
+    expect(await readDividends(page)).toEqual([14]);
   });
 });

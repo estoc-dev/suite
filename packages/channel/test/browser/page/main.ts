@@ -2,22 +2,18 @@ import { Caller, ServingFrame } from "../../../src/index.ts";
 import { halfCall } from "../../call-kinds.ts";
 
 declare global {
-  var openSandboxedFrame: () => void;
+  var openSandboxedFrame: () => ServingFrame;
   var removeSandboxedFrame: () => void;
   var halveInFrame: (dividend: number) => Promise<number>;
   var waitInFrame: (dividend: number) => void;
   var waitingCallOutcome: Promise<string>;
 }
 
-const frame = document.createElement("iframe");
-frame.setAttribute("sandbox", "allow-scripts");
-frame.src = "/frame.html";
-
 let servingFrame: ServingFrame;
 
 globalThis.openSandboxedFrame = () => {
-  document.body.append(frame);
-  servingFrame = new ServingFrame(frame);
+  servingFrame = new ServingFrame(document.body, { sandbox: "allow-scripts", src: "/frame.html" });
+  return servingFrame;
 };
 
 globalThis.removeSandboxedFrame = () => servingFrame.remove();

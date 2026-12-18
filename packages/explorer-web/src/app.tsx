@@ -5,18 +5,19 @@ import {
   Suspense,
   use,
   useCallback,
-  useEffect,
   useLayoutEffect,
   useRef,
   useState,
   useTransition,
 } from "react";
+import { flushSync } from "react-dom";
+import { createRoot, type Root } from "react-dom/client";
 import { ActionView } from "./action-view.tsx";
 import { ActionsView } from "./actions-view.tsx";
 import { BlobView } from "./blob-view.tsx";
 import { LinksView } from "./links-view.tsx";
 import { ListView } from "./list-view.tsx";
-import { actionsPlace, fragmentOf, type Place, placeIn, schemasPlace } from "./place.ts";
+import { actionsPlace, fragmentOf, type HistoryEntryID, type Place, placeIn, schemasPlace } from "./place.ts";
 import { findShownList, PlaceReader, type PlaceSource, type ShownPlace } from "./place-reading.ts";
 import { messageOf } from "./text.ts";
 
@@ -28,7 +29,7 @@ const failureView = (error: unknown): ReactNode => (
 
 interface Position {
   readonly fragment: string;
-  readonly historyEntry: string;
+  readonly historyEntry: HistoryEntryID;
 }
 
 interface Visit extends Position {
@@ -58,23 +59,23 @@ function readVisit(reader: PlaceReader, { fragment, historyEntry }: Position, pr
   };
 }
 
-function placeView(shown: ShownPlace): ReactNode {
-  switch (shown.kind) {
+function placeView(shownPlace: ShownPlace): ReactNode {
+  switch (shownPlace.kind) {
     case "list":
-      return <ListView list={shown.list} page={shown.page} />;
+      return <ListView list={shownPlace.list} page={shownPlace.page} />;
     case "unlisted":
       return <p className="note">The runtime gives no list of that name.</p>;
     case "links":
-      return <LinksView place={shown.place} page={shown.page} />;
+      return <LinksView place={shownPlace.place} page={shownPlace.page} />;
     case "blob":
-      return <BlobView reading={shown.blob} />;
+      return <BlobView reading={shownPlace.blob} />;
     case "actions":
-      return <ActionsView forms={shown.forms} />;
+      return <ActionsView forms={shownPlace.forms} />;
     case "action":
-      return shown.action === undefined ? (
+      return shownPlace.action === undefined ? (
         <p className="note">The runtime lists no action that takes a request written to that schema.</p>
       ) : (
-        <ActionView reading={shown.action} />
+        <ActionView reading={shownPlace.action} />
       );
   }
 }
@@ -98,7 +99,7 @@ function Explorer({
 }) {
   const lists = use(listsReading);
   if (lists.status === "rejected") return failureView(lists.reason);
-  const shown = use(visit.reading);
+  const placeResult = use(visit.reading);
   const { place } = visit;
   const shownList = findShownList(lists.value, place);
   return (
@@ -133,31 +134,32 @@ function Explorer({
         </nav>
       </header>
       <main className={isPending ? "pending" : undefined}>
-        {shown.status === "rejected" ? (
-          failureView(shown.reason)
+        {placeResult.status === "rejected" ? (
+          failureView(placeResult.reason)
         ) : (
           // why: keyed by the address, so what a place shows apart from it starts anew for another place and says
           // that it is being read, where a transition would wait for it with the place before still shown.
-          <Fragment key={visit.fragment}>{placeView(shown.value)}</Fragment>
+          <Fragment key={visit.fragment}>{placeView(placeResult.value)}</Fragment>
         )}
       </main>
     </>
   );
 }
 
-export function App({ source }: { source: PlaceSource }) {
+function App({ source }: { source: PlaceSource }) {
   const [reader] = useState(() => new PlaceReader(source));
   const [visit, setVisit] = useState(() => readVisit(reader, currentPosition()));
   const [isPending, startTransition] = useTransition();
   // why: a visit is read after the one that was asked for last, which the page may not show yet.
   const lastVisit = useRef(visit);
-  const unshownVisits = useRef<{ readonly visit: Visit; readonly settle: () => void }[]>([]);
-  // why: a visit that a later one replaced before it was shown is settled with that later one.
+  const pendingVisits = useRef<{ readonly visit: Visit; readonly settle: () => void }[]>([]);
   const settleVisitsThrough = useCallback((shownVisit: Visit) => {
-    const index = unshownVisits.current.findIndex((unshown) => unshown.visit === shownVisit);
-    for (const unshown of unshownVisits.current.splice(0, index + 1)) unshown.settle();
+    const index = pendingVisits.current.findIndex((pendingVisit) => pendingVisit.visit === shownVisit);
+    for (const pendingVisit of pendingVisits.current.splice(0, index + 1)) pendingVisit.settle();
   }, []);
-  useEffect(() => {
+  // why: a layout effect, which React runs as it commits the page, where it may run a passive one once the browser
+  // has made a navigation that the page then misses.
+  useLayoutEffect(() => {
     const show = (event: NavigateEvent) => {
       // why: not `hashChange`, which is false of a navigation to the address the page is already at.
       if (!event.destination.sameDocument) return;
@@ -165,11 +167,11 @@ export function App({ source }: { source: PlaceSource }) {
         handler: () => {
           const next = readVisit(reader, currentPosition(), lastVisit.current);
           lastVisit.current = next;
-          const shown = new Promise<void>((settle) => unshownVisits.current.push({ visit: next, settle }));
+          const displayCompletion = new Promise<void>((settle) => pendingVisits.current.push({ visit: next, settle }));
           // why: in a transition the page keeps the place it shows until the next one is read, instead of
           // saying again that it reads the store.
           startTransition(() => setVisit(next));
-          return shown;
+          return displayCompletion;
         },
       });
     };
@@ -188,4 +190,13 @@ export function App({ source }: { source: PlaceSource }) {
       <Explorer lists={reader.lists} visit={visit} isPending={isPending} />
     </Suspense>
   );
+}
+
+// why: committed at once, so the page reads where it is and listens for navigations in one task, where React would
+// commit it in a later one, and a navigation the browser made before then would leave the page at a place the address
+// does not name.
+export function showApp(container: Element, source: PlaceSource): Root {
+  const root = createRoot(container);
+  flushSync(() => root.render(<App source={source} />));
+  return root;
 }

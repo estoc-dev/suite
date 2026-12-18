@@ -15,7 +15,7 @@ import {
 import { array, bytes, link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
+import { assert, describe, expect, it, onTestFinished } from "vitest";
 import type { ActionSource } from "../src/action-page.ts";
 import { ActionSessions } from "../src/action-sessions.ts";
 import { BlobView } from "../src/blob-view.tsx";
@@ -275,20 +275,20 @@ describe("what links to a blob, under its view", () => {
   it("is each object that links to it, as a link to that object", async () => {
     const sources = sourcesOf(2);
     const view = await viewOver(linkedFrom(...sources), target);
-    await vi.waitFor(() => expect(hrefsOf(sectionOf(view), "a")).toEqual(sources.map((link) => `#${link}`)));
+    expect(hrefsOf(sectionOf(view), "a")).toEqual(sources.map((link) => `#${link}`));
     expect(textsOf(view, "h2")).toEqual(["Linked from"]);
     expect(textsOf(sectionOf(view), ".note")).toEqual([]);
   });
 
   it("is said to be nothing where nothing links to it", async () => {
     const view = await viewOver(linkedFrom(), target);
-    await vi.waitFor(() => expect(textsOf(sectionOf(view), ".note")).toEqual(["Nothing the store holds links to it."]));
+    expect(textsOf(sectionOf(view), ".note")).toEqual(["Nothing the store holds links to it."]);
   });
 
   it("is the first of them where there are more, with a link to the page of them among the blobs it was read of", async () => {
     const sources = sourcesOf(12);
     const view = await viewOver(linkedFrom(...sources), target);
-    await vi.waitFor(() => expect(textsOf(sectionOf(view), ".note")).toEqual(["The first 10 of 12 objects."]));
+    expect(textsOf(sectionOf(view), ".note")).toEqual(["The first 10 of 12 objects."]);
     expect(hrefsOf(sectionOf(view), "a")).toEqual([
       ...sources.slice(0, 10).map((link) => `#${link}`),
       `#sources=${encodeURIComponent(target)}&revision=13`,
@@ -301,7 +301,7 @@ describe("what links to a blob, under its view", () => {
       { ...source, sourcesOf: () => Promise.reject(new Error("database is locked")) },
       target,
     );
-    await vi.waitFor(() => expect(textsOf(sectionOf(view), ".problem")).toEqual(["database is locked"]));
+    expect(textsOf(sectionOf(view), ".problem")).toEqual(["database is locked"]);
     expect(textsOf(view, "dt, dd")).toEqual(["Link", target, "Size", "3 bytes"]);
   });
 });
@@ -328,7 +328,7 @@ describe("the actions that take an object, under its view", () => {
 
   it("are listed with each field that takes it, each leading to the form with that field filled in", async () => {
     const view = await viewOver(holding(send, keep), note.link);
-    await vi.waitFor(() => expect(textsOf(view, "h2")).toEqual(["Actions", "Linked from"]));
+    expect(textsOf(view, "h2")).toEqual(["Actions", "Linked from"]);
     const table = view.querySelector("h2 + section");
     assert.instanceOf(table, HTMLElement);
     expect(textsOf(table, "th")).toEqual(["Action", "Field"]);
@@ -338,17 +338,17 @@ describe("the actions that take an object, under its view", () => {
 
   it("are not listed where no field takes objects that fit its schema, nor for bytes that are not an object", async () => {
     const view = await viewOver(holding(send), noteSchema.link);
-    await vi.waitFor(() => expect(textsOf(view, "section:last-of-type .note")).toHaveLength(1));
+    expect(textsOf(view, "section:last-of-type .note")).toHaveLength(1);
     expect(textsOf(view, "h2")).toEqual(["Linked from"]);
     const bytes = await viewOver(sourceHolding(holding(send), photo), photo.link);
-    await vi.waitFor(() => expect(textsOf(bytes, "section:last-of-type .note")).toHaveLength(1));
+    expect(textsOf(bytes, "section:last-of-type .note")).toHaveLength(1);
     expect(textsOf(bytes, "h2")).toEqual(["Linked from"]);
   });
 
   it("are not listed for an object whose data does not fit the schema it is written to", async () => {
     const misfit = new Blob(objectFormat.encode(new ObjectValue(noteSchema.link, { text: 7 })));
     const view = await viewOver(sourceHolding(holding(send, keep), misfit), misfit.link);
-    await vi.waitFor(() => expect(textsOf(view, "section:last-of-type .note")).toHaveLength(1));
+    expect(textsOf(view, "section:last-of-type .note")).toHaveLength(1);
     expect(textsOf(view, ".head .problem")).toEqual(["The data does not fit it: 1 problem."]);
     expect(textsOf(view, "h2")).toEqual(["Linked from"]);
   });
@@ -359,7 +359,7 @@ describe("the actions that take an object, under its view", () => {
       { ...source, actions: () => Promise.reject(new Error("database is locked")) },
       note.link,
     );
-    await vi.waitFor(() => expect(textsOf(view, ".problem")).toEqual(["database is locked"]));
+    expect(textsOf(view, ".problem")).toEqual(["database is locked"]);
     expect(textsOf(view, ".head .title")).toEqual(["Note"]);
     expect(textsOf(view, "h2")).toEqual(["Linked from"]);
   });

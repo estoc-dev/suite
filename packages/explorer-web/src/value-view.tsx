@@ -1,8 +1,9 @@
 import { meaningOf } from "@estoc/inspector";
 import { type Field, isValueList, isValueMap, itemsOf, type Link, LinkValue, type Value } from "@estoc/object";
+import { bytesToHex } from "@noble/hashes/utils.js";
 import type { ReactNode } from "react";
 import { fragmentOf } from "./place.ts";
-import { hexOf, quantityOf } from "./text.ts";
+import { quantityOf } from "./text.ts";
 
 export const linkView = (link: Link<unknown>): ReactNode => (
   <a className="mono link" href={fragmentOf({ blob: link })}>
@@ -23,7 +24,7 @@ export function valueView(value: Value | undefined, type?: Field): ReactNode {
     return (
       <span>
         <span className="muted">{quantityOf(value.length, "byte", "bytes")} </span>
-        <span className="mono bytes">{hexOf(value)}</span>
+        <span className="mono bytes">{bytesToHex(value)}</span>
       </span>
     );
   if (isValueList(value)) {

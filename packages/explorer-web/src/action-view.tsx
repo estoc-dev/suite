@@ -23,7 +23,7 @@ const schemaView = ({ title, link }: SchemaObject): ReactNode => (
 function CandidatesView({
   session,
   name,
-  candidates: { target, objects: reading },
+  candidates: { target, objects },
   isAdded,
 }: {
   session: ActionSession;
@@ -31,7 +31,6 @@ function CandidatesView({
   candidates: Candidates;
   isAdded: boolean;
 }) {
-  const objects = use(reading);
   if (objects.status === "rejected") return <span className="problem">{messageOf(objects.reason)}</span>;
   if (objects.value.links.length === 0)
     return <span className="muted">The store holds no object that fits {target.title}.</span>;
@@ -89,9 +88,7 @@ function InputView({
         />
       )}
       {candidates !== undefined && (
-        <Suspense fallback={<span className="muted">Reading the objects held.</span>}>
-          <CandidatesView session={session} name={name} candidates={candidates} isAdded={entry === "links"} />
-        </Suspense>
+        <CandidatesView session={session} name={name} candidates={candidates} isAdded={entry === "links"} />
       )}
     </>
   );

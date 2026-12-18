@@ -1,14 +1,15 @@
 import type { LinkPage } from "@estoc/app";
 import { isObjectInspection, textOf } from "@estoc/inspector";
 import { AbsentBlob, type Link, MalformedObject } from "@estoc/object";
-import { type ReactNode, Suspense, use } from "react";
+import { bytesToHex } from "@noble/hashes/utils.js";
+import type { ReactNode } from "react";
 import type { TakingField } from "./action-page.ts";
 import type { BlobPage } from "./blob-page.ts";
 import { remainingLinksView } from "./links-view.tsx";
 import { objectView } from "./object-view.tsx";
 import { fragmentOf } from "./place.ts";
 import type { BlobReading } from "./place-reading.ts";
-import { hexOf, messageOf, quantityOf } from "./text.ts";
+import { messageOf, quantityOf } from "./text.ts";
 import { linkView } from "./value-view.tsx";
 
 export function blobPageView({ inspection, reading }: BlobPage): ReactNode {
@@ -41,7 +42,7 @@ export function blobPageView({ inspection, reading }: BlobPage): ReactNode {
       )}
       {bytes.length > 0 &&
         (text === undefined ? (
-          <p className="mono bytes dump">{hexOf(bytes)}</p>
+          <p className="mono bytes dump">{bytesToHex(bytes)}</p>
         ) : (
           <p className="mono string dump">{text}</p>
         ))}
@@ -52,13 +53,12 @@ export function blobPageView({ inspection, reading }: BlobPage): ReactNode {
 const problemView = (error: unknown) => <p className="problem">{messageOf(error)}</p>;
 
 function TakingActionsView({
-  reading,
+  fields,
   object,
 }: {
-  reading: Promise<PromiseSettledResult<readonly TakingField[]>>;
+  fields: PromiseSettledResult<readonly TakingField[]>;
   object: Link<unknown>;
 }) {
-  const fields = use(reading);
   if (fields.status === "rejected") return problemView(fields.reason);
   if (fields.value.length === 0) return null;
   return (
@@ -95,8 +95,7 @@ function TakingActionsView({
   );
 }
 
-function LinkedFromView({ reading, link }: { reading: Promise<PromiseSettledResult<LinkPage>>; link: Link<unknown> }) {
-  const sources = use(reading);
+function LinkedFromView({ sources, link }: { sources: PromiseSettledResult<LinkPage>; link: Link<unknown> }) {
   if (sources.status === "rejected") return problemView(sources.reason);
   if (sources.value.links.length === 0) return <p className="note">Nothing the store holds links to it.</p>;
   return (
@@ -116,16 +115,10 @@ export function BlobView({ reading: { link, page, sources, takingFields } }: { r
     <>
       <h1>Blob</h1>
       <section className="card">{blobPageView(page)}</section>
-      {takingFields !== undefined && (
-        <Suspense>
-          <TakingActionsView reading={takingFields} object={link} />
-        </Suspense>
-      )}
+      {takingFields !== undefined && <TakingActionsView fields={takingFields} object={link} />}
       <h2>Linked from</h2>
       <section className="card">
-        <Suspense fallback={<p className="note">Reading what links to it.</p>}>
-          <LinkedFromView reading={sources} link={link} />
-        </Suspense>
+        <LinkedFromView sources={sources} link={link} />
       </section>
     </>
   );

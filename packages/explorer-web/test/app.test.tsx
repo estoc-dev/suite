@@ -11,11 +11,9 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { array, boolean, bytes, integer, link, optional, schema, set, string, unixMilliseconds } from "@estoc/schema";
-import { flushSync } from "react-dom";
-import { createRoot } from "react-dom/client";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { ActionSource } from "../src/action-page.ts";
-import { App } from "../src/app.tsx";
+import { showApp } from "../src/app.tsx";
 import type { LinkSource } from "../src/link-page.ts";
 import type { Source } from "../src/list-page.ts";
 import {
@@ -33,13 +31,9 @@ import {
 
 type AppSource = Source & ActionSource & LinkSource;
 
-function show(source: AppSource): HTMLElement {
-  const root = document.createElement("div");
+function show(source: AppSource, root = document.createElement("div")): HTMLElement {
   document.body.append(root);
-  const reactRoot = createRoot(root);
-  // why: the page is shown, and listens for navigations, before the test looks at it or navigates, while React
-  // otherwise renders it later.
-  flushSync(() => reactRoot.render(<App source={source} />));
+  const reactRoot = showApp(root, source);
   onTestFinished(() => {
     reactRoot.unmount();
     root.remove();
@@ -95,6 +89,9 @@ function finishOf(promise: Promise<void>): { promise: Promise<void>; isFinished:
 
 /** why: one task is long enough for the page to settle on what it can show without another read. */
 const turn = () => new Promise((resolve) => setTimeout(resolve));
+
+/** why: long enough for the page to commit a place that a navigation names, which takes it more than one task. */
+const pause = () => new Promise((resolve) => setTimeout(resolve, 50));
 
 const textsOf = (root: HTMLElement, selector: string) =>
   Array.from(root.querySelectorAll(selector), (node) => node.textContent);
@@ -390,6 +387,21 @@ describe("the page", () => {
     reading.open();
     await opened;
     expect(textsOf(root, "[role=alert]")).toEqual(["the channel is closed"]);
+  });
+
+  it("shows the place of a navigation made as soon as the page says that it reads the store", async () => {
+    location.hash = "#list=Others";
+    const root = document.createElement("div");
+    let opened: Promise<void> | undefined;
+    new MutationObserver((_, observer) => {
+      observer.disconnect();
+      opened = open("#list=Entries");
+    }).observe(root, { childList: true });
+    show(sourceOf(listOf("Entries", entriesOf(3)), listOf("Others", [])), root);
+    await vi.waitFor(() => expect(opened).toBeDefined());
+    await opened;
+    expect(textsOf(root, "h1")).toEqual(["Entries"]);
+    expect(cellsOf(root)).toHaveLength(3);
   });
 
   it("leaves a navigation to another document to the browser", async () => {
@@ -704,7 +716,7 @@ describe("the page of an action", () => {
     await vi.waitFor(() => expect(textsOf(root, "section tbody tr")).toContain('text"good day!"string'));
   });
 
-  it("shows the form, what was typed and the result again with no read of the source", async () => {
+  it("shows the form, what was typed and the result again after the source closes", async () => {
     location.hash = "#actions";
     const { source, close } = closing(sourceHolding(sourceWithActions(sourceOf(), greet, tick), entry));
     const root = show(source);
@@ -780,6 +792,32 @@ describe("the page of an action", () => {
     perform(root);
     await vi.waitFor(() => expect(textsOf(root, "section tbody tr")).toContain(`to${other}link`));
     expect(typedIn(root)).toContainEqual(["words", "good day"]);
+  });
+
+  it("finishes a navigation back to the form only once it shows the objects held that a field takes", async () => {
+    location.hash = placeOf(greet);
+    const source = sourceHolding(
+      sourceWithActions(sourceWithLinks(sourceOf(), { objects: [[entrySchema.link, entry.link]] }), greet),
+      entry,
+      ...entrySchema.blobs,
+    );
+    const reading = gate();
+    let isHeldBack = false;
+    const root = show({
+      ...source,
+      async objectsOf(...asked) {
+        if (isHeldBack) await reading.permissionToRead;
+        return source.objectsOf(...asked);
+      },
+    });
+    await vi.waitFor(() => expect(textsOf(root, ".candidates a")).toEqual([entry.link]));
+    await open(`#${entry.link}`);
+    isHeldBack = true;
+    const back = goBackTo(placeOf(greet)).then(() => textsOf(root, ".candidates a"));
+    await pause();
+    expect(textsOf(root, "h1")).toEqual(["Blob"]);
+    reading.open();
+    expect(await back).toEqual([entry.link]);
   });
 
   it("adds an object that is used to a field of links, after what is typed for it", async () => {
@@ -1016,6 +1054,38 @@ describe("the page of a blob", () => {
       expect(textsOf(root, "section:last-of-type .note")).toEqual(["Nothing the store holds links to it."]),
     );
     expect(textsOf(root, ".sources a")).toEqual([]);
+  });
+
+  it("finishes a navigation back to a blob only once it shows what links to it", async () => {
+    location.hash = `#${entry.link}`;
+    const links = sourceHolding(sourceWithLinks(sourceOf(), { links: [[entry.link, source]] }), entry);
+    const reading = gate();
+    let isHeldBack = false;
+    const root = show({
+      ...links,
+      async sourcesOf(...asked) {
+        if (isHeldBack) await reading.permissionToRead;
+        return links.sourcesOf(...asked);
+      },
+    });
+    await vi.waitFor(() => expect(textsOf(root, ".sources a")).toEqual([source]));
+    await open(`#${source}`);
+    isHeldBack = true;
+    const back = goBackTo(`#${entry.link}`).then(() => textsOf(root, ".sources a"));
+    await pause();
+    expect(textsOf(root, ".head dd")).toEqual([source]);
+    reading.open();
+    expect(await back).toEqual([source]);
+  });
+
+  it("finishes a navigation to a blob once it shows why what links to it was not read", async () => {
+    const root = show({
+      ...sourceHolding(sourceOf(), entry),
+      sourcesOf: () => Promise.reject(new Error("database is locked")),
+    });
+    await open(`#${entry.link}`);
+    expect(textsOf(root, "h1")).toEqual(["Blob"]);
+    expect(textsOf(root, "section:last-of-type .problem")).toEqual(["database is locked"]);
   });
 });
 

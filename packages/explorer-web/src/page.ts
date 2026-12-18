@@ -1,7 +1,6 @@
 import { Client } from "@estoc/app";
 import type { Channel } from "@estoc/channel";
-import { createRoot } from "react-dom/client";
-import { App } from "./app.tsx";
+import { showApp } from "./app.tsx";
 
 export function showExplorer(channel: Channel): void {
   const client = new Client({
@@ -15,5 +14,5 @@ export function showExplorer(channel: Channel): void {
   });
   const app = document.querySelector("#app");
   if (app === null) throw new Error("the page holds no element #app");
-  createRoot(app).render(<App source={client} />);
+  showApp(app, client);
 }

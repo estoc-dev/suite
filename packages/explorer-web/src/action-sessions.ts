@@ -3,8 +3,8 @@ import type { Blob, Link, SchemaObject } from "@estoc/object";
 import { type ActionForm, type ActionSource, readActionForms, readResultPage, requestOf } from "./action-page.ts";
 import type { BlobPage } from "./blob-page.ts";
 import { shownLinkLimit } from "./link-page.ts";
-import type { ActionPlace } from "./place.ts";
-import { settled } from "./settled.ts";
+import type { ActionPlace, HistoryEntryID } from "./place.ts";
+import { settleReading } from "./settle-reading.ts";
 
 export type ActionState =
   | { readonly kind: "performing" }
@@ -54,7 +54,7 @@ export class ActionSession {
     this.#setState({ kind: "performing" });
     try {
       const { result, commits } = await this.#source.performEncoded(requestOf(this.form, this.#texts));
-      const resultPage = settled(readResultPage(this.#source, this.form, result));
+      const resultPage = settleReading(readResultPage(this.#source, this.form, result));
       this.#setState({ kind: "performed", result, commits, resultPage });
     } catch (error) {
       this.#setState({ kind: "failed", error });
@@ -79,7 +79,7 @@ export class ActionSession {
 export class ActionSessions {
   readonly #source: ActionSource;
   #sessions: Promise<readonly ActionSession[]> | undefined;
-  readonly #filledHistoryEntries = new Set<string>();
+  readonly #filledHistoryEntries = new Set<HistoryEntryID>();
 
   constructor(source: ActionSource) {
     this.#source = source;
@@ -96,8 +96,7 @@ export class ActionSessions {
     return this.#sessions;
   }
 
-  /** must: give a `historyEntry` that tells the entry of the browser history at `place` from every other entry. */
-  async enter({ action, filledField }: ActionPlace, historyEntry: string): Promise<ActionSession | undefined> {
+  async enter({ action, filledField }: ActionPlace, historyEntry: HistoryEntryID): Promise<ActionSession | undefined> {
     const session = (await this.all()).find(({ form }) => form.request.link === action);
     if (filledField !== undefined && !this.#filledHistoryEntries.has(historyEntry)) {
       this.#filledHistoryEntries.add(historyEntry);

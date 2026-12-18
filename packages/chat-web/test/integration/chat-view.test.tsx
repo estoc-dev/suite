@@ -7,7 +7,8 @@ import { chatMessagesList, givenCardsList, writtenCardsList } from "@estoc/chat/
 import { makeCard, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
 import type { SignatureData } from "@estoc/identity";
 import type { DataObject, LinkValue } from "@estoc/object";
-import { render } from "@solidjs/web";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
 import { afterEach, assert, describe, expect, it, onTestFinished } from "vitest";
 import { cardFragmentOf } from "../../src/card-link.ts";
 import { ChatView } from "../../src/chat-view.tsx";
@@ -50,9 +51,11 @@ type Source = Pick<Client, "rowsOf" | "perform" | "bundleFileOf">;
 function show({ client, growth }: Page, carrierOrigin: string, source: Source = client): HTMLElement {
   const root = document.createElement("div");
   document.body.append(root);
-  const dispose = render(() => <ChatView source={source} growth={growth} carrierOrigin={carrierOrigin} />, root);
+  const reactRoot = createRoot(root);
+  // why: the page is shown before the test looks at it, while React otherwise renders it later.
+  flushSync(() => reactRoot.render(<ChatView source={source} growth={growth} carrierOrigin={carrierOrigin} />));
   onTestFinished(() => {
-    dispose();
+    reactRoot.unmount();
     root.remove();
   });
   return root;

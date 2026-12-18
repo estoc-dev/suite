@@ -3,8 +3,7 @@ import { type ChatMessageData, writeTextMessage } from "@estoc/chat";
 import { type RecordedContactData, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
 import type { SignatureData } from "@estoc/identity";
 import { type DataObject, type Link, LinkValue } from "@estoc/object";
-import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cardFileIn, cardFragmentOf } from "./card-link.ts";
 import { type ChatReading, readChat, type WrittenCard } from "./chat-reading.ts";
 import { type Conversation, conversationsOf } from "./conversations.ts";
@@ -17,17 +16,17 @@ type Failure = { readonly error: unknown };
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-const failureView = (failure: Failure): JSX.Element => (
-  <p class="problem" role="alert">
+const failureView = (failure: Failure): ReactNode => (
+  <p className="problem" role="alert">
     {messageOf(failure.error)}
   </p>
 );
 
 const shortNameOf = (identifier: Link<unknown>): string => `${identifier.slice(0, 15)}…`;
 
-function createSubmission<A extends readonly unknown[]>(run: (...parameters: A) => Promise<void>) {
-  const [isRunning, setIsRunning] = createSignal(false);
-  const [failure, setFailure] = createSignal<Failure>();
+function useSubmission<A extends readonly unknown[]>(run: (...parameters: A) => Promise<void>) {
+  const [isRunning, setIsRunning] = useState(false);
+  const [failure, setFailure] = useState<Failure>();
   return {
     isRunning,
     failure,
@@ -44,115 +43,118 @@ function createSubmission<A extends readonly unknown[]>(run: (...parameters: A) 
   };
 }
 
-function StartForm(props: { carrierOrigin: string; onStart: (name: string) => Promise<void> }) {
-  const start = createSubmission((name: string) => props.onStart(name));
-  let field!: HTMLInputElement;
+function StartForm({ carrierOrigin, onStart }: { carrierOrigin: string; onStart: (name: string) => Promise<void> }) {
+  const submission = useSubmission(onStart);
+  const field = useRef<HTMLInputElement>(null);
   return (
-    <main class="start">
+    <main className="start">
       <h1>Chat</h1>
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          const name = field.value.trim();
-          if (name !== "") void start.submit(name);
+          // biome-ignore lint/style/noNonNullAssertion: the field is in the form that is submitted.
+          const name = field.current!.value.trim();
+          if (name !== "") void submission.submit(name);
         }}
       >
-        <fieldset disabled={start.isRunning()}>
+        <fieldset disabled={submission.isRunning}>
           <label>
             Your name
-            <input ref={field} type="text" autocomplete="off" />
+            <input ref={field} type="text" autoComplete="off" />
           </label>
-          <p class="foot">
+          <p className="foot">
             <button type="submit">Start</button>
           </p>
         </fieldset>
-        <Show when={start.failure()}>{(failure) => failureView(failure())}</Show>
+        {submission.failure !== undefined && failureView(submission.failure)}
       </form>
-      <p class="note">
-        Starting creates an identity that this browser keeps, opens a mailbox at {props.carrierOrigin} and makes a card
-        of the name.
+      <p className="note">
+        Starting creates an identity that this browser keeps, opens a mailbox at {carrierOrigin} and makes a card of the
+        name.
       </p>
     </main>
   );
 }
 
-function CardLink(props: { writtenCard: WrittenCard }) {
-  const link = () => `${location.origin}${location.pathname}${cardFragmentOf(props.writtenCard.file)}`;
-  const [isCopied, setIsCopied] = createSignal(false);
+function CardLink({ writtenCard }: { writtenCard: WrittenCard }) {
+  const link = `${location.origin}${location.pathname}${cardFragmentOf(writtenCard.file)}`;
+  const [isCopied, setIsCopied] = useState(false);
   return (
-    <section class="self">
-      <h1>{props.writtenCard.name}</h1>
-      <p class="foot">
-        <input type="text" readonly aria-label="Link of your card" value={link()} />
+    <section className="self">
+      <h1>{writtenCard.name}</h1>
+      <p className="foot">
+        <input type="text" readOnly aria-label="Link of your card" value={link} />
         <button
           type="button"
-          class="quiet"
+          className="quiet"
           onClick={async () => {
-            await navigator.clipboard.writeText(link());
+            await navigator.clipboard.writeText(link);
             setIsCopied(true);
           }}
         >
-          {isCopied() ? "Copied" : "Copy"}
+          {isCopied ? "Copied" : "Copy"}
         </button>
       </p>
-      <p class="note">Whoever opens the link of your card can add you to their contacts, which sends you their card.</p>
+      <p className="note">
+        Whoever opens the link of your card can add you to their contacts, which sends you their card.
+      </p>
     </section>
   );
 }
 
-function OfferedCard(props: { onAdd: () => Promise<void>; onDismiss: () => void }) {
-  const adding = createSubmission(() => props.onAdd());
+function OfferedCard({ onAdd, onDismiss }: { onAdd: () => Promise<void>; onDismiss: () => void }) {
+  const submission = useSubmission(onAdd);
   return (
-    <section class="offer">
+    <section className="offer">
       <p>The link that this page was opened at holds a card.</p>
-      <p class="note">Adding it sends your card to the one it is of, so that they can write to you.</p>
-      <fieldset disabled={adding.isRunning()}>
-        <p class="foot">
-          <button type="button" onClick={() => void adding.submit()}>
+      <p className="note">Adding it sends your card to the one it is of, so that they can write to you.</p>
+      <fieldset disabled={submission.isRunning}>
+        <p className="foot">
+          <button type="button" onClick={() => void submission.submit()}>
             Add to contacts
           </button>
-          <button type="button" class="quiet" onClick={() => props.onDismiss()}>
+          <button type="button" className="quiet" onClick={onDismiss}>
             Not now
           </button>
         </p>
       </fieldset>
-      <Show when={adding.failure()}>{(failure) => failureView(failure())}</Show>
+      {submission.failure !== undefined && failureView(submission.failure)}
     </section>
   );
 }
 
-function MessageForm(props: { isShown: boolean; onWrite: (text: string) => Promise<void> }) {
-  let form!: HTMLFormElement;
-  let field!: HTMLTextAreaElement;
-  const writing = createSubmission(async (text: string) => {
-    await props.onWrite(text);
+function MessageForm({ isShown, onWrite }: { isShown: boolean; onWrite: (text: string) => Promise<void> }) {
+  const field = useRef<HTMLTextAreaElement>(null);
+  const submission = useSubmission(async (form: HTMLFormElement, text: string) => {
+    await onWrite(text);
     form.reset();
   });
   return (
     <form
-      ref={form}
-      hidden={!props.isShown}
+      hidden={!isShown}
       onSubmit={(event) => {
         event.preventDefault();
-        if (field.value.trim() !== "") void writing.submit(field.value);
+        // biome-ignore lint/style/noNonNullAssertion: the field is in the form that is submitted.
+        const text = field.current!.value;
+        if (text.trim() !== "") void submission.submit(event.currentTarget, text);
       }}
     >
       {/* why: what is typed while the message is written would be lost as the form is emptied, so nothing is typed then. */}
-      <fieldset disabled={writing.isRunning()}>
+      <fieldset disabled={submission.isRunning}>
         <textarea
           ref={field}
           aria-label="Message"
-          rows="2"
+          rows={2}
           onKeyDown={(event) => {
             // why: while a text is composed, Enter picks what the input method offers.
-            if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
             event.preventDefault();
-            form.requestSubmit();
+            event.currentTarget.form?.requestSubmit();
           }}
         />
         <button type="submit">Send</button>
       </fieldset>
-      <Show when={writing.failure()}>{(failure) => failureView(failure())}</Show>
+      {submission.failure !== undefined && failureView(submission.failure)}
     </form>
   );
 }
@@ -163,12 +165,12 @@ type StartedSend = "pending" | "sent" | Failure;
  * why: what came of a send is kept by its message and not by the form that wrote the message, as a message
  * is also sent from the list, and the next is written while one is sent.
  */
-function createSends(send: (message: ChatMessageData["message"]) => Promise<unknown>) {
-  const [sendsByMessage, setSendsByMessage] = createSignal<ReadonlyMap<Link<unknown>, StartedSend>>(new Map());
-  const put = (message: Link<unknown>, send: StartedSend) =>
-    setSendsByMessage((held) => new Map(held).set(message, send));
+function useSends(send: (message: ChatMessageData["message"]) => Promise<unknown>) {
+  const [sendsByMessage, setSendsByMessage] = useState<ReadonlyMap<Link<unknown>, StartedSend>>(new Map());
+  const put = (message: Link<unknown>, startedSend: StartedSend) =>
+    setSendsByMessage((heldSends) => new Map(heldSends).set(message, startedSend));
   return {
-    startedSendOf: (message: Link<unknown>): StartedSend | undefined => sendsByMessage().get(message),
+    startedSendOf: (message: Link<unknown>): StartedSend | undefined => sendsByMessage.get(message),
     async start(message: ChatMessageData["message"]): Promise<void> {
       put(message.link, "pending");
       await send(message).then(
@@ -179,132 +181,145 @@ function createSends(send: (message: ChatMessageData["message"]) => Promise<unkn
   };
 }
 
-type Sends = ReturnType<typeof createSends>;
+type Sends = ReturnType<typeof useSends>;
 
-function SendOfMessage(props: { what: string; startedSend: StartedSend | undefined; onSend: () => void }) {
-  const failure = () => (typeof props.startedSend === "object" ? props.startedSend : undefined);
+function SendOfMessage({
+  what,
+  startedSend,
+  onSend,
+}: {
+  what: string;
+  startedSend: StartedSend | undefined;
+  onSend: () => void;
+}) {
+  if (startedSend === "sent") return null;
+  if (startedSend === "pending") return <p className="note">Sending.</p>;
   return (
-    <Show when={props.startedSend !== "sent"}>
-      <Show when={props.startedSend !== "pending"} fallback={<p class="note">Sending.</p>}>
-        <Show when={failure()} fallback={<p class="note">No send of {props.what} is recorded.</p>}>
-          {(shownFailure) => (
-            <p class="problem" role="alert">
-              {/* why: the mailbox may have taken a message whose `send` fails, as when its answer is lost. */}
-              Whether its mailbox took the last send of {props.what} is not known: {messageOf(shownFailure().error)}
-            </p>
-          )}
-        </Show>
-        <button type="button" class="quiet" onClick={() => props.onSend()}>
-          Send it
-        </button>
-      </Show>
-    </Show>
+    <>
+      {startedSend === undefined ? (
+        <p className="note">No send of {what} is recorded.</p>
+      ) : (
+        <p className="problem" role="alert">
+          {/* why: the mailbox may have taken a message whose `send` fails, as when its answer is lost. */}
+          Whether its mailbox took the last send of {what} is not known: {messageOf(startedSend.error)}
+        </p>
+      )}
+      <button type="button" className="quiet" onClick={onSend}>
+        Send it
+      </button>
+    </>
   );
 }
 
-function ConversationView(props: {
+function ConversationView({
+  self,
+  conversation,
+  sends,
+  children,
+}: {
   self: Link<unknown>;
   conversation: Conversation;
   sends: Sends;
-  children: JSX.Element;
+  children: ReactNode;
 }) {
-  let list!: HTMLOListElement;
-  createEffect(
-    () => [props.conversation.other, props.conversation.messages.length],
-    () => {
-      list.scrollTop = list.scrollHeight;
-    },
-  );
-  const ownUnsentCards = () =>
-    props.conversation.ownGivenCards.filter(({ outboundBundle }) => outboundBundle === undefined);
+  const list = useRef<HTMLOListElement>(null);
+  // why: the list is scrolled before the browser paints it, so that it is not shown where it was first.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the list goes to its last message as it comes to show another conversation or another message, and stays where it was scrolled to otherwise.
+  useLayoutEffect(() => {
+    if (list.current !== null) list.current.scrollTop = list.current.scrollHeight;
+  }, [conversation.other, conversation.messages.length]);
+  const ownUnsentCards = conversation.ownGivenCards.filter(({ outboundBundle }) => outboundBundle === undefined);
   return (
-    <section class="conversation">
-      <header class="foot" title={props.conversation.other}>
-        <h2>{props.conversation.cardOfOther?.name ?? shortNameOf(props.conversation.other)}</h2>
-        <Show when={props.conversation.cardOfOther !== undefined}>
-          <span class="muted">{shortNameOf(props.conversation.other)}</span>
-        </Show>
+    <section className="conversation">
+      <header className="foot" title={conversation.other}>
+        <h2>{conversation.cardOfOther?.name ?? shortNameOf(conversation.other)}</h2>
+        {conversation.cardOfOther !== undefined && <span className="muted">{shortNameOf(conversation.other)}</span>}
       </header>
-      <ol ref={list} class="messages">
-        <For each={props.conversation.messages} keyed={(message) => message.message.link}>
-          {(message) => (
-            <li class={message().from.link === props.self ? "message mine" : "message"}>
-              <p class="text">{message().text}</p>
-              <MessageTime at={message().at} />
-              <Show when={message().from.link === props.self && message().outboundBundle === undefined}>
-                <SendOfMessage
-                  what="this message"
-                  startedSend={props.sends.startedSendOf(message().message.link)}
-                  onSend={() => void props.sends.start(message().message)}
-                />
-              </Show>
-            </li>
-          )}
-        </For>
-      </ol>
-      <Show when={props.conversation.messages.length === 0}>
-        <p class="note">No messages yet.</p>
-      </Show>
-      <Show when={ownUnsentCards().length > 0}>
-        <ul class="given-cards">
-          <For each={ownUnsentCards()} keyed={(given) => given.message.link}>
-            {(given) => (
-              <li>
-                <SendOfMessage
-                  what="your card"
-                  startedSend={props.sends.startedSendOf(given().message.link)}
-                  onSend={() => void props.sends.start(given().message)}
-                />
-              </li>
+      <ol ref={list} className="messages">
+        {conversation.messages.map((message) => (
+          <li key={message.message.link} className={message.from.link === self ? "message mine" : "message"}>
+            <p className="text">{message.text}</p>
+            <MessageTime at={message.at} />
+            {message.from.link === self && message.outboundBundle === undefined && (
+              <SendOfMessage
+                what="this message"
+                startedSend={sends.startedSendOf(message.message.link)}
+                onSend={() => void sends.start(message.message)}
+              />
             )}
-          </For>
+          </li>
+        ))}
+      </ol>
+      {conversation.messages.length === 0 && <p className="note">No messages yet.</p>}
+      {ownUnsentCards.length > 0 && (
+        <ul className="given-cards">
+          {ownUnsentCards.map((given) => (
+            <li key={given.message.link}>
+              <SendOfMessage
+                what="your card"
+                startedSend={sends.startedSendOf(given.message.link)}
+                onSend={() => void sends.start(given.message)}
+              />
+            </li>
+          ))}
         </ul>
-      </Show>
-      {props.children}
+      )}
+      {children}
     </section>
   );
 }
 
-function Peers(props: {
+function Peers({
+  label,
+  conversations,
+  shown,
+  onPick,
+  children,
+}: {
   label: string;
   conversations: readonly Conversation[];
   shown: Link<unknown> | undefined;
   onPick: (other: Link<unknown>) => void;
-  children?: JSX.Element;
+  children?: ReactNode;
 }) {
   return (
-    <nav aria-label={props.label}>
-      <h2>{props.label}</h2>
-      {props.children}
+    <nav aria-label={label}>
+      <h2>{label}</h2>
+      {children}
       <ul>
-        <For each={props.conversations} keyed={(conversation) => conversation.other}>
-          {(conversation) => (
-            <li>
-              <button
-                type="button"
-                class="peer"
-                title={conversation().other}
-                aria-current={conversation().other === props.shown ? "true" : undefined}
-                onClick={() => props.onPick(conversation().other)}
-              >
-                <Show when={conversation().cardOfOther} fallback={shortNameOf(conversation().other)}>
-                  {(card) => (
-                    <>
-                      <span class="name">{card().name}</span>
-                      <span class="muted">{shortNameOf(conversation().other)}</span>
-                    </>
-                  )}
-                </Show>
-              </button>
-            </li>
-          )}
-        </For>
+        {conversations.map((conversation) => (
+          <li key={conversation.other}>
+            <button
+              type="button"
+              className="peer"
+              title={conversation.other}
+              aria-current={conversation.other === shown ? "true" : undefined}
+              onClick={() => onPick(conversation.other)}
+            >
+              {conversation.cardOfOther === undefined ? (
+                shortNameOf(conversation.other)
+              ) : (
+                <>
+                  <span className="name">{conversation.cardOfOther.name}</span>
+                  <span className="muted">{shortNameOf(conversation.other)}</span>
+                </>
+              )}
+            </button>
+          </li>
+        ))}
       </ul>
     </nav>
   );
 }
 
-function StartedChat(props: {
+function StartedChat({
+  source,
+  reading,
+  writtenCard,
+  offeredFragment,
+  onAddCardIn,
+  onDismissOfferedCardIn,
+}: {
   source: ChatSource;
   reading: ChatReading;
   writtenCard: WrittenCard;
@@ -312,123 +327,128 @@ function StartedChat(props: {
   onAddCardIn: (fragment: string) => Promise<RecordedContactData>;
   onDismissOfferedCardIn: (fragment: string) => boolean;
 }) {
-  const self = () => props.writtenCard.identifier.link;
-  const conversations = createMemo(() => conversationsOf(self(), props.reading));
-  const listedConversations = createMemo(() => [...conversations().contacts, ...conversations().others]);
-  const [pickedOther, setPickedOther] = createSignal<Link<unknown>>();
-  const shownConversation = createMemo(() => listedConversations().find(({ other }) => other === pickedOther()));
-  const sends = createSends((message) => props.source.perform(sendMessage, { message }));
+  const self = writtenCard.identifier.link;
+  const conversations = conversationsOf(self, reading);
+  const listedConversations = [...conversations.contacts, ...conversations.others];
+  const [pickedOther, setPickedOther] = useState<Link<unknown>>();
+  const shownConversation = listedConversations.find(({ other }) => other === pickedOther);
+  const sends = useSends((message) => source.perform(sendMessage, { message }));
 
   async function giveOwnCardTo(to: RecordedContactData["identifier"]) {
-    const request = { actor: props.writtenCard.signedIdentity, to, body: props.writtenCard.card };
-    return (await props.source.perform(writeMessage, request)).result.data.message;
+    const request = { actor: writtenCard.signedIdentity, to, body: writtenCard.card };
+    return (await source.perform(writeMessage, request)).result.data.message;
   }
 
   async function write(to: Link<unknown>, text: string): Promise<void> {
-    const request = { actor: props.writtenCard.signedIdentity, to: new LinkValue(to), text };
-    const { message } = (await props.source.perform(writeTextMessage, request)).result.data;
+    const request = { actor: writtenCard.signedIdentity, to: new LinkValue(to), text };
+    const { message } = (await source.perform(writeTextMessage, request)).result.data;
     void sends.start(message);
   }
 
   return (
-    <main class="chat">
+    <main className="chat">
       <aside>
-        <CardLink writtenCard={props.writtenCard} />
-        <Show when={props.offeredFragment} keyed>
-          {(offeredFragment) => (
-            <OfferedCard
-              onAdd={async () => {
-                const { identifier } = await props.onAddCardIn(offeredFragment);
-                void sends.start(await giveOwnCardTo(identifier));
-                if (props.onDismissOfferedCardIn(offeredFragment)) setPickedOther(identifier.link);
-              }}
-              onDismiss={() => props.onDismissOfferedCardIn(offeredFragment)}
-            />
-          )}
-        </Show>
+        <CardLink writtenCard={writtenCard} />
+        {offeredFragment !== undefined && (
+          <OfferedCard
+            key={offeredFragment}
+            onAdd={async () => {
+              const { identifier } = await onAddCardIn(offeredFragment);
+              void sends.start(await giveOwnCardTo(identifier));
+              if (onDismissOfferedCardIn(offeredFragment)) setPickedOther(identifier.link);
+            }}
+            onDismiss={() => onDismissOfferedCardIn(offeredFragment)}
+          />
+        )}
         <Peers
           label="Contacts"
-          conversations={conversations().contacts}
-          shown={shownConversation()?.other}
+          conversations={conversations.contacts}
+          shown={shownConversation?.other}
           onPick={setPickedOther}
         >
-          <Show when={conversations().contacts.length === 0}>
-            <p class="note">No contacts yet. Open the link of a card to add one.</p>
-          </Show>
+          {conversations.contacts.length === 0 && (
+            <p className="note">No contacts yet. Open the link of a card to add one.</p>
+          )}
         </Peers>
-        <Show when={conversations().others.length > 0}>
+        {conversations.others.length > 0 && (
           <Peers
             label="Others"
-            conversations={conversations().others}
-            shown={shownConversation()?.other}
+            conversations={conversations.others}
+            shown={shownConversation?.other}
             onPick={setPickedOther}
           />
-        </Show>
-      </aside>
-      <Show
-        when={shownConversation()}
-        fallback={
-          <Show when={listedConversations().length > 0}>
-            <p class="note">Choose a conversation to read what you wrote to each other.</p>
-          </Show>
-        }
-      >
-        {(shown) => (
-          <ConversationView self={self()} conversation={shown()} sends={sends}>
-            {/* why: a form for each conversation for as long as it is listed, and not one for the conversation
-                that is shown, so what is typed in one and what came of writing it are kept while another is shown. */}
-            <For
-              each={listedConversations().filter(({ cardOfOther }) => cardOfOther !== undefined)}
-              keyed={(conversation) => conversation.other}
-            >
-              {(conversation) => (
-                <MessageForm
-                  isShown={conversation().other === shown().other}
-                  onWrite={(text) => write(conversation().other, text)}
-                />
-              )}
-            </For>
-            <Show when={shown().cardOfOther === undefined}>
-              <p class="note">No card that this identity gave you says where to write back.</p>
-            </Show>
-          </ConversationView>
         )}
-      </Show>
+      </aside>
+      {shownConversation !== undefined ? (
+        <ConversationView self={self} conversation={shownConversation} sends={sends}>
+          {/* why: a form for each conversation for as long as it is listed, and not one for the conversation
+              that is shown, so what is typed in one and what came of writing it are kept while another is shown. */}
+          {listedConversations
+            .filter(({ cardOfOther }) => cardOfOther !== undefined)
+            .map((conversation) => (
+              <MessageForm
+                key={conversation.other}
+                isShown={conversation.other === shownConversation.other}
+                onWrite={(text) => write(conversation.other, text)}
+              />
+            ))}
+          {shownConversation.cardOfOther === undefined && (
+            <p className="note">No card that this identity gave you says where to write back.</p>
+          )}
+        </ConversationView>
+      ) : (
+        listedConversations.length > 0 && (
+          <p className="note">Choose a conversation to read what you wrote to each other.</p>
+        )
+      )}
     </main>
   );
 }
 
-export function ChatView(props: { source: ChatSource; growth: Pick<Growth, "revisionPast">; carrierOrigin: string }) {
-  const [reading, setReading] = createSignal<ChatReading>();
-  const [failure, setFailure] = createSignal<Failure>();
-  const [fragment, setFragment] = createSignal(location.hash);
+function useChatReading(source: ChatSource, growth: Pick<Growth, "revisionPast">) {
+  const [reading, setReading] = useState<ChatReading>();
+  const [failure, setFailure] = useState<Failure>();
 
   // why: readings overlap, as adding a card reads while the store is read as it grows, and the one that
   // ends last may be of the earlier store.
-  async function read(): Promise<ChatReading> {
-    const chat = await readChat(props.source);
-    setReading((shown) => (shown !== undefined && shown.revision > chat.revision ? shown : chat));
+  const read = useCallback(async (): Promise<ChatReading> => {
+    const chat = await readChat(source);
+    setReading((shownReading) =>
+      shownReading !== undefined && shownReading.revision > chat.revision ? shownReading : chat,
+    );
     return chat;
-  }
+  }, [source]);
 
-  let isShown = true;
-  const showFragment = () => setFragment(location.hash);
-  window.addEventListener("hashchange", showFragment);
-  onCleanup(() => {
-    isShown = false;
-    window.removeEventListener("hashchange", showFragment);
-  });
-
-  async function readAsStoreGrows(): Promise<void> {
-    let { revision } = await read();
-    while (isShown) {
-      await props.growth.revisionPast(revision);
-      ({ revision } = await read());
+  useEffect(() => {
+    let isShown = true;
+    async function readAsStoreGrows(): Promise<void> {
+      let { revision } = await read();
+      while (isShown) {
+        await growth.revisionPast(revision);
+        ({ revision } = await read());
+      }
     }
-  }
-  readAsStoreGrows().catch((error: unknown) => {
-    if (isShown) setFailure({ error });
-  });
+    readAsStoreGrows().catch((error: unknown) => {
+      if (isShown) setFailure({ error });
+    });
+    return () => {
+      isShown = false;
+    };
+  }, [read, growth]);
+
+  return { reading, failure, read };
+}
+
+function useOfferedFragment() {
+  const [fragment, setFragment] = useState(location.hash);
+
+  useEffect(() => {
+    const showFragment = () => setFragment(location.hash);
+    window.addEventListener("hashchange", showFragment);
+    // why: the address may have come to hold another fragment after the page read it and before it listened.
+    showFragment();
+    return () => window.removeEventListener("hashchange", showFragment);
+  }, []);
 
   // why: by the address and not by the fragment that is shown, as the address holds another card before
   // `hashchange` tells of it, and that card is still to be answered.
@@ -439,11 +459,26 @@ export function ChatView(props: { source: ChatSource; growth: Pick<Growth, "revi
     return true;
   }
 
-  async function addCardIn(offeredFragment: string): Promise<RecordedContactData> {
-    const file = cardFileIn(offeredFragment);
-    const { root } = (await props.source.perform(receiveBundleFile, { file })).result.data;
+  return { offeredFragment: fragment.length > 1 ? fragment : undefined, dismissOfferedCardIn };
+}
+
+export function ChatView({
+  source,
+  growth,
+  carrierOrigin,
+}: {
+  source: ChatSource;
+  growth: Pick<Growth, "revisionPast">;
+  carrierOrigin: string;
+}) {
+  const { reading, failure, read } = useChatReading(source, growth);
+  const { offeredFragment, dismissOfferedCardIn } = useOfferedFragment();
+
+  async function addCardIn(fragment: string): Promise<RecordedContactData> {
+    const file = cardFileIn(fragment);
+    const { root } = (await source.perform(receiveBundleFile, { file })).result.data;
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: `recordCard` reads the root as a card of `signatureSchema`, and refuses one of another schema.
-    await props.source.perform(recordCard, { card: root as LinkValue<DataObject<SignatureData>> });
+    await source.perform(recordCard, { card: root as LinkValue<DataObject<SignatureData>> });
     const contact = (await read()).contacts.find(({ card }) => card.link === root.link);
     if (contact === undefined) throw new Error("The link holds no card that the contacts of this store list.");
     return contact;
@@ -451,41 +486,27 @@ export function ChatView(props: { source: ChatSource; growth: Pick<Growth, "revi
 
   return (
     <>
-      <Show when={failure()}>{(shownFailure) => failureView(shownFailure())}</Show>
-      <Show
-        when={reading()}
-        fallback={
-          <Show when={failure() === undefined}>
-            <p class="note">Reading the store.</p>
-          </Show>
-        }
-      >
-        {(chat) => (
-          <Show
-            when={chat().writtenCard}
-            fallback={
-              <StartForm
-                carrierOrigin={props.carrierOrigin}
-                onStart={async (name) => {
-                  await makeCardAtCarrier(props.source, props.carrierOrigin, name);
-                  await read();
-                }}
-              />
-            }
-          >
-            {(writtenCard) => (
-              <StartedChat
-                source={props.source}
-                reading={chat()}
-                writtenCard={writtenCard()}
-                offeredFragment={fragment().length > 1 ? fragment() : undefined}
-                onAddCardIn={addCardIn}
-                onDismissOfferedCardIn={dismissOfferedCardIn}
-              />
-            )}
-          </Show>
-        )}
-      </Show>
+      {failure !== undefined && failureView(failure)}
+      {reading === undefined ? (
+        failure === undefined && <p className="note">Reading the store.</p>
+      ) : reading.writtenCard === undefined ? (
+        <StartForm
+          carrierOrigin={carrierOrigin}
+          onStart={async (name) => {
+            await makeCardAtCarrier(source, carrierOrigin, name);
+            await read();
+          }}
+        />
+      ) : (
+        <StartedChat
+          source={source}
+          reading={reading}
+          writtenCard={reading.writtenCard}
+          offeredFragment={offeredFragment}
+          onAddCardIn={addCardIn}
+          onDismissOfferedCardIn={dismissOfferedCardIn}
+        />
+      )}
     </>
   );
 }

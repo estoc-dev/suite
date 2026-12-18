@@ -1,10 +1,14 @@
-import { render } from "@solidjs/web";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { MessageTime } from "../src/message-time.tsx";
 
 function shownTimeOf(at: number): HTMLElement {
   const root = document.createElement("div");
-  onTestFinished(render(() => <MessageTime at={at} />, root));
+  const reactRoot = createRoot(root);
+  // why: the time is shown before the test looks at it, while React otherwise renders it later.
+  flushSync(() => reactRoot.render(<MessageTime at={at} />));
+  onTestFinished(() => reactRoot.unmount());
   return root;
 }
 

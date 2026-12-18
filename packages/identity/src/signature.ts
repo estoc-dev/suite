@@ -11,7 +11,6 @@ import {
 } from "@estoc/object";
 import { bytes, type DataOf, link, schema } from "@estoc/schema";
 import { distinctBlobsOf } from "./blobs.ts";
-import { signerOf, signingFunction } from "./identity.ts";
 import type { KeyObject } from "./key/interface.ts";
 import type { SignedIdentities, SignedIdentityObject } from "./signed-identity.ts";
 import type { Signer } from "./signer.ts";
@@ -69,7 +68,7 @@ export class Signatures {
     signer: Signer,
     signedIdentity: SignedIdentityObject,
   ): Promise<Signature> {
-    const sign = signingFunction(signedIdentity.identity, signer);
+    const sign = signedIdentity.identity.signingFunction(signer);
     if (sign === undefined) throw new Error(`the signer's key does not sign for ${signedIdentity.identity.link}`);
     const data = {
       signedIdentity: new LinkValue(signedIdentity.link),
@@ -82,7 +81,7 @@ export class Signatures {
   #signatureOf(signature: DataObject<SignatureData>, signedIdentity: SignedIdentityObject): Signature {
     const object = signature.data.object.link;
     const value = signature.data.signature;
-    const key = signerOf(signedIdentity.identity, digestOf(object), value, digestOf(signedIdentity.link));
+    const key = signedIdentity.identity.signerOf(digestOf(object), value, digestOf(signedIdentity.link));
     if (key === undefined) throw new Error(`the signature does not verify for ${object}`);
     return {
       link: signature.link,

@@ -1,5 +1,4 @@
 export {
-  hasSigner,
   type Identities,
   type IdentityContent,
   type IdentityData,

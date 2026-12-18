@@ -20,7 +20,6 @@ import {
   type CurveScheme,
   ed25519,
   eip191,
-  hasSigner,
   identityKit,
   identitySchema,
   isSameKey,
@@ -84,9 +83,9 @@ describe("an identity", () => {
   it("has its root and its agents sign for it, and no other key, as it is read", async () => {
     const signedIdentity = await publish(signer(ed25519), { agents: [key(ed25519, 2)] });
     const { identity } = await signedIdentities.read(signedIdentity.link, byLink(signedIdentity.blobs));
-    expect(hasSigner(identity, identity.root)).toBe(true);
-    expect(hasSigner(identity, keys.encode(key(ed25519, 2)))).toBe(true);
-    expect(hasSigner(identity, keys.encode(key(ed25519, 3)))).toBe(false);
+    expect(identity.hasSigner(identity.root)).toBe(true);
+    expect(identity.hasSigner(keys.encode(key(ed25519, 2)))).toBe(true);
+    expect(identity.hasSigner(keys.encode(key(ed25519, 3)))).toBe(false);
   });
 
   it("carries as its blobs its object, its root's, and the closures of their schemas, each once", async () => {

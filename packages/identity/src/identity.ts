@@ -16,7 +16,9 @@ export const identitySchema = schema("Identity", {
 
 export type IdentityData = DataOf<typeof identitySchema>;
 
-export interface IdentityObject {
+export type SigningFunction = (object: Uint8Array, signedIdentity: Uint8Array) => Promise<Uint8Array>;
+
+export class IdentityObject {
   readonly link: Link<unknown>;
   readonly identifier: Link<unknown>;
   readonly prior: SignedIdentityObject | undefined;
@@ -24,6 +26,59 @@ export interface IdentityObject {
   readonly agents: readonly KeyObject[];
   readonly at: UnixMilliseconds;
   readonly blobs: readonly Blob[];
+
+  constructor(
+    object: DataObject<IdentityData>,
+    prior: SignedIdentityObject | undefined,
+    root: KeyObject,
+    agents: readonly KeyObject[],
+  ) {
+    if (prior !== undefined && prior.identity.root.link !== root.link) {
+      throw new Error(`${object.link} has another root than ${prior.link}, which it follows`);
+    }
+    const { at } = object.data;
+    if (prior !== undefined && at <= prior.identity.at) {
+      throw new Error(`${object.link} is not later than ${prior.link}, which it follows`);
+    }
+    // why: an agent listed twice, or the root listed as one, would let one signature verify under two
+    // indexes, as two signatures with two links.
+    if (agents.some(({ link }) => link === root.link)) throw new Error(`${object.link} lists its root as an agent`);
+    if (new Set(agents.map((agent) => agent.link)).size < agents.length) {
+      throw new Error(`${object.link} lists an agent twice`);
+    }
+    if (agents.length > 255) throw new Error(`${object.link} lists more than 255 agents`);
+    this.link = object.link;
+    this.identifier = root.link;
+    this.prior = prior;
+    this.root = root;
+    this.agents = agents;
+    this.at = at;
+    this.blobs = distinctBlobsOf(
+      object,
+      [root, ...agents, ...(prior === undefined ? [] : [prior])].flatMap(({ blobs }) => blobs),
+    );
+  }
+
+  signerOf(object: Uint8Array, signature: Uint8Array, signedIdentity: Uint8Array): KeyObject | undefined {
+    const [index] = signature;
+    const key = index === undefined ? undefined : this.#signers[index];
+    return key !== undefined && verify(key, object, signature.subarray(1), signedIdentity) ? key : undefined;
+  }
+
+  signingFunction(signer: Signer): SigningFunction | undefined {
+    const index = this.#signers.findIndex((key) => isSameKey(key, signer.key));
+    if (index < 0) return undefined;
+    return async (object, signedIdentity) =>
+      concatBytes(Uint8Array.of(index), await signer.sign(object, signedIdentity));
+  }
+
+  hasSigner(key: KeyObject): boolean {
+    return this.#signers.some(({ link }) => link === key.link);
+  }
+
+  get #signers(): readonly KeyObject[] {
+    return [this.root, ...this.agents];
+  }
 }
 
 export interface IdentityContent {
@@ -31,8 +86,6 @@ export interface IdentityContent {
   readonly agents?: readonly Key[];
   readonly at?: UnixMilliseconds;
 }
-
-export type SigningFunction = (object: Uint8Array, signedIdentity: Uint8Array) => Promise<Uint8Array>;
 
 export class Identities {
   readonly schema = identitySchema;
@@ -51,7 +104,7 @@ export class Identities {
       agents: agentKeys.map(({ link }) => new LinkValue(link)),
       at,
     };
-    return identityOf(encodeObject(this.schema, data), prior, rootKey, agentKeys);
+    return new IdentityObject(encodeObject(this.schema, data), prior, rootKey, agentKeys);
   }
 
   async read(
@@ -61,65 +114,11 @@ export class Identities {
   ): Promise<IdentityObject> {
     if (object.data.prior?.link !== prior?.link) throw new Error(`${object.link} does not follow ${prior?.link}`);
     const read = (key: LinkValue<unknown>) => this.#keys.read(key.link, reader);
-    return identityOf(object, prior, await read(object.data.root), await Promise.all(object.data.agents.map(read)));
-  }
-}
-
-export function signerOf(
-  identity: IdentityObject,
-  object: Uint8Array,
-  signature: Uint8Array,
-  signedIdentity: Uint8Array,
-): KeyObject | undefined {
-  const [index] = signature;
-  const key = index === undefined ? undefined : signersOf(identity)[index];
-  return key !== undefined && verify(key, object, signature.subarray(1), signedIdentity) ? key : undefined;
-}
-
-export function signingFunction(identity: IdentityObject, signer: Signer): SigningFunction | undefined {
-  const index = signersOf(identity).findIndex((key) => isSameKey(key, signer.key));
-  if (index < 0) return undefined;
-  return async (object, signedIdentity) => concatBytes(Uint8Array.of(index), await signer.sign(object, signedIdentity));
-}
-
-export function hasSigner(identity: IdentityObject, key: KeyObject): boolean {
-  return signersOf(identity).some(({ link }) => link === key.link);
-}
-
-function signersOf({ root, agents }: IdentityObject): readonly KeyObject[] {
-  return [root, ...agents];
-}
-
-function identityOf(
-  object: DataObject<IdentityData>,
-  prior: SignedIdentityObject | undefined,
-  root: KeyObject,
-  agents: readonly KeyObject[],
-): IdentityObject {
-  if (prior !== undefined && prior.identity.root.link !== root.link) {
-    throw new Error(`${object.link} has another root than ${prior.link}, which it follows`);
-  }
-  const { at } = object.data;
-  if (prior !== undefined && at <= prior.identity.at) {
-    throw new Error(`${object.link} is not later than ${prior.link}, which it follows`);
-  }
-  // why: an agent listed twice, or the root listed as one, would let one signature verify under two
-  // indexes, as two signatures with two links.
-  if (agents.some(({ link }) => link === root.link)) throw new Error(`${object.link} lists its root as an agent`);
-  if (new Set(agents.map((agent) => agent.link)).size < agents.length) {
-    throw new Error(`${object.link} lists an agent twice`);
-  }
-  if (agents.length > 255) throw new Error(`${object.link} lists more than 255 agents`);
-  return {
-    link: object.link,
-    identifier: root.link,
-    prior,
-    root,
-    agents,
-    at,
-    blobs: distinctBlobsOf(
+    return new IdentityObject(
       object,
-      [root, ...agents, ...(prior === undefined ? [] : [prior])].flatMap(({ blobs }) => blobs),
-    ),
-  };
+      prior,
+      await read(object.data.root),
+      await Promise.all(object.data.agents.map(read)),
+    );
+  }
 }

@@ -1,0 +1,28 @@
+{
+  "name": "@estoc/body-frame",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./frame-script": "./src/frame-script.ts",
+    "./vite": "./src/vite.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@estoc/blog": "workspace:*",
+    "@estoc/channel": "workspace:*",
+    "@estoc/object": "workspace:*",
+    "@estoc/schema": "workspace:*",
+    "micromark": "^4.0.3"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.2",
+    "playwright": "1.65.1",
+    "typescript": "~7.0.0",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.1"
+  }
+}

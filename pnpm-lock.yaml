@@ -75,9 +75,6 @@ importers:
       '@estoc/schema':
         specifier: workspace:*
         version: link:../schema
-      micromark:
-        specifier: ^4.0.3
-        version: 4.0.3
     devDependencies:
       '@types/node':
         specifier: ^26.6.2
@@ -85,6 +82,40 @@ importers:
       typescript:
         specifier: ~7.0.0
         version: 7.0.2
+      vitest:
+        specifier: ^5.1.1
+        version: 5.1.1(@types/node@26.6.5)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.5))
+
+  packages/body-frame:
+    dependencies:
+      '@estoc/blog':
+        specifier: workspace:*
+        version: link:../blog
+      '@estoc/channel':
+        specifier: workspace:*
+        version: link:../channel
+      '@estoc/object':
+        specifier: workspace:*
+        version: link:../object
+      '@estoc/schema':
+        specifier: workspace:*
+        version: link:../schema
+      micromark:
+        specifier: ^4.0.3
+        version: 4.0.3
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.2
+        version: 26.6.5
+      playwright:
+        specifier: 1.65.1
+        version: 1.65.1
+      typescript:
+        specifier: ~7.0.0
+        version: 7.0.2
+      vite:
+        specifier: ^8.3.8
+        version: 8.3.8(@types/node@26.6.5)
       vitest:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.5)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.5))
@@ -434,9 +465,9 @@ importers:
       '@estoc/app':
         specifier: workspace:*
         version: link:../app
-      '@estoc/blog':
+      '@estoc/body-frame':
         specifier: workspace:*
-        version: link:../blog
+        version: link:../body-frame
       '@estoc/channel':
         specifier: workspace:*
         version: link:../channel
@@ -465,6 +496,9 @@ importers:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
     devDependencies:
+      '@estoc/blog':
+        specifier: workspace:*
+        version: link:../blog
       '@estoc/schema':
         specifier: workspace:*
         version: link:../schema
@@ -542,9 +576,9 @@ importers:
 
   packages/inspector-web:
     dependencies:
-      '@estoc/blog':
+      '@estoc/body-frame':
         specifier: workspace:*
-        version: link:../blog
+        version: link:../body-frame
       '@estoc/bundle':
         specifier: workspace:*
         version: link:../bundle
@@ -564,6 +598,9 @@ importers:
         specifier: ^2.4.0
         version: 2.4.0
     devDependencies:
+      '@estoc/blog':
+        specifier: workspace:*
+        version: link:../blog
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5

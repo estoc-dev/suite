@@ -1,4 +1,4 @@
-import { type Body, bodies } from "@estoc/blog";
+import { type Body, bodies } from "@estoc/body-frame";
 import type { ReadingAs } from "./reading.ts";
 
 export const bodyReading: ReadingAs<Body> = {

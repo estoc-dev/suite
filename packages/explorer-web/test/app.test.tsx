@@ -582,7 +582,7 @@ describe("the page of an action", () => {
     expect(performed).toHaveBeenCalledTimes(1);
   });
 
-  it("shows the commits while it reads the blobs that it reads the result as a signature by", async () => {
+  it("shows the commits while it reads the blobs that it renders the result as a signature by", async () => {
     const { publish, signatures } = loadIdentity([ed25519]);
     const signer = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
     const signedIdentity = await publish(signer, { at: 1763078400000 });
@@ -624,7 +624,7 @@ describe("the page of an action", () => {
     expect(textsOf(root, "section .note")).toEqual(["Reading the result."]);
     expect(hrefsOf(root, ".commits a")).toEqual([[other, `#${other}`]]);
     reading.open();
-    await vi.waitFor(() => expect(textsOf(root, ".reading .band")).toEqual(["Read by this page as a signature"]));
+    await vi.waitFor(() => expect(textsOf(root, ".rendering > .band")).toEqual(["Rendered by this page"]));
     expect(textsOf(root, "section .note")).not.toContain("Reading the result.");
   });
 

@@ -1,12 +1,12 @@
 import { isObjectInspection, type LinkInspection, schemaOf, UncheckedObject } from "@estoc/inspector";
-import { AbsentBlob, type Link, MalformedObject, MisfitObject } from "@estoc/object";
+import { AbsentBlob, type Link, MalformedObject, MisfitObject, schemaRoot } from "@estoc/object";
 import type { ListedBlob } from "./blob-list.ts";
 import { type Child, h, muted } from "./dom.ts";
 import type { LinkView } from "./link-view.ts";
 import { schemaView } from "./schema-view.ts";
 import { sizeOf } from "./text.ts";
 
-function summaryOf(inspection: LinkInspection, linkView: LinkView): Child {
+function summaryOf(inspection: LinkInspection, givenLinks: ReadonlySet<Link<unknown>>, linkView: LinkView): Child {
   if (inspection instanceof AbsentBlob) return muted("absent");
   if (inspection instanceof MalformedObject) return muted("malformed object");
   if (!isObjectInspection(inspection)) return muted("bytes");
@@ -20,8 +20,10 @@ function summaryOf(inspection: LinkInspection, linkView: LinkView): Child {
           : ", which is not a schema of Estoc Schema",
       ),
     ];
+  const schema = schemaOf(inspection);
   return [
-    schemaView(schemaOf(inspection), linkView),
+    schemaView(schema, linkView),
+    schema !== schemaRoot && !givenLinks.has(schema.link) && muted(", for which no blob is given"),
     inspection instanceof MisfitObject && muted(", which its data does not fit"),
   ];
 }
@@ -29,6 +31,7 @@ function summaryOf(inspection: LinkInspection, linkView: LinkView): Child {
 function blobView(
   { blob, inspection, isRoot, isReachedFromRoot }: ListedBlob,
   isShown: boolean,
+  givenLinks: ReadonlySet<Link<unknown>>,
   linkView: LinkView,
 ): HTMLElement {
   return h(
@@ -44,20 +47,21 @@ function blobView(
     h(
       "div",
       { class: "line" },
-      h("span", null, summaryOf(inspection, linkView)),
+      h("span", null, summaryOf(inspection, givenLinks, linkView)),
       h("span", { class: "muted size" }, sizeOf(blob.bytes)),
     ),
   );
 }
 
 export function blobListView(blobs: readonly ListedBlob[], shownLink: Link<unknown>, linkView: LinkView): HTMLElement {
+  const givenLinks = new Set(blobs.map(({ blob }) => blob.link));
   return h(
     "section",
     { class: "card" },
     h(
       "ul",
       { class: "blobs" },
-      blobs.map((listedBlob) => blobView(listedBlob, listedBlob.blob.link === shownLink, linkView)),
+      blobs.map((listedBlob) => blobView(listedBlob, listedBlob.blob.link === shownLink, givenLinks, linkView)),
     ),
   );
 }

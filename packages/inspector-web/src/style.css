@@ -299,13 +299,39 @@ th,
   text-align: left;
 }
 
-.reading > .note,
-.reading > .problem {
+.rendering > .note,
+.rendering > .problem,
+.embedded > .note,
+.embedded > .problem {
   padding: 16px;
 }
 
-.reading > .head + .note {
+:is(.rendering, .embedded) > .head + .note {
   padding-top: 0;
+}
+
+.embedded {
+  margin: 0 16px 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.embedded > .band {
+  border-top: 0;
+}
+
+.post {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px;
+}
+
+.post-title {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.3;
 }
 
 .rendered {

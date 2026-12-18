@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { markdownBodyOf, markdownBodySchema } from "@estoc/blog";
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { Blob, encodeObject, LinkValue, ObjectValue, objectFormat, schemaRoot } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
@@ -53,6 +54,19 @@ describe("the view of a blob list", () => {
     expect(textsOf(view, "li")).toEqual([
       `${album.link}root` +
         `object written to ${albumSchema.link}, for which no blob is given${album.bytes.length} bytes`,
+    ]);
+  });
+
+  it("names the schema the page holds of an object whose schema the bundle leaves out, and says that no blob is given for it", async () => {
+    const body = markdownBodyOf("## Identity\n");
+    const misfitBody = new Blob(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
+    const bundle = decodeBundle(encodeBundle(body.link, [body, misfitBody]));
+    const view = blobListView(await blobListOf(bundle), body.link, linkView);
+    const sizeOf = ({ bytes }: Blob) => `${bytes.length} bytes`;
+    expect(textsOf(view, "li")).toEqual([
+      `${body.link}root` + `Markdown Body ${markdownBodySchema.link}, for which no blob is given${sizeOf(body)}`,
+      `${misfitBody.link}not reached from the root` +
+        `Markdown Body ${markdownBodySchema.link}, for which no blob is given, which its data does not fit${sizeOf(misfitBody)}`,
     ]);
   });
 });

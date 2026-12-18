@@ -13,8 +13,8 @@ import { fragmentOf } from "./place.ts";
 import { hexOf, messageOf, quantityOf } from "./text.ts";
 import { linkView } from "./value-view.tsx";
 
-export function blobPageView({ inspection, reading }: BlobPage): JSX.Element {
-  if (isObjectInspection(inspection)) return objectView(inspection, reading);
+export function blobPageView({ reader, inspection }: BlobPage): JSX.Element {
+  if (isObjectInspection(inspection)) return objectView(inspection, reader);
   if (inspection instanceof AbsentBlob)
     return (
       <>

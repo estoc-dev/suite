@@ -8,13 +8,23 @@ import {
   schemaOf,
   UncheckedObject,
 } from "@estoc/inspector";
-import { AbsentBlob, isValueMap, type Link, LinkValue, MisfitObject, typeNameOf, type Value } from "@estoc/object";
+import {
+  AbsentBlob,
+  DataObject,
+  isValueMap,
+  type Link,
+  LinkValue,
+  MisfitObject,
+  schemaRoot,
+  typeNameOf,
+  type Value,
+} from "@estoc/object";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { type Child, h, mono, muted } from "./dom.ts";
 import type { LinkView } from "./link-view.ts";
-import type { Reading } from "./reading.ts";
+import { type FileContext, renderingView } from "./rendering-view.ts";
 import { schemaView } from "./schema-view.ts";
-import { messageOf, sizeOf } from "./text.ts";
+import { sizeOf } from "./text.ts";
 
 const quantityOf = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
@@ -85,7 +95,7 @@ function fieldTableView(table: FieldTable | undefined, dataLinks: readonly Link<
   );
 }
 
-function checkView(inspection: ObjectInspection, linkView: LinkView): Child[] {
+function checkView(inspection: ObjectInspection, { linkView, isGiven }: FileContext): Child[] {
   if (inspection instanceof UncheckedObject) {
     const { object, schema } = inspection;
     return [
@@ -95,8 +105,12 @@ function checkView(inspection: ObjectInspection, linkView: LinkView): Child[] {
         : h("p", { class: "problem" }, `Not a schema of Estoc Schema: ${schema.reason}`),
     ];
   }
+  const schema = schemaOf(inspection);
   return [
-    schemaView(schemaOf(inspection), linkView),
+    schemaView(schema, linkView),
+    schema !== schemaRoot &&
+      !isGiven(schema.link) &&
+      h("p", { class: "note" }, "No blob is given for it. The page holds this schema, and checks the data by it."),
     inspection instanceof MisfitObject
       ? h("p", { class: "problem" }, `The data does not fit it: ${misfitText(inspection)}.`)
       : h("p", { class: "note" }, "The data fits it."),
@@ -106,28 +120,7 @@ function checkView(inspection: ObjectInspection, linkView: LinkView): Child[] {
 const misfitText = ({ data, problems, reason }: MisfitObject) =>
   data === undefined ? reason : quantityOf(problems.length, "problem", "problems");
 
-// why: a bundle can leave out a blob that its reader already holds, so a blob the reading lacks is not
-// shown as a fault of the file.
-function unreadView(error: unknown, linkView: LinkView): HTMLElement {
-  return error instanceof AbsentBlob
-    ? h("p", { class: "note" }, "No blob is given for ", linkView(error.link), ".")
-    : h("p", { class: "problem" }, messageOf(error));
-}
-
-// why: what the page reads the object as stands above its fields and does not take their place, as the
-// fields are what the blob says of itself.
-function readingView(reading: Reading, linkView: LinkView): HTMLElement {
-  const { name } = reading.as;
-  return h(
-    "div",
-    { class: "reading" },
-    reading.kind === "read"
-      ? [h("p", { class: "band" }, `Read by this page as ${name}`), reading.as.viewOf(reading.value, linkView)]
-      : [h("p", { class: "band" }, `Not read by this page as ${name}`), unreadView(reading.error, linkView)],
-  );
-}
-
-export function objectView(inspection: ObjectInspection, linkView: LinkView, reading?: Reading): HTMLElement {
+export function objectView(inspection: ObjectInspection, context: FileContext): HTMLElement {
   const object = inspectedObjectOf(inspection);
   return h(
     "section",
@@ -140,9 +133,9 @@ export function objectView(inspection: ObjectInspection, linkView: LinkView, rea
       h("dt", null, "Size"),
       h("dd", null, sizeOf(object.bytes)),
       h("dt", null, "Schema"),
-      h("dd", null, checkView(inspection, linkView)),
+      h("dd", null, checkView(inspection, context)),
     ),
-    reading !== undefined && readingView(reading, linkView),
-    fieldTableView(fieldTableOf(inspection), object.links.slice(1), linkView),
+    inspection instanceof DataObject && renderingView(inspection, context),
+    fieldTableView(fieldTableOf(inspection), object.links.slice(1), context.linkView),
   );
 }

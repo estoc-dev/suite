@@ -151,9 +151,6 @@ describe("the page of a result", () => {
     const get = async () => {
       throw new Error("the channel is closed");
     };
-    expect(await readResultPage({ get }, await formOf(greet), result)).toMatchObject({
-      inspection: result,
-      reading: undefined,
-    });
+    expect(await readResultPage({ get }, await formOf(greet), result)).toMatchObject({ inspection: result });
   });
 });

@@ -179,6 +179,33 @@ describe("an object without a schema to check it", () => {
   });
 });
 
+describe("an object whose schema the reader lacks and the caller holds", () => {
+  const heldSchemas = new Map([[noteSchema.link, noteSchema]]);
+
+  it("is a data object of the schema that is held, where its data fits", async () => {
+    const inspection = await inspectObject(new TaggedObject(note), readerOf(), heldSchemas);
+    assert.instanceOf(inspection, DataObject);
+    expect(inspection.schema).toBe(noteSchema);
+  });
+
+  it("is a misfit of the schema that is held, where its data does not fit", async () => {
+    const inspection = await inspectObject(objectOf(noteSchema.link, { text: 7 }), readerOf(), heldSchemas);
+    assert.instanceOf(inspection, MisfitObject);
+    expect(inspection.schema).toBe(noteSchema);
+  });
+
+  it("is checked the same where it is led to by a link", async () => {
+    expect(await inspectLink(note.link, readerOf(note), heldSchemas)).toEqual(note);
+  });
+
+  it("is left unchecked where the schema it names is not among those held", async () => {
+    const other = schema("Other", { text: string() });
+    const inspection = await inspectObject(objectOf(other.link, { text: "a note" }), readerOf(), heldSchemas);
+    assert.instanceOf(inspection, UncheckedObject);
+    assert.instanceOf(inspection.schema, AbsentBlob);
+  });
+});
+
 describe("a reader that fails as the schema is read", () => {
   it("fails the inspection, which reads the object once the reader gives the schema", async () => {
     const closed = new Error("the channel closed before the reply");

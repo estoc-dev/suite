@@ -1,6 +1,7 @@
 import type { Bundle } from "@estoc/bundle";
 import { inspectedObjectOf, inspectLink, isObjectInspection, type LinkInspection } from "@estoc/inspector";
 import type { Blob, Link } from "@estoc/object";
+import { renderers } from "./renderers.ts";
 
 export interface ListedBlob {
   readonly blob: Blob;
@@ -15,7 +16,10 @@ export interface ListedBlob {
 
 export async function blobListOf(bundle: Bundle): Promise<readonly ListedBlob[]> {
   const blobs = await Promise.all(
-    Array.from(bundle.blobs(), async (blob) => ({ blob, inspection: await inspectLink(blob.link, bundle) })),
+    Array.from(bundle.blobs(), async (blob) => ({
+      blob,
+      inspection: await inspectLink(blob.link, bundle, renderers.schemas),
+    })),
   );
   const inspectionAt = new Map(blobs.map(({ blob, inspection }) => [blob.link, inspection]));
   const reachedLinks = new Set<Link<unknown>>();

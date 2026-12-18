@@ -1,8 +1,7 @@
 // @vitest-environment happy-dom
-import { markdownBodyOf, markdownBodySchema } from "@estoc/blog";
+import { markdownBodySchema } from "@estoc/blog";
 import { inspectObject } from "@estoc/inspector";
 import {
-  AbsentBlob,
   Blob,
   digestOf,
   type Link,
@@ -14,25 +13,22 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { array, schema, string, unixMilliseconds } from "@estoc/schema";
-import { describe, expect, it } from "vitest";
-import { fragmentOf } from "../src/address.ts";
-import { bodyReading } from "../src/body-reading.ts";
+import { describe, expect, it, vi } from "vitest";
 import { bundleLinkView } from "../src/link-view.ts";
 import { objectView } from "../src/object-view.ts";
-import type { Reading } from "../src/reading.ts";
-import { signatureReading } from "../src/signature-reading.ts";
+import { renderers } from "../src/renderers.ts";
+import { fileContextOf } from "../src/rendering-view.ts";
 
 const linkView = bundleLinkView(undefined, () => {});
 
-async function viewOf(
-  objectSchema: SchemaObject | typeof schemaRoot,
-  data: ValueMap,
-  reading?: Reading,
-): Promise<HTMLElement> {
+async function viewOver(object: TaggedObject, ...blobs: readonly Blob[]): Promise<HTMLElement> {
+  const file = new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
+  return objectView(await inspectObject(object, file, renderers.schemas), fileContextOf(file, linkView));
+}
+
+function viewOf(objectSchema: SchemaObject | typeof schemaRoot, data: ValueMap): Promise<HTMLElement> {
   const object = new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(objectSchema.link, data))));
-  const blobs = objectSchema instanceof SchemaObject ? objectSchema.blobs : [objectSchema];
-  const reader = new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
-  return objectView(await inspectObject(object, reader), linkView, reading);
+  return viewOver(object, ...(objectSchema instanceof SchemaObject ? objectSchema.blobs : [objectSchema]));
 }
 
 const textsOf = (view: HTMLElement, selector: string) =>
@@ -103,23 +99,20 @@ describe("the view of an object", () => {
         ),
       ),
     );
-    const viewOver = async (...blobs: Blob[]) => {
-      const reader = new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
-      return objectView(await inspectObject(object, reader), linkView);
-    };
+    const viewWith = (...blobs: Blob[]) => viewOver(object, ...blobs);
 
     it.each([
       ["its schema is not given", []],
       ["its data is not a map", album.blobs],
     ])("links to what the data links to, in its order, where %s", async (_, blobs) => {
-      const view = await viewOver(...blobs);
+      const view = await viewWith(...blobs);
       expect(textsOf(view, "section > .note")).toEqual(["The data is not read as fields."]);
       expect(textsOf(view, ".data-links a")).toEqual([photo.link, caption.link]);
       expect(view.querySelector("table")).toBeNull();
     });
 
     it("says why under its schema, where its data is not a map", async () => {
-      const view = await viewOver(...album.blobs);
+      const view = await viewWith(...album.blobs);
       expect(textsOf(view, ".head .problem")).toEqual([
         "The data does not fit it: the data of an object read by a schema is a map of its fields.",
       ]);
@@ -128,11 +121,7 @@ describe("the view of an object", () => {
     it("says under its schema where the value is that no field holds, and still links to what the data links to", async () => {
       const titleHex = Buffer.from("title").toString("hex");
       const bytes = Buffer.from(`da656f663f82${linkHex(album.link)}a165${titleHex}82${linkHex(photo.link)}f6`, "hex");
-      const reader = new Map<Link<unknown>, Blob>(album.blobs.map((blob) => [blob.link, blob]));
-      const view = objectView(
-        await inspectObject(new TaggedObject(new Blob(Uint8Array.from(bytes))), reader),
-        linkView,
-      );
+      const view = await viewOver(new TaggedObject(new Blob(Uint8Array.from(bytes))), ...album.blobs);
       expect(textsOf(view, ".head .problem")).toEqual([
         'The data does not fit it: ["title","1"]: not a value of the fields of an object.',
       ]);
@@ -145,47 +134,55 @@ describe("the view of an object", () => {
     expect(view.querySelector(".data-links")).toBeNull();
   });
 
-  it("shows the body the page reads the object as, rendered above its fields", async () => {
-    const view = await viewOf(
-      markdownBodySchema,
-      { text: "a *word*" },
-      {
-        kind: "read",
-        as: bodyReading,
-        value: { link: markdownBodyOf("a *word*").link, html: "<p>a <em>word</em></p>" },
-      },
-    );
-    expect(textsOf(view, ".reading .band")).toEqual(["Read by this page as the body of a post"]);
+  it("shows what the page renders the object as above its fields", async () => {
+    const view = await viewOf(markdownBodySchema, { text: "a *word*" });
+    await vi.waitFor(() => expect(textsOf(view, ".rendering .band")).toEqual(["Rendered by this page"]));
     expect(textsOf(view, ".rendered em")).toEqual(["word"]);
-    expect(partsOf(view)).toEqual(["head", "reading", "TABLE"]);
+    expect(partsOf(view)).toEqual(["head", "rendering", "TABLE"]);
   });
 
-  it("says above its fields why the page could not read the object as a body", async () => {
-    const error = new Error('the data does not fit its schema: ["text"]: not a string');
-    const view = await viewOf(markdownBodySchema, { text: 7 }, { kind: "unread", as: bodyReading, error });
-    expect(textsOf(view, ".reading p")).toEqual(["Not read by this page as the body of a post", error.message]);
-    expect(view.querySelector(".rendered")).toBeNull();
-    expect(partsOf(view)).toEqual(["head", "reading", "TABLE"]);
+  it("renders no object whose data does not fit its schema, and marks the problem in its fields", async () => {
+    const view = await viewOf(markdownBodySchema, { text: 7 });
+    expect(textsOf(view, ".head .problem")).toEqual(["The data does not fit it: 1 problem."]);
+    expect(textsOf(view, "tbody tr")).toEqual(["text7not a stringstring"]);
+    expect(partsOf(view)).toEqual(["head", "TABLE"]);
   });
 
-  it("names, as a link to follow, the link that a reading had no blob for", async () => {
-    const { link } = markdownBodyOf("a signed identity the file leaves out");
-    const view = await viewOf(
-      schema("Signature", { signedIdentity: string() }),
-      { signedIdentity: link },
-      { kind: "unread", as: signatureReading, error: new AbsentBlob(link) },
-    );
-    expect(textsOf(view, ".reading p")).toEqual([
-      "Not read by this page as a signature",
-      `No blob is given for ${link}.`,
-    ]);
-    expect(view.querySelector(".reading a")?.getAttribute("href")).toBe(fragmentOf({ link }));
-    expect(view.querySelector(".reading .problem")).toBeNull();
-  });
-
-  it("shows the fields alone where the page does not read the schema of the object", async () => {
+  it("shows the fields alone where the page has no renderer of the schema of the object", async () => {
     const view = await viewOf(schema("Note", { text: string() }), { text: "<em>a word</em>" });
-    expect(view.querySelector(".reading")).toBeNull();
+    expect(partsOf(view)).toEqual(["head", "TABLE"]);
     expect(view.querySelector("em")).toBeNull();
+  });
+
+  describe("whose schema the file leaves out and the page holds", () => {
+    const viewOf = (data: ValueMap) =>
+      viewOver(new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(markdownBodySchema.link, data)))));
+
+    it("says so under the schema, which it names, and that the data fits it", async () => {
+      const view = await viewOf({ text: "a *word*" });
+      expect(textsOf(view, ".head .title")).toEqual(["Markdown Body"]);
+      expect(textsOf(view, ".head .note")).toEqual([
+        "No blob is given for it. The page holds this schema, and checks the data by it.",
+        "The data fits it.",
+      ]);
+    });
+
+    it("shows its fields with their types, and what the page renders it as", async () => {
+      const view = await viewOf({ text: "a *word*" });
+      expect(textsOf(view, "tr")).toEqual(["FieldValueType", 'text"a *word*"string']);
+      await vi.waitFor(() => expect(textsOf(view, ".rendered em")).toEqual(["word"]));
+    });
+
+    it("marks in its fields the problem of data that does not fit", async () => {
+      const view = await viewOf({ text: 7 });
+      expect(textsOf(view, ".head .problem")).toEqual(["The data does not fit it: 1 problem."]);
+      expect(textsOf(view, "tbody tr")).toEqual(["text7not a stringstring"]);
+    });
+  });
+
+  it("does not say of the schema root, which the page holds with no blob given, that it is not given", async () => {
+    const noteSchema = schema("Note", { text: string() });
+    const view = await viewOver(new TaggedObject(noteSchema));
+    expect(textsOf(view, ".head .note")).toEqual(["The data fits it."]);
   });
 });

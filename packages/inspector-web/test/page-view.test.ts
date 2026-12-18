@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
+import { markdownBodyOf, postSchema } from "@estoc/blog";
 import { encodeBundle } from "@estoc/bundle";
+import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
 import { Blob, encodeObject, LinkValue } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
-import { assert, describe, expect, it } from "vitest";
+import { assert, describe, expect, it, vi } from "vitest";
 import { fragmentOf } from "../src/address.ts";
 import { h } from "../src/dom.ts";
 import { Loads } from "../src/loads.ts";
@@ -15,6 +17,10 @@ const albumSchema = schema("Album", { cover: link() });
 const album = encodeObject(albumSchema, { cover: new LinkValue(photo.link) });
 const albumFile = new File([encodeBundle(album.link, [album, photo])], "album.eof");
 const albumUrl = "https://example.com/album.eof";
+
+const body = markdownBodyOf("## Identity\n");
+const post = encodeObject(postSchema, { title: "Identity", publishedOn: "2026-10-20", body: new LinkValue(body.link) });
+const postFile = new File([encodeBundle(post.link, [post, body])], "post.eof");
 const loads = new Loads();
 
 const viewOf = (page: Page, actions: Partial<PageActions> = {}) =>
@@ -120,6 +126,34 @@ describe("the view of a page", () => {
     view.querySelector(`main a[href="#${photo.link}"]`)?.dispatchEvent(click);
     expect(followedLinks).toEqual([[load, photo.link]]);
     expect(click.defaultPrevented).toBe(true);
+  });
+
+  it("shows a post with its body, whose link is followed in the load of the page", async () => {
+    const load = loads.readFile(postFile);
+    const followedLinks: unknown[] = [];
+    const view = viewOf(await pageOf(load), { followLink: (...followed) => followedLinks.push(followed) });
+    await vi.waitFor(() => expect(textsOf(view, ".embedded .rendered h2")).toEqual(["Identity"]));
+    expect(textsOf(view, ".post-title")).toEqual(["Identity"]);
+    view.querySelector(".embedded a")?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    expect(followedLinks).toEqual([[load, body.link]]);
+  });
+
+  it("renders an object from its file alone, though a file opened before gives what it lacks", async () => {
+    const { publish, signatures } = loadIdentity([ed25519]);
+    const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
+    const signature = await signatures.sign(body, root, await publish(root, { at: 0 }));
+    const signatureBlobs = signature.blobs.filter((blob) => blob.link === signature.link);
+    const whole = new File([encodeBundle(signature.link, [...signature.blobs, body])], "signature.eof");
+    const alone = new File([encodeBundle(signature.link, signatureBlobs)], "signature-alone.eof");
+    const wholeView = viewOf(await pageOf(loads.readFile(whole)));
+    await vi.waitFor(() => expect(textsOf(wholeView, ".rendering > .band")).toEqual(["Rendered by this page"]));
+    const view = viewOf(await pageOf(loads.readFile(alone)));
+    await vi.waitFor(() =>
+      expect(textsOf(view, ".rendering > p")).toEqual([
+        "Not rendered by this page",
+        `No blob is given for ${signature.signedIdentity.link}.`,
+      ]),
+    );
   });
 
   it("leaves to the browser a click that opens a link in another tab", async () => {

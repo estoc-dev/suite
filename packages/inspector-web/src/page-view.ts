@@ -5,6 +5,7 @@ import { type Child, h, mono, muted } from "./dom.ts";
 import { inspectionView } from "./inspection-view.ts";
 import { bundleLinkView } from "./link-view.ts";
 import type { FileFailure, Load, Page, ShownFile } from "./page.ts";
+import { fileContextOf } from "./rendering-view.ts";
 import { messageOf, sizeOf } from "./text.ts";
 
 export interface PageActions {
@@ -99,17 +100,14 @@ function openView(actions: PageActions, above: Child): HTMLElement {
   );
 }
 
-function fileView(
-  { load, bundle, blobs, link, inspection, reading }: ShownFile,
-  { followLink }: PageActions,
-): HTMLElement {
+function fileView({ load, bundle, blobs, link, inspection }: ShownFile, { followLink }: PageActions): HTMLElement {
   const isAbsent = inspection instanceof AbsentBlob;
   const linkView = bundleLinkView(load.bundleUrl, (followedLink) => followLink(load, followedLink));
   return h(
     "main",
     null,
     h("h1", null, link === bundle.link ? "Root" : isAbsent ? "Absent" : "Blob"),
-    inspectionView(inspection, linkView, reading),
+    inspectionView(inspection, fileContextOf(bundle, linkView)),
     isAbsent &&
       h(
         "p",

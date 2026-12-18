@@ -35,6 +35,17 @@ export function markup<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
+/**
+ * - why: what a view shows may yet be to read, so its place is in the page at once and is filled once that
+ *   is read.
+ * - must: give a task that does not reject.
+ */
+export function awaitedView(attributes: Record<string, Attribute> | null, childTask: Promise<Child>): HTMLElement {
+  const node = h("div", attributes);
+  void childTask.then((child) => append(node, child));
+  return node;
+}
+
 function append(node: HTMLElement, child: Child): void {
   if (child === false || child === undefined) return;
   if (typeof child === "string" || child instanceof Node) node.append(child);

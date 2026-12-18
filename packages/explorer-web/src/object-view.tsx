@@ -8,10 +8,22 @@ import {
   schemaOf,
   UncheckedObject,
 } from "@estoc/inspector";
-import { AbsentBlob, type Link, LinkValue, MisfitObject, typeNameOf, type Value } from "@estoc/object";
+import {
+  AbsentBlob,
+  blobAt,
+  DataObject,
+  type Link,
+  LinkValue,
+  MisfitObject,
+  type Reader,
+  schemaRoot,
+  typeNameOf,
+  type Value,
+} from "@estoc/object";
 import type { JSX } from "@solidjs/web";
-import type { Reading } from "./reading.ts";
-import { messageOf, quantityOf } from "./text.ts";
+import { createMemo, Show } from "solid-js";
+import { RenderingView, renderContextOf } from "./rendering-view.tsx";
+import { quantityOf } from "./text.ts";
 import { linkView, valueView } from "./value-view.tsx";
 
 // why: a value has a line to itself here, so a string is shown with its quotes and what an array or a
@@ -91,9 +103,18 @@ function fieldTableView(table: FieldTable | undefined, dataLinks: readonly Link<
   );
 }
 
+function HeldSchemaNote(props: { reader: Reader; schema: Link<unknown> }) {
+  const isGiven = createMemo(async () => (await blobAt(props.reader, props.schema)) !== undefined);
+  return (
+    <Show when={!isGiven()}>
+      <p class="note">The runtime gives no blob for it. The page holds this schema, and checks the data by it.</p>
+    </Show>
+  );
+}
+
 // why: a title is the one the schema gave itself, so it is shown beside the link of the schema, which
 // is what tells one schema from another of the same title.
-function schemaView(inspection: ObjectInspection): JSX.Element {
+function schemaView(inspection: ObjectInspection, reader: Reader): JSX.Element {
   if (inspection instanceof UncheckedObject) {
     const { object, schema } = inspection;
     return (
@@ -107,10 +128,11 @@ function schemaView(inspection: ObjectInspection): JSX.Element {
       </>
     );
   }
-  const { title, link } = schemaOf(inspection);
+  const schema = schemaOf(inspection);
   return (
     <>
-      <span class="title">{title}</span> {linkView(link)}
+      <span class="title">{schema.title}</span> {linkView(schema.link)}
+      {schema !== schemaRoot && <HeldSchemaNote reader={reader} schema={schema.link} />}
       {inspection instanceof MisfitObject ? (
         <p class="problem">The data does not fit it: {misfitText(inspection)}.</p>
       ) : (
@@ -123,28 +145,9 @@ function schemaView(inspection: ObjectInspection): JSX.Element {
 const misfitText = ({ data, problems, reason }: MisfitObject) =>
   data === undefined ? reason : quantityOf(problems.length, "problem", "problems");
 
-// why: what the page reads the object as stands above its fields and does not take their place, as the
-// fields are what the blob says of itself.
-function readingView(reading: Reading): JSX.Element {
-  return (
-    <div class="reading">
-      {reading.kind === "read" ? (
-        <>
-          <p class="band">Read by this page as {reading.as.name}</p>
-          {reading.as.viewOf(reading.value)}
-        </>
-      ) : (
-        <>
-          <p class="band">Not read by this page as {reading.as.name}</p>
-          <p class="problem">{messageOf(reading.error)}</p>
-        </>
-      )}
-    </div>
-  );
-}
-
-export function objectView(inspection: ObjectInspection, reading: Reading | undefined): JSX.Element {
+export function objectView(inspection: ObjectInspection, reader: Reader): JSX.Element {
   const object = inspectedObjectOf(inspection);
+  const context = renderContextOf(reader);
   return (
     <>
       <dl class="head">
@@ -153,9 +156,9 @@ export function objectView(inspection: ObjectInspection, reading: Reading | unde
         <dt>Size</dt>
         <dd>{quantityOf(object.bytes.length, "byte", "bytes")}</dd>
         <dt>Schema</dt>
-        <dd>{schemaView(inspection)}</dd>
+        <dd>{schemaView(inspection, reader)}</dd>
       </dl>
-      {reading !== undefined && readingView(reading)}
+      {inspection instanceof DataObject && <RenderingView object={inspection} context={context} />}
       {fieldTableView(fieldTableOf(inspection), object.links.slice(1))}
     </>
   );

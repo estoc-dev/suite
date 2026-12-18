@@ -15,16 +15,16 @@ const [self, friend, stranger, third] = [
   linkNamed("third"),
 ];
 
-let written = 0;
+let messageCount = 0;
 
 function text(from: Link<unknown>, to: Link<unknown>): ChatMessageData {
-  written += 1;
+  messageCount += 1;
   return {
     from: new LinkValue(from),
-    message: new LinkValue(linkNamed(`message ${written}`)),
+    message: new LinkValue(linkNamed(`message ${messageCount}`)),
     to: new LinkValue(to),
-    at: written,
-    text: `text ${written}`,
+    at: messageCount,
+    text: `text ${messageCount}`,
   };
 }
 
@@ -36,12 +36,12 @@ const cardOf = (identifier: Link<unknown>, name: string, at = 1): RecordedContac
   at,
 });
 
-function given({ identifier, ...card }: RecordedContactData, to: Link<unknown>): GivenCardData {
-  written += 1;
+function givenCard({ identifier, ...card }: RecordedContactData, to: Link<unknown>): GivenCardData {
+  messageCount += 1;
   return {
     from: identifier,
     to: new LinkValue(to),
-    message: new LinkValue(linkNamed(`message ${written}`)),
+    message: new LinkValue(linkNamed(`message ${messageCount}`)),
     ...card,
   };
 }
@@ -67,7 +67,7 @@ describe("the conversations of an identifier", () => {
   it("hold no message and no given card that is neither from it nor to it", () => {
     const { contacts, others } = conversationsOf(self, {
       ...none,
-      givenCards: [given(cardOf(friend, "Friend"), third)],
+      givenCards: [givenCard(cardOf(friend, "Friend"), third)],
       messages: [text(friend, third), text(stranger, third)],
     });
     expect([contacts, others]).toEqual([[], []]);
@@ -80,10 +80,14 @@ describe("the conversations of an identifier", () => {
   });
 
   it("list as contacts those it gave a card or wrote a text to, with the rows of the cards it gave, and as others those it wrote nothing to", () => {
-    const [toFriend, replier] = [given(ownCard, friend), linkNamed("replier")];
+    const [toFriend, replier] = [givenCard(ownCard, friend), linkNamed("replier")];
     const { contacts, others } = conversationsOf(self, {
       contacts: [cardOf(third, "Third")],
-      givenCards: [toFriend, given(cardOf(stranger, "Stranger"), self), given(cardOf(replier, "Replier"), self)],
+      givenCards: [
+        toFriend,
+        givenCard(cardOf(stranger, "Stranger"), self),
+        givenCard(cardOf(replier, "Replier"), self),
+      ],
       messages: [text(friend, self), text(stranger, self), text(self, replier)],
     });
     expect(contacts.map(({ other, ownGivenCards }) => [other, ownGivenCards])).toEqual([
@@ -97,7 +101,7 @@ describe("the conversations of an identifier", () => {
     const [recorded, later, toThird] = [cardOf(friend, "Friend", 1), cardOf(friend, "Fran", 2), cardOf(stranger, "S")];
     const { others } = conversationsOf(self, {
       contacts: [recorded],
-      givenCards: [given(later, self), given(toThird, third)],
+      givenCards: [givenCard(later, self), givenCard(toThird, third)],
       messages: [text(stranger, self)],
     });
     expect(others.map(({ other, cardOfOther }) => [other, cardOfOther])).toEqual([
@@ -109,7 +113,7 @@ describe("the conversations of an identifier", () => {
   it("list those with a card by the name on it, and after them those with none", () => {
     const { contacts, others } = conversationsOf(self, {
       contacts: [cardOf(third, "Bea"), cardOf(friend, "Abe")],
-      givenCards: [given(ownCard, third), given(ownCard, friend), given(ownCard, stranger)],
+      givenCards: [givenCard(ownCard, third), givenCard(ownCard, friend), givenCard(ownCard, stranger)],
       messages: [text(linkNamed("nameless"), self)],
     });
     expect(othersOf(contacts)).toEqual([friend, third, stranger]);

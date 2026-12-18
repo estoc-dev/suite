@@ -15,7 +15,6 @@ export interface ChatReading {
   readonly messages: readonly ChatMessageData[];
 }
 
-/** why: the lists are read at one revision, so the rows of one are of the same store as those of another. */
 export async function readChat(source: Pick<Client, "rowsOf" | "bundleFileOf">): Promise<ChatReading> {
   const writtenCards = await source.rowsOf(writtenCardsList, 0);
   const { revision } = writtenCards;

@@ -1,8 +1,8 @@
-import solid from "@solidjs/vite-plugin";
+import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig(({ command }) => ({
-  plugins: [solid()],
+  plugins: [react()],
   define: {
     CARRIER_ORIGIN: JSON.stringify(command === "serve" ? "http://127.0.0.1:4755" : "https://mailbox.estoc.dev"),
   },

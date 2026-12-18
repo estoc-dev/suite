@@ -8,6 +8,7 @@ import {
   Caller,
   type Carrier,
   type Channel,
+  type ChannelService,
   channelClosingOnAbort,
   channelOver,
   portChannel,
@@ -17,7 +18,7 @@ import {
 } from "../src/index.ts";
 import { halfCall, thirdCall } from "./call-kinds.ts";
 
-const halfAnswer = answerTo(halfCall, async ({ of }) => ({ half: of / 2 }));
+const halfAnswer = answerTo(halfCall, async ({ dividend }) => ({ half: dividend / 2 }));
 
 function carrierKeepingWhatItIsGiven() {
   const sentBytes: number[] = [];
@@ -83,7 +84,7 @@ describe("a channel over a port", () => {
   });
 });
 
-const thirdAnswer = answerTo(thirdCall, async ({ of }) => ({ third: of / 3 }));
+const thirdAnswer = answerTo(thirdCall, async ({ dividend }) => ({ third: dividend / 3 }));
 
 function workerServing(services: Parameters<typeof serveWorkerChannels>[1]) {
   const scope = new EventTarget();
@@ -167,16 +168,16 @@ describe("the channel to a worker", () => {
       ["thirds", (channel) => answerCalls(channel, [thirdAnswer])],
     ]);
     const [halves, thirds] = [new Caller(channelTo(worker, "halves")), new Caller(channelTo(worker, "thirds"))];
-    expect((await thirds.call(thirdCall, () => ({ of: 6 }))).result).toEqual({ third: 2 });
-    expect((await halves.call(halfCall, () => ({ of: 6 }))).result).toEqual({ half: 3 });
-    await expect(halves.call(thirdCall, () => ({ of: 6 }))).rejects.toThrow(
+    expect((await thirds.call(thirdCall, () => ({ dividend: 6 }))).result).toEqual({ third: 2 });
+    expect((await halves.call(halfCall, () => ({ dividend: 6 }))).result).toEqual({ half: 3 });
+    await expect(halves.call(thirdCall, () => ({ dividend: 6 }))).rejects.toThrow(
       `no call takes parameters written to ${thirdCall.parameters.link}`,
     );
   });
 
   it("closes where the worker has no service for its name, which fails the calls made before", async () => {
     const { worker } = workerServing([["halves", (channel) => answerCalls(channel, [halfAnswer])]]);
-    const call = new Caller(channelTo(worker, "thirds")).call(halfCall, () => ({ of: 4 }));
+    const call = new Caller(channelTo(worker, "thirds")).call(halfCall, () => ({ dividend: 4 }));
     await expect(call).rejects.toThrow("the channel closed before the reply");
   });
 
@@ -192,7 +193,7 @@ describe("the channel to a worker", () => {
 
   it("closes once the worker gives an error, which fails the calls made before", async () => {
     const { worker, giveError } = workerServing([["halves", waitingService]]);
-    const call = new Caller(worker.channelNamed("halves")).call(halfCall, () => ({ of: 4 }));
+    const call = new Caller(worker.channelNamed("halves")).call(halfCall, () => ({ dividend: 4 }));
     giveError();
     await expect(call).rejects.toThrow("the channel closed before the reply");
   });
@@ -202,12 +203,12 @@ describe("the channel to a worker", () => {
     const channel = worker.channelNamed("halves");
     giveError();
     await setImmediate();
-    await expect(new Caller(channel).call(halfCall, () => ({ of: 4 }))).rejects.toThrow("the channel is closed");
+    await expect(new Caller(channel).call(halfCall, () => ({ dividend: 4 }))).rejects.toThrow("the channel is closed");
   });
 
   it("closes by itself where it is opened after the worker gave an error", async () => {
     const { worker, giveError } = workerServing([["halves", (channel) => answerCalls(channel, [halfAnswer])]]);
-    const firstCall = new Caller(worker.channelNamed("halves")).call(halfCall, () => ({ of: 4 }));
+    const firstCall = new Caller(worker.channelNamed("halves")).call(halfCall, () => ({ dividend: 4 }));
     giveError();
     await expect(firstCall).rejects.toThrow("the channel closed before the reply");
     const { events, isToldOfClose } = recordEventsOf(worker.channelNamed("halves"));
@@ -269,9 +270,9 @@ describe("a serving worker", () => {
         throw failure;
       },
     );
-    const call = expect(new Caller(worker.channelNamed("halves")).call(halfCall, () => ({ of: 4 }))).rejects.toThrow(
-      "the channel closed before the reply",
-    );
+    const call = expect(
+      new Caller(worker.channelNamed("halves")).call(halfCall, () => ({ dividend: 4 })),
+    ).rejects.toThrow("the channel closed before the reply");
     worker.terminate();
     await call;
     await setImmediate();
@@ -280,21 +281,40 @@ describe("a serving worker", () => {
 });
 
 describe("a frame that serves channels", () => {
-  it.each([
-    ["serves", "the page that holds it", true],
-    ["does not serve", "another window", false],
-  ] as const)("%s a port that %s sent", (_, __, isSentByParent) => {
+  function frameServing(service: ChannelService) {
     const parent = new EventTarget();
     const scope = Object.assign(new EventTarget(), { parent });
-    const service = vi.fn(waitingService);
     serveFrameChannels(scope, [["halves", service]]);
+    return {
+      parent,
+      give: (documentPort: MessagePort, source: EventTarget) =>
+        scope.dispatchEvent(Object.assign(new Event("message"), { data: documentPort, source })),
+    };
+  }
+
+  function sendNamedPort(pagePort: MessagePort): void {
     const [, port] = ports();
-    scope.dispatchEvent(
-      Object.assign(new Event("message"), {
-        data: { name: "halves", port },
-        source: isSentByParent ? parent : new EventTarget(),
-      }),
-    );
-    expect(service).toHaveBeenCalledTimes(isSentByParent ? 1 : 0);
+    pagePort.postMessage({ name: "halves", port }, [port]);
+  }
+
+  it("serves the named ports that come by the port that the page that holds it sent", async () => {
+    const service = vi.fn(waitingService);
+    const { parent, give } = frameServing(service);
+    const [pagePort, documentPort] = ports();
+    give(documentPort, parent);
+    sendNamedPort(pagePort);
+    await vi.waitFor(() => expect(service).toHaveBeenCalledOnce());
+  });
+
+  it("serves none that come by a port that another window sent", async () => {
+    const service = vi.fn(waitingService);
+    const { give } = frameServing(service);
+    const [pagePort, documentPort] = ports();
+    give(documentPort, new EventTarget());
+    const arrival = once(documentPort, "message");
+    documentPort.start();
+    sendNamedPort(pagePort);
+    await arrival;
+    expect(service).not.toHaveBeenCalled();
   });
 });

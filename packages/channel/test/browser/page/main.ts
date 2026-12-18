@@ -2,30 +2,33 @@ import { Caller, ServingFrame } from "../../../src/index.ts";
 import { halfCall } from "../../call-kinds.ts";
 
 declare global {
-  var halveInSandboxedFrame: (of: number) => Promise<number>;
-  var failCallWaitingInRemovedFrame: () => Promise<string>;
+  var openSandboxedFrame: () => void;
+  var removeSandboxedFrame: () => void;
+  var halveInFrame: (dividend: number) => Promise<number>;
+  var waitInFrame: (dividend: number) => void;
+  var waitingCallOutcome: Promise<string>;
 }
 
-function openSandboxedFrame(): ServingFrame {
-  const frame = document.createElement("iframe");
-  frame.setAttribute("sandbox", "allow-scripts");
-  frame.src = "/frame.html";
+const frame = document.createElement("iframe");
+frame.setAttribute("sandbox", "allow-scripts");
+frame.src = "/frame.html";
+
+let servingFrame: ServingFrame;
+
+globalThis.openSandboxedFrame = () => {
   document.body.append(frame);
-  return new ServingFrame(frame);
-}
+  servingFrame = new ServingFrame(frame);
+};
 
-const halve = async (frame: ServingFrame, of: number) =>
-  (await new Caller(frame.channelNamed("halves")).call(halfCall, () => ({ of }))).result.half;
+globalThis.removeSandboxedFrame = () => servingFrame.remove();
 
-globalThis.halveInSandboxedFrame = (of) => halve(openSandboxedFrame(), of);
+const callNamed = (name: string, dividend: number) =>
+  new Caller(servingFrame.channelNamed(name)).call(halfCall, () => ({ dividend }));
 
-globalThis.failCallWaitingInRemovedFrame = async () => {
-  const frame = openSandboxedFrame();
-  // why: the frame has answered, so its document is serving when the next call is made.
-  await halve(frame, 2);
-  const call = new Caller(frame.channelNamed("waits")).call(halfCall, () => ({ of: 2 }));
-  frame.remove();
-  return call.then(
+globalThis.halveInFrame = async (dividend) => (await callNamed("halves", dividend)).result.half;
+
+globalThis.waitInFrame = (dividend) => {
+  globalThis.waitingCallOutcome = callNamed("waits", dividend).then(
     () => "answered",
     (error: unknown) => String(error),
   );

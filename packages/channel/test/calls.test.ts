@@ -19,7 +19,7 @@ import { answerCalls, answerTo, attachObject, Caller, type Channel, refuseCalls 
 import { halfCall } from "./call-kinds.ts";
 import { channelEnds } from "./fixtures.ts";
 
-const halfAnswer = answerTo(halfCall, async ({ of }) => ({ half: of / 2 }));
+const halfAnswer = answerTo(halfCall, async ({ dividend }) => ({ half: dividend / 2 }));
 
 const pauseCall = {
   parameters: schema("Pause Parameters", {}),
@@ -47,7 +47,7 @@ describe("a caller", () => {
   it("is given what the far end answers its call with", async () => {
     const [near, far] = channelEnds();
     answerCalls(far, [halfAnswer]);
-    expect((await new Caller(near).call(halfCall, () => ({ of: 4 }))).result).toEqual({ half: 2 });
+    expect((await new Caller(near).call(halfCall, () => ({ dividend: 4 }))).result).toEqual({ half: 2 });
   });
 
   it("fails a call with the reason the far end gives", async () => {
@@ -57,7 +57,7 @@ describe("a caller", () => {
         throw new Error("nothing is halved today");
       }),
     ]);
-    await expect(new Caller(near).call(halfCall, () => ({ of: 4 }))).rejects.toThrow("nothing is halved today");
+    await expect(new Caller(near).call(halfCall, () => ({ dividend: 4 }))).rejects.toThrow("nothing is halved today");
   });
 
   it("is given a later reply while an earlier call still waits", async () => {
@@ -72,7 +72,7 @@ describe("a caller", () => {
     ]);
     const caller = new Caller(near);
     const earlier = caller.call(pauseCall, () => ({}));
-    expect((await caller.call(halfCall, () => ({ of: 4 }))).result).toEqual({ half: 2 });
+    expect((await caller.call(halfCall, () => ({ dividend: 4 }))).result).toEqual({ half: 2 });
     pause.resolve();
     expect((await earlier).result).toEqual({});
   });
@@ -150,16 +150,16 @@ describe("a caller", () => {
       },
       () => {},
     );
-    await expect(new Caller(near).call(halfCall, () => ({ of: 4 }))).rejects.toThrow(reason);
+    await expect(new Caller(near).call(halfCall, () => ({ dividend: 4 }))).rejects.toThrow(reason);
   });
 
   it("closes a channel that brings what is not a reply, and fails the calls that wait", async () => {
     const [near, far] = channelEnds();
     const isFarClosed = new Promise<void>((resolve) => far.receive(() => far.send(Uint8Array.of(1)), resolve));
     const caller = new Caller(near);
-    await expect(caller.call(halfCall, () => ({ of: 4 }))).rejects.toThrow("the channel closed before the reply");
+    await expect(caller.call(halfCall, () => ({ dividend: 4 }))).rejects.toThrow("the channel closed before the reply");
     await isFarClosed;
-    await expect(caller.call(halfCall, () => ({ of: 4 }))).rejects.toThrow("the channel is closed");
+    await expect(caller.call(halfCall, () => ({ dividend: 4 }))).rejects.toThrow("the channel is closed");
   });
 
   it.each([
@@ -168,10 +168,10 @@ describe("a caller", () => {
   ])("fails the calls that wait when %s of the channel closes, and those made after", async (_, closing) => {
     const ends = channelEnds();
     const caller = new Caller(ends[0]);
-    const call = caller.call(halfCall, () => ({ of: 4 }));
+    const call = caller.call(halfCall, () => ({ dividend: 4 }));
     ends[closing]?.close();
     await expect(call).rejects.toThrow("the channel closed before the reply");
-    await expect(caller.call(halfCall, () => ({ of: 4 }))).rejects.toThrow("the channel is closed");
+    await expect(caller.call(halfCall, () => ({ dividend: 4 }))).rejects.toThrow("the channel is closed");
   });
 
   it("fails a call whose channel closes as its parameters are given, and sends nothing of it", async () => {
@@ -180,7 +180,7 @@ describe("a caller", () => {
     const isFarClosed = new Promise<void>((resolve) => far.receive((message) => messages.push(message), resolve));
     const call = new Caller(near).call(halfCall, () => {
       near.close();
-      return { of: 4 };
+      return { dividend: 4 };
     });
     await expect(call).rejects.toThrow("the channel is closed");
     await isFarClosed;
@@ -210,8 +210,8 @@ describe("a caller", () => {
     const keep = (reason: unknown) => unhandledRejections.push(reason);
     process.on("unhandledRejection", keep);
     onTestFinished(() => void process.off("unhandledRejection", keep));
-    await expect(caller.call(halfCall, () => ({ of: 0.5 }))).rejects.toThrow("a number is an integer");
-    const call = caller.call(halfCall, () => ({ of: 4 }));
+    await expect(caller.call(halfCall, () => ({ dividend: 0.5 }))).rejects.toThrow("a number is an integer");
+    const call = caller.call(halfCall, () => ({ dividend: 4 }));
     far.close();
     await expect(call).rejects.toThrow("the channel closed before the reply");
     await setImmediate();
@@ -242,14 +242,14 @@ describe("answerCalls", () => {
       `no call takes parameters written to ${pauseCall.parameters.link}`,
     ],
     ["whose parameters are not an object", new Blob(Uint8Array.of(1)), "not an object"],
-    ["whose parameters do not fit it", encodedUnder(halfCall.parameters, {}), '["of"]: left out'],
-    ["whose result cannot be written", encodedUnder(halfCall.parameters, { of: 3 }), "a number is an integer"],
+    ["whose parameters do not fit it", encodedUnder(halfCall.parameters, {}), '["dividend"]: left out'],
+    ["whose result cannot be written", encodedUnder(halfCall.parameters, { dividend: 3 }), "a number is an integer"],
   ])("answers a call %s with why it failed", async (_, parameters, reason) => {
     expect(await replyTo(parameters, [parameters])).toEqual({ id: 7, error: expect.stringContaining(reason) });
   });
 
   it("answers a call that does not attach its parameters with why it failed", async () => {
-    const parameters = encodedUnder(halfCall.parameters, { of: 4 });
+    const parameters = encodedUnder(halfCall.parameters, { dividend: 4 });
     expect(await replyTo(parameters, [])).toEqual({ id: 7, error: `no blob is given for ${parameters.link}` });
   });
 
@@ -268,12 +268,12 @@ describe("answerCalls", () => {
         throw new Error("nothing is halved today");
       }),
     ]);
-    await expect(new Caller(near).call(halfCall, () => ({ of: 4 }))).rejects.toThrow("nothing is halved today");
+    await expect(new Caller(near).call(halfCall, () => ({ dividend: 4 }))).rejects.toThrow("nothing is halved today");
   });
 
   it.each([
     ["is not a bundle", Uint8Array.of(1)],
-    ["is a bundle of another object than a call", messageOf(halfCall.parameters, { of: 4 })],
+    ["is a bundle of another object than a call", messageOf(halfCall.parameters, { dividend: 4 })],
   ])("closes a channel that brings what %s", async (_, message) => {
     const [near, far] = channelEnds();
     answerCalls(far, [halfAnswer]);
@@ -285,7 +285,7 @@ describe("answerCalls", () => {
   it("is done once the channel closes with no call left to answer", async () => {
     const [near, far] = channelEnds();
     const isDone = answerCalls(far, [halfAnswer]);
-    expect((await new Caller(near).call(halfCall, () => ({ of: 4 }))).result).toEqual({ half: 2 });
+    expect((await new Caller(near).call(halfCall, () => ({ dividend: 4 }))).result).toEqual({ half: 2 });
     near.close();
     await isDone;
   });
@@ -367,20 +367,20 @@ describe("answerCalls", () => {
   it("answers a call with a reason that holds half of a surrogate pair, and the calls after it", async () => {
     const [near, far] = channelEnds();
     answerCalls(far, [
-      answerTo(halfCall, async ({ of }) => {
-        if (of === 0) throw new Error("no half of \ud83d");
-        return { half: of / 2 };
+      answerTo(halfCall, async ({ dividend }) => {
+        if (dividend === 0) throw new Error("no half of \ud83d");
+        return { half: dividend / 2 };
       }),
     ]);
     const caller = new Caller(near);
-    await expect(caller.call(halfCall, () => ({ of: 0 }))).rejects.toThrow(new Error("no half of \ufffd"));
-    expect((await caller.call(halfCall, () => ({ of: 4 }))).result).toEqual({ half: 2 });
+    await expect(caller.call(halfCall, () => ({ dividend: 0 }))).rejects.toThrow(new Error("no half of \ufffd"));
+    expect((await caller.call(halfCall, () => ({ dividend: 4 }))).result).toEqual({ half: 2 });
   });
 });
 
 describe("answerTo", () => {
   it("takes no answer that leaves out part of the result of its call, which the compiler checks", () => {
-    answerTo(halfCall, async ({ of }) => ({ half: of / 2 }));
+    answerTo(halfCall, async ({ dividend }) => ({ half: dividend / 2 }));
     // @ts-expect-error: the result of the call holds `half`, which this answer leaves out.
     answerTo(halfCall, async () => ({}));
     const answerWithoutHalf = async () => ({});
@@ -430,7 +430,7 @@ describe("refuseCalls", () => {
     const [near, far] = channelEnds();
     refuseCalls(far, new Error("the store is not open"));
     const caller = new Caller(near);
-    await expect(caller.call(halfCall, () => ({ of: 4 }))).rejects.toThrow("the store is not open");
-    await expect(caller.call(halfCall, () => ({ of: 6 }))).rejects.toThrow("the store is not open");
+    await expect(caller.call(halfCall, () => ({ dividend: 4 }))).rejects.toThrow("the store is not open");
+    await expect(caller.call(halfCall, () => ({ dividend: 6 }))).rejects.toThrow("the store is not open");
   });
 });

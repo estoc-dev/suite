@@ -12,14 +12,10 @@ const app = appFound;
 const loads = new Loads();
 const pages = new ShownPages(draw);
 
-/**
- * why: an address does not say which load it is of, so an entry of the history keeps the key of its load.
- * An entry whose load is not held, as that of an address pasted or kept through a reload, has its URL
- * fetched, and without a URL has no file.
- */
+// why: an address does not say which load it is of, so an entry of the history keeps the key of its load.
 function showEntry(): void {
   const { bundleUrl, link } = parseFragment(location.hash);
-  let load = loads.heldLoad(history.state);
+  let load = loads.findLoad(history.state);
   if (load === undefined && bundleUrl !== undefined) {
     load = loads.fetchFile(bundleUrl);
     history.replaceState(load.key, "");

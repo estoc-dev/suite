@@ -142,7 +142,8 @@ export function pageView(page: Page, actions: PageActions): HTMLElement[] {
       ? h(
           "header",
           null,
-          h("a", { class: "brand", href: "." }, "Inspector"),
+          // why: the loads are held by this document, which a link to its address would have the browser load anew.
+          h("a", { class: "brand", href: "#" }, "Inspector"),
           h("span", null, mono(page.name), muted(` · ${sizeOf(page.bytes)}`)),
           filePicker("Open another…", actions),
         )

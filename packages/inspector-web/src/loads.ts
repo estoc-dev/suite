@@ -11,7 +11,7 @@ export class Loads {
     return this.#hold(new Load({ kind: "fetching", name: bundleUrl }, fetchFile(bundleUrl), bundleUrl));
   }
 
-  heldLoad(key: unknown): Load | undefined {
+  findLoad(key: unknown): Load | undefined {
     return typeof key === "string" ? this.#loads.get(key) : undefined;
   }
 

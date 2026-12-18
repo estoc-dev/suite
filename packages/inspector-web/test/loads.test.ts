@@ -11,9 +11,9 @@ describe("the loads held", () => {
   it("are found by their keys, and none by what is not the key of one", () => {
     const loads = new Loads();
     const load = loads.readFile(albumFile);
-    expect(loads.heldLoad(load.key)).toBe(load);
-    expect(loads.heldLoad(null)).toBeUndefined();
-    expect(new Loads().heldLoad(load.key)).toBeUndefined();
+    expect(loads.findLoad(load.key)).toBe(load);
+    expect(loads.findLoad(null)).toBeUndefined();
+    expect(new Loads().findLoad(load.key)).toBeUndefined();
   });
 
   it("are one for each reading of a file, and each has ended once its file is read", async () => {

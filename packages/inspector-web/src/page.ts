@@ -49,8 +49,8 @@ export interface WaitingPage {
  * so that a link is followed, and an address gone back to is read, in the file it was drawn from.
  */
 export class Load {
-  // why: the history keeps a key through a reload, which the loads do not outlive, so a key is one that
-  // no later load is given.
+  // why: an entry of the history can outlive a reload, after which a counter begun again would give the key
+  // it keeps to another load.
   readonly key: string = crypto.randomUUID();
   readonly waitingPage: WaitingPage;
   readonly bundleUrl: string | undefined;

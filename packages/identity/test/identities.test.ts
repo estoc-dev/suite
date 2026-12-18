@@ -248,13 +248,6 @@ describe("a signed identity", () => {
 });
 
 describe("the agents of an identity", () => {
-  const distinctKeys = (count: number) =>
-    Array.from({ length: count }, (_, i) => {
-      const secretKey = new Uint8Array(32).fill(9);
-      new DataView(secretKey.buffer).setUint16(30, i);
-      return SoftwareSigner.fromSecretKey(ed25519, secretKey).key;
-    });
-
   it("read back from its blobs in the order its root lists them", async () => {
     const agents = [key(ed25519, 3), key(solanaOffchain, 2), key(eip191, 4)];
     const signedIdentity = await publish(signer(eip191), { agents });
@@ -315,39 +308,10 @@ describe("the agents of an identity", () => {
     );
   });
 
-  it("are refused when they list the root", async () => {
-    const root = keys.encode(key(ed25519));
-    const blob = encodeIdentityBlob({ root: new LinkValue(root.link), agents: [new LinkValue(root.link)], at: 0 });
-    await expect(readFrom(blob, ...root.blobs)).rejects.toThrow(/lists its root as an agent/);
-  });
-
-  it("are refused when they list one of them twice", async () => {
-    const root = keys.encode(key(ed25519));
-    const agent = keys.encode(key(ed25519, 2));
-    const agents = [new LinkValue(agent.link), new LinkValue(agent.link)];
-    const blob = encodeIdentityBlob({ root: new LinkValue(root.link), agents, at: 0 });
-    await expect(readFrom(blob, ...root.blobs, ...agent.blobs)).rejects.toThrow(/lists an agent twice/);
-  });
-
   it("can be none", async () => {
     const signedIdentity = await publish(signer(ed25519), { agents: [] });
     const read = await signedIdentities.read(signedIdentity.link, byLink(signedIdentity.blobs));
     expect(read.identity.agents).toEqual([]);
-  });
-
-  it("can be 255", async () => {
-    const signedIdentity = await publish(signer(ed25519), { agents: distinctKeys(255) });
-    expect(signedIdentity.identity.agents).toHaveLength(255);
-  });
-
-  it.each<[string, Key[], RegExp]>([
-    ["one agent twice", [key(ed25519, 2), key(ed25519, 3), key(ed25519, 2)], /lists an agent twice/],
-    ["256 agents", distinctKeys(256), /lists more than 255 agents/],
-    ["the root among them", [key(ed25519, 2), key(ed25519)], /lists its root as an agent/],
-  ])("with %s are refused before the root is asked to sign", async (_, agents, error) => {
-    const sign = vi.fn(async () => new Uint8Array(64));
-    await expect(publish({ key: key(ed25519), sign }, { agents })).rejects.toThrow(error);
-    expect(sign).not.toHaveBeenCalled();
   });
 });
 

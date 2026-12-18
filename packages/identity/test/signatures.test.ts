@@ -14,14 +14,18 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { bytesToHex } from "@noble/hashes/utils.js";
+import { bytesToHex, concatBytes } from "@noble/hashes/utils.js";
 import { describe, expect, it, test } from "vitest";
 import {
   type CurveScheme,
+  curveScheme,
   ed25519,
+  ed25519Curve,
   eip191,
   identityKit,
   isSameKey,
+  type Key,
+  loadIdentity,
   type Signature,
   type SignatureData,
   type SignedIdentityObject,
@@ -32,12 +36,13 @@ import {
 } from "../src/index.ts";
 import { blobOf, byLink as blobsByLink, dataOf, descriptorOf, schemes } from "./fixtures.ts";
 
-const { identities, signatures, publish } = identityKit;
+const { identities, keys, signatures, publish } = identityKit;
 const verifySignature = async (blob: Blob, blobs: Reader = new Map()) =>
   signatures.verify(new DataObject(new TaggedObject(blob), signatureSchema), blobs);
 
 const signer = (scheme: CurveScheme, fill = 1) => SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 const key = (scheme: CurveScheme, fill = 1) => signer(scheme, fill).key;
+const naming = (named: Key, signature: Uint8Array) => concatBytes(digestOf(keys.encode(named).link), signature);
 const encodeSignature = (signature: Signature, data: ValueMap) =>
   new Blob(objectFormat.encode(new ObjectValue(descriptorOf(signature), data)));
 const rewriteSignature = (signature: Signature, change: ValueMap) =>
@@ -162,14 +167,26 @@ describe("a signature", () => {
 });
 
 describe("a signature by an agent", () => {
-  it("by the second agent reads back with that agent as its key, named by its index after the root's", async () => {
+  it("reads back with the second agent as its key, and stores that key's link before the signature of its scheme", async () => {
     const signedIdentity = await publish(signer(ed25519), { agents: [key(ed25519, 2), key(ed25519, 3)] });
     const signature = await signatures.sign(hello, signer(ed25519, 3), signedIdentity);
     const read = await verifySignature(blobOf(signature), identityOf(signature));
     expect(read.signedIdentity).toEqual(signedIdentity);
     expect(read.key).toEqual(signedIdentity.identity.agents[1]);
-    expect(read.signature[0]).toBe(2);
-    expect(read.signature).toHaveLength(65);
+    expect(dataOf(read).signature).toEqual(
+      naming(key(ed25519, 3), await signer(ed25519, 3).sign(digestOf(hello.link), digestOf(signedIdentity.link))),
+    );
+  });
+
+  it("reads back with the key it names, though its identity lists the same public key in a scheme that verifies alike", async () => {
+    const elsewhere = curveScheme("ed25519-elsewhere", ed25519Curve, ed25519.message);
+    const kit = loadIdentity([ed25519, elsewhere]);
+    const signedIdentity = await kit.publish(signer(ed25519), { agents: [key(ed25519, 2), key(elsewhere, 2)] });
+    for (const by of [signer(ed25519, 2), signer(elsewhere, 2)]) {
+      const signature = await kit.signatures.sign(hello, by, signedIdentity);
+      const read = await kit.signatures.read(signature.link, blobsByLink(signature.blobs));
+      expect(isSameKey(read.key, by.key)).toBe(true);
+    }
   });
 
   it("in another scheme than its root is read in the agent's scheme", async () => {
@@ -179,16 +196,25 @@ describe("a signature by an agent", () => {
     expect(isSameKey(read.key, key(ed25519, 2))).toBe(true);
   });
 
-  it.each<[string, (signature: Uint8Array) => Uint8Array]>([
-    ["another agent's index", (signature) => Uint8Array.of(1, ...signature.subarray(1))],
-    ["the root's index", (signature) => Uint8Array.of(0, ...signature.subarray(1))],
-    ["an index past its agents", (signature) => Uint8Array.of(3, ...signature.subarray(1))],
-    ["no index", (signature) => signature.subarray(1)],
-    ["no bytes", () => new Uint8Array()],
-  ])("is refused with %s", async (_, change) => {
+  it.each<[string, (by: Uint8Array) => Promise<Uint8Array>]>([
+    [
+      "a key that it names and its identity does not list",
+      async (by) => naming(key(ed25519, 4), await signer(ed25519, 4).sign(digestOf(hello.link), by)),
+    ],
+    [
+      "its agent, naming the same public key in another scheme",
+      async (by) => naming(key(solanaOffchain, 3), await signer(ed25519, 3).sign(digestOf(hello.link), by)),
+    ],
+    [
+      "its agent, naming another agent",
+      async (by) => naming(key(ed25519, 2), await signer(ed25519, 3).sign(digestOf(hello.link), by)),
+    ],
+    ["its agent, naming no key", (by) => signer(ed25519, 3).sign(digestOf(hello.link), by)],
+    ["no bytes", async () => new Uint8Array()],
+  ])("is refused with the signature of %s", async (_, signatureBy) => {
     const signedIdentity = await publish(signer(ed25519), { agents: [key(ed25519, 2), key(ed25519, 3)] });
     const signature = await signatures.sign(hello, signer(ed25519, 3), signedIdentity);
-    const blob = rewriteSignature(signature, { signature: change(signature.signature) });
+    const blob = rewriteSignature(signature, { signature: await signatureBy(digestOf(signedIdentity.link)) });
     await expect(verifySignature(blob, identityOf(signature))).rejects.toThrow(/does not verify/);
   });
 
@@ -206,17 +232,16 @@ describe("a signature by an agent", () => {
 describe("a signature by a root", () => {
   const [wallet, laptop] = [signer(eip191), signer(ed25519, 2)];
 
-  it("is named by index 0, before the agents", async () => {
+  it("reads back with the root as its key, though its identity lists agents", async () => {
     const signedIdentity = await publish(wallet, { agents: [laptop.key] });
     const signature = await signatures.sign(hello, wallet, signedIdentity);
     const read = await verifySignature(blobOf(signature), identityOf(signature));
     expect(read.key).toEqual(signedIdentity.identity.root);
-    expect(read.signature[0]).toBe(0);
   });
 });
 
 describe("what a signature signs", () => {
-  it("is the signed identity it names, not only its root and the index of its agent", async () => {
+  it("is the signed identity it names, not only its root and its agent", async () => {
     const [root, agent] = [signer(ed25519), signer(ed25519, 3)];
     const signedIdentity = await publish(root, { agents: [agent.key, key(ed25519, 2)] });
     const other = await publish(root, { agents: [agent.key] });
@@ -292,8 +317,8 @@ describe("a signer", () => {
     await expect(signatureBy(signer(solanaOffchain))).rejects.toThrow(/does not sign for/);
   });
 
-  it("gives no signature that does not verify for its key", async () => {
-    const signedIdentity = await publish(agent);
+  it("gives no signature that does not verify for its key, though its identity lists the key that made it", async () => {
+    const signedIdentity = await publish(root, { agents: [agent.key] });
     const wrong: Signer = { key: agent.key, sign: (digest, by) => root.sign(digest, by) };
     await expect(signatures.sign(hello, wrong, signedIdentity)).rejects.toThrow(/does not verify/);
   });

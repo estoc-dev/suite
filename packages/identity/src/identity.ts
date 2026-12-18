@@ -36,14 +36,6 @@ export class IdentityObject {
     if (prior !== undefined && at <= prior.identity.at) {
       throw new Error(`${object.link} is not later than ${prior.link}, which it follows`);
     }
-    // why: an agent listed twice, or the root listed as one, would let one signature verify under two
-    // indexes, as two signatures with two links.
-    if (agents.some(({ link }) => link === root.link)) throw new Error(`${object.link} lists its root as an agent`);
-    if (new Set(agents.map((agent) => agent.link)).size < agents.length) {
-      throw new Error(`${object.link} lists an agent twice`);
-    }
-    // why: a signature names its signer by an index of one byte.
-    if (agents.length > 255) throw new Error(`${object.link} lists more than 255 agents`);
     this.link = object.link;
     this.identifier = root.link;
     this.prior = prior;

@@ -10,6 +10,7 @@ import {
   readObject,
 } from "@estoc/object";
 import { bytes, type DataOf, link, schema } from "@estoc/schema";
+import { equalBytes } from "@noble/curves/utils.js";
 import { concatBytes } from "@noble/hashes/utils.js";
 import { distinctBlobsOf } from "./blobs.ts";
 import { isSameKey, type KeyObject, verify } from "./key/interface.ts";
@@ -17,8 +18,11 @@ import type { SignedIdentities, SignedIdentityObject } from "./signed-identity.t
 import type { Signer } from "./signer.ts";
 
 /**
- * why: `signature` is bare bytes rather than the fields of one scheme's signature, so this schema
- * does not change for a scheme added later.
+ * - why: `signature` is bytes rather than the fields of one scheme's signature, so this schema does
+ *   not change for a scheme added later.
+ * - why: the bytes begin with the digest of the signing key's link, and the schema has no link to
+ *   the key. The fields say which identity signs which object; which of its keys signed is part of
+ *   how the bytes verify.
  */
 export const signatureSchema = schema("Signature", {
   signedIdentity: link(),
@@ -27,6 +31,8 @@ export const signatureSchema = schema("Signature", {
 });
 
 export type SignatureData = DataOf<typeof signatureSchema>;
+
+const keyDigestLength = 32;
 
 /** must: who has to sign, in what role and by when are for the application that reads the object to check. */
 export interface Signature {
@@ -69,13 +75,13 @@ export class Signatures {
     signer: Signer,
     signedIdentity: SignedIdentityObject,
   ): Promise<Signature> {
-    const index = signedIdentity.identity.signers.findIndex((key) => isSameKey(key, signer.key));
-    if (index < 0) throw new Error(`the signer's key does not sign for ${signedIdentity.identity.link}`);
+    const key = signedIdentity.identity.signers.find((listed) => isSameKey(listed, signer.key));
+    if (key === undefined) throw new Error(`the signer's key does not sign for ${signedIdentity.identity.link}`);
     const data = {
       signedIdentity: new LinkValue(signedIdentity.link),
       object: new LinkValue(object.link),
       signature: concatBytes(
-        Uint8Array.of(index),
+        digestOf(key.link),
         await signer.sign(digestOf(object.link), digestOf(signedIdentity.link)),
       ),
     };
@@ -85,9 +91,10 @@ export class Signatures {
   #signatureOf(signature: DataObject<SignatureData>, signedIdentity: SignedIdentityObject): Signature {
     const object = signature.data.object.link;
     const value = signature.data.signature;
-    const [index] = value;
-    const key = index === undefined ? undefined : signedIdentity.identity.signers[index];
-    if (key === undefined || !verify(key, digestOf(object), value.subarray(1), digestOf(signedIdentity.link))) {
+    const keyDigest = value.subarray(0, keyDigestLength);
+    const key = signedIdentity.identity.signers.find(({ link }) => equalBytes(digestOf(link), keyDigest));
+    const ofScheme = value.subarray(keyDigestLength);
+    if (key === undefined || !verify(key, digestOf(object), ofScheme, digestOf(signedIdentity.link))) {
       throw new Error(`the signature does not verify for ${object}`);
     }
     return {

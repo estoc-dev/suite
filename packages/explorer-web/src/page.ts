@@ -1,5 +1,6 @@
 import { Client } from "@estoc/app";
 import type { Channel } from "@estoc/channel";
+import { frameScript } from "@estoc/sandbox-frame/frame-script";
 import { showApp } from "./app.tsx";
 
 export function showExplorer(channel: Channel): void {
@@ -14,5 +15,5 @@ export function showExplorer(channel: Channel): void {
   });
   const app = document.querySelector("#app");
   if (app === null) throw new Error("the page holds no element #app");
-  showApp(app, client);
+  showApp(app, client, frameScript);
 }

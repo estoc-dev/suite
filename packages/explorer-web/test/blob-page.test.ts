@@ -26,7 +26,17 @@ function blobOf({ link, blobs }: Signature): Blob {
 }
 
 const body = encodeMarkdownBody("## Identity\n");
-const readBody = { html: "<h2>Identity</h2>\n" };
+
+/** why: the blobs are compared in any order, as the order the reader is walked in says nothing of what is reached. */
+async function expectFramedBody(blob: Blob, others: readonly Blob[], framedBlobs: Blob[]): Promise<void> {
+  const reading = await readingAt(blob, others);
+  expect(reading).toEqual({
+    kind: "read",
+    as: bodyReading,
+    value: { link: blob.link, blobs: expect.arrayContaining(framedBlobs) },
+  });
+  expect(reading).toHaveProperty("value.blobs.length", framedBlobs.length);
+}
 
 const schemes = [ed25519, eip191, solanaOffchain];
 const { keys, publish, signatures } = loadIdentity(schemes);
@@ -55,16 +65,12 @@ describe("the page of a blob", () => {
 });
 
 describe("the reading of a blob", () => {
-  it("is the body that a Markdown body reads as", async () => {
-    expect(await readingAt(body, markdownBodySchema.blobs)).toEqual({
-      kind: "read",
-      as: bodyReading,
-      value: readBody,
-    });
+  it("is a Markdown body left to its frame, with the blobs the reader gives of what the body reaches", async () => {
+    await expectFramedBody(body, markdownBodySchema.blobs, [body, ...markdownBodySchema.blobs]);
   });
 
-  it("is the body where the reader has no blob for the schema of the body", async () => {
-    expect(await readingAt(body)).toEqual({ kind: "read", as: bodyReading, value: readBody });
+  it("is the body with no blob of its schema, where the reader gives none", async () => {
+    await expectFramedBody(body, [], [body]);
   });
 
   it("is none for an object of a schema of the same title that has another field", async () => {
@@ -73,15 +79,9 @@ describe("the reading of a blob", () => {
     expect(await readingAt(object, lookalike.blobs)).toBeUndefined();
   });
 
-  it("is what does not fit, for a body whose data does not fit its schema", async () => {
+  it("is left to its frame, for a body whose data does not fit its schema", async () => {
     const misfit = new Blob(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
-    const expectedReading = {
-      kind: "unread",
-      as: bodyReading,
-      error: new Error('the data does not fit its schema: ["text"]: not a string'),
-    };
-    expect(await readingAt(misfit, markdownBodySchema.blobs)).toEqual(expectedReading);
-    expect(await readingAt(misfit)).toEqual(expectedReading);
+    await expectFramedBody(misfit, [], [misfit]);
   });
 
   it.each(schemes)(

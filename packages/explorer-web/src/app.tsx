@@ -19,6 +19,7 @@ import { LinksView } from "./links-view.tsx";
 import { ListView } from "./list-view.tsx";
 import { actionsPlace, fragmentOf, type HistoryEntryID, type Place, placeIn, schemasPlace } from "./place.ts";
 import { findShownList, PlaceReader, type PlaceSource, type ShownPlace } from "./place-reading.ts";
+import { FrameScript } from "./sandbox-frame-view.tsx";
 import { messageOf } from "./text.ts";
 
 const failureView = (error: unknown): ReactNode => (
@@ -195,8 +196,14 @@ function App({ source }: { source: PlaceSource }) {
 // why: committed at once, so the page reads where it is and listens for navigations in one task, where React would
 // commit it in a later one, and a navigation the browser made before then would leave the page at a place the address
 // does not name.
-export function showApp(container: Element, source: PlaceSource): Root {
+export function showApp(container: Element, source: PlaceSource, frameScript: string): Root {
   const root = createRoot(container);
-  flushSync(() => root.render(<App source={source} />));
+  flushSync(() =>
+    root.render(
+      <FrameScript value={frameScript}>
+        <App source={source} />
+      </FrameScript>,
+    ),
+  );
   return root;
 }

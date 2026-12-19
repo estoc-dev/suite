@@ -1,7 +1,7 @@
 import { bodies } from "@estoc/blog";
+import { readReachedBlobs } from "@estoc/inspector";
 import type { Blob, Link } from "@estoc/object";
 import { h } from "./dom.ts";
-import { readReachedBlobs } from "./reached-blobs.ts";
 import type { ReadingAs } from "./reading.ts";
 
 export const bodyReading: ReadingAs<{ readonly link: Link<unknown>; readonly blobs: readonly Blob[] }> = {

@@ -33,7 +33,7 @@ type AppSource = Source & ActionSource & LinkSource;
 
 function show(source: AppSource, root = document.createElement("div")): HTMLElement {
   document.body.append(root);
-  const reactRoot = showApp(root, source);
+  const reactRoot = showApp(root, source, "");
   onTestFinished(() => {
     reactRoot.unmount();
     root.remove();

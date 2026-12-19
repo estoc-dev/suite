@@ -21,20 +21,6 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-/**
- * must: give this only markup the page wrote itself, as it does to render a body; what a file holds
- * goes through `h`, which shows it as text.
- */
-export function markup<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  attributes: Record<string, Attribute> | null,
-  html: string,
-): HTMLElementTagNameMap[K] {
-  const node = h(tag, attributes);
-  node.innerHTML = html;
-  return node;
-}
-
 function append(node: HTMLElement, child: Child): void {
   if (child === false || child === undefined) return;
   if (typeof child === "string" || child instanceof Node) node.append(child);

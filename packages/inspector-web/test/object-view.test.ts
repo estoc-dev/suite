@@ -1,8 +1,6 @@
 // @vitest-environment happy-dom
-import { encodeMarkdownBody, markdownBodySchema } from "@estoc/blog";
 import { inspectObject } from "@estoc/inspector";
 import {
-  AbsentBlob,
   Blob,
   digestOf,
   type Link,
@@ -15,24 +13,21 @@ import {
 } from "@estoc/object";
 import { array, schema, string, unixMilliseconds } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
-import { fragmentOf } from "../src/address.ts";
-import { bodyReading } from "../src/body-reading.ts";
+import { h } from "../src/dom.ts";
 import { bundleLinkView } from "../src/link-view.ts";
 import { objectView } from "../src/object-view.ts";
-import type { Reading } from "../src/reading.ts";
-import { signatureReading } from "../src/signature-reading.ts";
 
 const linkView = bundleLinkView(undefined, () => {});
 
 async function viewOf(
   objectSchema: SchemaObject | typeof schemaRoot,
   data: ValueMap,
-  reading?: Reading,
+  readingPart?: HTMLElement,
 ): Promise<HTMLElement> {
   const object = new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(objectSchema.link, data))));
   const blobs = objectSchema instanceof SchemaObject ? objectSchema.blobs : [objectSchema];
   const reader = new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
-  return objectView(await inspectObject(object, reader), linkView, reading);
+  return objectView(await inspectObject(object, reader), linkView, readingPart);
 }
 
 const textsOf = (view: HTMLElement, selector: string) =>
@@ -145,45 +140,12 @@ describe("the view of an object", () => {
     expect(view.querySelector(".data-links")).toBeNull();
   });
 
-  it("shows the body the page reads the object as, rendered above its fields", async () => {
-    const view = await viewOf(
-      markdownBodySchema,
-      { text: "a *word*" },
-      {
-        kind: "read",
-        as: bodyReading,
-        value: { html: "<p>a <em>word</em></p>" },
-      },
-    );
-    expect(textsOf(view, ".reading .band")).toEqual(["Read by this page as the body of a post"]);
-    expect(textsOf(view, ".rendered em")).toEqual(["word"]);
+  it("shows what the page reads the object as above its fields", async () => {
+    const view = await viewOf(schema("Note", { text: string() }), { text: "a note" }, h("div", { class: "reading" }));
     expect(partsOf(view)).toEqual(["head", "reading", "TABLE"]);
   });
 
-  it("says above its fields why the page could not read the object as a body", async () => {
-    const error = new Error('the data does not fit its schema: ["text"]: not a string');
-    const view = await viewOf(markdownBodySchema, { text: 7 }, { kind: "unread", as: bodyReading, error });
-    expect(textsOf(view, ".reading p")).toEqual(["Not read by this page as the body of a post", error.message]);
-    expect(view.querySelector(".rendered")).toBeNull();
-    expect(partsOf(view)).toEqual(["head", "reading", "TABLE"]);
-  });
-
-  it("names, as a link to follow, the link that a reading had no blob for", async () => {
-    const { link } = encodeMarkdownBody("a signed identity the file leaves out");
-    const view = await viewOf(
-      schema("Signature", { signedIdentity: string() }),
-      { signedIdentity: link },
-      { kind: "unread", as: signatureReading, error: new AbsentBlob(link) },
-    );
-    expect(textsOf(view, ".reading p")).toEqual([
-      "Not read by this page as a signature",
-      `No blob is given for ${link}.`,
-    ]);
-    expect(view.querySelector(".reading a")?.getAttribute("href")).toBe(fragmentOf({ link }));
-    expect(view.querySelector(".reading .problem")).toBeNull();
-  });
-
-  it("shows the fields alone where the page does not read the schema of the object", async () => {
+  it("shows the fields alone, and as text, where the page reads the object as nothing", async () => {
     const view = await viewOf(schema("Note", { text: string() }), { text: "<em>a word</em>" });
     expect(view.querySelector(".reading")).toBeNull();
     expect(view.querySelector("em")).toBeNull();

@@ -4,6 +4,7 @@ import { Blob } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { fragmentOf } from "../src/address.ts";
 import { h } from "../src/dom.ts";
+import { DrawnFrames } from "../src/drawn-frames.ts";
 import { bundleLinkView } from "../src/link-view.ts";
 import { signatureReading } from "../src/signature-reading.ts";
 
@@ -18,10 +19,10 @@ describe("the view of a signature", () => {
   const view = h(
     "div",
     null,
-    signatureReading.viewOf(
-      signature,
-      bundleLinkView(undefined, () => {}),
-    ),
+    signatureReading.viewOf(signature, {
+      linkView: bundleLinkView(undefined, () => {}),
+      frames: new DrawnFrames(""),
+    }).view,
   );
 
   it("names who signed, the key that signed and the object, each as a link to follow", () => {

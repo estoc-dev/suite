@@ -1,0 +1,15 @@
+:root {
+  --ground: #f3f4f1;
+  --surface: #ffffff;
+  --sunk: #fafaf8;
+  --ink: #16191b;
+  --muted: #5a6066;
+  --line: #d9dcd6;
+  --line-faint: #eef0ec;
+  --control: #c4c8c1;
+  --link: #2d5ba3;
+  --chip: #f2f6fc;
+  --bad: #8c1d16;
+  --string: #2f6b3f;
+  --byte-ink: #6e3610;
+}

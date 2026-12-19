@@ -2,9 +2,11 @@ import { bundleExtension } from "@estoc/bundle";
 import { AbsentBlob, type Link } from "@estoc/object";
 import { blobListView } from "./blob-list-view.ts";
 import { type Child, h, mono, muted } from "./dom.ts";
+import type { DrawnFrames } from "./drawn-frames.ts";
 import { inspectionView } from "./inspection-view.ts";
 import { bundleLinkView } from "./link-view.ts";
 import type { FileFailure, Load, Page, ShownFile } from "./page.ts";
+import { readingView } from "./reading-view.ts";
 import { messageOf, sizeOf } from "./text.ts";
 
 export interface PageActions {
@@ -102,6 +104,7 @@ function openView(actions: PageActions, above: Child): HTMLElement {
 function fileView(
   { load, bundle, blobs, link, inspection, reading }: ShownFile,
   { followLink }: PageActions,
+  frames: DrawnFrames,
 ): HTMLElement {
   const isAbsent = inspection instanceof AbsentBlob;
   const linkView = bundleLinkView(load.bundleUrl, (followedLink) => followLink(load, followedLink));
@@ -109,7 +112,7 @@ function fileView(
     "main",
     null,
     h("h1", null, link === bundle.link ? "Root" : isAbsent ? "Absent" : "Blob"),
-    inspectionView(inspection, linkView, reading),
+    inspectionView(inspection, linkView, reading && readingView(reading, linkView, frames)),
     isAbsent &&
       h(
         "p",
@@ -121,10 +124,10 @@ function fileView(
   );
 }
 
-function mainView(page: Page, actions: PageActions): HTMLElement {
+function mainView(page: Page, actions: PageActions, frames: DrawnFrames): HTMLElement {
   switch (page.kind) {
     case "open":
-      return fileView(page, actions);
+      return fileView(page, actions, frames);
     case "reading":
       return h("main", null, h("p", { role: "status" }, "Reading ", mono(page.name), "…"));
     case "fetching":
@@ -136,7 +139,7 @@ function mainView(page: Page, actions: PageActions): HTMLElement {
   }
 }
 
-export function pageView(page: Page, actions: PageActions): HTMLElement[] {
+export function pageView(page: Page, actions: PageActions, frames: DrawnFrames): HTMLElement[] {
   return [
     page.kind === "open"
       ? h(
@@ -148,6 +151,6 @@ export function pageView(page: Page, actions: PageActions): HTMLElement[] {
           filePicker("Open another…", actions),
         )
       : h("header", null, h("span", { class: "brand" }, "Inspector")),
-    mainView(page, actions),
+    mainView(page, actions, frames),
   ];
 }

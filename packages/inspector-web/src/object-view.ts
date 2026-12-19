@@ -12,9 +12,8 @@ import { AbsentBlob, isValueMap, type Link, LinkValue, MisfitObject, typeNameOf,
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { type Child, h, mono, muted } from "./dom.ts";
 import type { LinkView } from "./link-view.ts";
-import type { Reading } from "./reading.ts";
 import { schemaView } from "./schema-view.ts";
-import { messageOf, sizeOf } from "./text.ts";
+import { sizeOf } from "./text.ts";
 
 const quantityOf = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
@@ -106,28 +105,9 @@ function checkView(inspection: ObjectInspection, linkView: LinkView): Child[] {
 const misfitText = ({ data, problems, reason }: MisfitObject) =>
   data === undefined ? reason : quantityOf(problems.length, "problem", "problems");
 
-// why: a bundle can leave out a blob that its reader already holds, so a blob the reading lacks is not
-// shown as a fault of the file.
-function unreadView(error: unknown, linkView: LinkView): HTMLElement {
-  return error instanceof AbsentBlob
-    ? h("p", { class: "note" }, "No blob is given for ", linkView(error.link), ".")
-    : h("p", { class: "problem" }, messageOf(error));
-}
-
 // why: what the page reads the object as stands above its fields and does not take their place, as the
 // fields are what the blob says of itself.
-function readingView(reading: Reading, linkView: LinkView): HTMLElement {
-  const { name } = reading.as;
-  return h(
-    "div",
-    { class: "reading" },
-    reading.kind === "read"
-      ? [h("p", { class: "band" }, `Read by this page as ${name}`), reading.as.viewOf(reading.value, linkView)]
-      : [h("p", { class: "band" }, `Not read by this page as ${name}`), unreadView(reading.error, linkView)],
-  );
-}
-
-export function objectView(inspection: ObjectInspection, linkView: LinkView, reading?: Reading): HTMLElement {
+export function objectView(inspection: ObjectInspection, linkView: LinkView, readingPart?: HTMLElement): HTMLElement {
   const object = inspectedObjectOf(inspection);
   return h(
     "section",
@@ -142,7 +122,7 @@ export function objectView(inspection: ObjectInspection, linkView: LinkView, rea
       h("dt", null, "Schema"),
       h("dd", null, checkView(inspection, linkView)),
     ),
-    reading !== undefined && readingView(reading, linkView),
+    readingPart,
     fieldTableView(fieldTableOf(inspection), object.links.slice(1), linkView),
   );
 }

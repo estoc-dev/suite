@@ -6,6 +6,11 @@ import { heightChannelName, setHeightCall, showCall, showChannelName } from "./c
 /** must: call this as the script of the frame starts and before it awaits anything. */
 export function serveBodies(window: Window, bodies: Implementations<Body>): void {
   const { document } = window;
+  // why: a drop that no document turns down is left to the browser, which may open or save the dropped file.
+  window.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    if (event.dataTransfer !== null) event.dataTransfer.dropEffect = "none";
+  });
   serveFrameChannels(window, [
     [
       showChannelName,

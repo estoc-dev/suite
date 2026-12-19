@@ -29,7 +29,7 @@ describe("a mailbox", () => {
     expect(bundle.link).toBe(signature.link);
     expect(bundle.get(hello.link)).toMatchObject({ bytes: hello.bytes });
     expect((await signatures.read(bundle.link, bundle)).signedIdentity.identity).toEqual(
-      identities.encode(alice.key, { at: 0 }),
+      identities.encode(alice.publicKey, { at: 0 }),
     );
   });
 

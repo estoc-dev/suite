@@ -63,14 +63,14 @@ describe("the signer for a key", () => {
     const key = await storedKeys.generate(scheme);
     const signer = await storedKeys.signerFor(key.link);
     assert.exists(signer);
-    expect(isSameKey(signer.key, key)).toBe(true);
+    expect(isSameKey(signer.publicKey, key)).toBe(true);
     expect(verify(key, digest, await signer.sign(digest))).toBe(true);
   });
 
   it("is undefined where the store records the Secret Key of another key and not of it", async () => {
     const storedKeys = keysOver();
     await storedKeys.generate(ed25519);
-    const other = keys.encode(SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1)).key);
+    const other = keys.encode(SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1)).publicKey);
     expect(await storedKeys.signerFor(other.link)).toBeUndefined();
   });
 

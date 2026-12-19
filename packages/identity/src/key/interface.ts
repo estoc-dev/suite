@@ -19,26 +19,31 @@ export interface Scheme {
   verify(signature: Uint8Array, text: string, publicKey: Uint8Array): boolean;
 }
 
-export interface Key {
+export interface PublicKey {
   readonly scheme: Scheme;
-  readonly publicKey: Uint8Array;
+  readonly bytes: Uint8Array;
 }
 
 export type KeyData = { readonly publicKey: Uint8Array };
 
-export interface KeyObject extends Key {
+export interface KeyObject extends PublicKey {
   readonly link: Link<unknown>;
   readonly blobs: readonly Blob[];
 }
 
-export function verify(key: Key, digest: Uint8Array, signature: Uint8Array, signedIdentity?: Uint8Array): boolean {
-  const { scheme, publicKey } = key;
+export function verify(
+  key: PublicKey,
+  digest: Uint8Array,
+  signature: Uint8Array,
+  signedIdentity?: Uint8Array,
+): boolean {
+  const { scheme, bytes: publicKey } = key;
   return (
     publicKey.length === scheme.publicKeyLength &&
     scheme.verify(signature, signingText(digest, signedIdentity), publicKey)
   );
 }
 
-export function isSameKey(a: Key, b: Key): boolean {
-  return a.scheme === b.scheme && equalBytes(a.publicKey, b.publicKey);
+export function isSameKey(a: PublicKey, b: PublicKey): boolean {
+  return a.scheme === b.scheme && equalBytes(a.bytes, b.bytes);
 }

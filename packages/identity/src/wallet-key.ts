@@ -1,7 +1,7 @@
 import { type Blob, type DataObject, encodeObject, type Link, LinkValue, type Reader, readObject } from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
 import { distinctBlobsOf } from "./blobs.ts";
-import type { Key, KeyObject } from "./key/interface.ts";
+import type { KeyObject, PublicKey } from "./key/interface.ts";
 import type { Keys } from "./key/keys.ts";
 
 /**
@@ -27,7 +27,7 @@ export class WalletKeys {
     this.#keys = keys;
   }
 
-  encode(key: Key): WalletKeyObject {
+  encode(key: PublicKey): WalletKeyObject {
     const object = this.#keys.encode(key);
     return walletKeyOf(encodeObject(this.schema, { key: new LinkValue(object.link) }), object);
   }

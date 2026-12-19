@@ -77,18 +77,18 @@ describe("a chat line", () => {
   it("that Bob passes on reads at Carol's as Alice's, and nothing in it shows that Bob sent it", async () => {
     const { sentSignature, passedBundle } = await passOn(encodeObject(chat, { text: "lunch at noon?" }));
     expect(passedBundle.link).toBe(sentSignature.link);
-    expect(await readChat(passedBundle, identities.encode(carol.key, { at: 0 }))).toEqual({
-      author: identities.encode(alice.key, { at: 0 }),
+    expect(await readChat(passedBundle, identities.encode(carol.publicKey, { at: 0 }))).toEqual({
+      author: identities.encode(alice.publicKey, { at: 0 }),
       text: "lunch at noon?",
       forReader: undefined,
     });
   });
 
   it("written to Bob shows at Carol's that it is not for her", async () => {
-    const line = encodeObject(chat, { to: new LinkValue(keys.encode(bob.key).link), text: "lunch at noon?" });
+    const line = encodeObject(chat, { to: new LinkValue(keys.encode(bob.publicKey).link), text: "lunch at noon?" });
     const { receivedBundle, passedBundle } = await passOn(line);
-    expect((await readChat(receivedBundle, identities.encode(bob.key, { at: 0 }))).forReader).toBe(true);
-    expect((await readChat(passedBundle, identities.encode(carol.key, { at: 0 }))).forReader).toBe(false);
+    expect((await readChat(receivedBundle, identities.encode(bob.publicKey, { at: 0 }))).forReader).toBe(true);
+    expect((await readChat(passedBundle, identities.encode(carol.publicKey, { at: 0 }))).forReader).toBe(false);
   });
 });
 
@@ -124,7 +124,7 @@ describe("a one-time invitation", () => {
     const { answer, letIn } = await invite();
     await answer(dave);
     await answer(erin);
-    expect(await letIn()).toEqual([identities.encode(dave.key, { at: 0 })]);
+    expect(await letIn()).toEqual([identities.encode(dave.publicKey, { at: 0 })]);
     await answer(erin);
     expect(await letIn()).toEqual([]);
   });
@@ -163,8 +163,8 @@ describe("a sale sent to a registry", () => {
   const buyer = signer(eip191, 6);
   const seller = signer(solanaOffchain, 7);
   const terms = encodeObject(sale, {
-    buyer: new LinkValue(keys.encode(buyer.key).link),
-    seller: new LinkValue(keys.encode(seller.key).link),
+    buyer: new LinkValue(keys.encode(buyer.publicKey).link),
+    seller: new LinkValue(keys.encode(seller.publicKey).link),
     goods: "one bicycle",
     price: "120.00 CAD",
   });

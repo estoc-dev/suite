@@ -76,8 +76,8 @@ describe("the honored signatures among verified ones", () => {
   const [wallet, laptop, phone] = [signer(eip191), signer(ed25519, 2), signer(ed25519, 3)];
 
   it("hold the row of a signature by a key that the current identity version lists, as the verified signatures give it", async () => {
-    const first = await publish(wallet, { agents: [laptop.key], at: 1_000 });
-    const second = await publish(wallet, { prior: first, agents: [phone.key, laptop.key], at: 2_000 });
+    const first = await publish(wallet, { agents: [laptop.publicKey], at: 1_000 });
+    const second = await publish(wallet, { prior: first, agents: [phone.publicKey, laptop.publicKey], at: 2_000 });
     const signature = await signatures.sign(hello, laptop, first);
     expect(await rowsIn(await queryableHolding(second, signature))).toEqual([
       {
@@ -91,8 +91,8 @@ describe("the honored signatures among verified ones", () => {
   });
 
   it("hold none of a signature by a key that the current identity version no longer lists", async () => {
-    const first = await publish(wallet, { agents: [laptop.key, phone.key], at: 1_000 });
-    const second = await publish(wallet, { prior: first, agents: [phone.key], at: 2_000 });
+    const first = await publish(wallet, { agents: [laptop.publicKey, phone.publicKey], at: 1_000 });
+    const second = await publish(wallet, { prior: first, agents: [phone.publicKey], at: 2_000 });
     const [byLaptop, byPhone] = [
       await signatures.sign(hello, laptop, first),
       await signatures.sign(hello, phone, first),
@@ -101,14 +101,14 @@ describe("the honored signatures among verified ones", () => {
   });
 
   it("hold, of two identity versions at one `at`, the signatures by a key of the one whose signed identity has the greater link", async () => {
-    const first = await publish(wallet, { agents: [laptop.key, phone.key], at: 1_000 });
+    const first = await publish(wallet, { agents: [laptop.publicKey, phone.publicKey], at: 1_000 });
     const withLaptop = {
       agent: laptop,
-      version: await publish(wallet, { prior: first, agents: [laptop.key], at: 2_000 }),
+      version: await publish(wallet, { prior: first, agents: [laptop.publicKey], at: 2_000 }),
     };
     const withPhone = {
       agent: phone,
-      version: await publish(wallet, { prior: first, agents: [phone.key], at: 2_000 }),
+      version: await publish(wallet, { prior: first, agents: [phone.publicKey], at: 2_000 }),
     };
     const [lesser, greater] =
       withLaptop.version.link < withPhone.version.link ? [withLaptop, withPhone] : [withPhone, withLaptop];
@@ -123,8 +123,8 @@ describe("the honored signatures among verified ones", () => {
   });
 
   it("lose the row of a signature when an identity version that takes its key out comes to the store", async () => {
-    const first = await publish(wallet, { agents: [laptop.key, phone.key], at: 1_000 });
-    const second = await publish(wallet, { prior: first, agents: [phone.key], at: 2_000 });
+    const first = await publish(wallet, { agents: [laptop.publicKey, phone.publicKey], at: 1_000 });
+    const second = await publish(wallet, { prior: first, agents: [phone.publicKey], at: 2_000 });
     const [byLaptop, byPhone] = [
       await signatures.sign(hello, laptop, first),
       await signatures.sign(hello, phone, first),
@@ -148,8 +148,8 @@ describe("the honored signatures among verified ones", () => {
   });
 
   it("hold the same signatures of rows that hold what each signs besides as of the verified signatures alone", async () => {
-    const first = await publish(wallet, { agents: [laptop.key, phone.key], at: 1_000 });
-    const second = await publish(wallet, { prior: first, agents: [phone.key], at: 2_000 });
+    const first = await publish(wallet, { agents: [laptop.publicKey, phone.publicKey], at: 1_000 });
+    const second = await publish(wallet, { prior: first, agents: [phone.publicKey], at: 2_000 });
     const [byLaptop, byPhone] = [
       await signatures.sign(hello, laptop, first),
       await signatures.sign(hello, phone, first),
@@ -164,9 +164,9 @@ describe("the honored signatures among verified ones", () => {
 
   it("hold the signatures that the people of the same store honor, of each identifier", async () => {
     const stranger = signer(ed25519, 9);
-    const first = await publish(wallet, { agents: [laptop.key, phone.key], at: 1_000 });
-    const second = await publish(wallet, { prior: first, agents: [laptop.key], at: 2_000 });
-    const branch = await publish(wallet, { prior: first, agents: [phone.key], at: 3_000 });
+    const first = await publish(wallet, { agents: [laptop.publicKey, phone.publicKey], at: 1_000 });
+    const second = await publish(wallet, { prior: first, agents: [laptop.publicKey], at: 2_000 });
+    const branch = await publish(wallet, { prior: first, agents: [phone.publicKey], at: 3_000 });
     const strangerIdentity = await publish(stranger, { at: 1_000 });
     const held = [
       await signatures.sign(hello, laptop, first),

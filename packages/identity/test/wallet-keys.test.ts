@@ -12,7 +12,7 @@ import {
 import { byLink, closure, dataOf, schemes } from "./fixtures.ts";
 
 const { keys, secretKeys, walletKeys } = identityKit;
-const key = (scheme: CurveScheme) => SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(1)).key;
+const key = (scheme: CurveScheme) => SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(1)).publicKey;
 
 describe("a Wallet Key", () => {
   it.each(schemes)("in $name reads back from its blobs with its key", async (scheme) => {

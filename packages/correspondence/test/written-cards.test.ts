@@ -66,7 +66,7 @@ describe("the written cards of a store", () => {
 
   it("keep a card that an agent key signed after a version of its identity comes that takes the key out, and the store records no other key of the identity", async () => {
     const [rootKey, deviceKey] = [secretKey(11), secretKey(12)];
-    const withDevice = await publish(rootKey.signer, { agents: [deviceKey.signer.key], at: 0 });
+    const withDevice = await publish(rootKey.signer, { agents: [deviceKey.signer.publicKey], at: 0 });
     const queryable = await queryableHolding(withDevice, home);
     await recordSecretKey(queryable.store, deviceKey);
     const { card } = (

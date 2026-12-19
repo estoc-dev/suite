@@ -254,14 +254,14 @@ describe("the view of a blob", () => {
     const { keys, publish, signatures } = loadIdentity([ed25519]);
     const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
     const agent = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2));
-    const signedIdentity = await publish(root, { agents: [agent.key], at: 1763078400000 });
+    const signedIdentity = await publish(root, { agents: [agent.publicKey], at: 1763078400000 });
     const signed = encodeObject(noteSchema, { text: "signed", tags: [] });
     const signature = await signatures.sign(signed, agent, signedIdentity);
     const view = await viewAt(signature.link, ...signature.blobs);
     expect(textsOf(view, ".reading .band")).toEqual(["Read by this page as a signature"]);
     expect(textsOf(view, ".reading dt")).toEqual(["Identifier", "Key", "Object"]);
     expect(hrefsOf(view, ".reading dd a")).toEqual(
-      [keys.encode(root.key).link, keys.encode(agent.key).link, signed.link].map((link) => `#${link}`),
+      [keys.encode(root.publicKey).link, keys.encode(agent.publicKey).link, signed.link].map((link) => `#${link}`),
     );
     expect(textsOf(view, ".reading .note")).toEqual([
       "Honored by the identity version it carries and those that version follows alone. The page looks at no others to verify it, a later one that the store holds among them.",

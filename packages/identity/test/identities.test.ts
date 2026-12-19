@@ -23,7 +23,7 @@ import {
   identityKit,
   identitySchema,
   isSameKey,
-  type Key,
+  type PublicKey,
   type SignedIdentityData,
   SoftwareSigner,
   signedIdentitySchema,
@@ -34,7 +34,7 @@ import { blobOf, byLink, closure, dataOf, descriptorOf, schemes } from "./fixtur
 const { keys, identities, signedIdentities, publish } = identityKit;
 
 const signer = (scheme: CurveScheme, fill = 1) => SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
-const key = (scheme: CurveScheme, fill = 1) => signer(scheme, fill).key;
+const key = (scheme: CurveScheme, fill = 1) => signer(scheme, fill).publicKey;
 const encodeIdentityBlob = (data: ValueMap) =>
   new Blob(objectFormat.encode(new ObjectValue(identities.schema.link, data)));
 const encodeSignedIdentityBlob = (data: ValueMap) =>
@@ -73,10 +73,10 @@ describe("an identity", () => {
     expect(identity.identifier).toBe(identity.root.link);
   });
 
-  it("is another identity for the same public key in another scheme", () => {
-    const { publicKey } = key(ed25519);
-    const plain = identities.encode({ scheme: ed25519, publicKey }, { at: 0 });
-    const solana = identities.encode({ scheme: solanaOffchain, publicKey }, { at: 0 });
+  it("is another identity for the same bytes in another scheme", () => {
+    const { bytes } = key(ed25519);
+    const plain = identities.encode({ scheme: ed25519, bytes }, { at: 0 });
+    const solana = identities.encode({ scheme: solanaOffchain, bytes }, { at: 0 });
     expect(descriptorOf(plain)).toBe(descriptorOf(solana));
     expect(plain.link).not.toBe(solana.link);
   });
@@ -161,7 +161,7 @@ describe("an identity", () => {
 describe("a signed identity", () => {
   const readSignedFrom = (blob: Blob, ...blobs: readonly Blob[]) =>
     signedIdentities.read(blob.link, byLink([blob, ...blobs]));
-  const signedBy = async (by: SoftwareSigner, identity = identities.encode(by.key, { at: 0 })) => ({
+  const signedBy = async (by: SoftwareSigner, identity = identities.encode(by.publicKey, { at: 0 })) => ({
     identity: new LinkValue(identity.link),
     signature: await by.sign(digestOf(identity.link)),
   });
@@ -173,9 +173,9 @@ describe("a signed identity", () => {
     });
     const by = signer(ed25519);
     const object = encodeObject(otherSchema, await signedBy(by));
-    await expect(signedIdentities.verify(object, byLink(identities.encode(by.key, { at: 0 }).blobs))).rejects.toThrow(
-      /a signed identity is written to/,
-    );
+    await expect(
+      signedIdentities.verify(object, byLink(identities.encode(by.publicKey, { at: 0 }).blobs)),
+    ).rejects.toThrow(/a signed identity is written to/);
   });
 
   it.each(schemes)("published by a $name root reads back from its blobs with its identity", async (scheme) => {
@@ -338,13 +338,13 @@ describe("an identity that follows another", () => {
     expect(closure(third.link, blobs)).toEqual(new Set(blobs.keys()));
   });
 
-  it.each<[string, Key, number, RegExp]>([
+  it.each<[string, PublicKey, number, RegExp]>([
     ["an identity version of another root", key(ed25519, 2), 2_000, /has another root/],
     ["an identity version at the same at", key(eip191), 1_000, /is not later/],
   ])("is refused before its root is asked to sign when it follows %s", async (_, rootKey, at, error) => {
     const prior = await publish(root, { at: 1_000 });
     const sign = vi.fn(async () => new Uint8Array(64));
-    await expect(publish({ key: rootKey, sign }, { prior, at })).rejects.toThrow(error);
+    await expect(publish({ publicKey: rootKey, sign }, { prior, at })).rejects.toThrow(error);
     expect(sign).not.toHaveBeenCalled();
   });
 
@@ -353,7 +353,7 @@ describe("an identity that follows another", () => {
     ["a later identity version", root, 500, /is not later/],
   ])("is refused as it is read when it follows %s", async (_, by, at, error) => {
     const prior = await publish(root, { at: 1_000 });
-    const rootKey = keys.encode(by.key);
+    const rootKey = keys.encode(by.publicKey);
     const signedIdentity = await signedFrom(by, {
       prior: new LinkValue(prior.link),
       root: new LinkValue(rootKey.link),
@@ -377,7 +377,7 @@ describe("an identity that follows another", () => {
       identity: new LinkValue(first.identity.link),
       signature: await signer(eip191, 9).sign(digestOf(first.identity.link)),
     });
-    const rootKey = keys.encode(root.key);
+    const rootKey = keys.encode(root.publicKey);
     const second = await signedFrom(root, {
       prior: new LinkValue(forged.link),
       root: new LinkValue(rootKey.link),

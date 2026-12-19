@@ -48,7 +48,7 @@ describe("a person", () => {
   it("signed a signature made for any of their identities, and no other", async () => {
     const laptop = signer(ed25519, 2);
     const published = await publish(wallet, { at: 1_000 });
-    const identityVersion = await publish(wallet, { prior: published, agents: [laptop.key], at: 2_000 });
+    const identityVersion = await publish(wallet, { prior: published, agents: [laptop.publicKey], at: 2_000 });
     const person = await personIn(await peopleHavingSeen(published), published);
     expect(person.hasSigned(await signatures.sign(hello, wallet, published))).toBe(true);
     expect(person.hasSigned(await signatures.sign(hello, laptop, identityVersion))).toBe(true);

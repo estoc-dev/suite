@@ -42,7 +42,7 @@ const schemes = [ed25519, eip191, solanaOffchain];
 const { keys, publish, signatures } = loadIdentity(schemes);
 const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
 const agent = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2));
-const signedIdentity = await publish(root, { agents: [agent.key], at: 1763078400000 });
+const signedIdentity = await publish(root, { agents: [agent.publicKey], at: 1763078400000 });
 const signature = await signatures.sign(body, agent, signedIdentity);
 
 describe("the reading of an object", () => {
@@ -78,15 +78,15 @@ describe("the reading of an object", () => {
     async (scheme) => {
       const root = SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(1));
       const agent = SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(2));
-      const signedIdentity = await publish(root, { agents: [agent.key], at: 1763078400000 });
+      const signedIdentity = await publish(root, { agents: [agent.publicKey], at: 1763078400000 });
       const signature = await signatures.sign(body, agent, signedIdentity);
       expect(await readingAt(blobOf(signature), signedIdentity.blobs)).toMatchObject({
         kind: "read",
         as: signatureReading,
         value: {
           link: signature.link,
-          signedIdentity: { identity: { identifier: keys.encode(root.key).link } },
-          key: { link: keys.encode(agent.key).link },
+          signedIdentity: { identity: { identifier: keys.encode(root.publicKey).link } },
+          key: { link: keys.encode(agent.publicKey).link },
           object: body.link,
         },
       });

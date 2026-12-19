@@ -1,20 +1,20 @@
 import type { CurveScheme } from "./key/curves.ts";
-import type { Key } from "./key/interface.ts";
+import type { PublicKey } from "./key/interface.ts";
 import { signingText } from "./signing-text.ts";
 
 /** why: signing is asynchronous because a wallet stands behind a signer as a key in memory does. */
 export interface Signer {
-  readonly key: Key;
+  readonly publicKey: PublicKey;
   sign(digest: Uint8Array, signedIdentity?: Uint8Array): Promise<Uint8Array>;
 }
 
 export class SoftwareSigner implements Signer {
-  readonly key: Key;
+  readonly publicKey: PublicKey;
   readonly #scheme: CurveScheme;
   readonly #secretKey: Uint8Array;
 
   private constructor(scheme: CurveScheme, secretKey: Uint8Array) {
-    this.key = { scheme, publicKey: scheme.curve.publicKeyOf(secretKey) };
+    this.publicKey = { scheme, bytes: scheme.curve.publicKeyOf(secretKey) };
     this.#scheme = scheme;
     this.#secretKey = secretKey;
   }
@@ -25,6 +25,9 @@ export class SoftwareSigner implements Signer {
 
   async sign(digest: Uint8Array, signedIdentity?: Uint8Array): Promise<Uint8Array> {
     const scheme = this.#scheme;
-    return scheme.curve.sign(scheme.message(signingText(digest, signedIdentity), this.key.publicKey), this.#secretKey);
+    return scheme.curve.sign(
+      scheme.message(signingText(digest, signedIdentity), this.publicKey.bytes),
+      this.#secretKey,
+    );
   }
 }

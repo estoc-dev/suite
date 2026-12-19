@@ -89,7 +89,7 @@ describe("the index of identity versions", () => {
   });
 
   it("gives no row of a Signed Identity that names what is not an identity", async () => {
-    const rootKey = keys.encode(root.key);
+    const rootKey = keys.encode(root.publicKey);
     const signedIdentityBlob = unsignedOf(rootKey.link);
     const queryable = await queryableHolding([signedIdentityBlob.link], [signedIdentityBlob, ...rootKey.blobs]);
     expect(await readingOf(queryable, identityVersions)).toEqual([]);
@@ -103,7 +103,7 @@ describe("the index of identity versions", () => {
   });
 
   it("gives no row of an object of another schema", async () => {
-    const rootKey = keys.encode(root.key);
+    const rootKey = keys.encode(root.publicKey);
     const queryable = await queryableHolding([rootKey.link], rootKey.blobs);
     expect(await readingOf(queryable, identityVersions)).toEqual([]);
   });
@@ -124,7 +124,7 @@ describe("the identity versions over links", () => {
   });
 
   it("hold none of what the links give that is not a Signed Identity", async () => {
-    const rootKey = keys.encode(signer(ed25519, 4).key);
+    const rootKey = keys.encode(signer(ed25519, 4).publicKey);
     const queryable = await queryableHolding([rootKey.link], rootKey.blobs);
     await queryable.store.commit(writtenObjectsOf([rootKey.link], 1));
     expect(await readingOf(queryable, recordedVersions)).toEqual([]);

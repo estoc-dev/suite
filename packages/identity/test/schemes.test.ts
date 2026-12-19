@@ -1,10 +1,10 @@
-import { encodeObject } from "@estoc/object";
+import { digestOf, encodeObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { ed25519 as edwards } from "@noble/curves/ed25519.js";
 import { p256 } from "@noble/curves/nist.js";
 import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { bytesToNumberBE, bytesToNumberLE, numberToBytesBE, numberToBytesLE } from "@noble/curves/utils.js";
-import { utf8ToBytes } from "@noble/hashes/utils.js";
+import { concatBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, it, test } from "vitest";
 import { checkScheme } from "../src/conformance.ts";
 import {
@@ -43,7 +43,7 @@ const p256Der: Scheme = {
     p256.verify(signature, utf8ToBytes(text), publicKey, { format: "der", lowS: true }),
 };
 const p256Signer: Signer = {
-  key: { scheme: p256Der, publicKey: p256.getPublicKey(secretKey, true) },
+  publicKey: { scheme: p256Der, bytes: p256.getPublicKey(secretKey, true) },
   sign: async (digest, signedIdentity) =>
     p256.sign(utf8ToBytes(signingText(digest, signedIdentity)), secretKey, { format: "der", lowS: true }),
 };
@@ -102,7 +102,7 @@ describe("a scheme", () => {
   it("that does not verify the text breaks every rule of what it verifies", async () => {
     const accepting: Scheme = { name: "accepting", publicKeyLength: 32, verify: () => true };
     const signer: Signer = {
-      key: { scheme: accepting, publicKey: new Uint8Array(32) },
+      publicKey: { scheme: accepting, bytes: new Uint8Array(32) },
       sign: async () => new Uint8Array(64),
     };
     expect(await checkScheme(accepting, signer, (signature) => signature.map((byte) => byte ^ 1))).toEqual([
@@ -122,12 +122,14 @@ describe("a scheme given as a Scheme alone", () => {
 
   it("signs for an identity, with signatures of its own length", async () => {
     const { signatures, publish } = loadIdentity([ed25519, p256Der]);
-    const note = schema("Note", { text: string() });
+    const hello = encodeObject(schema("Note", { text: string() }), { text: "hello" });
     const signedIdentity = await publish(p256Signer);
-    const signature = await signatures.sign(encodeObject(note, { text: "hello" }), p256Signer, signedIdentity);
+    const signature = await signatures.sign(hello, p256Signer, signedIdentity);
     const read = await signatures.read(signature.link, byLink(signature.blobs));
-    expect(isSameKey(read.key, p256Signer.key)).toBe(true);
-    expect(read.signature.length).not.toBe(64);
+    expect(isSameKey(read.key, p256Signer.publicKey)).toBe(true);
+    const der = await p256Signer.sign(digestOf(hello.link), digestOf(signedIdentity.link));
+    expect(der.length).not.toBe(64);
+    expect(read.signature).toEqual(concatBytes(digestOf(read.key.link), der));
   });
 });
 
@@ -135,7 +137,7 @@ describe("loadIdentity", () => {
   it("reads and writes keys in the schemes it is given alone", async () => {
     const { keys } = loadIdentity([ed25519]);
     const { keys: everyKey } = identityKit;
-    const key = SoftwareSigner.fromSecretKey(eip191, secretKey).key;
+    const key = SoftwareSigner.fromSecretKey(eip191, secretKey).publicKey;
     const object = everyKey.encode(key);
     expect(() => keys.encode(key)).toThrow("the eip191 scheme is not one written here");
     await expect(keys.read(object.link, byLink(object.blobs))).rejects.toThrow(

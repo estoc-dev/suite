@@ -8,7 +8,7 @@ const body = encodeMarkdownBody("a *word*");
 
 describe("the frames of what is drawn", () => {
   it("are removed with the showing of a body under way in one, and show nothing after", async () => {
-    const frames = new DrawnFrames("", () => {});
+    const frames = new DrawnFrames("");
     const parent = h("div");
     const first = frames.open(parent);
     const second = frames.open(parent);

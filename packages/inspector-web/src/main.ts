@@ -13,8 +13,7 @@ const app = appFound;
 
 const loads = new Loads();
 const pages = new ShownPages(draw);
-const takeDrag = () => document.body.classList.add("over");
-const frames = new DrawnFrames(frameScript, takeDrag);
+const frames = new DrawnFrames(frameScript);
 
 // why: an address does not say which load it is of, so an entry of the history keeps the key of its load.
 function showEntry(): void {
@@ -53,7 +52,7 @@ function draw(page: Page): void {
 
 window.addEventListener("dragover", (event) => {
   event.preventDefault();
-  takeDrag();
+  document.body.classList.add("over");
 });
 window.addEventListener("dragleave", () => document.body.classList.remove("over"));
 window.addEventListener("drop", (event) => {

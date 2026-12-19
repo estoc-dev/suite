@@ -21,7 +21,7 @@ describe("the view of a signature", () => {
     null,
     signatureReading.viewOf(signature, {
       linkView: bundleLinkView(undefined, () => {}),
-      frames: new DrawnFrames("", () => {}),
+      frames: new DrawnFrames(""),
     }).view,
   );
 

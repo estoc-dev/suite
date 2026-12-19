@@ -64,7 +64,7 @@ describe("the reading of an object", () => {
     expect(await readingAt(object, lookalike.blobs)).toBeUndefined();
   });
 
-  it("is the closure of a body whose data does not fit its schema, as the page leaves the reading of a body to its frame", async () => {
+  it("leaves a body whose data does not fit its schema for its frame to read, with the one blob that the reader gives", async () => {
     const misfit = new Blob(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
     expect(await readingAt(misfit)).toEqual({
       kind: "read",

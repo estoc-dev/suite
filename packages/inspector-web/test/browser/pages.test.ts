@@ -169,19 +169,17 @@ async function writeFileToDrop(name: string, bytes: Uint8Array): Promise<string>
   return path;
 }
 
-async function dragFileOverBody(page: Page, path: string) {
-  const box = await page.locator("iframe").boundingBox();
-  assert.exists(box);
+async function dropFile(page: Page, path: string, { x, y }: { readonly x: number; readonly y: number }) {
   const client = await page.context().newCDPSession(page);
-  const drag = {
-    x: box.x + box.width / 2,
-    y: box.y + box.height / 2,
-    data: { items: [], files: [path], dragOperationsMask: 1 },
-  };
-  await client.send("Input.dispatchDragEvent", { type: "dragEnter", ...drag });
-  await page.locator("body.over").waitFor({ state: "attached" });
-  await client.send("Input.dispatchDragEvent", { type: "dragOver", ...drag });
-  return { client, drag };
+  const drag = { x, y, data: { items: [], files: [path], dragOperationsMask: 1 } };
+  for (const type of ["dragEnter", "dragOver", "drop"] as const)
+    await client.send("Input.dispatchDragEvent", { type, ...drag });
+}
+
+async function findCenter(page: Page, selector: string) {
+  const box = await page.locator(selector).boundingBox();
+  assert.exists(box);
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
 describe("a body in the page in a browser", () => {
@@ -224,29 +222,19 @@ describe("a body in the page in a browser", () => {
     expect(await page.locator("iframe").count()).toBe(0);
   });
 
-  it("opens a file dropped on it as one chosen, and is shown again as gone back to", async () => {
+  it("takes no file dropped on it, and is shown again as gone back to from one dropped beside it", async () => {
     const page = await openPage();
     await chooseFile(page, "post.eof", postBytes);
     await followLink(page, body.link);
     await expect.poll(() => page.locator(".reading .band").allTextContents()).toEqual([readBand]);
     const [fileOfBody, headingOfBody] = await fileAndHeadingOf(page);
-    const { client, drag } = await dragFileOverBody(page, await writeFileToDrop("album.eof", albumBytes));
-    await client.send("Input.dispatchDragEvent", { type: "drop", ...drag });
+    const path = await writeFileToDrop("album.eof", albumBytes);
+    await dropFile(page, path, await findCenter(page, "iframe"));
+    await dropFile(page, path, await findCenter(page, "header"));
     await expect.poll(() => fileAndHeadingOf(page)).toEqual(["album.eof", "Root"]);
 
     await page.goBack();
     await expect.poll(() => fileAndHeadingOf(page)).toEqual([fileOfBody, headingOfBody]);
     await expect.poll(() => page.locator(".reading .band").allTextContents()).toEqual([readBand]);
-  });
-
-  it("takes the pointer again once a drag over it leaves the page", async () => {
-    const page = await openPage();
-    await chooseFile(page, "post.eof", postBytes);
-    await followLink(page, body.link);
-    await expect.poll(() => page.locator(".reading .band").allTextContents()).toEqual([readBand]);
-    const { client, drag } = await dragFileOverBody(page, await writeFileToDrop("album.eof", albumBytes));
-    await client.send("Input.dispatchDragEvent", { type: "dragOver", ...drag, x: -1, y: -1 });
-    await page.locator("body.over").waitFor({ state: "detached" });
-    expect(await page.locator("iframe").evaluate((element) => getComputedStyle(element).pointerEvents)).toBe("auto");
   });
 });

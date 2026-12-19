@@ -6,16 +6,14 @@ import { SandboxFrame } from "@estoc/sandbox-frame";
  */
 export class DrawnFrames {
   readonly #script: string;
-  readonly #takeDrag: () => void;
   #frames: SandboxFrame[] = [];
 
-  constructor(script: string, takeDrag: () => void) {
+  constructor(script: string) {
     this.#script = script;
-    this.#takeDrag = takeDrag;
   }
 
   open(parent: Element): SandboxFrame {
-    const frame = new SandboxFrame(parent, this.#script, this.#takeDrag);
+    const frame = new SandboxFrame(parent, this.#script);
     this.#frames.push(frame);
     return frame;
   }

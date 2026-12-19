@@ -195,9 +195,17 @@ describe("a sandbox frame", () => {
     expect(requestedPaths).not.toContain("/article");
   });
 
-  it("has the page take a drag that comes in at the frame", async () => {
+  it("turns down what is dragged over it, and takes no drop", async () => {
     const { page } = await openPage();
     await page.evaluate(() => globalThis.showMarkup("<p>A key signs for its holder.</p>"));
+    const dragEvents = await findSandboxFrame(page).evaluateHandle(() => {
+      const events: string[] = [];
+      addEventListener("dragover", (event) =>
+        events.push(event.defaultPrevented && event.dataTransfer?.dropEffect === "none" ? "turned down" : "taken"),
+      );
+      addEventListener("drop", () => events.push("dropped"));
+      return events;
+    });
     const box = await page.locator("iframe").boundingBox();
     assert.exists(box);
     const client = await page.context().newCDPSession(page);
@@ -206,9 +214,9 @@ describe("a sandbox frame", () => {
       y: box.y + box.height / 2,
       data: { items: [{ mimeType: "text/plain", data: paragraph }], dragOperationsMask: 1 },
     };
-    await client.send("Input.dispatchDragEvent", { type: "dragEnter", ...drag });
-    await expect.poll(() => page.evaluate(() => globalThis.takenDragCount)).toBeGreaterThan(0);
-    await client.send("Input.dispatchDragEvent", { type: "dragCancel", ...drag });
+    for (const type of ["dragEnter", "dragOver", "drop"] as const)
+      await client.send("Input.dispatchDragEvent", { type, ...drag });
+    expect(new Set(await dragEvents.jsonValue())).toEqual(new Set(["turned down"]));
   });
 
   it("fails to show a body of a schema it has no reading for, and clears the one before it", async () => {

@@ -22,7 +22,7 @@ const viewOf = (reading: Reading) =>
   readingView(
     reading,
     bundleLinkView(undefined, () => {}),
-    new DrawnFrames("", () => {}),
+    new DrawnFrames(""),
   );
 
 const framedReadingAs = (isRead: Promise<void>): ReadingAs<unknown> => ({

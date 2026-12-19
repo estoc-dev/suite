@@ -13,10 +13,3 @@ export const setHeightCall = {
 };
 
 export const heightChannelName = "height";
-
-export const passDragCall = {
-  parameters: schema("Pass Drag Parameters", {}),
-  result: schema("Pass Drag Result", {}),
-};
-
-export const dragChannelName = "drag";

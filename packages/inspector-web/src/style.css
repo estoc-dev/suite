@@ -154,11 +154,6 @@ header .button {
   background: var(--chip);
 }
 
-/* why: a drag over a frame is in the document of the frame, which takes no drop. */
-.over iframe {
-  pointer-events: none;
-}
-
 .remote {
   display: flex;
   flex-direction: column;

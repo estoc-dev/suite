@@ -9,19 +9,12 @@ declare global {
   var showPlainBody: (text: string) => Promise<void>;
   var removeSandboxFrame: () => void;
   var openAnotherSandboxFrame: () => void;
-  var takenDragCount: number;
 }
-
-globalThis.takenDragCount = 0;
-
-const takeDrag = () => {
-  globalThis.takenDragCount += 1;
-};
 
 let sandboxFrame: SandboxFrame | undefined;
 
 function show(body: Blob): Promise<void> {
-  sandboxFrame ??= new SandboxFrame(document.body, frameScript, takeDrag);
+  sandboxFrame ??= new SandboxFrame(document.body, frameScript);
   return sandboxFrame.show(body.link, [body]);
 }
 
@@ -32,5 +25,5 @@ globalThis.showPlainBody = (text) => show(encodeObject(schema("Plain Body", { te
 globalThis.removeSandboxFrame = () => sandboxFrame?.remove();
 
 globalThis.openAnotherSandboxFrame = () => {
-  sandboxFrame = new SandboxFrame(document.body, frameScript, takeDrag);
+  sandboxFrame = new SandboxFrame(document.body, frameScript);
 };

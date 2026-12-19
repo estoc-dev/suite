@@ -22,7 +22,7 @@ import {
   signingText,
   solanaOffchain,
 } from "../src/index.ts";
-import { byLink, descriptorOf } from "./fixtures.ts";
+import { byLink } from "./fixtures.ts";
 
 const secretKey = new Uint8Array(32).fill(1);
 
@@ -137,11 +137,11 @@ describe("loadIdentity", () => {
   it("reads and writes keys in the schemes it is given alone", async () => {
     const { keys } = loadIdentity([ed25519]);
     const { keys: everyKey } = identityKit;
-    const key = SoftwareSigner.fromSecretKey(eip191, secretKey).publicKey;
-    const object = everyKey.encode(key);
-    expect(() => keys.encode(key)).toThrow("the eip191 scheme is not one written here");
-    await expect(keys.read(object.link, byLink(object.blobs))).rejects.toThrow(
-      `${descriptorOf(object)} is not a schema read here`,
+    const publicKey = SoftwareSigner.fromSecretKey(eip191, secretKey).publicKey;
+    const key = everyKey.encode(publicKey);
+    expect(() => keys.encode(publicKey)).toThrow("the eip191 scheme is not one written here");
+    await expect(keys.read(key.link, byLink(key.blobs))).rejects.toThrow(
+      `${key.object.descriptor} is not a schema read here`,
     );
   });
 

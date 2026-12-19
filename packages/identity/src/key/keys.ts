@@ -1,18 +1,40 @@
 import {
+  type Blob,
+  blobsOf,
   type DataObject,
   encodeObject,
   type Implementation,
   Implementations,
   type Link,
+  Model,
   type Reader,
 } from "@estoc/object";
 import { bytes, schema } from "@estoc/schema";
-import { distinctBlobsOf } from "../blobs.ts";
-import type { KeyData, KeyObject, PublicKey, Scheme } from "./interface.ts";
+import type { KeyData, PublicKey, Scheme } from "./interface.ts";
 
-interface KeyImplementation extends Implementation<KeyObject, KeyData> {
+export class Key extends Model<KeyData> implements PublicKey {
   readonly scheme: Scheme;
-  read(object: DataObject<KeyData>): KeyObject;
+
+  constructor(object: DataObject<KeyData>, scheme: Scheme) {
+    super(object);
+    const { publicKey } = object.data;
+    if (publicKey.length !== scheme.publicKeyLength)
+      throw new Error(`a public key in ${scheme.name} is ${scheme.publicKeyLength} bytes, not ${publicKey.length}`);
+    this.scheme = scheme;
+  }
+
+  get bytes(): Uint8Array {
+    return this.object.data.publicKey;
+  }
+
+  get blobs(): readonly Blob[] {
+    return blobsOf(this.object);
+  }
+}
+
+interface KeyImplementation extends Implementation<Key, KeyData> {
+  readonly scheme: Scheme;
+  read(object: DataObject<KeyData>): Key;
 }
 
 /**
@@ -21,7 +43,7 @@ interface KeyImplementation extends Implementation<KeyObject, KeyData> {
  * bytes in the two schemes.
  */
 export class Keys {
-  readonly #implementations: Implementations<KeyObject, KeyImplementation>;
+  readonly #implementations: Implementations<Key, KeyImplementation>;
   readonly #byScheme: ReadonlyMap<Scheme, KeyImplementation>;
   readonly #schemesByName: ReadonlyMap<string, Scheme>;
 
@@ -30,14 +52,7 @@ export class Keys {
       (scheme): KeyImplementation => ({
         scheme,
         schema: schema(scheme.name, { publicKey: bytes() }),
-        read(object) {
-          const { publicKey } = object.data;
-          if (publicKey.length !== scheme.publicKeyLength)
-            throw new Error(
-              `a public key in ${scheme.name} is ${scheme.publicKeyLength} bytes, not ${publicKey.length}`,
-            );
-          return { link: object.link, scheme, bytes: publicKey, blobs: distinctBlobsOf(object) };
-        },
+        read: (object) => new Key(object, scheme),
       }),
     );
     this.#implementations = new Implementations(implementations);
@@ -49,18 +64,18 @@ export class Keys {
     return this.#schemesByName.get(name);
   }
 
-  verify(object: DataObject<KeyData>): KeyObject {
+  verify(object: DataObject<KeyData>): Key {
     const { link } = object.schema;
     const implementation = this.#implementations.implementationOf(link);
     if (implementation === undefined) throw new Error(`${link} is not a schema read here`);
     return implementation.read(object);
   }
 
-  read(link: Link<unknown>, reader: Reader): Promise<KeyObject> {
+  read(link: Link<unknown>, reader: Reader): Promise<Key> {
     return this.#implementations.read(link, reader);
   }
 
-  encode({ scheme, bytes: publicKey }: PublicKey): KeyObject {
+  encode({ scheme, bytes: publicKey }: PublicKey): Key {
     const implementation = this.#byScheme.get(scheme);
     if (implementation === undefined) throw new Error(`the ${scheme.name} scheme is not one written here`);
     return implementation.read(encodeObject(implementation.schema, { publicKey }));

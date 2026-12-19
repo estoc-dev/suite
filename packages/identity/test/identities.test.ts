@@ -96,7 +96,7 @@ describe("an identity", () => {
       identitySchema.link,
       schemaRoot.link,
       identity.root.link,
-      descriptorOf(identity.root),
+      identity.root.object.descriptor,
     ]);
   });
 
@@ -129,7 +129,7 @@ describe("an identity", () => {
 
   it("is refused when it is written to another schema", async () => {
     const other = keys.encode(key(ed25519));
-    await expect(readFrom(blobOf(other))).rejects.toThrow(`the object is written to ${descriptorOf(other)}`);
+    await expect(readFrom(other.object)).rejects.toThrow(`the object is written to ${other.object.descriptor}`);
   });
 
   it("is not read of an object written to another schema of the same fields", async () => {
@@ -292,9 +292,9 @@ describe("the agents of an identity", () => {
       identitySchema.link,
       schemaRoot.link,
       identity.root.link,
-      descriptorOf(identity.root),
+      identity.root.object.descriptor,
       first.link,
-      descriptorOf(first),
+      first.object.descriptor,
       second.link,
     ]);
   });

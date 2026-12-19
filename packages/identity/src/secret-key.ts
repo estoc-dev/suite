@@ -2,8 +2,8 @@ import { type Blob, type DataObject, encodeObject, type Link, LinkValue, type Re
 import { type DataOf, link, schema, secretSchema } from "@estoc/schema";
 import { distinctBlobsOf } from "./blobs.ts";
 import { type CurveScheme, isCurveScheme } from "./key/curves.ts";
-import { isSameKey, type KeyObject, type Scheme } from "./key/interface.ts";
-import type { Keys } from "./key/keys.ts";
+import { isSameKey, type Scheme } from "./key/interface.ts";
+import type { Key, Keys } from "./key/keys.ts";
 import { type Signer, SoftwareSigner } from "./signer.ts";
 
 export const secretKeySchema = schema("Secret Key", { key: link(), secret: link() });
@@ -12,7 +12,7 @@ export type SecretKeyData = DataOf<typeof secretKeySchema>;
 
 export interface SecretKeyObject {
   readonly link: Link<unknown>;
-  readonly key: KeyObject;
+  readonly key: Key;
   readonly signer: Signer;
   readonly blobs: readonly Blob[];
 }
@@ -61,11 +61,6 @@ function refuseUnlessCurveScheme(scheme: Scheme): asserts scheme is CurveScheme 
   if (!isCurveScheme(scheme)) throw new Error(`the ${scheme.name} scheme is not one a curve signs in`);
 }
 
-function secretKeyOf(
-  object: DataObject<SecretKeyData>,
-  key: KeyObject,
-  signer: Signer,
-  secret: DataObject,
-): SecretKeyObject {
+function secretKeyOf(object: DataObject<SecretKeyData>, key: Key, signer: Signer, secret: DataObject): SecretKeyObject {
   return { link: object.link, key, signer, blobs: distinctBlobsOf(object, [...distinctBlobsOf(secret), ...key.blobs]) };
 }

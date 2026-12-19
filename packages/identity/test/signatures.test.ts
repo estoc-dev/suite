@@ -78,7 +78,7 @@ describe("a signature", () => {
     ).rejects.toThrow();
   });
 
-  it("is refused when it names another identity, even the same key in another scheme", async () => {
+  it("is refused when it names another identity, even one with the same root bytes in another scheme", async () => {
     const signature = await sign(hello, signer(ed25519));
     for (const other of [await publish(signer(ed25519, 2)), await publish(signer(solanaOffchain))]) {
       await expect(

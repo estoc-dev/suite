@@ -1,8 +1,8 @@
 import { type Blob, type DataObject, encodeObject, type Link, LinkValue, type Reader } from "@estoc/object";
 import { array, type DataOf, link, optional, schema, type UnixMilliseconds, unixMilliseconds } from "@estoc/schema";
 import { distinctBlobsOf } from "./blobs.ts";
-import type { KeyObject, PublicKey } from "./key/interface.ts";
-import type { Keys } from "./key/keys.ts";
+import type { PublicKey } from "./key/interface.ts";
+import type { Key, Keys } from "./key/keys.ts";
 import type { SignedIdentityObject } from "./signed-identity.ts";
 
 export const identitySchema = schema("Identity", {
@@ -18,16 +18,16 @@ export class IdentityObject {
   readonly link: Link<unknown>;
   readonly identifier: Link<unknown>;
   readonly prior: SignedIdentityObject | undefined;
-  readonly root: KeyObject;
-  readonly agents: readonly KeyObject[];
+  readonly root: Key;
+  readonly agents: readonly Key[];
   readonly at: UnixMilliseconds;
   readonly blobs: readonly Blob[];
 
   constructor(
     object: DataObject<IdentityData>,
     prior: SignedIdentityObject | undefined,
-    root: KeyObject,
-    agents: readonly KeyObject[],
+    root: Key,
+    agents: readonly Key[],
   ) {
     if (prior !== undefined && prior.identity.root.link !== root.link) {
       throw new Error(`${object.link} has another root than ${prior.link}, which it follows`);
@@ -48,11 +48,11 @@ export class IdentityObject {
     );
   }
 
-  get signers(): readonly KeyObject[] {
+  get signers(): readonly Key[] {
     return [this.root, ...this.agents];
   }
 
-  hasSigner(key: KeyObject): boolean {
+  hasSigner(key: Key): boolean {
     return this.signers.some(({ link }) => link === key.link);
   }
 }

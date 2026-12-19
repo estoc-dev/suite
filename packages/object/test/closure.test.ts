@@ -59,11 +59,36 @@ describe("the closure of an object", () => {
     await expect(reading).rejects.toMatchObject({ link: inner.link });
   });
 
-  it("is, to the compiler, what `readFrom` made and no object that holds each public member of one", () => {
+  it("requires more than its public members to satisfy the compiler", () => {
     expectTypeOf<Pick<Closure<TaggedObject>, keyof Closure<TaggedObject>>>().not.toExtend<Closure<TaggedObject>>();
   });
 
   it("of a data object is, to the compiler, a closure of a tagged object", () => {
     expectTypeOf<Closure<DataObject>>().toExtend<Closure<TaggedObject>>();
+  });
+});
+
+describe("a closure made of an object and blobs at hand", () => {
+  it("holds those the object links to and theirs in turn, and leaves out the rest", () => {
+    const closure = new Closure(outer, reader.values());
+    expect(new Set(closure.blobs.keys())).toEqual(
+      new Set([outer, inner, text, ...pointer.blobs].map(({ link }) => link)),
+    );
+  });
+
+  it("holds what `readFrom` reads of a reader that holds those blobs", async () => {
+    const closure = new Closure(outer, reader.values());
+    const read = await Closure.readFrom(reader, outer.link);
+    expect(new Set(closure.blobs.keys())).toEqual(new Set(read.blobs.keys()));
+  });
+
+  it("is refused where the blobs leave out one in the closure, by an error that has its link", () => {
+    const making = () => new Closure(outer, [outer, text, ...pointer.blobs]);
+    expect(making).toThrow(AbsentBlob);
+    expect(making).toThrow(expect.objectContaining({ link: inner.link }));
+  });
+
+  it("of a data object is, to the compiler, a closure of that data object", () => {
+    expectTypeOf(new Closure(outer, reader.values())).toEqualTypeOf<Closure<typeof outer>>();
   });
 });

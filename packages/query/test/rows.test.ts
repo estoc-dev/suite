@@ -1254,7 +1254,7 @@ describe("rows declared", () => {
     ];
   }
 
-  it("are, to the compiler, no object that holds each public member of them", () => {
+  it("require more than their public members to satisfy the compiler", () => {
     type PublicMembersOf<T> = Pick<T, keyof T>;
     type RowsOfKind<K extends CollectionQuery["of"]> = Extract<CollectionQuery, { readonly of: K }>;
     expectTypeOf<PublicMembersOf<RowsOfKind<"heldBlobs">>>().not.toExtend<CollectionQuery>();

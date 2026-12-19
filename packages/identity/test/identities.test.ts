@@ -73,10 +73,10 @@ describe("an identity", () => {
     expect(identity.identifier).toBe(identity.root.link);
   });
 
-  it("is another identity for the same public key in another scheme", () => {
-    const { bytes: publicKey } = key(ed25519);
-    const plain = identities.encode({ scheme: ed25519, bytes: publicKey }, { at: 0 });
-    const solana = identities.encode({ scheme: solanaOffchain, bytes: publicKey }, { at: 0 });
+  it("is another identity for the same bytes in another scheme", () => {
+    const { bytes } = key(ed25519);
+    const plain = identities.encode({ scheme: ed25519, bytes }, { at: 0 });
+    const solana = identities.encode({ scheme: solanaOffchain, bytes }, { at: 0 });
     expect(descriptorOf(plain)).toBe(descriptorOf(solana));
     expect(plain.link).not.toBe(solana.link);
   });

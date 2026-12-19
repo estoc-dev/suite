@@ -11,7 +11,7 @@ import {
 } from "@estoc/object";
 import { bytes, type DataOf, link, schema } from "@estoc/schema";
 import { distinctBlobsOf } from "./blobs.ts";
-import type { Identities, IdentityObject } from "./identity.ts";
+import type { Identities, IdentityContent, IdentityObject } from "./identity.ts";
 import { verify } from "./key/interface.ts";
 import type { Signer } from "./signer.ts";
 
@@ -52,11 +52,8 @@ export class SignedIdentities {
     return this.verify(await readObject(reader, link, this.schema), reader);
   }
 
-  /**
-   * why: this takes an identity already written, so a root is not asked to sign an identity that
-   * would not read.
-   */
-  async sign(root: Signer, identity: IdentityObject): Promise<SignedIdentityObject> {
+  async sign(root: Signer, content?: IdentityContent): Promise<SignedIdentityObject> {
+    const identity = this.#identities.encode(root.publicKey, content);
     const signature = await root.sign(digestOf(identity.link));
     const data = { identity: new LinkValue(identity.link), signature };
     return this.#signedIdentityOf(encodeObject(this.schema, data), identity);

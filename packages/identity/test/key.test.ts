@@ -37,17 +37,17 @@ describe("a key whose public key is not in its scheme's form", () => {
 });
 
 describe("isSameKey", () => {
-  it("holds for the same public key in the same scheme, held in different arrays", () => {
-    const { scheme, bytes: publicKey } = ed25519Signer.publicKey;
-    expect(isSameKey(ed25519Signer.publicKey, { scheme, bytes: publicKey.slice() })).toBe(true);
+  it("holds for the same bytes in the same scheme, held in different arrays", () => {
+    const { scheme, bytes } = ed25519Signer.publicKey;
+    expect(isSameKey(ed25519Signer.publicKey, { scheme, bytes: bytes.slice() })).toBe(true);
   });
 
-  it("does not hold for the same public key in another scheme", () => {
+  it("does not hold for the same bytes in another scheme", () => {
     const solana = SoftwareSigner.fromSecretKey(solanaOffchain, new Uint8Array(32).fill(1));
     expect(isSameKey(ed25519Signer.publicKey, solana.publicKey)).toBe(false);
   });
 
-  it("does not hold for another public key in the same scheme", () => {
+  it("does not hold for other bytes in the same scheme", () => {
     const other = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2));
     expect(isSameKey(ed25519Signer.publicKey, other.publicKey)).toBe(false);
   });

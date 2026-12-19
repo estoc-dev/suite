@@ -45,10 +45,10 @@ describe("a key", () => {
     },
   );
 
-  it("is written to the schema of its scheme, so one public key in two schemes is two objects", () => {
-    const { bytes: publicKey } = SoftwareSigner.fromSecretKey(ed25519, secretKey).publicKey;
-    const plain = keys.encode({ scheme: ed25519, bytes: publicKey });
-    const solana = keys.encode({ scheme: solanaOffchain, bytes: publicKey });
+  it("is written to the schema of its scheme, so the same bytes in two schemes are two objects", () => {
+    const { bytes } = SoftwareSigner.fromSecretKey(ed25519, secretKey).publicKey;
+    const plain = keys.encode({ scheme: ed25519, bytes });
+    const solana = keys.encode({ scheme: solanaOffchain, bytes });
     expect(dataOf(plain)).toEqual(dataOf(solana));
     expect(descriptorOf(plain)).not.toBe(descriptorOf(solana));
     expect(plain.link).not.toBe(solana.link);
@@ -61,10 +61,8 @@ describe("a key", () => {
   });
 
   it("is not written in a scheme other than those the keys support, even a copy of one", () => {
-    const { bytes: publicKey } = SoftwareSigner.fromSecretKey(ed25519, secretKey).publicKey;
-    expect(() => keys.encode({ scheme: { ...ed25519 }, bytes: publicKey })).toThrow(
-      "the ed25519 scheme is not one written here",
-    );
+    const { bytes } = SoftwareSigner.fromSecretKey(ed25519, secretKey).publicKey;
+    expect(() => keys.encode({ scheme: { ...ed25519 }, bytes })).toThrow("the ed25519 scheme is not one written here");
   });
 
   it.each<[string, CurveScheme, ValueMap, RegExp]>([

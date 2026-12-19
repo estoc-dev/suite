@@ -17,7 +17,8 @@ interface KeyImplementation extends Implementation<KeyObject, KeyData> {
 
 /**
  * why: each scheme's key schema is titled with the scheme's name. Where two schemes take keys of one
- * shape, as ed25519 and solana-offchain do, that title is all that sets one public key's objects apart.
+ * shape, as ed25519 and solana-offchain do, that title is all that sets apart the objects of the same
+ * bytes in the two schemes.
  */
 export class Keys {
   readonly #implementations: Implementations<KeyObject, KeyImplementation>;

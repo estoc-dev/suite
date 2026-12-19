@@ -20,9 +20,8 @@ import type { Signer } from "./signer.ts";
 /**
  * - why: `signature` is bytes rather than the fields of one scheme's signature, so this schema does
  *   not change for a scheme added later.
- * - why: the bytes begin with the digest of the signing key's link, and the schema has no link to
- *   the key. The fields say which identity signs which object; which of its keys signed is part of
- *   how the bytes verify.
+ * - why: the schema has no link to the signing key. The fields say which identity signs which object;
+ *   which of its keys signed is part of how the bytes verify.
  */
 export const signatureSchema = schema("Signature", {
   signedIdentity: link(),
@@ -93,8 +92,8 @@ export class Signatures {
     const value = signature.data.signature;
     const keyDigest = value.subarray(0, keyDigestLength);
     const key = signedIdentity.identity.signers.find(({ link }) => equalBytes(digestOf(link), keyDigest));
-    const ofScheme = value.subarray(keyDigestLength);
-    if (key === undefined || !verify(key, digestOf(object), ofScheme, digestOf(signedIdentity.link))) {
+    const schemeSignature = value.subarray(keyDigestLength);
+    if (key === undefined || !verify(key, digestOf(object), schemeSignature, digestOf(signedIdentity.link))) {
       throw new Error(`the signature does not verify for ${object}`);
     }
     return {

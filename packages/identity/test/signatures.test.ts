@@ -42,7 +42,8 @@ const verifySignature = async (blob: Blob, blobs: Reader = new Map()) =>
 
 const signer = (scheme: CurveScheme, fill = 1) => SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 const key = (scheme: CurveScheme, fill = 1) => signer(scheme, fill).publicKey;
-const naming = (named: PublicKey, signature: Uint8Array) => concatBytes(digestOf(keys.encode(named).link), signature);
+const encodeSignatureBytes = (signingKey: PublicKey, schemeSignature: Uint8Array) =>
+  concatBytes(digestOf(keys.encode(signingKey).link), schemeSignature);
 const encodeSignature = (signature: Signature, data: ValueMap) =>
   new Blob(objectFormat.encode(new ObjectValue(descriptorOf(signature), data)));
 const rewriteSignature = (signature: Signature, change: ValueMap) =>
@@ -174,11 +175,14 @@ describe("a signature by an agent", () => {
     expect(read.signedIdentity).toEqual(signedIdentity);
     expect(read.key).toEqual(signedIdentity.identity.agents[1]);
     expect(dataOf(read).signature).toEqual(
-      naming(key(ed25519, 3), await signer(ed25519, 3).sign(digestOf(hello.link), digestOf(signedIdentity.link))),
+      encodeSignatureBytes(
+        key(ed25519, 3),
+        await signer(ed25519, 3).sign(digestOf(hello.link), digestOf(signedIdentity.link)),
+      ),
     );
   });
 
-  it("reads back with the key it names, though its identity lists the same public key in a scheme that verifies alike", async () => {
+  it("reads back with the key it names, though its identity lists the same bytes in a scheme that verifies alike", async () => {
     const elsewhere = curveScheme("ed25519-elsewhere", ed25519Curve, ed25519.message);
     const kit = loadIdentity([ed25519, elsewhere]);
     const signedIdentity = await kit.publish(signer(ed25519), { agents: [key(ed25519, 2), key(elsewhere, 2)] });
@@ -199,15 +203,16 @@ describe("a signature by an agent", () => {
   it.each<[string, (by: Uint8Array) => Promise<Uint8Array>]>([
     [
       "a key that it names and its identity does not list",
-      async (by) => naming(key(ed25519, 4), await signer(ed25519, 4).sign(digestOf(hello.link), by)),
+      async (by) => encodeSignatureBytes(key(ed25519, 4), await signer(ed25519, 4).sign(digestOf(hello.link), by)),
     ],
     [
-      "its agent, naming the same public key in another scheme",
-      async (by) => naming(key(solanaOffchain, 3), await signer(ed25519, 3).sign(digestOf(hello.link), by)),
+      "its agent, naming the same bytes in another scheme",
+      async (by) =>
+        encodeSignatureBytes(key(solanaOffchain, 3), await signer(ed25519, 3).sign(digestOf(hello.link), by)),
     ],
     [
       "its agent, naming another agent",
-      async (by) => naming(key(ed25519, 2), await signer(ed25519, 3).sign(digestOf(hello.link), by)),
+      async (by) => encodeSignatureBytes(key(ed25519, 2), await signer(ed25519, 3).sign(digestOf(hello.link), by)),
     ],
     ["its agent, naming no key", (by) => signer(ed25519, 3).sign(digestOf(hello.link), by)],
     ["no bytes", async () => new Uint8Array()],
@@ -255,7 +260,7 @@ describe("what a signature signs", () => {
   it("is not the object alone, as a root signs an identity", async () => {
     const by = signer(ed25519);
     const signature = await sign(hello, by);
-    const bare = await by.sign(digestOf(hello.link));
+    const bare = encodeSignatureBytes(by.publicKey, await by.sign(digestOf(hello.link)));
     await expect(
       verifySignature(rewriteSignature(signature, { signature: bare }), identityOf(signature)),
     ).rejects.toThrow(/does not verify/);
@@ -266,7 +271,7 @@ describe("what a signature signs", () => {
     const signature = await signatures.sign(hello, signer(ed25519), signedIdentity);
     const recast = rewriteSignature(signature, {
       object: new LinkValue(signedIdentity.identity.link),
-      signature: signedIdentity.signature,
+      signature: encodeSignatureBytes(signedIdentity.identity.root, signedIdentity.signature),
     });
     await expect(verifySignature(recast, byLink(signedIdentity))).rejects.toThrow(/does not verify/);
   });

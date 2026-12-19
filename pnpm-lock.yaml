@@ -69,12 +69,12 @@ importers:
 
   packages/blog:
     dependencies:
-      '@estoc/body-frame':
-        specifier: workspace:*
-        version: link:../body-frame
       '@estoc/object':
         specifier: workspace:*
         version: link:../object
+      '@estoc/sandbox-frame':
+        specifier: workspace:*
+        version: link:../sandbox-frame
       '@estoc/schema':
         specifier: workspace:*
         version: link:../schema
@@ -88,34 +88,6 @@ importers:
       typescript:
         specifier: ~7.0.0
         version: 7.0.2
-      vitest:
-        specifier: ^5.1.1
-        version: 5.1.1(@types/node@26.6.5)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.5))
-
-  packages/body-frame:
-    dependencies:
-      '@estoc/channel':
-        specifier: workspace:*
-        version: link:../channel
-      '@estoc/object':
-        specifier: workspace:*
-        version: link:../object
-      '@estoc/schema':
-        specifier: workspace:*
-        version: link:../schema
-    devDependencies:
-      '@types/node':
-        specifier: ^26.6.2
-        version: 26.6.5
-      playwright:
-        specifier: 1.65.1
-        version: 1.65.1
-      typescript:
-        specifier: ~7.0.0
-        version: 7.0.2
-      vite:
-        specifier: ^8.3.8
-        version: 8.3.8(@types/node@26.6.5)
       vitest:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.5)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.5))
@@ -468,9 +440,6 @@ importers:
       '@estoc/blog':
         specifier: workspace:*
         version: link:../blog
-      '@estoc/body-frame':
-        specifier: workspace:*
-        version: link:../body-frame
       '@estoc/channel':
         specifier: workspace:*
         version: link:../channel
@@ -486,6 +455,9 @@ importers:
       '@estoc/object':
         specifier: workspace:*
         version: link:../object
+      '@estoc/sandbox-frame':
+        specifier: workspace:*
+        version: link:../sandbox-frame
       '@estoc/websocket':
         specifier: workspace:*
         version: link:../websocket
@@ -579,9 +551,6 @@ importers:
       '@estoc/blog':
         specifier: workspace:*
         version: link:../blog
-      '@estoc/body-frame':
-        specifier: workspace:*
-        version: link:../body-frame
       '@estoc/bundle':
         specifier: workspace:*
         version: link:../bundle
@@ -594,6 +563,9 @@ importers:
       '@estoc/object':
         specifier: workspace:*
         version: link:../object
+      '@estoc/sandbox-frame':
+        specifier: workspace:*
+        version: link:../sandbox-frame
       '@estoc/schema':
         specifier: workspace:*
         version: link:../schema
@@ -906,6 +878,34 @@ importers:
       typescript:
         specifier: ~7.0.0
         version: 7.0.2
+      vitest:
+        specifier: ^5.1.1
+        version: 5.1.1(@types/node@26.6.5)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.5))
+
+  packages/sandbox-frame:
+    dependencies:
+      '@estoc/channel':
+        specifier: workspace:*
+        version: link:../channel
+      '@estoc/object':
+        specifier: workspace:*
+        version: link:../object
+      '@estoc/schema':
+        specifier: workspace:*
+        version: link:../schema
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.2
+        version: 26.6.5
+      playwright:
+        specifier: 1.65.1
+        version: 1.65.1
+      typescript:
+        specifier: ~7.0.0
+        version: 7.0.2
+      vite:
+        specifier: ^8.3.8
+        version: 8.3.8(@types/node@26.6.5)
       vitest:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.5)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.5))

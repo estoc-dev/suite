@@ -10,11 +10,11 @@
   },
   "dependencies": {
     "@estoc/blog": "workspace:*",
-    "@estoc/body-frame": "workspace:*",
     "@estoc/bundle": "workspace:*",
     "@estoc/identity": "workspace:*",
     "@estoc/inspector": "workspace:*",
     "@estoc/object": "workspace:*",
+    "@estoc/sandbox-frame": "workspace:*",
     "@estoc/schema": "workspace:*",
     "@noble/hashes": "^2.4.0"
   },

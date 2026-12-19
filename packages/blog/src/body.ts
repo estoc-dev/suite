@@ -1,5 +1,5 @@
-import type { Body } from "@estoc/body-frame";
 import { type DataObject, encodeObject, type Implementation, Implementations } from "@estoc/object";
+import type { Body } from "@estoc/sandbox-frame";
 import { type DataOf, schema, string } from "@estoc/schema";
 import { micromark } from "micromark";
 

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { type Browser, chromium, type Frame, type Page } from "playwright";
 import { build, preview } from "vite";
 import { assert, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
-import { bodyFrameScript } from "../../src/vite.ts";
+import { sandboxFrameScript } from "../../src/vite.ts";
 
 const root = fileURLToPath(new URL("./page", import.meta.url));
 const frameModulePath = fileURLToPath(new URL("./page/frame.ts", import.meta.url));
@@ -14,8 +14,13 @@ let builtPage: string;
 let browser: Browser;
 
 beforeAll(async () => {
-  builtPage = await mkdtemp(join(tmpdir(), "body-frame-"));
-  await build({ root, logLevel: "error", plugins: [bodyFrameScript(frameModulePath)], build: { outDir: builtPage } });
+  builtPage = await mkdtemp(join(tmpdir(), "sandbox-frame-"));
+  await build({
+    root,
+    logLevel: "error",
+    plugins: [sandboxFrameScript(frameModulePath)],
+    build: { outDir: builtPage },
+  });
   browser = await chromium.launch();
   return async () => {
     await browser.close();
@@ -49,7 +54,7 @@ async function openPage(): Promise<OpenPage> {
   return { page, origin, requestedPaths };
 }
 
-function findBodyFrame(page: Page): Frame {
+function findSandboxFrame(page: Page): Frame {
   const [frame] = page.frames().filter((frame) => frame !== page.mainFrame());
   assert.exists(frame);
   return frame;
@@ -57,7 +62,7 @@ function findBodyFrame(page: Page): Frame {
 
 function findHeightOnceFrameIsAsTallAsBody(page: Page): Promise<number> {
   return vi.waitFor(async () => {
-    const bodyHeight = await findBodyFrame(page).evaluate(() =>
+    const bodyHeight = await findSandboxFrame(page).evaluate(() =>
       Math.ceil(document.documentElement.getBoundingClientRect().height),
     );
     const frameHeight = await page.locator("iframe").evaluate((frame) => frame.getBoundingClientRect().height);
@@ -68,11 +73,11 @@ function findHeightOnceFrameIsAsTallAsBody(page: Page): Promise<number> {
 
 const paragraph = "A key signs for its holder, and whoever reads what it signed sees which key that was.";
 
-describe("a body frame", () => {
+describe("a sandbox frame", () => {
   it("lays out a body in a document of no origin, and is made as tall as that", async () => {
     const { page } = await openPage();
     await page.evaluate(() => globalThis.showMarkup("<h2>Identity</h2><p>A key signs for its holder.</p>"));
-    const frame = findBodyFrame(page);
+    const frame = findSandboxFrame(page);
     expect(await frame.evaluate(() => document.body.innerHTML)).toBe(
       "<h2>Identity</h2><p>A key signs for its holder.</p>",
     );
@@ -92,7 +97,7 @@ describe("a body frame", () => {
   it("runs no script that the markup of a body holds", async () => {
     const { page } = await openPage();
     await page.evaluate(() => globalThis.showMarkup(`<button onclick="document.title = 'run'">Run</button>`));
-    const frame = findBodyFrame(page);
+    const frame = findSandboxFrame(page);
     await frame.getByRole("button", { name: "Run" }).click();
     expect(await frame.evaluate(() => document.title)).toBe("");
   });
@@ -104,7 +109,7 @@ describe("a body frame", () => {
       ([paragraph, origin]) => globalThis.showMarkup(`<p><img alt="${paragraph}" src="${origin}chart.png" /></p>`),
       [paragraph, origin],
     );
-    await findBodyFrame(page).waitForFunction(() => [...document.images].every((image) => image.complete));
+    await findSandboxFrame(page).waitForFunction(() => [...document.images].every((image) => image.complete));
     await findHeightOnceFrameIsAsTallAsBody(page);
     expect(requestedPaths).not.toContain("/chart.png");
   });
@@ -113,7 +118,7 @@ describe("a body frame", () => {
     const { page, origin, requestedPaths } = await openPage();
     const article = `${origin}article`;
     await page.evaluate((article) => globalThis.showMarkup(`<a href="${article}">Read more</a>`), article);
-    const frame = findBodyFrame(page);
+    const frame = findSandboxFrame(page);
     expect(requestedPaths).not.toContain("/article");
     const [articlePage] = await Promise.all([
       page.context().waitForEvent("page"),
@@ -138,7 +143,7 @@ describe("a body frame", () => {
     const elementCounts = await page.evaluate(async () => {
       const before = document.body.childElementCount;
       await globalThis.showMarkup("<p>A key signs for its holder.</p>");
-      globalThis.removeBodyFrame();
+      globalThis.removeSandboxFrame();
       return { before, after: document.body.childElementCount };
     });
     expect(elementCounts.after).toBe(elementCounts.before);

@@ -13,9 +13,9 @@ async function bundleModule(path: string): Promise<string> {
   return built.output[0].code;
 }
 
-export function bodyFrameScript(frameModulePath: string): Plugin {
+export function sandboxFrameScript(frameModulePath: string): Plugin {
   return {
-    name: "estoc-body-frame-script",
+    name: "estoc-sandbox-frame-script",
     async load(id) {
       if (id !== frameScriptModule) return undefined;
       return `export const frameScript = ${JSON.stringify(await bundleModule(frameModulePath))};`;

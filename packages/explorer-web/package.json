@@ -11,12 +11,12 @@
   "dependencies": {
     "@estoc/app": "workspace:*",
     "@estoc/blog": "workspace:*",
-    "@estoc/body-frame": "workspace:*",
     "@estoc/channel": "workspace:*",
     "@estoc/explorer": "workspace:*",
     "@estoc/identity": "workspace:*",
     "@estoc/inspector": "workspace:*",
     "@estoc/object": "workspace:*",
+    "@estoc/sandbox-frame": "workspace:*",
     "@estoc/websocket": "workspace:*",
     "@noble/hashes": "^2.4.0",
     "react": "19.3.1",

@@ -23,7 +23,7 @@ const composeShell = (script: string): string =>
  *   document of the frame is held to that policy too.
  * - must: the frame leaves its document by `remove` here, and not along with `parent`.
  */
-export class BodyFrame {
+export class SandboxFrame {
   readonly #box: HTMLElement;
   readonly #frame: ServingFrame;
   readonly #caller: Caller;

@@ -36,7 +36,7 @@ describe("a named function", () => {
     expectTypeOf<Iterable<PublicMembersOf<Texts>>>().not.toExtend<ConstructorParameters<typeof FunctionTable>[0]>();
   });
 
-  it("is run, to the compiler, on what `Closure.readFrom` made and on no object that holds each public member of one", () => {
+  it("is run, to the compiler, on what the constructor of `Closure` made and on no object that holds each public member of one", () => {
     expectTypeOf<PublicMembersOf<Closure<TaggedObject>>>().not.toExtend<Parameters<Texts["rowsOfClosure"]>[0]>();
   });
 

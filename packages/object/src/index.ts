@@ -10,6 +10,7 @@ export {
 } from "./document.ts";
 export { type Implementation, Implementations } from "./implementation.ts";
 export { Blob, digestOf, isLink, type Link } from "./link.ts";
+export { Morphism, Morphisms } from "./morphism.ts";
 export {
   AbsentBlob,
   blobAt,

@@ -3,7 +3,7 @@ import type { Reading, ReadingAs } from "./reading.ts";
 import { settleReading } from "./settle-reading.ts";
 import { messageOf } from "./text.ts";
 
-export const ReadingListener = createContext<(isRead: Promise<void>) => void>(() => {});
+export const ReadingListener = createContext<(isRead: Promise<void>) => () => void>(() => () => {});
 
 function UnreadView({ name, error }: { name: string; error: unknown }) {
   return (
@@ -23,8 +23,8 @@ function ReadView<T>({ as, value }: { as: ReadingAs<T>; value: T }) {
   // layout effects run.
   useLayoutEffect(() => {
     if (isRead === undefined) return;
-    listenToReading(isRead);
     void settleReading(isRead).then(setFrameReading);
+    return listenToReading(isRead);
   }, [isRead, listenToReading]);
   if (frameReading?.status === "rejected") return <UnreadView name={as.name} error={frameReading.reason} />;
   const isBeingRead = isRead !== undefined && frameReading === undefined;

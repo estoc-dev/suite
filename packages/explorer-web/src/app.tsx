@@ -163,14 +163,17 @@ function App({ source }: { source: PlaceSource }) {
   // why: a visit is read after the one that was asked for last, which the page may not show yet.
   const lastVisit = useRef(visit);
   const pendingVisits = useRef<{ readonly visit: Visit; readonly settle: () => void }[]>([]);
-  const readingsOfPlace = useRef<Promise<void>[]>([]);
+  // why: a reading is held for as long as its view is in the page, and not taken by the visit that commits the view,
+  // as a later visit to the place shown keeps the view while its frame may still be reading.
+  const readingsOfPlace = useRef(new Set<Promise<void>>());
   const listenToReading = useCallback((isRead: Promise<void>) => {
-    readingsOfPlace.current.push(isRead);
+    readingsOfPlace.current.add(isRead);
+    return () => {
+      readingsOfPlace.current.delete(isRead);
+    };
   }, []);
-  // why: a value that the page leaves to a frame is laid out as the frame shows it, after the place is committed,
-  // so a visit is settled once each such reading of its place is done.
   const settleVisitsThrough = useCallback((shownVisit: Visit) => {
-    void Promise.allSettled(readingsOfPlace.current.splice(0)).then(() => {
+    void Promise.allSettled(readingsOfPlace.current).then(() => {
       const index = pendingVisits.current.findIndex((pendingVisit) => pendingVisit.visit === shownVisit);
       for (const pendingVisit of pendingVisits.current.splice(0, index + 1)) pendingVisit.settle();
     });

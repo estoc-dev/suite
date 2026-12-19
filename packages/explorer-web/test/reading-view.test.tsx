@@ -17,7 +17,7 @@ const signature = await signatures.sign(body, root, signedIdentity);
 
 function renderReading(
   reading: Reading,
-  listenToReading: (isRead: Promise<void>) => void = () => {},
+  listenToReading: (isRead: Promise<void>) => () => void = () => () => {},
 ): { view: HTMLElement; reactRoot: Root } {
   const view = document.createElement("div");
   document.body.append(view);
@@ -84,34 +84,38 @@ describe("the view of a reading", () => {
     expect(view.querySelector(".shown")).toBeNull();
   });
 
-  it("tells what holds it of a reading that it leaves to a frame as it is committed, and of none that it reads itself", () => {
+  it("tells what holds it of a reading that it leaves to a frame from its commit till it is taken out, and of none that it reads itself", () => {
     const isRead = new Promise<void>(() => {});
-    const readings: Promise<void>[] = [];
-    const listenToReading = (reading: Promise<void>) => readings.push(reading);
-    renderReading({ kind: "read", as: framedReadingAs(isRead), value: undefined }, listenToReading);
+    const readings = new Set<Promise<void>>();
+    const listenToReading = (reading: Promise<void>) => {
+      readings.add(reading);
+      return () => {
+        readings.delete(reading);
+      };
+    };
+    const { reactRoot } = renderReading(
+      { kind: "read", as: framedReadingAs(isRead), value: undefined },
+      listenToReading,
+    );
     renderReading({ kind: "read", as: signatureReading, value: signature }, listenToReading);
-    expect(readings).toHaveLength(1);
-    expect(readings[0]).toBe(isRead);
+    expect(readings.size).toBe(1);
+    expect(readings.has(isRead)).toBe(true);
+    reactRoot.unmount();
+    expect(readings.size).toBe(0);
   });
 
-  it("removes the frame of a body as the view is taken out, so what the frame was asked fails", async () => {
-    let isShown: Promise<void> | undefined;
-    const watchedBodyReading: typeof bodyReading = {
-      ...bodyReading,
-      viewOf: (value) => {
-        const valueView = bodyReading.viewOf(value);
-        isShown = valueView.isRead;
-        return valueView;
+  it("fails the reading that it left to the frame of a body as it is taken out", async () => {
+    let isRead: Promise<void> | undefined;
+    const { reactRoot } = renderReading(
+      { kind: "read", as: bodyReading, value: { link: body.link, blobs: [body] } },
+      (reading) => {
+        isRead = reading;
+        return () => {};
       },
-    };
-    const { reactRoot } = renderReading({
-      kind: "read",
-      as: watchedBodyReading,
-      value: { link: body.link, blobs: [body] },
-    });
-    assert.exists(isShown);
+    );
+    assert.exists(isRead);
     reactRoot.unmount();
-    await expect(isShown).rejects.toThrow();
+    await expect(isRead).rejects.toThrow();
   });
 
   it("says why the page could not read the object", () => {

@@ -198,7 +198,7 @@ describe("the page of a store that a runtime of the machine holds", () => {
   it("goes back to where it was in a body longer than the view", async () => {
     const { address } = await startRuntime(await writeSample());
     const page = await openPage(`${address}#${longSampleBody.link}`);
-    await page.getByText(readBand).waitFor();
+    await page.getByText(readBand, { exact: true }).waitFor();
     const bottom = await page.evaluate(() => {
       scrollTo(0, document.documentElement.scrollHeight);
       return scrollY;
@@ -207,6 +207,7 @@ describe("the page of a store that a runtime of the machine holds", () => {
     await page.locator("h2:has-text('Linked from') + section a").first().click();
     await expect.poll(() => page.locator("iframe").count()).toBe(0);
     await page.goBack();
+    await page.getByText(readBand, { exact: true }).waitFor();
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(bottom);
   });
 });

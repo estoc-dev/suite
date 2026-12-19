@@ -18,7 +18,6 @@ function* collectClosure(root: TaggedObject): Generator<Link<unknown>, Map<Link<
 
 export class Closure<O extends TaggedObject> implements Reader {
   readonly root: O;
-  // why: private, so the compiler takes what the constructor made alone for a closure.
   readonly #blobs: ReadonlyMap<Link<unknown>, Blob>;
 
   constructor(root: O, blobs: Iterable<Blob>) {

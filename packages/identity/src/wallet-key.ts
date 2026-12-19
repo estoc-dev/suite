@@ -27,9 +27,9 @@ export class WalletKeys {
     this.#keys = keys;
   }
 
-  encode(key: PublicKey): WalletKeyObject {
-    const object = this.#keys.encode(key);
-    return walletKeyOf(encodeObject(this.schema, { key: new LinkValue(object.link) }), object);
+  encode(publicKey: PublicKey): WalletKeyObject {
+    const key = this.#keys.encode(publicKey);
+    return walletKeyOf(encodeObject(this.schema, { key: new LinkValue(key.link) }), key);
   }
 
   async read(link: Link<unknown>, reader: Reader): Promise<WalletKeyObject> {

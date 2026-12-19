@@ -93,6 +93,22 @@ describe("a sandbox frame", () => {
     await findHeightOnceFrameIsAsTallAsBody(page);
   });
 
+  it("is as tall as the body by the time the body is shown, though it is out of view", async () => {
+    const { page } = await openPage();
+    const { frameTop, frameHeight } = await page.evaluate(async (markup) => {
+      document.body.style.paddingTop = `${2 * innerHeight}px`;
+      await globalThis.showMarkup(markup);
+      const frame = document.querySelector("iframe")?.getBoundingClientRect();
+      return { frameTop: (frame?.top ?? 0) - innerHeight, frameHeight: frame?.height };
+    }, `<p>${paragraph}</p>`.repeat(12));
+    expect(frameTop).toBeGreaterThan(0);
+    const bodyHeight = await findSandboxFrame(page).evaluate(() =>
+      Math.ceil(document.documentElement.getBoundingClientRect().height),
+    );
+    expect(bodyHeight).toBeGreaterThan(150);
+    expect(frameHeight).toBe(bodyHeight);
+  });
+
   it("is made taller as the body takes more lines in a narrower page", async () => {
     const { page } = await openPage();
     await page.setViewportSize({ width: 800, height: 600 });
@@ -175,7 +191,11 @@ describe("a sandbox frame", () => {
   it("shows a body right after one whose markup takes the frame elsewhere at once", async () => {
     const { page, origin, requestedPaths } = await openPage();
     await page.evaluate(async (article) => {
-      await globalThis.showMarkup(`<meta http-equiv="refresh" content="0; url=${article}" /><p>Old post</p>`);
+      // why: the frame can leave the document of the body before the page is told its height, which fails the
+      // show of that body.
+      await globalThis
+        .showMarkup(`<meta http-equiv="refresh" content="0; url=${article}" /><p>Old post</p>`)
+        .catch(() => {});
       await globalThis.showMarkup("<p>New post</p>");
     }, `${origin}article`);
     expect(await findSandboxFrame(page).evaluate(() => document.body.innerHTML)).toBe("<p>New post</p>");

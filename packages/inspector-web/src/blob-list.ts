@@ -1,7 +1,6 @@
 import type { Bundle } from "@estoc/bundle";
-import { inspectLink, type LinkInspection } from "@estoc/inspector";
+import { inspectLink, type LinkInspection, readReachedBlobs } from "@estoc/inspector";
 import type { Blob } from "@estoc/object";
-import { readReachedBlobs } from "./reached-blobs.ts";
 
 export interface ListedBlob {
   readonly blob: Blob;

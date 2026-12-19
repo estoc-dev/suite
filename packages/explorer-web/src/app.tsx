@@ -19,6 +19,8 @@ import { LinksView } from "./links-view.tsx";
 import { ListView } from "./list-view.tsx";
 import { actionsPlace, fragmentOf, type HistoryEntryID, type Place, placeIn, schemasPlace } from "./place.ts";
 import { findShownList, PlaceReader, type PlaceSource, type ShownPlace } from "./place-reading.ts";
+import { ReadingListener } from "./reading-view.tsx";
+import { FrameScript } from "./sandbox-frame-view.tsx";
 import { messageOf } from "./text.ts";
 
 const failureView = (error: unknown): ReactNode => (
@@ -82,10 +84,18 @@ function placeView(shownPlace: ShownPlace): ReactNode {
 
 // why: the browser applies the scroll of an entry of its history once the promise of the handler resolves, so
 // the place has to be in the document by then, with its height. A layout effect runs once the place is
-// committed, which it is not while the fallback is shown in its stead.
-function VisitShown({ visit, onShow }: { visit: Visit; onShow: (visit: Visit) => void }): null {
+// committed, which it is not while the fallback is shown in its stead, and after the layout effects of the place.
+function VisitShown({
+  visit,
+  onShow,
+  children,
+}: {
+  visit: Visit;
+  onShow: (visit: Visit) => void;
+  children: ReactNode;
+}): ReactNode {
   useLayoutEffect(() => onShow(visit), [visit, onShow]);
-  return null;
+  return children;
 }
 
 function Explorer({
@@ -153,9 +163,20 @@ function App({ source }: { source: PlaceSource }) {
   // why: a visit is read after the one that was asked for last, which the page may not show yet.
   const lastVisit = useRef(visit);
   const pendingVisits = useRef<{ readonly visit: Visit; readonly settle: () => void }[]>([]);
+  // why: a reading is held for as long as its view is in the page, and not taken by the visit that commits the view,
+  // as a later visit to the place shown keeps the view while its frame may still be reading.
+  const readingsOfPlace = useRef(new Set<Promise<void>>());
+  const listenToReading = useCallback((isRead: Promise<void>) => {
+    readingsOfPlace.current.add(isRead);
+    return () => {
+      readingsOfPlace.current.delete(isRead);
+    };
+  }, []);
   const settleVisitsThrough = useCallback((shownVisit: Visit) => {
-    const index = pendingVisits.current.findIndex((pendingVisit) => pendingVisit.visit === shownVisit);
-    for (const pendingVisit of pendingVisits.current.splice(0, index + 1)) pendingVisit.settle();
+    void Promise.allSettled(readingsOfPlace.current).then(() => {
+      const index = pendingVisits.current.findIndex((pendingVisit) => pendingVisit.visit === shownVisit);
+      for (const pendingVisit of pendingVisits.current.splice(0, index + 1)) pendingVisit.settle();
+    });
   }, []);
   // why: a layout effect, which React runs as it commits the page, where it may run a passive one once the browser
   // has made a navigation that the page then misses.
@@ -186,8 +207,11 @@ function App({ source }: { source: PlaceSource }) {
         </main>
       }
     >
-      <VisitShown visit={visit} onShow={settleVisitsThrough} />
-      <Explorer lists={reader.lists} visit={visit} isPending={isPending} />
+      <ReadingListener value={listenToReading}>
+        <VisitShown visit={visit} onShow={settleVisitsThrough}>
+          <Explorer lists={reader.lists} visit={visit} isPending={isPending} />
+        </VisitShown>
+      </ReadingListener>
     </Suspense>
   );
 }
@@ -195,8 +219,14 @@ function App({ source }: { source: PlaceSource }) {
 // why: committed at once, so the page reads where it is and listens for navigations in one task, where React would
 // commit it in a later one, and a navigation the browser made before then would leave the page at a place the address
 // does not name.
-export function showApp(container: Element, source: PlaceSource): Root {
+export function showApp(container: Element, source: PlaceSource, frameScript: string): Root {
   const root = createRoot(container);
-  flushSync(() => root.render(<App source={source} />));
+  flushSync(() =>
+    root.render(
+      <FrameScript value={frameScript}>
+        <App source={source} />
+      </FrameScript>,
+    ),
+  );
   return root;
 }

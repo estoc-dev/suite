@@ -1,31 +1,40 @@
-import { DataObject, type Implementations, type Reader, type TaggedObject } from "@estoc/object";
+import type { Implementations, Reader, TaggedObject } from "@estoc/object";
 import type { ReactNode } from "react";
+
+export interface ValueView {
+  readonly view: ReactNode;
+  /**
+   * why: a value that the page leaves to a frame is read as the frame shows it, after the view is committed. A
+   * value that the page reads itself has no reading left by then.
+   */
+  readonly isRead?: Promise<void>;
+}
 
 export interface ReadingAs<T> {
   readonly name: string;
-  readonly implementations: Implementations<T>;
-  viewOf(value: T): ReactNode;
+  readonly implementations: Implementations<unknown>;
+  read(object: TaggedObject, reader: Reader): Promise<T>;
+  viewOf(value: T): ValueView;
 }
 
 export type Reading<T = unknown> =
   | { readonly kind: "read"; readonly as: ReadingAs<T>; readonly value: T }
   | { readonly kind: "unread"; readonly as: ReadingAs<T>; readonly error: unknown };
 
-/** why: the object is decoded with the schema the page holds, so it is read whether or not the reader gives it. */
+/**
+ * why: a reading is picked by the descriptor of the object against the schemas the page holds, as the reader need
+ * not hold the schema blob.
+ */
 export async function readingOf(
   object: TaggedObject,
   reader: Reader,
   readings: readonly ReadingAs<unknown>[],
 ): Promise<Reading | undefined> {
-  for (const as of readings) {
-    const implementation = as.implementations.implementationOf(object.descriptor);
-    if (implementation === undefined) continue;
-    try {
-      const value = await implementation.read(new DataObject(object, implementation.schema), reader);
-      return { kind: "read", as, value };
-    } catch (error) {
-      return { kind: "unread", as, error };
-    }
+  const as = readings.find(({ implementations }) => implementations.implementationOf(object.descriptor) !== undefined);
+  if (as === undefined) return undefined;
+  try {
+    return { kind: "read", as, value: await as.read(object, reader) };
+  } catch (error) {
+    return { kind: "unread", as, error };
   }
-  return undefined;
 }

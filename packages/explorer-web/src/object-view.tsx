@@ -11,7 +11,8 @@ import {
 import { AbsentBlob, type Link, LinkValue, MisfitObject, typeNameOf, type Value } from "@estoc/object";
 import { Fragment, type ReactNode } from "react";
 import type { Reading } from "./reading.ts";
-import { messageOf, quantityOf } from "./text.ts";
+import { ReadingView } from "./reading-view.tsx";
+import { quantityOf } from "./text.ts";
 import { linkView, valueView } from "./value-view.tsx";
 
 // why: a value has a line to itself here, so a string is shown with its quotes and what an array or a
@@ -129,26 +130,6 @@ function schemaView(inspection: ObjectInspection): ReactNode {
 const misfitText = ({ data, problems, reason }: MisfitObject) =>
   data === undefined ? reason : quantityOf(problems.length, "problem", "problems");
 
-// why: what the page reads the object as stands above its fields and does not take their place, as the
-// fields are what the blob says of itself.
-function readingView(reading: Reading): ReactNode {
-  return (
-    <div className="reading">
-      {reading.kind === "read" ? (
-        <>
-          <p className="band">Read by this page as {reading.as.name}</p>
-          {reading.as.viewOf(reading.value)}
-        </>
-      ) : (
-        <>
-          <p className="band">Not read by this page as {reading.as.name}</p>
-          <p className="problem">{messageOf(reading.error)}</p>
-        </>
-      )}
-    </div>
-  );
-}
-
 export function objectView(inspection: ObjectInspection, reading: Reading | undefined): ReactNode {
   const object = inspectedObjectOf(inspection);
   return (
@@ -161,7 +142,11 @@ export function objectView(inspection: ObjectInspection, reading: Reading | unde
         <dt>Schema</dt>
         <dd>{schemaView(inspection)}</dd>
       </dl>
-      {reading !== undefined && readingView(reading)}
+      {/* why: what the page reads the object as stands above its fields and does not take their place, as the
+      fields are what the blob says of itself. */}
+      {/* why: keyed by the object, so another object shown in the same place is viewed anew, where the view
+      made for the one before would be kept. */}
+      {reading !== undefined && <ReadingView key={object.link} reading={reading} />}
       {fieldTableView(fieldTableOf(inspection), object.links.slice(1))}
     </>
   );

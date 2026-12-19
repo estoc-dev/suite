@@ -11,4 +11,5 @@ export {
   UncheckedObject,
 } from "./inspection.ts";
 export { meaningOf } from "./meaning.ts";
+export { readReachedBlobs } from "./reached-blobs.ts";
 export { textOf } from "./text.ts";

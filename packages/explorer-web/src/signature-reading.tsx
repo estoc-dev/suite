@@ -6,20 +6,25 @@ import { linkView } from "./value-view.tsx";
 const honoredBy =
   "Honored by the identity version it carries and those that version follows alone. The page looks at no others to verify it, a later one that the store holds among them.";
 
+const signatures = new Implementations([identityKit.signatures.implementation]);
+
 export const signatureReading: ReadingAs<Signature> = {
   name: "a signature",
-  implementations: new Implementations([identityKit.signatures.implementation]),
-  viewOf: ({ signedIdentity, key, object }) => (
-    <>
-      <dl className="head">
-        <dt>Identifier</dt>
-        <dd>{linkView(signedIdentity.identity.identifier)}</dd>
-        <dt>Key</dt>
-        <dd>{linkView(key.link)}</dd>
-        <dt>Object</dt>
-        <dd>{linkView(object)}</dd>
-      </dl>
-      <p className="note">{honoredBy}</p>
-    </>
-  ),
+  implementations: signatures,
+  read: ({ link }, reader) => signatures.read(link, reader),
+  viewOf: ({ signedIdentity, key, object }) => ({
+    view: (
+      <>
+        <dl className="head">
+          <dt>Identifier</dt>
+          <dd>{linkView(signedIdentity.identity.identifier)}</dd>
+          <dt>Key</dt>
+          <dd>{linkView(key.link)}</dd>
+          <dt>Object</dt>
+          <dd>{linkView(object)}</dd>
+        </dl>
+        <p className="note">{honoredBy}</p>
+      </>
+    ),
+  }),
 };

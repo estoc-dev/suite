@@ -1,5 +1,5 @@
 import { encodeMarkdownBody, markdownBodySchema } from "@estoc/blog";
-import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
+import { ed25519, loadIdentity, SoftwareSigner, signatureSchema } from "@estoc/identity";
 import {
   Blob,
   digestOf,
@@ -21,6 +21,7 @@ import { ActionSessions } from "../src/action-sessions.ts";
 import { BlobView } from "../src/blob-view.tsx";
 import type { LinkSource } from "../src/link-page.ts";
 import { readBlob } from "../src/place-reading.ts";
+import { FrameScript } from "../src/sandbox-frame-view.tsx";
 import { type GivenAction, sourceHolding, sourceOf, sourceWithActions, sourceWithLinks } from "./fixtures.ts";
 
 async function viewOver(
@@ -30,7 +31,13 @@ async function viewOver(
   const reading = await readBlob(source, new ActionSessions(source), link);
   const root = document.createElement("div");
   const reactRoot = createRoot(root);
-  flushSync(() => reactRoot.render(<BlobView reading={reading} />));
+  flushSync(() =>
+    reactRoot.render(
+      <FrameScript value="">
+        <BlobView reading={reading} />
+      </FrameScript>,
+    ),
+  );
   onTestFinished(() => reactRoot.unmount());
   return root;
 }
@@ -221,22 +228,25 @@ describe("the view of a blob", () => {
     expect(textsOf(view, "section:first-of-type > .note")).toEqual(["The object has no fields."]);
   });
 
-  it("shows the body the page reads the object as, rendered above its fields", async () => {
+  it("puts the body the page reads the object as in a frame above its fields, and not its markup in the page", async () => {
     const body = encodeMarkdownBody("a *word* and <b>markup</b>");
     const view = await viewAt(body.link, body, ...markdownBodySchema.blobs);
-    expect(textsOf(view, ".reading .band")).toEqual(["Read by this page as the body of a post"]);
-    expect(textsOf(view, ".rendered em")).toEqual(["word"]);
-    expect(view.querySelector(".rendered b")).toBeNull();
+    expect(textsOf(view, ".reading .band")).toEqual(["Being read by this page as the body of a post"]);
+    expect(view.querySelectorAll(".reading iframe")).toHaveLength(1);
+    expect(view.querySelector("em")).toBeNull();
     expect(partsOf(view)).toEqual(["head", "reading", "fields"]);
   });
 
-  it("says above its fields why the page could not read the object as a body", async () => {
-    const view = await viewOf(markdownBodySchema, { text: 7 });
+  it("says above its fields why the page could not read the object", async () => {
+    const view = await viewOf(signatureSchema, {
+      signedIdentity: new LinkValue(photo.link),
+      object: new LinkValue(photo.link),
+      signature: new Uint8Array(64),
+    });
     expect(textsOf(view, ".reading p")).toEqual([
-      "Not read by this page as the body of a post",
-      'the data does not fit its schema: ["text"]: not a string',
+      "Not read by this page as a signature",
+      `no blob is given for ${photo.link}`,
     ]);
-    expect(view.querySelector(".rendered")).toBeNull();
     expect(partsOf(view)).toEqual(["head", "reading", "fields"]);
   });
 

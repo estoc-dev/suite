@@ -1,15 +1,21 @@
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { encodeMarkdownBody } from "@estoc/blog";
 import { type Browser, chromium, type Locator, type Page } from "playwright";
 import { build, preview } from "vite";
 import { assert, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const runtimeMain = fileURLToPath(new URL("../../../explorer/src/main.ts", import.meta.url));
+const sampleMain = fileURLToPath(new URL("../../../explorer/src/sample.ts", import.meta.url));
+const sampleBody = encodeMarkdownBody("Written on day 1.\n\n- one\n- two");
+const longSampleBody = encodeMarkdownBody(
+  Array.from({ length: 40 }, (_, at) => `Paragraph ${at + 1} of a post longer than a page.`).join("\n\n"),
+);
 
 let builtPages: string;
 let browser: Browser;
@@ -104,20 +110,57 @@ describe("the page of the store that a browser keeps", () => {
   });
 });
 
+async function startRuntime(database: string): Promise<{ address: string; runtime: ChildProcess }> {
+  const runtime = spawn(process.execPath, [runtimeMain, database, builtPages, "0"], {
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  onTestFinished(async () => {
+    if (runtime.exitCode === null) await Promise.all([once(runtime, "exit"), runtime.kill()]);
+  });
+  const [line]: string[] = await once(runtime.stdout.setEncoding("utf8"), "data");
+  assert.exists(line);
+  const [address] = line.match(/http:\S+/) ?? [];
+  assert.exists(address);
+  return { address, runtime };
+}
+
+async function createFolder(): Promise<string> {
+  const folder = await mkdtemp(join(tmpdir(), "explorer-web-"));
+  onTestFinished(() => rm(folder, { recursive: true }));
+  return folder;
+}
+
+async function writeSample(): Promise<string> {
+  const database = join(await createFolder(), "store.db");
+  const sample = spawn(process.execPath, [sampleMain, database], { stdio: "inherit" });
+  const [exitCode] = await once(sample, "exit");
+  expect(exitCode).toBe(0);
+  return database;
+}
+
+const readBand = "Read by this page as the body of a post";
+
+/** must: call this before the reading is drawn, and draw one alone until it gives `lastText`. */
+const recordBandTexts = (page: Page, lastText: string): Promise<string[]> =>
+  page.evaluate(
+    (lastText) =>
+      new Promise<string[]>((resolve) => {
+        const texts: string[] = [];
+        new MutationObserver((_, observer) => {
+          const text = document.querySelector(".reading .band")?.textContent;
+          if (text === undefined || text === null || texts.at(-1) === text) return;
+          texts.push(text);
+          if (text !== lastText) return;
+          observer.disconnect();
+          resolve(texts);
+        }).observe(document, { subtree: true, childList: true, characterData: true });
+      }),
+    lastText,
+  );
+
 describe("the page of a store that a runtime of the machine holds", () => {
   it("shows the lists of the runtime, and says that the channel is closed once the runtime stops", async () => {
-    const folder = await mkdtemp(join(tmpdir(), "explorer-web-"));
-    const runtime = spawn(process.execPath, [runtimeMain, join(folder, "store.db"), builtPages, "0"], {
-      stdio: ["ignore", "pipe", "inherit"],
-    });
-    onTestFinished(async () => {
-      if (runtime.exitCode === null) await Promise.all([once(runtime, "exit"), runtime.kill()]);
-      await rm(folder, { recursive: true });
-    });
-    const [line]: string[] = await once(runtime.stdout.setEncoding("utf8"), "data");
-    assert.exists(line);
-    const [address] = line.match(/http:\S+/) ?? [];
-    assert.exists(address);
+    const { address, runtime } = await startRuntime(join(await createFolder(), "store.db"));
     const page = await openPage(address);
     await expect.poll(() => page.getByRole("link", { name: "Held Keys", exact: true }).count()).toBe(1);
 
@@ -125,5 +168,46 @@ describe("the page of a store that a runtime of the machine holds", () => {
     await expect
       .poll(() => alertsOf(page))
       .toContainEqual(expect.stringContaining("The channel to the runtime is closed"));
+  });
+
+  it("shows a body in a frame of no origin, as tall as the body and in the style of the page, and not in the page", async () => {
+    const { address } = await startRuntime(await writeSample());
+    const page = await openPage(address);
+    const bandTexts = recordBandTexts(page, readBand);
+    await page.goto(`${address}#${sampleBody.link}`);
+    expect(await bandTexts).toEqual(["Being read by this page as the body of a post", readBand]);
+    const frame = page.frames().find((frame) => frame !== page.mainFrame());
+    assert.exists(frame);
+    expect(await frame.evaluate(() => Array.from(document.querySelectorAll("li"), (item) => item.textContent))).toEqual(
+      ["one", "two"],
+    );
+    expect(await frame.evaluate(() => origin)).toBe("null");
+    expect(await frame.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe("15px");
+    await expect
+      .poll(async () => {
+        const bodyHeight = await frame.evaluate(() =>
+          Math.ceil(document.documentElement.getBoundingClientRect().height),
+        );
+        const frameHeight = await page.locator("iframe").evaluate((element) => element.getBoundingClientRect().height);
+        return frameHeight - bodyHeight;
+      })
+      .toBe(0);
+    expect(await page.locator(".reading li").count()).toBe(0);
+  });
+
+  it("goes back to where it was in a body longer than the view", async () => {
+    const { address } = await startRuntime(await writeSample());
+    const page = await openPage(`${address}#${longSampleBody.link}`);
+    await page.getByText(readBand, { exact: true }).waitFor();
+    const bottom = await page.evaluate(() => {
+      scrollTo(0, document.documentElement.scrollHeight);
+      return scrollY;
+    });
+    expect(bottom).toBeGreaterThan(0);
+    await page.locator("h2:has-text('Linked from') + section a").first().click();
+    await expect.poll(() => page.locator("iframe").count()).toBe(0);
+    await page.goBack();
+    await page.getByText(readBand, { exact: true }).waitFor();
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(bottom);
   });
 });

@@ -1,3 +1,4 @@
+import { encodeMarkdownBody } from "@estoc/blog";
 import { ed25519, loadIdentity, SoftwareSigner, signatureSchema } from "@estoc/identity";
 import {
   Blob,
@@ -33,7 +34,7 @@ type AppSource = Source & ActionSource & LinkSource;
 
 function show(source: AppSource, root = document.createElement("div")): HTMLElement {
   document.body.append(root);
-  const reactRoot = showApp(root, source);
+  const reactRoot = showApp(root, source, "");
   onTestFinished(() => {
     reactRoot.unmount();
     root.remove();
@@ -351,6 +352,20 @@ describe("the page", () => {
     reading.open();
     await again.promise;
     expect(textsOf(root, "h1")).toEqual(["Blob"]);
+  });
+
+  it("finishes a navigation to the place it shows only once a frame of the place that is still reading is done", async () => {
+    const body = encodeMarkdownBody("a *word*");
+    const root = show(sourceHolding(sourceOf(listOf("Entries", entriesOf(1))), body));
+    await vi.waitFor(() => expect(textsOf(root, "h1")).toEqual(["Entries"]));
+    void open(`#${body.link}`);
+    await vi.waitFor(() => expect(root.querySelectorAll("iframe")).toHaveLength(1));
+    const again = finishOf(open(`#${body.link}`));
+    await pause();
+    expect(again.isFinished).toBe(false);
+    expect(textsOf(root, ".band")).toEqual(["Being read by this page as the body of a post"]);
+    await open("#list=Entries");
+    await again.promise;
   });
 
   it("finishes a navigation made before the first place is read only when the place it names is shown", async () => {

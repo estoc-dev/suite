@@ -1,15 +1,6 @@
+@import "./palette.css";
+
 :root {
-  --ground: #f3f4f1;
-  --surface: #ffffff;
-  --sunk: #fafaf8;
-  --ink: #16191b;
-  --muted: #5a6066;
-  --line: #d9dcd6;
-  --line-faint: #eef0ec;
-  --link: #2d5ba3;
-  --bad: #8c1d16;
-  --string: #2f6b3f;
-  --byte-ink: #6e3610;
   font-family: system-ui, sans-serif;
   font-size: 14px;
   line-height: 1.45;
@@ -272,83 +263,6 @@ td .address {
 .reading > .head + .note {
   padding-top: 0;
   border-top: 0;
-}
-
-.rendered {
-  max-width: 68ch;
-  padding: 16px;
-  font-size: 15px;
-  line-height: 1.6;
-}
-
-.rendered :is(h1, h2, h3, h4, h5, h6, p, ul, ol, pre, blockquote, hr) {
-  margin: 12px 0 0;
-}
-
-.rendered :is(h1, h2, h3, h4, h5, h6) {
-  margin-top: 20px;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.3;
-}
-
-.rendered h1 {
-  font-size: 22px;
-}
-
-.rendered h2 {
-  font-size: 18px;
-}
-
-.rendered h3 {
-  font-size: 16px;
-}
-
-.rendered > :first-child,
-.rendered li > :first-child {
-  margin-top: 0;
-}
-
-.rendered :is(ul, ol) {
-  padding-left: 24px;
-}
-
-.rendered a {
-  color: var(--link);
-}
-
-.rendered code {
-  padding: 1px 4px;
-  border: 1px solid var(--line-faint);
-  border-radius: 4px;
-  background: var(--sunk);
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 13px;
-}
-
-.rendered pre {
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--sunk);
-  overflow-x: auto;
-}
-
-.rendered pre code {
-  padding: 0;
-  border: 0;
-  background: none;
-}
-
-.rendered blockquote {
-  padding-left: 12px;
-  border-left: 3px solid var(--line);
-  color: var(--muted);
-}
-
-.rendered hr {
-  border: 0;
-  border-top: 1px solid var(--line);
 }
 
 .turns {

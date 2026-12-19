@@ -24,22 +24,26 @@ if (database === undefined || rest.length > 0) {
   }
 }
 
+async function writePost(store: Store, day: number, text: string): Promise<void> {
+  const at = firstDay + day * DAY;
+  const body = encodeMarkdownBody(text);
+  const post = encodeObject(postSchema, {
+    title: `Post ${day + 1}`,
+    publishedOn: new Date(at).toISOString().slice(0, 10),
+    body: new LinkValue(body.link),
+  });
+  await store.commit(
+    joinedBatch({ roots: [post.link], blobs: [...blobsOf(post), ...blobsOf(body)] }, writtenObjectsOf([post.link], at)),
+  );
+}
+
 async function writeSample(store: Store): Promise<void> {
-  for (let day = 0; day < 120; day++) {
-    const at = firstDay + day * DAY;
-    const body = encodeMarkdownBody(`Written on day ${day + 1}.\n\n- one\n- two`);
-    const post = encodeObject(postSchema, {
-      title: `Post ${day + 1}`,
-      publishedOn: new Date(at).toISOString().slice(0, 10),
-      body: new LinkValue(body.link),
-    });
-    await store.commit(
-      joinedBatch(
-        { roots: [post.link], blobs: [...blobsOf(post), ...blobsOf(body)] },
-        writtenObjectsOf([post.link], at),
-      ),
-    );
-  }
+  for (let day = 0; day < 120; day++) await writePost(store, day, `Written on day ${day + 1}.\n\n- one\n- two`);
+  await writePost(
+    store,
+    120,
+    Array.from({ length: 40 }, (_, at) => `Paragraph ${at + 1} of a post longer than a page.`).join("\n\n"),
+  );
   const image = new Blob(
     new TextEncoder().encode(
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="3"/></svg>',
@@ -49,7 +53,7 @@ async function writeSample(store: Store): Promise<void> {
   await store.commit(
     joinedBatch(
       { roots: [photo.link], blobs: [...blobsOf(photo), image] },
-      writtenObjectsOf([photo.link], firstDay + 120 * DAY),
+      writtenObjectsOf([photo.link], firstDay + 121 * DAY),
     ),
   );
 
@@ -65,7 +69,7 @@ async function writeSample(store: Store): Promise<void> {
   await store.commit(
     joinedBatch(
       { roots: [signature.link], blobs: signature.blobs },
-      writtenObjectsOf([signature.link], firstDay + 121 * DAY),
+      writtenObjectsOf([signature.link], firstDay + 122 * DAY),
     ),
   );
 }

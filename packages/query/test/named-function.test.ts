@@ -29,14 +29,14 @@ describe("a named function", () => {
     new NamedFunction(crypto.randomUUID(), "texts", text, () => [{}]);
   });
 
-  it("is, to the compiler, no object that holds each public member of one", () => {
+  it("requires more than its public members to satisfy the compiler", () => {
     expectTypeOf<PublicMembersOf<Texts>>().not.toExtend<
       Parameters<typeof heldBlobs.rowsOfFunction<DataOf<typeof text>>>[0]
     >();
     expectTypeOf<Iterable<PublicMembersOf<Texts>>>().not.toExtend<ConstructorParameters<typeof FunctionTable>[0]>();
   });
 
-  it("is run, to the compiler, on no object that holds each public member of a closure", () => {
+  it("rejects the public members of a closure alone at compile time", () => {
     expectTypeOf<PublicMembersOf<Closure<TaggedObject>>>().not.toExtend<Parameters<Texts["rowsOfClosure"]>[0]>();
   });
 

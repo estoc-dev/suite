@@ -34,7 +34,7 @@ export class Morphism<F extends ValueMap, G extends ValueMap> {
     return image;
   }
 
-  followedBy<H extends ValueMap>(next: Morphism<G, H>): Morphism<F, H> {
+  followedBy<I extends ValueMap, H extends ValueMap>(this: Morphism<F, I>, next: Morphism<I, H>): Morphism<F, H> {
     if (next.source.link !== this.target.link)
       throw new Error(`a morphism from ${next.source.link} cannot follow one to ${this.target.link}`);
     return new Morphism(this.source, next.target, (closure) => next.mapClosure(this.mapClosure(closure)));
@@ -43,8 +43,8 @@ export class Morphism<F extends ValueMap, G extends ValueMap> {
 
 export class Morphisms<G extends ValueMap> {
   readonly target: SchemaObject<G>;
-  // why: a morphism is held as a function of any closure, made where the type of its source is known, since
-  // morphisms of different sources share no type.
+  // why: a function rather than the morphism, since morphisms from schemas of different fields share no type;
+  // `adding` has the fields, and reads the root with them.
   readonly #imagesBySource = new Map<Link<unknown>, (closure: Closure<TaggedObject>) => Closure<DataObject<G>>>();
 
   constructor(target: SchemaObject<G>) {

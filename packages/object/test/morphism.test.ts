@@ -2,7 +2,7 @@ import { assert, describe, expect, expectTypeOf, it } from "vitest";
 import {
   Blob,
   Closure,
-  type DataObject,
+  DataObject,
   encodeObject,
   encodeSchema,
   type Link,
@@ -20,9 +20,14 @@ import { schemaTaking } from "./documents.ts";
 type PlainData = { readonly text: string };
 type LinkedData = { readonly body: LinkValue<unknown> };
 type TitledData = { readonly title: string; readonly body: LinkValue<unknown> };
+type LinkedPlainData = { readonly body: LinkValue<DataObject<PlainData>> };
 
 const plain: SchemaObject<PlainData> = encodeSchema({ title: "Plain", fields: { text: { type: "string" } } });
 const linked: SchemaObject<LinkedData> = encodeSchema({ title: "Linked", fields: { body: { type: "link" } } });
+const linkedPlain: SchemaObject<LinkedPlainData> = encodeSchema({
+  title: "Linked",
+  fields: { body: { type: "link" } },
+});
 const linkedAgain: SchemaObject<LinkedData> = encodeSchema({
   title: "Linked again",
   fields: { body: { type: "link" } },
@@ -81,7 +86,7 @@ describe("a morphism", () => {
     expect(new Set(image.blobs.keys())).toEqual(linksOf(hello, ...plain.blobs));
   });
 
-  it("takes the closure of an object of its source alone, which the compiler checks", () => {
+  it("refuses the closure of an object written to a schema of other fields than its source, also at compile time", () => {
     // @ts-expect-error: an object of Linked holds no text.
     expect(() => plainToLinked.mapClosure(closureOf(linkedHello, helloText))).toThrow(
       `${linkedHello.link} is written to ${linked.link}, not to ${plain.link}`,
@@ -129,6 +134,31 @@ describe("a morphism followed by another", () => {
     expect(() => plainToLinked.followedBy(linkedAgainToTitled)).toThrow(
       `a morphism from ${linkedAgain.link} cannot follow one to ${linked.link}`,
     );
+  });
+
+  it("is made where the target of the first types a link more narrowly than the source of the second does", () => {
+    const plainToLinkedPlain = new Morphism(
+      plain,
+      linkedPlain,
+      ({ root, blobs }) =>
+        new Closure(encodeObject(linkedPlain, { body: new LinkValue(root.link) }), [
+          ...blobs.values(),
+          ...linkedPlain.blobs,
+        ]),
+    );
+    const composed = plainToLinkedPlain.followedBy(linkedToTitled);
+    expectTypeOf(composed).toEqualTypeOf<Morphism<PlainData, TitledData>>();
+    expect(composed.mapClosure(closureOf(hello)).root.data.body.link).toBe(hello.link);
+  });
+
+  it("is refused at compile time where the source of the second types a link more narrowly than the target of the first does", () => {
+    const linkedPlainToPlain = new Morphism(linkedPlain, plain, (closure) => {
+      const body = closure.get(closure.root.data.body.link);
+      assert.exists(body);
+      return new Closure(new DataObject(new TaggedObject(body), plain), closure.blobs.values());
+    });
+    // @ts-expect-error: the first gives a link to any blob, and the second takes a link to an object of Plain.
+    plainToLinked.followedBy(linkedPlainToPlain);
   });
 });
 
@@ -195,7 +225,7 @@ describe("morphisms", () => {
     );
   });
 
-  it("take a morphism to the fields of their target alone, which the compiler checks", () => {
+  it("refuse, at compile time, a morphism to a target whose type lacks a field their target requires", () => {
     const readTitled = new SchemaObject(new TaggedObject(new Blob(titled.bytes)));
     const toReadTitled = new Morphism(
       linked,
@@ -208,6 +238,9 @@ describe("morphisms", () => {
     );
     // @ts-expect-error: a schema read from its bytes tells the compiler none of its fields.
     new Morphisms(titled).adding(toReadTitled);
+  });
+
+  it("map each closure to a closure of the type of their target", () => {
     expectTypeOf(toTitled.mapClosure).returns.toEqualTypeOf<Closure<DataObject<TitledData>>>();
   });
 });

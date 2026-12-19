@@ -59,7 +59,7 @@ describe("the closure of an object", () => {
     await expect(reading).rejects.toMatchObject({ link: inner.link });
   });
 
-  it("is, to the compiler, no object that holds each public member of one", () => {
+  it("requires more than its public members to satisfy the compiler", () => {
     expectTypeOf<Pick<Closure<TaggedObject>, keyof Closure<TaggedObject>>>().not.toExtend<Closure<TaggedObject>>();
   });
 

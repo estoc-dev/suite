@@ -1,5 +1,7 @@
 import type { Link } from "@estoc/object";
+import { frameScript } from "@estoc/sandbox-frame/frame-script";
 import { fragmentOf, parseAddress, parseFragment } from "./address.ts";
+import { DrawnFrames } from "./drawn-frames.ts";
 import { Loads } from "./loads.ts";
 import type { Load, Page } from "./page.ts";
 import { pageView } from "./page-view.ts";
@@ -11,6 +13,7 @@ const app = appFound;
 
 const loads = new Loads();
 const pages = new ShownPages(draw);
+const frames = new DrawnFrames(frameScript);
 
 // why: an address does not say which load it is of, so an entry of the history keeps the key of its load.
 function showEntry(): void {
@@ -42,7 +45,8 @@ function openAddress(text: string): void {
 }
 
 function draw(page: Page): void {
-  app.replaceChildren(...pageView(page, { openFile, openAddress, followLink: go }));
+  frames.removeAll();
+  app.replaceChildren(...pageView(page, { openFile, openAddress, followLink: go }, frames));
   window.scrollTo(0, 0);
 }
 

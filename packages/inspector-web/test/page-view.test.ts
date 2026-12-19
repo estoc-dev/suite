@@ -5,6 +5,7 @@ import { link, schema } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
 import { fragmentOf } from "../src/address.ts";
 import { h } from "../src/dom.ts";
+import { DrawnFrames } from "../src/drawn-frames.ts";
 import { Loads } from "../src/loads.ts";
 import { Load, type Page, pageOf, readFile } from "../src/page.ts";
 import { type PageActions, pageView } from "../src/page-view.ts";
@@ -18,7 +19,15 @@ const albumUrl = "https://example.com/album.eof";
 const loads = new Loads();
 
 const viewOf = (page: Page, actions: Partial<PageActions> = {}) =>
-  h("div", null, pageView(page, { openFile: () => {}, openAddress: () => {}, followLink: () => {}, ...actions }));
+  h(
+    "div",
+    null,
+    pageView(
+      page,
+      { openFile: () => {}, openAddress: () => {}, followLink: () => {}, ...actions },
+      new DrawnFrames(""),
+    ),
+  );
 
 const textsOf = (view: HTMLElement, selector: string) =>
   Array.from(view.querySelectorAll(selector), (node) => node.textContent);

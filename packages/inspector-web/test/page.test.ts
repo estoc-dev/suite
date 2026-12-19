@@ -1,8 +1,8 @@
 import { createServer } from "node:http";
-import { encodeMarkdownBody, markdownBodySchema, postSchema } from "@estoc/blog";
+import { encodeMarkdownBody, postSchema } from "@estoc/blog";
 import { encodeBundle } from "@estoc/bundle";
 import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
-import { Blob, encodeObject, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
+import { Blob, encodeObject, LinkValue } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { afterAll, assert, describe, expect, it } from "vitest";
 import { latestOnly } from "../src/latest.ts";
@@ -129,21 +129,11 @@ describe("the page of a file", () => {
     expect(page).toMatchObject({ kind: "open", link: photo.link, inspection: photo });
   });
 
-  it("has the body the page reads an object as, at the link of the object", async () => {
+  it("has the body the page reads an object as, with the blobs of the file reached from it, at the link of the object", async () => {
     const page = await pageOf(loads.readFile(postFile), body.link);
-    expect(page).toMatchObject({
-      link: body.link,
-      reading: { kind: "read", value: { html: "<h2>Identity</h2>\n" } },
-    });
-  });
-
-  it("has why the page could not read a body, where the file leaves out the blob of its schema", async () => {
-    const misfit = new Blob(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
-    const page = await pageOf(loads.readFile(new File([encodeBundle(misfit.link, [misfit])], "misfit.eof")));
-    expect(page).toMatchObject({
-      inspection: { schema: { link: markdownBodySchema.link } },
-      reading: { kind: "unread" },
-    });
+    expect(page).toMatchObject({ link: body.link, reading: { kind: "read", value: { link: body.link } } });
+    assert(page.kind === "open" && page.reading?.kind === "read");
+    expect(page.reading.value).toHaveProperty("blobs", [expect.objectContaining({ link: body.link })]);
   });
 
   it("has no more than the fields of an object of a schema the page does not read", async () => {

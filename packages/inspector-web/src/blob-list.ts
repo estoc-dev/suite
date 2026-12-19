@@ -1,6 +1,7 @@
 import type { Bundle } from "@estoc/bundle";
-import { inspectedObjectOf, inspectLink, isObjectInspection, type LinkInspection } from "@estoc/inspector";
-import type { Blob, Link } from "@estoc/object";
+import { inspectLink, type LinkInspection } from "@estoc/inspector";
+import type { Blob } from "@estoc/object";
+import { readReachedBlobs } from "./reached-blobs.ts";
 
 export interface ListedBlob {
   readonly blob: Blob;
@@ -14,23 +15,13 @@ export interface ListedBlob {
 }
 
 export async function blobListOf(bundle: Bundle): Promise<readonly ListedBlob[]> {
-  const blobs = await Promise.all(
-    Array.from(bundle.blobs(), async (blob) => ({ blob, inspection: await inspectLink(blob.link, bundle) })),
+  const reached = await readReachedBlobs(bundle, bundle.link);
+  return Promise.all(
+    Array.from(bundle.blobs(), async (blob) => ({
+      blob,
+      inspection: await inspectLink(blob.link, bundle),
+      isRoot: blob.link === bundle.link,
+      isReachedFromRoot: reached.has(blob.link),
+    })),
   );
-  const inspectionAt = new Map(blobs.map(({ blob, inspection }) => [blob.link, inspection]));
-  const reachedLinks = new Set<Link<unknown>>();
-  const next: Link<unknown>[] = [bundle.link];
-  for (let link = next.pop(); link !== undefined; link = next.pop()) {
-    const inspection = inspectionAt.get(link);
-    if (inspection === undefined || reachedLinks.has(link)) continue;
-    reachedLinks.add(link);
-    if (!isObjectInspection(inspection)) continue;
-    for (const target of inspectedObjectOf(inspection).links) next.push(target);
-  }
-  return blobs.map(({ blob, inspection }) => ({
-    blob,
-    inspection,
-    isRoot: blob.link === bundle.link,
-    isReachedFromRoot: reachedLinks.has(blob.link),
-  }));
 }

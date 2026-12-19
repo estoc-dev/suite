@@ -3,12 +3,13 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { encodeMarkdownBody, markdownBodySchema, postSchema } from "@estoc/blog";
 import { encodeBundle } from "@estoc/bundle";
-import { Blob, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { Blob, encodeObject, type Link, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
-import { type Browser, chromium, type Page } from "playwright";
+import { type Browser, chromium, type Frame, type Page } from "playwright";
 import { build, preview } from "vite";
-import { assert, beforeAll, describe, expect, it, onTestFinished } from "vitest";
+import { assert, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -17,6 +18,11 @@ const album = encodeObject(schema("Album", { cover: link() }), { cover: new Link
 const albumBytes = encodeBundle(album.link, [album, photo]);
 const emptyAlbum = encodeObject(schema("Album", {}), {});
 const emptyAlbumBytes = encodeBundle(emptyAlbum.link, [emptyAlbum]);
+const body = encodeMarkdownBody("## Identity\n\nA *word*, and [a link](https://example.com/).\n");
+const post = encodeObject(postSchema, { title: "Identity", publishedOn: "2026-10-20", body: new LinkValue(body.link) });
+const postBytes = encodeBundle(post.link, [post, body]);
+const misfitBody = new Blob(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
+const misfitBodyBytes = encodeBundle(misfitBody.link, [misfitBody]);
 
 let builtPages: string;
 let browser: Browser;
@@ -124,5 +130,52 @@ describe("the page in a browser", () => {
     await page.goBack();
     await expect.poll(() => fileAndHeadingOf(page)).toEqual([bundleUrl, "Blob"]);
     expect(requestedUrls).toHaveLength(2);
+  });
+});
+
+const findBodyFrame = (page: Page): Promise<Frame> =>
+  vi.waitFor(() => {
+    const frame = page.frames().find((frame) => frame !== page.mainFrame());
+    assert.exists(frame);
+    return frame;
+  });
+
+describe("a body in the page in a browser", () => {
+  it("is shown in a frame of no origin and as tall as the body, and not in the page", async () => {
+    const page = await openPage();
+    await chooseFile(page, "post.eof", postBytes);
+    await followLink(page, body.link);
+    const frame = await findBodyFrame(page);
+    await expect.poll(() => frame.evaluate(() => document.body.innerHTML)).toContain("<em>word</em>");
+    expect(await frame.evaluate(() => origin)).toBe("null");
+    expect(
+      await frame.evaluate(() => {
+        const found = document.querySelector("a");
+        return found === null ? undefined : getComputedStyle(found).color;
+      }),
+    ).toBe("rgb(45, 91, 163)");
+    await expect
+      .poll(async () => {
+        const bodyHeight = await frame.evaluate(() =>
+          Math.ceil(document.documentElement.getBoundingClientRect().height),
+        );
+        const frameHeight = await page.locator("iframe").evaluate((element) => element.getBoundingClientRect().height);
+        return frameHeight - bodyHeight;
+      })
+      .toBe(0);
+    expect(await page.locator(".reading .band").allTextContents()).toEqual(["Read by this page as the body of a post"]);
+    expect(await page.locator("em").count()).toBe(0);
+  });
+
+  it("is said to be unread by the page, with why, where its frame cannot read it", async () => {
+    const page = await openPage();
+    await chooseFile(page, "misfit.eof", misfitBodyBytes);
+    await expect
+      .poll(() => page.locator(".reading p").allTextContents())
+      .toEqual([
+        "Not read by this page as the body of a post",
+        'the data does not fit its schema: ["text"]: not a string',
+      ]);
+    expect(await page.locator("iframe").count()).toBe(0);
   });
 });

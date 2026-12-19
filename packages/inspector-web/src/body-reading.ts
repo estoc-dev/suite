@@ -1,10 +1,20 @@
 import { bodies } from "@estoc/blog";
-import type { Body } from "@estoc/sandbox-frame";
-import { markup } from "./dom.ts";
+import type { Blob, Link } from "@estoc/object";
+import { h } from "./dom.ts";
+import { readReachedBlobs } from "./reached-blobs.ts";
 import type { ReadingAs } from "./reading.ts";
 
-export const bodyReading: ReadingAs<Body> = {
+export const bodyReading: ReadingAs<{ readonly link: Link<unknown>; readonly blobs: readonly Blob[] }> = {
   name: "the body of a post",
   implementations: bodies,
-  viewOf: ({ html }) => markup("div", { class: "rendered" }, html),
+  read: async ({ link }, reader) => ({ link, blobs: Array.from((await readReachedBlobs(reader, link)).values()) }),
+  viewOf: ({ link, blobs }, { frames, showUnread }) => {
+    const view = h("div");
+    const frame = frames.open(view);
+    void frame.show(link, blobs).catch((error: unknown) => {
+      frame.remove();
+      showUnread(error);
+    });
+    return view;
+  },
 };

@@ -86,7 +86,7 @@ describe("a signature by an agent, checked against the people of a store", () =>
   const agent = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2));
 
   it("is honored when the current identity version the store holds lists the agent", async () => {
-    const listing = await publish(root, { agents: [agent.key], at: 1_000 });
+    const listing = await publish(root, { agents: [agent.publicKey], at: 1_000 });
     const byAgent = await signatures.sign(encodeObject(note, { text: "hello" }), agent, listing);
     const queryable = new TableQueryable(
       new Store(new BlobsBackend(nodeDatabase())),
@@ -98,7 +98,7 @@ describe("a signature by an agent, checked against the people of a store", () =>
   });
 
   it("is refused, with its key and the identifier named, when the current identity version the store holds does not list the agent", async () => {
-    const listing = await publish(root, { agents: [agent.key], at: 1_000 });
+    const listing = await publish(root, { agents: [agent.publicKey], at: 1_000 });
     const byAgent = await signatures.sign(encodeObject(note, { text: "hello" }), agent, listing);
     const withoutAgent = await publish(root, { prior: listing, at: 2_000 });
     const queryable = new TableQueryable(
@@ -124,7 +124,7 @@ describe("an actor signing with a signer", () => {
   });
 
   it("signs by the identity version that is current in the reading it signs in", async () => {
-    const listing = await publish(root, { agents: [agent.key], at: 1_000 });
+    const listing = await publish(root, { agents: [agent.publicKey], at: 1_000 });
     const queryable = new TableQueryable(
       new Store(new BlobsBackend(nodeDatabase())),
       new FunctionTable(peopleFunctions),
@@ -134,7 +134,7 @@ describe("an actor signing with a signer", () => {
     const earlier = await readingOf(queryable);
     expect((await actor.sign(hello, earlier)).signedIdentity.link).toBe(listing.link);
 
-    const later = await publish(root, { prior: listing, agents: [agent.key], at: 2_000 });
+    const later = await publish(root, { prior: listing, agents: [agent.publicKey], at: 2_000 });
     await queryable.store.commit({ roots: [later.link], blobs: [...later.blobs] });
     expect((await actor.sign(hello, earlier)).signedIdentity.link).toBe(listing.link);
     const reading = await readingOf(queryable);
@@ -144,7 +144,7 @@ describe("an actor signing with a signer", () => {
   });
 
   it("signs nothing in a reading whose current identity version does not list its key", async () => {
-    const listing = await publish(root, { agents: [agent.key], at: 1_000 });
+    const listing = await publish(root, { agents: [agent.publicKey], at: 1_000 });
     const queryable = new TableQueryable(
       new Store(new BlobsBackend(nodeDatabase())),
       new FunctionTable(peopleFunctions),
@@ -168,7 +168,7 @@ describe("an identity version received from elsewhere", () => {
 
   it("is held with those it follows, and is current to the people of a reading after", async () => {
     const first = await publish(root, { at: 1_000 });
-    const listing = await publish(root, { prior: first, agents: [agent.key], at: 2_000 });
+    const listing = await publish(root, { prior: first, agents: [agent.publicKey], at: 2_000 });
     const queryable = emptyQueryable();
     await tasksAt(queryable, 5).run(new ReceiveIdentityVersionTask(listing));
 
@@ -178,7 +178,7 @@ describe("an identity version received from elsewhere", () => {
   });
 
   it("has the signatures that carry it honored once it is received, and not before", async () => {
-    const listing = await publish(root, { agents: [agent.key], at: 1_000 });
+    const listing = await publish(root, { agents: [agent.publicKey], at: 1_000 });
     const byAgent = await signatures.sign(encodeObject(note, { text: "hello" }), agent, listing);
     const queryable = emptyQueryable();
     expect(await peopleIn(await readingOf(queryable)).honors(byAgent)).toBe(false);

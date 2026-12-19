@@ -48,8 +48,8 @@ describe("a Secret Key", () => {
     const secretKey = secretKeys.encode(scheme, secret);
     const read = await secretKeys.read(secretKey.link, byLink(secretKey.blobs));
     expect(dataOf(read)).toEqual({ key: new LinkValue(secretKey.key.link), secret: new LinkValue(heldSecret.link) });
-    expect(read.key.link).toBe(keys.encode(SoftwareSigner.fromSecretKey(scheme, secret).key).link);
-    expect(isSameKey(read.signer.key, read.key)).toBe(true);
+    expect(read.key.link).toBe(keys.encode(SoftwareSigner.fromSecretKey(scheme, secret).publicKey).link);
+    expect(isSameKey(read.signer.publicKey, read.key)).toBe(true);
     expect(verify(read.key, digest, await read.signer.sign(digest))).toBe(true);
   });
 
@@ -71,7 +71,7 @@ describe("a Secret Key", () => {
   });
 
   it("is refused when its secret is not that of its key", async () => {
-    const other = keys.encode(SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2)).key);
+    const other = keys.encode(SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2)).publicKey);
     const blob = encodeBlob(secretKeys.schema.link, {
       key: new LinkValue(other.link),
       secret: new LinkValue(heldSecret.link),
@@ -85,7 +85,7 @@ describe("a Secret Key", () => {
     "is refused when its key is in $name, which no curve signs in",
     async (scheme) => {
       const kit = loadIdentity([...schemes, scheme]);
-      const key = kit.keys.encode({ scheme, publicKey: new Uint8Array(scheme.publicKeyLength).fill(3) });
+      const key = kit.keys.encode({ scheme, bytes: new Uint8Array(scheme.publicKeyLength).fill(3) });
       const blob = encodeBlob(kit.secretKeys.schema.link, {
         key: new LinkValue(key.link),
         secret: new LinkValue(heldSecret.link),

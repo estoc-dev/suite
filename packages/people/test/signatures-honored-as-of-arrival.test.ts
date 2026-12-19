@@ -86,8 +86,8 @@ const signaturesIn = async (queryable: Queryable, rows: Rows<VerifiedSignatureDa
 describe("the signatures honored as of when each came, among verified ones", () => {
   const [wallet, laptop, phone] = [signer(eip191), signer(ed25519, 2), signer(ed25519, 3)];
   const chain = async () => {
-    const first = await publish(wallet, { agents: [laptop.key, phone.key], at: 1_000 });
-    const second = await publish(wallet, { prior: first, agents: [phone.key], at: 2_000 });
+    const first = await publish(wallet, { agents: [laptop.publicKey, phone.publicKey], at: 1_000 });
+    const second = await publish(wallet, { prior: first, agents: [phone.publicKey], at: 2_000 });
     return { first, second, signature: await signatures.sign(hello, laptop, first) };
   };
 
@@ -142,14 +142,14 @@ describe("the signatures honored as of when each came, among verified ones", () 
   });
 
   it("hold, of two identity versions at one `at` that came before, the signatures by a key of the one whose signed identity has the greater link", async () => {
-    const first = await publish(wallet, { agents: [laptop.key, phone.key], at: 1_000 });
+    const first = await publish(wallet, { agents: [laptop.publicKey, phone.publicKey], at: 1_000 });
     const withLaptop = {
       agent: laptop,
-      version: await publish(wallet, { prior: first, agents: [laptop.key], at: 2_000 }),
+      version: await publish(wallet, { prior: first, agents: [laptop.publicKey], at: 2_000 }),
     };
     const withPhone = {
       agent: phone,
-      version: await publish(wallet, { prior: first, agents: [phone.key], at: 2_000 }),
+      version: await publish(wallet, { prior: first, agents: [phone.publicKey], at: 2_000 }),
     };
     const [lesser, greater] =
       withLaptop.version.link < withPhone.version.link ? [withLaptop, withPhone] : [withPhone, withLaptop];

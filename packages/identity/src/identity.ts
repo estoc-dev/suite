@@ -1,7 +1,7 @@
 import { type Blob, type DataObject, encodeObject, type Link, LinkValue, type Reader } from "@estoc/object";
 import { array, type DataOf, link, optional, schema, type UnixMilliseconds, unixMilliseconds } from "@estoc/schema";
 import { distinctBlobsOf } from "./blobs.ts";
-import type { Key, KeyObject } from "./key/interface.ts";
+import type { KeyObject, PublicKey } from "./key/interface.ts";
 import type { Keys } from "./key/keys.ts";
 import type { SignedIdentityObject } from "./signed-identity.ts";
 
@@ -59,7 +59,7 @@ export class IdentityObject {
 
 export interface IdentityContent {
   readonly prior?: SignedIdentityObject;
-  readonly agents?: readonly Key[];
+  readonly agents?: readonly PublicKey[];
   readonly at?: UnixMilliseconds;
 }
 
@@ -71,7 +71,7 @@ export class Identities {
     this.#keys = keys;
   }
 
-  encode(root: Key, { prior, agents = [], at = Date.now() }: IdentityContent = {}): IdentityObject {
+  encode(root: PublicKey, { prior, agents = [], at = Date.now() }: IdentityContent = {}): IdentityObject {
     const rootKey = this.#keys.encode(root);
     const agentKeys = agents.map((agent) => this.#keys.encode(agent));
     const data: IdentityData = {

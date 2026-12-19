@@ -11,7 +11,7 @@ export const { keys, signatures, signedIdentities, publish } = identityKit;
 
 export const signer = (scheme: CurveScheme, fill = 1) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
-export const key = (scheme: CurveScheme, fill = 1) => signer(scheme, fill).key;
+export const key = (scheme: CurveScheme, fill = 1) => signer(scheme, fill).publicKey;
 
 export const tasksAt = (queryable: Queryable, at = 0): Tasks => new Tasks(queryable, () => at);
 

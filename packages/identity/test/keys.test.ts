@@ -17,19 +17,19 @@ const { keys } = identityKit;
 const readKey = (blob: Blob) => keys.read(blob.link, new Map([[blob.link, blob]]));
 
 const secretKey = new Uint8Array(32).fill(1);
-const publicKeyOf = (scheme: CurveScheme) => SoftwareSigner.fromSecretKey(scheme, secretKey).key.publicKey;
+const publicKeyOf = (scheme: CurveScheme) => SoftwareSigner.fromSecretKey(scheme, secretKey).publicKey.bytes;
 const ed25519Key = publicKeyOf(ed25519);
 const eip191Key = publicKeyOf(eip191);
 const encodeKeyBlob = (scheme: CurveScheme, data: ValueMap) =>
   new Blob(
     objectFormat.encode(
-      new ObjectValue(descriptorOf(keys.encode(SoftwareSigner.fromSecretKey(scheme, secretKey).key)), data),
+      new ObjectValue(descriptorOf(keys.encode(SoftwareSigner.fromSecretKey(scheme, secretKey).publicKey)), data),
     ),
   );
 
 describe("a key", () => {
   it.each(schemes)("in $name reads back from its object as the same key", async (scheme) => {
-    const key = SoftwareSigner.fromSecretKey(scheme, secretKey).key;
+    const key = SoftwareSigner.fromSecretKey(scheme, secretKey).publicKey;
     const object = keys.encode(key);
     const read = await readKey(blobOf(object));
     expect(isSameKey(read, key)).toBe(true);
@@ -39,30 +39,30 @@ describe("a key", () => {
   it.each(schemes)(
     "in $name carries as its blobs its object and the closure of its schema, and reads back from them",
     async (scheme) => {
-      const key = keys.encode(SoftwareSigner.fromSecretKey(scheme, secretKey).key);
+      const key = keys.encode(SoftwareSigner.fromSecretKey(scheme, secretKey).publicKey);
       expect(key.blobs.map((blob) => blob.link)).toEqual([key.link, descriptorOf(key), schemaRoot.link]);
       expect(await keys.read(key.link, byLink(key.blobs))).toEqual(key);
     },
   );
 
   it("is written to the schema of its scheme, so one public key in two schemes is two objects", () => {
-    const { publicKey } = SoftwareSigner.fromSecretKey(ed25519, secretKey).key;
-    const plain = keys.encode({ scheme: ed25519, publicKey });
-    const solana = keys.encode({ scheme: solanaOffchain, publicKey });
+    const { bytes: publicKey } = SoftwareSigner.fromSecretKey(ed25519, secretKey).publicKey;
+    const plain = keys.encode({ scheme: ed25519, bytes: publicKey });
+    const solana = keys.encode({ scheme: solanaOffchain, bytes: publicKey });
     expect(dataOf(plain)).toEqual(dataOf(solana));
     expect(descriptorOf(plain)).not.toBe(descriptorOf(solana));
     expect(plain.link).not.toBe(solana.link);
   });
 
   it("is not written with a public key of another length than its scheme's", () => {
-    expect(() => keys.encode({ scheme: ed25519, publicKey: new Uint8Array(33) })).toThrow(
+    expect(() => keys.encode({ scheme: ed25519, bytes: new Uint8Array(33) })).toThrow(
       "a public key in ed25519 is 32 bytes, not 33",
     );
   });
 
   it("is not written in a scheme other than those the keys support, even a copy of one", () => {
-    const { publicKey } = SoftwareSigner.fromSecretKey(ed25519, secretKey).key;
-    expect(() => keys.encode({ scheme: { ...ed25519 }, publicKey })).toThrow(
+    const { bytes: publicKey } = SoftwareSigner.fromSecretKey(ed25519, secretKey).publicKey;
+    expect(() => keys.encode({ scheme: { ...ed25519 }, bytes: publicKey })).toThrow(
       "the ed25519 scheme is not one written here",
     );
   });
@@ -88,15 +88,15 @@ describe("a key", () => {
   });
 
   it("is refused when the reader gives another blob for its link", async () => {
-    const object = keys.encode(SoftwareSigner.fromSecretKey(ed25519, secretKey).key);
-    const other = keys.encode(SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2)).key);
+    const object = keys.encode(SoftwareSigner.fromSecretKey(ed25519, secretKey).publicKey);
+    const other = keys.encode(SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2)).publicKey);
     await expect(keys.read(object.link, new Map([[object.link, blobOf(other)]]))).rejects.toThrow(/another blob/);
   });
 });
 
 describe("the schema of a scheme", () => {
   it.each(schemes)("of $name has the scheme's name as its title, and takes a public key alone", (scheme) => {
-    const key = keys.encode(SoftwareSigner.fromSecretKey(scheme, secretKey).key);
+    const key = keys.encode(SoftwareSigner.fromSecretKey(scheme, secretKey).publicKey);
     expect(descriptorOf(key)).toBe(schema(scheme.name, { publicKey: bytes() }).link);
   });
 });

@@ -8,7 +8,7 @@ import {
 } from "@estoc/object";
 import { bytes, schema } from "@estoc/schema";
 import { distinctBlobsOf } from "../blobs.ts";
-import type { Key, KeyData, KeyObject, Scheme } from "./interface.ts";
+import type { KeyData, KeyObject, PublicKey, Scheme } from "./interface.ts";
 
 interface KeyImplementation extends Implementation<KeyObject, KeyData> {
   readonly scheme: Scheme;
@@ -35,7 +35,7 @@ export class Keys {
             throw new Error(
               `a public key in ${scheme.name} is ${scheme.publicKeyLength} bytes, not ${publicKey.length}`,
             );
-          return { link: object.link, scheme, publicKey, blobs: distinctBlobsOf(object) };
+          return { link: object.link, scheme, bytes: publicKey, blobs: distinctBlobsOf(object) };
         },
       }),
     );
@@ -59,7 +59,7 @@ export class Keys {
     return this.#implementations.read(link, reader);
   }
 
-  encode({ scheme, publicKey }: Key): KeyObject {
+  encode({ scheme, bytes: publicKey }: PublicKey): KeyObject {
     const implementation = this.#byScheme.get(scheme);
     if (implementation === undefined) throw new Error(`the ${scheme.name} scheme is not one written here`);
     return implementation.read(encodeObject(implementation.schema, { publicKey }));

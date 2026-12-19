@@ -1,5 +1,5 @@
 import { equalBytes } from "@noble/curves/utils.js";
-import { type Key, type Scheme, verify } from "./key/interface.ts";
+import { type PublicKey, type Scheme, verify } from "./key/interface.ts";
 import type { Signer } from "./signer.ts";
 
 // why: each pair differs in its last byte alone, so a scheme that signs only the start of the text,
@@ -14,7 +14,7 @@ export async function checkScheme(
   signer: Signer,
   reencoded: (signature: Uint8Array) => Uint8Array,
 ): Promise<readonly string[]> {
-  const key: Key = { scheme, publicKey: signer.key.publicKey };
+  const key: PublicKey = { scheme, bytes: signer.publicKey.bytes };
   const alone = await signer.sign(digest);
   const byIdentity = await signer.sign(digest, signedIdentity);
   const twin = reencoded(alone);

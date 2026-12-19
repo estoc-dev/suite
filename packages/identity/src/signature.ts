@@ -75,7 +75,7 @@ export class Signatures {
     signer: Signer,
     signedIdentity: SignedIdentityObject,
   ): Promise<Signature> {
-    const key = signedIdentity.identity.signers.find((listed) => isSameKey(listed, signer.key));
+    const key = signedIdentity.identity.signers.find((listed) => isSameKey(listed, signer.publicKey));
     if (key === undefined) throw new Error(`the signer's key does not sign for ${signedIdentity.identity.link}`);
     const data = {
       signedIdentity: new LinkValue(signedIdentity.link),

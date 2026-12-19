@@ -24,8 +24,8 @@ import {
   eip191,
   identityKit,
   isSameKey,
-  type Key,
   loadIdentity,
+  type PublicKey,
   type Signature,
   type SignatureData,
   type SignedIdentityObject,
@@ -41,8 +41,8 @@ const verifySignature = async (blob: Blob, blobs: Reader = new Map()) =>
   signatures.verify(new DataObject(new TaggedObject(blob), signatureSchema), blobs);
 
 const signer = (scheme: CurveScheme, fill = 1) => SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
-const key = (scheme: CurveScheme, fill = 1) => signer(scheme, fill).key;
-const naming = (named: Key, signature: Uint8Array) => concatBytes(digestOf(keys.encode(named).link), signature);
+const key = (scheme: CurveScheme, fill = 1) => signer(scheme, fill).publicKey;
+const naming = (named: PublicKey, signature: Uint8Array) => concatBytes(digestOf(keys.encode(named).link), signature);
 const encodeSignature = (signature: Signature, data: ValueMap) =>
   new Blob(objectFormat.encode(new ObjectValue(descriptorOf(signature), data)));
 const rewriteSignature = (signature: Signature, change: ValueMap) =>
@@ -63,7 +63,7 @@ describe("a signature", () => {
     const signature = await sign(hello, by);
     const read = await verifySignature(blobOf(signature), identityOf(signature));
     expect(read.signedIdentity).toEqual(signature.signedIdentity);
-    expect(read.signedIdentity.identity).toEqual(identities.encode(by.key, { at: 0 }));
+    expect(read.signedIdentity.identity).toEqual(identities.encode(by.publicKey, { at: 0 }));
     expect(read.object).toBe(hello.link);
     expect(read.signature).toEqual(signature.signature);
     expect(read.link).toBe(signature.link);
@@ -123,11 +123,11 @@ describe("a signature", () => {
     ["its object named by a map that holds its link", (f) => ({ ...f, object: { link: hello.link } })],
     [
       "an identity written in place of the link to its signed identity",
-      (f) => ({ ...f, signedIdentity: dataOf(identities.encode(signer(ed25519).key, { at: 0 })) }),
+      (f) => ({ ...f, signedIdentity: dataOf(identities.encode(signer(ed25519).publicKey, { at: 0 })) }),
     ],
     [
       "its identity in place of its signed identity",
-      (f) => ({ ...f, signedIdentity: new LinkValue(identities.encode(signer(ed25519).key, { at: 0 }).link) }),
+      (f) => ({ ...f, signedIdentity: new LinkValue(identities.encode(signer(ed25519).publicKey, { at: 0 }).link) }),
     ],
   ])("is refused with %s", async (_, change) => {
     const signature = await sign(hello, signer(ed25519));
@@ -185,7 +185,7 @@ describe("a signature by an agent", () => {
     for (const by of [signer(ed25519, 2), signer(elsewhere, 2)]) {
       const signature = await kit.signatures.sign(hello, by, signedIdentity);
       const read = await kit.signatures.read(signature.link, blobsByLink(signature.blobs));
-      expect(isSameKey(read.key, by.key)).toBe(true);
+      expect(isSameKey(read.key, by.publicKey)).toBe(true);
     }
   });
 
@@ -220,9 +220,9 @@ describe("a signature by an agent", () => {
 
   it("made for one identity does not verify for another that lists the same agent", async () => {
     const agent = signer(ed25519, 3);
-    const signedIdentity = await publish(signer(ed25519), { agents: [agent.key] });
+    const signedIdentity = await publish(signer(ed25519), { agents: [agent.publicKey] });
     const signature = await signatures.sign(hello, agent, signedIdentity);
-    const other = await publish(signer(ed25519, 2), { agents: [agent.key] });
+    const other = await publish(signer(ed25519, 2), { agents: [agent.publicKey] });
     await expect(
       verifySignature(rewriteSignature(signature, { signedIdentity: new LinkValue(other.link) }), byLink(other)),
     ).rejects.toThrow(/does not verify/);
@@ -233,7 +233,7 @@ describe("a signature by a root", () => {
   const [wallet, laptop] = [signer(eip191), signer(ed25519, 2)];
 
   it("reads back with the root as its key, though its identity lists agents", async () => {
-    const signedIdentity = await publish(wallet, { agents: [laptop.key] });
+    const signedIdentity = await publish(wallet, { agents: [laptop.publicKey] });
     const signature = await signatures.sign(hello, wallet, signedIdentity);
     const read = await verifySignature(blobOf(signature), identityOf(signature));
     expect(read.key).toEqual(signedIdentity.identity.root);
@@ -243,8 +243,8 @@ describe("a signature by a root", () => {
 describe("what a signature signs", () => {
   it("is the signed identity it names, not only its root and its agent", async () => {
     const [root, agent] = [signer(ed25519), signer(ed25519, 3)];
-    const signedIdentity = await publish(root, { agents: [agent.key, key(ed25519, 2)] });
-    const other = await publish(root, { agents: [agent.key] });
+    const signedIdentity = await publish(root, { agents: [agent.publicKey, key(ed25519, 2)] });
+    const other = await publish(root, { agents: [agent.publicKey] });
     const signature = await signatures.sign(hello, agent, signedIdentity);
     expect((await verifySignature(blobOf(signature), identityOf(signature))).link).toBe(signature.link);
     await expect(
@@ -284,7 +284,7 @@ describe("the implementation of the signature schema", () => {
 
   it("reads a signature by an agent of the identity version it carries, though the reader gives a later one that does not list it", async () => {
     const [wallet, laptop] = [signer(eip191), signer(ed25519, 2)];
-    const first = await publish(wallet, { agents: [laptop.key], at: 1_000 });
+    const first = await publish(wallet, { agents: [laptop.publicKey], at: 1_000 });
     const later = await publish(wallet, { prior: first, at: 2_000 });
     const signature = await signatures.sign(hello, laptop, first);
     expect((await read(blobOf(signature), byLink(first, later))).link).toBe(signature.link);
@@ -309,7 +309,7 @@ describe("a signer", () => {
   const agent = signer(ed25519, 2);
 
   it("signs by an identity version that lists its key as the root or an agent, and by no other", async () => {
-    const signedIdentity = await publish(root, { agents: [agent.key] });
+    const signedIdentity = await publish(root, { agents: [agent.publicKey] });
     const signatureBy = (by: Signer) => signatures.sign(hello, by, signedIdentity);
     expect((await signatureBy(root)).key).toBe(signedIdentity.identity.root);
     expect((await signatureBy(agent)).key).toBe(signedIdentity.identity.agents[0]);
@@ -318,20 +318,20 @@ describe("a signer", () => {
   });
 
   it("gives no signature that does not verify for its key, though its identity lists the key that made it", async () => {
-    const signedIdentity = await publish(root, { agents: [agent.key] });
-    const wrong: Signer = { key: agent.key, sign: (digest, by) => root.sign(digest, by) };
+    const signedIdentity = await publish(root, { agents: [agent.publicKey] });
+    const wrong: Signer = { publicKey: agent.publicKey, sign: (digest, by) => root.sign(digest, by) };
     await expect(signatures.sign(hello, wrong, signedIdentity)).rejects.toThrow(/does not verify/);
   });
 
   it("signs by the identity versions that list its key, and by none before it was listed or after it was removed", async () => {
     const first = await publish(root, { at: 1_000 });
-    const listing = await publish(root, { prior: first, agents: [agent.key], at: 2_000 });
+    const listing = await publish(root, { prior: first, agents: [agent.publicKey], at: 2_000 });
     const removal = await publish(root, { prior: listing, at: 3_000 });
     await expect(signatures.sign(hello, agent, first)).rejects.toThrow(
       `the signer's key does not sign for ${first.identity.link}`,
     );
     const signature = await signatures.sign(hello, agent, listing);
-    expect(isSameKey(signature.key, agent.key)).toBe(true);
+    expect(isSameKey(signature.key, agent.publicKey)).toBe(true);
     expect(signature.signedIdentity.link).toBe(listing.link);
     await expect(signatures.sign(hello, agent, removal)).rejects.toThrow(/does not sign for/);
   });

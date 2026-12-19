@@ -66,7 +66,7 @@ describe("a login", () => {
   };
 
   it("logs in whoever signed it, though the object names no one", async () => {
-    expect(await logIn("https://app.estoc.dev", "6f1c0a9e")).toEqual(identities.encode(user.key, { at: 0 }));
+    expect(await logIn("https://app.estoc.dev", "6f1c0a9e")).toEqual(identities.encode(user.publicKey, { at: 0 }));
   });
 
   it("for another nonce or audience logs no one in", async () => {
@@ -80,10 +80,10 @@ describe("a login", () => {
     const { link, blobs } = await signatures.sign(
       encodeObject(login, { audience: "https://app.estoc.dev", nonce: "6f1c0a9e" }),
       browser,
-      await publish(user, { prior, agents: [browser.key], at: 1 }),
+      await publish(user, { prior, agents: [browser.publicKey], at: 1 }),
     );
     const identity = await loggedInIdentity("https://app.estoc.dev", "6f1c0a9e", link, blobs);
-    expect(identity?.link).not.toBe(identities.encode(user.key, { at: 0 }).link);
+    expect(identity?.link).not.toBe(identities.encode(user.publicKey, { at: 0 }).link);
     expect(identity?.identifier).toBe((await logIn("https://app.estoc.dev", "6f1c0a9e"))?.identifier);
   });
 });
@@ -124,8 +124,8 @@ const buyer = signer(eip191, 1);
 const seller = signer(ed25519, 2);
 const witness = signer(solanaOffchain, 3);
 const terms = encodeObject(sale, {
-  buyer: new LinkValue(keys.encode(buyer.key).link),
-  seller: new LinkValue(keys.encode(seller.key).link),
+  buyer: new LinkValue(keys.encode(buyer.publicKey).link),
+  seller: new LinkValue(keys.encode(seller.publicKey).link),
   goods: "one bicycle",
   price: "120.00 CAD",
 });
@@ -147,7 +147,9 @@ describe("a sale", () => {
   it("takes a signature from someone it does not name, without counting it as a party's", async () => {
     const witnessed = await sign(terms, witness);
     const receivedSignatures = receive([...(await signedBy([terms, buyer])), witnessed]);
-    expect(await signersOf(terms.link, receivedSignatures)).toContainEqual(identities.encode(witness.key, { at: 0 }));
+    expect(await signersOf(terms.link, receivedSignatures)).toContainEqual(
+      identities.encode(witness.publicKey, { at: 0 }),
+    );
     expect(await saleInForce(terms.link, receivedSignatures)).toBeUndefined();
   });
 });

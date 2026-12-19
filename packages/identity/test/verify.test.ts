@@ -1,6 +1,6 @@
 import { hexToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, it, test } from "vitest";
-import { ed25519, eip191, type Key, SoftwareSigner, signingText, solanaOffchain, verify } from "../src/index.ts";
+import { ed25519, eip191, type PublicKey, SoftwareSigner, signingText, solanaOffchain, verify } from "../src/index.ts";
 
 const digest = Uint8Array.from({ length: 32 }, (_, i) => i);
 const otherDigest = digest.map((byte) => byte ^ 0xff);
@@ -22,26 +22,26 @@ describe.each([
   );
 
   it("rejects another key's signature", async () => {
-    expect(verify(signer.key, digest, await other.sign(digest))).toBe(false);
+    expect(verify(signer.publicKey, digest, await other.sign(digest))).toBe(false);
   });
 
   it("rejects a signature with one bit changed", async () => {
     const signature = (await signer.sign(digest)).map((byte, i) => (i === 10 ? byte ^ 1 : byte));
-    expect(verify(signer.key, digest, signature)).toBe(false);
+    expect(verify(signer.publicKey, digest, signature)).toBe(false);
   });
 
   it("rejects a signature of the wrong length", async () => {
     const signature = await signer.sign(digest);
-    expect(verify(signer.key, digest, signature.subarray(0, 63))).toBe(false);
-    expect(verify(signer.key, digest, Uint8Array.of(...signature, 0))).toBe(false);
+    expect(verify(signer.publicKey, digest, signature.subarray(0, 63))).toBe(false);
+    expect(verify(signer.publicKey, digest, Uint8Array.of(...signature, 0))).toBe(false);
   });
 });
 
 test("one Ed25519 key signs differently as ed25519 and as solana-offchain", async () => {
   const plain = SoftwareSigner.fromSecretKey(ed25519, ed25519Secret);
   const solana = SoftwareSigner.fromSecretKey(solanaOffchain, ed25519Secret);
-  expect(verify(solana.key, digest, await plain.sign(digest))).toBe(false);
-  expect(verify(plain.key, digest, await solana.sign(digest))).toBe(false);
+  expect(verify(solana.publicKey, digest, await plain.sign(digest))).toBe(false);
+  expect(verify(plain.publicKey, digest, await solana.sign(digest))).toBe(false);
 });
 
 describe("signingText", () => {
@@ -66,9 +66,9 @@ describe("signingText", () => {
 
 describe("signatures made by Python's cryptography, viem and @solana/offchain-messages", () => {
   test("an Ed25519 signature over the text itself verifies, and a software signer makes the same one", async () => {
-    const key: Key = {
+    const key: PublicKey = {
       scheme: ed25519,
-      publicKey: hexToBytes("79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664"),
+      bytes: hexToBytes("79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664"),
     };
     const signature = hexToBytes(
       "01361d5c2b681738b32210c0644adeb7df5e52e8463ba71e2cca3358464fa14e" +
@@ -79,9 +79,9 @@ describe("signatures made by Python's cryptography, viem and @solana/offchain-me
   });
 
   test("a personal_sign signature verifies, and a software signer makes the same one", async () => {
-    const key: Key = {
+    const key: PublicKey = {
       scheme: eip191,
-      publicKey: hexToBytes("038318535b54105d4a7aae60c08fc45f9687181b4fdfc625bd1a753fa7397fed75"),
+      bytes: hexToBytes("038318535b54105d4a7aae60c08fc45f9687181b4fdfc625bd1a753fa7397fed75"),
     };
     const withRecovery = hexToBytes(
       "7353fdd23682d467c65384d4b9ada99f95935b3141effd9f26ef678ea3d1e202" +
@@ -93,9 +93,9 @@ describe("signatures made by Python's cryptography, viem and @solana/offchain-me
   });
 
   test("a version 1 off-chain message signature verifies, and a software signer makes the same one", async () => {
-    const key: Key = {
+    const key: PublicKey = {
       scheme: solanaOffchain,
-      publicKey: hexToBytes("79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664"),
+      bytes: hexToBytes("79b5562e8fe654f94078b112e8a98ba7901f853ae695bed7e0e3910bad049664"),
     };
     const signature = hexToBytes(
       "650916577c3e960ff47a8c156caf5363a4c0241a0e82a95086e2f42922cec46f" +

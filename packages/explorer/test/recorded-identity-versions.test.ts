@@ -38,7 +38,7 @@ describe("the recorded identity versions", () => {
   });
 
   it("hold none of what was written that is not a Signed Identity", async () => {
-    const rootKey = keys.encode(signer(63).key);
+    const rootKey = keys.encode(signer(63).publicKey);
     const queryable = await queryableRecording([rootKey.link], [rootKey.link], rootKey.blobs);
     expect(await dataIn(queryable, recordedIdentityVersions)).toEqual([]);
   });

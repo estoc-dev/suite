@@ -64,7 +64,7 @@ async function writeSample(store: Store): Promise<void> {
   const agentKey = secretKeys.encode(ed25519, new Uint8Array(32).fill(2));
   await store.commit({ statements: [agentKey.link], blobs: agentKey.blobs });
   const agent = agentKey.signer;
-  const signedIdentity = await publish(root, { agents: [agent.key], at: firstDay });
+  const signedIdentity = await publish(root, { agents: [agent.publicKey], at: firstDay });
   const signature = await signatures.sign(photo, agent, signedIdentity);
   await store.commit(
     joinedBatch(

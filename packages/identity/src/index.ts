@@ -10,9 +10,9 @@ export { ed25519 } from "./key/ed25519.ts";
 export { eip191 } from "./key/eip191.ts";
 export {
   isSameKey,
-  type Key,
   type KeyData,
   type KeyObject,
+  type PublicKey,
   type Scheme,
   verify,
 } from "./key/interface.ts";

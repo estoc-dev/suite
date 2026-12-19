@@ -31,7 +31,7 @@ export function loadIdentity(schemes: readonly Scheme[]): IdentityKit {
     signatures: new Signatures(signedIdentities),
     secretKeys: new SecretKeys(keys),
     walletKeys: new WalletKeys(keys),
-    publish: async (root, content) => signedIdentities.sign(root, identities.encode(root.key, content)),
+    publish: async (root, content) => signedIdentities.sign(root, identities.encode(root.publicKey, content)),
   };
 }
 

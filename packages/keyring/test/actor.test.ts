@@ -14,7 +14,7 @@ const { publish } = identityKit;
 const note = encodeObject(schema("Note", { text: string() }), { text: "hello" });
 
 const walletRoot = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
-const keyOutside = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2)).key;
+const keyOutside = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2)).publicKey;
 
 const newQueryable = () =>
   new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));

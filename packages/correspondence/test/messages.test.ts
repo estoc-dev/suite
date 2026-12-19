@@ -29,7 +29,7 @@ import {
 } from "./fixtures.ts";
 
 const [aliceKey, laptop, bobKey] = [secretKey(1), secretKey(2), secretKey(3)];
-const alice = await publish(aliceKey.signer, { agents: [laptop.signer.key], at: 0 });
+const alice = await publish(aliceKey.signer, { agents: [laptop.signer.publicKey], at: 0 });
 const bob = await publish(bobKey.signer, { at: 0 });
 const [aliceIdentifier, bobIdentifier] = [alice.identity.identifier, bob.identity.identifier];
 

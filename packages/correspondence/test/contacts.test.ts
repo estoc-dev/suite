@@ -24,7 +24,7 @@ import {
 } from "./fixtures.ts";
 
 const [aliceKey, laptop, carolKey] = [secretKey(1), secretKey(2), secretKey(3)];
-const alice = await publish(aliceKey.signer, { agents: [laptop.signer.key], at: 0 });
+const alice = await publish(aliceKey.signer, { agents: [laptop.signer.publicKey], at: 0 });
 const carol = await publish(carolKey.signer, { at: 0 });
 const [home, work, carolHome] = [mailboxNamed("home"), mailboxNamed("work"), mailboxNamed("carol")];
 const [homeCard, workCard, carolCard] = [

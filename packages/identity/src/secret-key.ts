@@ -39,7 +39,7 @@ export class SecretKeys {
     // argument does not say what made it.
     refuseUnlessCurveScheme(scheme);
     const signer = SoftwareSigner.fromSecretKey(scheme, secretKey);
-    const key = this.#keys.encode(signer.key);
+    const key = this.#keys.encode(signer.publicKey);
     const secret = encodeObject(secretSchema, { bytes: secretKey });
     const object = encodeObject(this.schema, { key: new LinkValue(key.link), secret: new LinkValue(secret.link) });
     return secretKeyOf(object, key, signer, secret);
@@ -52,7 +52,7 @@ export class SecretKeys {
     refuseUnlessCurveScheme(scheme);
     const secret = await readObject(reader, object.data.secret.link, secretSchema);
     const signer = SoftwareSigner.fromSecretKey(scheme, secret.data.bytes);
-    if (!isSameKey(signer.key, key)) throw new Error(`the secret ${link} links to is not that of ${key.link}`);
+    if (!isSameKey(signer.publicKey, key)) throw new Error(`the secret ${link} links to is not that of ${key.link}`);
     return secretKeyOf(object, key, signer, secret);
   }
 }

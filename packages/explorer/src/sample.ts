@@ -1,4 +1,4 @@
-import { markdownBodyOf, postSchema } from "@estoc/blog";
+import { encodeMarkdownBody, postSchema } from "@estoc/blog";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { Blob, blobsOf, encodeObject, LinkValue } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
@@ -27,7 +27,7 @@ if (database === undefined || rest.length > 0) {
 async function writeSample(store: Store): Promise<void> {
   for (let day = 0; day < 120; day++) {
     const at = firstDay + day * DAY;
-    const body = markdownBodyOf(`Written on day ${day + 1}.\n\n- one\n- two`);
+    const body = encodeMarkdownBody(`Written on day ${day + 1}.\n\n- one\n- two`);
     const post = encodeObject(postSchema, {
       title: `Post ${day + 1}`,
       publishedOn: new Date(at).toISOString().slice(0, 10),

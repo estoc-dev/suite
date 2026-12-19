@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { markdownBodyOf, markdownBodySchema } from "@estoc/blog";
+import { encodeMarkdownBody, markdownBodySchema } from "@estoc/blog";
 import { inspectObject } from "@estoc/inspector";
 import {
   AbsentBlob,
@@ -152,7 +152,7 @@ describe("the view of an object", () => {
       {
         kind: "read",
         as: bodyReading,
-        value: { link: markdownBodyOf("a *word*").link, html: "<p>a <em>word</em></p>" },
+        value: { html: "<p>a <em>word</em></p>" },
       },
     );
     expect(textsOf(view, ".reading .band")).toEqual(["Read by this page as the body of a post"]);
@@ -169,7 +169,7 @@ describe("the view of an object", () => {
   });
 
   it("names, as a link to follow, the link that a reading had no blob for", async () => {
-    const { link } = markdownBodyOf("a signed identity the file leaves out");
+    const { link } = encodeMarkdownBody("a signed identity the file leaves out");
     const view = await viewOf(
       schema("Signature", { signedIdentity: string() }),
       { signedIdentity: link },

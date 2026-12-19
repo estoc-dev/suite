@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { markdownBodyOf, markdownBodySchema, postSchema } from "@estoc/blog";
+import { encodeMarkdownBody, markdownBodySchema, postSchema } from "@estoc/blog";
 import { encodeBundle } from "@estoc/bundle";
 import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
 import { Blob, encodeObject, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
@@ -15,7 +15,7 @@ const albumSchema = schema("Album", { cover: link() });
 const album = encodeObject(albumSchema, { cover: new LinkValue(photo.link) });
 const albumFile = new File([encodeBundle(album.link, [album, photo])], "album.eof");
 
-const body = markdownBodyOf("## Identity\n");
+const body = encodeMarkdownBody("## Identity\n");
 const post = encodeObject(postSchema, { title: "Identity", publishedOn: "2026-10-20", body: new LinkValue(body.link) });
 const postFile = new File([encodeBundle(post.link, [post, body])], "post.eof");
 
@@ -133,7 +133,7 @@ describe("the page of a file", () => {
     const page = await pageOf(loads.readFile(postFile), body.link);
     expect(page).toMatchObject({
       link: body.link,
-      reading: { kind: "read", value: { link: body.link, html: "<h2>Identity</h2>\n" } },
+      reading: { kind: "read", value: { html: "<h2>Identity</h2>\n" } },
     });
   });
 

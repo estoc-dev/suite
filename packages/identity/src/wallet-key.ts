@@ -1,8 +1,8 @@
 import { type Blob, type DataObject, encodeObject, type Link, LinkValue, type Reader, readObject } from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
 import { distinctBlobsOf } from "./blobs.ts";
-import type { KeyObject, PublicKey } from "./key/interface.ts";
-import type { Keys } from "./key/keys.ts";
+import type { PublicKey } from "./key/interface.ts";
+import type { Key, Keys } from "./key/keys.ts";
 
 /**
  * - must: keep a Wallet Key private; it means something to that device alone.
@@ -15,7 +15,7 @@ export type WalletKeyData = DataOf<typeof walletKeySchema>;
 
 export interface WalletKeyObject {
   readonly link: Link<unknown>;
-  readonly key: KeyObject;
+  readonly key: Key;
   readonly blobs: readonly Blob[];
 }
 
@@ -27,9 +27,9 @@ export class WalletKeys {
     this.#keys = keys;
   }
 
-  encode(key: PublicKey): WalletKeyObject {
-    const object = this.#keys.encode(key);
-    return walletKeyOf(encodeObject(this.schema, { key: new LinkValue(object.link) }), object);
+  encode(publicKey: PublicKey): WalletKeyObject {
+    const key = this.#keys.encode(publicKey);
+    return walletKeyOf(encodeObject(this.schema, { key: new LinkValue(key.link) }), key);
   }
 
   async read(link: Link<unknown>, reader: Reader): Promise<WalletKeyObject> {
@@ -38,6 +38,6 @@ export class WalletKeys {
   }
 }
 
-function walletKeyOf(object: DataObject<WalletKeyData>, key: KeyObject): WalletKeyObject {
+function walletKeyOf(object: DataObject<WalletKeyData>, key: Key): WalletKeyObject {
   return { link: object.link, key, blobs: distinctBlobsOf(object, key.blobs) };
 }

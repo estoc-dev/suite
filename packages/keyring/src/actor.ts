@@ -10,7 +10,7 @@ export async function actorFor(signedIdentity: Link<unknown>, reading: Reading):
   const { identifier } = (await signedIdentities.read(signedIdentity, reading)).identity;
   const signingIn = async (signingReading: Reading) => {
     const current = await peopleIn(signingReading).currentIdentityVersionOf(identifier);
-    for (const key of [current.identity.root, ...current.identity.agents]) {
+    for (const key of current.identity.signers) {
       const signer = await signerFor(key.link, signingReading);
       if (signer !== undefined) return { signer, current };
     }

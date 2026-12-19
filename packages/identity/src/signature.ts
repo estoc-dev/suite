@@ -13,7 +13,8 @@ import { bytes, type DataOf, link, schema } from "@estoc/schema";
 import { equalBytes } from "@noble/curves/utils.js";
 import { concatBytes } from "@noble/hashes/utils.js";
 import { distinctBlobsOf } from "./blobs.ts";
-import { isSameKey, type KeyObject, verify } from "./key/interface.ts";
+import { isSameKey, verify } from "./key/interface.ts";
+import type { Key } from "./key/keys.ts";
 import type { SignedIdentities, SignedIdentityObject } from "./signed-identity.ts";
 import type { Signer } from "./signer.ts";
 
@@ -37,7 +38,7 @@ const keyDigestLength = 32;
 export interface Signature {
   readonly link: Link<DataObject<SignatureData>>;
   readonly signedIdentity: SignedIdentityObject;
-  readonly key: KeyObject;
+  readonly key: Key;
   readonly object: Link<unknown>;
   readonly signature: Uint8Array;
   readonly blobs: readonly Blob[];

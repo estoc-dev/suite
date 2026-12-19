@@ -8,15 +8,8 @@ export {
 export { type Curve, type CurveScheme, curveScheme, ed25519Curve, secp256k1Curve } from "./key/curves.ts";
 export { ed25519 } from "./key/ed25519.ts";
 export { eip191 } from "./key/eip191.ts";
-export {
-  isSameKey,
-  type KeyData,
-  type KeyObject,
-  type PublicKey,
-  type Scheme,
-  verify,
-} from "./key/interface.ts";
-export type { Keys } from "./key/keys.ts";
+export { isSameKey, type KeyData, type PublicKey, type Scheme, verify } from "./key/interface.ts";
+export type { Key, Keys } from "./key/keys.ts";
 export { solanaOffchain } from "./key/solana-offchain.ts";
 export { type IdentityKit, identityKit, loadIdentity } from "./load.ts";
 export { type SecretKeyData, type SecretKeyObject, type SecretKeys, secretKeySchema } from "./secret-key.ts";

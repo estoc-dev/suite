@@ -8,20 +8,20 @@ export interface ListedBlob {
   readonly inspection: LinkInspection;
   readonly isRoot: boolean;
   /**
-   * must: a blob that is not reached may still be in the closure of the root, as a bundle can leave out
-   * a blob of that closure, and what the blob left out links to is not known; show it as not reached.
+   * why: a blob that the bundle leaves out may link to one that it holds, so a blob that is not reached may
+   * still be in the closure of the root.
    */
   readonly isReachedFromRoot: boolean;
 }
 
 export async function blobListOf(bundle: Bundle): Promise<readonly ListedBlob[]> {
-  const reached = await readReachedBlobs(bundle, bundle.link);
+  const reachedBlobs = await readReachedBlobs(bundle, bundle.link);
   return Promise.all(
     Array.from(bundle.blobs(), async (blob) => ({
       blob,
       inspection: await inspectLink(blob.link, bundle),
       isRoot: blob.link === bundle.link,
-      isReachedFromRoot: reached.has(blob.link),
+      isReachedFromRoot: reachedBlobs.has(blob.link),
     })),
   );
 }

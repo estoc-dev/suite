@@ -25,7 +25,7 @@ const viewOf = (page: Page, actions: Partial<PageActions> = {}) =>
     pageView(
       page,
       { openFile: () => {}, openAddress: () => {}, followLink: () => {}, ...actions },
-      new DrawnFrames(""),
+      new DrawnFrames("", () => {}),
     ),
   );
 

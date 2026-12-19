@@ -29,5 +29,5 @@ export const signatureReading: ReadingAs<Signature> = {
   name: "a signature",
   implementations: signatures,
   read: ({ link }, reader) => signatures.read(link, reader),
-  viewOf: signatureView,
+  viewOf: (signature, views) => ({ view: signatureView(signature, views) }),
 };

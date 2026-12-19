@@ -21,15 +21,14 @@ const unreadParts = (name: string, error: unknown, linkView: LinkView): HTMLElem
 export function readingView(reading: Reading, linkView: LinkView, frames: DrawnFrames): HTMLElement {
   const { name } = reading.as;
   if (reading.kind === "unread") return h("div", { class: "reading" }, unreadParts(name, reading.error, linkView));
-  const view: HTMLElement = h(
-    "div",
-    { class: "reading" },
-    h("p", { class: "band" }, `Read by this page as ${name}`),
-    reading.as.viewOf(reading.value, {
-      linkView,
-      frames,
-      showUnread: (error) => view.replaceChildren(...unreadParts(name, error, linkView)),
-    }),
+  const { view: valueView, isRead } = reading.as.viewOf(reading.value, { linkView, frames });
+  const readBand = `Read by this page as ${name}`;
+  if (isRead === undefined) return h("div", { class: "reading" }, h("p", { class: "band" }, readBand), valueView);
+  const band = h("p", { class: "band" }, `Being read by this page as ${name}`);
+  const view = h("div", { class: "reading" }, band, valueView);
+  void isRead.then(
+    () => band.replaceChildren(readBand),
+    (error: unknown) => view.replaceChildren(...unreadParts(name, error, linkView)),
   );
   return view;
 }

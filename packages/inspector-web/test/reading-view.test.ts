@@ -5,9 +5,10 @@ import { AbsentBlob } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { fragmentOf } from "../src/address.ts";
 import { bodyReading } from "../src/body-reading.ts";
+import { h } from "../src/dom.ts";
 import { DrawnFrames } from "../src/drawn-frames.ts";
 import { bundleLinkView } from "../src/link-view.ts";
-import type { Reading } from "../src/reading.ts";
+import type { Reading, ReadingAs } from "../src/reading.ts";
 import { readingView } from "../src/reading-view.ts";
 import { signatureReading } from "../src/signature-reading.ts";
 
@@ -21,8 +22,15 @@ const viewOf = (reading: Reading) =>
   readingView(
     reading,
     bundleLinkView(undefined, () => {}),
-    new DrawnFrames(""),
+    new DrawnFrames("", () => {}),
   );
+
+const framedReadingAs = (isRead: Promise<void>): ReadingAs<unknown> => ({
+  name: "a framed value",
+  implementations: bodyReading.implementations,
+  read: async () => undefined,
+  viewOf: () => ({ view: h("div", { class: "shown" }), isRead }),
+});
 
 const textsOf = (view: HTMLElement, selector: string) =>
   Array.from(view.querySelectorAll(selector), (node) => node.textContent);
@@ -34,11 +42,31 @@ describe("the view of a reading", () => {
     expect(textsOf(view, "dt")).toEqual(["Identifier", "Key", "Object"]);
   });
 
-  it("puts a body in a frame, and not its markup in the page", () => {
+  it("puts a body in a frame, and not its markup in the page, and says it is being read till the frame answers", () => {
     const view = viewOf({ kind: "read", as: bodyReading, value: { link: body.link, blobs: [body] } });
-    expect(textsOf(view, ".band")).toEqual(["Read by this page as the body of a post"]);
+    expect(textsOf(view, ".band")).toEqual(["Being read by this page as the body of a post"]);
     expect(view.querySelectorAll("iframe")).toHaveLength(1);
     expect(view.querySelector("em")).toBeNull();
+  });
+
+  it("says the page has read what it left to a frame once the frame has, above what the frame shows", async () => {
+    const { promise: isRead, resolve } = Promise.withResolvers<void>();
+    const view = viewOf({ kind: "read", as: framedReadingAs(isRead), value: undefined });
+    expect(textsOf(view, ".band")).toEqual(["Being read by this page as a framed value"]);
+    resolve();
+    await isRead;
+    expect(textsOf(view, ".band")).toEqual(["Read by this page as a framed value"]);
+    expect(view.querySelector(".shown")).not.toBeNull();
+  });
+
+  it("says why, in place of what the frame shows, where a frame could not read what the page left to it", async () => {
+    const { promise: isRead, reject } = Promise.withResolvers<void>();
+    const view = viewOf({ kind: "read", as: framedReadingAs(isRead), value: undefined });
+    const error = new Error("the data does not fit its schema");
+    reject(error);
+    await expect(isRead).rejects.toThrow();
+    expect(textsOf(view, "p")).toEqual(["Not read by this page as a framed value", error.message]);
+    expect(view.querySelector(".shown")).toBeNull();
   });
 
   it("says why the page could not read the object", () => {

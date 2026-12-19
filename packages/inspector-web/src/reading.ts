@@ -6,21 +6,32 @@ import type { LinkView } from "./link-view.ts";
 export interface ReadingViews {
   readonly linkView: LinkView;
   readonly frames: DrawnFrames;
-  showUnread(error: unknown): void;
+}
+
+export interface ValueView {
+  readonly view: Child;
+  /**
+   * why: a value that the page leaves to a frame is read as the frame shows it, after the view is drawn. A
+   * value that the page reads itself has no reading left by then.
+   */
+  readonly isRead?: Promise<void>;
 }
 
 export interface ReadingAs<T> {
   readonly name: string;
   readonly implementations: Implementations<unknown>;
   read(object: TaggedObject, reader: Reader): Promise<T>;
-  viewOf(value: T, views: ReadingViews): Child;
+  viewOf(value: T, views: ReadingViews): ValueView;
 }
 
 export type Reading<T = unknown> =
   | { readonly kind: "read"; readonly as: ReadingAs<T>; readonly value: T }
   | { readonly kind: "unread"; readonly as: ReadingAs<T>; readonly error: unknown };
 
-/** why: an object is told apart by the schema the page holds, so it is read whether or not the reader gives it. */
+/**
+ * why: a bundle can leave out the blob of a schema, so an object is told apart by the schemas the page holds
+ * and not by the one the reader gives.
+ */
 export async function readingOf(
   object: TaggedObject,
   reader: Reader,

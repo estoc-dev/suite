@@ -21,9 +21,8 @@ describe("the view of a signature", () => {
     null,
     signatureReading.viewOf(signature, {
       linkView: bundleLinkView(undefined, () => {}),
-      frames: new DrawnFrames(""),
-      showUnread: () => {},
-    }),
+      frames: new DrawnFrames("", () => {}),
+    }).view,
   );
 
   it("names who signed, the key that signed and the object, each as a link to follow", () => {

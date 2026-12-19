@@ -8,13 +8,13 @@ export const bodyReading: ReadingAs<{ readonly link: Link<unknown>; readonly blo
   name: "the body of a post",
   implementations: bodies,
   read: async ({ link }, reader) => ({ link, blobs: Array.from((await readReachedBlobs(reader, link)).values()) }),
-  viewOf: ({ link, blobs }, { frames, showUnread }) => {
+  viewOf: ({ link, blobs }, { frames }) => {
     const view = h("div");
     const frame = frames.open(view);
-    void frame.show(link, blobs).catch((error: unknown) => {
+    const isRead = frame.show(link, blobs).catch((error: unknown) => {
       frame.remove();
-      showUnread(error);
+      throw error;
     });
-    return view;
+    return { view, isRead };
   },
 };

@@ -46,7 +46,7 @@ const signedIdentity = await publish(root, { agents: [agent.key], at: 1763078400
 const signature = await signatures.sign(body, agent, signedIdentity);
 
 describe("the reading of an object", () => {
-  it("is the body with the blobs it links to that the reader gives, for a Markdown body", async () => {
+  it("is the closure of a Markdown body, as far as the reader gives it, for its frame to read", async () => {
     expect(await readingAt(body, markdownBodySchema.blobs)).toEqual({
       kind: "read",
       as: bodyReading,
@@ -64,7 +64,7 @@ describe("the reading of an object", () => {
     expect(await readingAt(object, lookalike.blobs)).toBeUndefined();
   });
 
-  it("is the body for one whose data does not fit its schema, as the page leaves the reading of a body to its frame", async () => {
+  it("is the closure of a body whose data does not fit its schema, as the page leaves the reading of a body to its frame", async () => {
     const misfit = new Blob(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
     expect(await readingAt(misfit)).toEqual({
       kind: "read",

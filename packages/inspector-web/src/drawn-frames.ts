@@ -1,19 +1,21 @@
 import { SandboxFrame } from "@estoc/sandbox-frame";
 
 /**
- * why: a frame leaves its document by `remove` and not along with the elements around it, so the frames of
- * what is drawn are held until the drawing that takes its place.
+ * why: replacing what is drawn would take a frame out of its document with the elements around it, and
+ * leave what was asked of the frame waiting on a document that is gone.
  */
 export class DrawnFrames {
   readonly #script: string;
+  readonly #takeDrag: () => void;
   #frames: SandboxFrame[] = [];
 
-  constructor(script: string) {
+  constructor(script: string, takeDrag: () => void) {
     this.#script = script;
+    this.#takeDrag = takeDrag;
   }
 
   open(parent: Element): SandboxFrame {
-    const frame = new SandboxFrame(parent, this.#script);
+    const frame = new SandboxFrame(parent, this.#script, this.#takeDrag);
     this.#frames.push(frame);
     return frame;
   }

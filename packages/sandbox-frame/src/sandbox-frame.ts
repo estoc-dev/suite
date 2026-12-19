@@ -1,6 +1,6 @@
 import { answerCalls, answerTo, Caller, ServingFrame } from "@estoc/channel";
 import type { Blob, Link } from "@estoc/object";
-import { heightChannelName, setHeightCall, showCall, showChannelName } from "./calls.ts";
+import { dragChannelName, heightChannelName, passDragCall, setHeightCall, showCall, showChannelName } from "./calls.ts";
 
 /**
  * - why: a sandbox keeps a document from the page and not from the network, so it is the policy that has the
@@ -27,17 +27,22 @@ const composeShell = (script: string): string =>
  * - must: the policy of the page lets the `style` attribute of the frame take effect, as it is by that
  *   attribute that the frame fills the box that is made as tall as the body.
  * - must: the frame leaves its document by `remove` here, and not along with `parent`.
+ * - must: a page that takes drops lets a drag through the frame from the time `takeDrag` is called until the
+ *   drag ends, as `pointer-events: none` on the frame does. Till then a drag over the frame is in its
+ *   document, which takes no drop, and the page hears of it by `takeDrag` alone.
  */
 export class SandboxFrame {
   readonly #script: string;
+  readonly #takeDrag: () => void;
   #box: HTMLElement | undefined;
   #frame: ServingFrame | undefined;
 
-  constructor(parent: Element, script: string) {
+  constructor(parent: Element, script: string, takeDrag: () => void = () => {}) {
     const box = parent.ownerDocument.createElement("div");
     parent.append(box);
     this.#box = box;
     this.#script = script;
+    this.#takeDrag = takeDrag;
   }
 
   /** must: `blobs` hold every blob that the body is read from, as the frame is given no other. */
@@ -57,6 +62,12 @@ export class SandboxFrame {
     void answerCalls(frame.channelNamed(heightChannelName), [
       answerTo(setHeightCall, async ({ height }) => {
         box.style.height = `${height}px`;
+        return {};
+      }),
+    ]);
+    void answerCalls(frame.channelNamed(dragChannelName), [
+      answerTo(passDragCall, async () => {
+        this.#takeDrag();
         return {};
       }),
     ]);

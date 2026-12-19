@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -140,11 +140,57 @@ const findBodyFrame = (page: Page): Promise<Frame> =>
     return frame;
   });
 
+const readBand = "Read by this page as the body of a post";
+const unreadBand = "Not read by this page as the body of a post";
+
+/** must: call this before the reading is drawn, and draw one alone until it gives `lastText`. */
+const recordBandTexts = (page: Page, lastText: string): Promise<string[]> =>
+  page.evaluate(
+    (lastText) =>
+      new Promise<string[]>((resolve) => {
+        const texts: string[] = [];
+        new MutationObserver((_, observer) => {
+          const text = document.querySelector(".reading .band")?.textContent;
+          if (text === undefined || text === null || texts.at(-1) === text) return;
+          texts.push(text);
+          if (text !== lastText) return;
+          observer.disconnect();
+          resolve(texts);
+        }).observe(document, { subtree: true, childList: true, characterData: true });
+      }),
+    lastText,
+  );
+
+async function writeFileToDrop(name: string, bytes: Uint8Array): Promise<string> {
+  const folder = await mkdtemp(join(tmpdir(), "inspector-web-drop-"));
+  onTestFinished(() => rm(folder, { recursive: true }));
+  const path = join(folder, name);
+  await writeFile(path, bytes);
+  return path;
+}
+
+async function dragFileOverBody(page: Page, path: string) {
+  const box = await page.locator("iframe").boundingBox();
+  assert.exists(box);
+  const client = await page.context().newCDPSession(page);
+  const drag = {
+    x: box.x + box.width / 2,
+    y: box.y + box.height / 2,
+    data: { items: [], files: [path], dragOperationsMask: 1 },
+  };
+  await client.send("Input.dispatchDragEvent", { type: "dragEnter", ...drag });
+  await page.locator("body.over").waitFor({ state: "attached" });
+  await client.send("Input.dispatchDragEvent", { type: "dragOver", ...drag });
+  return { client, drag };
+}
+
 describe("a body in the page in a browser", () => {
   it("is shown in a frame of no origin and as tall as the body, and not in the page", async () => {
     const page = await openPage();
     await chooseFile(page, "post.eof", postBytes);
+    const bandTexts = recordBandTexts(page, readBand);
     await followLink(page, body.link);
+    expect(await bandTexts).toEqual(["Being read by this page as the body of a post", readBand]);
     const frame = await findBodyFrame(page);
     await expect.poll(() => frame.evaluate(() => document.body.innerHTML)).toContain("<em>word</em>");
     expect(await frame.evaluate(() => origin)).toBe("null");
@@ -163,19 +209,44 @@ describe("a body in the page in a browser", () => {
         return frameHeight - bodyHeight;
       })
       .toBe(0);
-    expect(await page.locator(".reading .band").allTextContents()).toEqual(["Read by this page as the body of a post"]);
     expect(await page.locator("em").count()).toBe(0);
   });
 
-  it("is said to be unread by the page, with why, where its frame cannot read it", async () => {
+  it("is said to be unread by the page, with why, where its frame cannot read it, and not to be read before", async () => {
     const page = await openPage();
+    const bandTexts = recordBandTexts(page, unreadBand);
     await chooseFile(page, "misfit.eof", misfitBodyBytes);
-    await expect
-      .poll(() => page.locator(".reading p").allTextContents())
-      .toEqual([
-        "Not read by this page as the body of a post",
-        'the data does not fit its schema: ["text"]: not a string',
-      ]);
+    expect(await bandTexts).toEqual(["Being read by this page as the body of a post", unreadBand]);
+    expect(await page.locator(".reading p").allTextContents()).toEqual([
+      unreadBand,
+      'the data does not fit its schema: ["text"]: not a string',
+    ]);
     expect(await page.locator("iframe").count()).toBe(0);
+  });
+
+  it("opens a file dropped on it as one chosen, and is shown again as gone back to", async () => {
+    const page = await openPage();
+    await chooseFile(page, "post.eof", postBytes);
+    await followLink(page, body.link);
+    await expect.poll(() => page.locator(".reading .band").allTextContents()).toEqual([readBand]);
+    const [fileOfBody, headingOfBody] = await fileAndHeadingOf(page);
+    const { client, drag } = await dragFileOverBody(page, await writeFileToDrop("album.eof", albumBytes));
+    await client.send("Input.dispatchDragEvent", { type: "drop", ...drag });
+    await expect.poll(() => fileAndHeadingOf(page)).toEqual(["album.eof", "Root"]);
+
+    await page.goBack();
+    await expect.poll(() => fileAndHeadingOf(page)).toEqual([fileOfBody, headingOfBody]);
+    await expect.poll(() => page.locator(".reading .band").allTextContents()).toEqual([readBand]);
+  });
+
+  it("takes the pointer again once a drag over it leaves the page", async () => {
+    const page = await openPage();
+    await chooseFile(page, "post.eof", postBytes);
+    await followLink(page, body.link);
+    await expect.poll(() => page.locator(".reading .band").allTextContents()).toEqual([readBand]);
+    const { client, drag } = await dragFileOverBody(page, await writeFileToDrop("album.eof", albumBytes));
+    await client.send("Input.dispatchDragEvent", { type: "dragOver", ...drag, x: -1, y: -1 });
+    await page.locator("body.over").waitFor({ state: "detached" });
+    expect(await page.locator("iframe").evaluate((element) => getComputedStyle(element).pointerEvents)).toBe("auto");
   });
 });

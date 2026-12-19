@@ -8,13 +8,14 @@ import { assert, beforeAll, describe, expect, it, onTestFinished, vi } from "vit
 import { bodyFrameScript } from "../../src/vite.ts";
 
 const root = fileURLToPath(new URL("./page", import.meta.url));
+const frameModulePath = fileURLToPath(new URL("./page/frame.ts", import.meta.url));
 
 let builtPage: string;
 let browser: Browser;
 
 beforeAll(async () => {
   builtPage = await mkdtemp(join(tmpdir(), "body-frame-"));
-  await build({ root, logLevel: "error", plugins: [bodyFrameScript()], build: { outDir: builtPage } });
+  await build({ root, logLevel: "error", plugins: [bodyFrameScript(frameModulePath)], build: { outDir: builtPage } });
   browser = await chromium.launch();
   return async () => {
     await browser.close();
@@ -68,12 +69,12 @@ function findHeightOnceFrameIsAsTallAsBody(page: Page): Promise<number> {
 const paragraph = "A key signs for its holder, and whoever reads what it signed sees which key that was.";
 
 describe("a body frame", () => {
-  it("lays out a Markdown body in a document of no origin, and is made as tall as that", async () => {
+  it("lays out a body in a document of no origin, and is made as tall as that", async () => {
     const { page } = await openPage();
-    await page.evaluate(() => globalThis.showMarkdown("## Identity\n\nA key signs for its holder.\n"));
+    await page.evaluate(() => globalThis.showMarkup("<h2>Identity</h2><p>A key signs for its holder.</p>"));
     const frame = findBodyFrame(page);
     expect(await frame.evaluate(() => document.body.innerHTML)).toBe(
-      "<h2>Identity</h2>\n<p>A key signs for its holder.</p>\n",
+      "<h2>Identity</h2><p>A key signs for its holder.</p>",
     );
     expect(await frame.evaluate(() => origin)).toBe("null");
     await findHeightOnceFrameIsAsTallAsBody(page);
@@ -82,17 +83,17 @@ describe("a body frame", () => {
   it("is made taller as the body takes more lines in a narrower page", async () => {
     const { page } = await openPage();
     await page.setViewportSize({ width: 800, height: 600 });
-    await page.evaluate((paragraph) => globalThis.showMarkdown(paragraph), paragraph);
+    await page.evaluate((paragraph) => globalThis.showMarkup(`<p>${paragraph}</p>`), paragraph);
     const heightInWidePage = await findHeightOnceFrameIsAsTallAsBody(page);
     await page.setViewportSize({ width: 200, height: 600 });
     expect(await findHeightOnceFrameIsAsTallAsBody(page)).toBeGreaterThan(heightInWidePage);
   });
 
-  it("shows HTML written in the text of a body as text", async () => {
+  it("runs no script that the markup of a body holds", async () => {
     const { page } = await openPage();
-    await page.evaluate(() => globalThis.showMarkdown("<script>document.title = 'run'</script>\n"));
+    await page.evaluate(() => globalThis.showMarkup(`<button onclick="document.title = 'run'">Run</button>`));
     const frame = findBodyFrame(page);
-    expect(await frame.evaluate(() => document.body.textContent)).toBe("<script>document.title = 'run'</script>\n");
+    await frame.getByRole("button", { name: "Run" }).click();
     expect(await frame.evaluate(() => document.title)).toBe("");
   });
 
@@ -100,7 +101,7 @@ describe("a body frame", () => {
     const { page, origin, requestedPaths } = await openPage();
     await page.setViewportSize({ width: 200, height: 600 });
     await page.evaluate(
-      ([paragraph, origin]) => globalThis.showMarkdown(`![${paragraph}](${origin}chart.png)\n`),
+      ([paragraph, origin]) => globalThis.showMarkup(`<p><img alt="${paragraph}" src="${origin}chart.png" /></p>`),
       [paragraph, origin],
     );
     await findBodyFrame(page).waitForFunction(() => [...document.images].every((image) => image.complete));
@@ -111,7 +112,7 @@ describe("a body frame", () => {
   it("opens a link that the reader follows in a page of its own, and goes on to show the next body", async () => {
     const { page, origin, requestedPaths } = await openPage();
     const article = `${origin}article`;
-    await page.evaluate((article) => globalThis.showMarkdown(`[Read more](${article})\n`), article);
+    await page.evaluate((article) => globalThis.showMarkup(`<a href="${article}">Read more</a>`), article);
     const frame = findBodyFrame(page);
     expect(requestedPaths).not.toContain("/article");
     const [articlePage] = await Promise.all([
@@ -122,8 +123,8 @@ describe("a body frame", () => {
     expect(articlePage.url()).toBe(article);
     expect(await articlePage.evaluate(() => origin)).toBe(new URL(origin).origin);
     expect(frame.url()).toBe("about:srcdoc");
-    await page.evaluate(() => globalThis.showMarkdown("A key signs for its holder.\n"));
-    expect(await frame.evaluate(() => document.body.innerHTML)).toBe("<p>A key signs for its holder.</p>\n");
+    await page.evaluate(() => globalThis.showMarkup("<p>A key signs for its holder.</p>"));
+    expect(await frame.evaluate(() => document.body.innerHTML)).toBe("<p>A key signs for its holder.</p>");
   });
 
   it("fails the showing of a body whose schema it has no reading for, with the reason", async () => {
@@ -136,7 +137,7 @@ describe("a body frame", () => {
     const { page } = await openPage();
     const elementCounts = await page.evaluate(async () => {
       const before = document.body.childElementCount;
-      await globalThis.showMarkdown("A key signs for its holder.\n");
+      await globalThis.showMarkup("<p>A key signs for its holder.</p>");
       globalThis.removeBodyFrame();
       return { before, after: document.body.childElementCount };
     });

@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@estoc/app": "workspace:*",
+    "@estoc/blog": "workspace:*",
     "@estoc/body-frame": "workspace:*",
     "@estoc/channel": "workspace:*",
     "@estoc/explorer": "workspace:*",
@@ -22,7 +23,6 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@estoc/blog": "workspace:*",
     "@estoc/schema": "workspace:*",
     "@types/node": "^26.6.2",
     "@types/react": "19.3.4",

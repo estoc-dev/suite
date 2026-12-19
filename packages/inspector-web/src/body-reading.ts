@@ -1,4 +1,5 @@
-import { type Body, bodies } from "@estoc/body-frame";
+import { bodies } from "@estoc/blog";
+import type { Body } from "@estoc/body-frame";
 import { markup } from "./dom.ts";
 import type { ReadingAs } from "./reading.ts";
 

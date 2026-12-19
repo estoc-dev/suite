@@ -1,2 +1,3 @@
-export { type Body, bodies, markdownBody } from "./body.ts";
+export type { Body } from "./body.ts";
 export { BodyFrame } from "./body-frame.ts";
+export { serveBodies } from "./serve-bodies.ts";

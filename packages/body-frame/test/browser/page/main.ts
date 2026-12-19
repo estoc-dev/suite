@@ -1,11 +1,11 @@
-import { encodeMarkdownBody } from "@estoc/blog";
 import { type Blob, encodeObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { frameScript } from "../../../src/frame-script.ts";
 import { BodyFrame } from "../../../src/index.ts";
+import { markupBodySchema } from "./markup-body.ts";
 
 declare global {
-  var showMarkdown: (text: string) => Promise<void>;
+  var showMarkup: (markup: string) => Promise<void>;
   var showPlainBody: (text: string) => Promise<void>;
   var removeBodyFrame: () => void;
 }
@@ -17,7 +17,7 @@ function show(body: Blob): Promise<void> {
   return bodyFrame.show(body.link, [body]);
 }
 
-globalThis.showMarkdown = (text) => show(encodeMarkdownBody(text));
+globalThis.showMarkup = (markup) => show(encodeObject(markupBodySchema, { markup }));
 
 globalThis.showPlainBody = (text) => show(encodeObject(schema("Plain Body", { text: string() }), { text }));
 

@@ -37,7 +37,7 @@ function blobOf({ link, blobs }: Signature): Blob {
 }
 
 const body = encodeMarkdownBody("## Identity\n");
-const readBody = { link: body.link, html: "<h2>Identity</h2>\n" };
+const readBody = { html: "<h2>Identity</h2>\n" };
 
 const schemes = [ed25519, eip191, solanaOffchain];
 const { keys, publish, signatures } = loadIdentity(schemes);

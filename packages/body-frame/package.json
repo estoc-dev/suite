@@ -12,11 +12,9 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@estoc/blog": "workspace:*",
     "@estoc/channel": "workspace:*",
     "@estoc/object": "workspace:*",
-    "@estoc/schema": "workspace:*",
-    "micromark": "^4.0.3"
+    "@estoc/schema": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^26.6.2",

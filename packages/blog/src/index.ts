@@ -1,2 +1,8 @@
-export { encodeMarkdownBody, type MarkdownBodyData, markdownBodySchema } from "./body.ts";
+export {
+  bodies,
+  encodeMarkdownBody,
+  type MarkdownBodyData,
+  markdownBody,
+  markdownBodySchema,
+} from "./body.ts";
 export { type PostData, postSchema } from "./post.ts";

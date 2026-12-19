@@ -18,7 +18,7 @@ const composeShell = (script: string): string =>
 
 /**
  * - must: the page trusts `script` with every blob that `show` is given.
- * - must: `script` is `frameScript`, or serves the channels that it serves.
+ * - must: `script` serves the channels that `serveBodies` serves.
  * - must: the policy of the page lets a document run a module script given as a `data:` address, as the
  *   document of the frame is held to that policy too.
  * - must: the frame leaves its document by `remove` here, and not along with `parent`.

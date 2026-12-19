@@ -133,7 +133,7 @@ describe("the page of a file", () => {
     const page = await pageOf(loads.readFile(postFile), body.link);
     expect(page).toMatchObject({
       link: body.link,
-      reading: { kind: "read", value: { link: body.link, html: "<h2>Identity</h2>\n" } },
+      reading: { kind: "read", value: { html: "<h2>Identity</h2>\n" } },
     });
   });
 

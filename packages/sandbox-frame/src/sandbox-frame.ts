@@ -29,8 +29,8 @@ const composeShell = (script: string): string =>
  * - must: the frame leaves its document by `remove` here, and not along with `parent`.
  */
 export class SandboxFrame {
-  readonly #box: HTMLElement;
   readonly #script: string;
+  #box: HTMLElement | undefined;
   #frame: ServingFrame | undefined;
 
   constructor(parent: Element, script: string) {
@@ -43,8 +43,9 @@ export class SandboxFrame {
   /** must: `blobs` hold every blob that the body is read from, as the frame is given no other. */
   async show(body: Link<unknown>, blobs: Iterable<Blob>): Promise<void> {
     const box = this.#box;
-    // why: what the markup of a body sets going in a document stays with that document, as a refresh that
-    // is due later does, so each body is shown in a document of its own.
+    if (box === undefined) throw new Error("the frame was removed");
+    // why: a refresh that the markup of a body sets for later stays due in its document, and would take the
+    // next body with it.
     this.#frame?.remove();
     const frame = new ServingFrame(box, {
       // why: a page that a link opens would be held to this sandbox, and so have no origin of its own.
@@ -66,6 +67,7 @@ export class SandboxFrame {
 
   remove(): void {
     this.#frame?.remove();
-    this.#box.remove();
+    this.#box?.remove();
+    this.#box = undefined;
   }
 }

@@ -8,6 +8,7 @@ declare global {
   var showMarkup: (markup: string) => Promise<void>;
   var showPlainBody: (text: string) => Promise<void>;
   var removeSandboxFrame: () => void;
+  var openAnotherSandboxFrame: () => void;
 }
 
 let sandboxFrame: SandboxFrame | undefined;
@@ -21,7 +22,8 @@ globalThis.showMarkup = (markup) => show(encodeObject(markupBodySchema, { markup
 
 globalThis.showPlainBody = (text) => show(encodeObject(schema("Plain Body", { text: string() }), { text }));
 
-globalThis.removeSandboxFrame = () => {
-  sandboxFrame?.remove();
-  sandboxFrame = undefined;
+globalThis.removeSandboxFrame = () => sandboxFrame?.remove();
+
+globalThis.openAnotherSandboxFrame = () => {
+  sandboxFrame = new SandboxFrame(document.body, frameScript);
 };

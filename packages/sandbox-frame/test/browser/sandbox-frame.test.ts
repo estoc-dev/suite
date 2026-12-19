@@ -71,6 +71,14 @@ function findHeightOnceFrameIsAsTallAsBody(page: Page): Promise<number> {
   });
 }
 
+async function showMarkupInAnotherSandboxFrame(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    globalThis.openAnotherSandboxFrame();
+    return globalThis.showMarkup("<p>Another post</p>");
+  });
+  expect(await findSandboxFrame(page).evaluate(() => document.body.innerHTML)).toBe("<p>Another post</p>");
+}
+
 const paragraph = "A key signs for its holder, and whoever reads what it signed sees which key that was.";
 
 describe("a sandbox frame", () => {
@@ -187,7 +195,7 @@ describe("a sandbox frame", () => {
     expect(requestedPaths).not.toContain("/article");
   });
 
-  it("fails the showing of a body whose schema it has no reading for, with the reason, and shows the one before it no longer", async () => {
+  it("fails to show a body of a schema it has no reading for, and clears the one before it", async () => {
     const { page } = await openPage();
     await page.evaluate(() => globalThis.showMarkup("<p>A key signs for its holder.</p>"));
     const outcome = await page.evaluate(() => globalThis.showPlainBody("plain").catch(String));
@@ -204,5 +212,35 @@ describe("a sandbox frame", () => {
       return { before, after: document.body.childElementCount };
     });
     expect(elementCounts.after).toBe(elementCounts.before);
+  });
+
+  it("fails to show a body once it is removed, and leaves no frame for it in the page", async () => {
+    const { page } = await openPage();
+    await page.evaluate(() => globalThis.showMarkup("<p>A key signs for its holder.</p>"));
+    const outcome = await page.evaluate(() => {
+      globalThis.removeSandboxFrame();
+      return globalThis.showMarkup("<p>New post</p>").then(
+        () => "shown",
+        () => "failed",
+      );
+    });
+    expect(outcome).toBe("failed");
+    expect(await page.locator("iframe").count()).toBe(0);
+    await showMarkupInAnotherSandboxFrame(page);
+  });
+
+  it("fails the showing of a body that is under way as it is removed, and leaves no frame for it in the page", async () => {
+    const { page } = await openPage();
+    const outcome = await page.evaluate(() => {
+      const showing = globalThis.showMarkup("<p>A key signs for its holder.</p>");
+      globalThis.removeSandboxFrame();
+      return showing.then(
+        () => "shown",
+        () => "failed",
+      );
+    });
+    expect(outcome).toBe("failed");
+    expect(await page.locator("iframe").count()).toBe(0);
+    await showMarkupInAnotherSandboxFrame(page);
   });
 });

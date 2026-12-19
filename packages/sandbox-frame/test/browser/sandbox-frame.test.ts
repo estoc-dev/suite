@@ -94,7 +94,20 @@ describe("a sandbox frame", () => {
     expect(await findHeightOnceFrameIsAsTallAsBody(page)).toBeGreaterThan(heightInWidePage);
   });
 
-  it("runs no script that the markup of a body holds", async () => {
+  it("is made as tall as a body that gives the document room above and below it, and as the next that gives none", async () => {
+    const { page } = await openPage();
+    await page.evaluate((paragraph) => globalThis.showMarkup(`<p>${paragraph}</p>`), paragraph);
+    const heightWithNoRoom = await findHeightOnceFrameIsAsTallAsBody(page);
+    await page.evaluate(
+      (paragraph) => globalThis.showMarkup(`<style>html { padding-block: 24px }</style><p>${paragraph}</p>`),
+      paragraph,
+    );
+    expect(await findHeightOnceFrameIsAsTallAsBody(page)).toBe(heightWithNoRoom + 48);
+    await page.evaluate((paragraph) => globalThis.showMarkup(`<p>${paragraph}</p>`), paragraph);
+    expect(await findHeightOnceFrameIsAsTallAsBody(page)).toBe(heightWithNoRoom);
+  });
+
+  it("runs no inline handler in the markup of a body", async () => {
     const { page } = await openPage();
     await page.evaluate(() => globalThis.showMarkup(`<button onclick="document.title = 'run'">Run</button>`));
     const frame = findSandboxFrame(page);
@@ -130,6 +143,23 @@ describe("a sandbox frame", () => {
     expect(frame.url()).toBe("about:srcdoc");
     await page.evaluate(() => globalThis.showMarkup("<p>A key signs for its holder.</p>"));
     expect(await frame.evaluate(() => document.body.innerHTML)).toBe("<p>A key signs for its holder.</p>");
+  });
+
+  it("sends no request as a link takes the frame itself to its address, and starts over to show the next body", async () => {
+    const { page, origin, requestedPaths } = await openPage();
+    await page.evaluate(
+      (article) => globalThis.showMarkup(`<a href="${article}" target="_self">Read more</a>`),
+      `${origin}article`,
+    );
+    const frame = findSandboxFrame(page);
+    await frame.getByRole("link", { name: "Read more" }).click();
+    await vi.waitFor(() => expect(findSandboxFrame(page)).not.toBe(frame));
+    expect(requestedPaths).not.toContain("/article");
+    expect(page.context().pages()).toHaveLength(1);
+    await page.evaluate(() => globalThis.showMarkup("<p>A key signs for its holder.</p>"));
+    expect(await findSandboxFrame(page).evaluate(() => document.body.innerHTML)).toBe(
+      "<p>A key signs for its holder.</p>",
+    );
   });
 
   it("fails the showing of a body whose schema it has no reading for, with the reason", async () => {

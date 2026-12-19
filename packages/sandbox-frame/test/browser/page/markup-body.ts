@@ -4,7 +4,11 @@ import type { Body } from "../../../src/index.ts";
 
 export const markupBodySchema = schema("Markup Body", { markup: string() });
 
-export const markupBody: Implementation<Body, DataOf<typeof markupBodySchema>> = {
+export type MarkupBodyData = DataOf<typeof markupBodySchema>;
+
+export const markupBody: Implementation<Body, MarkupBodyData> = {
   schema: markupBodySchema,
-  read: ({ data }) => ({ html: data.markup }),
+  // why: a reading may import what it reads with only as a body comes, and the script of the frame is to
+  // hold that module too.
+  read: async ({ data }) => (await import("./markup-reading.ts")).readMarkup(data),
 };

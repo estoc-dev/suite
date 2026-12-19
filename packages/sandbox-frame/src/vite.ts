@@ -7,10 +7,14 @@ async function bundleModule(path: string): Promise<string> {
   const built = await build({
     configFile: false,
     logLevel: "error",
-    build: { write: false, rolldownOptions: { input: path } },
+    // why: a module that the entry imports only as it runs would be a script of its own, which a frame that
+    // is given one script has no address for.
+    build: { write: false, rolldownOptions: { input: path, output: { codeSplitting: false } } },
   });
   if (Array.isArray(built) || !("output" in built)) throw new Error(`the build of ${path} gave no single output`);
-  return built.output[0].code;
+  const [script, ...others] = built.output;
+  if (others.length > 0) throw new Error(`the build of ${path} gave more than one script`);
+  return script.code;
 }
 
 export function sandboxFrameScript(frameModulePath: string): Plugin {

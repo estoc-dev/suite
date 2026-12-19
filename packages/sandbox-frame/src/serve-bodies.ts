@@ -28,7 +28,9 @@ export function serveBodies(window: Window, bodies: Implementations<Body>): void
             .call(setHeightCall, () => ({ height: Math.ceil(root.getBoundingClientRect().height) }))
             .catch(() => {});
         });
-        observer.observe(root);
+        // why: the height that the page is told of is that of the border box, which is not the box that an
+        // observer goes by unless told so.
+        observer.observe(root, { box: "border-box" });
         await caller.isToldOfClose;
         observer.disconnect();
       },

@@ -8,7 +8,7 @@ export type MarkupBodyData = DataOf<typeof markupBodySchema>;
 
 export const markupBody: Implementation<Body, MarkupBodyData> = {
   schema: markupBodySchema,
-  // why: a reading may import what it reads with only as a body comes, and the script of the frame is to
-  // hold that module too.
+  // why: the import is dynamic, as the test is of whether the script of the frame holds a module that a
+  // reading imports as it runs.
   read: async ({ data }) => (await import("./markup-reading.ts")).readMarkup(data),
 };

@@ -212,34 +212,24 @@ export class ServingFrame {
   readonly #frame: HTMLIFrameElement;
   readonly #documentPort: MessagePort;
   readonly #end = Promise.withResolvers<void>();
-  readonly hasLoadedAnotherDocument: Promise<void>;
 
   constructor(parent: Element, attributes: Readonly<Record<string, string>>) {
     const frame = parent.ownerDocument.createElement("iframe");
     for (const [name, value] of Object.entries(attributes)) frame.setAttribute(name, value);
     const { port1, port2 } = new MessageChannel();
-    const nextLoad = Promise.withResolvers<void>();
     frame.addEventListener(
       "load",
       () => {
         // why: the listener of the document may not be in place before the load. Only "*" addresses an
         // opaque origin, which a sandboxed document has.
         frame.contentWindow?.postMessage(port2, "*", [port2]);
-        frame.addEventListener(
-          "load",
-          () => {
-            this.#endChannels();
-            nextLoad.resolve();
-          },
-          { once: true },
-        );
+        frame.addEventListener("load", () => this.#endChannels(), { once: true });
       },
       { once: true },
     );
     parent.append(frame);
     this.#frame = frame;
     this.#documentPort = port1;
-    this.hasLoadedAnotherDocument = nextLoad.promise;
   }
 
   channelNamed(name: string): Channel {

@@ -13,7 +13,7 @@ async function bundleModule(path: string): Promise<string> {
   });
   if (Array.isArray(built) || !("output" in built)) throw new Error(`the build of ${path} gave no single output`);
   const [script, ...others] = built.output;
-  if (others.length > 0) throw new Error(`the build of ${path} gave more than one script`);
+  if (others.length > 0) throw new Error(`the build of ${path} gave more than one output file`);
   return script.code;
 }
 

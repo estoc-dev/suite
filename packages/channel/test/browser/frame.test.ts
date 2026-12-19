@@ -114,25 +114,3 @@ describe("the channels to a sandboxed frame", () => {
     expect(await readDividends(page)).toEqual([14]);
   });
 });
-
-describe("a serving frame", () => {
-  it("is known to have loaded another document once it has, and not while it holds the first", async () => {
-    const page = await openPage();
-    await page.evaluate(() => {
-      globalThis.openSandboxedFrame();
-      globalThis.waitInFrame(4);
-    });
-    await expect.poll(() => readDividends(page)).toEqual([4]);
-    const findLatestDocument = () =>
-      page.evaluate(() =>
-        Promise.race([
-          globalThis.waitUntilSandboxedFrameLoadsAnotherDocument().then(() => "another"),
-          new Promise((resolve) => setTimeout(() => resolve("the first"))),
-        ]),
-      );
-    expect(await findLatestDocument()).toBe("the first");
-    await findSandboxedFrame(page).evaluate(() => void setTimeout(() => location.reload()));
-    await page.evaluate(() => globalThis.waitUntilSandboxedFrameLoadsAnotherDocument());
-    expect(await findLatestDocument()).toBe("another");
-  });
-});

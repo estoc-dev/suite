@@ -16,11 +16,6 @@ const composeShell = (script: string): string =>
 <base target="_blank" />
 <script type="module" src="data:text/javascript,${encodeURIComponent(script)}"></script>`;
 
-interface Shell {
-  readonly frame: ServingFrame;
-  readonly caller: Caller;
-}
-
 /**
  * - must: the page trusts `script` with every blob that `show` is given.
  * - must: `script` serves the channels that `serveBodies` serves.
@@ -29,51 +24,48 @@ interface Shell {
  * - must: the policy of the page keeps its frames from every address that a body may name, as `frame-src
  *   'none'` does. It is that policy, and not the one of the shell, that the frame is held to as the markup of
  *   a body takes it to another document, and without it the request for that document is sent.
+ * - must: the policy of the page lets the `style` attribute of the frame take effect, as it is by that
+ *   attribute that the frame fills the box that is made as tall as the body.
  * - must: the frame leaves its document by `remove` here, and not along with `parent`.
  */
 export class SandboxFrame {
   readonly #box: HTMLElement;
   readonly #script: string;
-  #shell: Shell;
+  #frame: ServingFrame | undefined;
 
   constructor(parent: Element, script: string) {
     const box = parent.ownerDocument.createElement("div");
     parent.append(box);
     this.#box = box;
     this.#script = script;
-    this.#shell = this.#openShell();
   }
 
-  #openShell(): Shell {
+  /** must: `blobs` hold every blob that the body is read from, as the frame is given no other. */
+  async show(body: Link<unknown>, blobs: Iterable<Blob>): Promise<void> {
     const box = this.#box;
+    // why: what the markup of a body sets going in a document stays with that document, as a refresh that
+    // is due later does, so each body is shown in a document of its own.
+    this.#frame?.remove();
     const frame = new ServingFrame(box, {
       // why: a page that a link opens would be held to this sandbox, and so have no origin of its own.
       sandbox: "allow-scripts allow-popups allow-popups-to-escape-sandbox",
       srcdoc: composeShell(this.#script),
       style: "display: block; width: 100%; height: 100%; border: 0",
     });
+    this.#frame = frame;
     void answerCalls(frame.channelNamed(heightChannelName), [
       answerTo(setHeightCall, async ({ height }) => {
         box.style.height = `${height}px`;
         return {};
       }),
     ]);
-    // why: a document that the markup of a body took the frame to is not the shell, and serves nothing. The
-    // body is not shown again, as it would take the frame there again.
-    void frame.hasLoadedAnotherDocument.then(() => {
-      frame.remove();
-      this.#shell = this.#openShell();
-    });
-    return { frame, caller: new Caller(frame.channelNamed(showChannelName)) };
-  }
-
-  /** must: `blobs` hold every blob that the body is read from, as the frame is given no other. */
-  async show(body: Link<unknown>, blobs: Iterable<Blob>): Promise<void> {
-    await this.#shell.caller.call(showCall, (attach) => ({ body: attach(body, blobs) }));
+    await new Caller(frame.channelNamed(showChannelName)).call(showCall, (attach) => ({
+      body: attach(body, blobs),
+    }));
   }
 
   remove(): void {
-    this.#shell.frame.remove();
+    this.#frame?.remove();
     this.#box.remove();
   }
 }

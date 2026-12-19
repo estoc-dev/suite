@@ -142,10 +142,12 @@ describe("a sandbox frame", () => {
     expect(await articlePage.evaluate(() => origin)).toBe(new URL(origin).origin);
     expect(frame.url()).toBe("about:srcdoc");
     await page.evaluate(() => globalThis.showMarkup("<p>A key signs for its holder.</p>"));
-    expect(await frame.evaluate(() => document.body.innerHTML)).toBe("<p>A key signs for its holder.</p>");
+    expect(await findSandboxFrame(page).evaluate(() => document.body.innerHTML)).toBe(
+      "<p>A key signs for its holder.</p>",
+    );
   });
 
-  it("sends no request as a link takes the frame itself to its address, and starts over to show the next body", async () => {
+  it("sends no request as a link takes the frame itself to its address, and goes on to show the next body", async () => {
     const { page, origin, requestedPaths } = await openPage();
     await page.evaluate(
       (article) => globalThis.showMarkup(`<a href="${article}" target="_self">Read more</a>`),
@@ -153,7 +155,7 @@ describe("a sandbox frame", () => {
     );
     const frame = findSandboxFrame(page);
     await frame.getByRole("link", { name: "Read more" }).click();
-    await vi.waitFor(() => expect(findSandboxFrame(page)).not.toBe(frame));
+    await vi.waitFor(() => expect(frame.url()).not.toBe("about:srcdoc"));
     expect(requestedPaths).not.toContain("/article");
     expect(page.context().pages()).toHaveLength(1);
     await page.evaluate(() => globalThis.showMarkup("<p>A key signs for its holder.</p>"));
@@ -162,10 +164,35 @@ describe("a sandbox frame", () => {
     );
   });
 
-  it("fails the showing of a body whose schema it has no reading for, with the reason", async () => {
+  it("shows a body right after one whose markup takes the frame elsewhere at once", async () => {
+    const { page, origin, requestedPaths } = await openPage();
+    await page.evaluate(async (article) => {
+      await globalThis.showMarkup(`<meta http-equiv="refresh" content="0; url=${article}" /><p>Old post</p>`);
+      await globalThis.showMarkup("<p>New post</p>");
+    }, `${origin}article`);
+    expect(await findSandboxFrame(page).evaluate(() => document.body.innerHTML)).toBe("<p>New post</p>");
+    expect(requestedPaths).not.toContain("/article");
+  });
+
+  it("goes on showing a body past the time at which the one before it was to take the frame elsewhere", async () => {
+    const { page, origin, requestedPaths } = await openPage();
+    await page.evaluate(async (article) => {
+      await globalThis.showMarkup(`<meta http-equiv="refresh" content="1; url=${article}" /><p>Old post</p>`);
+      await globalThis.showMarkup("<p>New post</p>");
+    }, `${origin}article`);
+    const frame = findSandboxFrame(page);
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(findSandboxFrame(page)).toBe(frame);
+    expect(await frame.evaluate(() => document.body.innerHTML)).toBe("<p>New post</p>");
+    expect(requestedPaths).not.toContain("/article");
+  });
+
+  it("fails the showing of a body whose schema it has no reading for, with the reason, and shows the one before it no longer", async () => {
     const { page } = await openPage();
+    await page.evaluate(() => globalThis.showMarkup("<p>A key signs for its holder.</p>"));
     const outcome = await page.evaluate(() => globalThis.showPlainBody("plain").catch(String));
     expect(outcome).toMatch(/^Error: .+ is not a schema read here$/);
+    expect(await findSandboxFrame(page).evaluate(() => document.body.innerHTML)).toBe("");
   });
 
   it("leaves nothing in the page once it is removed", async () => {

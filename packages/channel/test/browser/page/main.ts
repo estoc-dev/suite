@@ -4,7 +4,6 @@ import { halfCall } from "../../call-kinds.ts";
 declare global {
   var openSandboxedFrame: () => ServingFrame;
   var removeSandboxedFrame: () => void;
-  var waitUntilSandboxedFrameLoadsAnotherDocument: () => Promise<void>;
   var halveInFrame: (dividend: number) => Promise<number>;
   var waitInFrame: (dividend: number) => void;
   var waitingCallOutcome: Promise<string>;
@@ -18,8 +17,6 @@ globalThis.openSandboxedFrame = () => {
 };
 
 globalThis.removeSandboxedFrame = () => servingFrame.remove();
-
-globalThis.waitUntilSandboxedFrameLoadsAnotherDocument = () => servingFrame.hasLoadedAnotherDocument;
 
 const callNamed = (name: string, dividend: number) =>
   new Caller(servingFrame.channelNamed(name)).call(halfCall, () => ({ dividend }));

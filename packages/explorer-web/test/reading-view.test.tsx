@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
 import { bodyReading } from "../src/body-reading.tsx";
 import type { Reading, ReadingAs } from "../src/reading.ts";
-import { ReadingView } from "../src/reading-view.tsx";
+import { ReadingListener, ReadingView } from "../src/reading-view.tsx";
 import { FrameScript } from "../src/sandbox-frame-view.tsx";
 import { signatureReading } from "../src/signature-reading.tsx";
 
@@ -15,14 +15,19 @@ const signedIdentity = await publish(root, { at: 0 });
 const body = encodeMarkdownBody("a *word*");
 const signature = await signatures.sign(body, root, signedIdentity);
 
-function renderReading(reading: Reading): { view: HTMLElement; reactRoot: Root } {
+function renderReading(
+  reading: Reading,
+  listenToReading: (isRead: Promise<void>) => void = () => {},
+): { view: HTMLElement; reactRoot: Root } {
   const view = document.createElement("div");
   document.body.append(view);
   const reactRoot = createRoot(view);
   flushSync(() =>
     reactRoot.render(
       <FrameScript value="">
-        <ReadingView reading={reading} />
+        <ReadingListener value={listenToReading}>
+          <ReadingView reading={reading} />
+        </ReadingListener>
       </FrameScript>,
     ),
   );
@@ -77,6 +82,16 @@ describe("the view of a reading", () => {
       expect(textsOf(view, "p")).toEqual(["Not read by this page as a framed value", error.message]),
     );
     expect(view.querySelector(".shown")).toBeNull();
+  });
+
+  it("tells what holds it of a reading that it leaves to a frame as it is committed, and of none that it reads itself", () => {
+    const isRead = new Promise<void>(() => {});
+    const readings: Promise<void>[] = [];
+    const listenToReading = (reading: Promise<void>) => readings.push(reading);
+    renderReading({ kind: "read", as: framedReadingAs(isRead), value: undefined }, listenToReading);
+    renderReading({ kind: "read", as: signatureReading, value: signature }, listenToReading);
+    expect(readings).toHaveLength(1);
+    expect(readings[0]).toBe(isRead);
   });
 
   it("removes the frame of a body as the view is taken out, so what the frame was asked fails", async () => {

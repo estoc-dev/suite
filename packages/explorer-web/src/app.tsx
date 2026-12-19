@@ -19,6 +19,7 @@ import { LinksView } from "./links-view.tsx";
 import { ListView } from "./list-view.tsx";
 import { actionsPlace, fragmentOf, type HistoryEntryID, type Place, placeIn, schemasPlace } from "./place.ts";
 import { findShownList, PlaceReader, type PlaceSource, type ShownPlace } from "./place-reading.ts";
+import { ReadingListener } from "./reading-view.tsx";
 import { FrameScript } from "./sandbox-frame-view.tsx";
 import { messageOf } from "./text.ts";
 
@@ -83,10 +84,18 @@ function placeView(shownPlace: ShownPlace): ReactNode {
 
 // why: the browser applies the scroll of an entry of its history once the promise of the handler resolves, so
 // the place has to be in the document by then, with its height. A layout effect runs once the place is
-// committed, which it is not while the fallback is shown in its stead.
-function VisitShown({ visit, onShow }: { visit: Visit; onShow: (visit: Visit) => void }): null {
+// committed, which it is not while the fallback is shown in its stead, and after the layout effects of the place.
+function VisitShown({
+  visit,
+  onShow,
+  children,
+}: {
+  visit: Visit;
+  onShow: (visit: Visit) => void;
+  children: ReactNode;
+}): ReactNode {
   useLayoutEffect(() => onShow(visit), [visit, onShow]);
-  return null;
+  return children;
 }
 
 function Explorer({
@@ -154,9 +163,17 @@ function App({ source }: { source: PlaceSource }) {
   // why: a visit is read after the one that was asked for last, which the page may not show yet.
   const lastVisit = useRef(visit);
   const pendingVisits = useRef<{ readonly visit: Visit; readonly settle: () => void }[]>([]);
+  const readingsOfPlace = useRef<Promise<void>[]>([]);
+  const listenToReading = useCallback((isRead: Promise<void>) => {
+    readingsOfPlace.current.push(isRead);
+  }, []);
+  // why: a value that the page leaves to a frame is laid out as the frame shows it, after the place is committed,
+  // so a visit is settled once each such reading of its place is done.
   const settleVisitsThrough = useCallback((shownVisit: Visit) => {
-    const index = pendingVisits.current.findIndex((pendingVisit) => pendingVisit.visit === shownVisit);
-    for (const pendingVisit of pendingVisits.current.splice(0, index + 1)) pendingVisit.settle();
+    void Promise.allSettled(readingsOfPlace.current.splice(0)).then(() => {
+      const index = pendingVisits.current.findIndex((pendingVisit) => pendingVisit.visit === shownVisit);
+      for (const pendingVisit of pendingVisits.current.splice(0, index + 1)) pendingVisit.settle();
+    });
   }, []);
   // why: a layout effect, which React runs as it commits the page, where it may run a passive one once the browser
   // has made a navigation that the page then misses.
@@ -187,8 +204,11 @@ function App({ source }: { source: PlaceSource }) {
         </main>
       }
     >
-      <VisitShown visit={visit} onShow={settleVisitsThrough} />
-      <Explorer lists={reader.lists} visit={visit} isPending={isPending} />
+      <ReadingListener value={listenToReading}>
+        <VisitShown visit={visit} onShow={settleVisitsThrough}>
+          <Explorer lists={reader.lists} visit={visit} isPending={isPending} />
+        </VisitShown>
+      </ReadingListener>
     </Suspense>
   );
 }

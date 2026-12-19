@@ -13,6 +13,9 @@ const root = fileURLToPath(new URL("../..", import.meta.url));
 const runtimeMain = fileURLToPath(new URL("../../../explorer/src/main.ts", import.meta.url));
 const sampleMain = fileURLToPath(new URL("../../../explorer/src/sample.ts", import.meta.url));
 const sampleBody = encodeMarkdownBody("Written on day 1.\n\n- one\n- two");
+const longSampleBody = encodeMarkdownBody(
+  Array.from({ length: 40 }, (_, at) => `Paragraph ${at + 1} of a post longer than a page.`).join("\n\n"),
+);
 
 let builtPages: string;
 let browser: Browser;
@@ -127,6 +130,14 @@ async function createFolder(): Promise<string> {
   return folder;
 }
 
+async function writeSample(): Promise<string> {
+  const database = join(await createFolder(), "store.db");
+  const sample = spawn(process.execPath, [sampleMain, database], { stdio: "inherit" });
+  const [exitCode] = await once(sample, "exit");
+  expect(exitCode).toBe(0);
+  return database;
+}
+
 const readBand = "Read by this page as the body of a post";
 
 /** must: call this before the reading is drawn, and draw one alone until it gives `lastText`. */
@@ -160,11 +171,7 @@ describe("the page of a store that a runtime of the machine holds", () => {
   });
 
   it("shows a body in a frame of no origin, as tall as the body and in the style of the page, and not in the page", async () => {
-    const database = join(await createFolder(), "store.db");
-    const sample = spawn(process.execPath, [sampleMain, database], { stdio: "inherit" });
-    const [exitCode] = await once(sample, "exit");
-    expect(exitCode).toBe(0);
-    const { address } = await startRuntime(database);
+    const { address } = await startRuntime(await writeSample());
     const page = await openPage(address);
     const bandTexts = recordBandTexts(page, readBand);
     await page.goto(`${address}#${sampleBody.link}`);
@@ -186,5 +193,20 @@ describe("the page of a store that a runtime of the machine holds", () => {
       })
       .toBe(0);
     expect(await page.locator(".reading li").count()).toBe(0);
+  });
+
+  it("goes back to where it was in a body longer than the view", async () => {
+    const { address } = await startRuntime(await writeSample());
+    const page = await openPage(`${address}#${longSampleBody.link}`);
+    await page.getByText(readBand).waitFor();
+    const bottom = await page.evaluate(() => {
+      scrollTo(0, document.documentElement.scrollHeight);
+      return scrollY;
+    });
+    expect(bottom).toBeGreaterThan(0);
+    await page.locator("h2:has-text('Linked from') + section a").first().click();
+    await expect.poll(() => page.locator("iframe").count()).toBe(0);
+    await page.goBack();
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(bottom);
   });
 });

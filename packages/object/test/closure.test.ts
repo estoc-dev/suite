@@ -9,11 +9,13 @@ import {
   encodeSchema,
   type Link,
   LinkValue,
+  setOf,
   TaggedObject,
 } from "../src/index.ts";
 
 const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
 const pair = encodeSchema({ title: "Pair", fields: { a: { type: "link" }, b: { type: "link" } } });
+const group = encodeSchema({ title: "Group", fields: { members: { type: "set", items: { type: "link" } } } });
 const pointerTo = (link: Link<unknown>) => encodeObject(pointer, { to: new LinkValue(link) });
 const readerOf = (...blobs: Blob[]) => new Map(blobs.map((blob) => [blob.link, blob] as const));
 
@@ -105,13 +107,13 @@ describe("the closure read of an object", () => {
   });
 
   it.each([
-    ["first", (holding: Blob, naming: Blob) => ({ a: new LinkValue(holding), b: new LinkValue(naming) })],
-    ["last", (holding: Blob, naming: Blob) => ({ a: new LinkValue(naming), b: new LinkValue(holding) })],
+    ["first", (withText: Blob, withLinkOnly: Blob) => ({ a: new LinkValue(withText), b: new LinkValue(withLinkOnly) })],
+    ["last", (withText: Blob, withLinkOnly: Blob) => ({ a: new LinkValue(withLinkOnly), b: new LinkValue(withText) })],
   ])("holds a blob that two objects link to, where the object linked %s holds it", async (_, dataOf) => {
-    const naming = encodeObject(pair, { a: new LinkValue(text.link), b: new LinkValue(text.link) });
-    const closure = await Closure.readFrom(encodeObject(pair, dataOf(pointerHolding(text), naming)));
+    const objectWithLinkOnly = encodeObject(pair, { a: new LinkValue(text.link), b: new LinkValue(text.link) });
+    const closure = await Closure.readFrom(encodeObject(pair, dataOf(pointerHolding(text), objectWithLinkOnly)));
     expect(new Set(closure.blobs.keys())).toEqual(
-      new Set([closure.root, inner, naming, text, ...pointer.blobs, pair].map(({ link }) => link)),
+      new Set([closure.root, inner, objectWithLinkOnly, text, ...pointer.blobs, pair].map(({ link }) => link)),
     );
   });
 
@@ -125,6 +127,35 @@ describe("the closure read of an object", () => {
     expect(new Set(closure.blobs.keys())).toEqual(
       new Set([closure.root, holdingLeft, left, right, ...pair.blobs].map(({ link }) => link)),
     );
+  });
+
+  describe("where a set is given two members of one link", () => {
+    const [left, right] = [new Blob(Uint8Array.of(1)), new Blob(Uint8Array.of(2))];
+    const objectWithBoth = encodeObject(pair, { a: new LinkValue(left), b: new LinkValue(right) });
+    const objectWithLeft = encodeObject(pair, { a: new LinkValue(left), b: new LinkValue(right.link) });
+    const objectWithRight = encodeObject(pair, { a: new LinkValue(left.link), b: new LinkValue(right) });
+    const groupOf = (...members: (Blob | Link<unknown>)[]) =>
+      encodeObject(group, { members: setOf(members.map((member) => new LinkValue(member))) });
+    const linksOfWhole = new Set(
+      [groupOf(objectWithBoth), objectWithBoth, left, right, ...group.blobs, pair].map(({ link }) => link),
+    );
+
+    it.each([
+      ["each holds one of the two blobs they link to", [objectWithLeft, objectWithRight]],
+      ["one holds both blobs and the other one of them", [objectWithBoth, objectWithLeft]],
+      ["one holds an object with both blobs and the other is made of the link", [objectWithBoth, objectWithBoth.link]],
+    ])("holds one member, and the blobs that either member holds in either order, where %s", async (_, members) => {
+      for (const root of [groupOf(...members), groupOf(...members.toReversed())]) {
+        expect(root.data.members).toHaveLength(1);
+        expect(new Set((await Closure.readFrom(root)).blobs.keys())).toEqual(linksOfWhole);
+      }
+    });
+
+    it("is refused where neither member holds a blob", async () => {
+      const reading = Closure.readFrom(groupOf(objectWithLeft, objectWithLeft.link));
+      await expect(reading).rejects.toBeInstanceOf(AbsentBlob);
+      await expect(reading).rejects.toMatchObject({ link: right.link });
+    });
   });
 
   it("of a data object is, to the compiler, a closure of that data object", () => {

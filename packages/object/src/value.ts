@@ -1,20 +1,20 @@
 import { Blob, isLink, type Link } from "./link.ts";
 
-let heldBlobOf: (value: UntypedLinkValue) => Blob | undefined;
+let heldBlobsOf: (value: UntypedLinkValue) => readonly Blob[];
 
 class UntypedLinkValue {
   readonly link: Link<unknown>;
-  readonly #heldBlob: Blob | undefined;
+  readonly #heldBlobs: readonly Blob[];
 
-  constructor(target: Link<unknown> | Blob) {
+  constructor(target: Link<unknown> | Blob, heldBlobs: readonly Blob[] = target instanceof Blob ? [target] : []) {
     const link = target instanceof Blob ? target.link : target;
     if (!isLink(link)) throw new Error("a link is sha256: and 64 lowercase hex digits");
     this.link = link;
-    this.#heldBlob = target instanceof Blob ? target : undefined;
+    this.#heldBlobs = heldBlobs;
   }
 
   static {
-    heldBlobOf = (value) => value.#heldBlob;
+    heldBlobsOf = (value) => value.#heldBlobs;
   }
 }
 
@@ -93,8 +93,17 @@ export function* linksIn(value: Value): Generator<Link<unknown>> {
 
 /** why: not exported from this package, so that what an object links to is read of the object. */
 export function* collectHeldBlobs(value: Value): Generator<Blob> {
-  for (const linkValue of collectLinkValues(value)) {
-    const blob = heldBlobOf(linkValue);
-    if (blob !== undefined) yield blob;
-  }
+  for (const linkValue of collectLinkValues(value)) yield* heldBlobsOf(linkValue);
+}
+
+/**
+ * - why: items that encode to the same bytes are one member of a set, and each may hold blobs that the
+ *   others do not, so the member holds those of them all. Only a link is merged, as a set holds no
+ *   array or map.
+ * - must: the two items encode to the same bytes.
+ */
+export function mergeHeldBlobs(item: Value, sameItem: Value): Value {
+  return item instanceof UntypedLinkValue && sameItem instanceof UntypedLinkValue
+    ? new UntypedLinkValue(item.link, [...heldBlobsOf(item), ...heldBlobsOf(sameItem)])
+    : item;
 }

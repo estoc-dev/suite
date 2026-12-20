@@ -325,7 +325,7 @@ describe("what an object links to", () => {
     await expect(new TaggedObject(new Blob(outer.bytes)).readLinkedBlob(inner.link)).rejects.toThrow(AbsentBlob);
   });
 
-  it("is absent of an object linked by a blob that was not read as an object, where nothing else held gives the blob", async () => {
+  it("is absent past a blob that was not given as an object, where nothing else held gives it", async () => {
     const innerRead = await encodeObject(pointer, { to: new LinkValue(new Blob(inner.bytes)) }).readLinkedBlob(
       inner.link,
     );
@@ -359,7 +359,7 @@ describe("what an object links to", () => {
     expect(await innerRead.readLinkedBlob(photo.link)).toBe(photo);
   });
 
-  it("is read of a reader that holds a part of the closure, up to a link the reader gives no blob for, by an error that has the link", async () => {
+  it("is read of a reader that holds a part of the closure, and absent at the link the reader gives no blob for", async () => {
     const outerRead = await readObject(plainBlobsOf(outer, inner), outer.link, pointer);
     expect(outerRead.data.to.link).toBe(inner.link);
     const innerRead = await outerRead.readLinkedBlob(inner.link);

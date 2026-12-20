@@ -10,8 +10,8 @@ let fieldsOfObject: (object: TaggedObject) => ValueMap;
 let readerOfObject: (object: TaggedObject) => Reader;
 
 /**
- * why: a link names the same bytes whatever gives them, so an object reads all of its closure from one reader:
- * here the blobs held, and then what each object among them reads from.
+ * why: a blob reached by one path may link to what only another path gives, and a link names the same bytes
+ * whatever gives them, so an object reads all of its closure from one reader.
  */
 export class HeldBlobs implements Reader {
   readonly #blobs: ReadonlyMap<Link<unknown>, Blob>;

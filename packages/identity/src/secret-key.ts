@@ -1,8 +1,18 @@
-import { type Blob, type DataObject, encodeObject, type Link, LinkValue, type Reader, readObject } from "@estoc/object";
-import { type DataOf, link, schema, secretSchema } from "@estoc/schema";
+import {
+  type Blob,
+  blobsOf,
+  type DataObject,
+  encodeObject,
+  type Link,
+  LinkValue,
+  Model,
+  type Reader,
+  readObject,
+} from "@estoc/object";
+import { type DataOf, link, type SecretData, schema, secretSchema } from "@estoc/schema";
 import { distinctBlobsOf } from "./blobs.ts";
 import { type CurveScheme, isCurveScheme } from "./key/curves.ts";
-import { isSameKey, type Scheme } from "./key/interface.ts";
+import { isSameKey } from "./key/interface.ts";
 import type { Key, Keys } from "./key/keys.ts";
 import { type Signer, SoftwareSigner } from "./signer.ts";
 
@@ -10,11 +20,29 @@ export const secretKeySchema = schema("Secret Key", { key: link(), secret: link(
 
 export type SecretKeyData = DataOf<typeof secretKeySchema>;
 
-export interface SecretKeyObject {
-  readonly link: Link<unknown>;
+export class SecretKey extends Model<SecretKeyData> {
   readonly key: Key;
   readonly signer: Signer;
-  readonly blobs: readonly Blob[];
+  readonly #secret: DataObject<SecretData>;
+
+  constructor(object: DataObject<SecretKeyData>, key: Key, secret: DataObject<SecretData>) {
+    super(object);
+    if (object.data.key.link !== key.link) throw new Error(`${object.link} does not link to ${key.link} as its key`);
+    if (object.data.secret.link !== secret.link)
+      throw new Error(`${object.link} does not link to ${secret.link} as its secret`);
+    const { scheme } = key;
+    if (!isCurveScheme(scheme)) throw new Error(`the ${scheme.name} scheme is not one a curve signs in`);
+    const signer = SoftwareSigner.fromSecretKey(scheme, secret.data.bytes);
+    if (!isSameKey(signer.publicKey, key))
+      throw new Error(`the secret ${object.link} links to is not that of ${key.link}`);
+    this.key = key;
+    this.signer = signer;
+    this.#secret = secret;
+  }
+
+  get blobs(): readonly Blob[] {
+    return distinctBlobsOf(this.object, [...blobsOf(this.#secret), ...this.key.blobs]);
+  }
 }
 
 export class SecretKeys {
@@ -30,37 +58,23 @@ export class SecretKeys {
     return scheme !== undefined && isCurveScheme(scheme) ? scheme : undefined;
   }
 
-  generate(scheme: CurveScheme): SecretKeyObject {
+  generate(scheme: CurveScheme): SecretKey {
     return this.encode(scheme, scheme.curve.randomSecretKey());
   }
 
-  encode(scheme: CurveScheme, secretKey: Uint8Array): SecretKeyObject {
-    // why: `read` refuses a Secret Key in a scheme `curveScheme` did not make, and the type of an
-    // argument does not say what made it.
-    refuseUnlessCurveScheme(scheme);
-    const signer = SoftwareSigner.fromSecretKey(scheme, secretKey);
-    const key = this.#keys.encode(signer.publicKey);
+  encode(scheme: CurveScheme, secretKey: Uint8Array): SecretKey {
+    const key = this.#keys.encode(SoftwareSigner.fromSecretKey(scheme, secretKey).publicKey);
     const secret = encodeObject(secretSchema, { bytes: secretKey });
     const object = encodeObject(this.schema, { key: new LinkValue(key.link), secret: new LinkValue(secret.link) });
-    return secretKeyOf(object, key, signer, secret);
+    return new SecretKey(object, key, secret);
   }
 
-  async read(link: Link<unknown>, reader: Reader): Promise<SecretKeyObject> {
+  async read(link: Link<unknown>, reader: Reader): Promise<SecretKey> {
     const object = await readObject(reader, link, this.schema);
-    const key = await this.#keys.read(object.data.key.link, reader);
-    const { scheme } = key;
-    refuseUnlessCurveScheme(scheme);
-    const secret = await readObject(reader, object.data.secret.link, secretSchema);
-    const signer = SoftwareSigner.fromSecretKey(scheme, secret.data.bytes);
-    if (!isSameKey(signer.publicKey, key)) throw new Error(`the secret ${link} links to is not that of ${key.link}`);
-    return secretKeyOf(object, key, signer, secret);
+    return new SecretKey(
+      object,
+      await this.#keys.read(object.data.key.link, reader),
+      await readObject(reader, object.data.secret.link, secretSchema),
+    );
   }
-}
-
-function refuseUnlessCurveScheme(scheme: Scheme): asserts scheme is CurveScheme {
-  if (!isCurveScheme(scheme)) throw new Error(`the ${scheme.name} scheme is not one a curve signs in`);
-}
-
-function secretKeyOf(object: DataObject<SecretKeyData>, key: Key, signer: Signer, secret: DataObject): SecretKeyObject {
-  return { link: object.link, key, signer, blobs: distinctBlobsOf(object, [...distinctBlobsOf(secret), ...key.blobs]) };
 }

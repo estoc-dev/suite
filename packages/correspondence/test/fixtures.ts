@@ -1,4 +1,4 @@
-import { ed25519, identityKit, type SecretKeyObject, type SignatureData } from "@estoc/identity";
+import { ed25519, identityKit, type SecretKey, type SignatureData } from "@estoc/identity";
 import { mailboxSchema } from "@estoc/mailbox";
 import {
   type Blob,
@@ -79,7 +79,7 @@ export async function queryableHolding(...held: readonly HeldObject[]): Promise<
   return queryable;
 }
 
-export const recordSecretKey = (store: Store, { link, blobs }: SecretKeyObject) =>
+export const recordSecretKey = (store: Store, { link, blobs }: SecretKey) =>
   store.commit({ statements: [link], blobs });
 
 export const receive = ({ link, blobs }: HeldObject, queryable: Queryable, at?: number) =>

@@ -1,5 +1,5 @@
 import { httpTransport } from "@estoc/mailbox/http";
-import { DataObject, encodeObject } from "@estoc/object";
+import { type Blob, blobsOf, DataObject, encodeObject, Model } from "@estoc/object";
 import type { DataOf } from "@estoc/schema";
 import { hex } from "@scure/base";
 import { CarrierOrigin } from "../carrier-origin.ts";
@@ -8,13 +8,16 @@ import { fetchBundle, postPublicKey } from "./requests.ts";
 
 type HttpTransportData = DataOf<typeof httpTransport.schema>;
 
-export class MailboxOffer {
-  readonly object: DataObject<MailboxOfferData>;
+export class MailboxOffer extends Model<MailboxOfferData> {
   readonly #origin: CarrierOrigin;
 
   constructor(object: DataObject<MailboxOfferData>) {
-    this.object = object;
+    super(object);
     this.#origin = new CarrierOrigin(object.data.origin);
+  }
+
+  get blobs(): readonly Blob[] {
+    return blobsOf(this.object);
   }
 
   /**
@@ -22,7 +25,7 @@ export class MailboxOffer {
    * only by the offer that it makes itself.
    */
   async open(publicKey: Uint8Array): Promise<DataObject<HttpTransportData>> {
-    await postPublicKey(this.#origin.urlAt(`/${this.object.link}`), publicKey);
+    await postPublicKey(this.#origin.urlAt(`/${this.link}`), publicKey);
     return encodeObject(httpTransport.schema, { url: this.#origin.urlAt(`/${hex.encode(publicKey)}`).href });
   }
 }

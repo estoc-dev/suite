@@ -2,6 +2,7 @@ import { httpTransport } from "@estoc/mailbox/http";
 import { hex } from "@scure/base";
 import { describe, expect, it } from "vitest";
 import { MailboxOffer } from "../../src/client/mailbox-offer.ts";
+import { mailboxOfferSchema } from "../../src/schemas.ts";
 import { memoryCarrier, offerAt, startCarrier, startServer, terms } from "../fixtures.ts";
 import { fetchOfferAt } from "./fixtures.ts";
 
@@ -11,6 +12,14 @@ describe("a carrier's offer of mailboxes", () => {
   it("is the one that the carrier at an origin answers with, which names that origin", async () => {
     const { origin } = await startCarrier();
     expect((await fetchOfferAt(origin)).object.data).toEqual({ origin, ...terms });
+  });
+
+  it("has as blobs its object and the closure of its schema", async () => {
+    const offer = await fetchOfferAt((await startCarrier()).origin);
+    expect(offer.blobs.map(({ link }) => link)).toEqual([
+      offer.link,
+      ...mailboxOfferSchema.blobs.map(({ link }) => link),
+    ]);
   });
 
   it("is refused when it names another origin than the one that answered with it", async () => {

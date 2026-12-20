@@ -164,13 +164,13 @@ describe("the page", () => {
     const root = show(sourceOf(listOf("Entries", entriesOf(3)), listOf("Others", [])));
     await vi.waitFor(() => expect(cellsOf(root)).toHaveLength(3));
     expect(textsOf(root, "h1")).toEqual(["Entries"]);
-    expect(hrefsOf(root, "header a")).toEqual([
+    expect(hrefsOf(root, ".places a")).toEqual([
       ["Entries", "#list=Entries"],
       ["Others", "#list=Others"],
       ["Schemas", "#schemas"],
       ["Actions", "#actions"],
     ]);
-    expect(textsOf(root, "header [aria-current]")).toEqual(["Entries"]);
+    expect(textsOf(root, ".places [aria-current]")).toEqual(["Entries"]);
   });
 
   it("shows a column for each field of the row schema and a row for each row of the page, in the order of the list", async () => {
@@ -222,7 +222,7 @@ describe("the page", () => {
     expect(cellsOf(root)[0]).toEqual(["", "entry 70", "70"]);
     await open("#list=Others");
     expect(cellsOf(root)).toEqual([["", "entry 0", "0"]]);
-    expect(textsOf(root, "header [aria-current]")).toEqual(["Others"]);
+    expect(textsOf(root, ".places [aria-current]")).toEqual(["Others"]);
   });
 
   it("says how a list is ordered", async () => {
@@ -282,11 +282,11 @@ describe("the page", () => {
     );
     expect(textsOf(root, "h1")).toEqual(["Blob"]);
     expect(textsOf(root, ".head .title")).toEqual(["Entry"]);
-    expect(textsOf(root, "header a")).toEqual(["Entries", "Schemas", "Actions"]);
-    expect(textsOf(root, "header [aria-current]")).toEqual([]);
+    expect(textsOf(root, ".places a")).toEqual(["Entries", "Schemas", "Actions"]);
+    expect(textsOf(root, ".places [aria-current]")).toEqual([]);
     await open("#list=Entries");
     expect(cellsOf(root)).toEqual([["", "entry 0", "0"]]);
-    expect(textsOf(root, "header [aria-current]")).toEqual(["Entries"]);
+    expect(textsOf(root, ".places [aria-current]")).toEqual(["Entries"]);
   });
 
   it("shows another blob once the fragment names it", async () => {
@@ -468,7 +468,7 @@ describe("the page", () => {
         start === 0 ? Promise.reject(new Error("the channel is closed")) : source.page(list, start, limit),
     });
     await vi.waitFor(() => expect(textsOf(root, "main [role=alert]")).toEqual(["the channel is closed"]));
-    expect(textsOf(root, "header a")).toEqual(["Entries", "Schemas", "Actions"]);
+    expect(textsOf(root, ".places a")).toEqual(["Entries", "Schemas", "Actions"]);
     await open("#list=Entries&from=70");
     expect(cellsOf(root)[0]).toEqual(["", "entry 70", "70"]);
     expect(textsOf(root, "[role=alert]")).toEqual([]);
@@ -506,7 +506,7 @@ describe("the page of the actions", () => {
       ["Greet", placeOf(greet)],
       ["Tick", placeOf(tick)],
     ]);
-    expect(textsOf(root, "header [aria-current]")).toEqual(["Actions"]);
+    expect(textsOf(root, ".places [aria-current]")).toEqual(["Actions"]);
   });
 
   it("lists the actions again after a read of them that failed, and reads them once from then on", async () => {
@@ -558,7 +558,7 @@ describe("the page of an action", () => {
       ["others", ""],
     ]);
     expect(hrefsOf(root, "tbody a")).toEqual([["Entry", `#${entrySchema.link}`]]);
-    expect(textsOf(root, "header [aria-current]")).toEqual([]);
+    expect(textsOf(root, ".places [aria-current]")).toEqual([]);
   });
 
   it("has the runtime perform the action on what was typed, shows the result and the commits, and leads to the object the result links to", async () => {
@@ -1133,7 +1133,7 @@ describe("the page of a set of links", () => {
       `The objects the store holds that link to ${target}. Read from every blob the store holds, so one may be an object that a stranger sent.`,
     ]);
     expect(textsOf(root, ".turns")).toEqual(["Objects 1 to 50 of 120Next"]);
-    expect(textsOf(root, "header [aria-current]")).toEqual([]);
+    expect(textsOf(root, ".places [aria-current]")).toEqual([]);
   });
 
   it("shows the objects that fit a schema, and says which schema", async () => {
@@ -1151,7 +1151,7 @@ describe("the page of a set of links", () => {
     const root = show(sourceWithLinks(sourceOf(), { objects: [[schemaRoot.link, schema]] }));
     await vi.waitFor(() => expect(textsOf(root, ".sources a")).toEqual([schema]));
     expect(textsOf(root, "h1")).toEqual(["Schemas"]);
-    expect(textsOf(root, "header [aria-current]")).toEqual(["Schemas"]);
+    expect(textsOf(root, ".places [aria-current]")).toEqual(["Schemas"]);
     expect(textsOf(root, "main > .note")).toEqual([
       "The objects the store holds whose kind is the schema root. Read from every blob the store holds, so one may be an object that a stranger sent.",
     ]);

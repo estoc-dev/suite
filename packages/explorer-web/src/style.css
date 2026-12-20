@@ -1,6 +1,8 @@
 @import "@estoc/palette/palette.css";
 
 :root {
+  --header-height: 48px;
+  scroll-padding-top: var(--header-height);
   font-family: system-ui, sans-serif;
   font-size: 14px;
   line-height: 1.45;
@@ -81,11 +83,11 @@ th,
   text-underline-offset: 0.15em;
 }
 
-header nav .link {
+.places .link {
   text-decoration: none;
 }
 
-header nav .link:hover {
+.places .link:hover {
   text-decoration: underline;
 }
 
@@ -96,12 +98,15 @@ header nav .link:hover {
 }
 
 header {
+  position: sticky;
+  top: 0;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px 24px;
-  min-height: 32px;
-  padding: 8px 24px;
+  justify-content: space-between;
+  gap: 24px;
+  box-sizing: border-box;
+  height: var(--header-height);
+  padding: 0 24px;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
 }
@@ -110,28 +115,22 @@ header {
   font-weight: 600;
 }
 
-header nav {
+.places {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 16px;
+  padding: 8px 24px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
 }
 
-header [aria-current] {
+.places [aria-current] {
   color: var(--ink);
   font-weight: 500;
 }
 
 .status {
-  position: fixed;
-  top: 8px;
-  right: 24px;
-  margin: 0;
-  padding: 4px 12px;
   color: var(--attention);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  pointer-events: none;
 }
 
 main {

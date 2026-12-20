@@ -116,38 +116,34 @@ function Explorer({
     <>
       <header>
         <span className="brand">Explorer</span>
-        <nav>
-          {lists.value.map((list) => (
-            <a
-              key={list.name}
-              className="link"
-              href={fragmentOf({ list: list.name })}
-              aria-current={list === shownList ? "page" : undefined}
-            >
-              {list.name}
-            </a>
-          ))}
-          <a
-            className="link"
-            href={fragmentOf(schemasPlace)}
-            aria-current={place !== undefined && "schemas" in place ? "page" : undefined}
-          >
-            Schemas
-          </a>
-          <a
-            className="link"
-            href={fragmentOf(actionsPlace)}
-            aria-current={place === actionsPlace ? "page" : undefined}
-          >
-            Actions
-          </a>
-        </nav>
         {isPending && (
           <p className="status" role="status">
             Reading the store.
           </p>
         )}
       </header>
+      <nav className="places">
+        {lists.value.map((list) => (
+          <a
+            key={list.name}
+            className="link"
+            href={fragmentOf({ list: list.name })}
+            aria-current={list === shownList ? "page" : undefined}
+          >
+            {list.name}
+          </a>
+        ))}
+        <a
+          className="link"
+          href={fragmentOf(schemasPlace)}
+          aria-current={place !== undefined && "schemas" in place ? "page" : undefined}
+        >
+          Schemas
+        </a>
+        <a className="link" href={fragmentOf(actionsPlace)} aria-current={place === actionsPlace ? "page" : undefined}>
+          Actions
+        </a>
+      </nav>
       <main>
         {placeResult.status === "rejected" ? (
           failureView(placeResult.reason)

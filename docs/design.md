@@ -27,9 +27,10 @@ something.
 
 `--ink` is text. `--ink-soft` is text that supports it: counts, labels,
 dates, sizes. Softer text is a token and not opacity, so it keeps its
-contrast on every surface. For the same reason a page that is reading what
-to show next says so in words that stay in view, and does not fade what it
-still shows.
+contrast on every surface. For the same reason a page that is reading keeps
+what it shows at full contrast. When a navigation keeps the current view on
+screen until the next one is ready, a message that it is reading stays in
+view as well.
 
 ## Verdigris
 

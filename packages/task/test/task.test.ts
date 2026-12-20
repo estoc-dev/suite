@@ -96,6 +96,18 @@ describe("a reading", () => {
     await expect(reading.closure(salad.link)).rejects.toThrow(`no blob is given for ${salad.link}`);
   });
 
+  it("reads an object the store held when it began, which reads what it links to, and none that the store came to hold since", async () => {
+    const queryable = newQueryable();
+    const [soup, salad] = [note("soup"), note("salad")];
+    await queryable.store.commit({ roots: [soup] });
+    const reading = await new Tasks(queryable, tickingClock(1000)).reading();
+    await queryable.store.commit({ roots: [salad] });
+    const readSoup = await reading.readObject(soup.link);
+    expect(readSoup).toMatchObject({ bytes: soup.bytes });
+    expect(await readSoup.readLinkedBlob(noteSchema.link)).toMatchObject({ bytes: noteSchema.bytes });
+    await expect(reading.readObject(salad.link)).rejects.toThrow(`no blob is given for ${salad.link}`);
+  });
+
   it("is followed by one at a later time, which reads what a task proposed between them", async () => {
     const queryable = newQueryable();
     const tasks = new Tasks(queryable, tickingClock(1000));

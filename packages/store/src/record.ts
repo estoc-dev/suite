@@ -1,12 +1,4 @@
-import {
-  type Blob,
-  type DataObject,
-  encodeObject,
-  type Link,
-  LinkValue,
-  type TaggedObject,
-  taggedObjectOf,
-} from "@estoc/object";
+import { type Blob, type DataObject, encodeObject, LinkValue, type TaggedObject, taggedObjectOf } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 
 /**
@@ -17,7 +9,7 @@ export const recordSchema = schema("Record", { object: link<TaggedObject>() });
 
 export type RecordObject = DataObject<typeof recordSchema>;
 
-export function recordOf(statement: Link<TaggedObject>): RecordObject {
+export function recordOf(statement: TaggedObject): RecordObject {
   return encodeObject(recordSchema, { object: new LinkValue(statement) });
 }
 

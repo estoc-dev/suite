@@ -134,6 +134,58 @@ describe("a store given a batch with statements", () => {
   });
 });
 
+describe("a store given a statement as an object", () => {
+  const alice = card("Alice");
+  const statement = encodeObject(takenSchema, { card: new LinkValue(alice), at: 1 });
+
+  it("writes its Record with what the statement links to, where the batch gives no blobs", async () => {
+    const { store } = sides();
+    await store.commit({ statements: [statement] });
+    expect([...(await store.closure(recordOf(statement).link)).blobs.keys()]).toEqual(
+      expect.arrayContaining([statement.link, alice.link, takenSchema.link, cardSchema.link, recordSchema.link]),
+    );
+  });
+
+  it("records one that it holds already", async () => {
+    const { backend, store } = sides();
+    await store.commit({ roots: [statement] });
+    expect(await backend.has(recordOf(statement).link)).toBe(false);
+    await store.commit({ statements: [await (await store.snapshot()).readObject(statement.link)] });
+    expect(await backend.has(recordOf(statement).link)).toBe(true);
+  });
+
+  it("records it together with an object that reads the Record of it", async () => {
+    const { backend, store } = sides();
+    const shown = encodeObject(shownSchema, { card: new LinkValue(recordOf(statement)) });
+    await store.commit({ roots: [shown], statements: [statement] });
+    for (const { link } of [shown, recordOf(statement)]) expect(await backend.has(link)).toBe(true);
+  });
+
+  it("refuses an object that reads a Record of what the batch does not record, and keeps none of the batch", async () => {
+    const { backend, store } = sides();
+    const record = recordOf(statement);
+    const shown = encodeObject(shownSchema, { card: new LinkValue(record) });
+    const refusal = store.commit({ roots: [statement, shown] });
+    await expect(refusal).rejects.toThrow(RefusedBatch);
+    await expect(refusal).rejects.toThrow(`${record.link} is a Record, which a batch does not give`);
+    expect(await backend.revision()).toBe(0);
+  });
+});
+
+describe("an object received with a Record among its blobs", () => {
+  it("is refused where it links to the Record and the snapshot does not hold it", async () => {
+    const { store } = sides();
+    const alice = card("Alice");
+    const statement = taken(alice, 1);
+    const record = recordOf(statement);
+    const shown = encodeObject(shownSchema, { card: new LinkValue(record.link) });
+    const blobs = [shown, ...shownSchema.blobs, record, ...recordSchema.blobs, statement, alice];
+    await expect((await store.snapshot()).readReceivedObject(shown.link, blobs)).rejects.toThrow(
+      `${record.link} is a Record, which a batch does not give`,
+    );
+  });
+});
+
 describe("a store given a batch with roots and statements", () => {
   const [alice, bob] = [card("Alice"), card("Bob")];
   const statement = taken(bob, 1);

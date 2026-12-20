@@ -1,5 +1,5 @@
-import { type Blob, blobAt, Closure, type Link, type TaggedObject } from "@estoc/object";
-import { type Batch, blobsReachedFrom, hashedBatchWith, hashedBlobs, recordsOf } from "./batch.ts";
+import { type Blob, blobAt, Closure, type Link, readBlob, TaggedObject } from "@estoc/object";
+import { type Batch, blobsKeptBy, blobsReachedFrom, joinedReader } from "./batch.ts";
 import type { BlobsBackend } from "./blobs-backend.ts";
 import type { SqliteConnection } from "./sqlite.ts";
 
@@ -13,6 +13,8 @@ export interface Snapshot {
   isOf(store: Store): boolean;
   get(link: Link<unknown>): Promise<Blob | undefined>;
   closure(link: Link<unknown>): Promise<Closure<TaggedObject>>;
+  readObject(link: Link<unknown>): Promise<TaggedObject>;
+  readReceivedObject(link: Link<unknown>, blobs: Iterable<Blob>): Promise<TaggedObject>;
 }
 
 /**
@@ -64,6 +66,17 @@ class StoreSnapshot implements Snapshot {
   closure(link: Link<unknown>): Promise<Closure<TaggedObject>> {
     return Closure.readFrom(this, link);
   }
+
+  async readObject(link: Link<unknown>): Promise<TaggedObject> {
+    return new TaggedObject(await readBlob(this, link), this);
+  }
+
+  async readReceivedObject(link: Link<unknown>, blobs: Iterable<Blob>): Promise<TaggedObject> {
+    const receivedBlobs = new Map(Array.from(blobs, (blob) => [blob.link, blob]));
+    await blobsReachedFrom([link], receivedBlobs, (target) => this.#backend.hasAtRevision(this.revision, target));
+    const reader = joinedReader(receivedBlobs, this);
+    return new TaggedObject(await readBlob(reader, link), reader);
+  }
 }
 
 export class StoreOf implements SqliteStore {
@@ -79,12 +92,8 @@ export class StoreOf implements SqliteStore {
     return blobAt(this.#backend, link);
   }
 
-  async commit({ roots = [], statements = [], blobs }: Batch): Promise<number> {
-    const givenBlobs = hashedBlobs(blobs);
-    const hashedBatch = hashedBatchWith(recordsOf(statements, givenBlobs), givenBlobs);
-    return this.#backend.put(
-      await blobsReachedFrom([...roots, ...hashedBatch.records], hashedBatch.blobs, this.#backend),
-    );
+  async commit(batch: Batch): Promise<number> {
+    return this.#backend.put(await blobsKeptBy(batch, (link) => this.#backend.has(link)));
   }
 
   closure(link: Link<unknown>): Promise<Closure<TaggedObject>> {

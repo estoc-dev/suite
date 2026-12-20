@@ -1,4 +1,4 @@
-import { blobsOf, type DataObject, encodeObject, LinkValue } from "@estoc/object";
+import { type DataObject, encodeObject, LinkValue } from "@estoc/object";
 import { type InboundData, type InboundObject, inboundSchema, type ReceivedBundle } from "./inbound.ts";
 import type { Reading, Task, TaskOutcome } from "./task.ts";
 
@@ -17,18 +17,11 @@ export class ReceiveBundleTask implements Task<InboundObject> {
     this.#via = via;
   }
 
-  async outcomeAt({ at }: Reading): Promise<TaskOutcome<InboundObject>> {
-    const data: InboundData = { bundle: new LinkValue(this.#bundle.link), at };
+  async outcomeAt(reading: Reading): Promise<TaskOutcome<InboundObject>> {
+    const bundle = await reading.readReceivedObject(this.#bundle.link, this.#bundle.blobs());
+    const data: InboundData = { bundle: new LinkValue(bundle), at: reading.at };
     const via = this.#via;
-    const inbound = encodeObject(inboundSchema, via === undefined ? data : { ...data, via: new LinkValue(via.link) });
-    const viaBlobs = via === undefined ? [] : blobsOf(via);
-    return {
-      output: inbound,
-      batch: {
-        roots: [this.#bundle.link],
-        statements: [inbound.link],
-        blobs: [...this.#bundle.blobs(), ...blobsOf(inbound), ...viaBlobs],
-      },
-    };
+    const inbound = encodeObject(inboundSchema, via === undefined ? data : { ...data, via: new LinkValue(via) });
+    return { output: inbound, batch: { roots: [bundle], statements: [inbound] } };
   }
 }

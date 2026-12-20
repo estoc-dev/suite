@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { encodeMarkdownBody } from "@estoc/blog";
+import { encodeMarkdownBody, postSchema } from "@estoc/blog";
 import { type Browser, chromium, type Locator, type Page } from "playwright";
 import { build, preview } from "vite";
 import { assert, beforeAll, describe, expect, it, onTestFinished } from "vitest";
@@ -193,6 +193,43 @@ describe("the page of a store that a runtime of the machine holds", () => {
       })
       .toBe(0);
     expect(await page.locator(".reading li").count()).toBe(0);
+  });
+
+  it("says where it can be seen that it reads the store, from the end of a list longer than the view", async () => {
+    const { address } = await startRuntime(await writeSample());
+    const page = await openPage("about:blank");
+    const release = Promise.withResolvers<void>();
+    let isHeld = false;
+    await page.routeWebSocket(/./, (socket) => {
+      const server = socket.connectToServer();
+      server.onMessage(async (message) => {
+        if (isHeld) await release.promise;
+        socket.send(message);
+      });
+    });
+    await page.goto(`${address}#${postSchema.link}`);
+    await page.locator(".remaining a").click();
+    await page.getByText("Objects 1 to 50 of 121").waitFor();
+    const next = page.getByRole("link", { name: "Next" });
+    await next.scrollIntoViewIfNeeded();
+    expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
+
+    isHeld = true;
+    await next.click();
+    const status = page.getByRole("status");
+    await expect.poll(() => status.allTextContents()).toEqual(["Reading the store."]);
+    expect(
+      await status.evaluate((found) => {
+        const { top, bottom } = found.getBoundingClientRect();
+        return top >= 0 && bottom <= innerHeight;
+      }),
+    ).toBe(true);
+    expect(await page.getByText("Objects 1 to 50 of 121").isVisible()).toBe(true);
+
+    isHeld = false;
+    release.resolve();
+    await page.getByText("Objects 51 to 100 of 121").waitFor();
+    expect(await status.count()).toBe(0);
   });
 
   it("goes back to where it was in a body longer than the view", async () => {

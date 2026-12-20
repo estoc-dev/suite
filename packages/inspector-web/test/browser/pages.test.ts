@@ -204,7 +204,7 @@ describe("a body in the page in a browser", () => {
     const frame = await findBodyFrame(page);
     await expect.poll(() => frame.evaluate(() => document.body.innerHTML)).toContain("<em>word</em>");
     expect(await frame.evaluate(() => origin)).toBe("null");
-    const linkColors = async () => ({
+    const readLinkColors = async () => ({
       inFrame: await frame.evaluate(() => {
         const found = document.querySelector("a");
         return found === null ? undefined : getComputedStyle(found).color;
@@ -215,12 +215,12 @@ describe("a body in the page in a browser", () => {
         .evaluate((found) => getComputedStyle(found).color),
     });
     await page.emulateMedia({ colorScheme: "light" });
-    const light = await linkColors();
+    const lightColors = await readLinkColors();
     await page.emulateMedia({ colorScheme: "dark" });
-    const dark = await linkColors();
-    expect(light.inFrame).toBe(light.inPage);
-    expect(dark.inFrame).toBe(dark.inPage);
-    expect(dark.inPage).not.toBe(light.inPage);
+    const darkColors = await readLinkColors();
+    expect(lightColors.inFrame).toBe(lightColors.inPage);
+    expect(darkColors.inFrame).toBe(darkColors.inPage);
+    expect(darkColors.inPage).not.toBe(lightColors.inPage);
     await expect
       .poll(async () => {
         const bodyHeight = await frame.evaluate(() =>

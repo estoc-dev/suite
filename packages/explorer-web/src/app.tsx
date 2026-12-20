@@ -194,8 +194,8 @@ function App({ source }: { source: PlaceSource }) {
           const next = readVisit(reader, currentPosition(), lastVisit.current);
           lastVisit.current = next;
           const displayCompletion = new Promise<void>((settle) => pendingVisits.current.push({ visit: next, settle }));
-          // why: in a transition the page keeps the place it shows until the next one is read, instead of
-          // saying again that it reads the store.
+          // why: in a transition the page keeps the place it shows until the next one is read, where the fallback
+          // would take its place.
           startTransition(() => setVisit(next));
           return displayCompletion;
         },

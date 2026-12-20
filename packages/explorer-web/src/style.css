@@ -122,8 +122,16 @@ header [aria-current] {
 }
 
 .status {
-  margin: 0 0 0 auto;
+  position: fixed;
+  top: 8px;
+  right: 24px;
+  margin: 0;
+  padding: 4px 12px;
   color: var(--attention);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  pointer-events: none;
 }
 
 main {

@@ -28,7 +28,8 @@ something.
 `--ink` is text. `--ink-soft` is text that supports it: counts, labels,
 dates, sizes. Softer text is a token and not opacity, so it keeps its
 contrast on every surface. For the same reason a page that is reading what
-to show next says so in words, and does not fade what it still shows.
+to show next says so in words that stay in view, and does not fade what it
+still shows.
 
 ## Verdigris
 
@@ -65,8 +66,9 @@ What a color says, the page also says another way. A message you sent sits
 on the right as well as on copper; an error states what went wrong as well
 as being drawn in `--alarm`. A link is underlined, apart from the links of a
 navigation bar, whose place says what they are. The current row of a list
-is marked in words as well as on `--accent-wash`, and a drop target that
-something is held over changes its outline as well as its ground.
+is marked by more than its ground, such as a word or its weight, and a drop
+target whose ground changes while something is held over it changes its
+outline as well.
 
 The values of an object are told apart by notation, not by hue. A string is
 shown with its quotes in `--ink`, bytes as hex in `--ink-soft` after their

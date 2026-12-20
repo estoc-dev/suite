@@ -11,7 +11,7 @@ import {
 } from "@estoc/object";
 import { bytes, type DataOf, link, schema } from "@estoc/schema";
 import { distinctBlobsOf } from "./blobs.ts";
-import type { Identities, IdentityContent, IdentityObject } from "./identity.ts";
+import type { Identities, Identity, IdentityContent } from "./identity.ts";
 import { verify } from "./key/interface.ts";
 import type { Signer } from "./signer.ts";
 
@@ -24,7 +24,7 @@ export type SignedIdentityData = DataOf<typeof signedIdentitySchema>;
 
 export interface SignedIdentityObject {
   readonly link: Link<DataObject<SignedIdentityData>>;
-  readonly identity: IdentityObject;
+  readonly identity: Identity;
   readonly signature: Uint8Array;
   readonly blobs: readonly Blob[];
 }
@@ -59,7 +59,7 @@ export class SignedIdentities {
     return this.#signedIdentityOf(encodeObject(this.schema, data), identity);
   }
 
-  #signedIdentityOf(object: DataObject<SignedIdentityData>, identity: IdentityObject): SignedIdentityObject {
+  #signedIdentityOf(object: DataObject<SignedIdentityData>, identity: Identity): SignedIdentityObject {
     const { signature } = object.data;
     if (!verify(identity.root, digestOf(identity.link), signature)) {
       throw new Error(`the root of ${identity.link} did not sign ${object.link}`);

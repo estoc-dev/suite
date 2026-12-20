@@ -14,7 +14,7 @@ import {
   type CurveScheme,
   ed25519,
   eip191,
-  type IdentityObject,
+  type Identity,
   identityKit,
   type Signature,
   type Signer,
@@ -35,7 +35,7 @@ interface ReceivedSignatures {
   readonly signatures: readonly Link<unknown>[];
 }
 
-async function signersOf(link: Link<unknown>, receivedSignatures: ReceivedSignatures): Promise<IdentityObject[]> {
+async function signersOf(link: Link<unknown>, receivedSignatures: ReceivedSignatures): Promise<Identity[]> {
   const read = receivedSignatures.signatures.map((signature) => signatures.read(signature, receivedSignatures.blobs));
   return (await Promise.all(read))
     .filter((signature) => signature.object === link)
@@ -51,7 +51,7 @@ async function loggedInIdentity(
   nonce: string,
   signature: Link<unknown>,
   blobs: readonly Blob[],
-): Promise<IdentityObject | undefined> {
+): Promise<Identity | undefined> {
   const expected = encodeObject(login, { audience, nonce });
   const read = await signatures.read(signature, byLink(blobs));
   return read.object === expected.link ? read.signedIdentity.identity : undefined;

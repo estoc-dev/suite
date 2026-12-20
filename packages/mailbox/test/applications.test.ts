@@ -3,7 +3,7 @@ import {
   type CurveScheme,
   ed25519,
   eip191,
-  type IdentityObject,
+  type Identity,
   identityKit,
   SoftwareSigner,
   solanaOffchain,
@@ -45,7 +45,7 @@ async function receiver(network: MemoryNetwork, fill: number) {
 
 const chat = schema("Chat", { to: optional(link()), text: string() });
 
-async function readChat(bundle: Bundle, reader: IdentityObject) {
+async function readChat(bundle: Bundle, reader: Identity) {
   const { identity, object } = await readSigned(bundle, chat);
   const { text, to } = object.data;
   return { author: identity, text, forReader: to === undefined ? undefined : to.link === reader.identifier };
@@ -108,7 +108,7 @@ describe("a one-time invitation", () => {
     };
     let isUsed = false;
     const letIn = async () => {
-      const admitted: IdentityObject[] = [];
+      const admitted: Identity[] = [];
       for (const bundle of await inviter.take()) {
         const { identity, object } = await readSigned(bundle, join);
         if (isUsed || object.data.invitation.link !== link) continue;
@@ -145,14 +145,14 @@ const sale = schema("Sale", {
 });
 
 async function salesInForce(receivedBundles: readonly Bundle[]): Promise<Sale[]> {
-  const signers = new Map<string, { terms: Sale; identities: IdentityObject[] }>();
+  const signers = new Map<string, { terms: Sale; identities: Identity[] }>();
   for (const bundle of receivedBundles) {
     const { identity, object } = await readSigned(bundle, sale);
     const record = signers.get(object.link) ?? { terms: object.data, identities: [] };
     record.identities.push(identity);
     signers.set(object.link, record);
   }
-  const signedBy = (identities: IdentityObject[]) => (party: LinkValue<unknown>) =>
+  const signedBy = (identities: Identity[]) => (party: LinkValue<unknown>) =>
     identities.some((identity) => identity.identifier === party.link);
   return [...signers.values()]
     .filter(({ terms, identities }) => [terms.buyer, terms.seller].every(signedBy(identities)))

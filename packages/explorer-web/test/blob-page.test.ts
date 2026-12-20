@@ -1,6 +1,6 @@
 import { encodeMarkdownBody, markdownBodySchema } from "@estoc/blog";
 import { ed25519, eip191, loadIdentity, SoftwareSigner, signatureSchema, solanaOffchain } from "@estoc/identity";
-import { AbsentBlob, Blob, encodeObject, LinkValue, ObjectValue, objectFormat, TaggedObject } from "@estoc/object";
+import { AbsentBlob, Blob, encodeObject, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { readBlobPage } from "../src/blob-page.ts";
@@ -13,13 +13,21 @@ const readingAt = async (blob: Blob, others: readonly Blob[] = []) =>
 
 const body = encodeMarkdownBody("## Identity\n");
 
-/** why: the blobs are compared in any order, as the order the reader is walked in says nothing of what is reached. */
+/**
+ * - why: the blobs are compared in any order, as the order the reader is walked in says nothing of what is reached.
+ * - why: a closure read of a reader holds each object as one that reads from that reader, so a blob is told by its bytes.
+ */
 async function expectFramedBody(blob: Blob, others: readonly Blob[]): Promise<void> {
   const reading = await readingAt(blob, others);
   expect(reading).toEqual({
     kind: "read",
     as: bodyReading,
-    value: { link: blob.link, blobs: expect.arrayContaining([new TaggedObject(blob), ...others]) },
+    value: {
+      link: blob.link,
+      blobs: expect.arrayContaining(
+        [blob, ...others].map(({ link, bytes }) => expect.objectContaining({ link, bytes })),
+      ),
+    },
   });
   expect(reading).toHaveProperty("value.blobs.length", others.length + 1);
 }

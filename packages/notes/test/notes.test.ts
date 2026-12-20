@@ -20,7 +20,7 @@ async function currentVersionOf(
   snapshot: QueryableSnapshot,
   note: Link<NoteObject>,
 ): Promise<NoteVersionObject | undefined> {
-  const [version] = await snapshot.rowsOf(currentNoteVersions.rowsWhere("note", new LinkValue(note)));
+  const [version] = await snapshot.rowsOf(currentNoteVersions.rowsWhere("note", note));
   return version;
 }
 
@@ -40,7 +40,7 @@ describe("the versions of a note", () => {
     const note = await write(queryable, "milk", 1000);
     await write(queryable, "call Bob", 1500);
     await revise(queryable, note, "milk, eggs", 2000);
-    const versions = noteVersions.rowsWhere("note", new LinkValue(note));
+    const versions = noteVersions.rowsWhere("note", note);
     const texts: string[] = [];
     for (const { data } of await (await snapshotOf(queryable)).rowsInOrderOf(versions.orderedBy(ascending("at"))))
       texts.push(data.text);

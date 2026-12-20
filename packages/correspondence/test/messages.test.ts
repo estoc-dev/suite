@@ -69,8 +69,8 @@ describe("the messages of a store", () => {
     const queryable = await queryableHolding(fromAlice, fromBob);
     const linksIn = async (rows: typeof messages) => (await messagesIn(queryable, rows)).map(({ message }) => message);
     expect(await linksIn(messages)).toEqual([fromAlice.link, fromBob.link]);
-    expect(await linksIn(messages.rowsWhere("to", new LinkValue(aliceIdentifier)))).toEqual([fromBob.link]);
-    expect(await linksIn(messages.rowsWhere("from", new LinkValue(aliceIdentifier)))).toEqual([fromAlice.link]);
+    expect(await linksIn(messages.rowsWhere("to", aliceIdentifier))).toEqual([fromBob.link]);
+    expect(await linksIn(messages.rowsWhere("from", aliceIdentifier))).toEqual([fromAlice.link]);
   });
 
   it("list no Message that no Signature the store holds signs", async () => {

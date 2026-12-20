@@ -517,7 +517,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       const [sent, kept] = [parcelOf({ at: 1 }), parcelOf({ at: 2 })];
       await hold(store, sent, kept, receiptOf(sent, 10));
       const [snapshot, queryable] = [await store.snapshot(), queryableOn(store)];
-      const keptBlobs = heldBlobs.linkRows().rowsWhere("link", new LinkValue(kept.link)).blobsLinkedAt("link");
+      const keptBlobs = heldBlobs.linkRows().rowsWhere("link", kept.link).blobsLinkedAt("link");
       const receivedAndKept = receipts.blobsLinkedAt("parcel").union(keptBlobs);
 
       expect(linksOf(await queryable.readsAt(snapshot).rowsOf(keptBlobs.rowsOf(parcel)))).toEqual([kept.link]);
@@ -682,7 +682,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       const misfit = new Blob(objectFormat.encode(new ObjectValue(parcel.link, { at: "late" })));
       await hold(store, sent, misfit);
       const [snapshot, queryable] = [await store.snapshot(), queryableOn(store)];
-      const ofParcel = heldObjects.objectRows().rowsWhere("schema", new LinkValue(parcel.link));
+      const ofParcel = heldObjects.objectRows().rowsWhere("schema", parcel.link);
 
       expect(
         (await queryable.readsAt(snapshot).rowsOf(ofParcel)).map(({ data }) => data.object.link).toSorted(),
@@ -699,11 +699,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       await hold(store, second);
       const late = await store.snapshot();
       const parcelsOf = async (snapshot: Snapshot) =>
-        (
-          await queryable
-            .readsAt(snapshot)
-            .rowsOf(heldObjects.objectRows().rowsWhere("schema", new LinkValue(parcel.link)))
-        )
+        (await queryable.readsAt(snapshot).rowsOf(heldObjects.objectRows().rowsWhere("schema", parcel.link)))
           .map(({ data }) => data.object.link)
           .toSorted();
 
@@ -1035,7 +1031,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       );
       const linksRead = await queryable.readsAt(snapshot).rowsOf(links);
       expect(linksRead.map(({ data }) => data.destination.link).toSorted()).toEqual(sortedLinksOf(destinationsWritten));
-      const there = new LinkValue(destinationOf(toThere).link);
+      const there = destinationOf(toThere).link;
       expect(await queryable.readsAt(snapshot).rowCountOf(links.rowsWhere("destination", there))).toBe(1);
     });
 
@@ -1122,12 +1118,12 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       const linksAmong = (isHeld: (data: Parcel["data"]) => boolean) =>
         sortedLinksOf(variedParcels.filter(({ data }) => isHeld(data)));
 
-      expect(await linksIn(recordedParcels.rowsWhere("to", toThere))).toEqual(
+      expect(await linksIn(recordedParcels.rowsWhere("to", toThere.link))).toEqual(
         linksAmong(({ to }) => to.link === toThere.link),
       );
       expect(await linksIn(recordedParcels.rowsWhere("note", "Zoë"))).toEqual(linksAmong(({ note }) => note === "Zoë"));
       expect(await linksIn(recordedParcels.rowsWhere("weight", 2))).toEqual(linksAmong(({ weight }) => weight === 2));
-      expect(await linksIn(recordedParcels.rowsWhere("to", toThere))).toHaveLength(2);
+      expect(await linksIn(recordedParcels.rowsWhere("to", toThere.link))).toHaveLength(2);
       expect(await linksIn(recordedParcels.rowsWhere("at", 24))).toEqual([]);
       expect(await queryable.readsAt(snapshot).rowCountOf(recordedParcels.rowsWhere("weight", 2))).toBe(2);
     });
@@ -1135,7 +1131,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     it("are objects where the rows compared are, so the link of each is taken", async () => {
       const { snapshot, queryable } = await recordedStore();
       const takenThere = recordedParcels
-        .rowsWhere("to", toThere)
+        .rowsWhere("to", toThere.link)
         .rowsTaking(takenParcel, (taking) => [taking.field("to", "to"), taking.link("parcel")]);
       const rows = await queryable.readsAt(snapshot).rowsOf(takenThere);
       expect(rows.map(({ data }) => data.parcel.link).toSorted()).toEqual(
@@ -1145,7 +1141,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
 
     it("are those of rows taken of others that hold it", async () => {
       const { snapshot, queryable } = await recordedStore();
-      const rows = await queryable.readsAt(snapshot).rowsOf(destinations.rowsWhere("to", toThere));
+      const rows = await queryable.readsAt(snapshot).rowsOf(destinations.rowsWhere("to", toThere.link));
       expect(rows.map(({ data }) => data.to.link)).toEqual([toThere.link]);
     });
 
@@ -1170,7 +1166,10 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
 
     it("holds each object of those put together once", async () => {
       const { snapshot, queryable } = await recordedStore();
-      const [light, sentThere] = [recordedParcels.rowsWhere("weight", 2), recordedParcels.rowsWhere("to", toThere)];
+      const [light, sentThere] = [
+        recordedParcels.rowsWhere("weight", 2),
+        recordedParcels.rowsWhere("to", toThere.link),
+      ];
       const united = variedParcels.filter(({ data }) => data.weight === 2 || data.to.link === toThere.link);
 
       const rows = await queryable.readsAt(snapshot).rowsOf(light.union(sentThere));
@@ -1201,7 +1200,10 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
 
     it("is read as other rows are: compared, taken of, and linked from", async () => {
       const { snapshot, queryable } = await recordedStore();
-      const [light, sentThere] = [recordedParcels.rowsWhere("weight", 2), recordedParcels.rowsWhere("to", toThere)];
+      const [light, sentThere] = [
+        recordedParcels.rowsWhere("weight", 2),
+        recordedParcels.rowsWhere("to", toThere.link),
+      ];
       const united = light.union(sentThere);
       const lightThere = variedParcels.filter(({ data }) => data.weight === 2 && data.to.link === toThere.link);
 
@@ -1212,7 +1214,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       expect((await queryable.readsAt(snapshot).rowsOf(reached)).map(({ data }) => data.to.link).toSorted()).toEqual(
         [toHere.link, toThere.link].toSorted(),
       );
-      const takenOfEach = takenParcels.rowsWhere("to", toHere).union(takenParcels.rowsWhere("to", toThere));
+      const takenOfEach = takenParcels.rowsWhere("to", toHere.link).union(takenParcels.rowsWhere("to", toThere.link));
       const linked = await queryable.readsAt(snapshot).rowsOf(takenOfEach.blobsLinkedAt("parcel").rowsOf(parcel));
       expect(sortedLinksOf(linked)).toEqual(sortedLinksOf(variedParcels));
     });
@@ -1304,7 +1306,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     it("are those whose row on the right is among the rows joined to", async () => {
       const { snapshot, queryable } = await receiptStore();
       const toRecorded = receipts.rowsJoinedAt("parcel", recordedParcels);
-      const toThoseThere = receipts.rowsJoinedAt("parcel", parcels.rowsWhere("to", toThere));
+      const toThoseThere = receipts.rowsJoinedAt("parcel", parcels.rowsWhere("to", toThere.link));
       const ofLate = receipts.rowsWhere("at", 11).rowsJoinedAt("parcel", parcels);
       expect(sortedLinksOf(await queryable.readsAt(snapshot).rowsOf(toRecorded))).toEqual(
         sortedLinksOf([joinedRowOf(first, sent), joinedRowOf(second, sent)]),
@@ -1353,7 +1355,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
 
     it("are compared by the link of the row on a side, and give those links to what reads the rows linked to", async () => {
       const { snapshot, queryable } = await receiptStore();
-      const ofSent = joined.rowsWhere("right", new LinkValue(sent.link));
+      const ofSent = joined.rowsWhere("right", sent.link);
       expect(sortedLinksOf(await queryable.readsAt(snapshot).rowsOf(ofSent))).toEqual(
         sortedLinksOf([joinedRowOf(first, sent), joinedRowOf(second, sent)]),
       );
@@ -1362,7 +1364,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       expect(momentsRead.map(({ data }) => data.at)).toEqual([10, 11]);
       const received = await queryable.readsAt(snapshot).rowsOf(joined.blobsLinkedAt("right").rowsOf(parcel));
       expect(sortedLinksOf(received)).toEqual(sortedLinksOf([sent, kept]));
-      expect(await queryable.readsAt(snapshot).rowCountOf(joined.rowsWhere("left", new LinkValue(sent.link)))).toBe(0);
+      expect(await queryable.readsAt(snapshot).rowCountOf(joined.rowsWhere("left", sent.link))).toBe(0);
     });
 
     it("are those of the snapshot read, also once those written after it were read", async () => {
@@ -1529,7 +1531,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
 
     it("are compared by the link of the row on a side, and give those links to what reads the rows linked to", async () => {
       const { snapshot, queryable } = await storeOfBoth();
-      const ofShut = joined.rowsWhere("right", new LinkValue(shut.link));
+      const ofShut = joined.rowsWhere("right", shut.link);
       expect(sortedLinksOf(await queryable.readsAt(snapshot).rowsOf(ofShut))).toEqual(
         sortedLinksOf([joinedRowOf(late, shut), joinedRowOf(heavy, shut)]),
       );
@@ -1709,7 +1711,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
 
     it("are compared by the link of the row on a side, and joined again of what is taken of them", async () => {
       const { snapshot, queryable } = await storeOfBoth();
-      const ofShut = joined.rowsWhere("right", new LinkValue(shut.link));
+      const ofShut = joined.rowsWhere("right", shut.link);
       expect(sortedLinksOf(await queryable.readsAt(snapshot).rowsOf(ofShut))).toEqual(
         sortedLinksOf([leftJoinedRowOf(late, shut), leftJoinedRowOf(weightless, shut)]),
       );
@@ -1788,10 +1790,10 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
 
     it("have a right taken of others, which they are compared by", async () => {
       const { snapshot, queryable } = await recordedStore();
-      const toThereAlone = destinations.rowsWhere("to", toThere);
+      const toThereAlone = destinations.rowsWhere("to", toThere.link);
       const leftJoined = recordedParcels.rowsLeftJoinedWhere(toThereAlone, (sides) => [sides.same("to", "to")]);
       const sentThere = variedParcels.filter(({ data }) => data.to.link === toThere.link);
-      const there = new LinkValue(destinationOf(toThere).link);
+      const there = destinationOf(toThere).link;
 
       expect(await queryable.readsAt(snapshot).rowCountOf(leftJoined.rowsWhere("right", there))).toBe(sentThere.length);
       expect(await queryable.readsAt(snapshot).rowCountOf(leftJoined.rowsLacking("right"))).toBe(
@@ -1883,7 +1885,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       await hold(store, repeatingCard, repeatingCardReceipt);
       const rows = await queryable
         .readsAt(await store.snapshot())
-        .rowsOf(ofLinks.rowsWhere("left", new LinkValue(repeatingCardReceipt.link)));
+        .rowsOf(ofLinks.rowsWhere("left", repeatingCardReceipt.link));
       expect(sortedLinksOf(rows)).toEqual(
         sortedLinksOf([
           joinedRowOf(repeatingCardReceipt, { link: card.link }),
@@ -1991,7 +1993,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       const indexesOf = async (rows: typeof ordered) =>
         rowsInIndexOrder(await queryable.readsAt(snapshot).rowsOf(rows)).map(({ data }) => data.index);
 
-      expect(await indexesOf(recordedParcels.rowsWhere("to", toThere).orderedBy(ascending("at")))).toEqual([0, 1]);
+      expect(await indexesOf(recordedParcels.rowsWhere("to", toThere.link).orderedBy(ascending("at")))).toEqual([0, 1]);
       expect(await indexesOf(ordered.rowsWithin("index", 3, 5))).toEqual([3, 4]);
     });
 
@@ -2177,15 +2179,13 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     it("are compared as other rows are, by the row, the index and the link of each", async () => {
       const { snapshot, queryable } = await routesHeld();
       const read = async (rows: typeof stops) => sortedLinksOf(await queryable.readsAt(snapshot).rowsOf(rows));
-      expect(await read(stops.rowsWhere("item", toThere))).toEqual(
+      expect(await read(stops.rowsWhere("item", toThere.link))).toEqual(
         sortedLinksOf([unnestedRowOf(looped, 1, toThere), unnestedRowOf(direct, 0, toThere)]),
       );
       expect(await read(stops.rowsWithin("index", 1, 9))).toEqual(
         sortedLinksOf([unnestedRowOf(looped, 1, toThere), unnestedRowOf(looped, 2, toHere)]),
       );
-      expect(await read(stops.rowsWhere("row", new LinkValue(direct.link)))).toEqual([
-        unnestedRowOf(direct, 0, toThere).link,
-      ]);
+      expect(await read(stops.rowsWhere("row", direct.link))).toEqual([unnestedRowOf(direct, 0, toThere).link]);
     });
 
     it("give the fields of the row each is of to rows taken of them, also where those rows were taken of others", async () => {
@@ -2322,7 +2322,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       return [...links].toSorted();
     }
 
-    const byTo = [parcels.rowsWhere("to", toHere), parcels.rowsWhere("to", toThere)] as const;
+    const byTo = [parcels.rowsWhere("to", toHere.link), parcels.rowsWhere("to", toThere.link)] as const;
 
     it("are what is given of the rows that hold each value under the field, put together", async () => {
       const { snapshot, queryable } = await storeOfSent();
@@ -2364,7 +2364,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       const earliestRead = await queryable.readsAt(snapshot).rowsOf(earliest);
       expect(sortedLinksOf(earliestRead)).toEqual(await givenOfEachAlone(queryable, snapshot, byTo, earliestOf));
       expect(earliestRead).toHaveLength(2);
-      expect(sortedLinksOf(await queryable.readsAt(snapshot).rowsOf(earliest.rowsWhere("to", toThere)))).toEqual(
+      expect(sortedLinksOf(await queryable.readsAt(snapshot).rowsOf(earliest.rowsWhere("to", toThere.link)))).toEqual(
         await givenOfEachAlone(queryable, snapshot, byTo.slice(1), earliestOf),
       );
     });
@@ -2397,7 +2397,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
         givenOfEachAlone(queryable, snapshot, groups, firstByName);
 
       expect(await firstOfEachBy("to")).toEqual(
-        await firstAlone(cards.rowsWhere("to", toHere), cards.rowsWhere("to", toThere)),
+        await firstAlone(cards.rowsWhere("to", toHere.link), cards.rowsWhere("to", toThere.link)),
       );
       expect(await firstOfEachBy("name")).toEqual(
         sortedLinksOf([openHere, shutThere, openThere, shutHere].map((first) => orderedRowOf(0, first))),
@@ -2771,8 +2771,8 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     it("give the same row links and counts as the original declarations in another store", async () => {
       const [reads, readsOfDeclared, declarations] = [await readsOfWritten(), await readsOfWritten(), newStore()];
       async function expectReadAsDeclared(collection: Blobs) {
-        const { object, blobs } = collection.query;
-        await declarations.commit({ roots: [object.link], blobs: [...blobs, here, there] });
+        const { object } = collection.query;
+        await declarations.commit({ roots: [object] });
         const declared = await readCollection(await readObject(declarations, object.link));
         expect(declared.query.object.link).toBe(object.link);
         const membersOf = async (readsOfStore: SnapshotReads, members: Blobs) =>
@@ -2788,11 +2788,11 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       await expectReadAsDeclared(parcels);
       await expectReadAsDeclared(labels);
       await expectReadAsDeclared(heldObjects);
-      await expectReadAsDeclared(parcels.rowsWhere("to", toThere));
+      await expectReadAsDeclared(parcels.rowsWhere("to", toThere.link));
       await expectReadAsDeclared(parcels.rowsWithin("at", 0, 100));
       await expectReadAsDeclared(parcels.rowsAtMost("weight", "at"));
       await expectReadAsDeclared(parcels.rowsLacking("weight"));
-      await expectReadAsDeclared(parcels.rowsWhere("to", toThere).union(parcels.rowsLacking("weight")));
+      await expectReadAsDeclared(parcels.rowsWhere("to", toThere.link).union(parcels.rowsLacking("weight")));
       await expectReadAsDeclared(destinations);
       await expectReadAsDeclared(receipts.rowsJoinedAt("parcel", parcels));
       await expectReadAsDeclared(receipts.rowsJoinedAtLinksOf("parcel"));

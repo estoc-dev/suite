@@ -74,7 +74,7 @@ describe("the contacts of a store", () => {
     await record(byLaptop.link, queryable);
     expect(await contactsIn(queryable)).toHaveLength(2);
     for (const { link } of [byRoot, byLaptop])
-      expect(await contactsIn(queryable, contacts.rowsWhere("card", new LinkValue(link)))).toEqual([
+      expect(await contactsIn(queryable, contacts.rowsWhere("card", link))).toEqual([
         { identifier, card: link, name: "Alice", mailbox: home.link, at: 0 },
       ]);
   });
@@ -84,7 +84,7 @@ describe("the contacts of a store", () => {
     const queryable = await queryableHolding(ofAlice, ofCarol);
     await record(ofAlice.link, queryable);
     await record(ofCarol.link, queryable);
-    const rows = contacts.rowsWhere("identifier", new LinkValue(carol.identity.identifier));
+    const rows = contacts.rowsWhere("identifier", carol.identity.identifier);
     expect(await contactsIn(queryable, rows)).toEqual([
       { identifier: carol.identity.identifier, card: ofCarol.link, name: "Carol", mailbox: carolHome.link, at: 0 },
     ]);
@@ -164,7 +164,7 @@ describe("the contacts of a store", () => {
       expect(await contactsIn(queryable)).toEqual([
         { identifier, card: byRoot.link, name: "Alice", mailbox: home.link, at: 0 },
       ]);
-      expect(await contactsIn(queryable, contacts.rowsWhere("card", new LinkValue(byLaptop.link)))).toEqual([]);
+      expect(await contactsIn(queryable, contacts.rowsWhere("card", byLaptop.link))).toEqual([]);
     });
   });
 });

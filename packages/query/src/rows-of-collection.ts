@@ -1,4 +1,4 @@
-import { type Blob, type DataObject, encodeObject, type LinkItem, type SchemaObject } from "@estoc/object";
+import { type DataObject, encodeObject, type LinkItem, type SchemaObject } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { type LinkRowSchema, linkSchema } from "./blob-rows.ts";
 import { type Blobs, type MemberOf, Rows } from "./collection.ts";
@@ -54,10 +54,6 @@ class RowsOfFunction extends RowsOfCollection<typeof RowsOfFunction.schema> {
       name,
       rowSchema: linkTo(rowSchema),
     });
-  }
-
-  protected override get parameterBlobs(): readonly Blob[] {
-    return this.rowSchema.blobs;
   }
 }
 

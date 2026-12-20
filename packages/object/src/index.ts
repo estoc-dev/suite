@@ -50,3 +50,4 @@ export {
   type Value,
   type ValueMap,
 } from "./value.ts";
+export { linkOf } from "./value-encoding.ts";

@@ -1,4 +1,4 @@
-import { type DataObject, type Link, LinkValue, readObject } from "@estoc/object";
+import { type DataObject, type Link, readObject } from "@estoc/object";
 import { recordedStatements } from "@estoc/query";
 import { link, schema, secretSchema } from "@estoc/schema";
 import type { Reading } from "@estoc/task";
@@ -23,7 +23,7 @@ export async function readMailboxKey(
   key: Link<DataObject<typeof mailboxKeySchema>>,
   reading: Reading,
 ): Promise<{ readonly mailbox: DataObject<typeof mailboxSchema>; readonly opener: MailboxKey }> {
-  for (const { data } of await reading.snapshot.rowsOf(heldMailboxKeys.rowsWhere("key", new LinkValue(key)))) {
+  for (const { data } of await reading.snapshot.rowsOf(heldMailboxKeys.rowsWhere("key", key))) {
     const mailbox = await readObject(reading, data.mailbox.link, mailboxSchema);
     const secret = await readObject(reading, data.secret.link, secretSchema);
     const opener = await MailboxKey.fromSecretKey(secret.data.bytes);

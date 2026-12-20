@@ -262,7 +262,7 @@ describe("the blobs that a table queryable reads", () => {
     await hold(store, ...variedCards);
     const snapshot = await store.snapshot();
     expect(await blobCountAt(queryable, snapshot)).toBe([...variedCards, here, ...card.blobs].length);
-    const linkOfCard = heldBlobs.linkRows().rowsWhere("link", new LinkValue(card.link));
+    const linkOfCard = heldBlobs.linkRows().rowsWhere("link", card.link);
     expect(await queryable.readsAt(snapshot).rowCountOf(linkOfCard)).toBe(1);
     expect(tablesKeptOn(store)).toEqual([]);
     expect(await queryable.readsAt(snapshot).rowCountOf(cards.blobsLinkedAt("to"))).toBe(1);
@@ -714,7 +714,7 @@ describe("the table of what a function gives of each member", () => {
     const queryable = new TableQueryable(store);
     await hold(store, ...variedCards);
     const reads = queryable.readsAt(await store.snapshot());
-    const ofCard = heldObjects.objectRows().rowsWhere("schema", new LinkValue(card.link));
+    const ofCard = heldObjects.objectRows().rowsWhere("schema", card.link);
     expect(tablesKeptOn(store)).toEqual([]);
     expect(await reads.rowCountOf(ofCard)).toBe(variedCards.length);
     expect(tablesKeptOn(store)).toHaveLength(2);

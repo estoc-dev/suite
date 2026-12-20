@@ -1,13 +1,4 @@
-import {
-  type Blob,
-  blobsOf,
-  type DataObject,
-  encodeObject,
-  isInteger,
-  type SchemaObject,
-  setOf,
-  typeNameOf,
-} from "@estoc/object";
+import { type DataObject, encodeObject, isInteger, type SchemaObject, setOf, typeNameOf } from "@estoc/object";
 import { integer, link, schema, set, string } from "@estoc/schema";
 import { type Blobs, type ClassOf, collectionLike, isRows, Objects, Rows } from "./collection.ts";
 import { collectionAt, rowsAt, valuesAt, variantAt } from "./collection-at.ts";
@@ -56,10 +47,6 @@ class RowsWhere<S extends SchemaObject = SchemaObject> extends KeptRows<typeof R
       value: linkTo(value.object),
     });
   }
-
-  protected override get parameterBlobs(): readonly Blob[] {
-    return blobsOf(this.value.object);
-  }
 }
 
 class RowsUnion extends CollectionDerivation<typeof RowsUnion.schema> {
@@ -75,7 +62,7 @@ class RowsUnion extends CollectionDerivation<typeof RowsUnion.schema> {
   readonly object: DataObject<typeof RowsUnion.schema>;
 
   constructor(rows: readonly Blobs[]) {
-    const [first, ...others] = inSetOrder(rows, (each) => each.query.object.link);
+    const [first, ...others] = inSetOrder(rows, (each) => each.query.object);
     if (first === undefined) throw new Error("a union is of rows put together, and no rows are told here");
     const inputs = [first, ...others] as const;
     super(inputs);
@@ -213,7 +200,7 @@ export const rowsKeptBy = <S extends SchemaObject>(query: RowsKept<S>): Rows<S> 
   new Rows(query, query.rows.rowSchema);
 
 export const rowsWhere = <S extends SchemaObject>(rows: Rows<S>, field: string, value: ComparedValue): Rows<S> =>
-  rowsKeptBy(new RowsWhere(rows, field, valueObjectOf(value)));
+  rowsKeptBy(new RowsWhere(rows, field, valueObjectOf(value, typeNameOf(fieldOf(rows.rowSchema, field)))));
 
 export const rowsUnion = <C extends Blobs>(rows: readonly [C, ...C[]]): ClassOf<C> =>
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: each collection put together is of the class of `C` or narrower, and so is the class common to them, which the types do not work out.

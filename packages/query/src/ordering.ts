@@ -1,4 +1,4 @@
-import { type Blob, blobsOf, type DataObject, encodeObject, type LinkItem, type SchemaObject } from "@estoc/object";
+import { type DataObject, encodeObject, type LinkItem, type SchemaObject } from "@estoc/object";
 import { array, type IntegerItem, integer, link, schema, string } from "@estoc/schema";
 import { Rows } from "./collection.ts";
 import { rowsAt, type VariantOf, valuesAt, variantAt } from "./collection-at.ts";
@@ -64,10 +64,6 @@ class RowsOrderedBy<S extends SchemaObject = SchemaObject> extends CollectionDer
       rows: linkTo(rows.query.object),
       by: by.map(({ object }) => linkTo(object)),
     });
-  }
-
-  protected override get parameterBlobs(): readonly Blob[] {
-    return this.by.flatMap(({ object }) => blobsOf(object));
   }
 
   collectionLinkedAt(field: string): Rows<S> | undefined {

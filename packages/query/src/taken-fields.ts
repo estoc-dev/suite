@@ -1,13 +1,4 @@
-import {
-  type Blob,
-  blobsOf,
-  type DataObject,
-  encodeObject,
-  type Field,
-  type SchemaObject,
-  setOf,
-  typeNameOf,
-} from "@estoc/object";
+import { type DataObject, encodeObject, type Field, type SchemaObject, setOf, typeNameOf } from "@estoc/object";
 import { link, schema, set, string } from "@estoc/schema";
 import { Blobs, collectionLike, Rows, requireRows } from "./collection.ts";
 import { rowsAt, schemaAt, type VariantOf, valuesAt, variantAt } from "./collection-at.ts";
@@ -87,7 +78,7 @@ class RowsTaking<S extends SchemaObject = SchemaObject> extends CollectionDeriva
   readonly object: DataObject<typeof RowsTaking.schema>;
 
   constructor(rows: Rows<S>, rowSchema: SchemaObject, taken: readonly TakenField[]) {
-    const takenOnce = inSetOrder(taken, ({ object }) => object.link);
+    const takenOnce = inSetOrder(taken, ({ object }) => object);
     requireFieldsTaken(rows, rowSchema, takenOnce);
     super([rows]);
     this.rows = rows;
@@ -98,10 +89,6 @@ class RowsTaking<S extends SchemaObject = SchemaObject> extends CollectionDeriva
       rowSchema: linkTo(rowSchema),
       taken: setOf(takenOnce.map((takenField) => linkTo(takenField.object))),
     });
-  }
-
-  protected override get parameterBlobs(): readonly Blob[] {
-    return [...this.rowSchema.blobs, ...this.taken.flatMap(({ object }) => blobsOf(object))];
   }
 
   collectionLinkedAt(field: string): Blobs | undefined {

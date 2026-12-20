@@ -1,16 +1,16 @@
-import { encodeObject, LinkValue } from "@estoc/object";
-import { boolean, integer, schema, string } from "@estoc/schema";
-import { linkSchema } from "./blob-rows.ts";
+import { digestOf, encodeObject, isLink, type Link, linkOf } from "@estoc/object";
+import { boolean, bytes, integer, schema, string } from "@estoc/schema";
 import type { VariantOf } from "./collection-at.ts";
 
-export type ComparedValue = LinkValue<unknown> | string | number | boolean;
+export type ComparedValue = Link<unknown> | string | number | boolean;
 
 /**
- * why: each is named by the type it holds, as `typeNameOf` names that of a field, so a value is compared with a
- * field of the type that its object is told by.
+ * - why: each is named by the type of the field it is compared with, as `typeNameOf` names that of a field.
+ * - why: a link is compared by its digest, written as bytes and not as a link. A link would take the blob it
+ *   names into the closure of the query, and what declares a query may hold no more of that blob than its link.
  */
 export const valueSchemas = {
-  link: linkSchema(),
+  link: schema("Link Digest", { digest: bytes() }),
   string: schema("String", { string: string() }),
   integer: schema("Integer", { integer: integer() }),
   boolean: schema("Boolean", { boolean: boolean() }),
@@ -20,9 +20,12 @@ export type ValueObject = VariantOf<typeof valueSchemas>;
 
 export const comparedTypes: readonly string[] = Object.keys(valueSchemas);
 
-export function valueObjectOf(value: ComparedValue): ValueObject {
-  if (value instanceof LinkValue) return { of: "link", object: encodeObject(valueSchemas.link, { link: value }) };
-  if (typeof value === "string") return { of: "string", object: encodeObject(valueSchemas.string, { string: value }) };
+/** why: a link is a string as well, so the type of the field tells whether a string given is a link or a string. */
+export function valueObjectOf(value: ComparedValue, fieldType: string): ValueObject {
+  if (typeof value === "string")
+    return fieldType === "link" && isLink(value)
+      ? { of: "link", object: encodeObject(valueSchemas.link, { digest: digestOf(value) }) }
+      : { of: "string", object: encodeObject(valueSchemas.string, { string: value }) };
   if (typeof value === "number")
     return { of: "integer", object: encodeObject(valueSchemas.integer, { integer: value }) };
   if (typeof value === "boolean")
@@ -33,7 +36,7 @@ export function valueObjectOf(value: ComparedValue): ValueObject {
 export function valueHeldBy(value: ValueObject): ComparedValue {
   switch (value.of) {
     case "link":
-      return value.object.data.link;
+      return linkOf(value.object.data.digest);
     case "string":
       return value.object.data.string;
     case "integer":

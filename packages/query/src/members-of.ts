@@ -1,4 +1,4 @@
-import { type Blob, type DataObject, encodeObject } from "@estoc/object";
+import { type DataObject, encodeObject } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import type { Blobs } from "./collection.ts";
 import { collectionAt, functionAt } from "./collection-at.ts";
@@ -27,10 +27,6 @@ export class MembersOf extends CollectionDerivation<typeof MembersOf.schema> {
       collection: linkTo(collection.query.object),
       function: linkTo(memberFunction.object),
     });
-  }
-
-  protected override get parameterBlobs(): readonly Blob[] {
-    return this.memberFunction.blobs;
   }
 
   collectionLinkedAt(_field: string): undefined {

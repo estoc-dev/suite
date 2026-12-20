@@ -1,4 +1,3 @@
-import { LinkValue } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { contacts } from "../src/index.ts";
 import { Correspondents, giveCardOf, linesIn, receiveWhatWaits, recordCardOf, say } from "./correspondents.ts";
@@ -69,7 +68,7 @@ describe("a conversation of two stores that each recorded the card of the other"
     await receiveWhatWaits(bob);
     const c = carol.signedIdentity.identity.identifier;
     expect(await linesIn(bob)).toEqual([[c, b, "hi Bob, Carol here"]]);
-    expect(await contactsIn(bob.queryable, contacts.rowsWhere("identifier", new LinkValue(c)))).toEqual([]);
+    expect(await contactsIn(bob.queryable, contacts.rowsWhere("identifier", c))).toEqual([]);
     expect(await contactsIn(bob.queryable)).toHaveLength(1);
     expect(await linesIn(alice)).toEqual([]);
   });

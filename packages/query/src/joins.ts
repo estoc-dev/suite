@@ -1,6 +1,4 @@
 import {
-  type Blob,
-  blobsOf,
   type DataObject,
   encodeObject,
   type LinkItem,
@@ -184,7 +182,7 @@ abstract class RowsJoinedBySame<
   readonly same: readonly SameFields[];
 
   constructor(left: Rows<S>, right: Rows<T>, same: readonly SameFields[]) {
-    const sameOnce = inSetOrder(same, ({ link }) => link);
+    const sameOnce = inSetOrder(same, (sameFields) => sameFields);
     if (sameOnce.length === 0)
       throw new Error("rows are joined where fields hold the same, and no two fields are told here");
     for (const { data } of sameOnce) requireFieldsJoined(left.rowSchema, right.rowSchema, data);
@@ -202,10 +200,6 @@ abstract class RowsJoinedBySame<
       right: linkTo(this.right.query.object),
       same: setOf(this.same.map(linkTo)),
     };
-  }
-
-  protected override get parameterBlobs(): readonly Blob[] {
-    return this.same.flatMap((object) => blobsOf(object));
   }
 }
 

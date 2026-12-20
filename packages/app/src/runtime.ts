@@ -49,7 +49,8 @@ import { heldLinks } from "./store-lists.ts";
 import type { Trigger } from "./trigger.ts";
 
 /**
- * - why: each row holds another link under the field it is ordered by, so the count of rows is the count of links.
+ * - must: `linkOf` reads the field that `order` names, and each row holds another link under it, as the count of
+ *   rows is given for the count of links.
  * - why: the link is read by a function and not by the name of the field, as the compiler does not tell what the
  *   data of a schema it is not given holds under a name.
  */

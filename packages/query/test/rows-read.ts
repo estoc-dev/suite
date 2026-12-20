@@ -138,14 +138,17 @@ const receiptOf = ({ link }: { readonly link: Link<unknown> }, at: number) =>
   encodeObject(receipt, { parcel: new LinkValue(link as Link<Parcel>), at });
 
 const joinedRowOf = (left: DataObject, right: { readonly link: Link<unknown> }) =>
-  encodeObject(joinedRowSchema, { left: new LinkValue(left.link), right: new LinkValue(right.link) });
+  encodeObject(joinedRowSchema<SchemaObject, unknown>(), {
+    left: new LinkValue(left.link),
+    right: new LinkValue(right.link),
+  });
 
 const linkRowOf = ({ link }: { readonly link: Link<unknown> }) =>
-  encodeObject(linkSchema, { link: new LinkValue(link) });
+  encodeObject(linkSchema(), { link: new LinkValue(link) });
 
 const leftJoinedRowOf = (left: DataObject, right?: { readonly link: Link<unknown> }) =>
   encodeObject(
-    leftJoinedRowSchema,
+    leftJoinedRowSchema<SchemaObject, unknown>(),
     right === undefined
       ? { left: new LinkValue(left.link) }
       : { left: new LinkValue(left.link), right: new LinkValue(right.link) },
@@ -169,11 +172,11 @@ const routes = heldBlobs.rowsOf(route);
 const routeOf = (name: string, stops: readonly LinkValue<unknown>[], hubs: readonly LinkValue<unknown>[]) =>
   encodeObject(route, { name, stops, hubs: setOf(hubs) });
 
-const unnestedRowOf = ({ link }: { readonly link: Link<unknown> }, index: number, item: LinkValue<unknown>) =>
-  encodeObject(unnestedRowSchema, { row: new LinkValue(link), index, item });
+const unnestedRowOf = ({ link }: { readonly link: Link<DataObject> }, index: number, item: LinkValue<unknown>) =>
+  encodeObject(unnestedRowSchema(), { row: new LinkValue(link), index, item });
 
-const orderedRowOf = (index: number, { link }: { readonly link: Link<unknown> }) =>
-  encodeObject(orderedRowSchema, { index, row: new LinkValue(link) });
+const orderedRowOf = (index: number, { link }: { readonly link: Link<DataObject> }) =>
+  encodeObject(orderedRowSchema(), { index, row: new LinkValue(link) });
 
 const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase()));
 
@@ -1390,7 +1393,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       expect(sortedLinksOf(reached)).toEqual(sortedLinksOf(destinationsWritten));
       const ofLeft = await queryable
         .readsAt(snapshot)
-        .rowsOf(joinedToTaken.blobsLinkedAt("left").rowsOf(orderedRowSchema));
+        .rowsOf(joinedToTaken.blobsLinkedAt("left").rowsOf(orderedRowSchema()));
       expect(sortedLinksOf(ofLeft)).toEqual(sortedLinksOf(orderedRows));
     });
 

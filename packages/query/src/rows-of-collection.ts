@@ -1,7 +1,7 @@
 import { type Blob, type DataObject, encodeObject, type LinkItem, type Reader, type SchemaObject } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { type LinkRowSchema, linkSchema } from "./blob-rows.ts";
-import { type Blobs, type MemberOf, Rows, rowsOfSharedSchema } from "./collection.ts";
+import { type Blobs, type MemberOf, Rows } from "./collection.ts";
 import { collectionAt, schemaAt } from "./collection-at.ts";
 import { CollectionDerivation } from "./collection-derivation.ts";
 import { linkTo } from "./links.ts";
@@ -65,7 +65,7 @@ class LinkRows extends RowsOfCollection<typeof LinkRows.schema> {
   static readonly schema = schema("Link Rows", { collection: link() });
 
   static async read({ data }: LinkRows["object"], reader: Reader): Promise<Rows<LinkRowSchema>> {
-    return rowsOfSharedSchema(new LinkRows(await collectionAt(reader, data.collection.link)), linkSchema);
+    return new Rows(new LinkRows(await collectionAt(reader, data.collection.link)), linkSchema());
   }
 
   readonly of = "linkRows";
@@ -87,4 +87,4 @@ export const rowsOfFunction = <T extends SchemaObject>(collection: Blobs, { name
   new Rows(new RowsOfFunction(collection, name, rows), rows);
 
 export const linkRows = <C extends Blobs>(collection: C): Rows<LinkRowSchema<MemberOf<C>>> =>
-  rowsOfSharedSchema(new LinkRows(collection), linkSchema);
+  new Rows(new LinkRows(collection), linkSchema<MemberOf<C>>());

@@ -108,6 +108,16 @@ describe("an object", () => {
     expect(() => encodeObject(typedLogin, dataWithoutNonce)).toThrow('["nonce"]: left out');
   });
 
+  it("holds under a field given by a schema read of bytes a value that may be left out, which the compiler checks", () => {
+    const audience = new SchemaObject(login).fields.audience;
+    assert(audience?.type === "string");
+    const audienceRead = encodeSchema({ title: "Audience", fields: { audience } });
+    const { data } = encodeObject(audienceRead, { audience: "https://app.estoc.dev" });
+    // @ts-expect-error: the type of the field tells not whether the object holds it.
+    const audienceHeld: string = data.audience;
+    expect(audienceHeld).toBe("https://app.estoc.dev");
+  });
+
   it("takes no link to anything for a field whose link is to one kind, which the compiler checks", () => {
     const receipt: SchemaObject<{
       readonly title: "Receipt";

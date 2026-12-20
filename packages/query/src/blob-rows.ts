@@ -9,16 +9,16 @@ import {
 } from "@estoc/object";
 import { integer, link, optional, schema } from "@estoc/schema";
 
-export const linkSchema = schema("Link", { link: link() });
-
-/**
- * why: written apart from the type of `linkSchema`, as rows of Link given of a collection link to its members,
- * and a row of Link read of a blob tells nothing of what it links to.
- */
 export type LinkRowSchema<T = unknown> = SchemaObject<{
   readonly title: "Link";
   readonly fields: { readonly link: LinkItem<T> };
 }>;
+
+/**
+ * why: given for what its rows link to and not held as one value, as the bytes are the same for all and the type
+ * of the field alone tells what a link leads to.
+ */
+export const linkSchema = <T = unknown>(): LinkRowSchema<T> => schema("Link", { link: link<T>() });
 
 /**
  * must: a queryable gives a blob under `revision` the first revision of the store that holds it. The store

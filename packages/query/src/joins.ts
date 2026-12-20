@@ -11,23 +11,25 @@ import {
   typeNameOf,
 } from "@estoc/object";
 import { link, type OptionalField, optional, type SetField, type StringItem, schema, set, string } from "@estoc/schema";
-import { type Blobs, type MemberOf, type Rows, rowsOfSharedSchema } from "./collection.ts";
+import { type Blobs, type MemberOf, Rows } from "./collection.ts";
 import { collectionAt, objectAt, rowsAt, valuesAt } from "./collection-at.ts";
 import { CollectionDerivation } from "./collection-derivation.ts";
 import { inSetOrder, linkTo } from "./links.ts";
 import { fieldOf, requireLinkAt } from "./row-fields.ts";
 import { comparedTypes } from "./value-objects.ts";
 
-/**
- * why: one schema for the rows of every join, as a schema says that a field holds a link and not
- * what the link leads to. Which rows are on each side is told by the query and by the types.
- */
-export const joinedRowSchema = schema("Joined Row", { left: link(), right: link() });
-
 export type JoinedRowSchema<L extends SchemaObject = SchemaObject, T = DataObject> = SchemaObject<{
   readonly title: "Joined Row";
   readonly fields: { readonly left: LinkItem<DataObject<L>>; readonly right: LinkItem<T> };
 }>;
+
+/**
+ * why: given for the rows on each side and not held as one value, as the bytes are the same for every join: a
+ * schema says that a field holds a link and not what the link leads to. Which rows are on each side is told by
+ * the query and by the types.
+ */
+export const joinedRowSchema = <L extends SchemaObject = SchemaObject, T = DataObject>(): JoinedRowSchema<L, T> =>
+  schema("Joined Row", { left: link<DataObject<L>>(), right: link<T>() });
 
 abstract class RowsJoined<
   O extends SchemaObject<{
@@ -75,26 +77,24 @@ class RowsJoinedAt<S extends SchemaObject = SchemaObject> extends RowsJoined<typ
   }
 }
 
-/**
- * why: no rows stand on the right, as what a row on the left links to tells every link its joined rows
- * reach, and joined rows are kept to the rows of others by joining them at `right`.
- */
 type RowsReachedSchema = SchemaObject<{
   readonly title: string;
   readonly fields: { readonly left: LinkItem; readonly field: StringItem };
 }>;
 
-abstract class RowsReached<S extends SchemaObject> extends CollectionDerivation<RowsReachedSchema> {
+/**
+ * why: no rows stand on the right, as what a row on the left links to tells every link its joined rows
+ * reach, and joined rows are kept to the rows of others by joining them at `right`.
+ */
+abstract class RowsReached<O extends RowsReachedSchema, S extends SchemaObject> extends CollectionDerivation<O> {
   readonly left: Rows<S>;
   readonly field: string;
-  readonly object: DataObject<RowsReachedSchema>;
 
-  constructor(objectSchema: RowsReachedSchema, left: Rows<S>, field: string) {
+  constructor(left: Rows<S>, field: string) {
     requireLinkAt(left.rowSchema, field);
     super([left]);
     this.left = left;
     this.field = field;
-    this.object = encodeObject(objectSchema, { left: linkTo(left.query.object), field });
   }
 
   collectionLinkedAt(field: string): Rows<S> | undefined {
@@ -102,7 +102,10 @@ abstract class RowsReached<S extends SchemaObject> extends CollectionDerivation<
   }
 }
 
-class RowsJoinedAtLinksOf<S extends SchemaObject = SchemaObject> extends RowsReached<S> {
+class RowsJoinedAtLinksOf<S extends SchemaObject = SchemaObject> extends RowsReached<
+  typeof RowsJoinedAtLinksOf.schema,
+  S
+> {
   static readonly schema = schema("Rows Joined At Links Of", { left: link(), field: string() });
 
   static async read({ data }: RowsJoinedAtLinksOf["object"], reader: Reader) {
@@ -110,13 +113,18 @@ class RowsJoinedAtLinksOf<S extends SchemaObject = SchemaObject> extends RowsRea
   }
 
   readonly of = "rowsJoinedAtLinksOf";
+  readonly object: DataObject<typeof RowsJoinedAtLinksOf.schema>;
 
   constructor(left: Rows<S>, field: string) {
-    super(RowsJoinedAtLinksOf.schema, left, field);
+    super(left, field);
+    this.object = encodeObject(RowsJoinedAtLinksOf.schema, { left: linkTo(left.query.object), field });
   }
 }
 
-class RowsJoinedAtClosureOf<S extends SchemaObject = SchemaObject> extends RowsReached<S> {
+class RowsJoinedAtClosureOf<S extends SchemaObject = SchemaObject> extends RowsReached<
+  typeof RowsJoinedAtClosureOf.schema,
+  S
+> {
   static readonly schema = schema("Rows Joined At Closure Of", { left: link(), field: string() });
 
   static async read({ data }: RowsJoinedAtClosureOf["object"], reader: Reader) {
@@ -124,22 +132,27 @@ class RowsJoinedAtClosureOf<S extends SchemaObject = SchemaObject> extends RowsR
   }
 
   readonly of = "rowsJoinedAtClosureOf";
+  readonly object: DataObject<typeof RowsJoinedAtClosureOf.schema>;
 
   constructor(left: Rows<S>, field: string) {
-    super(RowsJoinedAtClosureOf.schema, left, field);
+    super(left, field);
+    this.object = encodeObject(RowsJoinedAtClosureOf.schema, { left: linkTo(left.query.object), field });
   }
 }
-
-/**
- * why: a schema of its own, since each row on the left gives a joined row whether or not a row on the right
- * holds the same, and so `right` is left out where none does.
- */
-export const leftJoinedRowSchema = schema("Left Joined Row", { left: link(), right: optional(link()) });
 
 export type LeftJoinedRowSchema<L extends SchemaObject = SchemaObject, T = DataObject> = SchemaObject<{
   readonly title: "Left Joined Row";
   readonly fields: { readonly left: LinkItem<DataObject<L>>; readonly right: OptionalField<LinkItem<T>> };
 }>;
+
+/**
+ * why: a schema of its own, since each row on the left gives a joined row whether or not a row on the right
+ * holds the same, and so `right` is left out where none does.
+ */
+export const leftJoinedRowSchema = <L extends SchemaObject = SchemaObject, T = DataObject>(): LeftJoinedRowSchema<
+  L,
+  T
+> => schema("Left Joined Row", { left: link<DataObject<L>>(), right: optional(link<T>()) });
 
 const sameFieldsSchema = schema("Same Fields", { field: string(), rightField: string() });
 
@@ -161,26 +174,32 @@ type RowsJoinedBySameSchema = SchemaObject<{
   readonly fields: { readonly left: LinkItem; readonly right: LinkItem; readonly same: SetField<LinkItem> };
 }>;
 
-abstract class RowsJoinedBySame<S extends SchemaObject, T extends SchemaObject> extends RowsJoined<
-  RowsJoinedBySameSchema,
-  S,
-  Rows<T>
-> {
+abstract class RowsJoinedBySame<
+  O extends RowsJoinedBySameSchema,
+  S extends SchemaObject,
+  T extends SchemaObject,
+> extends RowsJoined<O, S, Rows<T>> {
   readonly same: readonly SameFields[];
-  readonly object: DataObject<RowsJoinedBySameSchema>;
 
-  constructor(objectSchema: RowsJoinedBySameSchema, left: Rows<S>, right: Rows<T>, same: readonly SameFields[]) {
+  constructor(left: Rows<S>, right: Rows<T>, same: readonly SameFields[]) {
     const sameOnce = inSetOrder(same, ({ link }) => link);
     if (sameOnce.length === 0)
       throw new Error("rows are joined where fields hold the same, and no two fields are told here");
     for (const { data } of sameOnce) requireFieldsJoined(left.rowSchema, right.rowSchema, data);
     super(left, right);
     this.same = sameOnce;
-    this.object = encodeObject(objectSchema, {
-      left: linkTo(left.query.object),
-      right: linkTo(right.query.object),
-      same: setOf(sameOnce.map(linkTo)),
-    });
+  }
+
+  /**
+   * why: each kind writes its object of this, and this class writes none with a schema given, as the compiler does
+   * not tell what the data of a schema it is not given holds.
+   */
+  protected get objectData() {
+    return {
+      left: linkTo(this.left.query.object),
+      right: linkTo(this.right.query.object),
+      same: setOf(this.same.map(linkTo)),
+    };
   }
 
   protected override get parameterBlobs(): readonly Blob[] {
@@ -191,7 +210,7 @@ abstract class RowsJoinedBySame<S extends SchemaObject, T extends SchemaObject> 
 class RowsJoinedWhere<
   S extends SchemaObject = SchemaObject,
   T extends SchemaObject = SchemaObject,
-> extends RowsJoinedBySame<S, T> {
+> extends RowsJoinedBySame<typeof RowsJoinedWhere.schema, S, T> {
   static readonly schema = schema("Rows Joined Where", { left: link(), right: link(), same: set(link()) });
 
   static async read({ data }: RowsJoinedWhere["object"], reader: Reader) {
@@ -203,16 +222,18 @@ class RowsJoinedWhere<
   }
 
   readonly of = "rowsJoinedWhere";
+  readonly object: DataObject<typeof RowsJoinedWhere.schema>;
 
   constructor(left: Rows<S>, right: Rows<T>, same: readonly SameFields[]) {
-    super(RowsJoinedWhere.schema, left, right, same);
+    super(left, right, same);
+    this.object = encodeObject(RowsJoinedWhere.schema, this.objectData);
   }
 }
 
 class RowsLeftJoinedWhere<
   S extends SchemaObject = SchemaObject,
   T extends SchemaObject = SchemaObject,
-> extends RowsJoinedBySame<S, T> {
+> extends RowsJoinedBySame<typeof RowsLeftJoinedWhere.schema, S, T> {
   static readonly schema = schema("Rows Left Joined Where", { left: link(), right: link(), same: set(link()) });
 
   static async read({ data }: RowsLeftJoinedWhere["object"], reader: Reader) {
@@ -224,9 +245,11 @@ class RowsLeftJoinedWhere<
   }
 
   readonly of = "rowsLeftJoinedWhere";
+  readonly object: DataObject<typeof RowsLeftJoinedWhere.schema>;
 
   constructor(left: Rows<S>, right: Rows<T>, same: readonly SameFields[]) {
-    super(RowsLeftJoinedWhere.schema, left, right, same);
+    super(left, right, same);
+    this.object = encodeObject(RowsLeftJoinedWhere.schema, this.objectData);
   }
 }
 
@@ -239,28 +262,29 @@ export const rowsJoinedAt = <S extends SchemaObject, R extends Blobs>(
   left: Rows<S>,
   field: string,
   right: R,
-): Rows<JoinedRowSchema<S, MemberOf<R>>> => rowsOfSharedSchema(new RowsJoinedAt(left, field, right), joinedRowSchema);
+): Rows<JoinedRowSchema<S, MemberOf<R>>> =>
+  new Rows(new RowsJoinedAt(left, field, right), joinedRowSchema<S, MemberOf<R>>());
 
 export const rowsJoinedAtLinksOf = <S extends SchemaObject>(
   left: Rows<S>,
   field: string,
-): Rows<JoinedRowSchema<S, unknown>> => rowsOfSharedSchema(new RowsJoinedAtLinksOf(left, field), joinedRowSchema);
+): Rows<JoinedRowSchema<S, unknown>> => new Rows(new RowsJoinedAtLinksOf(left, field), joinedRowSchema<S, unknown>());
 
 export const rowsJoinedAtClosureOf = <S extends SchemaObject>(
   left: Rows<S>,
   field: string,
-): Rows<JoinedRowSchema<S, unknown>> => rowsOfSharedSchema(new RowsJoinedAtClosureOf(left, field), joinedRowSchema);
+): Rows<JoinedRowSchema<S, unknown>> => new Rows(new RowsJoinedAtClosureOf(left, field), joinedRowSchema<S, unknown>());
 
 export const rowsJoinedWhere = <S extends SchemaObject, T extends SchemaObject>(
   left: Rows<S>,
   right: Rows<T>,
   same: readonly SameFields[],
 ): Rows<JoinedRowSchema<S, DataObject<T>>> =>
-  rowsOfSharedSchema(new RowsJoinedWhere(left, right, same), joinedRowSchema);
+  new Rows(new RowsJoinedWhere(left, right, same), joinedRowSchema<S, DataObject<T>>());
 
 export const rowsLeftJoinedWhere = <S extends SchemaObject, T extends SchemaObject>(
   left: Rows<S>,
   right: Rows<T>,
   same: readonly SameFields[],
 ): Rows<LeftJoinedRowSchema<S, DataObject<T>>> =>
-  rowsOfSharedSchema(new RowsLeftJoinedWhere(left, right, same), leftJoinedRowSchema);
+  new Rows(new RowsLeftJoinedWhere(left, right, same), leftJoinedRowSchema<S, DataObject<T>>());

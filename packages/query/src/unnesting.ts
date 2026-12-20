@@ -11,18 +11,10 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { type IntegerItem, integer, link, schema, string } from "@estoc/schema";
-import { type Rows, rowsOfSharedSchema } from "./collection.ts";
+import { Rows } from "./collection.ts";
 import { rowsAt } from "./collection-at.ts";
 import { CollectionDerivation } from "./collection-derivation.ts";
 import { linkTo } from "./links.ts";
-
-/**
- * - why: one schema for the rows unnested of every array and set, as for the rows of every join. Which rows
- *   they are unnested of is told by the query and by the types, and what `item` links to by the types alone.
- * - why: an unnested row holds the index of its item as well, so two items of an array that hold the same are
- *   two rows.
- */
-export const unnestedRowSchema = schema("Unnested Row", { row: link(), index: integer(), item: link() });
 
 export type UnnestedRowSchema<S extends SchemaObject = SchemaObject, T = unknown> = SchemaObject<{
   readonly title: "Unnested Row";
@@ -32,6 +24,16 @@ export type UnnestedRowSchema<S extends SchemaObject = SchemaObject, T = unknown
     readonly item: LinkItem<T>;
   };
 }>;
+
+/**
+ * - why: given for the rows unnested and for what their items link to, as that of joined rows is for the rows on
+ *   each side. Which rows they are unnested of is told by the query and by the types, and what `item` links to by
+ *   the types alone.
+ * - why: an unnested row holds the index of its item as well, so two items of an array that hold the same are
+ *   two rows.
+ */
+export const unnestedRowSchema = <S extends SchemaObject = SchemaObject, T = unknown>(): UnnestedRowSchema<S, T> =>
+  schema("Unnested Row", { row: link<DataObject<S>>(), index: integer(), item: link<T>() });
 
 function requireLinksAt({ title, fields }: SchemaObject, name: string): void {
   const field = memberOf(fields, name);
@@ -43,7 +45,7 @@ class RowsUnnestedAt<S extends SchemaObject = SchemaObject> extends CollectionDe
   static readonly schema = schema("Rows Unnested At", { rows: link(), field: string() });
 
   static async read({ data }: RowsUnnestedAt["object"], reader: Reader): Promise<Rows<UnnestedRowSchema>> {
-    return rowsOfSharedSchema(new RowsUnnestedAt(await rowsAt(reader, data.rows.link), data.field), unnestedRowSchema);
+    return new Rows(new RowsUnnestedAt(await rowsAt(reader, data.rows.link), data.field), unnestedRowSchema());
   }
 
   readonly of = "rowsUnnestedAt";
@@ -74,4 +76,4 @@ export const rowsUnnestedAt = <S extends SchemaObject, N extends keyof DataOf<S>
   rows: Rows<S>,
   field: N,
 ): Rows<UnnestedRowSchema<S, LinkedByItemsAt<DataOf<S>, N>>> =>
-  rowsOfSharedSchema(new RowsUnnestedAt(rows, field), unnestedRowSchema);
+  new Rows(new RowsUnnestedAt(rows, field), unnestedRowSchema<S, LinkedByItemsAt<DataOf<S>, N>>());

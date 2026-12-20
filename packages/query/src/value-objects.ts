@@ -10,7 +10,7 @@ export type ComparedValue = LinkValue<unknown> | string | number | boolean;
  * field of the type that its object is told by.
  */
 export const valueSchemas = {
-  link: linkSchema,
+  link: linkSchema(),
   string: schema("String", { string: string() }),
   integer: schema("Integer", { integer: integer() }),
   boolean: schema("Boolean", { boolean: boolean() }),

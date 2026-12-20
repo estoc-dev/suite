@@ -71,7 +71,7 @@ const pointers = cards.rowsTaking(pointer, (taking) => [taking.field("to", "to")
 const pointersInOrder = pointers.orderedBy(ascending("to"));
 const pointersReadAgainInOrder = pointersInOrder.blobsLinkedAt("row").rowsOf(pointer).orderedBy(ascending("to"));
 const otherPointers = cards.rowsTaking(schema("Other Pointer", { to: link() }), (taking) => [taking.field("to", "to")]);
-// why: rows in order of any schema, as the compiler takes no rows of two schemas for one union.
+// why: typed as ordered rows of any schema, as each union below is of ordered rows that link to rows of two schemas.
 const rowsOfAnySchemaInOrder: Rows<OrderedRowSchema<SchemaObject>> = pointersInOrder;
 const pointersOfTwoSchemasInOrder = rowsOfAnySchemaInOrder.union(otherPointers.orderedBy(ascending("to")));
 const pointersAndCardsInOrder = rowsOfAnySchemaInOrder.union(cards.orderedBy(ascending("at")));

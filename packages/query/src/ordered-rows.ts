@@ -2,7 +2,7 @@ import type { DataObject, Link, SchemaObject } from "@estoc/object";
 import type { IntegerItem } from "@estoc/schema";
 
 import { membersTold, type Rows } from "./collection.ts";
-import type { OrderedRowSchema, orderedRowSchema } from "./ordering.ts";
+import type { OrderedRowSchema } from "./ordering.ts";
 import type { SnapshotReads } from "./queryable.ts";
 
 export type IndexedRowSchema = SchemaObject<{
@@ -14,7 +14,7 @@ export const rowsInIndexOrder = <S extends IndexedRowSchema>(rows: readonly Data
   rows.toSorted((one, other) => one.data.index - other.data.index);
 
 export function rowsOrderedAs<S extends SchemaObject>(
-  orderedRows: readonly DataObject<typeof orderedRowSchema>[],
+  orderedRows: readonly DataObject<OrderedRowSchema>[],
   rows: readonly DataObject<S>[],
 ): DataObject<S>[] {
   const rowsByLink = new Map<Link<unknown>, DataObject<S>>(rows.map((row) => [row.link, row]));

@@ -1,5 +1,13 @@
-import { type DataObject, type DataOf, encodeObject, type LinkValue, type SetValue, setOf } from "@estoc/object";
-import { describe, expectTypeOf, it } from "vitest";
+import {
+  DataObject,
+  type DataOf,
+  encodeObject,
+  type LinkValue,
+  SchemaObject,
+  type SetValue,
+  setOf,
+} from "@estoc/object";
+import { assert, describe, expect, expectTypeOf, it } from "vitest";
 import {
   array,
   boolean,
@@ -56,6 +64,20 @@ describe("DataOf", () => {
       readonly prior?: LinkValue<SignedIdentity>;
     }>();
     expectTypeOf<DataOf<typeof signedIdentity>["identity"]>().toEqualTypeOf<LinkValue<Identity>>();
+  });
+
+  it("reads a field given by a schema read of bytes as one that may be left out, whether or not that schema holds it", () => {
+    const post = schema("Post", { title: string(), description: optional(string()) });
+    const { title, description } = new SchemaObject(post).fields;
+    assert(title?.type === "string" && description?.type === "string");
+    const excerpt = schema("Excerpt", { title, description, at: integer() });
+    expectTypeOf<DataOf<typeof excerpt>>().toEqualTypeOf<{
+      readonly at: number;
+      readonly title?: string;
+      readonly description?: string;
+    }>();
+    const excerptWithoutDescription = encodeObject(excerpt, { title: "hello", at: 1 });
+    expect(new DataObject(excerptWithoutDescription, excerpt).data).toEqual({ title: "hello", at: 1 });
   });
 });
 
@@ -138,7 +160,7 @@ describe("the type of a schema", () => {
     takeSentAtAnyTime(sentObject);
   });
 
-  it("takes a schema of the same title that holds a field more, which the compiler does not tell apart", () => {
+  it("takes a schema of the same title that holds a field more", () => {
     const sentTo = schema("Sent", { text: string(), at: integer(), to: optional(string()) });
     expectTypeOf(takeSent(encodeObject(sentTo, { text: "hello", at: 1 }))).toBeString();
   });

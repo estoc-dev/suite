@@ -1,7 +1,9 @@
 import {
   type Blob,
+  blobsOf,
   DataObject,
   type Link,
+  Model,
   type Reader,
   readBlob,
   readObject,
@@ -9,6 +11,7 @@ import {
   TaggedObject,
   type ValueMap,
 } from "@estoc/object";
+import { equalBytes } from "@noble/curves/utils.js";
 import { MailboxPublicKey } from "./key.ts";
 import { type MailboxData, mailboxSchema } from "./schema.ts";
 
@@ -28,8 +31,8 @@ export interface Transport<F extends ValueMap = ValueMap> {
 export interface Route {
   /**
    * - must: an implementation rejects with `UndeliveredMessage` when the ciphertext cannot be handed on.
-   * - must: a caller takes resolving only as the ciphertext handed on: nothing confirms that a message
-   *   arrived, and none is sent again.
+   * - must: a caller takes resolving only as the ciphertext handed on, not as a sign that the message
+   *   arrived.
    */
   deliver(ciphertext: Uint8Array<ArrayBuffer>): Promise<void>;
 }
@@ -54,15 +57,28 @@ export interface Options {
   readonly transports: readonly Transport[];
 }
 
-export class Mailbox {
-  readonly link: Link<DataObject<MailboxData>>;
+export class Mailbox extends Model<MailboxData> {
   readonly #key: MailboxPublicKey;
+  readonly #transport: DataObject;
   readonly #route: Route;
 
-  constructor(link: Link<DataObject<MailboxData>>, key: MailboxPublicKey, route: Route) {
-    this.link = link;
+  constructor(
+    object: DataObject<MailboxData>,
+    key: MailboxPublicKey,
+    transport: DataObject,
+    implementation: Transport,
+  ) {
+    super(object);
+    if (!equalBytes(object.data.key, key.bytes)) throw new Error(`${object.link} holds another key than it is given`);
+    if (object.data.transport.link !== transport.link)
+      throw new Error(`${object.link} does not link to ${transport.link} as its transport`);
     this.#key = key;
-    this.#route = route;
+    this.#transport = transport;
+    this.#route = implementation.routeTo(transport.data);
+  }
+
+  get blobs(): readonly Blob[] {
+    return blobsOf(this.object, blobsOf(this.#transport));
   }
 
   async send(root: Link<unknown>, blobs: Iterable<Blob>): Promise<void> {
@@ -79,12 +95,16 @@ export async function mailboxAt(
   reader: Reader,
   { transports }: Options,
 ): Promise<Mailbox> {
-  const { data } = await readObject(reader, link, mailboxSchema);
-  const decoded = decodeTransport(await readBlob(reader, data.transport.link), transports);
-  if (decoded.transport === undefined)
-    throw new UndeliveredMessage("gone", `no transport given takes ${decoded.descriptor}`);
-  const route = decoded.transport.routeTo(decoded.object.data);
-  return new Mailbox(link, await MailboxPublicKey.decode(data.key), route);
+  const object = await readObject(reader, link, mailboxSchema);
+  const decodedTransport = decodeTransport(await readBlob(reader, object.data.transport.link), transports);
+  if (decodedTransport.transport === undefined)
+    throw new UndeliveredMessage("gone", `no transport given takes ${decodedTransport.descriptor}`);
+  return new Mailbox(
+    object,
+    await MailboxPublicKey.decode(object.data.key),
+    decodedTransport.object,
+    decodedTransport.transport,
+  );
 }
 
 type DecodedTransport =

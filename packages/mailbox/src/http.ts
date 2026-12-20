@@ -1,7 +1,7 @@
 import { type DataOf, schema, string } from "@estoc/schema";
 import { type Route, type Transport, UndeliveredMessage } from "./mailbox.ts";
 
-// why: plain http is for the receiver's own machine alone, as in development or for a daemon
+// why: plain http is for the sender's own machine alone, as in development or for a daemon
 // beside the sender. Anywhere else, whoever is on the way would see when and how much arrives,
 // and could hold messages back unseen.
 const allowedUrl = /^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?([/?#]|$))/;

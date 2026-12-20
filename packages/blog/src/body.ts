@@ -1,4 +1,12 @@
-import { type DataObject, encodeObject, type Implementation, Implementations } from "@estoc/object";
+import {
+  type Blob,
+  blobsOf,
+  type DataObject,
+  encodeObject,
+  type Implementation,
+  Implementations,
+  Model,
+} from "@estoc/object";
 import type { Body } from "@estoc/sandbox-frame";
 import { type DataOf, schema, string } from "@estoc/schema";
 import { micromark } from "micromark";
@@ -7,9 +15,19 @@ export const markdownBodySchema = schema("Markdown Body", { text: string() });
 
 export type MarkdownBodyData = DataOf<typeof markdownBodySchema>;
 
-export const markdownBody: Implementation<Body, MarkdownBodyData> = {
+export class MarkdownBody extends Model<MarkdownBodyData> implements Body {
+  get html(): string {
+    return micromark(this.object.data.text);
+  }
+
+  get blobs(): readonly Blob[] {
+    return blobsOf(this.object);
+  }
+}
+
+const markdownBody: Implementation<MarkdownBody, MarkdownBodyData> = {
   schema: markdownBodySchema,
-  read: ({ data }) => ({ html: micromark(data.text) }),
+  read: (object) => new MarkdownBody(object),
 };
 
 export function encodeMarkdownBody(text: string): DataObject<MarkdownBodyData> {

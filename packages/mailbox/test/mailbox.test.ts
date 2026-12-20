@@ -3,8 +3,8 @@ import { Blob, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { DeserializeError } from "@hpke/core";
 import { describe, expect, it } from "vitest";
-import { MailboxKey, mailboxAt, mailboxSchema, UndeliveredMessage } from "../src/index.ts";
-import { decodeTransport } from "../src/mailbox.ts";
+import { MailboxKey, MailboxPublicKey, mailboxAt, mailboxSchema, UndeliveredMessage } from "../src/index.ts";
+import { decodeTransport, Mailbox } from "../src/mailbox.ts";
 import { type MailboxBundle, mailboxBundle } from "./mailbox-bundle.ts";
 import { MemoryNetwork } from "./memory-network.ts";
 
@@ -62,6 +62,26 @@ describe("a mailbox", () => {
     );
     expect(queue.take()).toEqual([]);
   });
+
+  it("is refused when its object holds another key than it is given", async () => {
+    const { transport } = network.queue();
+    const object = encodeObject(mailboxSchema, { key: bob.publicKey, transport: new LinkValue(transport.link) });
+    const other = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(3));
+    const key = await MailboxPublicKey.decode(other.publicKey);
+    expect(() => new Mailbox(object, key, transport, network.transport)).toThrow(
+      `${object.link} holds another key than it is given`,
+    );
+  });
+
+  it("is refused when its object does not link to the transport object it is given", async () => {
+    const { transport } = network.queue();
+    const object = encodeObject(mailboxSchema, { key: bob.publicKey, transport: new LinkValue(transport.link) });
+    const key = await MailboxPublicKey.decode(bob.publicKey);
+    const other = network.queue().transport;
+    expect(() => new Mailbox(object, key, other, network.transport)).toThrow(
+      `${object.link} does not link to ${other.link} as its transport`,
+    );
+  });
 });
 
 const readerOf = (...blobs: Blob[]) => {
@@ -71,6 +91,17 @@ const readerOf = (...blobs: Blob[]) => {
 
 describe("a mailbox at a link", () => {
   const transport = network.queue().transport;
+
+  it("holds the object at the link, and has as blobs it, its transport object and the closures of their schemas, each once, its object first", async () => {
+    const bundle = mailboxBundle(bob.publicKey, transport);
+    const mailbox = await mailboxIn(bundle);
+    expect(mailbox.link).toBe(bundle.link);
+    expect(mailbox.object.data).toEqual({ key: bob.publicKey, transport: new LinkValue(transport.link) });
+    const links = mailbox.blobs.map(({ link }) => link);
+    const closure = [mailbox.object, ...mailboxSchema.blobs, transport, ...transport.schema.blobs];
+    expect(links[0]).toBe(bundle.link);
+    expect(links.toSorted()).toEqual([...new Set(closure.map(({ link }) => link))].toSorted());
+  });
 
   it("is refused when the reader does not hold it", async () => {
     const { link } = mailboxBundle(bob.publicKey, transport);

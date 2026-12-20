@@ -1,13 +1,5 @@
 import { encodeMarkdownBody, markdownBodySchema } from "@estoc/blog";
-import {
-  ed25519,
-  eip191,
-  loadIdentity,
-  type Signature,
-  SoftwareSigner,
-  signatureSchema,
-  solanaOffchain,
-} from "@estoc/identity";
+import { ed25519, eip191, loadIdentity, SoftwareSigner, signatureSchema, solanaOffchain } from "@estoc/identity";
 import {
   AbsentBlob,
   Blob,
@@ -29,12 +21,6 @@ const readerOf = (blobs: readonly Blob[]) => new Map<Link<unknown>, Blob>(blobs.
 
 const readingAt = (blob: Blob, others: readonly Blob[] = []) =>
   readingOf(new TaggedObject(blob), readerOf([blob, ...others]), readings);
-
-function blobOf({ link, blobs }: Signature): Blob {
-  const found = blobs.find((blob) => blob.link === link);
-  if (found === undefined) throw new Error(`the blobs of ${link} do not hold it`);
-  return found;
-}
 
 const body = encodeMarkdownBody("## Identity\n");
 
@@ -80,14 +66,14 @@ describe("the reading of an object", () => {
       const agent = SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(2));
       const signedIdentity = await publish(root, { agents: [agent.publicKey], at: 1763078400000 });
       const signature = await signatures.sign(body, agent, signedIdentity);
-      expect(await readingAt(blobOf(signature), signedIdentity.blobs)).toMatchObject({
+      expect(await readingAt(signature.object, signedIdentity.blobs)).toMatchObject({
         kind: "read",
         as: signatureReading,
         value: {
           link: signature.link,
           signedIdentity: { identity: { identifier: keys.encode(root.publicKey).link } },
           key: { link: keys.encode(agent.publicKey).link },
-          object: body.link,
+          signedObject: body.link,
         },
       });
     },
@@ -95,7 +81,7 @@ describe("the reading of an object", () => {
 
   it("is the signature where the reader gives a later identity version that does not list its key", async () => {
     const later = await publish(root, { prior: signedIdentity, at: 1763164800000 });
-    expect(await readingAt(blobOf(signature), [...signedIdentity.blobs, ...later.blobs])).toMatchObject({
+    expect(await readingAt(signature.object, [...signedIdentity.blobs, ...later.blobs])).toMatchObject({
       kind: "read",
       as: signatureReading,
       value: { link: signature.link },
@@ -103,7 +89,7 @@ describe("the reading of an object", () => {
   });
 
   it("is the link the reader gives no blob for, for a signature whose signed identity it lacks", async () => {
-    const reading = await readingAt(blobOf(signature));
+    const reading = await readingAt(signature.object);
     expect(reading).toMatchObject({ kind: "unread", as: signatureReading, error: { link: signedIdentity.link } });
     expect(reading).toHaveProperty("error", expect.any(AbsentBlob));
   });
@@ -112,7 +98,7 @@ describe("the reading of an object", () => {
     const bytes = signature.signature.map((byte, index) => (index === 1 ? byte ^ 1 : byte));
     const altered = encodeObject(signatureSchema, {
       signedIdentity: new LinkValue(signedIdentity.link),
-      object: new LinkValue(signature.object),
+      object: new LinkValue(signature.signedObject),
       signature: bytes,
     });
     expect(await readingAt(altered, signedIdentity.blobs)).toEqual({

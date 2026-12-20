@@ -22,7 +22,7 @@ describe("Write Message", () => {
     const { result } = await writeFrom(alice, writeRequestOf(alice, bob, body.link));
     const signature = await signatures.read(result.data.message.link, alice.queryable.store);
     expect(signature.signedIdentity.link).toBe(alice.signedIdentity.link);
-    const message = await readObject(alice.queryable.store, signature.object, messageSchema);
+    const message = await readObject(alice.queryable.store, signature.signedObject, messageSchema);
     expect(message.data.to.link).toBe(bob.signedIdentity.identity.identifier);
     expect(message.data.body.link).toBe(body.link);
   });
@@ -37,7 +37,7 @@ describe("Write Message", () => {
     assert.exists(writtenObjectLink);
     const writtenObject = await readObjectNaming(alice.queryable.store, writtenObjectLink, writtenObjectSchema);
     const signature = await signatures.read(result.data.message.link, alice.queryable.store);
-    const { at } = (await readObject(alice.queryable.store, signature.object, messageSchema)).data;
+    const { at } = (await readObject(alice.queryable.store, signature.signedObject, messageSchema)).data;
     expect(writtenObject?.data).toEqual({ object: result.data.message, at });
     expect(await recordedStatementsIn(alice.queryable)).toEqual([...recordedBefore, writtenObjectLink].sort());
     expect(bob.queue.take()).toEqual([]);

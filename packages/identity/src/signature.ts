@@ -6,6 +6,7 @@ import {
   type Implementation,
   type Link,
   LinkValue,
+  Model,
   type Reader,
   readObject,
 } from "@estoc/object";
@@ -35,13 +36,37 @@ export type SignatureData = DataOf<typeof signatureSchema>;
 const keyDigestLength = 32;
 
 /** must: who has to sign, in what role and by when are for the application that reads the object to check. */
-export interface Signature {
-  readonly link: Link<DataObject<SignatureData>>;
+export class Signature extends Model<SignatureData> {
   readonly signedIdentity: SignedIdentity;
   readonly key: Key;
-  readonly object: Link<unknown>;
-  readonly signature: Uint8Array;
-  readonly blobs: readonly Blob[];
+
+  constructor(object: DataObject<SignatureData>, signedIdentity: SignedIdentity) {
+    super(object);
+    const { data } = object;
+    if (data.signedIdentity.link !== signedIdentity.link) {
+      throw new Error(`${object.link} does not link to ${signedIdentity.link} as its signed identity`);
+    }
+    const keyDigest = data.signature.subarray(0, keyDigestLength);
+    const key = signedIdentity.identity.signers.find(({ link }) => equalBytes(digestOf(link), keyDigest));
+    const schemeSignature = data.signature.subarray(keyDigestLength);
+    if (key === undefined || !verify(key, digestOf(data.object.link), schemeSignature, digestOf(signedIdentity.link))) {
+      throw new Error(`the signature does not verify for ${data.object.link}`);
+    }
+    this.signedIdentity = signedIdentity;
+    this.key = key;
+  }
+
+  get signedObject(): Link<unknown> {
+    return this.object.data.object.link;
+  }
+
+  get signature(): Uint8Array {
+    return this.object.data.signature;
+  }
+
+  get blobs(): readonly Blob[] {
+    return distinctBlobsOf(this.object, this.signedIdentity.blobs);
+  }
 }
 
 /**
@@ -62,8 +87,7 @@ export class Signatures {
 
   async verify(signature: DataObject<SignatureData>, reader: Reader): Promise<Signature> {
     if (signature.schema.link !== this.schema.link) throw new Error(`a signature is written to ${this.schema.link}`);
-    const signedIdentity = await this.#signedIdentities.read(signature.data.signedIdentity.link, reader);
-    return this.#signatureOf(signature, signedIdentity);
+    return new Signature(signature, await this.#signedIdentities.read(signature.data.signedIdentity.link, reader));
   }
 
   async read(link: Link<unknown>, reader: Reader): Promise<Signature> {
@@ -85,25 +109,6 @@ export class Signatures {
         await signer.sign(digestOf(object.link), digestOf(signedIdentity.link)),
       ),
     };
-    return this.#signatureOf(encodeObject(this.schema, data), signedIdentity);
-  }
-
-  #signatureOf(signature: DataObject<SignatureData>, signedIdentity: SignedIdentity): Signature {
-    const object = signature.data.object.link;
-    const value = signature.data.signature;
-    const keyDigest = value.subarray(0, keyDigestLength);
-    const key = signedIdentity.identity.signers.find(({ link }) => equalBytes(digestOf(link), keyDigest));
-    const schemeSignature = value.subarray(keyDigestLength);
-    if (key === undefined || !verify(key, digestOf(object), schemeSignature, digestOf(signedIdentity.link))) {
-      throw new Error(`the signature does not verify for ${object}`);
-    }
-    return {
-      link: signature.link,
-      signedIdentity,
-      key,
-      object,
-      signature: value,
-      blobs: distinctBlobsOf(signature, signedIdentity.blobs),
-    };
+    return new Signature(encodeObject(this.schema, data), signedIdentity);
   }
 }

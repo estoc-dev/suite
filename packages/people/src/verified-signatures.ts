@@ -29,7 +29,7 @@ export const verifiedSignaturesOfObject = new NamedFunction(
       identifier: new LinkValue(signature.signedIdentity.identity.identifier),
       signedIdentity: new LinkValue(signature.signedIdentity.link),
       signature: new LinkValue(signature.link),
-      object: new LinkValue(signature.object),
+      object: new LinkValue(signature.signedObject),
       key: new LinkValue(signature.key.link),
     };
   },

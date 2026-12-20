@@ -49,7 +49,7 @@ describe("the actor for a signed identity", () => {
     const signature = await actor.sign(note, reading);
     expect(signature.signedIdentity.link).toBe(signedIdentity.link);
     expect(signature.key.link).toBe(signedIdentity.identity.root.link);
-    expect(signature.object).toBe(note.link);
+    expect(signature.signedObject).toBe(note.link);
   });
 
   it("signs by the first agent listed whose Secret Key the snapshot records, when it records none of the root", async () => {

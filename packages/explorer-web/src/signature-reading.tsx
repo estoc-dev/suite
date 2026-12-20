@@ -12,7 +12,7 @@ export const signatureReading: ReadingAs<Signature> = {
   name: "a signature",
   implementations: signatures,
   read: ({ link }, reader) => signatures.read(link, reader),
-  viewOf: ({ signedIdentity, key, object }) => ({
+  viewOf: ({ signedIdentity, key, signedObject }) => ({
     view: (
       <>
         <dl className="head">
@@ -21,7 +21,7 @@ export const signatureReading: ReadingAs<Signature> = {
           <dt>Key</dt>
           <dd>{linkView(key.link)}</dd>
           <dt>Object</dt>
-          <dd>{linkView(object)}</dd>
+          <dd>{linkView(signedObject)}</dd>
         </dl>
         <p className="note">{honoredBy}</p>
       </>

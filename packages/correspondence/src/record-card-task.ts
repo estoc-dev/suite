@@ -1,6 +1,6 @@
-import type { signatureSchema } from "@estoc/identity";
-import { blobsOf, type DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
-import type { Task, TaskOutcome } from "@estoc/task";
+import { signatureSchema } from "@estoc/identity";
+import { type DataObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
+import type { Reading, Task, TaskOutcome } from "@estoc/task";
 import { contactSchema } from "./contact.ts";
 
 export class RecordCardTask implements Task<DataObject<typeof contactSchema>> {
@@ -10,8 +10,9 @@ export class RecordCardTask implements Task<DataObject<typeof contactSchema>> {
     this.#card = card;
   }
 
-  async outcomeAt(): Promise<TaskOutcome<DataObject<typeof contactSchema>>> {
-    const contact = encodeObject(contactSchema, { card: new LinkValue(this.#card) });
-    return { output: contact, batch: { statements: [contact.link], blobs: blobsOf(contact) } };
+  async outcomeAt(reading: Reading): Promise<TaskOutcome<DataObject<typeof contactSchema>>> {
+    const card = await readObject(reading, this.#card, signatureSchema);
+    const contact = encodeObject(contactSchema, { card: new LinkValue(card) });
+    return { output: contact, batch: { statements: [contact] } };
   }
 }

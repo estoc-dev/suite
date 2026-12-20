@@ -5,6 +5,7 @@ import {
   type DataOf,
   digestOf,
   encodeObject,
+  HeldBlobs,
   type Link,
   LinkValue,
   schemaRoot,
@@ -380,38 +381,39 @@ describe("an object read of a snapshot", () => {
   });
 });
 
-describe("an object received with blobs at a snapshot", () => {
+describe("an object received at a snapshot", () => {
   const image = utf8("an image");
   const held = object({ text: "held", image: new LinkValue(image) });
 
-  it("reads what it links to of the blobs, and of the snapshot what they leave out", async () => {
+  it("reads what it links to of what it is given with, and of the snapshot what that leaves out", async () => {
     const store = newStore();
     await store.commit({ roots: [held] });
     const attachment = utf8("an attachment");
     const reply = object({ inner: new LinkValue(held.link), attachments: [new LinkValue(attachment.link)] });
     const stray = utf8("led to by nothing received");
-    const received = await (await store.snapshot()).readReceivedObject(reply.link, [reply, attachment, stray]);
+    const given = new TaggedObject(reply, new HeldBlobs([attachment, stray]));
+    const received = await (await store.snapshot()).readReceivedObject(given);
     expect([...(await Closure.readFrom(received)).blobs.keys()].sort()).toEqual(
       [reply.link, attachment.link, held.link, image.link, anything.link, schemaRoot.link].sort(),
     );
   });
 
-  it("is refused as a batch is where it links to a blob that neither the blobs nor the snapshot hold", async () => {
+  it("is refused as a batch is where it links to a blob that neither it nor the snapshot holds", async () => {
     const store = newStore();
     const snapshot = await store.snapshot();
     await store.commit({ roots: [held] });
     const reply = object({ inner: new LinkValue(held.link) });
-    const refusal = snapshot.readReceivedObject(reply.link, [reply, ...anything.blobs]);
+    const refusal = snapshot.readReceivedObject(reply);
     await expect(refusal).rejects.toThrow(RefusedBatch);
     await expect(refusal).rejects.toThrow(
       `${reply.link} links to ${held.link}, which neither the batch nor the store holds`,
     );
   });
 
-  it("is read of the snapshot where the blobs leave it out", async () => {
+  it("reads what it links to of the snapshot where it is given with nothing", async () => {
     const store = newStore();
     await store.commit({ roots: [held] });
-    const received = await (await store.snapshot()).readReceivedObject(held.link, []);
+    const received = await (await store.snapshot()).readReceivedObject(new TaggedObject(held, new HeldBlobs()));
     expect(await received.readLinkedBlob(image.link)).toEqual(image);
   });
 });

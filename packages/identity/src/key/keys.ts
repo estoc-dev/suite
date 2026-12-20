@@ -1,6 +1,4 @@
 import {
-  type Blob,
-  blobsOf,
   type DataObject,
   encodeObject,
   type Implementation,
@@ -28,10 +26,6 @@ export class Key extends Model<KeySchema> implements PublicKey {
 
   get bytes(): Uint8Array {
     return this.object.data.publicKey;
-  }
-
-  get blobs(): readonly Blob[] {
-    return blobsOf(this.object);
   }
 }
 

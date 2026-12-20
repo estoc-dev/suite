@@ -29,8 +29,8 @@ async function queryableHolding(more: readonly Blob[] = []): Promise<Queryable> 
 describe("the recorded signatures", () => {
   it("are those that a Written Object among the records links to, each once however often it was written", async () => {
     const queryable = await queryableHolding();
-    await queryable.store.commit(writtenObjectsOf([signature.link], 1));
-    await queryable.store.commit(writtenObjectsOf([signature.link], 2));
+    await queryable.store.commit(writtenObjectsOf([signature], 1));
+    await queryable.store.commit(writtenObjectsOf([signature], 2));
     expect(await dataIn(queryable, recordedSignatures)).toEqual([
       { object: new LinkValue(note.link), signature: new LinkValue(signature.link) },
     ]);
@@ -38,21 +38,21 @@ describe("the recorded signatures", () => {
 
   it("are none of a signature that is held and not recorded", async () => {
     const queryable = await queryableHolding();
-    await queryable.store.commit(writtenObjectsOf([note.link], 1));
+    await queryable.store.commit(writtenObjectsOf([note], 1));
     expect(await dataIn(queryable, recordedSignatures)).toEqual([]);
   });
 
   it("are none of what was written that is not a Signature", async () => {
     const image = new Blob(new TextEncoder().encode("an image"));
     const queryable = await queryableHolding([image]);
-    await queryable.store.commit(writtenObjectsOf([note.link, image.link], 1));
+    await queryable.store.commit(writtenObjectsOf([note, image], 1));
     expect(await dataIn(queryable, recordedSignatures)).toEqual([]);
   });
 
   it("are none of a Signature written that does not fit its schema", async () => {
     const misfit = new Blob(objectFormat.encode(new ObjectValue(signatureSchema.link, { object: 1 })));
     const queryable = await queryableHolding([misfit]);
-    await queryable.store.commit(writtenObjectsOf([signature.link, misfit.link], 1));
+    await queryable.store.commit(writtenObjectsOf([signature, misfit], 1));
     expect(await dataIn(queryable, recordedSignatures)).toHaveLength(1);
   });
 });

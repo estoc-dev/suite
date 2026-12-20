@@ -27,7 +27,7 @@ async function prepareSender() {
   const queryable = new TableQueryable(new Store(new BlobsBackend(nodeDatabase())));
   const queue = network.queue();
   const mailbox = queue.mailbox(bob.publicKey);
-  await tasksAt(queryable).run(new ReceiveBundleTask(mailbox));
+  await tasksAt(queryable).run(new ReceiveBundleTask(mailbox.root));
   await queryable.store.commit({ roots: [hello.link], blobs: [hello, ...note.blobs] });
   const environment = { transports: [network.transport] };
   return { queryable, tasks: new Tasks(queryable, () => 1000), queue, mailbox, environment };
@@ -140,7 +140,7 @@ describe("the recorded Outbounds of a store", () => {
     await perform(tasks, send, { root: outbound, mailbox: request.mailbox }, environment);
 
     const receiver = new TableQueryable(new Store(new BlobsBackend(nodeDatabase())));
-    await tasksAt(receiver).run(new ReceiveBundleTask(await bob.open(queue.takeOne())));
+    await tasksAt(receiver).run(new ReceiveBundleTask((await bob.open(queue.takeOne())).root));
     expect((await readObject(receiver.store, outbound.link, outboundSchema)).data.bundle.link).toBe(hello.link);
     expect(await outboundsIn(receiver)).toEqual([]);
   });

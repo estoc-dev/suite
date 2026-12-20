@@ -1,6 +1,6 @@
 import type { SignedIdentity } from "@estoc/identity";
 import { outboundSchema, send, UndeliveredMessage } from "@estoc/mailbox";
-import { blobsOf, encodeObject, LinkValue, readObject } from "@estoc/object";
+import { encodeObject, LinkValue, readObject, type TaggedObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { perform } from "@estoc/task";
 import { describe, expect, it } from "vitest";
@@ -15,8 +15,6 @@ import {
 } from "./correspondents.ts";
 import {
   contactsIn,
-  type HeldObject,
-  heldWith,
   messagesIn,
   messagesWithOutboundIn,
   newQueryable,
@@ -34,22 +32,13 @@ const [aliceIdentifier, bobIdentifier] = [alice.identity.identifier, bob.identit
 
 const noteSchema = schema("Note", { text: string() });
 
-function noteOf(text: string): HeldObject {
-  const note = encodeObject(noteSchema, { text });
-  return { link: note.link, blobs: blobsOf(note) };
-}
+const noteOf = (text: string) => encodeObject(noteSchema, { text });
 
-function messageOf(to: SignedIdentity, body: HeldObject, at: number): HeldObject {
-  const message = encodeObject(messageSchema, {
-    to: new LinkValue(to.identity.identifier),
-    body: new LinkValue(body.link),
-    at,
-  });
-  return { link: message.link, blobs: [...blobsOf(message), ...body.blobs, ...to.blobs] };
-}
+const messageOf = (to: SignedIdentity, body: TaggedObject, at: number) =>
+  encodeObject(messageSchema, { to: new LinkValue(to.identity.root.object), body: new LinkValue(body), at });
 
-const signedBy = async (object: HeldObject, by = aliceKey, signedIdentity = alice) =>
-  heldWith(await signatures.sign(object, by.signer, signedIdentity), object);
+const signedBy = (object: TaggedObject, by = aliceKey, signedIdentity = alice) =>
+  signatures.sign(object, by.signer, signedIdentity);
 
 const hello = noteOf("hello");
 const toBob = messageOf(bob, hello, 7);
@@ -95,14 +84,11 @@ describe("the messages of a store", () => {
   it("list no Signature over a Message that does not verify, beside one that does", async () => {
     const [overHello, signed] = [await signatures.sign(hello, aliceKey.signer, alice), await signedBy(toBob, laptop)];
     const retargeted = encodeObject(signatures.schema, {
-      signedIdentity: new LinkValue(alice.link),
-      object: new LinkValue(toBob.link),
+      signedIdentity: new LinkValue(alice.object),
+      object: new LinkValue(toBob),
       signature: overHello.signature,
     });
-    const queryable = await queryableHolding(
-      { link: retargeted.link, blobs: [...overHello.blobs, retargeted] },
-      signed,
-    );
+    const queryable = await queryableHolding(retargeted, signed);
     expect((await messagesIn(queryable)).map(({ message }) => message)).toEqual([signed.link]);
   });
 

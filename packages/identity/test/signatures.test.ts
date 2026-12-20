@@ -1,15 +1,15 @@
 import {
   AbsentBlob,
   Blob,
+  Closure,
   DataObject,
   digestOf,
   encodeObject,
-  type Link,
+  HeldBlobs,
   LinkValue,
   ObjectValue,
   objectFormat,
   type Reader,
-  schemaRoot,
   TaggedObject,
   type ValueMap,
 } from "@estoc/object";
@@ -34,11 +34,11 @@ import {
   solanaOffchain,
 } from "../src/index.ts";
 import { Signature } from "../src/signature.ts";
-import { byLink as blobsByLink, schemes } from "./fixtures.ts";
+import { byLink as blobsByLink, readClosureBlobs, schemes, sortedLinksOf } from "./fixtures.ts";
 
 const { identities, keys, signatures, publish } = identityKit;
 const verifySignature = async (blob: Blob, blobs: Reader = new Map()) =>
-  signatures.verify(new DataObject(new TaggedObject(blob), signatureSchema), blobs);
+  signatures.verify(new DataObject(new TaggedObject(blob, blobs), signatureSchema));
 
 const signer = (scheme: CurveScheme, fill = 1) => SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 const key = (scheme: CurveScheme, fill = 1) => signer(scheme, fill).publicKey;
@@ -47,11 +47,9 @@ const encodeSignatureBytes = (signingKey: PublicKey, schemeSignature: Uint8Array
 const encodeSignature = (data: ValueMap) => new Blob(objectFormat.encode(new ObjectValue(signatureSchema.link, data)));
 const rewriteSignature = (signature: Signature, change: ValueMap) =>
   encodeSignature({ ...signature.object.data, ...change });
-const linksOf = (blobs: readonly Blob[]) => blobs.map((blob) => blob.link);
-const byLink = (...identities: SignedIdentity[]) => blobsByLink(identities.flatMap(({ blobs }) => blobs));
+const byLink = (...identities: SignedIdentity[]) => new HeldBlobs(identities.map(({ object }) => object));
 const identityOf = (signature: Signature) => byLink(signature.signedIdentity);
-const sign = async (object: { readonly link: Link<unknown> }, by: Signer) =>
-  signatures.sign(object, by, await publish(by, { at: 0 }));
+const sign = async (object: Blob, by: Signer) => signatures.sign(object, by, await publish(by, { at: 0 }));
 
 const note = schema("Note", { text: string() });
 const hello = encodeObject(note, { text: "hello" });
@@ -104,20 +102,29 @@ describe("a signature", () => {
     expect(() => new Signature(object, signature.signedIdentity)).toThrow(/does not link to/);
   });
 
-  it("carries as its blobs its object, the closure of its schema, and its signed identity's, each once", async () => {
+  it("reads as its closure its object, its schema, and the closures of its signed identity and of what it signs", async () => {
     const signature = await sign(hello, signer(ed25519));
-    expect(linksOf(signature.blobs)).toEqual([
-      signature.link,
-      signatureSchema.link,
-      schemaRoot.link,
-      ...linksOf(signature.signedIdentity.blobs).filter((link) => link !== schemaRoot.link),
-    ]);
+    expect(new Set(sortedLinksOf(await readClosureBlobs(signature.object)))).toEqual(
+      new Set([
+        signature.link,
+        signatureSchema.link,
+        ...sortedLinksOf(await readClosureBlobs(signature.signedIdentity.object)),
+        ...sortedLinksOf(await readClosureBlobs(hello)),
+      ]),
+    );
   });
 
-  it("over a note reads back from its blobs alone, which do not hold the note", async () => {
+  it("verified of an object that came with blobs that read nothing themselves reads its closure of that object", async () => {
+    const signature = await sign(hello, signer(ed25519));
+    const blobs = (await readClosureBlobs(signature.object)).map(({ bytes }) => new Blob(bytes));
+    const verified = await verifySignature(signature.object, blobsByLink(blobs));
+    expect(sortedLinksOf(await readClosureBlobs(verified.object))).toEqual(sortedLinksOf(blobs));
+  });
+
+  it("over a note reads back from its object and the closure of its signed identity, with no blob of the note", async () => {
     const signature = await sign(hello, signer(eip191));
-    expect(await signatures.read(signature.link, blobsByLink(signature.blobs))).toEqual(signature);
-    expect(linksOf(signature.blobs)).not.toContain(hello.link);
+    const blobs = [signature.object, ...(await readClosureBlobs(signature.signedIdentity.object))];
+    expect(await signatures.read(signature.link, blobsByLink(blobs))).toEqual(signature);
   });
 
   it("is refused without the blobs of its identity", async () => {
@@ -204,7 +211,7 @@ describe("a signature by an agent", () => {
     const signedIdentity = await kit.publish(signer(ed25519), { agents: [key(ed25519, 2), key(elsewhere, 2)] });
     for (const by of [signer(ed25519, 2), signer(elsewhere, 2)]) {
       const signature = await kit.signatures.sign(hello, by, signedIdentity);
-      const read = await kit.signatures.read(signature.link, blobsByLink(signature.blobs));
+      const read = await kit.signatures.read(signature.link, await Closure.readFrom(signature.object));
       expect(isSameKey(read.key, by.publicKey)).toBe(true);
     }
   });
@@ -295,7 +302,7 @@ describe("what a signature signs", () => {
 
 describe("the implementation of the signature schema", () => {
   const read = async (blob: Blob, blobs: Reader = new Map()) =>
-    signatures.implementation.read(new DataObject(new TaggedObject(blob), signatureSchema), blobs);
+    signatures.implementation.read(new DataObject(new TaggedObject(blob, blobs), signatureSchema));
 
   it("reads a signature as verifying it does", async () => {
     const signature = await sign(hello, signer(ed25519));

@@ -1,4 +1,4 @@
-import { type Blob, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { type Blob, Closure, encodeObject, type Link, LinkValue, type TaggedObject } from "@estoc/object";
 import { link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { Lineage, type LineageNodeObject, lineageNodeSchema, readLineage } from "../src/index.ts";
@@ -8,7 +8,8 @@ const first = encodeObject(note, { text: "first" });
 const second = encodeObject(note, { text: "second" });
 const third = encodeObject(note, { text: "third" });
 const byLink = (blobs: readonly Blob[]) => new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
-const linksOf = (nodes: readonly LineageNodeObject[]) => nodes.map((node) => node.link);
+const linksOf = (blobs: Iterable<Blob>) => Array.from(blobs, (blob) => blob.link);
+const readClosureBlobs = async (object: TaggedObject) => [...(await Closure.readFrom(object)).blobs.values()];
 const nodeSchemaTitled = <const T extends string>(title: T) =>
   schema(title, { previous: optional(link<LineageNodeObject>()), item: link() });
 
@@ -36,24 +37,22 @@ describe("a lineage", () => {
   it("takes a head written to a Lineage Node schema built apart, whose link is the same", async () => {
     const trunk = Lineage.startingWith(first);
     const head = encodeObject(nodeSchemaTitled("Lineage Node"), {
-      previous: new LinkValue(trunk.link),
-      item: new LinkValue(second.link),
+      previous: new LinkValue(trunk.object),
+      item: new LinkValue(second),
     });
     const lineage = new Lineage(head, trunk).appending(first);
     expect(lineage.link).toBe(trunk.appending(second).appending(first).link);
-    expect((await readLineage(lineage.link, byLink(lineage.blobs))).items).toEqual([
+    expect((await readLineage(lineage.link, await Closure.readFrom(lineage.object))).items).toEqual([
       first.link,
       second.link,
       first.link,
     ]);
   });
 
-  it("has as blobs its head first, then the nodes before it and the closure of its schema, each once, and no item", () => {
+  it("reads as its closure its nodes, the closure of its schema and the closures of its items", async () => {
     const lineage = Lineage.startingWith(first).appending(second).appending(second);
-    const links = lineage.blobs.map((blob) => blob.link);
-    expect(links[0]).toBe(lineage.link);
-    expect(links.toSorted()).toEqual(
-      [...linksOf(lineage.nodes), ...lineageNodeSchema.blobs.map((blob) => blob.link)].toSorted(),
+    expect(new Set(linksOf(await readClosureBlobs(lineage.object)))).toEqual(
+      new Set(linksOf([...lineage.nodes, ...lineageNodeSchema.blobs, first, second, ...note.blobs])),
     );
   });
 });
@@ -113,9 +112,9 @@ describe("appending an item", () => {
 });
 
 describe("reading a lineage", () => {
-  it("gives back the nodes and items of one built by appending, from its blobs", async () => {
+  it("gives back the nodes and items of one built by appending, from its closure", async () => {
     const builtLineage = Lineage.startingWith(first).appending(second).appending(third);
-    const loadedLineage = await readLineage(builtLineage.link, byLink(builtLineage.blobs));
+    const loadedLineage = await readLineage(builtLineage.link, await Closure.readFrom(builtLineage.object));
     expect(loadedLineage.previous?.link).toBe(builtLineage.previous?.link);
     expect(linksOf(loadedLineage.nodes)).toEqual(linksOf(builtLineage.nodes));
     expect(loadedLineage.first.link).toBe(builtLineage.first.link);
@@ -125,7 +124,7 @@ describe("reading a lineage", () => {
   it("refuses a lineage when the reader gives no blob for a node on the way", async () => {
     const middle = Lineage.startingWith(first).appending(second);
     const lineage = middle.appending(third);
-    const blobs = byLink(lineage.blobs);
+    const blobs = byLink(await readClosureBlobs(lineage.object));
     blobs.delete(middle.link);
     await expect(readLineage(lineage.link, blobs)).rejects.toThrow(`no blob is given for ${middle.link}`);
   });

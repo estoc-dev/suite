@@ -1,5 +1,5 @@
 import { signedIdentitySchema } from "@estoc/identity";
-import { LinkValue, readObject, readObjectNaming } from "@estoc/object";
+import { Blob, type Link, LinkValue, readObject, readObjectNaming, type TaggedObject } from "@estoc/object";
 import { perform, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
@@ -55,6 +55,16 @@ describe("Write Message", () => {
         at: expect.any(Number),
       },
     ]);
+  });
+
+  it("writes no message of a body that is not an object", async () => {
+    const { alice, bob } = await aliceWithContactBob();
+    const bytes = new Blob(new Uint8Array([1, 2, 3]));
+    await alice.queryable.store.commit({ roots: [bytes.link], blobs: [bytes] });
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: a link says nothing of what its blob holds, which is what is tested.
+    const body = bytes.link as Link<TaggedObject>;
+    await expect(writeFrom(alice, writeRequestOf(alice, bob, body))).rejects.toThrow();
+    expect(await messagesIn(alice.queryable)).toEqual([]);
   });
 
   it("gives one message when it is performed twice at one time for one body to one identifier", async () => {

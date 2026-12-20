@@ -1,14 +1,4 @@
-import {
-  type Blob,
-  blobsOf,
-  type DataObject,
-  encodeObject,
-  type Link,
-  LinkValue,
-  Model,
-  type Reader,
-  readObject,
-} from "@estoc/object";
+import { type DataObject, encodeObject, type Link, LinkValue, Model, type Reader, readObject } from "@estoc/object";
 import { link, schema, secretSchema } from "@estoc/schema";
 import { type CurveScheme, isCurveScheme } from "./key/curves.ts";
 import { isSameKey } from "./key/interface.ts";
@@ -20,7 +10,6 @@ export const secretKeySchema = schema("Secret Key", { key: link(), secret: link(
 export class SecretKey extends Model<typeof secretKeySchema> {
   readonly key: Key;
   readonly signer: Signer;
-  readonly #secret: DataObject<typeof secretSchema>;
 
   constructor(object: DataObject<typeof secretKeySchema>, key: Key, secret: DataObject<typeof secretSchema>) {
     super(object);
@@ -34,11 +23,6 @@ export class SecretKey extends Model<typeof secretKeySchema> {
       throw new Error(`the secret ${object.link} links to is not that of ${key.link}`);
     this.key = key;
     this.signer = signer;
-    this.#secret = secret;
-  }
-
-  get blobs(): readonly Blob[] {
-    return blobsOf(this.object, [...blobsOf(this.#secret), ...this.key.blobs]);
   }
 }
 
@@ -62,7 +46,7 @@ export class SecretKeys {
   encode(scheme: CurveScheme, secretKey: Uint8Array): SecretKey {
     const key = this.#keys.encode(SoftwareSigner.fromSecretKey(scheme, secretKey).publicKey);
     const secret = encodeObject(secretSchema, { bytes: secretKey });
-    const object = encodeObject(this.schema, { key: new LinkValue(key.link), secret: new LinkValue(secret.link) });
+    const object = encodeObject(this.schema, { key: new LinkValue(key.object), secret: new LinkValue(secret) });
     return new SecretKey(object, key, secret);
   }
 

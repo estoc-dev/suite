@@ -2,7 +2,6 @@ import { encodeMarkdownBody, markdownBodySchema } from "@estoc/blog";
 import { ed25519, loadIdentity, SoftwareSigner, signatureSchema } from "@estoc/identity";
 import {
   Blob,
-  blobsOf,
   Closure,
   digestOf,
   encodeObject,
@@ -261,7 +260,7 @@ describe("the view of a blob", () => {
     const signedIdentity = await publish(root, { agents: [agent.publicKey], at: 1763078400000 });
     const signed = encodeObject(noteSchema, { text: "signed", tags: [] });
     const signature = await signatures.sign(signed, agent, signedIdentity);
-    const view = await closureView(new Closure(signature.object, [...signature.blobs, ...blobsOf(signed)]));
+    const view = await closureView(await Closure.readFrom(signature.object));
     expect(textsOf(view, ".reading .band")).toEqual(["Read by this page as a signature"]);
     expect(textsOf(view, ".reading dt")).toEqual(["Identifier", "Key", "Object"]);
     expect(hrefsOf(view, ".reading dd a")).toEqual(

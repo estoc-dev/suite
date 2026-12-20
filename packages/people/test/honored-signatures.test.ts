@@ -6,7 +6,7 @@ import {
   type signatureSchema,
   type signedIdentitySchema,
 } from "@estoc/identity";
-import { blobsOf, type DataObject, encodeObject, LinkValue } from "@estoc/object";
+import { type DataObject, encodeObject, LinkValue } from "@estoc/object";
 import { ascending, heldBlobs, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
@@ -56,10 +56,7 @@ async function queryableHolding(...held: readonly (Signature | SignedIdentity)[]
 }
 
 async function write(queryable: Queryable, ...held: readonly (Signature | SignedIdentity)[]): Promise<void> {
-  await queryable.store.commit({
-    roots: held.map(({ link }) => link),
-    blobs: [...blobsOf(hello), ...blobsOf(card), ...held.flatMap(({ blobs }) => blobs)],
-  });
+  await queryable.store.commit({ roots: held.map(({ object }) => object) });
 }
 
 async function rowsOfSource(source: QueryableSnapshot, rows: Rows<SchemaWithVerifiedSignature>) {

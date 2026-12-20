@@ -1,6 +1,6 @@
-import { blobsOf, type Link } from "@estoc/object";
+import { type Link, readObject } from "@estoc/object";
 import type { Reading, Task, TaskOutcome } from "@estoc/task";
-import { type NoteObject, type NoteVersionObject, noteVersionOf } from "./schema.ts";
+import { type NoteObject, type NoteVersionObject, noteSchema, noteVersionOf } from "./schema.ts";
 
 export class RecordNoteVersionTask implements Task<NoteVersionObject> {
   readonly #note: Link<NoteObject>;
@@ -11,8 +11,9 @@ export class RecordNoteVersionTask implements Task<NoteVersionObject> {
     this.#text = text;
   }
 
-  async outcomeAt({ at }: Reading): Promise<TaskOutcome<NoteVersionObject>> {
-    const version = noteVersionOf(this.#note, this.#text, at);
-    return { output: version, batch: { statements: [version.link], blobs: blobsOf(version) } };
+  async outcomeAt(reading: Reading): Promise<TaskOutcome<NoteVersionObject>> {
+    const note = await readObject(reading, this.#note, noteSchema);
+    const version = noteVersionOf(note, this.#text, reading.at);
+    return { output: version, batch: { statements: [version] } };
   }
 }

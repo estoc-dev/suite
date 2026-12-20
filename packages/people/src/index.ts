@@ -1,5 +1,5 @@
 import { identityKit, type Signature, type Signer } from "@estoc/identity";
-import type { Link, SchemaObject } from "@estoc/object";
+import type { Blob, Link, SchemaObject } from "@estoc/object";
 import type { NamedFunction } from "@estoc/query";
 import type { Reading } from "@estoc/task";
 import { identityVersionsOfObject, peopleIn } from "./identity-versions.ts";
@@ -38,7 +38,7 @@ export interface Actor {
    * method both ways. As a property, an actor that asks for more than a reading is refused where it
    * is assigned.
    */
-  readonly sign: (object: { readonly link: Link<unknown> }, reading: Reading) => Promise<Signature>;
+  readonly sign: (object: Blob, reading: Reading) => Promise<Signature>;
 }
 
 export function actorSigningWith(signer: Signer, identifier: Link<unknown>): Actor {

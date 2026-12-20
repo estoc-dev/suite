@@ -9,7 +9,7 @@ export class GenerateKeyTask implements Task<Key> {
   }
 
   async outcomeAt(): Promise<TaskOutcome<Key>> {
-    const { link, key, blobs } = identityKit.secretKeys.generate(this.#scheme);
-    return { output: key, batch: { statements: [link], blobs } };
+    const { object, key } = identityKit.secretKeys.generate(this.#scheme);
+    return { output: key, batch: { statements: [object] } };
   }
 }

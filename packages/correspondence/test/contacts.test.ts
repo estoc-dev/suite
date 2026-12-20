@@ -1,5 +1,5 @@
-import type { signatureSchema } from "@estoc/identity";
-import { type DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import type { Signature, signatureSchema } from "@estoc/identity";
+import { type DataObject, encodeObject, type Link, LinkValue, type TaggedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { perform } from "@estoc/task";
@@ -10,8 +10,6 @@ import {
   contactOf,
   contactsIn,
   type HeldObject,
-  type HeldSignature,
-  heldWith,
   mailboxNamed,
   newQueryable,
   publish,
@@ -33,8 +31,8 @@ const [homeCard, workCard, carolCard] = [
   cardOf("Carol", carolHome),
 ];
 
-const signedBy = async (card: HeldObject, by = aliceKey, signedIdentity = alice): Promise<HeldSignature> =>
-  heldWith(await signatures.sign(card, by.signer, signedIdentity), card);
+const signedBy = (card: TaggedObject, by = aliceKey, signedIdentity = alice) =>
+  signatures.sign(card, by.signer, signedIdentity);
 
 const record = (card: Link<DataObject<typeof signatureSchema>>, queryable: Queryable) =>
   perform(tasksOver(queryable), recordCard, { card: new LinkValue(card) });
@@ -47,7 +45,7 @@ describe("the contacts of a store", () => {
     await recordSecretKey(aliceQueryable.store, aliceKey);
     const request = { actor: new LinkValue(alice.link), name: "Alice", mailbox: new LinkValue(home.link) };
     const card = (await perform(tasksOver(aliceQueryable), makeCard, request)).result.data.card.link;
-    await receive({ link: card, blobs: [...(await aliceQueryable.store.closure(card)).blobs.values()] }, bobQueryable);
+    await receive(await (await aliceQueryable.store.snapshot()).readObject(card), bobQueryable);
     await record(card, bobQueryable);
     expect(await contactsIn(bobQueryable)).toEqual([
       { identifier, card, name: "Alice", mailbox: home.link, at: 1_000 },
@@ -95,9 +93,7 @@ describe("the contacts of a store", () => {
   it("list no recorded Signature over an object that is not a Card", async () => {
     const note = encodeObject(schema("Note", { text: string() }), { text: "hello" });
     const signature = await signatures.sign(note, aliceKey.signer, alice);
-    const queryable = await queryableHolding(
-      heldWith(signature, { link: note.link, blobs: [note, ...note.schema.blobs] }),
-    );
+    const queryable = await queryableHolding(signature);
     await record(signature.link, queryable);
     expect(await contactsIn(queryable)).toEqual([]);
   });
@@ -105,14 +101,11 @@ describe("the contacts of a store", () => {
   it("list no recorded Signature over a Card that does not verify", async () => {
     const overWorkCard = await signatures.sign(workCard, aliceKey.signer, alice);
     const retargeted = encodeObject(signatures.schema, {
-      signedIdentity: new LinkValue(alice.link),
-      object: new LinkValue(homeCard.link),
+      signedIdentity: new LinkValue(alice.object),
+      object: new LinkValue(homeCard),
       signature: overWorkCard.signature,
     });
-    const queryable = await queryableHolding(
-      { link: retargeted.link, blobs: [...overWorkCard.blobs, retargeted] },
-      homeCard,
-    );
+    const queryable = await queryableHolding(retargeted);
     await record(retargeted.link, queryable);
     expect(await contactsIn(queryable)).toEqual([]);
   });
@@ -124,10 +117,7 @@ describe("the contacts of a store", () => {
       mailbox: new LinkValue(alice.link as Link<never>),
       at: 0,
     });
-    const [misfitCard, card] = [
-      await signedBy({ link: misfit.link, blobs: [misfit, ...misfit.schema.blobs] }),
-      await signedBy(homeCard),
-    ];
+    const [misfitCard, card] = [await signedBy(misfit), await signedBy(homeCard)];
     const queryable = newQueryable();
     await receive(misfitCard, queryable);
     await receive(card, queryable);
@@ -141,7 +131,7 @@ describe("the contacts of a store", () => {
   describe("of an identity that takes out the key that signed a card", () => {
     const withoutLaptop = publish(aliceKey.signer, { prior: alice, at: 500 });
     const bundlesOf = [
-      ["as the root of a bundle", (card: HeldSignature): HeldObject => card],
+      ["as the root of a bundle", (card: Signature): HeldObject => card],
       ["in the closure of the root of a bundle", contactOf],
     ] as const;
 

@@ -44,7 +44,7 @@ const taskWritingNote = (text: string): Task<ReturnType<typeof note>> => ({
       output: writtenNote,
       batch: joinedBatch(
         { roots: [writtenNote.link], blobs: [writtenNote, ...noteSchema.blobs] },
-        writtenObjectsOf([writtenNote.link], at),
+        writtenObjectsOf([writtenNote], at),
       ),
     };
   },
@@ -53,7 +53,7 @@ const taskWritingNote = (text: string): Task<ReturnType<typeof note>> => ({
 async function record(queryable: Queryable, text: string, at: number): Promise<void> {
   const writtenNote = note(text);
   await queryable.store.commit({ roots: [writtenNote.link], blobs: [writtenNote, ...noteSchema.blobs] });
-  await queryable.store.commit(writtenObjectsOf([writtenNote.link], at));
+  await queryable.store.commit(writtenObjectsOf([writtenNote], at));
 }
 
 describe("a reading", () => {

@@ -4,6 +4,7 @@ import { encodeBundle } from "@estoc/bundle";
 import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
 import {
   Blob,
+  Closure,
   encodeObject,
   type Link,
   LinkValue,
@@ -98,7 +99,7 @@ const post = encodeObject(postSchema, {
   title: "A post",
   description: "What a post links to.",
   publishedOn: "2026-10-20",
-  body: new LinkValue(body.link),
+  body: new LinkValue(body),
 });
 
 const { publish, signatures } = loadIdentity([ed25519]);
@@ -106,10 +107,9 @@ const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
 const agent = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2));
 const signedIdentity = await publish(root, { agents: [agent.publicKey], at: 1763078400000 });
 const signature = await signatures.sign(post, agent, signedIdentity);
-const signedPost = [...signatures.schema.blobs, post, body, ...postSchema.blobs, ...markdownBodySchema.blobs];
 const unverifiedSignature = encodeObject(signatures.schema, {
-  signedIdentity: new LinkValue(signedIdentity.link),
-  object: new LinkValue(signature.signedObject),
+  signedIdentity: new LinkValue(signedIdentity.object),
+  object: new LinkValue(post),
   signature: signature.signature.map((byte, index) => (index === 1 ? byte ^ 1 : byte)),
 });
 
@@ -117,12 +117,11 @@ const files: { readonly [name: string]: Uint8Array } = {
   "note.eof": encodeBundle(note.link, [note, reply, photo, ...noteSchema.blobs]),
   "post.eof": encodeBundle(post.link, [post, body, ...postSchema.blobs, ...markdownBodySchema.blobs]),
   "body-misfit.eof": encodeBundle(misfitBody.link, [misfitBody, ...markdownBodySchema.blobs]),
-  "signature.eof": encodeBundle(signature.link, [...signature.blobs, ...signedPost]),
-  "signature-unverified.eof": encodeBundle(unverifiedSignature.link, [
-    unverifiedSignature,
-    ...signedIdentity.blobs,
-    ...signedPost,
-  ]),
+  "signature.eof": encodeBundle(signature.link, (await Closure.readFrom(signature.object)).blobs.values()),
+  "signature-unverified.eof": encodeBundle(
+    unverifiedSignature.link,
+    (await Closure.readFrom(unverifiedSignature)).blobs.values(),
+  ),
   "misfit.eof": encodeBundle(misfit.link, [misfit, reply, ...noteSchema.blobs]),
   "misfit-path-names.eof": encodeBundle(misfitWithPathNames.link, [misfitWithPathNames, ...pathSchema.blobs]),
   "malformed.eof": encodeBundle(noteWithCutReply.link, [noteWithCutReply, cutReply, ...noteSchema.blobs]),

@@ -3,6 +3,7 @@ import { Blob, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { DeserializeError } from "@hpke/core";
 import { describe, expect, it } from "vitest";
+import { readClosureBlobs } from "../../identity/test/fixtures.ts";
 import { MailboxKey, MailboxPublicKey, mailboxAt, mailboxSchema, UndeliveredMessage } from "../src/index.ts";
 import { decodeTransport, Mailbox } from "../src/mailbox.ts";
 import { type MailboxBundle, mailboxBundle } from "./mailbox-bundle.ts";
@@ -24,7 +25,10 @@ const mailboxIn = (bundle: MailboxBundle) => mailboxAt(bundle.link, bundle, opti
 describe("a mailbox", () => {
   it("carries a bundle to the queue it names, sealed so that its key opens it", async () => {
     const queue = network.queue();
-    await (await mailboxIn(queue.mailbox(bob.publicKey))).send(signature.link, [...signature.blobs, hello]);
+    await (await mailboxIn(queue.mailbox(bob.publicKey))).send(
+      signature.link,
+      await readClosureBlobs(signature.object),
+    );
     const bundle = await bob.open(queue.takeOne());
     expect(bundle.link).toBe(signature.link);
     expect(bundle.get(hello.link)).toMatchObject({ bytes: hello.bytes });
@@ -92,15 +96,12 @@ const readerOf = (...blobs: Blob[]) => {
 describe("a mailbox at a link", () => {
   const transport = network.queue().transport;
 
-  it("holds the object at the link, and has as blobs it, its transport object and the closures of their schemas, each once, its object first", async () => {
+  it("holds the object at the link, which reads its transport object", async () => {
     const bundle = mailboxBundle(bob.publicKey, transport);
     const mailbox = await mailboxIn(bundle);
     expect(mailbox.link).toBe(bundle.link);
     expect(mailbox.object.data).toEqual({ key: bob.publicKey, transport: new LinkValue(transport.link) });
-    const links = mailbox.blobs.map(({ link }) => link);
-    const closure = [mailbox.object, ...mailboxSchema.blobs, transport, ...transport.schema.blobs];
-    expect(links[0]).toBe(bundle.link);
-    expect(links.toSorted()).toEqual([...new Set(closure.map(({ link }) => link))].toSorted());
+    expect(await mailbox.object.readLinkedBlob(transport.link)).toMatchObject({ bytes: transport.bytes });
   });
 
   it("is refused when the reader does not hold it", async () => {

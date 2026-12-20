@@ -1,6 +1,13 @@
 import type { SignedIdentity, signatureSchema } from "@estoc/identity";
 import { type Inbox, type Options, Post } from "@estoc/mailbox";
-import { type DataObject, encodeObject, type Link, LinkValue, readObjectNaming } from "@estoc/object";
+import {
+  type DataObject,
+  encodeObject,
+  type Link,
+  LinkValue,
+  readObjectNaming,
+  type TaggedObject,
+} from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { perform, ReceiveBundleTask, Tasks } from "@estoc/task";
@@ -36,7 +43,7 @@ export class Correspondents {
     const tasks = new Tasks(queryable, () => ++this.#now);
     const key = secretKey(++this.#keyFill);
     const signedIdentity = await publish(key.signer, { at: 0 });
-    await queryable.store.commit({ roots: [signedIdentity.link], blobs: signedIdentity.blobs });
+    await queryable.store.commit({ roots: [signedIdentity.object] });
     await recordSecretKey(queryable.store, key);
     return this.makeCardFor(
       { queryable, tasks, signedIdentity, environment: { transports: [this.network.transport] } },
@@ -61,8 +68,7 @@ export class Correspondents {
 }
 
 export async function recordCardOf({ queryable, card }: Correspondent, at: Correspondent): Promise<void> {
-  const blobs = [...(await queryable.store.closure(card)).blobs.values()];
-  await at.tasks.run(new ReceiveBundleTask({ link: card, blobs: () => blobs }));
+  await at.tasks.run(new ReceiveBundleTask(await (await queryable.store.snapshot()).readObject(card)));
   await perform(at.tasks, recordCard, { card: new LinkValue(card) });
 }
 
@@ -72,13 +78,13 @@ export async function writeNote({ queryable }: Correspondent, text: string) {
   return note;
 }
 
-export const writeRequestOf = (from: Correspondent, to: Correspondent, body: Link<unknown>) => ({
+export const writeRequestOf = (from: Correspondent, to: Correspondent, body: Link<TaggedObject>) => ({
   actor: new LinkValue(from.signedIdentity.link),
   to: new LinkValue(to.signedIdentity.identity.identifier),
   body: new LinkValue(body),
 });
 
-export async function writeAndSend(from: Correspondent, to: Correspondent, body: Link<unknown>) {
+export async function writeAndSend(from: Correspondent, to: Correspondent, body: Link<TaggedObject>) {
   const { result } = await perform(from.tasks, writeMessage, writeRequestOf(from, to, body));
   await perform(from.tasks, sendMessage, result.data, from.environment);
   return result.data;

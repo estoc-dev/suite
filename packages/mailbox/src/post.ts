@@ -1,5 +1,5 @@
 import type { Bundle } from "@estoc/bundle";
-import { type Blob, type DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { type DataObject, encodeObject, type Link, LinkValue, type TaggedObject } from "@estoc/object";
 import { secretSchema } from "@estoc/schema";
 import { RefusedBatch } from "@estoc/store";
 import type { Tasks } from "@estoc/task";
@@ -26,7 +26,7 @@ export class Post {
     return new Outbox(boundMailbox, this.#tasks);
   }
 
-  async openInbox(makeTransport: (publicKey: Uint8Array) => Blob | Promise<Blob>): Promise<Inbox> {
+  async openInbox(makeTransport: (publicKey: Uint8Array) => TaggedObject | Promise<TaggedObject>): Promise<Inbox> {
     // why: the secret key is 32 bytes that the store keeps, as for a signer, rather than a key that Web Crypto
     // makes and holds, so the same key opens messages after a restart.
     const secretKey = crypto.getRandomValues(new Uint8Array(32));
@@ -36,14 +36,14 @@ export class Post {
     const transport = decodedTransport.object;
     const mailbox = encodeObject(mailboxSchema, {
       key: key.publicKey,
-      transport: new LinkValue(transport.link),
+      transport: new LinkValue(transport),
     });
     const secret = encodeObject(secretSchema, { bytes: secretKey });
     const object = encodeObject(mailboxKeySchema, {
-      mailbox: new LinkValue(mailbox.link),
-      secret: new LinkValue(secret.link),
+      mailbox: new LinkValue(mailbox),
+      secret: new LinkValue(secret),
     });
-    await this.#tasks.run(new RecordMailboxKeyTask(object, mailbox, [secret, transport]));
+    await this.#tasks.run(new RecordMailboxKeyTask(object, mailbox));
     return this.#inbox(mailbox, object.link, key);
   }
 
@@ -77,7 +77,7 @@ export class Outbox {
   async send(root: Link<unknown>): Promise<Delivery> {
     const closure = await (await this.#tasks.reading()).closure(root);
     await this.#mailbox.send(closure.root.link, closure.blobs.values());
-    return this.#tasks.run(new RecordOutboundTask(closure.root.link, this.mailbox));
+    return this.#tasks.run(new RecordOutboundTask(closure.root, this.#mailbox.object));
   }
 }
 

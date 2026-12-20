@@ -5,6 +5,7 @@ import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
 import { AbsentBlob, Blob, encodeObject, LinkValue, schemaRoot } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { afterAll, assert, describe, expect, it } from "vitest";
+import { readClosureBlobs } from "../../identity/test/fixtures.ts";
 import { latestOnly } from "../src/latest.ts";
 import { Loads } from "../src/loads.ts";
 import { fetchFile, type Page, readFile, readPage } from "../src/page.ts";
@@ -27,7 +28,7 @@ const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
 const signedIdentity = await publish(root, { at: 0 });
 const signature = await signatures.sign(body, root, signedIdentity);
 const signatureFile = new File(
-  [encodeBundle(signature.link, [...signature.blobs, body, ...markdownBodySchema.blobs])],
+  [encodeBundle(signature.link, await readClosureBlobs(signature.object))],
   "signature.eof",
 );
 

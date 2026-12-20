@@ -1,14 +1,6 @@
-import { ed25519, identityKit, type SecretKey, type signatureSchema } from "@estoc/identity";
+import { ed25519, identityKit, type SecretKey, type Signature, type signatureSchema } from "@estoc/identity";
 import { mailboxSchema } from "@estoc/mailbox";
-import {
-  type Blob,
-  blobsOf,
-  type DataObject,
-  encodeObject,
-  type Link,
-  LinkValue,
-  type TaggedObject,
-} from "@estoc/object";
+import { type DataObject, encodeObject, type Link, LinkValue, TaggedObject } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { ascending, FunctionTable, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
@@ -31,48 +23,29 @@ const transportSchema = schema("Test Transport", { name: string() });
 
 export function mailboxNamed(name: string) {
   const transport = encodeObject(transportSchema, { name });
-  const mailbox = encodeObject(mailboxSchema, {
-    key: new Uint8Array(32).fill(7),
-    transport: new LinkValue(transport.link),
-  });
-  return { link: mailbox.link, blobs: [...blobsOf(mailbox), ...blobsOf(transport)] };
+  return encodeObject(mailboxSchema, { key: new Uint8Array(32).fill(7), transport: new LinkValue(transport) });
 }
 
-export const cardOf = (name: string, mailbox: ReturnType<typeof mailboxNamed>, at = 0) => {
-  const card = encodeObject(cardSchema, { name, mailbox: new LinkValue(mailbox.link), at });
-  return { link: card.link, blobs: [...blobsOf(card), ...mailbox.blobs] };
-};
+export const cardOf = (name: string, mailbox: DataObject<typeof mailboxSchema>, at = 0) =>
+  encodeObject(cardSchema, { name, mailbox: new LinkValue(mailbox), at });
 
-export interface HeldObject {
-  readonly link: Link<TaggedObject>;
-  readonly blobs: readonly Blob[];
-}
+export type HeldObject = TaggedObject | { readonly object: TaggedObject };
 
-export type HeldSignature = HeldObject & { readonly link: Link<DataObject<typeof signatureSchema>> };
+const objectOf = (held: HeldObject): TaggedObject => (held instanceof TaggedObject ? held : held.object);
 
-export function heldWith<L extends Link<TaggedObject>>(
-  { link, blobs }: HeldObject & { readonly link: L },
-  ...others: readonly HeldObject[]
-): HeldObject & { readonly link: L } {
-  return { link, blobs: [...blobs, ...others.flatMap((other) => other.blobs)] };
-}
-
-export function contactOf(card: HeldSignature): HeldObject {
-  const contact = encodeObject(contactSchema, { card: new LinkValue(card.link) });
-  return heldWith({ link: contact.link, blobs: blobsOf(contact) }, card);
-}
+export const contactOf = (card: Signature) => encodeObject(contactSchema, { card: new LinkValue(card.object) });
 
 export async function queryableHolding(...held: readonly HeldObject[]): Promise<Queryable> {
   const queryable = newQueryable();
-  await queryable.store.commit({ roots: held.map(({ link }) => link), blobs: held.flatMap(({ blobs }) => blobs) });
+  await queryable.store.commit({ roots: held.map(objectOf) });
   return queryable;
 }
 
-export const recordSecretKey = (store: Store, { link, blobs }: SecretKey) =>
-  store.commit({ statements: [link], blobs });
+export const recordSecretKey = (store: Store, { object }: SecretKey) => store.commit({ statements: [object] });
 
-export const receive = ({ link, blobs }: HeldObject, queryable: Queryable, at?: number) =>
-  tasksOver(queryable, at).run(new ReceiveBundleTask({ link, blobs: () => blobs }));
+export async function receive(held: HeldObject, queryable: Queryable, at?: number) {
+  return tasksOver(queryable, at).run(new ReceiveBundleTask(objectOf(held)));
+}
 
 export const revisionOf = async (queryable: Queryable): Promise<number> => (await queryable.store.snapshot()).revision;
 

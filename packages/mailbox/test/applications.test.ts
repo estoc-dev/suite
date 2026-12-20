@@ -5,12 +5,14 @@ import {
   eip191,
   type Identity,
   identityKit,
+  type Signature,
   SoftwareSigner,
   solanaOffchain,
 } from "@estoc/identity";
-import { type DataObject, encodeObject, LinkValue, readObject, type SchemaObject } from "@estoc/object";
+import { type Blob, type DataObject, encodeObject, LinkValue, readObject, type SchemaObject } from "@estoc/object";
 import { link, optional, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
+import { readClosureBlobs } from "../../identity/test/fixtures.ts";
 import { type Mailbox, MailboxKey, mailboxAt } from "../src/index.ts";
 import { type Faults, MemoryNetwork } from "./memory-network.ts";
 
@@ -19,9 +21,16 @@ const { keys, identities, signatures, publish } = identity;
 
 const signer = (scheme: CurveScheme, fill: number) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
+// why: whoever reads the bundle here verifies the Signature and reads the object signed, which takes these
+// blobs and not the whole closure of that object.
+const signedBlobsOf = async (signature: Signature, object: Blob) => [
+  signature.object,
+  object,
+  ...(await readClosureBlobs(signature.signedIdentity.object)),
+];
 const sendSigned = async (mailbox: Mailbox, object: DataObject, by: SoftwareSigner) => {
   const signature = await signatures.sign(object, by, await publish(by, { at: 0 }));
-  await mailbox.send(signature.link, [...signature.blobs, object]);
+  await mailbox.send(signature.link, await signedBlobsOf(signature, object));
   return signature;
 };
 
@@ -68,7 +77,7 @@ describe("a chat line", () => {
     assert.exists(receivedBundle);
     const signedLine = await readSigned(receivedBundle, chat);
     const carolsMailbox = await mailboxAt(atCarol.mailbox.link, atCarol.mailbox, { transports: [network.transport] });
-    await carolsMailbox.send(signedLine.signature.link, [...signedLine.signature.blobs, signedLine.object]);
+    await carolsMailbox.send(signedLine.signature.link, await signedBlobsOf(signedLine.signature, signedLine.object));
     const [passedBundle] = await atCarol.take();
     assert.exists(passedBundle);
     return { sentSignature, receivedBundle, passedBundle };

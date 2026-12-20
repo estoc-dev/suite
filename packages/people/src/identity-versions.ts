@@ -22,7 +22,7 @@ export const identityVersionsOfObject = new NamedFunction(
   identityVersionSchema,
   async function* (closure) {
     const object = await readObjectFitting(closure, closure.root.link, signedIdentities.schema);
-    if (object !== undefined) yield identityVersionOf(await signedIdentities.verify(object, closure));
+    if (object !== undefined) yield identityVersionOf(await signedIdentities.verify(object));
   },
 );
 

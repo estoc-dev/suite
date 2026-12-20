@@ -3,6 +3,7 @@ import { ed25519, loadIdentity, SoftwareSigner, signatureSchema } from "@estoc/i
 import { Blob, blobsOf, encodeObject, type Link, LinkValue, schemaRoot, setOf, type ValueMap } from "@estoc/object";
 import { array, boolean, bytes, integer, link, optional, schema, set, string, unixMilliseconds } from "@estoc/schema";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { readClosureBlobs } from "../../identity/test/fixtures.ts";
 import type { ActionSource } from "../src/action-page.ts";
 import { showApp } from "../src/app.tsx";
 import type { LinkSource } from "../src/link-page.ts";
@@ -643,7 +644,7 @@ describe("the page of an action", () => {
           return sign.perform(request);
         },
       }),
-      ...signedIdentity.blobs,
+      ...(await readClosureBlobs(signedIdentity.object)),
       ...blobsOf(entry),
     );
     const root = show({

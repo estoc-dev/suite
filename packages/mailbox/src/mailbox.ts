@@ -1,6 +1,5 @@
 import {
   type Blob,
-  blobsOf,
   DataObject,
   type DataOf,
   type Link,
@@ -59,7 +58,6 @@ export interface Options {
 
 export class Mailbox extends Model<typeof mailboxSchema> {
   readonly #key: MailboxPublicKey;
-  readonly #transport: DataObject;
   readonly #route: Route;
 
   constructor(
@@ -73,12 +71,7 @@ export class Mailbox extends Model<typeof mailboxSchema> {
     if (object.data.transport.link !== transport.link)
       throw new Error(`${object.link} does not link to ${transport.link} as its transport`);
     this.#key = key;
-    this.#transport = transport;
     this.#route = implementation.routeTo(transport.data);
-  }
-
-  get blobs(): readonly Blob[] {
-    return blobsOf(this.object, blobsOf(this.#transport));
   }
 
   async send(root: Link<unknown>, blobs: Iterable<Blob>): Promise<void> {
@@ -96,7 +89,8 @@ export async function mailboxAt(
   { transports }: Options,
 ): Promise<Mailbox> {
   const object = await readObject(reader, link, mailboxSchema);
-  const decodedTransport = decodeTransport(await readBlob(reader, object.data.transport.link), transports);
+  const transport = new TaggedObject(await readBlob(reader, object.data.transport.link), reader);
+  const decodedTransport = decodeTransport(transport, transports);
   if (decodedTransport.transport === undefined)
     throw new UndeliveredMessage("gone", `no transport given takes ${decodedTransport.descriptor}`);
   return new Mailbox(
@@ -111,8 +105,7 @@ type DecodedTransport =
   | { readonly descriptor: Link<unknown>; readonly transport: Transport; readonly object: DataObject }
   | { readonly descriptor: Link<unknown>; readonly transport: undefined };
 
-export function decodeTransport(blob: Blob, transports: readonly Transport[]): DecodedTransport {
-  const object = new TaggedObject(blob);
+export function decodeTransport(object: TaggedObject, transports: readonly Transport[]): DecodedTransport {
   const { descriptor } = object;
   const transport = transports.find((each) => each.schema.link === descriptor);
   return transport === undefined

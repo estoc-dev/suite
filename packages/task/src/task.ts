@@ -9,7 +9,7 @@ export interface Reading {
   get(link: Link<unknown>): Promise<Blob | undefined>;
   closure(link: Link<unknown>): Promise<Closure<TaggedObject>>;
   readObject(link: Link<unknown>): Promise<TaggedObject>;
-  readReceivedObject(link: Link<unknown>, blobs: Iterable<Blob>): Promise<TaggedObject>;
+  readReceivedObject(object: TaggedObject): Promise<TaggedObject>;
 }
 
 export interface TaskOutcome<O> {
@@ -64,8 +64,8 @@ class StoreReading implements Reading {
     return this.#blobs.readObject(link);
   }
 
-  readReceivedObject(link: Link<unknown>, blobs: Iterable<Blob>): Promise<TaggedObject> {
-    return this.#blobs.readReceivedObject(link, blobs);
+  readReceivedObject(object: TaggedObject): Promise<TaggedObject> {
+    return this.#blobs.readReceivedObject(object);
   }
 }
 

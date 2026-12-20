@@ -11,26 +11,31 @@ import {
   walletKeySchema,
 } from "../src/index.ts";
 import { WalletKey } from "../src/wallet-key.ts";
-import { byLink, schemes, sortedLinksOf } from "./fixtures.ts";
+import { readClosureBlobs, schemes, sortedLinksOf } from "./fixtures.ts";
 
 const { keys, secretKeys, walletKeys } = identityKit;
 const key = (scheme: CurveScheme, fill = 1) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill)).publicKey;
 
 describe("a Wallet Key", () => {
-  it.each(schemes)("in $name reads back from its blobs with its key", async (scheme) => {
+  it.each(schemes)("in $name reads back from its closure with its key", async (scheme) => {
     const walletKey = walletKeys.encode(key(scheme));
-    const read = await walletKeys.read(walletKey.link, byLink(walletKey.blobs));
+    const read = await walletKeys.read(walletKey.link, await Closure.readFrom(walletKey.object));
     expect(read.object.data).toEqual({ key: new LinkValue(keys.encode(key(scheme)).link) });
     expect(read.key.link).toBe(walletKey.key.link);
     expect(isSameKey(read.key, key(scheme))).toBe(true);
   });
 
-  it.each(schemes)("in $name carries its closure as its blobs, each once, and nothing else", async (scheme) => {
-    const { link, blobs } = walletKeys.encode(key(scheme));
-    const closure = await Closure.readFrom(byLink(blobs), link);
-    expect(sortedLinksOf(blobs)).toEqual(sortedLinksOf(closure.blobs.values()));
-  });
+  it.each(schemes)(
+    "in $name reads as its closure its object, its schema and the closure of its key",
+    async (scheme) => {
+      const walletKey = walletKeys.encode(key(scheme));
+      const keyLinks = sortedLinksOf(await readClosureBlobs(walletKey.key.object));
+      expect(sortedLinksOf(await readClosureBlobs(walletKey.object))).toEqual(
+        [walletKey.link, walletKeySchema.link, ...keyLinks].sort(),
+      );
+    },
+  );
 
   it("is refused when its object does not link to the key it is given", () => {
     const object = encodeObject(walletKeySchema, { key: new LinkValue(keys.encode(key(ed25519)).link) });
@@ -39,13 +44,15 @@ describe("a Wallet Key", () => {
 
   it("is not read as a Secret Key", async () => {
     const walletKey = walletKeys.encode(key(ed25519));
-    await expect(secretKeys.read(walletKey.link, byLink(walletKey.blobs))).rejects.toThrow(/is written to/);
+    await expect(secretKeys.read(walletKey.link, await Closure.readFrom(walletKey.object))).rejects.toThrow(
+      /is written to/,
+    );
   });
 
   it("is refused when its key is in a scheme the kit does not read, and not written in one", async () => {
     const kit = loadIdentity([ed25519]);
     const walletKey = walletKeys.encode(key(eip191));
-    await expect(kit.walletKeys.read(walletKey.link, byLink(walletKey.blobs))).rejects.toThrow(
+    await expect(kit.walletKeys.read(walletKey.link, await Closure.readFrom(walletKey.object))).rejects.toThrow(
       /not a schema read here/,
     );
     expect(() => kit.walletKeys.encode(key(eip191))).toThrow(/not one written here/);

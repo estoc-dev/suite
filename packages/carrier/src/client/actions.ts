@@ -13,7 +13,7 @@ export const fetchMailboxOffer = actionOver(
   async ({ origin }, tasks) => {
     const carrierOrigin = new CarrierOrigin(origin);
     const offer = await fetchMailboxOfferAt(carrierOrigin);
-    await tasks.run(new ReceiveBundleTask({ link: offer.link, blobs: () => offer.blobs }, carrierOrigin.object));
+    await tasks.run(new ReceiveBundleTask(offer.object, carrierOrigin.object));
     return { mailboxOffer: new LinkValue(offer.link) };
   },
 );

@@ -1,8 +1,8 @@
-import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { encodeObject, LinkValue } from "@estoc/object";
+import { ed25519, identityKit, type SignedIdentity, SoftwareSigner } from "@estoc/identity";
+import { Blob, Closure, encodeObject, LinkValue, schemaRoot, taggedObjectOf } from "@estoc/object";
 import { ascending, FunctionTable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
-import { BlobsBackend, Store } from "@estoc/store";
+import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { earliestArrivals } from "@estoc/task";
@@ -33,7 +33,7 @@ describe("the index of the people of a store", () => {
       new Store(new BlobsBackend(nodeDatabase())),
       new FunctionTable(peopleFunctions),
     );
-    await queryable.store.commit({ roots: [second.link, forged.link], blobs: [...second.blobs, forged] });
+    await queryable.store.commit({ roots: [second.object, forged] });
 
     const snapshot = new QueryableSnapshot(queryable, await queryable.store.snapshot());
     const signedIdentitiesOfRows = [];
@@ -57,7 +57,7 @@ describe("a person of a store, found by their identifier", () => {
       new Store(new BlobsBackend(nodeDatabase())),
       new FunctionTable(peopleFunctions),
     );
-    await queryable.store.commit({ roots: [later.link], blobs: [...later.blobs] });
+    await queryable.store.commit({ roots: [later.object] });
 
     const people = peopleIn(await readingOf(queryable));
     const person = await people.personIdentifiedBy(published.identity.identifier);
@@ -74,7 +74,7 @@ describe("a person of a store, found by their identifier", () => {
       new Store(new BlobsBackend(nodeDatabase())),
       new FunctionTable(peopleFunctions),
     );
-    await queryable.store.commit({ roots: [ofOther.link], blobs: [...ofOther.blobs] });
+    await queryable.store.commit({ roots: [ofOther.object] });
 
     const people = peopleIn(await readingOf(queryable));
     expect(await people.personIdentifiedBy(published.identity.identifier)).toBeUndefined();
@@ -92,7 +92,7 @@ describe("a signature by an agent, checked against the people of a store", () =>
       new Store(new BlobsBackend(nodeDatabase())),
       new FunctionTable(peopleFunctions),
     );
-    await queryable.store.commit({ roots: [listing.link], blobs: [...listing.blobs] });
+    await queryable.store.commit({ roots: [listing.object] });
 
     await expect(checkHonors(peopleIn(await readingOf(queryable)), byAgent)).resolves.toBeUndefined();
   });
@@ -105,7 +105,7 @@ describe("a signature by an agent, checked against the people of a store", () =>
       new Store(new BlobsBackend(nodeDatabase())),
       new FunctionTable(peopleFunctions),
     );
-    await queryable.store.commit({ roots: [withoutAgent.link], blobs: [...withoutAgent.blobs] });
+    await queryable.store.commit({ roots: [withoutAgent.object] });
 
     await expect(checkHonors(peopleIn(await readingOf(queryable)), byAgent)).rejects.toThrow(
       `the signature by ${byAgent.key.link} is not honored by the identity versions of ${listing.identity.identifier}`,
@@ -129,13 +129,13 @@ describe("an actor signing with a signer", () => {
       new Store(new BlobsBackend(nodeDatabase())),
       new FunctionTable(peopleFunctions),
     );
-    await queryable.store.commit({ roots: [listing.link], blobs: [...listing.blobs] });
+    await queryable.store.commit({ roots: [listing.object] });
     const actor = actorSigningWith(agent, listing.identity.identifier);
     const earlier = await readingOf(queryable);
     expect((await actor.sign(hello, earlier)).signedIdentity.link).toBe(listing.link);
 
     const later = await publish(root, { prior: listing, agents: [agent.publicKey], at: 2_000 });
-    await queryable.store.commit({ roots: [later.link], blobs: [...later.blobs] });
+    await queryable.store.commit({ roots: [later.object] });
     expect((await actor.sign(hello, earlier)).signedIdentity.link).toBe(listing.link);
     const reading = await readingOf(queryable);
     const signature = await actor.sign(hello, reading);
@@ -149,10 +149,10 @@ describe("an actor signing with a signer", () => {
       new Store(new BlobsBackend(nodeDatabase())),
       new FunctionTable(peopleFunctions),
     );
-    await queryable.store.commit({ roots: [listing.link], blobs: [...listing.blobs] });
+    await queryable.store.commit({ roots: [listing.object] });
     const actor = actorSigningWith(agent, listing.identity.identifier);
     const withoutAgent = await publish(root, { prior: listing, at: 2_000 });
-    await queryable.store.commit({ roots: [withoutAgent.link], blobs: [...withoutAgent.blobs] });
+    await queryable.store.commit({ roots: [withoutAgent.object] });
 
     await expect(actor.sign(hello, await readingOf(queryable))).rejects.toThrow(
       `the signer's key does not sign for ${withoutAgent.identity.link}`,
@@ -165,6 +165,12 @@ describe("an identity version received from elsewhere", () => {
   const agent = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2));
   const emptyQueryable = () =>
     new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
+  const blobsWithoutSchemasOf = async ({ object }: SignedIdentity) => {
+    const blobs = [...(await Closure.readFrom(object)).blobs.values()].map(({ bytes }) => new Blob(bytes));
+    const isSchema = (blob: Blob) =>
+      blob.link === schemaRoot.link || taggedObjectOf(blob)?.descriptor === schemaRoot.link;
+    return new Map(blobs.filter((blob) => !isSchema(blob)).map((blob) => [blob.link, blob]));
+  };
 
   it("is held with those it follows, and is current to the people of a reading after", async () => {
     const first = await publish(root, { at: 1_000 });
@@ -175,6 +181,27 @@ describe("an identity version received from elsewhere", () => {
     const person = await peopleIn(await readingOf(queryable)).personIdentifiedBy(first.identity.identifier);
     expect(await versionsHeldIn(queryable, first)).toEqual(sortedLinksOf([first, listing]));
     expect((await person?.current())?.link).toBe(listing.link);
+  });
+
+  it("is received where it comes without the blobs that the store holds", async () => {
+    const first = await publish(root, { at: 1_000 });
+    const later = await publish(root, { prior: first, at: 2_000 });
+    const queryable = emptyQueryable();
+    await tasksAt(queryable, 5).run(new ReceiveIdentityVersionTask(first));
+    const received = await signedIdentities.read(later.link, await blobsWithoutSchemasOf(later));
+    await tasksAt(queryable, 6).run(new ReceiveIdentityVersionTask(received));
+
+    const person = await peopleIn(await readingOf(queryable)).personIdentifiedBy(first.identity.identifier);
+    expect((await person?.current())?.link).toBe(later.link);
+  });
+
+  it("is not kept where it links to a blob that neither it nor the store holds", async () => {
+    const later = await publish(root, { prior: await publish(root, { at: 1_000 }), at: 2_000 });
+    const queryable = emptyQueryable();
+    const received = await signedIdentities.read(later.link, await blobsWithoutSchemasOf(later));
+    await expect(tasksAt(queryable, 5).run(new ReceiveIdentityVersionTask(received))).rejects.toThrow(RefusedBatch);
+    expect(await queryable.store.get(later.link)).toBeUndefined();
+    expect(await versionsHeldIn(queryable, later)).toEqual([]);
   });
 
   it("has the signatures that carry it honored once it is received, and not before", async () => {

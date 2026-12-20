@@ -3,16 +3,7 @@ import { perform } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
 import { contactSchema, recordCard } from "../src/index.ts";
-import {
-  cardOf,
-  heldWith,
-  mailboxNamed,
-  publish,
-  queryableHolding,
-  secretKey,
-  signatures,
-  tasksOver,
-} from "./fixtures.ts";
+import { cardOf, mailboxNamed, publish, queryableHolding, secretKey, signatures, tasksOver } from "./fixtures.ts";
 
 const { signer } = secretKey(1);
 const alice = await publish(signer, { at: 0 });
@@ -23,7 +14,7 @@ const request = { card: new LinkValue(signature.link) };
 
 describe("Record Card", () => {
   it("records a Contact of the Signature of the card, and commits nothing else", async () => {
-    const queryable = await queryableHolding(heldWith(signature, card));
+    const queryable = await queryableHolding(signature);
     const { result, commits } = await perform(tasksOver(queryable), recordCard, request);
     expect((await readObject(queryable.store, result.data.contact.link, contactSchema)).data).toEqual(request);
     expect(commits).toEqual([result.data.contact.link]);
@@ -31,7 +22,7 @@ describe("Record Card", () => {
   });
 
   it("records one Contact of a card it is asked to record twice", async () => {
-    const queryable = await queryableHolding(heldWith(signature, card));
+    const queryable = await queryableHolding(signature);
     await perform(tasksOver(queryable), recordCard, request);
     const { result } = await perform(tasksOver(queryable), recordCard, request);
     expect(await recordedStatementsIn(queryable)).toEqual([result.data.contact.link]);

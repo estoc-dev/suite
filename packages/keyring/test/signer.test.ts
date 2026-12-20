@@ -94,8 +94,8 @@ describe("the signer for a key", () => {
 
   it("is undefined where the Secret Key only came to the store, with its Secret", async () => {
     const queryable = newQueryable();
-    const { link, key, blobs } = secretKeys.encode(ed25519, new Uint8Array(32).fill(1));
-    await queryable.store.commit({ roots: [link], blobs });
+    const { object, key } = secretKeys.encode(ed25519, new Uint8Array(32).fill(1));
+    await queryable.store.commit({ roots: [object] });
     expect(await keysOver(queryable).signerFor(key.link)).toBeUndefined();
   });
 });

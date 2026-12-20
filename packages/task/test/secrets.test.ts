@@ -22,7 +22,7 @@ describe("ReceiveBundleTask", () => {
     const secret = secretOf(7);
     const key = keyTo(secret, "a");
     const bundle = decodeBundle(encodeBundle(key.link, [key, secret, ...keySchema.blobs, ...secretSchema.blobs]));
-    await tasksAt(queryable).run(new ReceiveBundleTask(bundle));
+    await tasksAt(queryable).run(new ReceiveBundleTask(bundle.root));
     expect(await queryable.store.get(secret.link)).toMatchObject({ bytes: secret.bytes });
     expect(await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(recordedKeys)).toEqual([]);
   });

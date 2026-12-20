@@ -14,8 +14,7 @@ export class ReceiveIdentityVersionTask implements Task<void> {
   }
 
   async outcomeAt(reading: Reading): Promise<TaskOutcome<void>> {
-    const { link, blobs } = this.#signedIdentity;
-    const { batch } = await new ReceiveBundleTask({ link, blobs: () => blobs }).outcomeAt(reading);
+    const { batch } = await new ReceiveBundleTask(this.#signedIdentity.object).outcomeAt(reading);
     return { output: undefined, batch };
   }
 }

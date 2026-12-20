@@ -1,8 +1,7 @@
 export {
-  type CommittedBlobData,
   committedBlobOf,
   committedBlobSchema,
-  type LinkData,
+  type LinkRowSchema,
   linkSchema,
 } from "./blob-rows.ts";
 export {
@@ -32,9 +31,9 @@ export { isGrouping } from "./groups.ts";
 export type { CommittedBlobs, HeldBlobs } from "./held-blobs.ts";
 export { committedBlobs, heldBlobs, heldObjects, recordedStatements } from "./held-collections.ts";
 export {
-  type JoinedRowData,
+  type JoinedRowSchema,
   joinedRowSchema,
-  type LeftJoinedRowData,
+  type LeftJoinedRowSchema,
   leftJoinedRowSchema,
   type RowsJoinedAt,
   type RowsJoinedAtClosureOf,
@@ -44,7 +43,6 @@ export {
 } from "./joins.ts";
 export type { RowsAtMost, RowsLacking, RowsUnion, RowsWhere, RowsWithin } from "./kept-rows.ts";
 export {
-  type HeldObjectData,
   type HeldObjectOfObject,
   heldObjectSchema,
   type MemberFunction,
@@ -53,11 +51,11 @@ export {
 } from "./member-functions.ts";
 export type { MembersOf } from "./members-of.ts";
 export { type FunctionName, FunctionTable, NamedFunction } from "./named-function.ts";
-export { type IndexedRow, rowsInIndexOrder, rowsInOrderOf, rowsOrderedAs } from "./ordered-rows.ts";
+export { type IndexedRowSchema, rowsInIndexOrder, rowsInOrderOf, rowsOrderedAs } from "./ordered-rows.ts";
 export {
   ascending,
   descending,
-  type OrderedRowData,
+  type OrderedRowSchema,
   type OrderingField,
   orderedRowSchema,
   type RowsOrderedBy,
@@ -70,7 +68,7 @@ export type { MembersLinkedAt, RowsTaking, TakenField } from "./taken-fields.ts"
 export {
   type LinkedByItemsAt,
   type RowsUnnestedAt,
-  type UnnestedRowData,
+  type UnnestedRowSchema,
   unnestedRowSchema,
 } from "./unnesting.ts";
 export { type ComparedValue, valueHeldBy } from "./value-objects.ts";

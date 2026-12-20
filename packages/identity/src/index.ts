@@ -8,11 +8,11 @@ export {
 export { type Curve, type CurveScheme, curveScheme, ed25519Curve, secp256k1Curve } from "./key/curves.ts";
 export { ed25519 } from "./key/ed25519.ts";
 export { eip191 } from "./key/eip191.ts";
-export { isSameKey, type KeyData, type PublicKey, type Scheme, verify } from "./key/interface.ts";
-export type { Key, Keys } from "./key/keys.ts";
+export { isSameKey, type PublicKey, type Scheme, verify } from "./key/interface.ts";
+export type { Key, KeySchema, Keys } from "./key/keys.ts";
 export { solanaOffchain } from "./key/solana-offchain.ts";
 export { type IdentityKit, identityKit, loadIdentity } from "./load.ts";
-export { type SecretKey, type SecretKeyData, type SecretKeys, secretKeySchema } from "./secret-key.ts";
+export { type SecretKey, type SecretKeys, secretKeySchema } from "./secret-key.ts";
 export {
   type Signature,
   type SignatureData,
@@ -27,4 +27,4 @@ export {
 } from "./signed-identity.ts";
 export { type Signer, SoftwareSigner } from "./signer.ts";
 export { signingText } from "./signing-text.ts";
-export { type WalletKey, type WalletKeyData, type WalletKeys, walletKeySchema } from "./wallet-key.ts";
+export { type WalletKey, type WalletKeys, walletKeySchema } from "./wallet-key.ts";

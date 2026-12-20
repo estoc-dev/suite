@@ -2,6 +2,7 @@ import { Caller, type CallKind, type Channel } from "@estoc/channel";
 import {
   Blob,
   DataObject,
+  type DataOf,
   encodeObject,
   type Link,
   LinkValue,
@@ -10,7 +11,6 @@ import {
   readObject,
   type SchemaObject,
   TaggedObject,
-  type ValueMap,
 } from "@estoc/object";
 import type { ActionOutcome } from "@estoc/task";
 import {
@@ -54,11 +54,11 @@ export interface ActionDescription extends Omit<ActionData, "targets"> {
   readonly targets: readonly ActionTargetData[];
 }
 
-const readData = <F extends ValueMap>(
+const readData = <F extends SchemaObject>(
   reader: Reader,
   links: readonly LinkValue<DataObject<F>>[],
-  schema: SchemaObject<F>,
-): Promise<F[]> => Promise.all(links.map(async ({ link }) => (await readObject(reader, link, schema)).data));
+  schema: F,
+): Promise<DataOf<F>[]> => Promise.all(links.map(async ({ link }) => (await readObject(reader, link, schema)).data));
 
 const linkPageOf = ({ links, ...rest }: LinkPageData): LinkPage => ({
   ...rest,
@@ -78,7 +78,10 @@ export class Client implements Reader {
     this.#caller = new Caller(channel);
   }
 
-  async #call<P extends ValueMap, R extends ValueMap>(kind: CallKind<P, R>, parameters: NoInfer<P>): Promise<R> {
+  async #call<P extends SchemaObject, R extends SchemaObject>(
+    kind: CallKind<P, R>,
+    parameters: NoInfer<DataOf<P>>,
+  ): Promise<DataOf<R>> {
     return (await this.#caller.call(kind, () => parameters)).result;
   }
 
@@ -109,7 +112,7 @@ export class Client implements Reader {
     return { ...result, rows: await Promise.all(result.rows.map(({ link }) => readBlob(attachments, link))) };
   }
 
-  async rowsOf<F extends ValueMap>(
+  async rowsOf<F extends SchemaObject>(
     list: List<F>,
     start: number,
     limit?: number,
@@ -154,9 +157,9 @@ export class Client implements Reader {
     };
   }
 
-  async perform<Q extends ValueMap, R extends ValueMap>(
-    action: { readonly requestSchema: SchemaObject<Q>; readonly resultSchema: SchemaObject<R> },
-    request: NoInfer<Q>,
+  async perform<Q extends SchemaObject, R extends SchemaObject>(
+    action: { readonly requestSchema: Q; readonly resultSchema: R },
+    request: NoInfer<DataOf<Q>>,
   ): Promise<ActionOutcome<R>> {
     const { result, commits } = await this.performEncoded(encodeObject(action.requestSchema, request));
     return { result: new DataObject(new TaggedObject(result), action.resultSchema), commits };

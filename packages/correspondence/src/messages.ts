@@ -1,14 +1,14 @@
-import type { SignatureData } from "@estoc/identity";
+import type { signatureSchema } from "@estoc/identity";
 import { recordedOutbounds } from "@estoc/mailbox";
 import type { DataObject } from "@estoc/object";
 import { signaturesHonoredAsOfArrivalAmong, verifiedSignaturesOf } from "@estoc/people";
 import { heldBlobs, type Rows } from "@estoc/query";
-import { type DataOf, link, optional, schema, unixMilliseconds } from "@estoc/schema";
+import { link, optional, schema, unixMilliseconds } from "@estoc/schema";
 import { messageSchema } from "./message.ts";
 
 const messageOfSignerFields = {
   from: link(),
-  message: link<DataObject<SignatureData>>(),
+  message: link<DataObject<typeof signatureSchema>>(),
   to: link(),
   body: link(),
   at: unixMilliseconds(),
@@ -22,8 +22,6 @@ const messageOfSignerSchema = schema("Message Of Signer", messageOfSignerFields)
  * row however many of them the store records, and holds nothing there where it records none.
  */
 const signedMessageSchema = schema("Signed Message", { ...messageOfSignerFields, outboundBundle: optional(link()) });
-
-export type SignedMessageData = DataOf<typeof signedMessageSchema>;
 
 const honoredMessages = signaturesHonoredAsOfArrivalAmong(verifiedSignaturesOf(messageSchema, heldBlobs)).rowsJoinedAt(
   "object",
@@ -47,7 +45,7 @@ const messagesOfSigners = honoredMessages.rowsTaking(messageOfSignerSchema, (tak
  * - must: the function table of a queryable that reads these rows holds the `peopleFunctions`
  *   of `@estoc/people`.
  */
-export const messages: Rows<SignedMessageData> = messagesOfSigners
+export const messages: Rows<typeof signedMessageSchema> = messagesOfSigners
   .rowsLeftJoinedWhere(recordedOutbounds, (sides) => [sides.same("message", "bundle")])
   .rowsTaking(signedMessageSchema, (taking) => [
     taking.fieldAt("from", "left", "from"),

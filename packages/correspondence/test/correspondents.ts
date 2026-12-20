@@ -1,4 +1,4 @@
-import type { SignatureData, SignedIdentity } from "@estoc/identity";
+import type { SignedIdentity, signatureSchema } from "@estoc/identity";
 import { type Inbox, type Options, Post } from "@estoc/mailbox";
 import { type DataObject, encodeObject, type Link, LinkValue, readObjectNaming } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
@@ -16,7 +16,7 @@ export interface Correspondent {
   readonly signedIdentity: SignedIdentity;
   readonly inbox: Inbox;
   readonly queue: Queue;
-  readonly card: Link<DataObject<SignatureData>>;
+  readonly card: Link<DataObject<typeof signatureSchema>>;
   readonly environment: Options;
 }
 

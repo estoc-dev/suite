@@ -1,4 +1,4 @@
-import { type DataObject, encodeObject, type ValueMap } from "@estoc/object";
+import { type DataObject, encodeObject, type SchemaObject } from "@estoc/object";
 import { FunctionTable, type Queryable, type Rows, type SnapshotReads } from "@estoc/query";
 import type { Snapshot, SqliteStore, Store } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
@@ -38,7 +38,7 @@ export class TableQueryable implements Queryable {
     };
   }
 
-  async #rowsAtRevision<F extends ValueMap>(revision: number, rowsRead: Rows<F>): Promise<DataObject<F>[]> {
+  async #rowsAtRevision<F extends SchemaObject>(revision: number, rowsRead: Rows<F>): Promise<DataObject<F>[]> {
     const { rowSchema } = rowsRead;
     const rows = await this.#backend.rowsOf(rowsRead, revision);
     return rows.map(({ source, data }) => {

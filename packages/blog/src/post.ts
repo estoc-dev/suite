@@ -1,4 +1,5 @@
-import { type DataOf, date, link, optional, schema, string } from "@estoc/schema";
+import type { DataOf } from "@estoc/object";
+import { date, link, optional, schema, string } from "@estoc/schema";
 
 export const postSchema = schema("Post", {
   title: string(),

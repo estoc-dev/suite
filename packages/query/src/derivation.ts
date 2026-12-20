@@ -1,4 +1,4 @@
-import { type Blob, blobsOf, type DataObject, type ValueMap } from "@estoc/object";
+import { type Blob, blobsOf, type DataObject, type SchemaObject } from "@estoc/object";
 import type { Blobs } from "./collection.ts";
 import type { Grouping } from "./groups.ts";
 
@@ -15,9 +15,9 @@ export function groupsReadByAny(dependencies: readonly (Blobs | Grouping)[]): Gr
  *   reads and each grouping that it reads a group of, and among `parameterBlobs` the blobs of each other value
  *   that the data of the object links to.
  */
-export abstract class Derivation<D extends ValueMap = ValueMap> {
+export abstract class Derivation<O extends SchemaObject = SchemaObject> {
   abstract readonly of: string;
-  abstract readonly object: DataObject<D>;
+  abstract readonly object: DataObject<O>;
   readonly dependencies: readonly (Blobs | Grouping)[];
   readonly groupsRead: readonly Grouping[];
 

@@ -1,4 +1,4 @@
-import { encodeObject, type Link, LinkValue } from "@estoc/object";
+import { encodeObject, type Link, type LinkItem, LinkValue, type SchemaObject } from "@estoc/object";
 import { type Blobs, type Grouping, isGrouping, type RowsOfEachGroup } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
 import { joined, quoted, type Sql, sql } from "@estoc/store/sqlite";
@@ -7,6 +7,8 @@ import { columnOf } from "./columns.ts";
 import { tableUnder } from "./filled-tables.ts";
 import { columnsPutTogetherBy } from "./groups.ts";
 import type { RevisionRange, Statement } from "./statement.ts";
+
+type NodeRowsSchema = SchemaObject<{ readonly title: string; readonly fields: { readonly rows: LinkItem } }>;
 
 const rebuiltRowsSchema = schema("Rebuilt Rows", { rows: link() });
 const growingRowsSchema = schema("Growing Rows", { rows: link() });
@@ -23,8 +25,8 @@ export abstract class NodeTable {
   protected readonly rows: Blobs;
   protected readonly name: Sql;
 
-  constructor(definitionSchema: typeof rebuiltRowsSchema, rows: Blobs) {
-    this.definition = encodeObject(definitionSchema, { rows: new LinkValue(rows.query.object.link) }).link;
+  constructor(definitionSchema: NodeRowsSchema, rows: Blobs) {
+    this.definition = encodeObject(definitionSchema, { rows: new LinkValue<unknown>(rows.query.object.link) }).link;
     this.rows = rows;
     this.name = tableUnder(this.definition);
   }

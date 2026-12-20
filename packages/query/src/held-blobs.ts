@@ -1,10 +1,10 @@
 import { encodeObject } from "@estoc/object";
-import { type DataOf, schema } from "@estoc/schema";
-import { type CommittedBlobData, committedBlobSchema } from "./blob-rows.ts";
+import { schema } from "@estoc/schema";
+import { committedBlobSchema } from "./blob-rows.ts";
 import { Blobs, Rows } from "./collection.ts";
 import { CollectionDerivation } from "./collection-derivation.ts";
 
-class HeldBlobs extends CollectionDerivation<DataOf<typeof HeldBlobs.schema>> {
+class HeldBlobs extends CollectionDerivation<typeof HeldBlobs.schema> {
   static readonly schema = schema("Held Blobs", {});
 
   static async read(): Promise<Blobs> {
@@ -23,10 +23,10 @@ class HeldBlobs extends CollectionDerivation<DataOf<typeof HeldBlobs.schema>> {
   }
 }
 
-class CommittedBlobs extends CollectionDerivation<DataOf<typeof CommittedBlobs.schema>> {
+class CommittedBlobs extends CollectionDerivation<typeof CommittedBlobs.schema> {
   static readonly schema = schema("Committed Blobs", {});
 
-  static async read(): Promise<Rows<CommittedBlobData>> {
+  static async read(): Promise<Rows<typeof committedBlobSchema>> {
     return new Rows(new CommittedBlobs(), committedBlobSchema);
   }
 

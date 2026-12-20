@@ -1,7 +1,7 @@
 import { type Channel, portChannel } from "@estoc/channel";
-import { Blob, type DataObject, encodeObject, LinkValue, schemaRoot, type ValueMap } from "@estoc/object";
+import { Blob, type DataObject, encodeObject, LinkValue, type SchemaObject, schemaRoot } from "@estoc/object";
 import { FunctionTable, type NamedFunction, type Queryable } from "@estoc/query";
-import { type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
+import { integer, link, optional, schema, string } from "@estoc/schema";
 import { type Batch, BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
@@ -49,7 +49,7 @@ const taskProposing = (batch: Batch): Task<void> => ({ outcomeAt: async () => ({
 export const annotatedSchema = schema("Annotated", { annotation: link() });
 
 export const annotate = actionOver(
-  schema("Annotate", { note: link<DataObject<DataOf<typeof noteSchema>>>(), text: string() }),
+  schema("Annotate", { note: link<DataObject<typeof noteSchema>>(), text: string() }),
   annotatedSchema,
   async ({ note: annotated, text }, tasks) => {
     const annotation = encodeObject(noteSchema, { text, image: new LinkValue(annotated.link) });
@@ -81,7 +81,7 @@ export function channelEnds(): [Channel, Channel] {
 export const appListing = (
   lists: readonly List[] = [],
   actions: readonly ListedAction[] = [],
-  functions: readonly NamedFunction<ValueMap>[] = [],
+  functions: readonly NamedFunction<SchemaObject>[] = [],
   triggers: readonly Trigger[] = [],
 ): App => ({ lists: [...storeLists, ...lists], actions, triggers, functions });
 

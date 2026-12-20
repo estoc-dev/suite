@@ -1,4 +1,4 @@
 import { type Rows, recordedStatements } from "@estoc/query";
-import { type OutboundData, outboundSchema } from "./schema.ts";
+import { outboundSchema } from "./schema.ts";
 
-export const recordedOutbounds: Rows<OutboundData> = recordedStatements.rowsOf(outboundSchema);
+export const recordedOutbounds: Rows<typeof outboundSchema> = recordedStatements.rowsOf(outboundSchema);

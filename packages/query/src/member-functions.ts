@@ -9,9 +9,8 @@ import {
   type SchemaObject,
   type TaggedObject,
   taggedObjectOf,
-  type ValueMap,
 } from "@estoc/object";
-import { type DataOf, link, schema } from "@estoc/schema";
+import { link, schema } from "@estoc/schema";
 import { type Blobs, membersTold, Objects, Rows } from "./collection.ts";
 import { schemaAt } from "./collection-at.ts";
 import { linkTo } from "./links.ts";
@@ -26,9 +25,9 @@ import { MembersOf } from "./members-of.ts";
  * - must: `membersOf` refuses a collection of members that the function does not take, as what is read of a store
  *   is of no type that tells.
  */
-abstract class DeclaredFunction<D extends ValueMap = ValueMap> {
+abstract class DeclaredFunction<O extends SchemaObject = SchemaObject> {
   abstract readonly of: string;
-  abstract readonly object: DataObject<D>;
+  abstract readonly object: DataObject<O>;
 
   protected get parameterBlobs(): readonly Blob[] {
     return [];
@@ -44,7 +43,7 @@ abstract class DeclaredFunction<D extends ValueMap = ValueMap> {
   abstract membersOf(collection: Blobs): Blobs;
 }
 
-class ObjectOfBlob extends DeclaredFunction<DataOf<typeof ObjectOfBlob.schema>> {
+class ObjectOfBlob extends DeclaredFunction<typeof ObjectOfBlob.schema> {
   static readonly schema = schema("Object Of Blob", {});
 
   static async read(): Promise<ObjectOfBlob> {
@@ -64,7 +63,7 @@ class ObjectOfBlob extends DeclaredFunction<DataOf<typeof ObjectOfBlob.schema>> 
   }
 }
 
-class RowOfSchema<G extends ValueMap = ValueMap> extends DeclaredFunction<DataOf<typeof RowOfSchema.schema>> {
+class RowOfSchema<T extends SchemaObject = SchemaObject> extends DeclaredFunction<typeof RowOfSchema.schema> {
   static readonly schema = schema("Row Of Schema", { rowSchema: link() });
 
   static async read({ data }: RowOfSchema["object"], reader: Reader): Promise<RowOfSchema> {
@@ -72,10 +71,10 @@ class RowOfSchema<G extends ValueMap = ValueMap> extends DeclaredFunction<DataOf
   }
 
   readonly of = "rowOfSchema";
-  readonly rowSchema: SchemaObject<G>;
-  readonly object: DataObject<DataOf<typeof RowOfSchema.schema>>;
+  readonly rowSchema: T;
+  readonly object: DataObject<typeof RowOfSchema.schema>;
 
-  constructor(rowSchema: SchemaObject<G>) {
+  constructor(rowSchema: T) {
     super();
     this.rowSchema = rowSchema;
     this.object = encodeObject(RowOfSchema.schema, { rowSchema: linkTo(rowSchema) });
@@ -90,16 +89,14 @@ class RowOfSchema<G extends ValueMap = ValueMap> extends DeclaredFunction<DataOf
     return row === undefined ? [] : [row];
   }
 
-  membersOf(collection: Blobs): Rows<G> {
+  membersOf(collection: Blobs): Rows<T> {
     return new Rows(new MembersOf(collection, this), this.rowSchema);
   }
 }
 
 export const heldObjectSchema = schema("Held Object", { schema: link(), object: link() });
 
-export type HeldObjectData = DataOf<typeof heldObjectSchema>;
-
-class HeldObjectOfObject extends DeclaredFunction<DataOf<typeof HeldObjectOfObject.schema>> {
+class HeldObjectOfObject extends DeclaredFunction<typeof HeldObjectOfObject.schema> {
   static readonly schema = schema("Held Object Of Object", {});
 
   static async read(): Promise<HeldObjectOfObject> {
@@ -117,7 +114,7 @@ class HeldObjectOfObject extends DeclaredFunction<DataOf<typeof HeldObjectOfObje
     ];
   }
 
-  membersOf(collection: Blobs): Rows<HeldObjectData> {
+  membersOf(collection: Blobs): Rows<typeof heldObjectSchema> {
     if (!(collection instanceof Objects))
       throw new Error(
         `rows of ${heldObjectSchema.title} are given of objects, and these are ${membersTold(collection)}`,
@@ -132,7 +129,6 @@ export { HeldObjectOfObject, ObjectOfBlob, RowOfSchema };
 
 export const objectOfBlob: ObjectOfBlob = new ObjectOfBlob();
 
-export const rowOfSchema = <G extends ValueMap>(rowSchema: SchemaObject<G>): RowOfSchema<G> =>
-  new RowOfSchema(rowSchema);
+export const rowOfSchema = <T extends SchemaObject>(rowSchema: T): RowOfSchema<T> => new RowOfSchema(rowSchema);
 
 export const heldObjectOfObject: HeldObjectOfObject = new HeldObjectOfObject();

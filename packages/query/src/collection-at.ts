@@ -9,9 +9,8 @@ import {
   SchemaObject,
   schemaRoot,
   taggedObjectOf,
-  type ValueMap,
 } from "@estoc/object";
-import type { DataOf } from "@estoc/schema";
+
 import { type Blobs, type Rows, requireRows } from "./collection.ts";
 import type { CollectionQuery } from "./collection-query.ts";
 import { type Grouping, RowsGroupedBy, RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
@@ -38,11 +37,11 @@ type SchemasByName = { readonly [name: string]: SchemaObject };
  * field to one type and a string to no choice of values.
  */
 export type VariantOf<S extends SchemasByName> = {
-  readonly [N in keyof S & string]: { readonly of: N; readonly object: DataObject<DataOf<S[N]>> };
+  readonly [N in keyof S & string]: { readonly of: N; readonly object: DataObject<S[N]> };
 }[keyof S & string];
 
 type ClassesOf<U extends { readonly of: string; readonly object: DataObject }, T> = {
-  readonly [K in U["of"]]: Implementation<T, Extract<U, { readonly of: K }>["object"]["data"]>;
+  readonly [K in U["of"]]: Implementation<T, Extract<U, { readonly of: K }>["object"]["schema"]>;
 };
 
 /**
@@ -103,7 +102,7 @@ export async function valuesAt<T>(
   return values;
 }
 
-export async function rowsAt(reader: Reader, link: Link<unknown>): Promise<Rows<ValueMap>> {
+export async function rowsAt(reader: Reader, link: Link<unknown>): Promise<Rows<SchemaObject>> {
   const collection = await collectionAt(reader, link);
   requireRows(collection);
   return collection;
@@ -146,6 +145,6 @@ export async function objectAt<S extends SchemaObject>(
   reader: Reader,
   link: Link<unknown>,
   schema: S,
-): Promise<DataObject<DataOf<S>>> {
+): Promise<DataObject<S>> {
   return (await variantAt(reader, link, { schema })).object;
 }

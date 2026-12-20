@@ -1,13 +1,13 @@
 import { messages } from "@estoc/correspondence";
-import type { SignatureData } from "@estoc/identity";
-import type { DataObject } from "@estoc/object";
+import type { signatureSchema } from "@estoc/identity";
+import type { DataObject, DataOf } from "@estoc/object";
 import { heldBlobs, type Rows } from "@estoc/query";
-import { type DataOf, link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
+import { link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
 import { textSchema } from "./text.ts";
 
 const chatMessageSchema = schema("Chat Message", {
   from: link(),
-  message: link<DataObject<SignatureData>>(),
+  message: link<DataObject<typeof signatureSchema>>(),
   to: link(),
   at: unixMilliseconds(),
   text: string(),
@@ -24,7 +24,7 @@ const messagesOfTexts = messages.rowsJoinedAt("body", heldBlobs.rowsOf(textSchem
  * - must: the function table of a queryable that reads these rows holds the `peopleFunctions` of
  *   `@estoc/people`.
  */
-export const chatMessages: Rows<ChatMessageData> = messagesOfTexts.rowsTaking(chatMessageSchema, (taking) => [
+export const chatMessages: Rows<typeof chatMessageSchema> = messagesOfTexts.rowsTaking(chatMessageSchema, (taking) => [
   taking.fieldAt("from", "left", "from"),
   taking.fieldAt("message", "left", "message"),
   taking.fieldAt("to", "left", "to"),

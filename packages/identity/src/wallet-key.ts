@@ -9,7 +9,7 @@ import {
   type Reader,
   readObject,
 } from "@estoc/object";
-import { type DataOf, link, schema } from "@estoc/schema";
+import { link, schema } from "@estoc/schema";
 import type { PublicKey } from "./key/interface.ts";
 import type { Key, Keys } from "./key/keys.ts";
 
@@ -20,12 +20,10 @@ import type { Key, Keys } from "./key/keys.ts";
  */
 export const walletKeySchema = schema("Wallet Key", { key: link() });
 
-export type WalletKeyData = DataOf<typeof walletKeySchema>;
-
-export class WalletKey extends Model<WalletKeyData> {
+export class WalletKey extends Model<typeof walletKeySchema> {
   readonly key: Key;
 
-  constructor(object: DataObject<WalletKeyData>, key: Key) {
+  constructor(object: DataObject<typeof walletKeySchema>, key: Key) {
     super(object);
     if (object.data.key.link !== key.link) throw new Error(`${object.link} does not link to ${key.link} as its key`);
     this.key = key;

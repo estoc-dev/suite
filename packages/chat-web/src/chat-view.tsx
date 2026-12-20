@@ -1,7 +1,7 @@
 import { type Client, type Growth, receiveBundleFile } from "@estoc/app";
 import { type ChatMessageData, writeTextMessage } from "@estoc/chat";
 import { type RecordedContactData, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
-import type { SignatureData } from "@estoc/identity";
+import type { signatureSchema } from "@estoc/identity";
 import { type DataObject, type Link, LinkValue } from "@estoc/object";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cardFileIn, cardFragmentOf } from "./card-link.ts";
@@ -481,7 +481,7 @@ export function ChatView({
     const file = cardFileIn(fragment);
     const { root } = (await source.perform(receiveBundleFile, { file })).result.data;
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: `recordCard` reads the root as a card of `signatureSchema`, and refuses one of another schema.
-    await source.perform(recordCard, { card: root as LinkValue<DataObject<SignatureData>> });
+    await source.perform(recordCard, { card: root as LinkValue<DataObject<typeof signatureSchema>> });
     const contact = (await read()).contacts.find(({ card }) => card.link === root.link);
     if (contact === undefined) throw new Error("The link holds no card that the contacts of this store list.");
     return contact;

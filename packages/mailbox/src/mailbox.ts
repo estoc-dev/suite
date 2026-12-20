@@ -2,6 +2,7 @@ import {
   type Blob,
   blobsOf,
   DataObject,
+  type DataOf,
   type Link,
   Model,
   type Reader,
@@ -9,23 +10,22 @@ import {
   readObject,
   type SchemaObject,
   TaggedObject,
-  type ValueMap,
 } from "@estoc/object";
 import { equalBytes } from "@noble/curves/utils.js";
 import { MailboxPublicKey } from "./key.ts";
-import { type MailboxData, mailboxSchema } from "./schema.ts";
+import { mailboxSchema } from "./schema.ts";
 
 /**
  * why: a transport carries ciphertexts even where it encrypts on its own: a message is kept, passed
  * on and can arrive late, so the layer from end to end is the same whatever carries it.
  */
-export interface Transport<F extends ValueMap = ValueMap> {
-  readonly schema: SchemaObject<F>;
+export interface Transport<F extends SchemaObject = SchemaObject> {
+  readonly schema: F;
   /**
    * must: an implementation throws `UndeliveredMessage` when the transport object names a place that
    * no route reaches.
    */
-  routeTo(transport: F): Route;
+  routeTo(transport: DataOf<F>): Route;
 }
 
 export interface Route {
@@ -57,13 +57,13 @@ export interface Options {
   readonly transports: readonly Transport[];
 }
 
-export class Mailbox extends Model<MailboxData> {
+export class Mailbox extends Model<typeof mailboxSchema> {
   readonly #key: MailboxPublicKey;
   readonly #transport: DataObject;
   readonly #route: Route;
 
   constructor(
-    object: DataObject<MailboxData>,
+    object: DataObject<typeof mailboxSchema>,
     key: MailboxPublicKey,
     transport: DataObject,
     implementation: Transport,
@@ -91,7 +91,7 @@ export class Mailbox extends Model<MailboxData> {
  * no route to, so it too is turned back as gone.
  */
 export async function mailboxAt(
-  link: Link<DataObject<MailboxData>>,
+  link: Link<DataObject<typeof mailboxSchema>>,
   reader: Reader,
   { transports }: Options,
 ): Promise<Mailbox> {

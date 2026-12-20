@@ -10,8 +10,8 @@ import {
   ObjectValue,
   objectFormat,
   readObject,
+  type SchemaObject,
   TaggedObject,
-  type ValueMap,
 } from "@estoc/object";
 import { assert, describe, expect, it } from "vitest";
 import { performCall } from "../src/calls.ts";
@@ -129,10 +129,8 @@ describe("a client of a runtime that is given actions", () => {
     const queryable = await queryableOfNote();
     const client = clientOf(queryable, appListing([], [listedAction(annotate)]));
     // why: a page writes a request with no types in hand, so a link of it can be to anything.
-    const request = encodeObject<ValueMap>(annotate.requestSchema, {
-      note: new LinkValue(noteSchema.link),
-      text: "seen",
-    });
+    const requestSchema: SchemaObject = annotate.requestSchema;
+    const request = encodeObject(requestSchema, { note: new LinkValue<unknown>(noteSchema.link), text: "seen" });
     await expect(client.performEncoded(request)).rejects.toThrow(`not to ${noteSchema.link}`);
     expect((await client.page("Blobs", 0, 10)).revision).toBe(1);
   });

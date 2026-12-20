@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import {
   type IdentityVersionData,
   identityVersionOf,
+  type identityVersionSchema,
   identityVersions,
   identityVersionsOver,
 } from "../src/identity-versions.ts";
@@ -40,7 +41,7 @@ describe("the identity version of a signed identity", () => {
   );
 });
 
-async function readingOf(queryable: Queryable, rows: Rows<IdentityVersionData>) {
+async function readingOf(queryable: Queryable, rows: Rows<typeof identityVersionSchema>) {
   const snapshot = new QueryableSnapshot(queryable, await queryable.store.snapshot());
   const data: IdentityVersionData[] = [];
   for (const row of await snapshot.rowsOf(rows)) data.push(row.data);

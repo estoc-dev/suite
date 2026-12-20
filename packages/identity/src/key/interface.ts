@@ -23,8 +23,6 @@ export interface PublicKey {
   readonly bytes: Uint8Array;
 }
 
-export type KeyData = { readonly publicKey: Uint8Array };
-
 export function verify(
   key: PublicKey,
   digest: Uint8Array,

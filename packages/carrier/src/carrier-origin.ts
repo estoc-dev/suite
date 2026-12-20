@@ -1,5 +1,5 @@
 import { type DataObject, encodeObject } from "@estoc/object";
-import { type OriginData, originSchema } from "./schemas.ts";
+import { originSchema } from "./schemas.ts";
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -18,7 +18,7 @@ export class CarrierOrigin {
     this.#origin = origin;
   }
 
-  get object(): DataObject<OriginData> {
+  get object(): DataObject<typeof originSchema> {
     return encodeObject(originSchema, { origin: this.#origin });
   }
 

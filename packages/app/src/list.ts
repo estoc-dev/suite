@@ -1,16 +1,16 @@
-import type { DataObject, SchemaObject, ValueMap } from "@estoc/object";
+import type { DataObject, DataOf, SchemaObject } from "@estoc/object";
 import type { OrderingField, QueryableSnapshot, Rows } from "@estoc/query";
 
-export interface RowPage<F extends ValueMap = ValueMap> {
+export interface RowPage<F extends SchemaObject = SchemaObject> {
   readonly start: number;
   readonly rowCount: number;
   readonly revision: number;
   readonly rows: readonly DataObject<F>[];
 }
 
-export interface List<F extends ValueMap = ValueMap> {
+export interface List<F extends SchemaObject = SchemaObject> {
   readonly name: string;
-  readonly rowSchema: SchemaObject<F>;
+  readonly rowSchema: F;
   /** must: the rows of a page go by the first of these fields, and by each other where those before it are equal. */
   readonly order: readonly OrderingField[];
   page(snapshot: QueryableSnapshot, start: number, limit?: number): Promise<RowPage<F>>;
@@ -27,10 +27,10 @@ export function indexRangeIn(count: number, start: number, limit?: number): { st
   return { start: stretch.start, end: Math.min(stretch.start + stretch.count, count) };
 }
 
-export function listOf<F extends ValueMap>(
+export function listOf<F extends SchemaObject>(
   rows: Rows<F>,
   name: string,
-  order: readonly OrderingField<keyof F & string>[],
+  order: readonly OrderingField<keyof DataOf<F> & string>[],
 ): List<F> {
   return {
     name,

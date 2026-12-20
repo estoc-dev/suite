@@ -1,5 +1,5 @@
-import type { Blob, SchemaObject, ValueMap } from "@estoc/object";
-import type { LinkData } from "./blob-rows.ts";
+import type { Blob, SchemaObject } from "@estoc/object";
+import type { LinkRowSchema } from "./blob-rows.ts";
 import type { Objects, Rows } from "./collection.ts";
 import type { CollectionQuery } from "./collection-query.ts";
 import { rowsUnion } from "./kept-rows.ts";
@@ -44,11 +44,11 @@ export class Blobs {
     return rowsUnion([this, ...others]);
   }
 
-  rowsOf<G extends ValueMap>(rowSchema: SchemaObject<G>): Rows<G> {
+  rowsOf<T extends SchemaObject>(rowSchema: T): Rows<T> {
     return rowOfSchema(rowSchema).membersOf(this);
   }
 
-  rowsOfFunction<G extends ValueMap>(namedFunction: NamedFunction<G>): Rows<G> {
+  rowsOfFunction<T extends SchemaObject>(namedFunction: NamedFunction<T>): Rows<T> {
     return rowsOfFunction(this, namedFunction);
   }
 
@@ -56,7 +56,7 @@ export class Blobs {
     return objectOfBlob.membersOf(this);
   }
 
-  linkRows(): Rows<LinkData<MemberOf<this>>> {
+  linkRows(): Rows<LinkRowSchema<MemberOf<this>>> {
     return linkRows(this);
   }
 }

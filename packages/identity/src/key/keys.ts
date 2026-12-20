@@ -8,14 +8,17 @@ import {
   type Link,
   Model,
   type Reader,
+  type SchemaObject,
 } from "@estoc/object";
-import { bytes, schema } from "@estoc/schema";
-import type { KeyData, PublicKey, Scheme } from "./interface.ts";
+import { type BytesItem, bytes, schema } from "@estoc/schema";
+import type { PublicKey, Scheme } from "./interface.ts";
 
-export class Key extends Model<KeyData> implements PublicKey {
+export type KeySchema = SchemaObject<{ readonly title: string; readonly fields: { readonly publicKey: BytesItem } }>;
+
+export class Key extends Model<KeySchema> implements PublicKey {
   readonly scheme: Scheme;
 
-  constructor(object: DataObject<KeyData>, scheme: Scheme) {
+  constructor(object: DataObject<KeySchema>, scheme: Scheme) {
     super(object);
     const { publicKey } = object.data;
     if (publicKey.length !== scheme.publicKeyLength)
@@ -32,9 +35,9 @@ export class Key extends Model<KeyData> implements PublicKey {
   }
 }
 
-interface KeyImplementation extends Implementation<Key, KeyData> {
+interface KeyImplementation extends Implementation<Key, KeySchema> {
   readonly scheme: Scheme;
-  read(object: DataObject<KeyData>): Key;
+  read(object: DataObject<KeySchema>): Key;
 }
 
 /**
@@ -64,7 +67,7 @@ export class Keys {
     return this.#schemesByName.get(name);
   }
 
-  verify(object: DataObject<KeyData>): Key {
+  verify(object: DataObject<KeySchema>): Key {
     const { link } = object.schema;
     const implementation = this.#implementations.implementationOf(link);
     if (implementation === undefined) throw new Error(`${link} is not a schema read here`);

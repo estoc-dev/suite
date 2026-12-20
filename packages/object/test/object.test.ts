@@ -13,6 +13,7 @@ import {
   encodeSchema,
   hasObjectTag,
   type Link,
+  type LinkItem,
   LinkValue,
   MalformedObject,
   ObjectValue,
@@ -24,7 +25,6 @@ import {
   SchemaObject,
   TaggedObject,
   taggedObjectOf,
-  type ValueMap,
 } from "../src/index.ts";
 import { documentHolding, schemaTaking } from "./documents.ts";
 
@@ -56,7 +56,7 @@ const malformed: [string, Blob][] = [
 ];
 
 describe("an object", () => {
-  it.each<[string, SchemaObject, ValueMap]>([
+  it.each<[string, SchemaObject, DataObject["data"]]>([
     ["fields", login, greeting],
     [
       "fields of every kind",
@@ -99,17 +99,20 @@ describe("an object", () => {
   });
 
   it("takes no data that leaves out a field of its schema, which the compiler checks", () => {
-    const typedLogin = encodeSchema<typeof greeting>(loginDocument);
+    const typedLogin = encodeSchema({
+      title: "Login",
+      fields: { audience: { type: "string" }, nonce: { type: "string" } },
+    });
     const dataWithoutNonce = { audience: "https://app.estoc.dev" };
     // @ts-expect-error: the schema holds `nonce`, which this data leaves out.
     expect(() => encodeObject(typedLogin, dataWithoutNonce)).toThrow('["nonce"]: left out');
   });
 
   it("takes no link to anything for a field whose link is to one kind, which the compiler checks", () => {
-    const receipt = encodeSchema<{ readonly login: LinkValue<SchemaObject> }>({
-      title: "Receipt",
-      fields: { login: { type: "link" } },
-    });
+    const receipt: SchemaObject<{
+      readonly title: "Receipt";
+      readonly fields: { readonly login: LinkItem<SchemaObject> };
+    }> = new SchemaObject(encodeSchema({ title: "Receipt", fields: { login: { type: "link" } } }));
     const linkToAnything: Link<unknown> = login.link;
     encodeObject(receipt, { login: new LinkValue(login.link) });
     // @ts-expect-error: the link of `login` is typed to a schema.

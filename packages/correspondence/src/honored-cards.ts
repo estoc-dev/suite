@@ -1,21 +1,19 @@
-import type { SignatureData, SignedIdentityData } from "@estoc/identity";
-import { type MailboxData, mailboxSchema } from "@estoc/mailbox";
+import type { signatureSchema, signedIdentitySchema } from "@estoc/identity";
+import { mailboxSchema } from "@estoc/mailbox";
 import type { DataObject } from "@estoc/object";
 import { signaturesHonoredAsOfArrivalAmong, verifiedSignaturesOf } from "@estoc/people";
 import { type Blobs, heldBlobs, type Rows } from "@estoc/query";
-import { type DataOf, link, schema, string, unixMilliseconds } from "@estoc/schema";
+import { link, schema, string, unixMilliseconds } from "@estoc/schema";
 import { cardSchema } from "./card.ts";
 
 const honoredCardSchema = schema("Honored Card", {
   identifier: link(),
-  signedIdentity: link<DataObject<SignedIdentityData>>(),
-  signature: link<DataObject<SignatureData>>(),
+  signedIdentity: link<DataObject<typeof signedIdentitySchema>>(),
+  signature: link<DataObject<typeof signatureSchema>>(),
   name: string(),
-  mailbox: link<DataObject<MailboxData>>(),
+  mailbox: link<DataObject<typeof mailboxSchema>>(),
   at: unixMilliseconds(),
 });
-
-export type HonoredCardData = DataOf<typeof honoredCardSchema>;
 
 /**
  * - why: by the signatures honored as of when each came and not by the ones honored now, so a card
@@ -23,7 +21,7 @@ export type HonoredCardData = DataOf<typeof honoredCardSchema>;
  * - why: a Card that another store made may link to anything under `mailbox`, so the cards are those
  *   that are joined to a Mailbox there, which leaves out a Card that links to something else.
  */
-export function honoredCardsAmong(blobs: Blobs): Rows<HonoredCardData> {
+export function honoredCardsAmong(blobs: Blobs): Rows<typeof honoredCardSchema> {
   return signaturesHonoredAsOfArrivalAmong(verifiedSignaturesOf(cardSchema, blobs))
     .rowsJoinedAt("object", heldBlobs.rowsOf(cardSchema))
     .rowsTaking(honoredCardSchema, (taking) => [

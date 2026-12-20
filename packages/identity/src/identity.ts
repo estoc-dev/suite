@@ -2,13 +2,14 @@ import {
   type Blob,
   blobsOf,
   type DataObject,
+  type DataOf,
   encodeObject,
   type Link,
   LinkValue,
   Model,
   type Reader,
 } from "@estoc/object";
-import { array, type DataOf, link, optional, schema, type UnixMilliseconds, unixMilliseconds } from "@estoc/schema";
+import { array, link, optional, schema, type UnixMilliseconds, unixMilliseconds } from "@estoc/schema";
 import type { PublicKey } from "./key/interface.ts";
 import type { Key, Keys } from "./key/keys.ts";
 import type { SignedIdentity } from "./signed-identity.ts";
@@ -22,12 +23,17 @@ export const identitySchema = schema("Identity", {
 
 export type IdentityData = DataOf<typeof identitySchema>;
 
-export class Identity extends Model<IdentityData> {
+export class Identity extends Model<typeof identitySchema> {
   readonly prior: SignedIdentity | undefined;
   readonly root: Key;
   readonly agents: readonly Key[];
 
-  constructor(object: DataObject<IdentityData>, prior: SignedIdentity | undefined, root: Key, agents: readonly Key[]) {
+  constructor(
+    object: DataObject<typeof identitySchema>,
+    prior: SignedIdentity | undefined,
+    root: Key,
+    agents: readonly Key[],
+  ) {
     super(object);
     const { data } = object;
     if (data.prior?.link !== prior?.link) throw new Error(`${object.link} does not follow ${prior?.link}`);
@@ -97,7 +103,11 @@ export class Identities {
     return new Identity(encodeObject(this.schema, data), prior, rootKey, agentKeys);
   }
 
-  async read(object: DataObject<IdentityData>, prior: SignedIdentity | undefined, reader: Reader): Promise<Identity> {
+  async read(
+    object: DataObject<typeof identitySchema>,
+    prior: SignedIdentity | undefined,
+    reader: Reader,
+  ): Promise<Identity> {
     if (object.schema.link !== this.schema.link) throw new Error(`an identity is written to ${this.schema.link}`);
     const read = (key: LinkValue<unknown>) => this.#keys.read(key.link, reader);
     return new Identity(object, prior, await read(object.data.root), await Promise.all(object.data.agents.map(read)));

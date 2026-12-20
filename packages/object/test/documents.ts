@@ -5,8 +5,10 @@ export const documentHolding = (title: string, ...names: string[]): SchemaDocume
   fields: Object.fromEntries(names.map((name) => [name, { type: "string" }])),
 });
 
-export const schemaTaking = (...names: string[]): SchemaObject =>
-  encodeSchema({
+export function schemaTaking(...names: string[]): SchemaObject {
+  const document: SchemaDocument = {
     title: "Texts",
     fields: Object.fromEntries(names.map((name) => [name, { type: "string", optional: true }])),
-  });
+  };
+  return encodeSchema(document);
+}

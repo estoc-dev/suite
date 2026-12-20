@@ -2,20 +2,20 @@ import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import {
   type Blob,
   DataObject,
+  type DataOf,
   encodeObject,
   type Link,
   LinkValue,
   type Reader,
   type SchemaObject,
-  type ValueMap,
 } from "@estoc/object";
 
-export interface Message<F extends ValueMap> {
-  readonly data: F;
+export interface Message<F extends SchemaObject> {
+  readonly data: DataOf<F>;
   readonly attachments: Reader;
 }
 
-export function decodeMessage<F extends ValueMap>(message: Uint8Array, schema: SchemaObject<F>): Message<F> {
+export function decodeMessage<F extends SchemaObject>(message: Uint8Array, schema: F): Message<F> {
   const bundle = decodeBundle(message);
   return { data: new DataObject(bundle.root, schema).data, attachments: bundle };
 }
@@ -26,10 +26,10 @@ export function decodeMessage<F extends ValueMap>(message: Uint8Array, schema: S
  */
 export type Attach = <T>(root: Link<T>, blobs: Iterable<Blob>) => LinkValue<T>;
 
-export function attachObject<F extends ValueMap>(
+export function attachObject<F extends SchemaObject>(
   attach: Attach,
-  schema: SchemaObject<F>,
-  data: NoInfer<F>,
+  schema: F,
+  data: NoInfer<DataOf<F>>,
 ): LinkValue<DataObject<F>> {
   const object = encodeObject(schema, data);
   return attach(object.link, [object]);
@@ -47,7 +47,7 @@ export class MessageWriter {
     return new LinkValue(root);
   };
 
-  encode<F extends ValueMap>(schema: SchemaObject<F>, data: NoInfer<F>): Uint8Array<ArrayBuffer> {
+  encode<F extends SchemaObject>(schema: F, data: NoInfer<DataOf<F>>): Uint8Array<ArrayBuffer> {
     const object = encodeObject(schema, data);
     return encodeBundle(object.link, [object, ...this.#attachments]);
   }

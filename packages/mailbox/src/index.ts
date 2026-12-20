@@ -6,11 +6,8 @@ export { type Inbox, type Outbox, Post } from "./post.ts";
 export { receive } from "./receive.ts";
 export { recordedOutbounds } from "./recorded-outbounds.ts";
 export {
-  type MailboxData,
-  type MailboxKeyData,
   mailboxKeySchema,
   mailboxSchema,
-  type OutboundData,
   outboundSchema,
 } from "./schema.ts";
 export { send } from "./send.ts";

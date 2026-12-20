@@ -1,5 +1,5 @@
-import type { Blob, DataObject, Link, TaggedObject } from "@estoc/object";
-import { type DataOf, link, optional, schema, unixMilliseconds } from "@estoc/schema";
+import type { Blob, DataObject, DataOf, Link, TaggedObject } from "@estoc/object";
+import { link, optional, schema, unixMilliseconds } from "@estoc/schema";
 
 /** must: leave `via` out only for what was handed over out of band. */
 export const inboundSchema = schema("Inbound", {
@@ -10,7 +10,7 @@ export const inboundSchema = schema("Inbound", {
 
 export type InboundData = DataOf<typeof inboundSchema>;
 
-export type InboundObject = DataObject<InboundData>;
+export type InboundObject = DataObject<typeof inboundSchema>;
 
 export interface ReceivedBundle {
   readonly link: Link<TaggedObject>;

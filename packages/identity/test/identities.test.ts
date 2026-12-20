@@ -9,7 +9,6 @@ import {
   LinkValue,
   ObjectValue,
   objectFormat,
-  type SchemaObject,
   schemaRoot,
   TaggedObject,
   type ValueMap,
@@ -155,6 +154,7 @@ describe("an identity", () => {
       at: unixMilliseconds(),
     });
     const draft = encodeObject(draftSchema, { root: new LinkValue(root.link), agents: [], at: 0 });
+    // @ts-expect-error: an object of Draft is not one of Identity.
     await expect(identities.read(draft, undefined, byLink(root.blobs))).rejects.toThrow(
       `an identity is written to ${identitySchema.link}`,
     );
@@ -181,13 +181,11 @@ describe("a signed identity", () => {
   });
 
   it("is refused by verify when it is written to another schema", async () => {
-    const otherSchema: SchemaObject<SignedIdentityData> = schema("Another", {
-      identity: link(),
-      signature: bytes(),
-    });
+    const otherSchema = schema("Another", { identity: link(), signature: bytes() });
     const by = signer(ed25519);
     const object = encodeObject(otherSchema, await signedBy(by));
     await expect(
+      // @ts-expect-error: an object of Another is not one of Signed Identity.
       signedIdentities.verify(object, byLink(identities.encode(by.publicKey, { at: 0 }).blobs)),
     ).rejects.toThrow(/a signed identity is written to/);
   });

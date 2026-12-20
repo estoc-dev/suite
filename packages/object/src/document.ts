@@ -1,4 +1,5 @@
 import type { Problem } from "./problem.ts";
+import type { SetValue } from "./set.ts";
 import { encodedOrderOf } from "./set.ts";
 import {
   hasLoneSurrogate,
@@ -33,6 +34,51 @@ export type Item = ItemType & { readonly optional?: never };
 export type Field =
   | (ItemType & { readonly optional?: true })
   | { readonly type: (typeof typesWithItems)[number]; readonly items: Item; readonly optional?: never };
+
+declare const target: unique symbol;
+
+/**
+ * - why: a document does not say what a link leads to, so the type of a link field tells it apart, and no bytes
+ *   hold it.
+ * - why: the member is not optional, so that a link field written with no such type is not taken for one that leads
+ *   to anything named.
+ */
+export type LinkItem<T = unknown> = {
+  readonly type: "link";
+  readonly optional?: never;
+  readonly [target]: T;
+};
+
+type ValuesOfItems = {
+  readonly bytes: Uint8Array;
+  readonly integer: number;
+  readonly string: string;
+  readonly boolean: boolean;
+};
+
+type ValueOfItem<I> = I extends { readonly type: infer K }
+  ? K extends keyof ValuesOfItems
+    ? ValuesOfItems[K]
+    : K extends "link"
+      ? LinkValue<I extends { readonly [target]: infer T } ? T : unknown>
+      : never
+  : never;
+
+type ValueOfField<F> = F extends { readonly type: infer K; readonly items: infer I }
+  ? K extends "set"
+    ? SetValue<ValueOfItem<I>>
+    : readonly ValueOfItem<I>[]
+  : ValueOfItem<F>;
+
+type OptionalIn<F> = { [N in keyof F]: F[N] extends { readonly optional: true } ? N : never }[keyof F];
+
+export type DataOfFields<F extends SchemaDocument["fields"]> = {
+  readonly [N in Exclude<keyof F, OptionalIn<F>>]: ValueOfField<F[N]>;
+} & {
+  readonly [N in OptionalIn<F>]?: ValueOfField<F[N]>;
+} extends infer D
+  ? { readonly [N in keyof D]: D[N] }
+  : never;
 
 export const itemsOf = (field: Field): Item | undefined => ("items" in field ? field.items : undefined);
 

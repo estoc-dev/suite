@@ -1,4 +1,4 @@
-import { type SignatureData, signatureSchema } from "@estoc/identity";
+import { signatureSchema } from "@estoc/identity";
 import { type Options, Post } from "@estoc/mailbox";
 import { type DataObject, LinkValue } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
@@ -13,7 +13,7 @@ import { messages } from "./messages.ts";
  * - must: the function table of the queryable holds the `peopleFunctions` of `@estoc/people`.
  */
 export const sendMessage = actionOver(
-  schema("Send Message", { message: link<DataObject<SignatureData>>() }),
+  schema("Send Message", { message: link<DataObject<typeof signatureSchema>>() }),
   schema("Sent Message", { outbound: link<DataObject>() }),
   async ({ message }, tasks, environment: Options) => {
     const { snapshot } = await tasks.reading();

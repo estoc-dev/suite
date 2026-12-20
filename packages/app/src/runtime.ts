@@ -3,6 +3,7 @@ import { type Answer, type Attach, answerCalls, answerTo, attachObject, Caller, 
 import {
   type Blob,
   DataObject,
+  type DataOf,
   type Link,
   LinkValue,
   type Reader,
@@ -12,7 +13,15 @@ import {
   setOf,
   TaggedObject,
 } from "@estoc/object";
-import { ascending, heldBlobs, heldObjects, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
+import {
+  ascending,
+  heldBlobs,
+  heldObjects,
+  type OrderingField,
+  type Queryable,
+  QueryableSnapshot,
+  type Rows,
+} from "@estoc/query";
 import { type Store, sendableBlobs } from "@estoc/store";
 import { Tasks } from "@estoc/task";
 import type { ListedAction } from "./action.ts";
@@ -39,24 +48,27 @@ import { indexRangeIn, type List } from "./list.ts";
 import { heldLinks } from "./store-lists.ts";
 import type { Trigger } from "./trigger.ts";
 
-/** why: each row holds another link under `field`, so the count of rows is the count of links. */
-async function linkPageOf<N extends string>(
+/**
+ * - why: each row holds another link under the field it is ordered by, so the count of rows is the count of links.
+ * - why: the link is read by a function and not by the name of the field, as the compiler does not tell what the
+ *   data of a schema it is not given holds under a name.
+ */
+async function linkPageOf<S extends SchemaObject>(
   snapshot: QueryableSnapshot,
-  rows: Rows<{ readonly [K in N]: LinkValue<unknown> }>,
-  field: N,
+  rows: Rows<S>,
+  order: OrderingField<keyof DataOf<S> & string>,
+  linkOf: (data: DataOf<S>) => LinkValue<unknown>,
   start: number,
   limit: number,
 ): Promise<LinkPageData> {
   const linkCount = await snapshot.rowCountOf(rows);
   const range = indexRangeIn(linkCount, start, limit);
-  const pageRows = await snapshot.rowsInOrderOf(
-    rows.orderedBy(ascending(field)).rowsWithin("index", range.start, range.end),
-  );
+  const pageRows = await snapshot.rowsInOrderOf(rows.orderedBy(order).rowsWithin("index", range.start, range.end));
   return {
     start: range.start,
     linkCount,
     revision: snapshot.revision,
-    links: pageRows.map(({ data }) => data[field]),
+    links: pageRows.map(({ data }) => linkOf(data)),
   };
 }
 
@@ -159,15 +171,22 @@ export class Runtime {
       }),
       answerTo(objectsCall, async ({ schema, start, limit, revision }) => {
         const objects = heldBlobs.rowsOf(new SchemaObject(new TaggedObject(await readBlob(reader, schema.link))));
-        return linkPageOf(await snapshotOf(revision), objects.linkRows(), "link", start, limit);
+        return linkPageOf(
+          await snapshotOf(revision),
+          objects.linkRows(),
+          ascending("link"),
+          ({ link }) => link,
+          start,
+          limit,
+        );
       }),
       answerTo(schemasCall, async ({ start, limit, revision }) => {
         const rows = heldObjects.objectRows().rowsWhere("schema", new LinkValue(schemaRoot.link));
-        return linkPageOf(await snapshotOf(revision), rows, "object", start, limit);
+        return linkPageOf(await snapshotOf(revision), rows, ascending("object"), ({ object }) => object, start, limit);
       }),
       answerTo(sourcesCall, async ({ target, start, limit, revision }) => {
         const rows = heldLinks.rowsWhere("target", target);
-        return linkPageOf(await snapshotOf(revision), rows, "source", start, limit);
+        return linkPageOf(await snapshotOf(revision), rows, ascending("source"), ({ source }) => source, start, limit);
       }),
       answerTo(actionsCall, async (_, { attach }) => ({
         actions: actions.map((action) => attachAction(attach, action)),

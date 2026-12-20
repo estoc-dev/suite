@@ -9,7 +9,7 @@ import {
   type Reader,
   readObject,
 } from "@estoc/object";
-import { type DataOf, link, type SecretData, schema, secretSchema } from "@estoc/schema";
+import { link, schema, secretSchema } from "@estoc/schema";
 import { type CurveScheme, isCurveScheme } from "./key/curves.ts";
 import { isSameKey } from "./key/interface.ts";
 import type { Key, Keys } from "./key/keys.ts";
@@ -17,14 +17,12 @@ import { type Signer, SoftwareSigner } from "./signer.ts";
 
 export const secretKeySchema = schema("Secret Key", { key: link(), secret: link() });
 
-export type SecretKeyData = DataOf<typeof secretKeySchema>;
-
-export class SecretKey extends Model<SecretKeyData> {
+export class SecretKey extends Model<typeof secretKeySchema> {
   readonly key: Key;
   readonly signer: Signer;
-  readonly #secret: DataObject<SecretData>;
+  readonly #secret: DataObject<typeof secretSchema>;
 
-  constructor(object: DataObject<SecretKeyData>, key: Key, secret: DataObject<SecretData>) {
+  constructor(object: DataObject<typeof secretKeySchema>, key: Key, secret: DataObject<typeof secretSchema>) {
     super(object);
     if (object.data.key.link !== key.link) throw new Error(`${object.link} does not link to ${key.link} as its key`);
     if (object.data.secret.link !== secret.link)

@@ -2,7 +2,7 @@ import { Client, Runtime, receiveBundleFile } from "@estoc/app";
 import { fetchMailboxOffer, type MailboxTerms, openInbox } from "@estoc/carrier";
 import { portChannel } from "@estoc/channel";
 import { makeCard, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
-import { ed25519, type SignatureData, type SignedIdentityData } from "@estoc/identity";
+import { ed25519, type signatureSchema, type signedIdentitySchema } from "@estoc/identity";
 import { createIdentity } from "@estoc/keyring";
 import { type DataObject, type Link, LinkValue } from "@estoc/object";
 import { FunctionTable } from "@estoc/query";
@@ -37,8 +37,8 @@ function pageOfChat(): Client {
   return new Client(channel);
 }
 
-type Actor = LinkValue<DataObject<SignedIdentityData>>;
-type Card = LinkValue<DataObject<SignatureData>>;
+type Actor = LinkValue<DataObject<typeof signedIdentitySchema>>;
+type Card = LinkValue<DataObject<typeof signatureSchema>>;
 
 async function makeCardAt(origin: string, page: Client, name: string): Promise<void> {
   const actor = (await page.perform(createIdentity, { scheme: ed25519.name })).result.data.signedIdentity;
@@ -59,7 +59,7 @@ async function writtenCardAt(page: Client): Promise<{ actor: Actor; identifier: 
 async function recordCardInFile(file: Uint8Array, page: Client) {
   const { result } = await page.perform(receiveBundleFile, { file });
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: `recordCard` reads the root as a card of `signatureSchema`, and refuses one of another schema.
-  await page.perform(recordCard, { card: result.data.root as LinkValue<DataObject<SignatureData>> });
+  await page.perform(recordCard, { card: result.data.root as LinkValue<DataObject<typeof signatureSchema>> });
   const { rows } = await page.rowsOf(contactsList, 0);
   const [contact, ...others] = rows;
   assert.exists(contact);

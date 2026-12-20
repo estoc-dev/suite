@@ -63,7 +63,7 @@ export class TablesBackend {
     ]);
   }
 
-  async rowsOf(rows: Rows<ValueMap>, revision: number): Promise<Row[]> {
+  async rowsOf(rows: Rows<SchemaObject>, revision: number): Promise<Row[]> {
     const keptRows = await this.#read(rows, revision, sql`*`);
     return keptRows.map((row) => readRow(rows.rowSchema, row));
   }

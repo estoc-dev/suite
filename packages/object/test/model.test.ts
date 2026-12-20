@@ -8,11 +8,7 @@ import {
   type Implementation,
   Implementations,
   Model,
-  type SchemaObject,
 } from "../src/index.ts";
-
-type PlainData = { readonly text: string };
-type NoteData = { readonly body: string };
 
 class Text extends Model {
   readonly text: string;
@@ -27,14 +23,14 @@ class Text extends Model {
   }
 }
 
-const plain: SchemaObject<PlainData> = encodeSchema({ title: "Plain", fields: { text: { type: "string" } } });
-const note: SchemaObject<NoteData> = encodeSchema({ title: "Note", fields: { body: { type: "string" } } });
+const plain = encodeSchema({ title: "Plain", fields: { text: { type: "string" } } });
+const note = encodeSchema({ title: "Note", fields: { body: { type: "string" } } });
 
-const plainText: Implementation<Text, PlainData> = {
+const plainText: Implementation<Text, typeof plain> = {
   schema: plain,
   read: (object) => new Text(object, object.data.text),
 };
-const noteText: Implementation<Text, NoteData> = {
+const noteText: Implementation<Text, typeof note> = {
   schema: note,
   read: (object) => new Text(object, object.data.body),
 };

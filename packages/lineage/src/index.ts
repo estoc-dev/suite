@@ -1,6 +1,5 @@
 export {
   Lineage,
-  type LineageNodeData,
   type LineageNodeObject,
   lineageNodeSchema,
   readLineage,

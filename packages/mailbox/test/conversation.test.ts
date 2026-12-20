@@ -1,5 +1,13 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { type DataObject, encodeObject, type Link, LinkValue, readObject, readObjectNaming } from "@estoc/object";
+import {
+  type DataObject,
+  type DataOf,
+  encodeObject,
+  type Link,
+  LinkValue,
+  readObject,
+  readObjectNaming,
+} from "@estoc/object";
 import {
   ascending,
   FunctionTable,
@@ -9,20 +17,20 @@ import {
   QueryableSnapshot,
   recordedStatements,
 } from "@estoc/query";
-import { type DataOf, integer, link, schema, string } from "@estoc/schema";
+import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, recordSchema, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { inboundSchema, type Reading, ReceiveBundleTask, Tasks } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { heldLinksIn } from "../../query/test/links-read.ts";
-import { type Inbox, type MailboxData, outboundSchema, Post } from "../src/index.ts";
+import { type Inbox, type mailboxSchema, outboundSchema, Post } from "../src/index.ts";
 import { type Faults, MemoryNetwork, type Queue } from "./memory-network.ts";
 
 const line = schema("Line", { text: string() });
 
 type Direction = "inbound" | "outbound";
-type Mailbox = Link<DataObject<MailboxData>>;
+type Mailbox = Link<DataObject<typeof mailboxSchema>>;
 const delivery = schema("Delivery", {
   direction: string(),
   mailbox: link<DataObject>(),

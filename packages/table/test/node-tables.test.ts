@@ -1,6 +1,6 @@
-import { type DataObject, encodeObject, LinkValue, type ValueMap } from "@estoc/object";
+import { type DataObject, encodeObject, LinkValue, type SchemaObject } from "@estoc/object";
 import { ascending, committedBlobs, descending, heldBlobs, type Rows, recordedStatements } from "@estoc/query";
-import { type DataOf, integer, link, schema } from "@estoc/schema";
+import { integer, link, schema } from "@estoc/schema";
 import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { runOn, sql } from "@estoc/store/sqlite";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,7 +19,7 @@ beforeEach(() => {
 const note = schema("Note", { thread: link(), at: integer() });
 const notes = heldBlobs.rowsOf(note);
 
-type Note = DataObject<DataOf<typeof note>>;
+type Note = DataObject<typeof note>;
 
 const thread = schema("Thread", {});
 const [one, other] = [new LinkValue<unknown>(note.link), new LinkValue<unknown>(thread.link)] as const;
@@ -43,7 +43,7 @@ const record = async (store: Store, ...statedNotes: readonly Note[]): Promise<Sn
     }),
   );
 
-const latestNoteOf = (group: Rows<DataOf<typeof note>>) =>
+const latestNoteOf = (group: Rows<typeof note>) =>
   group
     .orderedBy(descending("at"))
     .rowsWithin("index", 0, 1)
@@ -96,7 +96,7 @@ describe("the rows read at a snapshot", () => {
     const moments = notes.rowsTaking(moment, (taking) => [taking.field("at", "at")]);
     const notesLinked = notes.blobsLinkedAt("thread").rowsOf(note);
     const recordedNotes = recordedStatements.rowsOf(note);
-    const collections: readonly Rows<ValueMap>[] = [
+    const collections: readonly Rows<SchemaObject>[] = [
       notes,
       moments,
       notesLinked,
@@ -199,7 +199,7 @@ describe.each([
 });
 
 describe("the table of what is given of each group of rows that are each given of one blob", () => {
-  const rowsReadOf = async (queryable: TableQueryable, snapshot: Snapshot, rows: Rows<ValueMap>) =>
+  const rowsReadOf = async (queryable: TableQueryable, snapshot: Snapshot, rows: Rows<SchemaObject>) =>
     linksOf(await queryable.readsAt(snapshot).rowsOf(rows));
 
   it("replaces the rows of the groups alone that the rows of later blobs are of", async () => {

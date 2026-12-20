@@ -1,6 +1,6 @@
 import type { Blob, Link } from "./link.ts";
 import type { DataObject } from "./object.ts";
-import type { ValueMap } from "./value.ts";
+import type { SchemaObject } from "./schema.ts";
 
 /**
  * - why: it holds its object rather than extending `DataObject`, so that schemas of other fields can read into
@@ -8,15 +8,15 @@ import type { ValueMap } from "./value.ts";
  * - must: `blobs` is the object, the closure of its schema and the `blobs` of each part the model reads. A link
  *   held without reading adds nothing.
  */
-export abstract class Model<F extends ValueMap = ValueMap> {
-  readonly object: DataObject<F>;
+export abstract class Model<S extends SchemaObject = SchemaObject> {
+  readonly object: DataObject<S>;
   abstract readonly blobs: readonly Blob[];
 
-  constructor(object: DataObject<F>) {
+  constructor(object: DataObject<S>) {
     this.object = object;
   }
 
-  get link(): Link<DataObject<F>> {
+  get link(): Link<DataObject<S>> {
     return this.object.link;
   }
 }

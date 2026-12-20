@@ -1,12 +1,5 @@
-import {
-  type DataObject,
-  encodeObject,
-  type Reader,
-  type SchemaObject,
-  typeNameOf,
-  type ValueMap,
-} from "@estoc/object";
-import { type DataOf, link, schema, string } from "@estoc/schema";
+import { type DataObject, encodeObject, type Reader, type SchemaObject, typeNameOf } from "@estoc/object";
+import { link, schema, string } from "@estoc/schema";
 import { type Blobs, type ClassOf, collectionLike, type Rows } from "./collection.ts";
 import { collectionAt, groupingAt, rowsAt } from "./collection-at.ts";
 import { CollectionDerivation, KeptRows } from "./collection-derivation.ts";
@@ -29,10 +22,10 @@ function requireKeyAt(rowSchema: SchemaObject, name: string): void {
  * why: not a collection, since what is read of a grouping is what is given of each of its groups, which
  * `rowsOfEachGroup` declares.
  */
-export class Grouping<out F extends ValueMap = ValueMap> {
-  readonly query: RowsGroupedBy<F>;
+export class Grouping<out S extends SchemaObject = SchemaObject> {
+  readonly query: RowsGroupedBy<S>;
 
-  constructor(query: RowsGroupedBy<F>) {
+  constructor(query: RowsGroupedBy<S>) {
     this.query = query;
   }
 
@@ -40,14 +33,14 @@ export class Grouping<out F extends ValueMap = ValueMap> {
    * must: `membersGivenOf` declares what is given of any one group, of the rows it is handed, since it is
    * called once as the rows are declared and for no group in turn.
    */
-  rowsOfEachGroup<C extends Blobs>(membersGivenOf: (group: Rows<F>) => C): ClassOf<C> {
+  rowsOfEachGroup<C extends Blobs>(membersGivenOf: (group: Rows<S>) => C): ClassOf<C> {
     const membersGiven = membersGivenOf(rowsKeptBy(new RowsOfGroup(this)));
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: the members are those given of a group, which are of the class of `C` or narrower.
     return collectionLike(membersGiven, new RowsOfEachGroup(this, membersGiven)) as ClassOf<C>;
   }
 }
 
-class RowsGroupedBy<F extends ValueMap = ValueMap> extends Derivation<DataOf<typeof RowsGroupedBy.schema>> {
+class RowsGroupedBy<S extends SchemaObject = SchemaObject> extends Derivation<typeof RowsGroupedBy.schema> {
   static readonly schema = schema("Rows Grouped By", { rows: link(), field: string() });
 
   static async read({ data }: RowsGroupedBy["object"], reader: Reader): Promise<Grouping> {
@@ -55,11 +48,11 @@ class RowsGroupedBy<F extends ValueMap = ValueMap> extends Derivation<DataOf<typ
   }
 
   readonly of = "rowsGroupedBy";
-  readonly rows: Rows<F>;
+  readonly rows: Rows<S>;
   readonly field: string;
-  readonly object: DataObject<DataOf<typeof RowsGroupedBy.schema>>;
+  readonly object: DataObject<typeof RowsGroupedBy.schema>;
 
-  constructor(rows: Rows<F>, field: string) {
+  constructor(rows: Rows<S>, field: string) {
     requireKeyAt(rows.rowSchema, field);
     super([rows]);
     this.rows = rows;
@@ -72,26 +65,26 @@ class RowsGroupedBy<F extends ValueMap = ValueMap> extends Derivation<DataOf<typ
  * why: declared by the grouping alone, so the rows of a group are of one link wherever the grouping is used.
  * Where a grouping is used within itself, both references made in the inner use are to the inner group.
  */
-class RowsOfGroup<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof RowsOfGroup.schema>, F> {
+class RowsOfGroup<S extends SchemaObject = SchemaObject> extends KeptRows<typeof RowsOfGroup.schema, S> {
   static readonly schema = schema("Rows Of Group", { grouping: link() });
 
-  static async read({ data }: RowsOfGroup["object"], reader: Reader): Promise<Rows<ValueMap>> {
+  static async read({ data }: RowsOfGroup["object"], reader: Reader): Promise<Rows<SchemaObject>> {
     return rowsKeptBy(new RowsOfGroup(await groupingAt(reader, data.grouping.link)));
   }
 
   readonly of = "rowsOfGroup";
-  readonly grouping: Grouping<F>;
-  readonly object: DataObject<DataOf<typeof RowsOfGroup.schema>>;
+  readonly grouping: Grouping<S>;
+  readonly object: DataObject<typeof RowsOfGroup.schema>;
 
-  constructor(grouping: Grouping<F>) {
+  constructor(grouping: Grouping<S>) {
     super(grouping.query.rows, [grouping], [...grouping.query.groupsRead, grouping]);
     this.grouping = grouping;
     this.object = encodeObject(RowsOfGroup.schema, { grouping: linkTo(grouping.query.object) });
   }
 }
 
-class RowsOfEachGroup<F extends ValueMap = ValueMap> extends CollectionDerivation<
-  DataOf<typeof RowsOfEachGroup.schema>
+class RowsOfEachGroup<S extends SchemaObject = SchemaObject> extends CollectionDerivation<
+  typeof RowsOfEachGroup.schema
 > {
   static readonly schema = schema("Rows Of Each Group", { grouping: link(), membersGiven: link() });
 
@@ -102,11 +95,11 @@ class RowsOfEachGroup<F extends ValueMap = ValueMap> extends CollectionDerivatio
   }
 
   readonly of = "rowsOfEachGroup";
-  readonly grouping: Grouping<F>;
+  readonly grouping: Grouping<S>;
   readonly membersGiven: Blobs;
-  readonly object: DataObject<DataOf<typeof RowsOfEachGroup.schema>>;
+  readonly object: DataObject<typeof RowsOfEachGroup.schema>;
 
-  constructor(grouping: Grouping<F>, membersGiven: Blobs) {
+  constructor(grouping: Grouping<S>, membersGiven: Blobs) {
     const dependencies = [grouping, membersGiven];
     super(
       dependencies,
@@ -129,5 +122,5 @@ export { RowsGroupedBy, RowsOfEachGroup, RowsOfGroup };
 
 export const isGrouping = (dependency: Blobs | Grouping): dependency is Grouping => dependency instanceof Grouping;
 
-export const rowsGroupedBy = <F extends ValueMap>(rows: Rows<F>, field: string): Grouping<F> =>
+export const rowsGroupedBy = <S extends SchemaObject>(rows: Rows<S>, field: string): Grouping<S> =>
   new Grouping(new RowsGroupedBy(rows, field));

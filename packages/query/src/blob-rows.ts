@@ -1,13 +1,24 @@
-import { type Blob, type DataObject, encodeObject, LinkValue, taggedObjectOf } from "@estoc/object";
-import { type DataOf, integer, link, optional, schema } from "@estoc/schema";
+import {
+  type Blob,
+  type DataObject,
+  encodeObject,
+  type LinkItem,
+  LinkValue,
+  type SchemaObject,
+  taggedObjectOf,
+} from "@estoc/object";
+import { integer, link, optional, schema } from "@estoc/schema";
 
 export const linkSchema = schema("Link", { link: link() });
 
 /**
- * why: written apart from the data of `linkSchema`, as rows of Link given of a collection link to its members,
+ * why: written apart from the type of `linkSchema`, as rows of Link given of a collection link to its members,
  * and a row of Link read of a blob tells nothing of what it links to.
  */
-export type LinkData<T = unknown> = { readonly link: LinkValue<T> };
+export type LinkRowSchema<T = unknown> = SchemaObject<{
+  readonly title: "Link";
+  readonly fields: { readonly link: LinkItem<T> };
+}>;
 
 /**
  * must: a queryable gives a blob under `revision` the first revision of the store that holds it. The store
@@ -20,9 +31,7 @@ export const committedBlobSchema = schema("Committed Blob", {
   schema: optional(link()),
 });
 
-export type CommittedBlobData = DataOf<typeof committedBlobSchema>;
-
-export function committedBlobOf(blob: Blob, firstRevision: number): DataObject<CommittedBlobData> {
+export function committedBlobOf(blob: Blob, firstRevision: number): DataObject<typeof committedBlobSchema> {
   const descriptor = taggedObjectOf(blob)?.descriptor;
   return encodeObject(committedBlobSchema, {
     blob: new LinkValue(blob.link),

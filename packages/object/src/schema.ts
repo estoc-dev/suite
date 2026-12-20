@@ -1,4 +1,4 @@
-import { problemsOfData, problemsOfDocument, rootText, type SchemaDocument } from "./document.ts";
+import { type DataOfFields, problemsOfData, problemsOfDocument, rootText, type SchemaDocument } from "./document.ts";
 import { Blob, type Link } from "./link.ts";
 import { DataObject, fieldsWrittenTo, type MisfitObject, misfitOf, TaggedObject } from "./object.ts";
 import { objectFormat } from "./object-format.ts";
@@ -21,15 +21,19 @@ class SchemaRoot extends Blob {
 
 export const schemaRoot = new SchemaRoot(new TextEncoder().encode(rootText));
 
-/** must: `F` is a label and not a check: a caller that names the fields of a schema it read of bytes names those the schema has, of their types. */
-export class SchemaObject<F extends ValueMap = ValueMap> extends TaggedObject {
+/**
+ * must: `D` is a label and not a check: a caller that names the document of a schema it read of bytes names the
+ * title and the fields that the schema holds.
+ */
+export class SchemaObject<D extends SchemaDocument = SchemaDocument> extends TaggedObject {
   declare readonly link: Link<SchemaObject>;
-  readonly title: string;
-  readonly fields: SchemaDocument["fields"];
+  readonly title: D["title"];
+  readonly fields: D["fields"];
 
   constructor(object: TaggedObject) {
     super(object);
-    const { title, fields } = schemaRoot.validate(fieldsWrittenTo(schemaRoot, this));
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the document that the bytes hold is what `D` labels.
+    const { title, fields } = schemaRoot.validate(fieldsWrittenTo(schemaRoot, this)) as D;
     this.title = title;
     this.fields = fields;
   }
@@ -38,16 +42,18 @@ export class SchemaObject<F extends ValueMap = ValueMap> extends TaggedObject {
     return [this, schemaRoot];
   }
 
-  checkObject(object: TaggedObject): DataObject<F> | MisfitObject {
+  checkObject(object: TaggedObject): DataObject<this> | MisfitObject {
     return misfitOf(object, this, (data) => problemsOfData(data, this.fields)) ?? new DataObject(object, this);
   }
 
-  validate(data: ValueMap): F {
+  validate(data: ValueMap): DataOf<this> {
     requireNone(problemsOfData(data, this.fields));
-    // biome-ignore lint/nursery/noUnsafeTypeAssertion: data with no problems for this schema is what `F` labels.
-    return data as F;
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: data with no problems for this schema is what its fields read as.
+    return data as DataOf<this>;
   }
 }
+
+export type DataOf<S extends SchemaObject> = S extends SchemaObject ? DataOfFields<S["fields"]> : never;
 
 export type Schema = typeof schemaRoot | SchemaObject;
 
@@ -56,8 +62,11 @@ function requireNone(problems: Iterable<Problem>): void {
   if (foundProblems.length > 0) throw new Error(`the data does not fit its schema: ${describeProblems(foundProblems)}`);
 }
 
-export function encodeSchema<F extends ValueMap = ValueMap>(document: SchemaDocument): SchemaObject<F> {
-  return new SchemaObject<F>(
-    new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schemaRoot.link, document)))),
-  );
+/** why: a field that is written as a number is named by a string in the object, as any other is. */
+type NamedFields<F> = { readonly [N in keyof F as N extends number ? `${N}` : N]: F[N] };
+
+export function encodeSchema<const D extends SchemaDocument>(
+  document: D,
+): SchemaObject<{ readonly title: D["title"]; readonly fields: NamedFields<D["fields"]> }> {
+  return new SchemaObject(new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schemaRoot.link, document)))));
 }

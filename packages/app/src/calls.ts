@@ -1,5 +1,5 @@
-import type { DataObject, SchemaObject } from "@estoc/object";
-import { array, boolean, bytes, type DataOf, integer, link, optional, schema, set, string } from "@estoc/schema";
+import type { DataObject, DataOf, SchemaObject } from "@estoc/object";
+import { array, boolean, bytes, integer, link, optional, schema, set, string } from "@estoc/schema";
 
 export const blobCall = {
   parameters: schema("Blob Parameters", { link: link() }),
@@ -18,14 +18,14 @@ export type OrderingFieldData = DataOf<typeof orderingFieldSchema>;
 export const listSchema = schema("List", {
   name: string(),
   rows: link<SchemaObject>(),
-  order: array(link<DataObject<OrderingFieldData>>()),
+  order: array(link<DataObject<typeof orderingFieldSchema>>()),
 });
 
 export type ListData = DataOf<typeof listSchema>;
 
 export const listsCall = {
   parameters: schema("Lists Parameters", {}),
-  result: schema("Lists Result", { lists: array(link<DataObject<ListData>>()) }),
+  result: schema("Lists Result", { lists: array(link<DataObject<typeof listSchema>>()) }),
 };
 
 export const pageCall = {
@@ -84,14 +84,14 @@ export type ActionTargetData = DataOf<typeof actionTargetSchema>;
 export const actionSchema = schema("Action", {
   request: link<SchemaObject>(),
   result: link<SchemaObject>(),
-  targets: set(link<DataObject<ActionTargetData>>()),
+  targets: set(link<DataObject<typeof actionTargetSchema>>()),
 });
 
 export type ActionData = DataOf<typeof actionSchema>;
 
 export const actionsCall = {
   parameters: schema("Actions Parameters", {}),
-  result: schema("Actions Result", { actions: array(link<DataObject<ActionData>>()) }),
+  result: schema("Actions Result", { actions: array(link<DataObject<typeof actionSchema>>()) }),
 };
 
 export const performCall = {

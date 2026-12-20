@@ -1,16 +1,16 @@
-import type { ValueMap } from "@estoc/object";
+import type { DataOf, SchemaObject } from "@estoc/object";
 import type { Reading } from "@estoc/task";
 import type { ListedAction } from "./action.ts";
 
-export interface TriggerHost<Q extends ValueMap> {
+export interface TriggerHost<Q extends SchemaObject> {
   reading(): Promise<Reading>;
   revisionPast(revision: number): Promise<number>;
   // why: a property, since the compiler compares the parameters of a method both ways, and would take a host
   // for the host of a request that leaves out fields of its own.
-  readonly perform: (request: Q) => Promise<void>;
+  readonly perform: (request: DataOf<Q>) => Promise<void>;
 }
 
-export class Trigger<Q extends ValueMap = ValueMap> {
+export class Trigger<Q extends SchemaObject = SchemaObject> {
   readonly action: ListedAction<Q>;
   readonly #run: (host: TriggerHost<Q>, signal: AbortSignal) => Promise<void>;
 

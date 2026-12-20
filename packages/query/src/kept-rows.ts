@@ -8,9 +8,8 @@ import {
   type SchemaObject,
   setOf,
   typeNameOf,
-  type ValueMap,
 } from "@estoc/object";
-import { type DataOf, integer, link, schema, set, string } from "@estoc/schema";
+import { integer, link, schema, set, string } from "@estoc/schema";
 import { type Blobs, type ClassOf, collectionLike, isRows, Objects, Rows } from "./collection.ts";
 import { collectionAt, rowsAt, valuesAt, variantAt } from "./collection-at.ts";
 import { CollectionDerivation, KeptRows } from "./collection-derivation.ts";
@@ -28,10 +27,10 @@ function requireFieldComparedWith(rowSchema: SchemaObject, name: string, value: 
   if (value.of !== type) refuse("the value given is not one");
 }
 
-class RowsWhere<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof RowsWhere.schema>, F> {
+class RowsWhere<S extends SchemaObject = SchemaObject> extends KeptRows<typeof RowsWhere.schema, S> {
   static readonly schema = schema("Rows Where", { rows: link(), field: string(), value: link() });
 
-  static async read({ data }: RowsWhere["object"], reader: Reader): Promise<Rows<ValueMap>> {
+  static async read({ data }: RowsWhere["object"], reader: Reader): Promise<Rows<SchemaObject>> {
     return rowsKeptBy(
       new RowsWhere(
         await rowsAt(reader, data.rows.link),
@@ -44,9 +43,9 @@ class RowsWhere<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof Ro
   readonly of = "rowsWhere";
   readonly field: string;
   readonly value: ValueObject;
-  readonly object: DataObject<DataOf<typeof RowsWhere.schema>>;
+  readonly object: DataObject<typeof RowsWhere.schema>;
 
-  constructor(rows: Rows<F>, field: string, value: ValueObject) {
+  constructor(rows: Rows<S>, field: string, value: ValueObject) {
     requireFieldComparedWith(rows.rowSchema, field, value);
     super(rows);
     this.field = field;
@@ -63,7 +62,7 @@ class RowsWhere<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof Ro
   }
 }
 
-class RowsUnion extends CollectionDerivation<DataOf<typeof RowsUnion.schema>> {
+class RowsUnion extends CollectionDerivation<typeof RowsUnion.schema> {
   static readonly schema = schema("Rows Union", { rows: set(link()) });
 
   static async read({ data }: RowsUnion["object"], reader: Reader): Promise<Blobs> {
@@ -72,7 +71,7 @@ class RowsUnion extends CollectionDerivation<DataOf<typeof RowsUnion.schema>> {
 
   readonly of = "rowsUnion";
   readonly rows: readonly [Blobs, ...Blobs[]];
-  readonly object: DataObject<DataOf<typeof RowsUnion.schema>>;
+  readonly object: DataObject<typeof RowsUnion.schema>;
 
   constructor(rows: readonly Blobs[]) {
     const [first, ...others] = inSetOrder(rows, (each) => each.query.object.link);
@@ -118,10 +117,10 @@ function requireIntegerAt(rowSchema: SchemaObject, name: string): void {
     throw new Error(`a row of ${rowSchema.title} may hold no integer under ${name}`);
 }
 
-class RowsWithin<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof RowsWithin.schema>, F> {
+class RowsWithin<S extends SchemaObject = SchemaObject> extends KeptRows<typeof RowsWithin.schema, S> {
   static readonly schema = schema("Rows Within", { rows: link(), field: string(), start: integer(), end: integer() });
 
-  static async read({ data }: RowsWithin["object"], reader: Reader): Promise<Rows<ValueMap>> {
+  static async read({ data }: RowsWithin["object"], reader: Reader): Promise<Rows<SchemaObject>> {
     return rowsKeptBy(new RowsWithin(await rowsAt(reader, data.rows.link), data.field, data.start, data.end));
   }
 
@@ -129,9 +128,9 @@ class RowsWithin<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof R
   readonly field: string;
   readonly start: number;
   readonly end: number;
-  readonly object: DataObject<DataOf<typeof RowsWithin.schema>>;
+  readonly object: DataObject<typeof RowsWithin.schema>;
 
-  constructor(rows: Rows<F>, field: string, start: number, end: number) {
+  constructor(rows: Rows<S>, field: string, start: number, end: number) {
     requireIntegerAt(rows.rowSchema, field);
     if (!isInteger(start) || !isInteger(end))
       throw new Error(`rows are kept within integers of magnitude up to 2^53 - 1, and ${start} and ${end} are told`);
@@ -157,19 +156,19 @@ function requireFieldsOfOneType(rowSchema: SchemaObject, field: string, boundFie
  * - why: a row that leaves either field out is not kept, whatever place an order gives it, as a value
  *   left out comes before or after no other.
  */
-class RowsAtMost<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof RowsAtMost.schema>, F> {
+class RowsAtMost<S extends SchemaObject = SchemaObject> extends KeptRows<typeof RowsAtMost.schema, S> {
   static readonly schema = schema("Rows At Most", { rows: link(), field: string(), boundField: string() });
 
-  static async read({ data }: RowsAtMost["object"], reader: Reader): Promise<Rows<ValueMap>> {
+  static async read({ data }: RowsAtMost["object"], reader: Reader): Promise<Rows<SchemaObject>> {
     return rowsKeptBy(new RowsAtMost(await rowsAt(reader, data.rows.link), data.field, data.boundField));
   }
 
   readonly of = "rowsAtMost";
   readonly field: string;
   readonly boundField: string;
-  readonly object: DataObject<DataOf<typeof RowsAtMost.schema>>;
+  readonly object: DataObject<typeof RowsAtMost.schema>;
 
-  constructor(rows: Rows<F>, field: string, boundField: string) {
+  constructor(rows: Rows<S>, field: string, boundField: string) {
     requireFieldsOfOneType(rows.rowSchema, field, boundField);
     super(rows);
     this.field = field;
@@ -183,18 +182,18 @@ function requireOptionalAt(rowSchema: SchemaObject, name: string): void {
     throw new Error(`each row of ${rowSchema.title} holds a value under ${name}, so none lacks one`);
 }
 
-class RowsLacking<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof RowsLacking.schema>, F> {
+class RowsLacking<S extends SchemaObject = SchemaObject> extends KeptRows<typeof RowsLacking.schema, S> {
   static readonly schema = schema("Rows Lacking", { rows: link(), field: string() });
 
-  static async read({ data }: RowsLacking["object"], reader: Reader): Promise<Rows<ValueMap>> {
+  static async read({ data }: RowsLacking["object"], reader: Reader): Promise<Rows<SchemaObject>> {
     return rowsKeptBy(new RowsLacking(await rowsAt(reader, data.rows.link), data.field));
   }
 
   readonly of = "rowsLacking";
   readonly field: string;
-  readonly object: DataObject<DataOf<typeof RowsLacking.schema>>;
+  readonly object: DataObject<typeof RowsLacking.schema>;
 
-  constructor(rows: Rows<F>, field: string) {
+  constructor(rows: Rows<S>, field: string) {
     requireOptionalAt(rows.rowSchema, field);
     super(rows);
     this.field = field;
@@ -204,22 +203,23 @@ class RowsLacking<F extends ValueMap = ValueMap> extends KeptRows<DataOf<typeof 
 
 export { RowsAtMost, RowsLacking, RowsUnion, RowsWhere, RowsWithin };
 
-type RowsKept<F extends ValueMap> = RowsWhere<F> | RowsWithin<F> | RowsAtMost<F> | RowsLacking<F> | RowsOfGroup<F>;
+type RowsKept<S extends SchemaObject> = RowsWhere<S> | RowsWithin<S> | RowsAtMost<S> | RowsLacking<S> | RowsOfGroup<S>;
 
-export const rowsKeptBy = <F extends ValueMap>(query: RowsKept<F>): Rows<F> => new Rows(query, query.rows.rowSchema);
+export const rowsKeptBy = <S extends SchemaObject>(query: RowsKept<S>): Rows<S> =>
+  new Rows(query, query.rows.rowSchema);
 
-export const rowsWhere = <F extends ValueMap>(rows: Rows<F>, field: string, value: ComparedValue): Rows<F> =>
+export const rowsWhere = <S extends SchemaObject>(rows: Rows<S>, field: string, value: ComparedValue): Rows<S> =>
   rowsKeptBy(new RowsWhere(rows, field, valueObjectOf(value)));
 
 export const rowsUnion = <C extends Blobs>(rows: readonly [C, ...C[]]): ClassOf<C> =>
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: each collection put together is of the class of `C` or narrower, and so is the class common to them, which the types do not work out.
   collectionPutTogether(rows) as ClassOf<C>;
 
-export const rowsWithin = <F extends ValueMap>(rows: Rows<F>, field: string, start: number, end: number): Rows<F> =>
+export const rowsWithin = <S extends SchemaObject>(rows: Rows<S>, field: string, start: number, end: number): Rows<S> =>
   rowsKeptBy(new RowsWithin(rows, field, start, end));
 
-export const rowsAtMost = <F extends ValueMap>(rows: Rows<F>, field: string, boundField: string): Rows<F> =>
+export const rowsAtMost = <S extends SchemaObject>(rows: Rows<S>, field: string, boundField: string): Rows<S> =>
   rowsKeptBy(new RowsAtMost(rows, field, boundField));
 
-export const rowsLacking = <F extends ValueMap>(rows: Rows<F>, field: string): Rows<F> =>
+export const rowsLacking = <S extends SchemaObject>(rows: Rows<S>, field: string): Rows<S> =>
   rowsKeptBy(new RowsLacking(rows, field));

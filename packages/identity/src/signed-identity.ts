@@ -2,6 +2,7 @@ import {
   type Blob,
   blobsOf,
   type DataObject,
+  type DataOf,
   digestOf,
   encodeObject,
   type Implementation,
@@ -11,7 +12,7 @@ import {
   type Reader,
   readObject,
 } from "@estoc/object";
-import { bytes, type DataOf, link, schema } from "@estoc/schema";
+import { bytes, link, schema } from "@estoc/schema";
 import type { Identities, Identity, IdentityContent } from "./identity.ts";
 import { verify } from "./key/interface.ts";
 import type { Signer } from "./signer.ts";
@@ -23,10 +24,10 @@ export const signedIdentitySchema = schema("Signed Identity", {
 
 export type SignedIdentityData = DataOf<typeof signedIdentitySchema>;
 
-export class SignedIdentity extends Model<SignedIdentityData> {
+export class SignedIdentity extends Model<typeof signedIdentitySchema> {
   readonly identity: Identity;
 
-  constructor(object: DataObject<SignedIdentityData>, identity: Identity) {
+  constructor(object: DataObject<typeof signedIdentitySchema>, identity: Identity) {
     super(object);
     const { data } = object;
     if (data.identity.link !== identity.link) {
@@ -49,7 +50,7 @@ export class SignedIdentity extends Model<SignedIdentityData> {
 
 export class SignedIdentities {
   readonly schema = signedIdentitySchema;
-  readonly implementation: Implementation<SignedIdentity, SignedIdentityData> = {
+  readonly implementation: Implementation<SignedIdentity, typeof signedIdentitySchema> = {
     schema: signedIdentitySchema,
     read: (object, reader) => this.verify(object, reader),
   };
@@ -59,7 +60,7 @@ export class SignedIdentities {
     this.#identities = identities;
   }
 
-  async verify(object: DataObject<SignedIdentityData>, reader: Reader): Promise<SignedIdentity> {
+  async verify(object: DataObject<typeof signedIdentitySchema>, reader: Reader): Promise<SignedIdentity> {
     if (object.schema.link !== this.schema.link) throw new Error(`a signed identity is written to ${this.schema.link}`);
     const identity = await readObject(reader, object.data.identity.link, this.#identities.schema);
     const prior = identity.data.prior === undefined ? undefined : await this.read(identity.data.prior.link, reader);

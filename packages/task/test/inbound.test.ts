@@ -1,7 +1,7 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { Blob, type DataObject, encodeObject, LinkValue, type ValueMap } from "@estoc/object";
+import { Blob, type DataObject, type DataOf, encodeObject, LinkValue, type ValueMap } from "@estoc/object";
 import { ascending, QueryableSnapshot, recordedStatements } from "@estoc/query";
-import { type DataOf, integer, link, optional, schema, string } from "@estoc/schema";
+import { integer, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table";
 import { describe, expect, it } from "vitest";

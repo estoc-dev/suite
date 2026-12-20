@@ -1,11 +1,10 @@
 import type { SignedIdentity } from "@estoc/identity";
 import { outboundSchema, send, UndeliveredMessage } from "@estoc/mailbox";
 import { blobsOf, encodeObject, LinkValue, readObject } from "@estoc/object";
-import type { Rows } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { perform } from "@estoc/task";
 import { describe, expect, it } from "vitest";
-import { messageSchema, messages, type SignedMessageData, writeMessage } from "../src/index.ts";
+import { messageSchema, messages, writeMessage } from "../src/index.ts";
 import {
   type Correspondent,
   Correspondents,
@@ -79,8 +78,7 @@ describe("the messages of a store", () => {
       await signedBy(messageOf(alice, noteOf("hello to you"), 9), bobKey, bob),
     ];
     const queryable = await queryableHolding(fromAlice, fromBob);
-    const linksIn = async (rows: Rows<SignedMessageData>) =>
-      (await messagesIn(queryable, rows)).map(({ message }) => message);
+    const linksIn = async (rows: typeof messages) => (await messagesIn(queryable, rows)).map(({ message }) => message);
     expect(await linksIn(messages)).toEqual([fromAlice.link, fromBob.link]);
     expect(await linksIn(messages.rowsWhere("to", new LinkValue(aliceIdentifier)))).toEqual([fromBob.link]);
     expect(await linksIn(messages.rowsWhere("from", new LinkValue(aliceIdentifier)))).toEqual([fromAlice.link]);

@@ -1,13 +1,13 @@
-import type { ValueMap } from "@estoc/object";
+import type { SchemaObject } from "@estoc/object";
 import type { Blobs, Rows } from "./collection.ts";
 import { Derivation } from "./derivation.ts";
 import type { Grouping } from "./groups.ts";
 import type { RowsOrderedBy } from "./ordering.ts";
 
-export abstract class CollectionDerivation<D extends ValueMap = ValueMap> extends Derivation<D> {
+export abstract class CollectionDerivation<O extends SchemaObject = SchemaObject> extends Derivation<O> {
   abstract collectionLinkedAt(field: string): Blobs | undefined;
 
-  get rowsKeptOf(): Rows<ValueMap> | undefined {
+  get rowsKeptOf(): Rows<SchemaObject> | undefined {
     return undefined;
   }
 
@@ -20,10 +20,10 @@ export abstract class CollectionDerivation<D extends ValueMap = ValueMap> extend
   }
 }
 
-export abstract class KeptRows<D extends ValueMap, F extends ValueMap> extends CollectionDerivation<D> {
-  readonly rows: Rows<F>;
+export abstract class KeptRows<O extends SchemaObject, S extends SchemaObject> extends CollectionDerivation<O> {
+  readonly rows: Rows<S>;
 
-  constructor(rows: Rows<F>, dependencies: readonly (Blobs | Grouping)[] = [rows], groupsRead?: readonly Grouping[]) {
+  constructor(rows: Rows<S>, dependencies: readonly (Blobs | Grouping)[] = [rows], groupsRead?: readonly Grouping[]) {
     super(dependencies, groupsRead);
     this.rows = rows;
   }
@@ -32,7 +32,7 @@ export abstract class KeptRows<D extends ValueMap, F extends ValueMap> extends C
     return this.rows.query.collectionLinkedAt(field);
   }
 
-  override get rowsKeptOf(): Rows<F> {
+  override get rowsKeptOf(): Rows<S> {
     return this.rows;
   }
 

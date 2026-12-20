@@ -1,5 +1,5 @@
 import { identityKit, type Signature, type Signer } from "@estoc/identity";
-import type { Link, ValueMap } from "@estoc/object";
+import type { Link, SchemaObject } from "@estoc/object";
 import type { NamedFunction } from "@estoc/query";
 import type { Reading } from "@estoc/task";
 import { identityVersionsOfObject, peopleIn } from "./identity-versions.ts";
@@ -9,6 +9,7 @@ import { verifiedSignaturesOfObject } from "./verified-signatures.ts";
 export { honoredSignaturesAmong } from "./honored-signatures.ts";
 export {
   type IdentityVersionData,
+  identityVersionSchema,
   identityVersions,
   identityVersionsOver,
   peopleIn,
@@ -16,10 +17,16 @@ export {
 export type { People, Person, SeenIdentityVersions } from "./person.ts";
 export { ReceiveIdentityVersionTask } from "./receive-identity-version-task.ts";
 export { signaturesHonoredAsOfArrivalAmong } from "./signatures-honored-as-of-arrival.ts";
-export { type VerifiedSignatureData, verifiedSignaturesOf, verifiedSignaturesOver } from "./verified-signatures.ts";
+export {
+  type SchemaWithVerifiedSignature,
+  type VerifiedSignatureData,
+  verifiedSignatureSchema,
+  verifiedSignaturesOf,
+  verifiedSignaturesOver,
+} from "./verified-signatures.ts";
 
 /** must: the function table of a queryable that reads the rows declared here holds each of these. */
-export const peopleFunctions: readonly NamedFunction<ValueMap>[] = [
+export const peopleFunctions: readonly NamedFunction<SchemaObject>[] = [
   identityVersionsOfObject,
   verifiedSignaturesOfObject,
 ];

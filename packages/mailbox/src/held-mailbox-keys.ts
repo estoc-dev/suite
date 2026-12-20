@@ -3,11 +3,11 @@ import { recordedStatements } from "@estoc/query";
 import { link, schema, secretSchema } from "@estoc/schema";
 import type { Reading } from "@estoc/task";
 import { MailboxKey } from "./key.ts";
-import { type MailboxData, type MailboxKeyData, mailboxKeySchema, mailboxSchema } from "./schema.ts";
+import { mailboxKeySchema, mailboxSchema } from "./schema.ts";
 
 const heldMailboxKeySchema = schema("Held Mailbox Key", {
-  key: link<DataObject<MailboxKeyData>>(),
-  mailbox: link<DataObject<MailboxData>>(),
+  key: link<DataObject<typeof mailboxKeySchema>>(),
+  mailbox: link<DataObject<typeof mailboxSchema>>(),
   secret: link(),
 });
 
@@ -20,9 +20,9 @@ export const heldMailboxKeys = recordedStatements
   ]);
 
 export async function readMailboxKey(
-  key: Link<DataObject<MailboxKeyData>>,
+  key: Link<DataObject<typeof mailboxKeySchema>>,
   reading: Reading,
-): Promise<{ readonly mailbox: DataObject<MailboxData>; readonly opener: MailboxKey }> {
+): Promise<{ readonly mailbox: DataObject<typeof mailboxSchema>; readonly opener: MailboxKey }> {
   for (const { data } of await reading.snapshot.rowsOf(heldMailboxKeys.rowsWhere("key", new LinkValue(key)))) {
     const mailbox = await readObject(reading, data.mailbox.link, mailboxSchema);
     const secret = await readObject(reading, data.secret.link, secretSchema);

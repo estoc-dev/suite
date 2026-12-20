@@ -3,6 +3,7 @@ import {
   AbsentBlob,
   Blob,
   DataObject,
+  type DataOf,
   encodeObject,
   type Link,
   LinkValue,
@@ -13,7 +14,6 @@ import {
   type SchemaObject,
   schemaRoot,
   TaggedObject,
-  type ValueMap,
 } from "@estoc/object";
 import {
   ascending,
@@ -24,7 +24,7 @@ import {
   QueryableSnapshot,
   recordedStatements,
 } from "@estoc/query";
-import { type DataOf, link, schema, string } from "@estoc/schema";
+import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { writtenObjectSchema, writtenObjectsOf } from "@estoc/task";
@@ -451,10 +451,10 @@ describe("a client of a runtime", () => {
   });
 });
 
-const functionOverNotes = <F extends ValueMap>(
-  rowSchema: SchemaObject<F>,
+const functionOverNotes = <F extends SchemaObject>(
+  rowSchema: F,
   label: string,
-  rows: (note: DataObject<DataOf<typeof noteSchema>>) => Iterable<NoInfer<F>>,
+  rows: (note: DataObject<typeof noteSchema>) => Iterable<NoInfer<DataOf<F>>>,
 ): NamedFunction<F> =>
   new NamedFunction(crypto.randomUUID(), label, rowSchema, async function* (closure) {
     const note = await readObjectNaming(closure, closure.root.link, noteSchema);

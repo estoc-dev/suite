@@ -1,5 +1,5 @@
 import { recordSchema } from "@estoc/store";
-import { type CommittedBlobData, committedBlobSchema } from "./blob-rows.ts";
+import { committedBlobSchema } from "./blob-rows.ts";
 import { Blobs, type Objects, Rows } from "./collection.ts";
 import { CommittedBlobs, HeldBlobs } from "./held-blobs.ts";
 
@@ -16,7 +16,7 @@ export const heldBlobs: Blobs = new Blobs(new HeldBlobs());
  * only what its bytes name, and anyone can send a bundle with any blob in it. Look for a Record that links to
  * it before it is taken for a statement of the store.
  */
-export const committedBlobs: Rows<CommittedBlobData> = new Rows(new CommittedBlobs(), committedBlobSchema);
+export const committedBlobs: Rows<typeof committedBlobSchema> = new Rows(new CommittedBlobs(), committedBlobSchema);
 
 /**
  * must: validate an object against the schema expected before its fields are used, as its descriptor is only

@@ -1,41 +1,41 @@
 import {
   type DataObject,
+  type DataOf,
   encodeObject,
   type Link,
   LinkValue,
   readObject,
   type SchemaObject,
   type Value,
-  type ValueMap,
 } from "@estoc/object";
 import { type Reading, settledOutcomeOf, type Task, type Tasks } from "./task.ts";
 
-export interface ActionOutcome<R extends ValueMap> {
+export interface ActionOutcome<R extends SchemaObject> {
   readonly result: DataObject<R>;
   readonly commits: readonly Link<unknown>[];
 }
 
-type Run<Q extends ValueMap, R extends ValueMap, E extends object> = (
-  request: Q,
+type Run<Q extends SchemaObject, R extends SchemaObject, E extends object> = (
+  request: DataOf<Q>,
   tasks: Tasks,
   environment: E,
-) => R | Promise<R>;
+) => DataOf<R> | Promise<DataOf<R>>;
 
 /** why: the schema of a request does not say what its links are to; there a link is to anything. */
-type TargetSchemas<Q extends ValueMap> = {
-  readonly [K in keyof Q]?: Exclude<Q[K], undefined> extends
-    | LinkValue<DataObject<infer F>>
-    | readonly LinkValue<DataObject<infer F>>[]
-    ? SchemaObject<F>
+type TargetSchemas<Q extends SchemaObject> = {
+  readonly [K in keyof DataOf<Q>]?: Exclude<DataOf<Q>[K], undefined> extends
+    | LinkValue<DataObject<infer S extends SchemaObject>>
+    | readonly LinkValue<DataObject<infer S extends SchemaObject>>[]
+    ? S
     : never;
 };
 
 // why: `perform` reads what an action runs, which nothing outside this package can.
-let runOf: <Q extends ValueMap, R extends ValueMap, E extends object>(action: Action<Q, R, E>) => Run<Q, R, E>;
+let runOf: <Q extends SchemaObject, R extends SchemaObject, E extends object>(action: Action<Q, R, E>) => Run<Q, R, E>;
 
-export class Action<Q extends ValueMap, R extends ValueMap, E extends object = object> {
-  readonly requestSchema: SchemaObject<Q>;
-  readonly resultSchema: SchemaObject<R>;
+export class Action<Q extends SchemaObject, R extends SchemaObject, E extends object = object> {
+  readonly requestSchema: Q;
+  readonly resultSchema: R;
   readonly targetSchemas: TargetSchemas<Q>;
   readonly #run: Run<Q, R, E>;
 
@@ -43,46 +43,41 @@ export class Action<Q extends ValueMap, R extends ValueMap, E extends object = o
     runOf = (action) => action.#run;
   }
 
-  constructor(
-    requestSchema: SchemaObject<Q>,
-    resultSchema: SchemaObject<R>,
-    run: Run<Q, R, E>,
-    targetSchemas: TargetSchemas<Q> = {},
-  ) {
+  constructor(requestSchema: Q, resultSchema: R, run: Run<Q, R, E>, targetSchemas: TargetSchemas<Q> = {}) {
     this.requestSchema = requestSchema;
     this.resultSchema = resultSchema;
     this.#run = run;
     this.targetSchemas = targetSchemas;
   }
 
-  taking<K extends keyof Q>(field: K, schema: NonNullable<TargetSchemas<Q>[K]>): Action<Q, R, E> {
+  taking<K extends keyof DataOf<Q>>(field: K, schema: NonNullable<TargetSchemas<Q>[K]>): Action<Q, R, E> {
     return new Action(this.requestSchema, this.resultSchema, this.#run, { ...this.targetSchemas, [field]: schema });
   }
 }
 
-export function actionOver<Q extends ValueMap, R extends ValueMap, E extends object = object>(
-  requestSchema: SchemaObject<Q>,
-  resultSchema: SchemaObject<R>,
-  run: (request: Q, tasks: Tasks, environment: E) => NoInfer<R> | Promise<NoInfer<R>>,
+export function actionOver<Q extends SchemaObject, R extends SchemaObject, E extends object = object>(
+  requestSchema: Q,
+  resultSchema: R,
+  run: (request: DataOf<Q>, tasks: Tasks, environment: E) => NoInfer<DataOf<R>> | Promise<NoInfer<DataOf<R>>>,
 ): Action<Q, R, E> {
   return new Action(requestSchema, resultSchema, run);
 }
 
-export function perform<Q extends ValueMap, R extends ValueMap>(
+export function perform<Q extends SchemaObject, R extends SchemaObject>(
   tasks: Tasks,
   action: Action<Q, R>,
-  request: Q,
+  request: DataOf<Q>,
 ): Promise<ActionOutcome<R>>;
-export function perform<Q extends ValueMap, R extends ValueMap, E extends object>(
+export function perform<Q extends SchemaObject, R extends SchemaObject, E extends object>(
   tasks: Tasks,
   action: Action<Q, R, E>,
-  request: Q,
+  request: DataOf<Q>,
   environment: E,
 ): Promise<ActionOutcome<R>>;
-export async function perform<Q extends ValueMap, R extends ValueMap>(
+export async function perform<Q extends SchemaObject, R extends SchemaObject>(
   tasks: Tasks,
   action: Action<Q, R>,
-  request: Q,
+  request: DataOf<Q>,
   environment: object = {},
 ): Promise<ActionOutcome<R>> {
   // why: the type of a request admits what its schema refuses, such as a field the schema does not name.
@@ -94,7 +89,7 @@ export async function perform<Q extends ValueMap, R extends ValueMap>(
     for (const link of linksAt(validRequest[field])) await readObject(reading, link, schema);
   }
   const notingTasks = new NotingTasks(tasks);
-  let data: R;
+  let data: DataOf<R>;
   let commits: readonly Link<unknown>[];
   try {
     data = await runOf(action)(validRequest, notingTasks, environment);

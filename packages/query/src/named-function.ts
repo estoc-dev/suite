@@ -1,17 +1,19 @@
 import {
   type Closure,
   type DataObject,
+  type DataOf,
   encodeObject,
   linksIn,
   type SchemaObject,
   type TaggedObject,
-  type ValueMap,
 } from "@estoc/object";
 
 /** must: pick the name at random where the function is written, as `crypto.randomUUID()` gives one. */
 export type FunctionName = `${string}-${string}-${string}-${string}-${string}`;
 
-type RowsOfClosure<F extends ValueMap> = (closure: Closure<TaggedObject>) => Iterable<F> | AsyncIterable<F>;
+type RowsOfClosure<S extends SchemaObject> = (
+  closure: Closure<TaggedObject>,
+) => Iterable<DataOf<S>> | AsyncIterable<DataOf<S>>;
 
 /**
  * - must: the rows depend on the closure alone, as the rows of an object are kept for wherever it is
@@ -23,22 +25,22 @@ type RowsOfClosure<F extends ValueMap> = (closure: Closure<TaggedObject>) => Ite
  *   give another set of some object with the same `rows`, as by throwing where the other gave rows or
  *   after a change to what it calls.
  */
-export class NamedFunction<F extends ValueMap> {
+export class NamedFunction<S extends SchemaObject> {
   readonly name: FunctionName;
   readonly label: string;
-  readonly rows: SchemaObject<F>;
-  readonly #rowsOf: RowsOfClosure<F>;
+  readonly rows: S;
+  readonly #rowsOf: RowsOfClosure<S>;
 
   // why: what `rowsOf` gives is held to `rows` here, and nowhere after, since a queryable holds functions
   // of any rows together.
-  constructor(name: FunctionName, label: string, rows: SchemaObject<F>, rowsOf: RowsOfClosure<NoInfer<F>>) {
+  constructor(name: FunctionName, label: string, rows: S, rowsOf: RowsOfClosure<NoInfer<S>>) {
     this.name = name;
     this.label = label;
     this.rows = rows;
     this.#rowsOf = rowsOf;
   }
 
-  async *rowsOfClosure(closure: Closure<TaggedObject>): AsyncIterable<DataObject<F>> {
+  async *rowsOfClosure(closure: Closure<TaggedObject>): AsyncIterable<DataObject<S>> {
     // why: called apart from `this`, so the function is given the closure and no receiver.
     const rowsOf = this.#rowsOf;
     for await (const row of rowsOf(closure)) {
@@ -52,9 +54,9 @@ export class NamedFunction<F extends ValueMap> {
 }
 
 export class FunctionTable {
-  readonly #functions = new Map<string, NamedFunction<ValueMap>>();
+  readonly #functions = new Map<string, NamedFunction<SchemaObject>>();
 
-  constructor(functions: Iterable<NamedFunction<ValueMap>>) {
+  constructor(functions: Iterable<NamedFunction<SchemaObject>>) {
     for (const namedFunction of functions) {
       const other = this.#functions.get(namedFunction.name);
       if (other !== undefined)
@@ -63,13 +65,13 @@ export class FunctionTable {
     }
   }
 
-  functionNamed<F extends ValueMap>(name: string, rows: SchemaObject<F>): NamedFunction<F> {
+  functionNamed<S extends SchemaObject>(name: string, rows: S): NamedFunction<S> {
     const namedFunction = this.#functions.get(name);
     if (namedFunction?.rows.link !== rows.link)
       throw new Error(
         `rows of ${rows.title} are given by the function named ${name}, and the table of functions holds none`,
       );
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: two schemas of one link are one schema, which the compiler cannot tell.
-    return namedFunction as NamedFunction<F>;
+    return namedFunction as NamedFunction<S>;
   }
 }

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { encodeMarkdownBody, markdownBodySchema, postSchema } from "@estoc/blog";
 import { encodeBundle } from "@estoc/bundle";
-import { Blob, encodeObject, type Link, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
+import { Blob, blobsOf, encodeObject, type Link, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { type Browser, chromium, type Frame, type Page } from "playwright";
 import { build, preview } from "vite";
@@ -15,14 +15,14 @@ const root = fileURLToPath(new URL("../..", import.meta.url));
 
 const photo = new Blob(Uint8Array.of(0, 10, 255));
 const album = encodeObject(schema("Album", { cover: link() }), { cover: new LinkValue(photo.link) });
-const albumBytes = encodeBundle(album.link, [album, photo]);
+const albumBytes = encodeBundle(album.link, blobsOf(album, [photo]));
 const emptyAlbum = encodeObject(schema("Album", {}), {});
-const emptyAlbumBytes = encodeBundle(emptyAlbum.link, [emptyAlbum]);
+const emptyAlbumBytes = encodeBundle(emptyAlbum.link, blobsOf(emptyAlbum));
 const body = encodeMarkdownBody("## Identity\n\nA *word*, and [a link](https://example.com/).\n");
 const post = encodeObject(postSchema, { title: "Identity", publishedOn: "2026-10-20", body: new LinkValue(body.link) });
-const postBytes = encodeBundle(post.link, [post, body]);
+const postBytes = encodeBundle(post.link, blobsOf(post, blobsOf(body)));
 const misfitBody = new Blob(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
-const misfitBodyBytes = encodeBundle(misfitBody.link, [misfitBody]);
+const misfitBodyBytes = encodeBundle(misfitBody.link, [misfitBody, ...markdownBodySchema.blobs]);
 
 let builtPages: string;
 let browser: Browser;

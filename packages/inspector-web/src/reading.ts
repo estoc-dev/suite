@@ -28,10 +28,6 @@ export type Reading<T = unknown> =
   | { readonly kind: "read"; readonly as: ReadingAs<T>; readonly value: T }
   | { readonly kind: "unread"; readonly as: ReadingAs<T>; readonly error: unknown };
 
-/**
- * why: a bundle can leave out the blob of a schema, so an object is told apart by the schemas the page holds
- * and not by the one the reader gives.
- */
 export async function readingOf(
   object: TaggedObject,
   reader: Reader,

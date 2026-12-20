@@ -13,7 +13,7 @@ export function inspectionView(inspection: LinkInspection, linkView: LinkView, r
       "section",
       { class: "card" },
       h("dl", { class: "head" }, h("dt", null, "Link"), h("dd", null, mono(inspection.link))),
-      h("p", { class: "note" }, "No blob is given for it."),
+      h("p", { class: "note" }, "The root does not link to this blob, directly or through other objects."),
     );
   const isMalformed = inspection instanceof MalformedObject;
   const { link, bytes } = isMalformed ? inspection.blob : inspection;

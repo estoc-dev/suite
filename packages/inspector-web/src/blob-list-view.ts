@@ -26,21 +26,11 @@ function summaryOf(inspection: LinkInspection, linkView: LinkView): Child {
   ];
 }
 
-function blobView(
-  { blob, inspection, isRoot, isReachedFromRoot }: ListedBlob,
-  isShown: boolean,
-  linkView: LinkView,
-): HTMLElement {
+function blobView({ blob, inspection, isRoot }: ListedBlob, isShown: boolean, linkView: LinkView): HTMLElement {
   return h(
     "li",
     { "aria-current": isShown && "true" },
-    h(
-      "div",
-      { class: "line" },
-      linkView(blob.link),
-      isRoot && h("span", { class: "mark" }, "root"),
-      !isReachedFromRoot && h("span", { class: "mark" }, "not reached from the root"),
-    ),
+    h("div", { class: "line" }, linkView(blob.link), isRoot && h("span", { class: "mark" }, "root")),
     h(
       "div",
       { class: "line" },

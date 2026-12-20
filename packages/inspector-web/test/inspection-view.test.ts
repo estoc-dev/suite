@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { inspectLink } from "@estoc/inspector";
-import { Blob, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { Blob, Closure, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { inspectionView } from "../src/inspection-view.ts";
@@ -10,19 +10,19 @@ const linkView = bundleLinkView(undefined, () => {});
 const photo = new Blob(Uint8Array.of(0, 10, 255));
 const albumSchema = schema("Album", { cover: link() });
 const album = encodeObject(albumSchema, { cover: new LinkValue(photo.link) });
-const reader = new Map<Link<unknown>, Blob>([album, photo, ...albumSchema.blobs].map((blob) => [blob.link, blob]));
+const closure = new Closure(album, [photo, ...albumSchema.blobs]);
 
-const viewOf = async (link: Link<unknown>) => inspectionView(await inspectLink(link, reader), linkView);
+const viewOf = async (link: Link<unknown>) => inspectionView(await inspectLink(link, closure), linkView);
 
 const textsOf = (view: HTMLElement, selector: string) =>
   Array.from(view.querySelectorAll(selector), (node) => node.textContent);
 
 describe("the view of an inspection", () => {
-  it("shows the link alone where no blob is given", async () => {
-    const absentLink = new Blob(Uint8Array.of(1)).link;
-    const view = await viewOf(absentLink);
-    expect(textsOf(view, "dd")).toEqual([absentLink]);
-    expect(textsOf(view, ".note")).toEqual(["No blob is given for it."]);
+  it("shows the link alone, as one the root does not link to, where it is outside the closure", async () => {
+    const outsideLink = new Blob(Uint8Array.of(1)).link;
+    const view = await viewOf(outsideLink);
+    expect(textsOf(view, "dd")).toEqual([outsideLink]);
+    expect(textsOf(view, ".note")).toEqual(["The root does not link to this blob, directly or through other objects."]);
   });
 
   it("shows the size and the hex of bytes that are not an object", async () => {

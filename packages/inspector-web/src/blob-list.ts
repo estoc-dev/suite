@@ -1,26 +1,18 @@
-import type { Bundle } from "@estoc/bundle";
-import { inspectLink, type LinkInspection, readReachedBlobs } from "@estoc/inspector";
-import type { Blob } from "@estoc/object";
+import { inspectLink, type LinkInspection } from "@estoc/inspector";
+import type { Blob, Closure, TaggedObject } from "@estoc/object";
 
 export interface ListedBlob {
   readonly blob: Blob;
   readonly inspection: LinkInspection;
   readonly isRoot: boolean;
-  /**
-   * why: a blob that the bundle leaves out may link to one that it holds, so a blob that is not reached may
-   * still be in the closure of the root.
-   */
-  readonly isReachedFromRoot: boolean;
 }
 
-export async function blobListOf(bundle: Bundle): Promise<readonly ListedBlob[]> {
-  const reachedBlobs = await readReachedBlobs(bundle, bundle.link);
+export async function listBlobs(closure: Closure<TaggedObject>): Promise<readonly ListedBlob[]> {
   return Promise.all(
-    Array.from(bundle.blobs(), async (blob) => ({
+    Array.from(closure.blobs.values(), async (blob) => ({
       blob,
-      inspection: await inspectLink(blob.link, bundle),
-      isRoot: blob.link === bundle.link,
-      isReachedFromRoot: reachedBlobs.has(blob.link),
+      inspection: await inspectLink(blob.link, closure),
+      isRoot: blob.link === closure.root.link,
     })),
   );
 }

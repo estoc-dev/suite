@@ -1,9 +1,7 @@
 // @vitest-environment happy-dom
 import { encodeMarkdownBody } from "@estoc/blog";
 import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
-import { AbsentBlob } from "@estoc/object";
 import { describe, expect, it } from "vitest";
-import { fragmentOf } from "../src/address.ts";
 import { bodyReading } from "../src/body-reading.ts";
 import { h } from "../src/dom.ts";
 import { DrawnFrames } from "../src/drawn-frames.ts";
@@ -74,15 +72,5 @@ describe("the view of a reading", () => {
     const view = viewOf({ kind: "unread", as: signatureReading, error });
     expect(textsOf(view, "p")).toEqual(["Not read by this page as a signature", error.message]);
     expect(view.querySelector(".problem")).not.toBeNull();
-  });
-
-  it("names, as a link to follow, the link that a reading had no blob for", () => {
-    const view = viewOf({ kind: "unread", as: signatureReading, error: new AbsentBlob(signedIdentity.link) });
-    expect(textsOf(view, "p")).toEqual([
-      "Not read by this page as a signature",
-      `No blob is given for ${signedIdentity.link}.`,
-    ]);
-    expect(view.querySelector("a")?.getAttribute("href")).toBe(fragmentOf({ link: signedIdentity.link }));
-    expect(view.querySelector(".problem")).toBeNull();
   });
 });

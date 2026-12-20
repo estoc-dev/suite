@@ -1,7 +1,7 @@
 import { type Bundle, decodeBundle } from "@estoc/bundle";
 import { inspectedObjectOf, inspectLink, isObjectInspection, type LinkInspection } from "@estoc/inspector";
-import type { Link } from "@estoc/object";
-import { blobListOf, type ListedBlob } from "./blob-list.ts";
+import { Closure, type Link, type TaggedObject } from "@estoc/object";
+import { type ListedBlob, listBlobs } from "./blob-list.ts";
 import { type Reading, readingOf } from "./reading.ts";
 import { readings } from "./readings.ts";
 
@@ -29,15 +29,21 @@ export interface Refusal {
   readonly error: unknown;
 }
 
+export interface IncompleteFile {
+  readonly kind: "incomplete";
+  readonly name: string;
+  readonly error: unknown;
+}
+
 export interface OpenFile {
   readonly kind: "open";
   readonly name: string;
   readonly bytes: Uint8Array;
-  readonly bundle: Bundle;
+  readonly closure: Closure<TaggedObject>;
   readonly blobs: readonly ListedBlob[];
 }
 
-export type FileFailure = ReadFailure | FetchFailure | StatusFailure | Refusal;
+export type FileFailure = ReadFailure | FetchFailure | StatusFailure | Refusal | IncompleteFile;
 
 export interface WaitingPage {
   readonly kind: "reading" | "fetching";
@@ -75,21 +81,29 @@ export interface ShownFile extends OpenFile {
 
 export type Page = { readonly kind: "closed" } | WaitingPage | FileFailure | ShownFile;
 
-async function openBundle(name: string, bytes: Uint8Array): Promise<OpenFile | Refusal> {
+async function openBundle(name: string, bytes: Uint8Array): Promise<OpenFile | Refusal | IncompleteFile> {
   let bundle: Bundle;
   try {
     bundle = decodeBundle(bytes);
   } catch (error) {
     return { kind: "refused", name, error };
   }
-  return { kind: "open", name, bytes, bundle, blobs: await blobListOf(bundle) };
+  let closure: Closure<TaggedObject>;
+  try {
+    closure = new Closure(bundle.root, bundle.blobs());
+  } catch (error) {
+    return { kind: "incomplete", name, error };
+  }
+  return { kind: "open", name, bytes, closure, blobs: await listBlobs(closure) };
 }
 
 /**
  * why: what stops the reading is given and not thrown, so that it is the page of that file as an open
  * bundle is, and takes the place of the file before it.
  */
-export async function readFile(file: Pick<File, "name" | "arrayBuffer">): Promise<OpenFile | Refusal | ReadFailure> {
+export async function readFile(
+  file: Pick<File, "name" | "arrayBuffer">,
+): Promise<OpenFile | Refusal | IncompleteFile | ReadFailure> {
   const { name } = file;
   let bytes: Uint8Array;
   try {
@@ -100,7 +114,9 @@ export async function readFile(file: Pick<File, "name" | "arrayBuffer">): Promis
   return openBundle(name, bytes);
 }
 
-export async function fetchFile(bundleUrl: string): Promise<OpenFile | Refusal | FetchFailure | StatusFailure> {
+export async function fetchFile(
+  bundleUrl: string,
+): Promise<OpenFile | Refusal | IncompleteFile | FetchFailure | StatusFailure> {
   let bytes: Uint8Array;
   try {
     const response = await fetch(bundleUrl);
@@ -112,14 +128,14 @@ export async function fetchFile(bundleUrl: string): Promise<OpenFile | Refusal |
   return openBundle(bundleUrl, bytes);
 }
 
-export async function pageOf(load: Load | undefined, addressedLink?: Link<unknown>): Promise<Page> {
+export async function readPage(load: Load | undefined, addressedLink?: Link<unknown>): Promise<Page> {
   if (load === undefined) return { kind: "closed" };
   const file = await load.fileTask;
   if (file.kind !== "open") return file;
-  const link = addressedLink ?? file.bundle.link;
-  const inspection = await inspectLink(link, file.bundle);
+  const link = addressedLink ?? file.closure.root.link;
+  const inspection = await inspectLink(link, file.closure);
   const reading = isObjectInspection(inspection)
-    ? await readingOf(inspectedObjectOf(inspection), file.bundle, readings)
+    ? await readingOf(inspectedObjectOf(inspection), file.closure, readings)
     : undefined;
   return { ...file, load, link, inspection, reading };
 }

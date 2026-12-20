@@ -19,10 +19,6 @@ export type OrderedRowSchema<S extends SchemaObject = SchemaObject> = SchemaObje
   readonly fields: { readonly index: IntegerItem; readonly row: LinkItem<DataObject<S>> };
 }>;
 
-/**
- * why: given for the rows put in order, as that of joined rows is for the rows on each side. Which rows those are
- * is told by the query and by the types.
- */
 export const orderedRowSchema = <S extends SchemaObject = SchemaObject>(): OrderedRowSchema<S> =>
   schema("Ordered Row", { index: integer(), row: link<DataObject<S>>() });
 

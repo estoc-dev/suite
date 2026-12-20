@@ -138,7 +138,7 @@ const receiptOf = ({ link }: { readonly link: Link<unknown> }, at: number) =>
   encodeObject(receipt, { parcel: new LinkValue(link as Link<Parcel>), at });
 
 const joinedRowOf = (left: DataObject, right: { readonly link: Link<unknown> }) =>
-  encodeObject(joinedRowSchema<SchemaObject, unknown>(), {
+  encodeObject(joinedRowSchema(), {
     left: new LinkValue(left.link),
     right: new LinkValue(right.link),
   });

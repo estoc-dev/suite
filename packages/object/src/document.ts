@@ -75,11 +75,23 @@ type ValueOfField<F> = F extends { readonly type: infer K; readonly items: infer
  *   schema tells the compiler no more than that it may be either.
  * - why: `type` is asked for besides, as a type whose members may all be left out takes none that names no member
  *   of it, and a field written with no `optional` names none.
- * - why: none where the names are not told, so that data read with a schema of any fields stays a map of values.
  */
+type FieldValue<F> = F extends { readonly type: string; readonly optional?: never }
+  ? ValueOfField<F>
+  : ValueOfField<F> | undefined;
+
+/**
+ * why: told of each field apart and not read of the data, as data whose names the types are not told is a map of
+ * the values held, which tells of no field that it may be left out.
+ */
+export type FieldValues<F extends SchemaDocument["fields"] = SchemaDocument["fields"]> = {
+  readonly [N in keyof F]: FieldValue<F[N]>;
+};
+
+/** why: none where the names are not told, so that data read with a schema of any fields stays a map of values. */
 type OptionalIn<F> = string extends keyof F
   ? never
-  : { [N in keyof F]: F[N] extends { readonly type: string; readonly optional?: never } ? never : N }[keyof F];
+  : { [N in keyof F]: undefined extends FieldValue<F[N]> ? N : never }[keyof F];
 
 export type DataOfFields<F extends SchemaDocument["fields"]> = {
   readonly [N in Exclude<keyof F, OptionalIn<F>>]: ValueOfField<F[N]>;

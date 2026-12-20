@@ -108,7 +108,7 @@ describe("an object", () => {
     expect(() => encodeObject(typedLogin, dataWithoutNonce)).toThrow('["nonce"]: left out');
   });
 
-  it("holds under a field given by a schema read of bytes a value that may be left out, which the compiler checks", () => {
+  it("has in its type a value that may be left out under a field read of the bytes of a schema, which the compiler checks", () => {
     const audience = new SchemaObject(login).fields.audience;
     assert(audience?.type === "string");
     const audienceRead = encodeSchema({ title: "Audience", fields: { audience } });

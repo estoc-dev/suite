@@ -1,4 +1,11 @@
-import { type DataOfFields, problemsOfData, problemsOfDocument, rootText, type SchemaDocument } from "./document.ts";
+import {
+  type DataOfFields,
+  type FieldValues,
+  problemsOfData,
+  problemsOfDocument,
+  rootText,
+  type SchemaDocument,
+} from "./document.ts";
 import { Blob, type Link } from "./link.ts";
 import { DataObject, fieldsWrittenTo, type MisfitObject, misfitOf, TaggedObject } from "./object.ts";
 import { objectFormat } from "./object-format.ts";
@@ -54,6 +61,8 @@ export class SchemaObject<D extends SchemaDocument = SchemaDocument> extends Tag
 }
 
 export type DataOf<S extends SchemaObject> = S extends SchemaObject ? DataOfFields<S["fields"]> : never;
+
+export type FieldValuesOf<S extends SchemaObject> = S extends SchemaObject ? FieldValues<S["fields"]> : never;
 
 export type Schema = typeof schemaRoot | SchemaObject;
 

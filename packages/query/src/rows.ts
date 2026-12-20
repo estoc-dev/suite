@@ -1,4 +1,4 @@
-import type { Blob, DataObject, DataOf, LinkValue, SchemaObject } from "@estoc/object";
+import type { Blob, DataObject, DataOf, FieldValuesOf, LinkValue, SchemaObject } from "@estoc/object";
 import type { Blobs, classType, MemberOf, memberType } from "./blobs.ts";
 import {
   type CollectionOf,
@@ -48,23 +48,26 @@ export class Rows<out S extends SchemaObject> extends Objects {
     return rowsTaking(this, rowSchema, takenFieldsOf(new TakenFields()));
   }
 
-  rowsWhere<N extends keyof DataOf<S> & string>(field: N, value: ValueComparedWith<DataOf<S>[N]>): Rows<S> {
+  rowsWhere<N extends keyof FieldValuesOf<S> & string>(
+    field: N,
+    value: ValueComparedWith<FieldValuesOf<S>[N]>,
+  ): Rows<S> {
     return rowsWhere(this, field, value);
   }
 
   /** why: `start` is within the range and `end` is not, so the ranges of one length that follow each other hold each row once. */
-  rowsWithin<N extends FieldGiving<DataOf<S>, number>>(field: N, start: number, end: number): Rows<S> {
+  rowsWithin<N extends FieldGiving<FieldValuesOf<S>, number>>(field: N, start: number, end: number): Rows<S> {
     return rowsWithin(this, field, start, end);
   }
 
-  rowsAtMost<N extends keyof DataOf<S> & string, K extends FieldOrderedWith<DataOf<S>, DataOf<S>[N]>>(
-    field: N,
-    boundField: K,
-  ): Rows<S> {
+  rowsAtMost<
+    N extends keyof FieldValuesOf<S> & string,
+    K extends FieldOrderedWith<FieldValuesOf<S>, FieldValuesOf<S>[N]>,
+  >(field: N, boundField: K): Rows<S> {
     return rowsAtMost(this, field, boundField);
   }
 
-  rowsLacking<N extends OptionalField<DataOf<S>>>(field: N): Rows<S> {
+  rowsLacking<N extends OptionalField<FieldValuesOf<S>>>(field: N): Rows<S> {
     return rowsLacking(this, field);
   }
 
@@ -72,28 +75,28 @@ export class Rows<out S extends SchemaObject> extends Objects {
     return rowsOrderedBy(this, by);
   }
 
-  rowsUnnestedAt<N extends FieldGiving<DataOf<S>, readonly LinkValue<unknown>[]>>(
+  rowsUnnestedAt<N extends FieldGiving<FieldValuesOf<S>, readonly LinkValue<unknown>[]>>(
     field: N,
-  ): Rows<UnnestedRowSchema<S, LinkedByItemsAt<DataOf<S>, N>>> {
+  ): Rows<UnnestedRowSchema<S, LinkedByItemsAt<FieldValuesOf<S>, N>>> {
     return rowsUnnestedAt(this, field);
   }
 
-  groupedBy<N extends FieldGiving<DataOf<S>, ComparedValue>>(field: N): Grouping<S> {
+  groupedBy<N extends FieldGiving<FieldValuesOf<S>, ComparedValue>>(field: N): Grouping<S> {
     return rowsGroupedBy(this, field);
   }
 
-  rowsJoinedAt<N extends LinkedField<DataOf<S>>, R extends Blobs>(
+  rowsJoinedAt<N extends LinkedField<FieldValuesOf<S>>, R extends Blobs>(
     field: N,
     right: R,
   ): Rows<JoinedRowSchema<S, MemberOf<R>>> {
     return rowsJoinedAt(this, field, right);
   }
 
-  rowsJoinedAtLinksOf<N extends LinkedField<DataOf<S>>>(field: N): Rows<JoinedRowSchema<S, unknown>> {
+  rowsJoinedAtLinksOf<N extends LinkedField<FieldValuesOf<S>>>(field: N): Rows<JoinedRowSchema<S, unknown>> {
     return rowsJoinedAtLinksOf(this, field);
   }
 
-  rowsJoinedAtClosureOf<N extends LinkedField<DataOf<S>>>(field: N): Rows<JoinedRowSchema<S, unknown>> {
+  rowsJoinedAtClosureOf<N extends LinkedField<FieldValuesOf<S>>>(field: N): Rows<JoinedRowSchema<S, unknown>> {
     return rowsJoinedAtClosureOf(this, field);
   }
 
@@ -121,14 +124,14 @@ export class Rows<out S extends SchemaObject> extends Objects {
    *   the store recorded may link to what a stranger sent. Where it has to be a statement of the
    *   store, ask whether a Record links to it.
    */
-  blobsLinkedAt<N extends LinkedField<DataOf<S>>>(field: N): Blobs {
+  blobsLinkedAt<N extends LinkedField<FieldValuesOf<S>>>(field: N): Blobs {
     return membersLinkedAt(this, field);
   }
 
-  collectionLinkedAt<N extends FieldGiving<DataOf<S>, LinkValue<Blob>>>(
+  collectionLinkedAt<N extends FieldGiving<FieldValuesOf<S>, LinkValue<Blob>>>(
     field: N,
-  ): CollectionOf<MemberLinkedBy<DataOf<S>[N]>> {
+  ): CollectionOf<MemberLinkedBy<FieldValuesOf<S>[N]>> {
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: the class is that of the rows the query tells there, and the types tell them of the field.
-    return linkedCollectionAt(this, field) as CollectionOf<MemberLinkedBy<DataOf<S>[N]>>;
+    return linkedCollectionAt(this, field) as CollectionOf<MemberLinkedBy<FieldValuesOf<S>[N]>>;
   }
 }

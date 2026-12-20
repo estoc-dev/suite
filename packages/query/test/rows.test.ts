@@ -421,6 +421,17 @@ describe("rows joined at a link to others", () => {
     expect(declaredBy(ofClosure)).toEqual({ schema: "Rows Joined At Closure Of", data: reached });
   });
 
+  it("are of a schema that, given no types, holds on the right a link to anything, which the compiler checks", () => {
+    const left = encodeObject(moment, { at: 1 });
+    const reached = encodeObject(joinedRowSchema(), {
+      left: new LinkValue(left.link),
+      right: new LinkValue(schemaRoot.link),
+    });
+    // @ts-expect-error the schema tells not that the right links to an object.
+    const objectReached: Link<DataObject> = reached.data.right.link;
+    expect(objectReached).toBe(schemaRoot.link);
+  });
+
   it("are declared, where they reach the closure, by an object that the types tell from one of rows that reach the links", () => {
     expectTypeOf<ObjectDeclaring<"rowsJoinedAtClosureOf">>().not.toExtend<ObjectDeclaring<"rowsJoinedAtLinksOf">>();
   });
@@ -1001,6 +1012,45 @@ describe("rows of a schema that was read of its bytes", () => {
     expect(() => receiptsUntold.rowsWithin("at", 0, 9)).not.toThrow();
     // @ts-expect-error the types are told no field of the schema.
     expect(() => receiptsUntold.groupedBy("parcel").rowsOfEachGroup((group) => group)).not.toThrow();
+  });
+
+  it("are asked for those that lack a field where the types are told none, as any field may be one left out, which the schema alone refuses", () => {
+    const receiptsUntold = heldBlobs.rowsOf(new SchemaObject(receipt));
+    expect(() => receiptsUntold.rowsLacking("at")).toThrow(
+      "each row of Receipt holds a value under at, so none lacks one",
+    );
+  });
+});
+
+describe("rows of a schema whose fields a program names", () => {
+  const label = schema("Label", { label: string() });
+  const excerptOf = (name: string) => schema("Excerpt", { [name]: optional(string()) });
+  const excerpts = heldBlobs.rowsOf(excerptOf("description"));
+  const headings = heldBlobs.rowsOf(((name: string) => schema("Heading", { [name]: string() }))("title"));
+
+  it("are asked for those that lack a field where each field may be left out", () => {
+    expect(declaredBy(excerpts.rowsLacking("description"))).toEqual({
+      schema: "Rows Lacking",
+      data: { rows: linkTo(excerpts), field: "description" },
+    });
+  });
+
+  it("are neither grouped by a field that may be left out nor give it to a field that is held, which the types refuse as well", () => {
+    // @ts-expect-error each field of an excerpt may be left out.
+    expect(() => excerpts.groupedBy("description")).toThrow("a row of Excerpt may hold no link, string");
+    expect(() =>
+      // @ts-expect-error each field of an excerpt may be left out.
+      excerpts.rowsTaking(label, (taking) => [taking.field("label", "description")]),
+    ).toThrow("takes the field description, which a row of Excerpt may leave out");
+  });
+
+  it("are grouped by a field and give it to a field that is held where each field is held, and none lacks one, which the types refuse as well", () => {
+    expect(headings.groupedBy("title").rowsOfEachGroup((group) => group).rowSchema).toBe(headings.rowSchema);
+    expect(takenBy(headings.rowsTaking(label, (taking) => [taking.field("label", "title")]))).toEqual([
+      { of: "field", rowField: "label", name: "title" },
+    ]);
+    // @ts-expect-error each field of a heading is held.
+    expect(() => headings.rowsLacking("title")).toThrow("each row of Heading holds a value under title");
   });
 });
 

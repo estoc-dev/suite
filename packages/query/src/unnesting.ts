@@ -1,14 +1,14 @@
 import {
   type DataObject,
-  type DataOf,
   encodeObject,
+  type FieldValues,
+  type FieldValuesOf,
   itemsOf,
   type LinkItem,
   type LinkValue,
   memberOf,
   type Reader,
   type SchemaObject,
-  type ValueMap,
 } from "@estoc/object";
 import { type IntegerItem, integer, link, schema, string } from "@estoc/schema";
 import { Rows } from "./collection.ts";
@@ -26,9 +26,8 @@ export type UnnestedRowSchema<S extends SchemaObject = SchemaObject, T = unknown
 }>;
 
 /**
- * - why: given for the rows unnested and for what their items link to, as that of joined rows is for the rows on
- *   each side. Which rows they are unnested of is told by the query and by the types, and what `item` links to by
- *   the types alone.
+ * - why: what `item` links to is told by the types alone, as the query holds the rows unnested and no collection
+ *   of what their items link to.
  * - why: an unnested row holds the index of its item as well, so two items of an array that hold the same are
  *   two rows.
  */
@@ -68,12 +67,12 @@ class RowsUnnestedAt<S extends SchemaObject = SchemaObject> extends CollectionDe
 
 export { RowsUnnestedAt };
 
-export type LinkedByItemsAt<F extends ValueMap, N extends keyof F> = F[N] extends readonly LinkValue<infer T>[]
+export type LinkedByItemsAt<F extends FieldValues, N extends keyof F> = F[N] extends readonly LinkValue<infer T>[]
   ? T
   : unknown;
 
-export const rowsUnnestedAt = <S extends SchemaObject, N extends keyof DataOf<S> & string>(
+export const rowsUnnestedAt = <S extends SchemaObject, N extends keyof FieldValuesOf<S> & string>(
   rows: Rows<S>,
   field: N,
-): Rows<UnnestedRowSchema<S, LinkedByItemsAt<DataOf<S>, N>>> =>
-  new Rows(new RowsUnnestedAt(rows, field), unnestedRowSchema<S, LinkedByItemsAt<DataOf<S>, N>>());
+): Rows<UnnestedRowSchema<S, LinkedByItemsAt<FieldValuesOf<S>, N>>> =>
+  new Rows(new RowsUnnestedAt(rows, field), unnestedRowSchema<S, LinkedByItemsAt<FieldValuesOf<S>, N>>());

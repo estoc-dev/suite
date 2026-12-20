@@ -1,12 +1,12 @@
 import type {
   Blob,
   DataObject,
-  DataOf,
+  FieldValues,
+  FieldValuesOf,
   LinkValue,
   SchemaObject,
   SetValue,
   TaggedObject,
-  ValueMap,
 } from "@estoc/object";
 import { Blobs, type ClassOf, type MemberOf } from "./blobs.ts";
 import type { CollectionQuery } from "./collection-query.ts";
@@ -23,15 +23,15 @@ export { Blobs, type ClassOf, type MemberOf, Objects, Rows };
 /** why: links are compared as addresses, so a link is compared with one that is said to link to anything. */
 export type ValueComparedWith<T> = T extends LinkValue<unknown> ? LinkValue<unknown> : Extract<T, ComparedValue>;
 
-export type LinkedField<F extends ValueMap> = FieldGiving<F, LinkValue<unknown>>;
+export type LinkedField<F extends FieldValues> = FieldGiving<F, LinkValue<unknown>>;
 
 export type MemberLinkedBy<T> = T extends LinkValue<infer M extends Blob> ? M : never;
 
-export type FieldGiving<F extends ValueMap, T> = {
+export type FieldGiving<F extends FieldValues, T> = {
   [M in keyof F & string]: [F[M]] extends [T] ? M : never;
 }[keyof F & string];
 
-export type FieldTaking<G extends ValueMap, T> = {
+export type FieldTaking<G extends FieldValues, T> = {
   [N in keyof G & string]: [T] extends [G[N]] ? N : never;
 }[keyof G & string];
 
@@ -41,15 +41,17 @@ export type FieldTaking<G extends ValueMap, T> = {
  * - why: a row that leaves the link out has no row to take a field of, so where the link may be left out
  *   the field is given to one that may be left out alone.
  */
-export type FieldGivingAt<F extends ValueMap, K extends keyof F, T> =
+export type FieldGivingAt<F extends FieldValues, K extends keyof F, T> =
   NonNullable<F[K]> extends LinkValue<DataObject<infer L extends SchemaObject>>
     ? {
-        [M in keyof DataOf<L> & string]: [DataOf<L>[M] | Extract<F[K], undefined>] extends [T] ? M : never;
-      }[keyof DataOf<L> & string]
+        [M in keyof FieldValuesOf<L> & string]: [FieldValuesOf<L>[M] | Extract<F[K], undefined>] extends [T]
+          ? M
+          : never;
+      }[keyof FieldValuesOf<L> & string]
     : never;
 
 /** why: a field is joined with one that holds the same type and not one that fits it, as the two are held to be the same value. */
-export type FieldJoinedWith<G extends ValueMap, T> = [ValueComparedWith<T>] extends [never]
+export type FieldJoinedWith<G extends FieldValues, T> = [ValueComparedWith<T>] extends [never]
   ? never
   : {
       [M in keyof G & string]: [ValueComparedWith<G[M]>] extends [ValueComparedWith<T>]
@@ -73,7 +75,7 @@ type ValueOrdered<T> =
       : ItemOrdered<T>;
 
 /** why: a field that may be left out is taken by the type of what it holds, since a row that leaves it out is not kept. */
-export type FieldOrderedWith<F extends ValueMap, T> = {
+export type FieldOrderedWith<F extends FieldValues, T> = {
   [M in keyof F & string]: [ValueOrdered<NonNullable<F[M]>>] extends [ValueOrdered<NonNullable<T>>]
     ? [ValueOrdered<NonNullable<T>>] extends [ValueOrdered<NonNullable<F[M]>>]
       ? M
@@ -81,7 +83,7 @@ export type FieldOrderedWith<F extends ValueMap, T> = {
     : never;
 }[keyof F & string];
 
-export type OptionalField<F extends ValueMap> = {
+export type OptionalField<F extends FieldValues> = {
   [M in keyof F & string]: undefined extends F[M] ? M : never;
 }[keyof F & string];
 
@@ -110,7 +112,7 @@ export class SameFieldsTold {
  *   rows refuses two fields it tells that hold two types here.
  */
 export class JoinedSides<out S extends SchemaObject, in out T extends SchemaObject> {
-  same<N extends keyof DataOf<S> & string, M extends FieldJoinedWith<DataOf<T>, DataOf<S>[N]>>(
+  same<N extends keyof FieldValuesOf<S> & string, M extends FieldJoinedWith<FieldValuesOf<T>, FieldValuesOf<S>[N]>>(
     field: N,
     rightField: M,
   ): SameFieldsTold {
@@ -125,20 +127,24 @@ export class JoinedSides<out S extends SchemaObject, in out T extends SchemaObje
  */
 export type TakenFieldFitting<S extends SchemaObject, T extends SchemaObject> =
   | {
-      [N in keyof DataOf<T> & string]: readonly [
+      [N in keyof FieldValuesOf<T> & string]: readonly [
         N,
-        { readonly take: "field"; readonly name: FieldGiving<DataOf<S>, DataOf<T>[N]> },
+        { readonly take: "field"; readonly name: FieldGiving<FieldValuesOf<S>, FieldValuesOf<T>[N]> },
       ];
-    }[keyof DataOf<T> & string]
+    }[keyof FieldValuesOf<T> & string]
   | {
-      [N in keyof DataOf<T> & string]: {
-        [K in keyof DataOf<S> & string]: readonly [
+      [N in keyof FieldValuesOf<T> & string]: {
+        [K in keyof FieldValuesOf<S> & string]: readonly [
           N,
-          { readonly take: "fieldAt"; readonly link: K; readonly name: FieldGivingAt<DataOf<S>, K, DataOf<T>[N]> },
+          {
+            readonly take: "fieldAt";
+            readonly link: K;
+            readonly name: FieldGivingAt<FieldValuesOf<S>, K, FieldValuesOf<T>[N]>;
+          },
         ];
-      }[keyof DataOf<S> & string];
-    }[keyof DataOf<T> & string]
-  | readonly [FieldTaking<DataOf<T>, LinkValue<DataObject<S>>>, { readonly take: "link" }];
+      }[keyof FieldValuesOf<S> & string];
+    }[keyof FieldValuesOf<T> & string]
+  | readonly [FieldTaking<FieldValuesOf<T>, LinkValue<DataObject<S>>>, { readonly take: "link" }];
 
 /**
  * why: each field is told what it takes in a call of its own and not under a key of one object, since
@@ -146,7 +152,7 @@ export type TakenFieldFitting<S extends SchemaObject, T extends SchemaObject> =
  * have keys that the schema has not.
  */
 export class TakenFields<S extends SchemaObject, T extends SchemaObject> {
-  field<N extends keyof DataOf<T> & string, M extends FieldGiving<DataOf<S>, DataOf<T>[N]>>(
+  field<N extends keyof FieldValuesOf<T> & string, M extends FieldGiving<FieldValuesOf<S>, FieldValuesOf<T>[N]>>(
     rowField: N,
     field: M,
   ): readonly [N, { readonly take: "field"; readonly name: M }] {
@@ -154,14 +160,14 @@ export class TakenFields<S extends SchemaObject, T extends SchemaObject> {
   }
 
   fieldAt<
-    N extends keyof DataOf<T> & string,
-    K extends keyof DataOf<S> & string,
-    M extends FieldGivingAt<DataOf<S>, K, DataOf<T>[N]>,
+    N extends keyof FieldValuesOf<T> & string,
+    K extends keyof FieldValuesOf<S> & string,
+    M extends FieldGivingAt<FieldValuesOf<S>, K, FieldValuesOf<T>[N]>,
   >(rowField: N, link: K, field: M): readonly [N, { readonly take: "fieldAt"; readonly link: K; readonly name: M }] {
     return [rowField, { take: "fieldAt", link, name: field }];
   }
 
-  link<N extends FieldTaking<DataOf<T>, LinkValue<DataObject<S>>>>(
+  link<N extends FieldTaking<FieldValuesOf<T>, LinkValue<DataObject<S>>>>(
     rowField: N,
   ): readonly [N, { readonly take: "link" }] {
     return [rowField, { take: "link" }];

@@ -18,17 +18,16 @@ import { inSetOrder, linkTo } from "./links.ts";
 import { fieldOf, requireLinkAt } from "./row-fields.ts";
 import { comparedTypes } from "./value-objects.ts";
 
-export type JoinedRowSchema<L extends SchemaObject = SchemaObject, T = DataObject> = SchemaObject<{
+export type JoinedRowSchema<L extends SchemaObject = SchemaObject, T = unknown> = SchemaObject<{
   readonly title: "Joined Row";
   readonly fields: { readonly left: LinkItem<DataObject<L>>; readonly right: LinkItem<T> };
 }>;
 
 /**
- * why: given for the rows on each side and not held as one value, as the bytes are the same for every join: a
- * schema says that a field holds a link and not what the link leads to. Which rows are on each side is told by
- * the query and by the types.
+ * why: a function and not one value, as the bytes of the schema say that each field holds a link and not what the
+ * link leads to, so each query gives the types that it can tell.
  */
-export const joinedRowSchema = <L extends SchemaObject = SchemaObject, T = DataObject>(): JoinedRowSchema<L, T> =>
+export const joinedRowSchema = <L extends SchemaObject = SchemaObject, T = unknown>(): JoinedRowSchema<L, T> =>
   schema("Joined Row", { left: link<DataObject<L>>(), right: link<T>() });
 
 abstract class RowsJoined<

@@ -66,7 +66,7 @@ describe("DataOf", () => {
     expectTypeOf<DataOf<typeof signedIdentity>["identity"]>().toEqualTypeOf<LinkValue<Identity>>();
   });
 
-  it("reads a field given by a schema read of bytes as one that may be left out, whether or not that schema holds it", () => {
+  it("types a field read of the bytes of a schema as one that may be left out, whether or not that schema says it is optional", () => {
     const post = schema("Post", { title: string(), description: optional(string()) });
     const { title, description } = new SchemaObject(post).fields;
     assert(title?.type === "string" && description?.type === "string");

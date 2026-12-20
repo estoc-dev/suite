@@ -20,7 +20,7 @@ object. Its link is
 sha256:dc0e3c46d60fe76f4334340f20e5db601d2b99808564830f21dcdad5ad922d78
 ```
 
-An object is a schema object if its descriptor links to the schema root
+An object is a schema object if its type links to the schema root
 and its data matches the CDDL rule `schema` [RFC 8610].
 
 ```cddl
@@ -44,7 +44,7 @@ scalar = ( "type" => "link" / "bytes" / "boolean"
 
 ## 2. Data objects
 
-An object is a data object if its descriptor links to a schema object
+An object is a data object if its type links to a schema object
 and its data is a map that fits the schema. A map fits exactly when all
 three conditions hold.
 

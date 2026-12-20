@@ -1,5 +1,5 @@
-import { AbsentBlob, Blob, digestOf, encodeObject, type Link, LinkValue, schemaRoot } from "@estoc/object";
-import { array, type DataOf, link, optional, schema, string } from "@estoc/schema";
+import { AbsentBlob, Blob, type DataOf, digestOf, encodeObject, type Link, LinkValue, schemaRoot } from "@estoc/object";
+import { array, link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { type Batch, BlobsBackend, RefusedBatch, Store } from "../src/index.ts";
 import { memoryDatabase } from "./databases.ts";

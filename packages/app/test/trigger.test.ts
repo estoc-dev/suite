@@ -1,7 +1,7 @@
 import { getEventListeners } from "node:events";
 import { setImmediate } from "node:timers/promises";
 import { type Blob, encodeObject, LinkValue } from "@estoc/object";
-import type { DataOf } from "@estoc/schema";
+
 import { describe, expect, it } from "vitest";
 import { Client, Growth, type ListedAction, listedAction, Runtime, Trigger, type TriggerHost } from "../src/index.ts";
 import {
@@ -30,7 +30,7 @@ const unabortedSignal = () => new AbortController().signal;
 
 const annotationOf = (text: string) => encodeObject(noteSchema, { text, image: new LinkValue(note.link) });
 
-const handEmptyRequest = (host: TriggerHost<DataOf<typeof writeThenFail.requestSchema>>) => host.perform({});
+const handEmptyRequest = (host: TriggerHost<typeof writeThenFail.requestSchema>) => host.perform({});
 
 describe("a trigger", () => {
   it("is refused by the compiler where, listed by an app, its function hands its host another request than that of its action", () => {

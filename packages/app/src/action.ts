@@ -5,19 +5,19 @@ import { type Action, type ActionOutcome, perform, type Tasks } from "@estoc/tas
  * why: `perform` takes any `ValueMap` and validates it, as the runtime picks the action by the descriptor of a
  * request it read, and holds no type for its data.
  */
-export interface ListedAction<Q extends ValueMap = ValueMap, R extends ValueMap = ValueMap> {
-  readonly requestSchema: SchemaObject<Q>;
-  readonly resultSchema: SchemaObject<R>;
+export interface ListedAction<Q extends SchemaObject = SchemaObject, R extends SchemaObject = SchemaObject> {
+  readonly requestSchema: Q;
+  readonly resultSchema: R;
   readonly targetSchemas: { readonly [field: string]: SchemaObject | undefined };
   perform(tasks: Tasks, request: ValueMap): Promise<ActionOutcome<R>>;
 }
 
-export function listedAction<Q extends ValueMap, R extends ValueMap>(action: Action<Q, R>): ListedAction<Q, R>;
-export function listedAction<Q extends ValueMap, R extends ValueMap, E extends object>(
+export function listedAction<Q extends SchemaObject, R extends SchemaObject>(action: Action<Q, R>): ListedAction<Q, R>;
+export function listedAction<Q extends SchemaObject, R extends SchemaObject, E extends object>(
   action: Action<Q, R, E>,
   environment: E,
 ): ListedAction<Q, R>;
-export function listedAction<Q extends ValueMap, R extends ValueMap>(
+export function listedAction<Q extends SchemaObject, R extends SchemaObject>(
   action: Action<Q, R>,
   environment: object = {},
 ): ListedAction<Q, R> {

@@ -1,15 +1,7 @@
-import {
-  type Blob,
-  type DataObject,
-  encodeObject,
-  type LinkValue,
-  type Reader,
-  type SchemaObject,
-  type ValueMap,
-} from "@estoc/object";
-import { type DataOf, link, schema, string } from "@estoc/schema";
-import { type LinkData, linkSchema } from "./blob-rows.ts";
-import { type Blobs, type MemberOf, Rows, rowsOfSharedSchema } from "./collection.ts";
+import { type Blob, type DataObject, encodeObject, type LinkItem, type Reader, type SchemaObject } from "@estoc/object";
+import { link, schema, string } from "@estoc/schema";
+import { type LinkRowSchema, linkSchema } from "./blob-rows.ts";
+import { type Blobs, type MemberOf, Rows } from "./collection.ts";
 import { collectionAt, schemaAt } from "./collection-at.ts";
 import { CollectionDerivation } from "./collection-derivation.ts";
 import { linkTo } from "./links.ts";
@@ -17,8 +9,8 @@ import type { NamedFunction } from "./named-function.ts";
 import { requireFieldIn } from "./row-fields.ts";
 
 abstract class RowsOfCollection<
-  D extends ValueMap & { readonly collection: LinkValue<unknown> },
-> extends CollectionDerivation<D> {
+  O extends SchemaObject<{ readonly title: string; readonly fields: { readonly collection: LinkItem } }>,
+> extends CollectionDerivation<O> {
   readonly collection: Blobs;
 
   constructor(collection: Blobs) {
@@ -35,10 +27,10 @@ abstract class RowsOfCollection<
  * why: holds the name and not the function, since a queryable keeps the rows of a blob under the name and
  * runs the function its `FunctionTable` holds under it.
  */
-class RowsOfFunction extends RowsOfCollection<DataOf<typeof RowsOfFunction.schema>> {
+class RowsOfFunction extends RowsOfCollection<typeof RowsOfFunction.schema> {
   static readonly schema = schema("Rows Of Function", { collection: link(), name: string(), rowSchema: link() });
 
-  static async read({ data }: RowsOfFunction["object"], reader: Reader): Promise<Rows<ValueMap>> {
+  static async read({ data }: RowsOfFunction["object"], reader: Reader): Promise<Rows<SchemaObject>> {
     const rowSchema = await schemaAt(reader, data.rowSchema.link);
     return new Rows(
       new RowsOfFunction(await collectionAt(reader, data.collection.link), data.name, rowSchema),
@@ -49,7 +41,7 @@ class RowsOfFunction extends RowsOfCollection<DataOf<typeof RowsOfFunction.schem
   readonly of = "rowsOfFunction";
   readonly name: string;
   readonly rowSchema: SchemaObject;
-  readonly object: DataObject<DataOf<typeof RowsOfFunction.schema>>;
+  readonly object: DataObject<typeof RowsOfFunction.schema>;
 
   constructor(collection: Blobs, name: string, rowSchema: SchemaObject) {
     requireFieldIn(rowSchema);
@@ -69,15 +61,15 @@ class RowsOfFunction extends RowsOfCollection<DataOf<typeof RowsOfFunction.schem
 }
 
 /** why: a row for each member, so that a collection of members that hold no fields is ordered and joined by the link. */
-class LinkRows extends RowsOfCollection<DataOf<typeof LinkRows.schema>> {
+class LinkRows extends RowsOfCollection<typeof LinkRows.schema> {
   static readonly schema = schema("Link Rows", { collection: link() });
 
-  static async read({ data }: LinkRows["object"], reader: Reader): Promise<Rows<LinkData>> {
-    return rowsOfSharedSchema(new LinkRows(await collectionAt(reader, data.collection.link)), linkSchema);
+  static async read({ data }: LinkRows["object"], reader: Reader): Promise<Rows<LinkRowSchema>> {
+    return new Rows(new LinkRows(await collectionAt(reader, data.collection.link)), linkSchema());
   }
 
   readonly of = "linkRows";
-  readonly object: DataObject<DataOf<typeof LinkRows.schema>>;
+  readonly object: DataObject<typeof LinkRows.schema>;
 
   constructor(collection: Blobs) {
     super(collection);
@@ -91,8 +83,8 @@ class LinkRows extends RowsOfCollection<DataOf<typeof LinkRows.schema>> {
 
 export { LinkRows, RowsOfFunction };
 
-export const rowsOfFunction = <G extends ValueMap>(collection: Blobs, { name, rows }: NamedFunction<G>): Rows<G> =>
+export const rowsOfFunction = <T extends SchemaObject>(collection: Blobs, { name, rows }: NamedFunction<T>): Rows<T> =>
   new Rows(new RowsOfFunction(collection, name, rows), rows);
 
-export const linkRows = <C extends Blobs>(collection: C): Rows<LinkData<MemberOf<C>>> =>
-  rowsOfSharedSchema(new LinkRows(collection), linkSchema);
+export const linkRows = <C extends Blobs>(collection: C): Rows<LinkRowSchema<MemberOf<C>>> =>
+  new Rows(new LinkRows(collection), linkSchema<MemberOf<C>>());

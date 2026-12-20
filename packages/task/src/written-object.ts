@@ -1,13 +1,11 @@
 import { type DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { type Rows, recordedStatements } from "@estoc/query";
-import { type DataOf, link, schema, type UnixMilliseconds, unixMilliseconds } from "@estoc/schema";
+import { link, schema, type UnixMilliseconds, unixMilliseconds } from "@estoc/schema";
 import type { Batch } from "@estoc/store";
 
 export const writtenObjectSchema = schema("Written Object", { object: link(), at: unixMilliseconds() });
 
-export type WrittenObjectData = DataOf<typeof writtenObjectSchema>;
-
-export type WrittenObject = DataObject<WrittenObjectData>;
+export type WrittenObject = DataObject<typeof writtenObjectSchema>;
 
 export function writtenObjectsOf(
   objects: Iterable<Link<unknown>>,
@@ -22,4 +20,4 @@ export function writtenObjectsOf(
   };
 }
 
-export const recordedWrittenObjects: Rows<WrittenObjectData> = recordedStatements.rowsOf(writtenObjectSchema);
+export const recordedWrittenObjects: Rows<typeof writtenObjectSchema> = recordedStatements.rowsOf(writtenObjectSchema);

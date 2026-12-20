@@ -1,4 +1,4 @@
-import { ed25519, identityKit, type SecretKey, type SignatureData } from "@estoc/identity";
+import { ed25519, identityKit, type SecretKey, type signatureSchema } from "@estoc/identity";
 import { mailboxSchema } from "@estoc/mailbox";
 import {
   type Blob,
@@ -10,24 +10,13 @@ import {
   type TaggedObject,
 } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
-import { ascending, FunctionTable, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
+import { ascending, FunctionTable, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { ReceiveBundleTask, Tasks } from "@estoc/task";
-import {
-  cardSchema,
-  contactSchema,
-  contacts,
-  type GivenCardData,
-  givenCards,
-  messages,
-  type RecordedContactData,
-  type SignedMessageData,
-  type WrittenCardData,
-  writtenCards,
-} from "../src/index.ts";
+import { cardSchema, contactSchema, contacts, givenCards, messages, writtenCards } from "../src/index.ts";
 
 export const { publish, signatures } = identityKit;
 
@@ -59,7 +48,7 @@ export interface HeldObject {
   readonly blobs: readonly Blob[];
 }
 
-export type HeldSignature = HeldObject & { readonly link: Link<DataObject<SignatureData>> };
+export type HeldSignature = HeldObject & { readonly link: Link<DataObject<typeof signatureSchema>> };
 
 export function heldWith<L extends Link<TaggedObject>>(
   { link, blobs }: HeldObject & { readonly link: L },
@@ -95,7 +84,7 @@ export interface ListedContact {
   readonly at: number;
 }
 
-export async function contactsIn(queryable: Queryable, rows: Rows<RecordedContactData> = contacts) {
+export async function contactsIn(queryable: Queryable, rows: typeof contacts = contacts) {
   const listed: ListedContact[] = [];
   for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(
     rows.orderedBy(ascending("identifier"), ascending("name"), ascending("mailbox"), ascending("card")),
@@ -114,7 +103,7 @@ export interface ListedWrittenCard extends ListedContact {
   readonly signedIdentity: Link<unknown>;
 }
 
-export async function writtenCardsIn(queryable: Queryable, rows: Rows<WrittenCardData> = writtenCards) {
+export async function writtenCardsIn(queryable: Queryable, rows: typeof writtenCards = writtenCards) {
   const listed: ListedWrittenCard[] = [];
   for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(
     rows.orderedBy(ascending("identifier"), ascending("name"), ascending("mailbox"), ascending("card")),
@@ -132,16 +121,13 @@ export async function writtenCardsIn(queryable: Queryable, rows: Rows<WrittenCar
 
 export interface ListedMessage {
   readonly from: Link<unknown>;
-  readonly message: Link<DataObject<SignatureData>>;
+  readonly message: Link<DataObject<typeof signatureSchema>>;
   readonly to: Link<unknown>;
   readonly body: Link<unknown>;
   readonly at: number;
 }
 
-export async function messagesIn(
-  queryable: Queryable,
-  rows: Rows<SignedMessageData> = messages,
-): Promise<ListedMessage[]> {
+export async function messagesIn(queryable: Queryable, rows: typeof messages = messages): Promise<ListedMessage[]> {
   const listed: ListedMessage[] = [];
   for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(
     rows.orderedBy(ascending("at"), ascending("message")),
@@ -180,7 +166,7 @@ export interface ListedGivenCard {
 
 export async function givenCardsIn(
   queryable: Queryable,
-  rows: Rows<GivenCardData> = givenCards,
+  rows: typeof givenCards = givenCards,
 ): Promise<ListedGivenCard[]> {
   const listed: ListedGivenCard[] = [];
   for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(

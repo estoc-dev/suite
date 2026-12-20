@@ -9,7 +9,7 @@ const second = encodeObject(note, { text: "second" });
 const third = encodeObject(note, { text: "third" });
 const byLink = (blobs: readonly Blob[]) => new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
 const linksOf = (nodes: readonly LineageNodeObject[]) => nodes.map((node) => node.link);
-const nodeSchemaTitled = (title: string) =>
+const nodeSchemaTitled = <const T extends string>(title: T) =>
   schema(title, { previous: optional(link<LineageNodeObject>()), item: link() });
 
 describe("a lineage", () => {
@@ -27,6 +27,7 @@ describe("a lineage", () => {
       previous: new LinkValue(trunk.link),
       item: new LinkValue(second.link),
     });
+    // @ts-expect-error: an object of Draft Node is not one of Lineage Node.
     expect(() => new Lineage(head, trunk)).toThrow(
       `is written to ${head.descriptor}, not to ${lineageNodeSchema.link}`,
     );

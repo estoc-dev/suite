@@ -10,7 +10,7 @@ import { decodeTransport, type Mailbox, mailboxAt, type Options, type Transport 
 import { ReceiveAtMailboxTask } from "./receive-at-mailbox-task.ts";
 import { RecordMailboxKeyTask } from "./record-mailbox-key-task.ts";
 import { RecordOutboundTask } from "./record-outbound-task.ts";
-import { type MailboxData, type MailboxKeyData, mailboxKeySchema, mailboxSchema } from "./schema.ts";
+import { mailboxKeySchema, mailboxSchema } from "./schema.ts";
 
 export class Post {
   readonly #tasks: Tasks;
@@ -21,7 +21,7 @@ export class Post {
     this.#transports = transports;
   }
 
-  async outbox(mailbox: Link<DataObject<MailboxData>>): Promise<Outbox> {
+  async outbox(mailbox: Link<DataObject<typeof mailboxSchema>>): Promise<Outbox> {
     const boundMailbox = await mailboxAt(mailbox, await this.#tasks.reading(), { transports: this.#transports });
     return new Outbox(boundMailbox, this.#tasks);
   }
@@ -47,12 +47,16 @@ export class Post {
     return this.#inbox(mailbox, object.link, key);
   }
 
-  async inbox(key: Link<DataObject<MailboxKeyData>>): Promise<Inbox> {
+  async inbox(key: Link<DataObject<typeof mailboxKeySchema>>): Promise<Inbox> {
     const { mailbox, opener } = await readMailboxKey(key, await this.#tasks.reading());
     return this.#inbox(mailbox, key, opener);
   }
 
-  #inbox(mailbox: DataObject<MailboxData>, key: Link<DataObject<MailboxKeyData>>, opener: MailboxKey) {
+  #inbox(
+    mailbox: DataObject<typeof mailboxSchema>,
+    key: Link<DataObject<typeof mailboxKeySchema>>,
+    opener: MailboxKey,
+  ) {
     return new Inbox(mailbox, key, opener, this.#tasks);
   }
 }
@@ -66,7 +70,7 @@ export class Outbox {
     this.#tasks = tasks;
   }
 
-  get mailbox(): Link<DataObject<MailboxData>> {
+  get mailbox(): Link<DataObject<typeof mailboxSchema>> {
     return this.#mailbox.link;
   }
 
@@ -78,14 +82,14 @@ export class Outbox {
 }
 
 export class Inbox {
-  readonly key: Link<DataObject<MailboxKeyData>>;
-  readonly #mailbox: DataObject<MailboxData>;
+  readonly key: Link<DataObject<typeof mailboxKeySchema>>;
+  readonly #mailbox: DataObject<typeof mailboxSchema>;
   readonly #opener: MailboxKey;
   readonly #tasks: Tasks;
 
   constructor(
-    mailbox: DataObject<MailboxData>,
-    key: Link<DataObject<MailboxKeyData>>,
+    mailbox: DataObject<typeof mailboxSchema>,
+    key: Link<DataObject<typeof mailboxKeySchema>>,
     opener: MailboxKey,
     tasks: Tasks,
   ) {
@@ -95,7 +99,7 @@ export class Inbox {
     this.#tasks = tasks;
   }
 
-  get mailbox(): Link<DataObject<MailboxData>> {
+  get mailbox(): Link<DataObject<typeof mailboxSchema>> {
     return this.#mailbox.link;
   }
 

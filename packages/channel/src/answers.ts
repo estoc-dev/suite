@@ -1,4 +1,5 @@
 import {
+  type DataOf,
   type Link,
   type LinkValue,
   type Reader,
@@ -6,25 +7,24 @@ import {
   readObject,
   type SchemaObject,
   TaggedObject,
-  type ValueMap,
 } from "@estoc/object";
-import { type Call, type CallKind, callSchema, replySchema } from "./call.ts";
+import { type CallKind, callSchema, replySchema } from "./call.ts";
 import type { Channel } from "./channel.ts";
 import { type Attach, attachObject, decodeMessage, type Message, MessageWriter } from "./message.ts";
 
-type AttachResult = (call: Message<Call>, reply: MessageWriter) => Promise<LinkValue<unknown>>;
+type AttachResult = (call: Message<typeof callSchema>, reply: MessageWriter) => Promise<LinkValue<unknown>>;
 
 export interface Answer {
   readonly parametersSchema: Link<SchemaObject>;
   readonly attachResult: AttachResult;
 }
 
-export function answerTo<P extends ValueMap, R extends ValueMap>(
+export function answerTo<P extends SchemaObject, R extends SchemaObject>(
   kind: CallKind<P, R>,
   answer: (
-    parameters: NoInfer<P>,
+    parameters: NoInfer<DataOf<P>>,
     blobs: { readonly attachments: Reader; readonly attach: Attach },
-  ) => Promise<NoInfer<R>>,
+  ) => Promise<NoInfer<DataOf<R>>>,
 ): Answer {
   return {
     parametersSchema: kind.parameters.link,
@@ -40,7 +40,7 @@ export function answerTo<P extends ValueMap, R extends ValueMap>(
 const formatReason = (error: unknown): string =>
   (error instanceof Error ? error.message : String(error)).toWellFormed();
 
-async function replyTo(call: Message<Call>, attachResult: AttachResult): Promise<Uint8Array<ArrayBuffer>> {
+async function replyTo(call: Message<typeof callSchema>, attachResult: AttachResult): Promise<Uint8Array<ArrayBuffer>> {
   const { id } = call.data;
   try {
     const reply = new MessageWriter();
@@ -55,7 +55,7 @@ function answerEach(channel: Channel, attachResult: AttachResult): Promise<void>
   return new Promise((resolve) => {
     channel.receive(
       (message) => {
-        let call: Message<Call>;
+        let call: Message<typeof callSchema>;
         try {
           call = decodeMessage(message, callSchema);
         } catch {

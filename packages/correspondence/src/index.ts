@@ -1,12 +1,12 @@
 export { type CardData, cardSchema } from "./card.ts";
-export { type ContactData, contactSchema } from "./contact.ts";
+export { contactSchema } from "./contact.ts";
 export { contacts, type RecordedContactData } from "./contacts.ts";
 export { type GivenCardData, givenCards } from "./given-cards.ts";
 export { type CardOfCorrespondent, type CardsOfStore, latestCardGivenBy } from "./latest-card.ts";
 export { makeCard } from "./make-card.ts";
 export { MakeCardTask } from "./make-card-task.ts";
 export { type MessageData, messageSchema } from "./message.ts";
-export { messages, type SignedMessageData } from "./messages.ts";
+export { messages } from "./messages.ts";
 export { recordCard } from "./record-card.ts";
 export { RecordCardTask } from "./record-card-task.ts";
 export { sendMessage } from "./send-message.ts";

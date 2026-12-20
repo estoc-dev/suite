@@ -3,27 +3,24 @@ import {
   blobsOf,
   type DataObject,
   encodeObject,
-  type LinkValue,
+  type LinkItem,
   type Reader,
-  type ValueMap,
+  type SchemaObject,
 } from "@estoc/object";
-import { array, type DataOf, integer, link, schema, string } from "@estoc/schema";
-import { type Rows, rowsOfSharedSchema } from "./collection.ts";
+import { array, type IntegerItem, integer, link, schema, string } from "@estoc/schema";
+import { Rows } from "./collection.ts";
 import { rowsAt, type VariantOf, valuesAt, variantAt } from "./collection-at.ts";
 import { CollectionDerivation } from "./collection-derivation.ts";
 import { linkTo } from "./links.ts";
 import { fieldOf } from "./row-fields.ts";
 
-/**
- * why: one schema for the rows of every ordering, as for the rows of every join. Which rows are
- * put in order is told by the query and by the types.
- */
-export const orderedRowSchema = schema("Ordered Row", { index: integer(), row: link() });
+export type OrderedRowSchema<S extends SchemaObject = SchemaObject> = SchemaObject<{
+  readonly title: "Ordered Row";
+  readonly fields: { readonly index: IntegerItem; readonly row: LinkItem<DataObject<S>> };
+}>;
 
-export type OrderedRowData<F extends ValueMap = ValueMap> = {
-  readonly index: number;
-  readonly row: LinkValue<DataObject<F>>;
-};
+export const orderedRowSchema = <S extends SchemaObject = SchemaObject>(): OrderedRowSchema<S> =>
+  schema("Ordered Row", { index: integer(), row: link<DataObject<S>>() });
 
 export interface OrderingField<N extends string = string> {
   readonly field: N;
@@ -47,25 +44,25 @@ export type DirectedField = VariantOf<typeof directedFieldSchemas>;
  * - must: which value goes first is the queryable's to tell, and it puts the rows in one order each time
  *   it reads a snapshot, also those that hold the same under each field of `by`.
  */
-class RowsOrderedBy<F extends ValueMap = ValueMap> extends CollectionDerivation<DataOf<typeof RowsOrderedBy.schema>> {
+class RowsOrderedBy<S extends SchemaObject = SchemaObject> extends CollectionDerivation<typeof RowsOrderedBy.schema> {
   static readonly schema = schema("Rows Ordered By", { rows: link(), by: array(link()) });
 
-  static async read({ data }: RowsOrderedBy["object"], reader: Reader): Promise<Rows<OrderedRowData>> {
-    return rowsOfSharedSchema(
+  static async read({ data }: RowsOrderedBy["object"], reader: Reader): Promise<Rows<OrderedRowSchema>> {
+    return new Rows(
       new RowsOrderedBy(
         await rowsAt(reader, data.rows.link),
         await valuesAt(reader, data.by, (reader, link) => variantAt(reader, link, directedFieldSchemas)),
       ),
-      orderedRowSchema,
+      orderedRowSchema(),
     );
   }
 
   readonly of = "rowsOrderedBy";
-  readonly rows: Rows<F>;
+  readonly rows: Rows<S>;
   readonly by: readonly DirectedField[];
-  readonly object: DataObject<DataOf<typeof RowsOrderedBy.schema>>;
+  readonly object: DataObject<typeof RowsOrderedBy.schema>;
 
-  constructor(rows: Rows<F>, by: readonly DirectedField[]) {
+  constructor(rows: Rows<S>, by: readonly DirectedField[]) {
     for (const directedField of by) fieldOf(rows.rowSchema, directedField.object.data.field);
     super([rows]);
     this.rows = rows;
@@ -80,23 +77,23 @@ class RowsOrderedBy<F extends ValueMap = ValueMap> extends CollectionDerivation<
     return this.by.flatMap(({ object }) => blobsOf(object));
   }
 
-  collectionLinkedAt(field: string): Rows<F> | undefined {
+  collectionLinkedAt(field: string): Rows<S> | undefined {
     return field === "row" ? this.rows : undefined;
   }
 
-  override get ordering(): RowsOrderedBy<F> {
+  override get ordering(): RowsOrderedBy<S> {
     return this;
   }
 }
 
 export { RowsOrderedBy };
 
-const directedFieldOf = ({ field, direction }: OrderingField): DirectedField => ({
-  of: direction,
-  object: encodeObject(directedFieldSchemas[direction], { field }),
-});
+const directedFieldOf = ({ field, direction }: OrderingField): DirectedField =>
+  direction === "ascending"
+    ? { of: direction, object: encodeObject(directedFieldSchemas.ascending, { field }) }
+    : { of: direction, object: encodeObject(directedFieldSchemas.descending, { field }) };
 
-export const rowsOrderedBy = <F extends ValueMap>(
-  rows: Rows<F>,
+export const rowsOrderedBy = <S extends SchemaObject>(
+  rows: Rows<S>,
   by: readonly OrderingField[],
-): Rows<OrderedRowData<F>> => rowsOfSharedSchema(new RowsOrderedBy(rows, by.map(directedFieldOf)), orderedRowSchema);
+): Rows<OrderedRowSchema<S>> => new Rows(new RowsOrderedBy(rows, by.map(directedFieldOf)), orderedRowSchema<S>());

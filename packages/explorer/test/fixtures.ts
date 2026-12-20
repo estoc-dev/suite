@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Blob, encodeObject, LinkValue, schemaRoot, type ValueMap } from "@estoc/object";
+import { Blob, type DataOf, encodeObject, LinkValue, type SchemaObject, schemaRoot } from "@estoc/object";
 import { FunctionTable, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
@@ -25,7 +25,7 @@ export async function makeTemporaryFolder(): Promise<string> {
 export const memoryQueryable = (): Queryable =>
   new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(explorerApp.functions));
 
-export async function dataIn<F extends ValueMap>(queryable: Queryable, rows: Rows<F>): Promise<F[]> {
+export async function dataIn<F extends SchemaObject>(queryable: Queryable, rows: Rows<F>): Promise<DataOf<F>[]> {
   const snapshot = new QueryableSnapshot(queryable, await queryable.store.snapshot());
   return (await snapshot.rowsOf(rows)).map(({ data }) => data);
 }

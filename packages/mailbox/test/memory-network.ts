@@ -1,5 +1,5 @@
 import { type DataObject, encodeObject } from "@estoc/object";
-import { type DataOf, schema, string } from "@estoc/schema";
+import { schema, string } from "@estoc/schema";
 import { hex } from "@scure/base";
 import { type Route, type Transport, UndeliveredMessage } from "../src/index.ts";
 import { type MailboxBundle, mailboxBundle } from "./mailbox-bundle.ts";
@@ -27,7 +27,7 @@ interface QueueState {
 const transportSchema = schema("Memory transport", { name: string() });
 
 export class MemoryNetwork {
-  readonly transport: Transport<DataOf<typeof transportSchema>>;
+  readonly transport: Transport<typeof transportSchema>;
   readonly #faults: Faults;
   readonly #queues = new Map<string, QueueState>();
   #deliveries = 0;

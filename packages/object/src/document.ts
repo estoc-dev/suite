@@ -1,4 +1,5 @@
 import type { Problem } from "./problem.ts";
+import type { SetValue } from "./set.ts";
 import { encodedOrderOf } from "./set.ts";
 import {
   hasLoneSurrogate,
@@ -33,6 +34,74 @@ export type Item = ItemType & { readonly optional?: never };
 export type Field =
   | (ItemType & { readonly optional?: true })
   | { readonly type: (typeof typesWithItems)[number]; readonly items: Item; readonly optional?: never };
+
+declare const target: unique symbol;
+
+/**
+ * - why: a document does not say what a link leads to, so the type of a link field tells it apart, and no bytes
+ *   hold it.
+ * - why: the member is not optional, so that a link field written with no such type is not taken for one that leads
+ *   to anything named.
+ */
+export type LinkItem<T = unknown> = {
+  readonly type: "link";
+  readonly optional?: never;
+  readonly [target]: T;
+};
+
+type ValuesOfItems = {
+  readonly bytes: Uint8Array;
+  readonly integer: number;
+  readonly string: string;
+  readonly boolean: boolean;
+};
+
+type ValueOfItem<I> = I extends { readonly type: infer K }
+  ? K extends keyof ValuesOfItems
+    ? ValuesOfItems[K]
+    : K extends "link"
+      ? LinkValue<I extends { readonly [target]: infer T } ? T : unknown>
+      : never
+  : never;
+
+type HeldFieldValue<F> = F extends { readonly type: infer K; readonly items: infer I }
+  ? K extends "set"
+    ? SetValue<ValueOfItem<I>>
+    : readonly ValueOfItem<I>[]
+  : ValueOfItem<F>;
+
+/**
+ * - why: a field whose type does not say that it is held counts as one that may be left out, as a field read of a
+ *   schema tells the compiler no more than that it may be either.
+ * - why: `type` is asked for besides, as a type whose members may all be left out takes none that names no member
+ *   of it, and a field written with no `optional` names none.
+ */
+type FieldValue<F> = F extends { readonly type: string; readonly optional?: never }
+  ? HeldFieldValue<F>
+  : HeldFieldValue<F> | undefined;
+
+/**
+ * - why: told of each field apart and not read of the data, as data whose names the types are not told is a map of
+ *   the values held, which tells of no field that it may be left out.
+ * - why: where a name is not told, no field is told apart, one named besides included, as the data written with the
+ *   schema is that map, and a field told apart would be read as holding less than is written under it.
+ */
+export type FieldValues<F extends SchemaDocument["fields"] = SchemaDocument["fields"]> = string extends keyof F
+  ? { readonly [name: string]: FieldValue<F[string]> }
+  : { readonly [N in keyof F]: FieldValue<F[N]> };
+
+/** why: none where the names are not told, so that data read with a schema of any fields stays a map of values. */
+type OptionalIn<F> = string extends keyof F
+  ? never
+  : { [N in keyof F]: undefined extends FieldValue<F[N]> ? N : never }[keyof F];
+
+export type DataOfFields<F extends SchemaDocument["fields"]> = {
+  readonly [N in Exclude<keyof F, OptionalIn<F>>]: HeldFieldValue<F[N]>;
+} & {
+  readonly [N in OptionalIn<F>]?: HeldFieldValue<F[N]>;
+} extends infer D
+  ? { readonly [N in keyof D]: D[N] }
+  : never;
 
 export const itemsOf = (field: Field): Item | undefined => ("items" in field ? field.items : undefined);
 

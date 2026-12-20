@@ -3,10 +3,10 @@ import { link, schema } from "@estoc/schema";
 import { actionOver } from "@estoc/task";
 import type { Options } from "./mailbox.ts";
 import { Post } from "./post.ts";
-import { type MailboxData, mailboxSchema } from "./schema.ts";
+import { mailboxSchema } from "./schema.ts";
 
 export const send = actionOver(
-  schema("Send", { root: link(), mailbox: link<DataObject<MailboxData>>() }),
+  schema("Send", { root: link(), mailbox: link<DataObject<typeof mailboxSchema>>() }),
   schema("Sent Bundle", { outbound: link<DataObject>() }),
   async ({ root, mailbox }, tasks, environment: Options) => {
     const outbox = await new Post(tasks, environment).outbox(mailbox.link);

@@ -11,7 +11,6 @@ import {
   LinkValue,
   ObjectValue,
   objectFormat,
-  type SchemaObject,
 } from "../src/index.ts";
 import { schemaTaking } from "./documents.ts";
 
@@ -20,18 +19,15 @@ interface Text {
   readonly text: string;
 }
 
-type PlainData = { readonly text: string };
-type QuoteData = { readonly quotes: LinkValue<unknown> };
-
-const plain: SchemaObject<PlainData> = encodeSchema({ title: "Plain", fields: { text: { type: "string" } } });
-const quote: SchemaObject<QuoteData> = encodeSchema({ title: "Quote", fields: { quotes: { type: "link" } } });
+const plain = encodeSchema({ title: "Plain", fields: { text: { type: "string" } } });
+const quote = encodeSchema({ title: "Quote", fields: { quotes: { type: "link" } } });
 const other = schemaTaking("text");
 
-const plainText: Implementation<Text, PlainData> = {
+const plainText: Implementation<Text, typeof plain> = {
   schema: plain,
   read: ({ link, data }) => ({ link, text: data.text }),
 };
-const quotedText: Implementation<Text, QuoteData> = {
+const quotedText: Implementation<Text, typeof quote> = {
   schema: quote,
   async read({ link, data }, reader) {
     const quoted = await texts.read(data.quotes.link, reader);

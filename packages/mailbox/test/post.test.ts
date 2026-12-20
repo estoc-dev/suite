@@ -9,7 +9,6 @@ import { TableQueryable } from "@estoc/table";
 import { inboundSchema, ReceiveBundleTask, Tasks } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import {
-  type MailboxData,
   MailboxKey,
   mailboxAt,
   mailboxKeySchema,
@@ -60,7 +59,7 @@ async function openReceiver(network: MemoryNetwork, backend = new BlobsBackend(n
 async function sendTo(
   network: MemoryNetwork,
   queryable: Queryable,
-  mailbox: Link<DataObject<MailboxData>>,
+  mailbox: Link<DataObject<typeof mailboxSchema>>,
   blobs: Blob[],
 ) {
   await (await mailboxAt(mailbox, queryable.store, { transports: [network.transport] })).send(signature.link, blobs);

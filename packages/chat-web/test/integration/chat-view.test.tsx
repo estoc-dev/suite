@@ -5,7 +5,7 @@ import { portChannel } from "@estoc/channel";
 import { writeTextMessage } from "@estoc/chat";
 import { chatMessagesList, givenCardsList, writtenCardsList } from "@estoc/chat/app";
 import { makeCard, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
-import type { SignatureData } from "@estoc/identity";
+import type { signatureSchema } from "@estoc/identity";
 import type { DataObject, LinkValue } from "@estoc/object";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -60,6 +60,9 @@ function show({ client, growth }: Page, carrierOrigin: string, source: Source = 
   });
   return root;
 }
+
+// why: the compiler refuses `===` between an action of any schemas and one of the schemas it is told.
+const isSameAction = (one: object, other: object) => one === other;
 
 const buttonNamed = (root: HTMLElement, name: string) =>
   Array.from(root.querySelectorAll("button")).find((button) => button.textContent === name);
@@ -128,7 +131,7 @@ async function recordCardOf(other: Page, { client }: Page) {
   const { file } = await writtenCardAt(other);
   const { root } = (await client.perform(receiveBundleFile, { file })).result.data;
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: `recordCard` reads the root as a card of `signatureSchema`, and refuses one of another schema.
-  await client.perform(recordCard, { card: root as LinkValue<DataObject<SignatureData>> });
+  await client.perform(recordCard, { card: root as LinkValue<DataObject<typeof signatureSchema>> });
   return root;
 }
 
@@ -588,7 +591,7 @@ describe("the page of a chat with two contacts", () => {
     } = await showWithContacts(origin, ["Bob", "Carol"], (client) => ({
       rowsOf: (...parameters) => client.rowsOf(...parameters),
       perform: (action, request) =>
-        action === writeTextMessage && isWritingHeld ? heldWriting.promise : client.perform(action, request),
+        isSameAction(action, writeTextMessage) && isWritingHeld ? heldWriting.promise : client.perform(action, request),
       bundleFileOf: (card) => client.bundleFileOf(card),
     }));
     contactNamed(root, "Bob")?.click();
@@ -628,7 +631,7 @@ describe("the page of a chat with two contacts", () => {
     } = await showWithContacts(origin, ["Bob", "Carol"], (client) => ({
       rowsOf: (...parameters) => client.rowsOf(...parameters),
       perform: (action, request) =>
-        action === sendMessage && isSendHeld ? heldSend.promise : client.perform(action, request),
+        isSameAction(action, sendMessage) && isSendHeld ? heldSend.promise : client.perform(action, request),
       bundleFileOf: (card) => client.bundleFileOf(card),
     }));
     contactNamed(root, "Bob")?.click();

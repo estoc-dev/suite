@@ -1,4 +1,13 @@
-import type { Blob, DataObject, LinkValue, SchemaObject, SetValue, TaggedObject, ValueMap } from "@estoc/object";
+import type {
+  Blob,
+  DataObject,
+  FieldValues,
+  FieldValuesOf,
+  LinkValue,
+  SchemaObject,
+  SetValue,
+  TaggedObject,
+} from "@estoc/object";
 import { Blobs, type ClassOf, type MemberOf } from "./blobs.ts";
 import type { CollectionQuery } from "./collection-query.ts";
 import { fieldsHoldingSame, type SameFields } from "./joins.ts";
@@ -14,15 +23,15 @@ export { Blobs, type ClassOf, type MemberOf, Objects, Rows };
 /** why: links are compared as addresses, so a link is compared with one that is said to link to anything. */
 export type ValueComparedWith<T> = T extends LinkValue<unknown> ? LinkValue<unknown> : Extract<T, ComparedValue>;
 
-export type LinkedField<F extends ValueMap> = FieldGiving<F, LinkValue<unknown>>;
+export type LinkedField<F extends FieldValues> = FieldGiving<F, LinkValue<unknown>>;
 
 export type MemberLinkedBy<T> = T extends LinkValue<infer M extends Blob> ? M : never;
 
-export type FieldGiving<F extends ValueMap, T> = {
+export type FieldGiving<F extends FieldValues, T> = {
   [M in keyof F & string]: [F[M]] extends [T] ? M : never;
 }[keyof F & string];
 
-export type FieldTaking<G extends ValueMap, T> = {
+export type FieldTaking<G extends FieldValues, T> = {
   [N in keyof G & string]: [T] extends [G[N]] ? N : never;
 }[keyof G & string];
 
@@ -32,13 +41,17 @@ export type FieldTaking<G extends ValueMap, T> = {
  * - why: a row that leaves the link out has no row to take a field of, so where the link may be left out
  *   the field is given to one that may be left out alone.
  */
-export type FieldGivingAt<F extends ValueMap, K extends keyof F, T> =
-  NonNullable<F[K]> extends LinkValue<DataObject<infer L extends ValueMap>>
-    ? { [M in keyof L & string]: [L[M] | Extract<F[K], undefined>] extends [T] ? M : never }[keyof L & string]
+export type FieldGivingAt<F extends FieldValues, K extends keyof F, T> =
+  NonNullable<F[K]> extends LinkValue<DataObject<infer L extends SchemaObject>>
+    ? {
+        [M in keyof FieldValuesOf<L> & string]: [FieldValuesOf<L>[M] | Extract<F[K], undefined>] extends [T]
+          ? M
+          : never;
+      }[keyof FieldValuesOf<L> & string]
     : never;
 
 /** why: a field is joined with one that holds the same type and not one that fits it, as the two are held to be the same value. */
-export type FieldJoinedWith<G extends ValueMap, T> = [ValueComparedWith<T>] extends [never]
+export type FieldJoinedWith<G extends FieldValues, T> = [ValueComparedWith<T>] extends [never]
   ? never
   : {
       [M in keyof G & string]: [ValueComparedWith<G[M]>] extends [ValueComparedWith<T>]
@@ -62,7 +75,7 @@ type ValueOrdered<T> =
       : ItemOrdered<T>;
 
 /** why: a field that may be left out is taken by the type of what it holds, since a row that leaves it out is not kept. */
-export type FieldOrderedWith<F extends ValueMap, T> = {
+export type FieldOrderedWith<F extends FieldValues, T> = {
   [M in keyof F & string]: [ValueOrdered<NonNullable<F[M]>>] extends [ValueOrdered<NonNullable<T>>]
     ? [ValueOrdered<NonNullable<T>>] extends [ValueOrdered<NonNullable<F[M]>>]
       ? M
@@ -70,7 +83,7 @@ export type FieldOrderedWith<F extends ValueMap, T> = {
     : never;
 }[keyof F & string];
 
-export type OptionalField<F extends ValueMap> = {
+export type OptionalField<F extends FieldValues> = {
   [M in keyof F & string]: undefined extends F[M] ? M : never;
 }[keyof F & string];
 
@@ -91,15 +104,18 @@ export class SameFieldsTold {
 }
 
 /**
- * - why: the variance is written out, since `F` and `G` stand only in the bounds of `same`, which the
+ * - why: the variance is written out, since `S` and `T` stand only in the bounds of `same`, which the
  *   compiler does not compare, and a function written for sides of other fields would be taken.
- * - why: `F` is `out`, and the list that a function gives is not held to both sides as the fields that rows
- *   take are, since `Rows` hands `F` on and takes rows of narrower types for rows of wider ones, while two
+ * - why: `S` is `out`, and the list that a function gives is not held to both sides as the fields that rows
+ *   take are, since `Rows` hands `S` on and takes rows of narrower types for rows of wider ones, while two
  *   fields that hold the same hold one type. A function written for wider types is taken, and declaring the
  *   rows refuses two fields it tells that hold two types here.
  */
-export class JoinedSides<out F extends ValueMap, in out G extends ValueMap> {
-  same<N extends keyof F & string, M extends FieldJoinedWith<G, F[N]>>(field: N, rightField: M): SameFieldsTold {
+export class JoinedSides<out S extends SchemaObject, in out T extends SchemaObject> {
+  same<N extends keyof FieldValuesOf<S> & string, M extends FieldJoinedWith<FieldValuesOf<T>, FieldValuesOf<S>[N]>>(
+    field: N,
+    rightField: M,
+  ): SameFieldsTold {
     return new SameFieldsTold(fieldsHoldingSame(field, rightField));
   }
 }
@@ -109,49 +125,58 @@ export class JoinedSides<out F extends ValueMap, in out G extends ValueMap> {
  * told by a method of other rows or kept from another list. The calls are held as well, so that a name
  * that does not fit is refused where it is written.
  */
-export type TakenFieldFitting<F extends ValueMap, G extends ValueMap> =
+export type TakenFieldFitting<S extends SchemaObject, T extends SchemaObject> =
   | {
-      [N in keyof G & string]: readonly [N, { readonly take: "field"; readonly name: FieldGiving<F, G[N]> }];
-    }[keyof G & string]
+      [N in keyof FieldValuesOf<T> & string]: readonly [
+        N,
+        { readonly take: "field"; readonly name: FieldGiving<FieldValuesOf<S>, FieldValuesOf<T>[N]> },
+      ];
+    }[keyof FieldValuesOf<T> & string]
   | {
-      [N in keyof G & string]: {
-        [K in keyof F & string]: readonly [
+      [N in keyof FieldValuesOf<T> & string]: {
+        [K in keyof FieldValuesOf<S> & string]: readonly [
           N,
-          { readonly take: "fieldAt"; readonly link: K; readonly name: FieldGivingAt<F, K, G[N]> },
+          {
+            readonly take: "fieldAt";
+            readonly link: K;
+            readonly name: FieldGivingAt<FieldValuesOf<S>, K, FieldValuesOf<T>[N]>;
+          },
         ];
-      }[keyof F & string];
-    }[keyof G & string]
-  | readonly [FieldTaking<G, LinkValue<DataObject<F>>>, { readonly take: "link" }];
+      }[keyof FieldValuesOf<S> & string];
+    }[keyof FieldValuesOf<T> & string]
+  | readonly [FieldTaking<FieldValuesOf<T>, LinkValue<DataObject<S>>>, { readonly take: "link" }];
 
 /**
  * why: each field is told what it takes in a call of its own and not under a key of one object, since
  * the types check a name that is given alone against the fields of the schema, and let an object
  * have keys that the schema has not.
  */
-export class TakenFields<F extends ValueMap, G extends ValueMap> {
-  field<N extends keyof G & string, M extends FieldGiving<F, G[N]>>(
+export class TakenFields<S extends SchemaObject, T extends SchemaObject> {
+  field<N extends keyof FieldValuesOf<T> & string, M extends FieldGiving<FieldValuesOf<S>, FieldValuesOf<T>[N]>>(
     rowField: N,
     field: M,
   ): readonly [N, { readonly take: "field"; readonly name: M }] {
     return [rowField, { take: "field", name: field }];
   }
 
-  fieldAt<N extends keyof G & string, K extends keyof F & string, M extends FieldGivingAt<F, K, G[N]>>(
-    rowField: N,
-    link: K,
-    field: M,
-  ): readonly [N, { readonly take: "fieldAt"; readonly link: K; readonly name: M }] {
+  fieldAt<
+    N extends keyof FieldValuesOf<T> & string,
+    K extends keyof FieldValuesOf<S> & string,
+    M extends FieldGivingAt<FieldValuesOf<S>, K, FieldValuesOf<T>[N]>,
+  >(rowField: N, link: K, field: M): readonly [N, { readonly take: "fieldAt"; readonly link: K; readonly name: M }] {
     return [rowField, { take: "fieldAt", link, name: field }];
   }
 
-  link<N extends FieldTaking<G, LinkValue<DataObject<F>>>>(rowField: N): readonly [N, { readonly take: "link" }] {
+  link<N extends FieldTaking<FieldValuesOf<T>, LinkValue<DataObject<S>>>>(
+    rowField: N,
+  ): readonly [N, { readonly take: "link" }] {
     return [rowField, { take: "link" }];
   }
 }
 
 /** why: the members are taken whole and not each of a union apart, as members of two kinds are of the class common to both. */
-export type CollectionOf<M extends Blob> = [M] extends [DataObject<infer G extends ValueMap>]
-  ? Rows<G>
+export type CollectionOf<M extends Blob> = [M] extends [DataObject<infer S extends SchemaObject>]
+  ? Rows<S>
   : [M] extends [TaggedObject]
     ? Objects
     : Blobs;
@@ -161,15 +186,11 @@ export const membersTold = (collection: Blobs): string => {
   return collection instanceof Objects ? "objects" : "blobs";
 };
 
-export const isRows = (collection: Blobs): collection is Rows<ValueMap> => collection instanceof Rows;
+export const isRows = (collection: Blobs): collection is Rows<SchemaObject> => collection instanceof Rows;
 
-export function requireRows(collection: Blobs): asserts collection is Rows<ValueMap> {
+export function requireRows(collection: Blobs): asserts collection is Rows<SchemaObject> {
   if (!isRows(collection)) throw new Error(`the members are ${membersTold(collection)}, which hold no fields`);
 }
-
-export const rowsOfSharedSchema = <F extends ValueMap>(query: CollectionQuery, rowSchema: SchemaObject): Rows<F> =>
-  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the schema is shared by the rows of every kind alike and says that a field holds a link and not what the link leads to, which the types tell alone.
-  new Rows(query, rowSchema as SchemaObject<F>);
 
 export function collectionLike(collection: Blobs, query: CollectionQuery): Blobs {
   if (collection instanceof Rows) return new Rows(query, collection.rowSchema);

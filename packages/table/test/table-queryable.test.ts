@@ -1,4 +1,12 @@
-import { Blob, type DataObject, encodeObject, LinkValue, readObjectFitting, type ValueMap } from "@estoc/object";
+import {
+  Blob,
+  type DataObject,
+  type DataOf,
+  encodeObject,
+  LinkValue,
+  readObjectFitting,
+  type SchemaObject,
+} from "@estoc/object";
 import {
   ascending,
   committedBlobs,
@@ -7,11 +15,12 @@ import {
   heldBlobs,
   heldObjects,
   NamedFunction,
+  type OrderedRowSchema,
   type Rows,
   recordedStatements,
   rowsInOrderOf,
 } from "@estoc/query";
-import { type DataOf, integer, link, schema, string } from "@estoc/schema";
+import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, recordSchema, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { quoted, readText, runOn, sql } from "@estoc/store/sqlite";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
@@ -30,7 +39,7 @@ const card = schema("Card", { at: integer(), to: link(), name: string() });
 const cards = heldBlobs.rowsOf(card);
 const other = schema("Other", { at: integer() });
 
-type Card = DataObject<DataOf<typeof card>>;
+type Card = DataObject<typeof card>;
 
 const here = new Blob(new TextEncoder().encode("here"));
 
@@ -62,8 +71,10 @@ const pointers = cards.rowsTaking(pointer, (taking) => [taking.field("to", "to")
 const pointersInOrder = pointers.orderedBy(ascending("to"));
 const pointersReadAgainInOrder = pointersInOrder.blobsLinkedAt("row").rowsOf(pointer).orderedBy(ascending("to"));
 const otherPointers = cards.rowsTaking(schema("Other Pointer", { to: link() }), (taking) => [taking.field("to", "to")]);
-const pointersOfTwoSchemasInOrder = pointersInOrder.union(otherPointers.orderedBy(ascending("to")));
-const pointersAndCardsInOrder = pointersInOrder.union(cards.orderedBy(ascending("at")));
+// why: typed as ordered rows of any schema, as each union below is of ordered rows that link to rows of two schemas.
+const rowsOfAnySchemaInOrder: Rows<OrderedRowSchema<SchemaObject>> = pointersInOrder;
+const pointersOfTwoSchemasInOrder = rowsOfAnySchemaInOrder.union(otherPointers.orderedBy(ascending("to")));
+const pointersAndCardsInOrder = rowsOfAnySchemaInOrder.union(cards.orderedBy(ascending("at")));
 const linkedUnknown = "and nothing tells whether those are blobs or rows given of others, so tables do not read them";
 
 describe("the rows a table queryable reads", () => {
@@ -210,12 +221,12 @@ describe("the rows a table queryable reads", () => {
     const store = newStore();
     const queryable = new TableQueryable(store);
     const snapshot = await store.snapshot();
-    const pointing = schema("Pointing", { pointer: link<DataObject<DataOf<typeof pointer>>>() });
+    const pointing = schema("Pointing", { pointer: link<DataObject<typeof pointer>>() });
     const copiedTwice = pointers
       .rowsTaking(pointing, (taking) => [taking.link("pointer")])
       .orderedBy(ascending("pointer"))
       .rowsTaking(pointing, (taking) => [taking.fieldAt("pointer", "row", "pointer")]);
-    const refusedReads: readonly (readonly [Rows<ValueMap>, string])[] = [
+    const refusedReads: readonly (readonly [Rows<SchemaObject>, string])[] = [
       [
         pointersOfTwoSchemasInOrder.blobsLinkedAt("row").rowsOf(pointer),
         `rows of Pointer are given of what rows of Ordered Row link to under row, ${linkedUnknown}`,
@@ -330,7 +341,7 @@ describe("the rows given of each group that a table queryable reads", () => {
     const queryable = new TableQueryable(store);
     const snapshot = await store.snapshot();
     const refusal = "rows of Joined Row are given of each group of Card and read none of it, which tables do not read";
-    type Group = Rows<DataOf<typeof card>>;
+    type Group = Rows<typeof card>;
     const grouped = cards.groupedBy("name");
     const pairsOf = (left: Group, right: Group) => left.rowsJoinedWhere(right, (sides) => [sides.same("at", "at")]);
     const pairsJoinedToOuter = (left: (outer: Group, inner: Group) => Group) =>
@@ -338,7 +349,7 @@ describe("the rows given of each group that a table queryable reads", () => {
         grouped.rowsOfEachGroup((inner) => pairsOf(left(outer, inner), inner).rowsJoinedAt("left", outer)),
       );
 
-    const expectRefused = async <F extends ValueMap>(rows: Rows<F>) => {
+    const expectRefused = async <F extends SchemaObject>(rows: Rows<F>) => {
       await expect(queryable.readsAt(snapshot).rowsOf(rows)).rejects.toThrow(refusal);
       await expect(queryable.readsAt(snapshot).rowCountOf(rows)).rejects.toThrow(refusal);
     };
@@ -352,10 +363,10 @@ describe("the rows given of each group that a table queryable reads", () => {
   it("are refused where they read a group within the group of which rows are given elsewhere, whether or not there are rows to group, and no table is made", async () => {
     const refusal =
       "are given of each group of Card and read a group within it of which rows are given elsewhere, which tables do not read";
-    type Group = Rows<DataOf<typeof card>>;
+    type Group = Rows<typeof card>;
     const named = cards.groupedBy("name");
     const pairsOf = (left: Group, right: Group) => left.rowsJoinedWhere(right, (sides) => [sides.same("at", "at")]);
-    const ofEachPartByAt = <F extends ValueMap>(rowsGivenOf: (part: Group) => Rows<F>) =>
+    const ofEachPartByAt = <F extends SchemaObject>(rowsGivenOf: (part: Group) => Rows<F>) =>
       named.rowsOfEachGroup((ofOneName) => ofOneName.groupedBy("at").rowsOfEachGroup(rowsGivenOf));
     const pairedWithAnyName = (part: Group) => named.rowsOfEachGroup((ofOneName) => pairsOf(part, ofOneName));
     const pairedWithPartAgain = (left: Group, right: Group) =>
@@ -366,7 +377,7 @@ describe("the rows given of each group that a table queryable reads", () => {
     for (const store of [newStore(), filledStore]) {
       const queryable = new TableQueryable(store);
       const snapshot = await store.snapshot();
-      const expectRefused = async <F extends ValueMap>(rows: Rows<F>) => {
+      const expectRefused = async <F extends SchemaObject>(rows: Rows<F>) => {
         await expect(queryable.readsAt(snapshot).rowsOf(rows)).rejects.toThrow(refusal);
         await expect(queryable.readsAt(snapshot).rowCountOf(rows)).rejects.toThrow(refusal);
       };

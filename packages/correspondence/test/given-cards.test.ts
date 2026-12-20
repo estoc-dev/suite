@@ -1,8 +1,7 @@
 import { LinkValue } from "@estoc/object";
-import type { Rows } from "@estoc/query";
 import { perform } from "@estoc/task";
 import { describe, expect, it } from "vitest";
-import { type GivenCardData, givenCards, sendMessage, writeMessage } from "../src/index.ts";
+import { givenCards, sendMessage, writeMessage } from "../src/index.ts";
 import {
   type Correspondent,
   Correspondents,
@@ -95,7 +94,7 @@ describe("the given cards of a store", () => {
     const fromBob = await giveCardOf(bob, alice);
     await receiveWhatWaits(alice);
     const fromAlice = await giveCardOf(alice, bob);
-    const messagesIn = async (rows: Rows<GivenCardData>) =>
+    const messagesIn = async (rows: typeof givenCards) =>
       (await givenCardsIn(alice.queryable, rows)).map(({ message }) => message);
     expect(await messagesIn(givenCards.rowsWhere("from", new LinkValue(b)))).toEqual([fromBob.message.link]);
     expect(await messagesIn(givenCards.rowsWhere("to", new LinkValue(b)))).toEqual([fromAlice.message.link]);

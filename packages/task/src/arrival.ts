@@ -1,11 +1,9 @@
 import { ascending, type Rows, recordedStatements } from "@estoc/query";
-import { type DataOf, link, schema, unixMilliseconds } from "@estoc/schema";
+import { link, schema, unixMilliseconds } from "@estoc/schema";
 import { inboundSchema } from "./inbound.ts";
 import { recordedWrittenObjects } from "./written-object.ts";
 
 export const arrivalSchema = schema("Arrival", { object: link(), at: unixMilliseconds() });
-
-export type ArrivalData = DataOf<typeof arrivalSchema>;
 
 const rootArrivals = recordedStatements
   .rowsOf(inboundSchema)
@@ -22,7 +20,7 @@ const rootArrivals = recordedStatements
  * by someone else change no time unless they are recorded as coming in.
  * why: a Written Object can link to a blob with no closure of its own, so the closure join alone would omit that blob.
  */
-export const earliestArrivals: Rows<ArrivalData> = rootArrivals
+export const earliestArrivals: Rows<typeof arrivalSchema> = rootArrivals
   .rowsJoinedAtClosureOf("object")
   .rowsTaking(arrivalSchema, (taking) => [taking.field("object", "right"), taking.fieldAt("at", "left", "at")])
   .union(rootArrivals)

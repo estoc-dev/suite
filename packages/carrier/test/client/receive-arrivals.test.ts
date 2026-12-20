@@ -1,10 +1,10 @@
 import { type App, Client, listedAction, Runtime } from "@estoc/app";
 import { type Channel, portChannel } from "@estoc/channel";
-import { type MailboxData, mailboxSchema, Post, type Transport } from "@estoc/mailbox";
+import { mailboxSchema, Post, type Transport } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { type Blob, type DataObject, encodeObject, type Link, readObject, readObjectNaming } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
-import { type DataOf, schema, string } from "@estoc/schema";
+import { schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { inboundSchema, Tasks } from "@estoc/task";
@@ -93,12 +93,12 @@ async function receiverAt(origin: string, backend = new BlobsBackend(nodeDatabas
   };
 }
 
-async function urlOf(queryable: Queryable, mailbox: Link<DataObject<MailboxData>>): Promise<URL> {
+async function urlOf(queryable: Queryable, mailbox: Link<DataObject<typeof mailboxSchema>>): Promise<URL> {
   const { transport } = (await readObject(queryable.store, mailbox, mailboxSchema)).data;
   return new URL((await readObject(queryable.store, transport.link, httpTransport.schema)).data.url);
 }
 
-async function sendNote(queryable: Queryable, mailbox: Link<DataObject<MailboxData>>, sentNote = note) {
+async function sendNote(queryable: Queryable, mailbox: Link<DataObject<typeof mailboxSchema>>, sentNote = note) {
   const sender = memoryQueryable();
   await sender.store.commit({
     roots: [mailbox, sentNote.link],
@@ -108,7 +108,11 @@ async function sendNote(queryable: Queryable, mailbox: Link<DataObject<MailboxDa
   await (await post.outbox(mailbox)).send(sentNote.link);
 }
 
-async function waitingCountAt(mailboxes: Mailboxes, queryable: Queryable, mailbox: Link<DataObject<MailboxData>>) {
+async function waitingCountAt(
+  mailboxes: Mailboxes,
+  queryable: Queryable,
+  mailbox: Link<DataObject<typeof mailboxSchema>>,
+) {
   return (await mailboxes.waitingCiphertexts((await urlOf(queryable, mailbox)).pathname.slice(1), 0)).length;
 }
 
@@ -177,7 +181,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
     const { origin, channelCount } = await startCarrier();
     const { queryable, openInbox, runTriggers } = await receiverAt(origin);
     const queueSchema = schema("Queue transport", { name: string() });
-    const queueTransport: Transport<DataOf<typeof queueSchema>> = {
+    const queueTransport: Transport<typeof queueSchema> = {
       schema: queueSchema,
       routeTo: () => ({ deliver: async () => {} }),
     };

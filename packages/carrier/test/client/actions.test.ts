@@ -5,13 +5,7 @@ import type { Queryable } from "@estoc/query";
 import { inboundSchema, perform, Tasks, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { heldLinksIn, recordedStatementsIn } from "../../../query/test/links-read.ts";
-import {
-  fetchMailboxOffer,
-  type MailboxOfferData,
-  mailboxOfferSchema,
-  openInbox,
-  originSchema,
-} from "../../src/index.ts";
+import { fetchMailboxOffer, mailboxOfferSchema, openInbox, originSchema } from "../../src/index.ts";
 import type { Mailboxes } from "../../src/mailboxes.ts";
 import { memoryCarrier, memoryQueryable, startCarrier, startServer, terms } from "../fixtures.ts";
 
@@ -27,7 +21,10 @@ async function clientAtCarrier() {
   return { origin, mailboxes, close, queryable, offer: await fetchOffer(origin, queryable) };
 }
 
-async function openInboxAndReadUrl(offer: LinkValue<DataObject<MailboxOfferData>>, queryable: Queryable): Promise<URL> {
+async function openInboxAndReadUrl(
+  offer: LinkValue<DataObject<typeof mailboxOfferSchema>>,
+  queryable: Queryable,
+): Promise<URL> {
   const { mailbox } = (await perform(tasksOf(queryable), openInbox, { offer })).result.data;
   const { transport } = (await readObject(queryable.store, mailbox.link, mailboxSchema)).data;
   return new URL((await readObject(queryable.store, transport.link, httpTransport.schema)).data.url);

@@ -2,6 +2,7 @@ import {
   type Blob,
   blobsOf,
   type DataObject,
+  type DataOf,
   digestOf,
   encodeObject,
   type Implementation,
@@ -11,7 +12,7 @@ import {
   type Reader,
   readObject,
 } from "@estoc/object";
-import { bytes, type DataOf, link, schema } from "@estoc/schema";
+import { bytes, link, schema } from "@estoc/schema";
 import { equalBytes } from "@noble/curves/utils.js";
 import { concatBytes } from "@noble/hashes/utils.js";
 import { isSameKey, verify } from "./key/interface.ts";
@@ -36,11 +37,11 @@ export type SignatureData = DataOf<typeof signatureSchema>;
 const keyDigestLength = 32;
 
 /** must: who has to sign, in what role and by when are for the application that reads the object to check. */
-export class Signature extends Model<SignatureData> {
+export class Signature extends Model<typeof signatureSchema> {
   readonly signedIdentity: SignedIdentity;
   readonly key: Key;
 
-  constructor(object: DataObject<SignatureData>, signedIdentity: SignedIdentity) {
+  constructor(object: DataObject<typeof signatureSchema>, signedIdentity: SignedIdentity) {
     super(object);
     const { data } = object;
     if (data.signedIdentity.link !== signedIdentity.link) {
@@ -75,7 +76,7 @@ export class Signature extends Model<SignatureData> {
  */
 export class Signatures {
   readonly schema = signatureSchema;
-  readonly implementation: Implementation<Signature, SignatureData> = {
+  readonly implementation: Implementation<Signature, typeof signatureSchema> = {
     schema: signatureSchema,
     read: (signature, reader) => this.verify(signature, reader),
   };
@@ -85,7 +86,7 @@ export class Signatures {
     this.#signedIdentities = signedIdentities;
   }
 
-  async verify(signature: DataObject<SignatureData>, reader: Reader): Promise<Signature> {
+  async verify(signature: DataObject<typeof signatureSchema>, reader: Reader): Promise<Signature> {
     if (signature.schema.link !== this.schema.link) throw new Error(`a signature is written to ${this.schema.link}`);
     return new Signature(signature, await this.#signedIdentities.read(signature.data.signedIdentity.link, reader));
   }

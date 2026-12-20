@@ -7,7 +7,6 @@ import {
   readObject,
   readObjectNaming,
   type SchemaObject,
-  type ValueMap,
 } from "@estoc/object";
 import { ascending, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
@@ -27,7 +26,7 @@ const contactSchema = schema("Contact", { name: string() });
 const schemas = [noteSchema, replySchema, receivedSchema, contactSchema].flatMap(({ blobs }) => blobs);
 const newQueryable = () => new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
 
-async function recordsOf<F extends ValueMap>(queryable: Queryable, schema: SchemaObject<F>): Promise<DataObject<F>[]> {
+async function recordsOf<F extends SchemaObject>(queryable: Queryable, schema: F): Promise<DataObject<F>[]> {
   const statements: DataObject<F>[] = [];
   for (const link of await recordedStatementsIn(queryable)) {
     const statement = await readObjectNaming(queryable.store, link, schema);

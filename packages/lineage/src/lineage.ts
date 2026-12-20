@@ -9,22 +9,20 @@ import {
   type Reader,
   readObject,
 } from "@estoc/object";
-import { type DataOf, link, optional, schema } from "@estoc/schema";
+import { link, optional, schema } from "@estoc/schema";
 
 export const lineageNodeSchema = schema("Lineage Node", {
   previous: optional(link<LineageNodeObject>()),
   item: link(),
 });
 
-export type LineageNodeData = DataOf<typeof lineageNodeSchema>;
-
-export interface LineageNodeObject extends DataObject<LineageNodeData> {}
+export interface LineageNodeObject extends DataObject<typeof lineageNodeSchema> {}
 
 /**
  * must: anyone builds a lineage, of their own items or anyone's, and nothing in it says who may
  * append to it or which head is current: the program chooses which head to take.
  */
-export class Lineage extends Model<LineageNodeData> {
+export class Lineage extends Model<typeof lineageNodeSchema> {
   readonly previous: Lineage | undefined;
 
   constructor(object: LineageNodeObject, previous: Lineage | undefined) {

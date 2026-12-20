@@ -1,4 +1,5 @@
-import { type DataOf, link, schema, unixMilliseconds } from "@estoc/schema";
+import type { DataOf } from "@estoc/object";
+import { link, schema, unixMilliseconds } from "@estoc/schema";
 
 /**
  * why: a Message does not name who it is from. Whoever signs it says so, and a field beside the

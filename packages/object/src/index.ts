@@ -2,8 +2,10 @@ export { CborSequence, type CborValue } from "./cbor.ts";
 export { Closure } from "./closure.ts";
 export {
   type Field,
+  type FieldValues,
   type Item,
   itemsOf,
+  type LinkItem,
   rootText,
   type SchemaDocument,
   typeNameOf,
@@ -33,7 +35,7 @@ export {
 } from "./object.ts";
 export { objectFormat } from "./object-format.ts";
 export type { Problem } from "./problem.ts";
-export { encodeSchema, type Schema, SchemaObject, schemaRoot } from "./schema.ts";
+export { type DataOf, encodeSchema, type FieldValuesOf, type Schema, SchemaObject, schemaRoot } from "./schema.ts";
 export { encodedOrderOf, type SetValue, setOf } from "./set.ts";
 export {
   hasLoneSurrogate,

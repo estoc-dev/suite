@@ -1,4 +1,4 @@
-import { bytes, type DataOf, schema } from "./fields.ts";
+import { bytes, schema } from "./fields.ts";
 
 /**
  * must: anyone can write an object of this schema, and doing so only narrows where it goes: what sends
@@ -6,5 +6,3 @@ import { bytes, type DataOf, schema } from "./fields.ts";
  * store, so give a store, or a reading of it, only to code trusted with the bytes.
  */
 export const secretSchema = schema("Secret", { bytes: bytes() });
-
-export type SecretData = DataOf<typeof secretSchema>;

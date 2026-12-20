@@ -1,6 +1,6 @@
-import type { MailboxData } from "@estoc/mailbox";
-import type { DataObject } from "@estoc/object";
-import { type DataOf, link, schema, string, unixMilliseconds } from "@estoc/schema";
+import type { mailboxSchema } from "@estoc/mailbox";
+import type { DataObject, DataOf } from "@estoc/object";
+import { link, schema, string, unixMilliseconds } from "@estoc/schema";
 
 /**
  * why: a Card does not name the identity it is of. Whoever signs it says so, and a field beside the
@@ -8,7 +8,7 @@ import { type DataOf, link, schema, string, unixMilliseconds } from "@estoc/sche
  */
 export const cardSchema = schema("Card", {
   name: string(),
-  mailbox: link<DataObject<MailboxData>>(),
+  mailbox: link<DataObject<typeof mailboxSchema>>(),
   at: unixMilliseconds(),
 });
 

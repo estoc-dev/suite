@@ -1,18 +1,18 @@
-import type { SignatureData } from "@estoc/identity";
-import type { MailboxData } from "@estoc/mailbox";
-import type { DataObject } from "@estoc/object";
+import type { signatureSchema } from "@estoc/identity";
+import type { mailboxSchema } from "@estoc/mailbox";
+import type { DataObject, DataOf } from "@estoc/object";
 import type { Rows } from "@estoc/query";
-import { type DataOf, link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
+import { link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
 import { honoredCardsAmong } from "./honored-cards.ts";
 import { messages } from "./messages.ts";
 
 const givenCardSchema = schema("Given Card", {
   from: link(),
   to: link(),
-  message: link<DataObject<SignatureData>>(),
-  card: link<DataObject<SignatureData>>(),
+  message: link<DataObject<typeof signatureSchema>>(),
+  card: link<DataObject<typeof signatureSchema>>(),
   name: string(),
-  mailbox: link<DataObject<MailboxData>>(),
+  mailbox: link<DataObject<typeof mailboxSchema>>(),
   at: unixMilliseconds(),
   outboundBundle: optional(link()),
 });
@@ -32,7 +32,7 @@ const honoredCards = honoredCardsAmong(messages.blobsLinkedAt("body"));
  * - must: the function table of a queryable that reads these rows holds the `peopleFunctions`
  *   of `@estoc/people`.
  */
-export const givenCards: Rows<GivenCardData> = messages
+export const givenCards: Rows<typeof givenCardSchema> = messages
   .rowsJoinedWhere(honoredCards, (sides) => [sides.same("body", "signature"), sides.same("from", "identifier")])
   .rowsTaking(givenCardSchema, (taking) => [
     taking.fieldAt("from", "left", "from"),

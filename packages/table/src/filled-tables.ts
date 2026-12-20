@@ -10,7 +10,6 @@ import {
   type SchemaObject,
   type TaggedObject,
   taggedObjectOf,
-  type ValueMap,
 } from "@estoc/object";
 import {
   type Blobs,
@@ -126,7 +125,7 @@ export const tableOfMembersGiven = (memberFunction: MemberFunction, membersGiven
  * why: an object that the function throws on gives no rows, and the others are read, since anyone can
  * send an object that a function fails on.
  */
-async function rowsGivenOf<F extends ValueMap>(
+async function rowsGivenOf<F extends SchemaObject>(
   namedFunction: NamedFunction<F>,
   closure: Closure<TaggedObject>,
 ): Promise<DataObject<F>[]> {
@@ -141,7 +140,7 @@ async function rowsGivenOf<F extends ValueMap>(
 
 const rowsOfFunctionSchema = schema("Rows Of Function", { name: string(), rows: link<SchemaObject>() });
 
-export function tableOfFunction(namedFunction: NamedFunction<ValueMap>): FilledTable {
+export function tableOfFunction(namedFunction: NamedFunction<SchemaObject>): FilledTable {
   const definition = encodeObject(rowsOfFunctionSchema, {
     name: namedFunction.name,
     rows: new LinkValue(namedFunction.rows.link),

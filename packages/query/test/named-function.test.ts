@@ -1,5 +1,5 @@
 import { Blob, Closure, encodeObject, LinkValue, type TaggedObject } from "@estoc/object";
-import { type DataOf, integer, link, schema, string } from "@estoc/schema";
+import { integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { FunctionTable, type heldBlobs, NamedFunction } from "../src/index.ts";
 
@@ -8,7 +8,7 @@ const text = schema("Text", { text: string() });
 const textsNamed = (name = crypto.randomUUID(), label = "texts") =>
   new NamedFunction(name, label, text, () => [{ text: label }]);
 
-type Texts = NamedFunction<DataOf<typeof text>>;
+type Texts = NamedFunction<typeof text>;
 
 type PublicMembersOf<T> = Pick<T, keyof T>;
 
@@ -30,9 +30,7 @@ describe("a named function", () => {
   });
 
   it("requires more than its public members to satisfy the compiler", () => {
-    expectTypeOf<PublicMembersOf<Texts>>().not.toExtend<
-      Parameters<typeof heldBlobs.rowsOfFunction<DataOf<typeof text>>>[0]
-    >();
+    expectTypeOf<PublicMembersOf<Texts>>().not.toExtend<Parameters<typeof heldBlobs.rowsOfFunction<typeof text>>[0]>();
     expectTypeOf<Iterable<PublicMembersOf<Texts>>>().not.toExtend<ConstructorParameters<typeof FunctionTable>[0]>();
   });
 

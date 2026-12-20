@@ -100,7 +100,7 @@ export function requestOf(form: ActionForm, texts: ReadonlyMap<string, string>):
       return value === undefined ? [] : [[field.name, value]];
     }),
   );
-  return encodeObject(form.request, data);
+  return encodeObject(form.request, form.request.validate(data));
 }
 
 /**

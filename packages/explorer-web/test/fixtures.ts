@@ -64,7 +64,7 @@ export function sourceOf(...lists: readonly GivenList[]): Source & ActionSource 
         start: page.start,
         rowCount: rows.length,
         revision: rows.length,
-        rows: page.items.map((row) => new Blob(encodeObject(list.rowSchema, row).bytes)),
+        rows: page.items.map((row) => new Blob(encodeObject(list.rowSchema, list.rowSchema.validate(row)).bytes)),
       };
     },
     objectsOf: noLinks,
@@ -145,7 +145,10 @@ export function sourceWithActions<S extends Pick<ActionSource, "get" | "objectsO
       const action = actions.find(({ requestSchema }) => requestSchema.link === requestObject.descriptor);
       if (action === undefined) throw new Error("no action takes that request");
       const { result, commits } = await action.perform(new DataObject(requestObject, action.requestSchema).data);
-      return { result: new Blob(encodeObject(action.resultSchema, result).bytes), commits };
+      return {
+        result: new Blob(encodeObject(action.resultSchema, action.resultSchema.validate(result)).bytes),
+        commits,
+      };
     },
   };
 }

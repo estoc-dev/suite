@@ -7,7 +7,7 @@ import {
   type TaggedObject,
   taggedObjectOf,
 } from "@estoc/object";
-import { type DataOf, link, schema } from "@estoc/schema";
+import { link, schema } from "@estoc/schema";
 
 /**
  * must: anyone can encode an object of this schema, so a Record counts only for where it is: a store
@@ -15,9 +15,7 @@ import { type DataOf, link, schema } from "@estoc/schema";
  */
 export const recordSchema = schema("Record", { object: link<TaggedObject>() });
 
-export type RecordData = DataOf<typeof recordSchema>;
-
-export type RecordObject = DataObject<RecordData>;
+export type RecordObject = DataObject<typeof recordSchema>;
 
 export function recordOf(statement: Link<TaggedObject>): RecordObject {
   return encodeObject(recordSchema, { object: new LinkValue(statement) });

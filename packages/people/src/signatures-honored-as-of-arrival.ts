@@ -3,7 +3,7 @@ import { link, optional, schema, unixMilliseconds } from "@estoc/schema";
 import { earliestArrivals } from "@estoc/task";
 import { currentVersionFirst, identityVersions } from "./identity-versions.ts";
 import { signaturesBySignersAmong } from "./signers.ts";
-import type { VerifiedSignatureData } from "./verified-signatures.ts";
+import type { SchemaWithVerifiedSignature, verifiedSignatureSchema } from "./verified-signatures.ts";
 
 const identityVersionWithArrivalSchema = schema("Identity Version With Arrival", {
   identifier: link(),
@@ -43,8 +43,8 @@ const signatureWithIdentityVersionSchema = schema("Signature With Identity Versi
  * row that the verified signatures give, as its identifier and key are not verified again.
  */
 export function signaturesHonoredAsOfArrivalAmong(
-  verifiedSignatures: Rows<VerifiedSignatureData>,
-): Rows<VerifiedSignatureData> {
+  verifiedSignatures: Rows<SchemaWithVerifiedSignature>,
+): Rows<typeof verifiedSignatureSchema> {
   const pairs = verifiedSignatures
     .rowsLeftJoinedWhere(earliestArrivals, (sides) => [sides.same("signature", "object")])
     .rowsTaking(signatureWithArrivalSchema, (taking) => [

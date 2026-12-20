@@ -28,7 +28,7 @@ function linkOfObject([schemaBytes, ...fieldValues]: readonly SqliteValue[]): Sq
   const keptFields = Object.fromEntries(
     fieldNamesOf(rowSchema).map((fieldName, at) => [columnNameOf(fieldName), fieldValues[at] ?? null]),
   );
-  return encodeObject(rowSchema, dataOf(rowSchema, keptFields)).link;
+  return encodeObject(rowSchema, rowSchema.validate(dataOf(rowSchema, keptFields))).link;
 }
 
 export const defineLinkFunctionOn = (connection: SqliteConnection): void =>

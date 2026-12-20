@@ -2,7 +2,7 @@ import { type CborValue, startsWithTag } from "./cbor.ts";
 import { Blob, type Link } from "./link.ts";
 import { DecodedObject, objectFormat, readFields } from "./object-format.ts";
 import { describeProblems, type Problem } from "./problem.ts";
-import type { Schema, SchemaObject } from "./schema.ts";
+import type { DataOf, Schema, SchemaObject } from "./schema.ts";
 import { ObjectValue, type ValueMap } from "./value.ts";
 import { objectTag, UnreadableData } from "./value-encoding.ts";
 
@@ -108,12 +108,12 @@ export function taggedObjectOf(blob: Blob): TaggedObject | undefined {
   return object instanceof TaggedObject ? object : undefined;
 }
 
-export class DataObject<F extends ValueMap = ValueMap> extends TaggedObject {
-  declare readonly link: Link<DataObject<F>>;
-  readonly data: F;
-  readonly schema: SchemaObject<F>;
+export class DataObject<S extends SchemaObject = SchemaObject> extends TaggedObject {
+  declare readonly link: Link<DataObject<S>>;
+  readonly data: DataOf<S>;
+  readonly schema: S;
 
-  constructor(object: TaggedObject, schema: SchemaObject<F>) {
+  constructor(object: TaggedObject, schema: S) {
     super(object);
     this.data = schema.validate(fieldsWrittenTo(schema, this));
     this.schema = schema;
@@ -125,7 +125,7 @@ export interface Reader {
   get(link: Link<unknown>): Blob | undefined | Promise<Blob | undefined>;
 }
 
-export function encodeObject<F extends ValueMap>(schema: SchemaObject<F>, data: NoInfer<F>): DataObject<F> {
+export function encodeObject<S extends SchemaObject>(schema: S, data: NoInfer<DataOf<S>>): DataObject<S> {
   return new DataObject(new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schema.link, data)))), schema);
 }
 
@@ -157,34 +157,34 @@ export async function readBlob(reader: Reader, link: Link<unknown>): Promise<Blo
   return blob;
 }
 
-export async function readObject<F extends ValueMap>(
+export async function readObject<S extends SchemaObject>(
   reader: Reader,
   link: Link<unknown>,
-  schema: SchemaObject<F>,
-): Promise<DataObject<F>> {
+  schema: S,
+): Promise<DataObject<S>> {
   return new DataObject(new TaggedObject(await readBlob(reader, link)), schema);
 }
 
-export async function readObjectNaming<F extends ValueMap>(
+export async function readObjectNaming<S extends SchemaObject>(
   reader: Reader,
   link: Link<unknown>,
-  schema: SchemaObject<F>,
-): Promise<DataObject<F> | undefined> {
+  schema: S,
+): Promise<DataObject<S> | undefined> {
   const object = taggedObjectOf(await readBlob(reader, link));
   return object?.descriptor === schema.link ? new DataObject(object, schema) : undefined;
 }
 
-export function objectFitting<F extends ValueMap>(blob: Blob, schema: SchemaObject<F>): DataObject<F> | undefined {
+export function objectFitting<S extends SchemaObject>(blob: Blob, schema: S): DataObject<S> | undefined {
   const object = taggedObjectOf(blob);
   if (object === undefined) return undefined;
   const checkedObject = schema.checkObject(object);
   return checkedObject instanceof DataObject ? checkedObject : undefined;
 }
 
-export async function readObjectFitting<F extends ValueMap>(
+export async function readObjectFitting<S extends SchemaObject>(
   reader: Reader,
   link: Link<unknown>,
-  schema: SchemaObject<F>,
-): Promise<DataObject<F> | undefined> {
+  schema: S,
+): Promise<DataObject<S> | undefined> {
   return objectFitting(await readBlob(reader, link), schema);
 }

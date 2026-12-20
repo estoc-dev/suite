@@ -2,13 +2,14 @@ import {
   type Blob,
   blobAt,
   DataObject,
+  type DataOf,
   encodeObject,
   type Link,
   LinkValue,
   type Reader,
   TaggedObject,
 } from "@estoc/object";
-import { type DataOf, link, schema, string } from "@estoc/schema";
+import { link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import {
   type CurveScheme,
@@ -96,10 +97,10 @@ const sale = schema("Sale", {
 });
 type Sale = DataOf<typeof sale>;
 
-const delivery = schema("Delivery", { sale: link<DataObject<Sale>>() });
+const delivery = schema("Delivery", { sale: link<DataObject<typeof sale>>() });
 
 async function saleInForce(
-  link: Link<DataObject<Sale>>,
+  link: Link<DataObject<typeof sale>>,
   receivedSignatures: ReceivedSignatures,
 ): Promise<Sale | undefined> {
   const blob = await blobAt(receivedSignatures.blobs, link);

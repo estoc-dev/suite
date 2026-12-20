@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import {
   peopleFunctions,
   type VerifiedSignatureData,
+  type verifiedSignatureSchema,
   verifiedSignaturesOf,
   verifiedSignaturesOver,
 } from "../src/index.ts";
@@ -49,7 +50,7 @@ const retargeted = ({ signedIdentity, signature }: Signature, object: Link<unkno
     signature,
   });
 
-async function readingOf(queryable: Queryable, rows: Rows<VerifiedSignatureData>) {
+async function readingOf(queryable: Queryable, rows: Rows<typeof verifiedSignatureSchema>) {
   const snapshot = new QueryableSnapshot(queryable, await queryable.store.snapshot());
   const data: VerifiedSignatureData[] = [];
   for (const row of await snapshot.rowsOf(rows)) data.push(row.data);

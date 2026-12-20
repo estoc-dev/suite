@@ -1,32 +1,38 @@
 import {
   type DataObject,
   encodeObject,
+  type FieldValues,
+  type FieldValuesOf,
   itemsOf,
+  type LinkItem,
   type LinkValue,
   memberOf,
   type Reader,
   type SchemaObject,
-  type ValueMap,
 } from "@estoc/object";
-import { type DataOf, integer, link, schema, string } from "@estoc/schema";
-import { type Rows, rowsOfSharedSchema } from "./collection.ts";
+import { type IntegerItem, integer, link, schema, string } from "@estoc/schema";
+import { Rows } from "./collection.ts";
 import { rowsAt } from "./collection-at.ts";
 import { CollectionDerivation } from "./collection-derivation.ts";
 import { linkTo } from "./links.ts";
 
+export type UnnestedRowSchema<S extends SchemaObject = SchemaObject, T = unknown> = SchemaObject<{
+  readonly title: "Unnested Row";
+  readonly fields: {
+    readonly row: LinkItem<DataObject<S>>;
+    readonly index: IntegerItem;
+    readonly item: LinkItem<T>;
+  };
+}>;
+
 /**
- * - why: one schema for the rows unnested of every array and set, as for the rows of every join. Which rows
- *   they are unnested of is told by the query and by the types, and what `item` links to by the types alone.
+ * - why: what `item` links to is told by the types alone, as the query holds the rows unnested and no collection
+ *   of what their items link to.
  * - why: an unnested row holds the index of its item as well, so two items of an array that hold the same are
  *   two rows.
  */
-export const unnestedRowSchema = schema("Unnested Row", { row: link(), index: integer(), item: link() });
-
-export type UnnestedRowData<F extends ValueMap = ValueMap, T = unknown> = {
-  readonly row: LinkValue<DataObject<F>>;
-  readonly index: number;
-  readonly item: LinkValue<T>;
-};
+export const unnestedRowSchema = <S extends SchemaObject = SchemaObject, T = unknown>(): UnnestedRowSchema<S, T> =>
+  schema("Unnested Row", { row: link<DataObject<S>>(), index: integer(), item: link<T>() });
 
 function requireLinksAt({ title, fields }: SchemaObject, name: string): void {
   const field = memberOf(fields, name);
@@ -34,19 +40,19 @@ function requireLinksAt({ title, fields }: SchemaObject, name: string): void {
     throw new Error(`a row of ${title} may hold no array or set of links under ${name}`);
 }
 
-class RowsUnnestedAt<F extends ValueMap = ValueMap> extends CollectionDerivation<DataOf<typeof RowsUnnestedAt.schema>> {
+class RowsUnnestedAt<S extends SchemaObject = SchemaObject> extends CollectionDerivation<typeof RowsUnnestedAt.schema> {
   static readonly schema = schema("Rows Unnested At", { rows: link(), field: string() });
 
-  static async read({ data }: RowsUnnestedAt["object"], reader: Reader): Promise<Rows<UnnestedRowData>> {
-    return rowsOfSharedSchema(new RowsUnnestedAt(await rowsAt(reader, data.rows.link), data.field), unnestedRowSchema);
+  static async read({ data }: RowsUnnestedAt["object"], reader: Reader): Promise<Rows<UnnestedRowSchema>> {
+    return new Rows(new RowsUnnestedAt(await rowsAt(reader, data.rows.link), data.field), unnestedRowSchema());
   }
 
   readonly of = "rowsUnnestedAt";
-  readonly rows: Rows<F>;
+  readonly rows: Rows<S>;
   readonly field: string;
-  readonly object: DataObject<DataOf<typeof RowsUnnestedAt.schema>>;
+  readonly object: DataObject<typeof RowsUnnestedAt.schema>;
 
-  constructor(rows: Rows<F>, field: string) {
+  constructor(rows: Rows<S>, field: string) {
     requireLinksAt(rows.rowSchema, field);
     super([rows]);
     this.rows = rows;
@@ -54,19 +60,19 @@ class RowsUnnestedAt<F extends ValueMap = ValueMap> extends CollectionDerivation
     this.object = encodeObject(RowsUnnestedAt.schema, { rows: linkTo(rows.query.object), field });
   }
 
-  collectionLinkedAt(field: string): Rows<F> | undefined {
+  collectionLinkedAt(field: string): Rows<S> | undefined {
     return field === "row" ? this.rows : undefined;
   }
 }
 
 export { RowsUnnestedAt };
 
-export type LinkedByItemsAt<F extends ValueMap, N extends keyof F> = F[N] extends readonly LinkValue<infer T>[]
+export type LinkedByItemsAt<F extends FieldValues, N extends keyof F> = F[N] extends readonly LinkValue<infer T>[]
   ? T
   : unknown;
 
-export const rowsUnnestedAt = <F extends ValueMap, N extends keyof F & string>(
-  rows: Rows<F>,
+export const rowsUnnestedAt = <S extends SchemaObject, N extends keyof FieldValuesOf<S> & string>(
+  rows: Rows<S>,
   field: N,
-): Rows<UnnestedRowData<F, LinkedByItemsAt<F, N>>> =>
-  rowsOfSharedSchema(new RowsUnnestedAt(rows, field), unnestedRowSchema);
+): Rows<UnnestedRowSchema<S, LinkedByItemsAt<FieldValuesOf<S>, N>>> =>
+  new Rows(new RowsUnnestedAt(rows, field), unnestedRowSchema<S, LinkedByItemsAt<FieldValuesOf<S>, N>>());

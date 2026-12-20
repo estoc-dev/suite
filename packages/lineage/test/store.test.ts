@@ -1,13 +1,14 @@
 import {
+  type DataOf,
   encodeObject,
   type Implementation,
   type Link,
   LinkValue,
   readObjectNaming,
-  type ValueMap,
+  type SchemaObject,
 } from "@estoc/object";
 import { ascending, FunctionTable, NamedFunction, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
-import { type DataOf, link, schema, string } from "@estoc/schema";
+import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
@@ -23,7 +24,7 @@ const other = encodeObject(note, { text: "other" });
 
 const headSchema = schema("Head", { key: link(), head: link<LineageNodeObject>() });
 type Head = DataOf<typeof headSchema>;
-type HeadIndex = Rows<Head>;
+type HeadIndex = Rows<typeof headSchema>;
 
 const writtenObjects = recordedWrittenObjects.blobsLinkedAt("object");
 
@@ -42,7 +43,7 @@ const headsOfEachItem = headsOfEachLineage("heads of items", ({ items, link }) =
 const headsOfSeries: HeadIndex = writtenObjects.rowsOfFunction(headsOfEachSeries);
 const headsOfItems: HeadIndex = writtenObjects.rowsOfFunction(headsOfEachItem);
 
-const newQueryable = (...functions: readonly NamedFunction<ValueMap>[]) =>
+const newQueryable = (...functions: readonly NamedFunction<SchemaObject>[]) =>
   new TableQueryable(
     new Store(new BlobsBackend(nodeDatabase())),
     new FunctionTable([headsOfEachSeries, headsOfEachItem, ...functions]),
@@ -59,7 +60,7 @@ async function recordHeads(queryable: Queryable, ...chains: readonly Lineage[]) 
 
 async function readHeads(
   queryable: Queryable,
-  rows: Rows<Head>,
+  rows: Rows<typeof headSchema>,
   key: Link<unknown>,
 ): Promise<Link<LineageNodeObject>[]> {
   const heads: Link<LineageNodeObject>[] = [];
@@ -107,11 +108,11 @@ interface TitledText {
 }
 
 const titledNote = schema("Note", { title: string(), body: string() });
-const v1: Implementation<TitledText, { readonly text: string }> = {
+const v1: Implementation<TitledText, typeof note> = {
   schema: note,
   read: ({ data }) => ({ text: data.text }),
 };
-const v2: Implementation<TitledText, { readonly title: string; readonly body: string }> = {
+const v2: Implementation<TitledText, typeof titledNote> = {
   schema: titledNote,
   read: ({ data }) => ({ title: data.title, text: data.body }),
 };

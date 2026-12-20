@@ -4,10 +4,10 @@ import { blobsOf, type DataObject, encodeObject, type Link } from "@estoc/object
 import type { Actor } from "@estoc/people";
 import { joinedBatch } from "@estoc/store";
 import type { Reading, Task, TaskOutcome } from "@estoc/task";
-import { type TextData, textSchema } from "./text.ts";
+import { textSchema } from "./text.ts";
 
 export class WriteTextMessageTask implements Task<Signature> {
-  readonly #body: DataObject<TextData>;
+  readonly #body: DataObject<typeof textSchema>;
   readonly #message: WriteMessageTask;
 
   constructor(actor: Actor, to: Link<unknown>, text: string) {

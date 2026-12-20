@@ -1,12 +1,12 @@
 import { type Blob, type DataObject, encodeObject, type Reader } from "@estoc/object";
-import { type DataOf, link, schema } from "@estoc/schema";
+import { link, schema } from "@estoc/schema";
 import type { Blobs } from "./collection.ts";
 import { collectionAt, functionAt } from "./collection-at.ts";
 import { CollectionDerivation } from "./collection-derivation.ts";
 import { linkTo } from "./links.ts";
 import type { MemberFunction } from "./member-functions.ts";
 
-export class MembersOf extends CollectionDerivation<DataOf<typeof MembersOf.schema>> {
+export class MembersOf extends CollectionDerivation<typeof MembersOf.schema> {
   static readonly schema = schema("Members Of", { collection: link(), function: link() });
 
   static async read({ data }: MembersOf["object"], reader: Reader): Promise<Blobs> {
@@ -16,7 +16,7 @@ export class MembersOf extends CollectionDerivation<DataOf<typeof MembersOf.sche
   readonly of = "membersOf";
   readonly collection: Blobs;
   readonly memberFunction: MemberFunction;
-  readonly object: DataObject<DataOf<typeof MembersOf.schema>>;
+  readonly object: DataObject<typeof MembersOf.schema>;
 
   constructor(collection: Blobs, memberFunction: MemberFunction) {
     super([collection]);

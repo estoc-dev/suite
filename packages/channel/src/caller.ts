@@ -1,10 +1,10 @@
-import { type Reader, readObject, type ValueMap } from "@estoc/object";
-import { type CallKind, callSchema, type Reply, replySchema } from "./call.ts";
+import { type DataOf, type Reader, readObject, type SchemaObject } from "@estoc/object";
+import { type CallKind, callSchema, replySchema } from "./call.ts";
 import type { Channel } from "./channel.ts";
 import { type Attach, attachObject, decodeMessage, type Message, MessageWriter } from "./message.ts";
 
 interface WaitingCall {
-  resolve(reply: Message<Reply>): void;
+  resolve(reply: Message<typeof replySchema>): void;
   reject(error: Error): void;
 }
 
@@ -20,7 +20,7 @@ export class Caller {
     this.isToldOfClose = close.promise;
     channel.receive(
       (message) => {
-        let reply: Message<Reply>;
+        let reply: Message<typeof replySchema>;
         try {
           reply = decodeMessage(message, replySchema);
         } catch {
@@ -42,10 +42,10 @@ export class Caller {
     );
   }
 
-  async call<P extends ValueMap, R extends ValueMap>(
+  async call<P extends SchemaObject, R extends SchemaObject>(
     kind: CallKind<P, R>,
-    parametersOf: (attach: Attach) => NoInfer<P>,
-  ): Promise<{ readonly result: R; readonly attachments: Reader }> {
+    parametersOf: (attach: Attach) => NoInfer<DataOf<P>>,
+  ): Promise<{ readonly result: DataOf<R>; readonly attachments: Reader }> {
     this.#lastId += 1;
     const id = this.#lastId;
     const writer = new MessageWriter();
@@ -54,7 +54,7 @@ export class Caller {
     // why: this is asked once the parameters are written and not before, as `parametersOf` can close the channel.
     const waitingCalls = this.#waitingCalls;
     if (waitingCalls === undefined) throw new Error("the channel is closed");
-    const { data, attachments } = await new Promise<Message<Reply>>((resolve, reject) => {
+    const { data, attachments } = await new Promise<Message<typeof replySchema>>((resolve, reject) => {
       waitingCalls.set(id, { resolve, reject });
       this.#channel.send(call);
     });

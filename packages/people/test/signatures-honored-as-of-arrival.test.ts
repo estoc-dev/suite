@@ -1,4 +1,4 @@
-import { ed25519, eip191, type SignatureData, type SignedIdentityData } from "@estoc/identity";
+import { ed25519, eip191, type signatureSchema, type signedIdentitySchema } from "@estoc/identity";
 import { type Blob, blobsOf, type DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { ascending, FunctionTable, heldBlobs, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
@@ -10,8 +10,10 @@ import { describe, expect, it } from "vitest";
 import {
   honoredSignaturesAmong,
   peopleFunctions,
+  type SchemaWithVerifiedSignature,
   signaturesHonoredAsOfArrivalAmong,
   type VerifiedSignatureData,
+  type verifiedSignatureSchema,
   verifiedSignaturesOf,
   verifiedSignaturesOver,
 } from "../src/index.ts";
@@ -24,14 +26,14 @@ const card = encodeObject(cardSchema, { name: "hello" });
 
 const signedNoteSchema = schema("Signed Note", {
   identifier: link(),
-  signedIdentity: link<DataObject<SignedIdentityData>>(),
-  signature: link<DataObject<SignatureData>>(),
+  signedIdentity: link<DataObject<typeof signedIdentitySchema>>(),
+  signature: link<DataObject<typeof signatureSchema>>(),
   object: link(),
   key: link(),
   text: string(),
 });
 
-const signedNotesAmong = (verifiedSignatures: Rows<VerifiedSignatureData>) =>
+const signedNotesAmong = (verifiedSignatures: Rows<typeof verifiedSignatureSchema>) =>
   verifiedSignatures
     .rowsJoinedAt("object", heldBlobs.rowsOf(noteSchema))
     .rowsTaking(signedNoteSchema, (taking) => [
@@ -71,7 +73,7 @@ async function queryableHolding(...arrivals: readonly (readonly [HeldObject, num
   return queryable;
 }
 
-async function rowsIn(queryable: Queryable, rows: Rows<VerifiedSignatureData>) {
+async function rowsIn(queryable: Queryable, rows: Rows<SchemaWithVerifiedSignature>) {
   const read: VerifiedSignatureData[] = [];
   for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(
     rows.orderedBy(ascending("signature")),
@@ -80,8 +82,10 @@ async function rowsIn(queryable: Queryable, rows: Rows<VerifiedSignatureData>) {
   return read;
 }
 
-const signaturesIn = async (queryable: Queryable, rows: Rows<VerifiedSignatureData> = signaturesHonoredAsOfArrival) =>
-  (await rowsIn(queryable, rows)).map(({ signature }) => signature.link);
+const signaturesIn = async (
+  queryable: Queryable,
+  rows: Rows<SchemaWithVerifiedSignature> = signaturesHonoredAsOfArrival,
+) => (await rowsIn(queryable, rows)).map(({ signature }) => signature.link);
 
 describe("the signatures honored as of when each came, among verified ones", () => {
   const [wallet, laptop, phone] = [signer(eip191), signer(ed25519, 2), signer(ed25519, 3)];

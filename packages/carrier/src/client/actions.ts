@@ -1,15 +1,15 @@
-import { type MailboxData, type MailboxKeyData, Post } from "@estoc/mailbox";
+import { type mailboxKeySchema, type mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { type DataObject, LinkValue, readObject } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { actionOver, ReceiveBundleTask } from "@estoc/task";
 import { CarrierOrigin } from "../carrier-origin.ts";
-import { type MailboxOfferData, mailboxOfferSchema } from "../schemas.ts";
+import { mailboxOfferSchema } from "../schemas.ts";
 import { fetchMailboxOfferAt, MailboxOffer } from "./mailbox-offer.ts";
 
 export const fetchMailboxOffer = actionOver(
   schema("Fetch Mailbox Offer", { origin: string() }),
-  schema("Fetched Mailbox Offer", { mailboxOffer: link<DataObject<MailboxOfferData>>() }),
+  schema("Fetched Mailbox Offer", { mailboxOffer: link<DataObject<typeof mailboxOfferSchema>>() }),
   async ({ origin }, tasks) => {
     const carrierOrigin = new CarrierOrigin(origin);
     const offer = await fetchMailboxOfferAt(carrierOrigin);
@@ -19,10 +19,10 @@ export const fetchMailboxOffer = actionOver(
 );
 
 export const openInbox = actionOver(
-  schema("Open Inbox", { offer: link<DataObject<MailboxOfferData>>() }),
+  schema("Open Inbox", { offer: link<DataObject<typeof mailboxOfferSchema>>() }),
   schema("Opened Inbox", {
-    mailbox: link<DataObject<MailboxData>>(),
-    mailboxKey: link<DataObject<MailboxKeyData>>(),
+    mailbox: link<DataObject<typeof mailboxSchema>>(),
+    mailboxKey: link<DataObject<typeof mailboxKeySchema>>(),
   }),
   async ({ offer }, tasks) => {
     const mailboxOffer = new MailboxOffer(await readObject(await tasks.reading(), offer.link, mailboxOfferSchema));

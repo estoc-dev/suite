@@ -3,6 +3,7 @@ import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import {
   Blob,
   DataObject,
+  type DataOf,
   encodeObject,
   LinkValue,
   ObjectValue,
@@ -38,11 +39,7 @@ const reversalAnswer = answerTo(reversalCall, async ({ blob }, { attachments, at
   return { reversedBlob: attach(reversedBlob.link, [reversedBlob]) };
 });
 
-function encodeMessage<F extends ValueMap>(
-  schema: SchemaObject<F>,
-  data: NoInfer<F>,
-  attachments: Iterable<Blob> = [],
-) {
+function encodeMessage<F extends SchemaObject>(schema: F, data: NoInfer<DataOf<F>>, attachments: Iterable<Blob> = []) {
   const object = encodeObject(schema, data);
   return encodeBundle(object.link, [object, ...attachments]);
 }

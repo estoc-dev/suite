@@ -1,4 +1,5 @@
-import { type DataOf, schema, string } from "@estoc/schema";
+import type { DataOf } from "@estoc/object";
+import { schema, string } from "@estoc/schema";
 import { type Route, type Transport, UndeliveredMessage } from "./mailbox.ts";
 
 // why: plain http is for the sender's own machine alone, as in development or for a daemon
@@ -22,7 +23,7 @@ const post: RequestInit = {
  * must: a server that browsers post to answers their CORS preflight, since the body goes as
  * `application/octet-stream`.
  */
-export const httpTransport: Transport<DataOf<typeof transportSchema>> = { schema: transportSchema, routeTo };
+export const httpTransport: Transport<typeof transportSchema> = { schema: transportSchema, routeTo };
 
 function routeTo({ url }: DataOf<typeof transportSchema>): Route {
   if (!allowedUrl.test(url) || !fetchAccepts(url))

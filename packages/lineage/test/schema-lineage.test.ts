@@ -1,5 +1,5 @@
 import { Blob, Closure, encodeObject, type Implementation, type Link, ObjectValue, objectFormat } from "@estoc/object";
-import { type DataOf, schema, string } from "@estoc/schema";
+import { schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { Lineage, SchemaLineage } from "../src/index.ts";
 
@@ -12,11 +12,11 @@ const noteV1 = schema("Note", { text: string() });
 const noteV2 = schema("Note", { title: string(), body: string() });
 const other = schema("Other", { text: string() });
 
-const v1: Implementation<Note, DataOf<typeof noteV1>> = {
+const v1: Implementation<Note, typeof noteV1> = {
   schema: noteV1,
   read: ({ data }) => ({ text: data.text }),
 };
-const v2: Implementation<Note, DataOf<typeof noteV2>> = {
+const v2: Implementation<Note, typeof noteV2> = {
   schema: noteV2,
   read: ({ data }) => ({ title: data.title, text: data.body }),
 };

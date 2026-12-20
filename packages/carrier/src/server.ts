@@ -9,7 +9,7 @@ import { CarrierOrigin } from "./carrier-origin.ts";
 import { readBody } from "./http.ts";
 import type { Mailboxes, OpenMailbox } from "./mailboxes.ts";
 import { Pickups } from "./pickups.ts";
-import { type MailboxOfferData, type MailboxTerms, mailboxOfferSchema } from "./schemas.ts";
+import { type MailboxTerms, mailboxOfferSchema } from "./schemas.ts";
 
 export interface CarrierOptions {
   /** why: set here rather than read from a request, whose host is the requester's to choose. */
@@ -20,7 +20,7 @@ export interface CarrierOptions {
 }
 
 export class Carrier {
-  readonly #offer: DataObject<MailboxOfferData>;
+  readonly #offer: DataObject<typeof mailboxOfferSchema>;
   readonly #terms: MailboxTerms;
   readonly #mailboxes: Mailboxes;
   readonly #now: () => UnixMilliseconds;

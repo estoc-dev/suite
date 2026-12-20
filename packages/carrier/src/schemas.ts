@@ -1,9 +1,7 @@
-import { Blob, type Link } from "@estoc/object";
-import { type DataOf, integer, schema, string } from "@estoc/schema";
+import { Blob, type DataOf, type Link } from "@estoc/object";
+import { integer, schema, string } from "@estoc/schema";
 
 export const originSchema = schema("Origin", { origin: string() });
-
-export type OriginData = DataOf<typeof originSchema>;
 
 export const mailboxOfferSchema = schema("Mailbox offer", {
   origin: string(),

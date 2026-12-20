@@ -1,9 +1,9 @@
-import type { DataObject, ValueMap } from "@estoc/object";
+import type { DataObject, SchemaObject } from "@estoc/object";
 import type { Snapshot, Store } from "@estoc/store";
 import type { Blobs, Rows } from "./collection.ts";
 
 export interface SnapshotReads {
-  rowsOf<F extends ValueMap>(rows: Rows<F>): Promise<DataObject<F>[]>;
+  rowsOf<S extends SchemaObject>(rows: Rows<S>): Promise<DataObject<S>[]>;
 
   rowCountOf(collection: Blobs): Promise<number>;
 }

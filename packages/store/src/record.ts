@@ -14,5 +14,5 @@ export function recordOf(statement: TaggedObject): RecordObject {
 }
 
 export function isRecord(blob: Blob): boolean {
-  return taggedObjectOf(blob)?.descriptor === recordSchema.link;
+  return taggedObjectOf(blob)?.type === recordSchema.link;
 }

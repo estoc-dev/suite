@@ -26,8 +26,8 @@ export class Lineage extends Model<typeof lineageNodeSchema> {
 
   constructor(object: LineageNodeObject, previous: Lineage | undefined) {
     super(object);
-    if (object.descriptor !== lineageNodeSchema.link) {
-      throw new Error(`${object.link} is written to ${object.descriptor}, not to ${lineageNodeSchema.link}`);
+    if (object.type !== lineageNodeSchema.link) {
+      throw new Error(`${object.link} is written to ${object.type}, not to ${lineageNodeSchema.link}`);
     }
     if (object.data.previous?.link !== previous?.link) {
       throw new Error(`${object.link} does not follow ${previous?.link}`);

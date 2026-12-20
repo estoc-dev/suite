@@ -141,7 +141,7 @@ describe("loadIdentity", () => {
     const key = everyKey.encode(publicKey);
     expect(() => keys.encode(publicKey)).toThrow("the eip191 scheme is not one written here");
     await expect(keys.read(await readFromClosureOf(key.object))).rejects.toThrow(
-      `${key.object.descriptor} is not a schema read here`,
+      `${key.object.type} is not a schema read here`,
     );
   });
 

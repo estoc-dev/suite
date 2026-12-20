@@ -11,9 +11,9 @@ import { recordSchema } from "./record.ts";
  */
 export function* sendableBlobs<B extends Blob>(blobs: Iterable<B>): Generator<B> {
   for (const blob of blobs) {
-    const descriptor = taggedObjectOf(blob)?.descriptor;
-    if (descriptor === secretSchema.link) throw new Error(`${blob.link} is a Secret, which is not sent`);
-    if (descriptor === recordSchema.link) throw new Error(`${blob.link} is a Record, which is not sent`);
+    const type = taggedObjectOf(blob)?.type;
+    if (type === secretSchema.link) throw new Error(`${blob.link} is a Secret, which is not sent`);
+    if (type === recordSchema.link) throw new Error(`${blob.link} is a Record, which is not sent`);
     yield blob;
   }
 }

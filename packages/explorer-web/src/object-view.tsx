@@ -107,7 +107,7 @@ function schemaView(inspection: ObjectInspection): ReactNode {
     const { object, schema } = inspection;
     return (
       <>
-        {linkView(object.descriptor)}
+        {linkView(object.type)}
         <p className="problem">Not a schema of Estoc Schema: {schema.reason}</p>
       </>
     );

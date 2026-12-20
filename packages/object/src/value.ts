@@ -33,11 +33,11 @@ export const LinkValue = UntypedLinkValue as new <T>(
 ) => LinkValue<T>;
 
 export class ObjectValue {
-  readonly descriptor: Link<unknown>;
+  readonly type: Link<unknown>;
   readonly data: ValueMap;
 
-  constructor(descriptor: Link<unknown>, data: ValueMap) {
-    this.descriptor = descriptor;
+  constructor(type: Link<unknown>, data: ValueMap) {
+    this.type = type;
     this.data = data;
   }
 }

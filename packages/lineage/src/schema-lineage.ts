@@ -20,6 +20,6 @@ export class SchemaLineage<T> {
   }
 
   hasSchemaNamedBy(object: TaggedObject): boolean {
-    return this.lineage.items.includes(object.descriptor);
+    return this.lineage.items.includes(object.type);
   }
 }

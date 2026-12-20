@@ -14,7 +14,7 @@ import {
 } from "../src/index.ts";
 import { readFields } from "../src/object-format.ts";
 
-const descriptor = new Blob(new TextEncoder().encode("descriptor")).link;
+const type = new Blob(new TextEncoder().encode("type")).link;
 const a = new Blob(new TextEncoder().encode("a")).link;
 const b = new Blob(new TextEncoder().encode("b")).link;
 
@@ -22,12 +22,12 @@ const b = new Blob(new TextEncoder().encode("b")).link;
 // encoder they test.
 const objectHead = "da656f663f82";
 const linkHex = (link: Link<unknown>) => `da656f66215820${link.slice("sha256:".length)}`;
-const objectHex = (fields: string, descriptorHex = linkHex(descriptor)) => `${objectHead}${descriptorHex}${fields}`;
+const objectHex = (fields: string, typeHex = linkHex(type)) => `${objectHead}${typeHex}${fields}`;
 const objectHexHolding = (value: string) => objectHex(`a16176${value}`);
 
 const decodeHex = (hex: string) => objectFormat.decode(hexToBytes(hex));
 const fieldsOfHex = (hex: string) => readFields(decodeHex(hex));
-const encodeFields = (data: ValueMap) => objectFormat.encode(new ObjectValue(descriptor, data));
+const encodeFields = (data: ValueMap) => objectFormat.encode(new ObjectValue(type, data));
 
 const valuesWritten: [string, Value, string][] = [
   ["zero", 0, "00"],
@@ -90,11 +90,9 @@ const valuesRefused: [string, string][] = [
 ];
 
 describe("an object", () => {
-  it("is written by the field encoder with its descriptor and a map of fields", () => {
+  it("is written by the field encoder with its type and a map of fields", () => {
     const bytes = encodeFields({ text: "hello" });
-    expect(bytesToHex(bytes)).toBe(
-      `da656f663f82da656f66215820${descriptor.slice("sha256:".length)}a164746578746568656c6c6f`,
-    );
+    expect(bytesToHex(bytes)).toBe(`da656f663f82da656f66215820${type.slice("sha256:".length)}a164746578746568656c6c6f`);
     expect(bytes).toHaveLength(57);
   });
 
@@ -117,8 +115,8 @@ describe("the fields of an object", () => {
   });
 
   it("are refused where the tag of the format is in a longer head", () => {
-    const hex = `db00000000656f663f82${linkHex(descriptor)}a0`;
-    expect(decodeHex(hex).links).toEqual([descriptor]);
+    const hex = `db00000000656f663f82${linkHex(type)}a0`;
+    expect(decodeHex(hex).links).toEqual([type]);
     expect(() => fieldsOfHex(hex)).toThrow();
   });
 
@@ -153,13 +151,13 @@ describe("decoding", () => {
     ["a second object after the first", objectHex("a0").repeat(2), "the bytes hold 2 CBOR items, not one"],
     ["no bytes", "", "the bytes hold 0 CBOR items, not one"],
     ["a map under no tag", "a0", "not under the tag of one"],
-    ["a descriptor and data under no tag", `82${linkHex(descriptor)}a0`, "not under the tag of one"],
-    ["a link under no tag of the format", linkHex(descriptor), "not under the tag of one"],
-    ["a descriptor without data", `da656f663f81${linkHex(descriptor)}`, "an object is an array of two"],
-    ["a third item after its data", `da656f663f83${linkHex(descriptor)}a0a0`, "an object is an array of two"],
-    ["a descriptor named by a string", objectHex("a0", "6473656c66"), "an object is an array of two"],
+    ["a type and data under no tag", `82${linkHex(type)}a0`, "not under the tag of one"],
+    ["a link under no tag of the format", linkHex(type), "not under the tag of one"],
+    ["a type without data", `da656f663f81${linkHex(type)}`, "an object is an array of two"],
+    ["a third item after its data", `da656f663f83${linkHex(type)}a0a0`, "an object is an array of two"],
+    ["a type named by a string", objectHex("a0", "6473656c66"), "an object is an array of two"],
     [
-      "a descriptor named by a hash that is bytes",
+      "a type named by a hash that is bytes",
       objectHex("a0", `5820${a.slice("sha256:".length)}`),
       "an object is an array of two",
     ],
@@ -192,14 +190,10 @@ describe("decoding", () => {
     ],
     [
       "an object of indefinite length without its break",
-      `da656f663f9f${linkHex(descriptor)}a0`,
+      `da656f663f9f${linkHex(type)}a0`,
       "the bytes are not a CBOR sequence",
     ],
-    [
-      "a descriptor of 31 bytes",
-      objectHex("a0", `da656f6621581f${"00".repeat(31)}`),
-      "a link is the 32 bytes of a SHA-256",
-    ],
+    ["a type of 31 bytes", objectHex("a0", `da656f6621581f${"00".repeat(31)}`), "a link is the 32 bytes of a SHA-256"],
   ])("refuses %s", (_, hex, reason) => {
     expect(() => decodeHex(hex)).toThrow(reason);
   });
@@ -219,14 +213,14 @@ describe("decoding", () => {
     ["a map with integer keys", "a21864012002"],
     ["a map with its keys out of order", "a22002186401"],
     ["an array of indefinite length", "9f01ff"],
-  ])("reads data that is %s, and the descriptor alone as its links", (_, hex) => {
-    expect(decodeHex(objectHex(hex)).links).toEqual([descriptor]);
+  ])("reads data that is %s, and the type alone as its links", (_, hex) => {
+    expect(decodeHex(objectHex(hex)).links).toEqual([type]);
   });
 
   it("reads an object whose array is of indefinite length, though not as fields", () => {
-    const hex = `da656f663f9f${linkHex(descriptor)}${linkHex(a)}ff`;
-    expect(decodeHex(hex).links).toEqual([descriptor, a]);
-    expect(() => fieldsOfHex(`da656f663f9f${linkHex(descriptor)}a0ff`)).toThrow();
+    const hex = `da656f663f9f${linkHex(type)}${linkHex(a)}ff`;
+    expect(decodeHex(hex).links).toEqual([type, a]);
+    expect(() => fieldsOfHex(`da656f663f9f${linkHex(type)}a0ff`)).toThrow();
   });
 });
 
@@ -245,7 +239,7 @@ describe("encoding", () => {
     ["a hole in an array", new Array(2)],
     ["a Date", new Date(0)],
     ["a Map", new Map([["a", 1]])],
-    ["an object inside data", new ObjectValue(descriptor, {})],
+    ["an object inside data", new ObjectValue(type, {})],
   ])("refuses %s", (_, value) => {
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: a caller outside TypeScript can give a value that is no `Value`.
     const invalidValue = value as Value;
@@ -261,7 +255,7 @@ describe("encoding", () => {
 
   it("refuses a field that nests too deep to be read, and writes one less deep", () => {
     const nested = (levels: number): Value => (levels === 0 ? new LinkValue(a) : [nested(levels - 1)]);
-    expect(objectFormat.decode(encodeFields({ v: nested(100) })).links).toEqual([descriptor, a]);
+    expect(objectFormat.decode(encodeFields({ v: nested(100) })).links).toEqual([type, a]);
     expect(() => encodeFields({ v: nested(1000) })).toThrow("nests too deep to be read");
   });
 
@@ -273,21 +267,21 @@ describe("encoding", () => {
 });
 
 describe("the links in an object", () => {
-  it("are the ones under the tag of a link, at every depth an object is read at, its descriptor first", () => {
-    const value = new ObjectValue(descriptor, {
+  it("are the ones under the tag of a link, at every depth an object is read at, its type first", () => {
+    const value = new ObjectValue(type, {
       list: [new LinkValue(a), { nested: [new LinkValue(b)] }],
       again: new LinkValue(b),
     });
-    expect(objectFormat.decode(objectFormat.encode(value)).links).toEqual([descriptor, a, b, b]);
+    expect(objectFormat.decode(objectFormat.encode(value)).links).toEqual([type, a, b, b]);
   });
 
   it("leave out a hash that is bytes, and a string that reads as a link, as a member or as a key", () => {
-    const value = new ObjectValue(descriptor, {
+    const value = new ObjectValue(type, {
       hash: hexToBytes(a.slice("sha256:".length)),
       text: a,
       map: { [a]: 1 },
     });
-    expect(objectFormat.decode(objectFormat.encode(value)).links).toEqual([descriptor]);
+    expect(objectFormat.decode(objectFormat.encode(value)).links).toEqual([type]);
   });
 
   it.each([
@@ -295,11 +289,11 @@ describe("the links in an object", () => {
     ["a key of a map", `a1${linkHex(a)}f6`],
     ["an array inside a tag other than that of a link", `d9d9f781${linkHex(a)}`],
   ])("take in a link that is %s", (_, hex) => {
-    expect(decodeHex(objectHex(hex)).links).toEqual([descriptor, a]);
+    expect(decodeHex(objectHex(hex)).links).toEqual([type, a]);
   });
 
-  it("take in the descriptor and data of an object held in the data, as links of the one that holds it", () => {
-    expect(decodeHex(objectHex(objectHex(linkHex(a)))).links).toEqual([descriptor, descriptor, a]);
+  it("take in the type and data of an object held in the data, as links of the one that holds it", () => {
+    expect(decodeHex(objectHex(objectHex(linkHex(a)))).links).toEqual([type, type, a]);
   });
 
   it.each([
@@ -310,7 +304,7 @@ describe("the links in an object", () => {
     ["undefined", "f7"],
   ])("take in a link after %s, which the fields of the object do not hold", (_, hex) => {
     const objectHexWith = objectHex(`82${hex}${linkHex(a)}`);
-    expect(decodeHex(objectHexWith).links).toEqual([descriptor, a]);
+    expect(decodeHex(objectHexWith).links).toEqual([type, a]);
     expect(() => fieldsOfHex(objectHex(`a16176${hex}`))).toThrow();
   });
 
@@ -318,23 +312,23 @@ describe("the links in an object", () => {
     ["1 and 1.0", `a201${linkHex(a)}f93c00${linkHex(b)}`],
     ["the same key twice", `a201${linkHex(a)}01${linkHex(b)}`],
   ])("take in the links under two keys of a map that are %s, in their order", (_, hex) => {
-    expect(decodeHex(objectHex(hex)).links).toEqual([descriptor, a, b]);
+    expect(decodeHex(objectHex(hex)).links).toEqual([type, a, b]);
     expect(() => fieldsOfHex(objectHex(hex))).toThrow();
   });
 
   it("take in a link whose bytes are in chunks", () => {
     const digest = a.slice("sha256:".length);
     const hex = `da656f66215f50${digest.slice(0, 32)}50${digest.slice(32)}ff`;
-    expect(decodeHex(objectHex(hex)).links).toEqual([descriptor, a]);
+    expect(decodeHex(objectHex(hex)).links).toEqual([type, a]);
   });
 
   it("leave out the CBOR held in bytes", () => {
-    expect(decodeHex(objectHex(`d8185827${linkHex(a)}`)).links).toEqual([descriptor]);
+    expect(decodeHex(objectHex(`d8185827${linkHex(a)}`)).links).toEqual([type]);
   });
 });
 
 describe("the links in the data of an object", () => {
-  it("are those in the object less its descriptor", () => {
+  it("are those in the object less its type", () => {
     expect([...linksIn({ list: [new LinkValue(a), { nested: [new LinkValue(b)] }] })]).toEqual([a, b]);
   });
 });

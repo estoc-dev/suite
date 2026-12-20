@@ -25,7 +25,7 @@ export async function readingOf(
   object: TaggedObject,
   readings: readonly ReadingAs<unknown>[],
 ): Promise<Reading | undefined> {
-  const as = readings.find(({ implementations }) => implementations.implementationOf(object.descriptor) !== undefined);
+  const as = readings.find(({ implementations }) => implementations.implementationOf(object.type) !== undefined);
   if (as === undefined) return undefined;
   try {
     return { kind: "read", as, value: await as.read(object) };

@@ -21,11 +21,11 @@ export class Morphism<S extends SchemaObject, T extends SchemaObject> {
 
   mapClosure(closure: Closure<DataObject<S>>): Closure<DataObject<T>> {
     const { root } = closure;
-    if (root.descriptor !== this.source.link)
-      throw new Error(`${root.link} is written to ${root.descriptor}, not to ${this.source.link}`);
+    if (root.type !== this.source.link)
+      throw new Error(`${root.link} is written to ${root.type}, not to ${this.source.link}`);
     const image = this.#imageOf(closure);
-    if (image.root.descriptor !== this.target.link)
-      throw new Error(`the image of ${root.link} is written to ${image.root.descriptor}, not to ${this.target.link}`);
+    if (image.root.type !== this.target.link)
+      throw new Error(`the image of ${root.link} is written to ${image.root.type}, not to ${this.target.link}`);
     return image;
   }
 
@@ -65,11 +65,11 @@ export class Morphisms<T extends SchemaObject> {
   }
 
   mapClosure(closure: Closure<TaggedObject>): Closure<DataObject<T>> {
-    const { descriptor } = closure.root;
-    if (descriptor === this.target.link)
+    const { type } = closure.root;
+    if (type === this.target.link)
       return new Closure(new DataObject(closure.root, this.target), closure.blobs.values());
-    const imageOf = this.#imagesBySource.get(descriptor);
-    if (imageOf === undefined) throw new Error(`${descriptor} is not a schema mapped here`);
+    const imageOf = this.#imagesBySource.get(type);
+    if (imageOf === undefined) throw new Error(`${type} is not a schema mapped here`);
     return imageOf(closure);
   }
 }

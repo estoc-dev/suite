@@ -21,13 +21,13 @@ export class Implementations<T, I extends Implementation<T> = Implementation<T>>
     this.#implementations = byLink;
   }
 
-  implementationOf(descriptor: Link<unknown>): I | undefined {
-    return this.#implementations.get(descriptor);
+  implementationOf(type: Link<unknown>): I | undefined {
+    return this.#implementations.get(type);
   }
 
   async read(object: TaggedObject): Promise<T> {
-    const implementation = this.implementationOf(object.descriptor);
-    if (implementation === undefined) throw new Error(`${object.descriptor} is not a schema read here`);
+    const implementation = this.implementationOf(object.type);
+    if (implementation === undefined) throw new Error(`${object.type} is not a schema read here`);
     return implementation.read(new DataObject(object, implementation.schema));
   }
 }

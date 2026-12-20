@@ -36,7 +36,7 @@ export class HeldBlobs implements Reader {
 
 export class TaggedObject extends Blob {
   declare readonly link: Link<TaggedObject>;
-  readonly descriptor: Link<unknown>;
+  readonly type: Link<unknown>;
   /**
    * why: every link in the bytes is given, not only those in fields, as a store keeps the closure of an object
    * by them also when it cannot read the data as fields.
@@ -59,7 +59,7 @@ export class TaggedObject extends Blob {
           : new DecodedObject(source);
     super(decodedObject.bytes);
     this.#decodedObject = decodedObject;
-    this.descriptor = decodedObject.descriptor;
+    this.type = decodedObject.type;
     this.links = decodedObject.links;
     this.#linkedBlobs = linkedBlobs ?? (source instanceof TaggedObject ? source.#linkedBlobs : new HeldBlobs());
   }
@@ -81,8 +81,7 @@ export class TaggedObject extends Blob {
  * fields by its schema alone.
  */
 export function fieldsWrittenTo(schema: Schema, object: TaggedObject): ValueMap {
-  if (object.descriptor !== schema.link)
-    throw new Error(`the object is written to ${object.descriptor}, not to ${schema.link}`);
+  if (object.type !== schema.link) throw new Error(`the object is written to ${object.type}, not to ${schema.link}`);
   return fieldsOfObject(object);
 }
 
@@ -229,7 +228,7 @@ export async function readObjectNaming<S extends SchemaObject>(
   schema: S,
 ): Promise<DataObject<S> | undefined> {
   const object = taggedObjectOf(await readBlobOf(source, link));
-  return object?.descriptor === schema.link ? new DataObject(object, schema) : undefined;
+  return object?.type === schema.link ? new DataObject(object, schema) : undefined;
 }
 
 function taggedObjectFitting<S extends SchemaObject>(

@@ -91,10 +91,7 @@ function fieldTableView(table: FieldTable | undefined, dataLinks: readonly Link<
 function checkView(inspection: ObjectInspection, linkView: LinkView): Child[] {
   if (inspection instanceof UncheckedObject) {
     const { object, schema } = inspection;
-    return [
-      linkView(object.descriptor),
-      h("p", { class: "problem" }, `Not a schema of Estoc Schema: ${schema.reason}`),
-    ];
+    return [linkView(object.type), h("p", { class: "problem" }, `Not a schema of Estoc Schema: ${schema.reason}`)];
   }
   return [
     schemaView(schemaOf(inspection), linkView),

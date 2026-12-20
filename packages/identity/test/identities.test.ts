@@ -78,7 +78,7 @@ describe("an identity", () => {
     const { bytes } = key(ed25519);
     const plain = identities.encode({ scheme: ed25519, bytes }, { at: 0 });
     const solana = identities.encode({ scheme: solanaOffchain, bytes }, { at: 0 });
-    expect(plain.object.descriptor).toBe(solana.object.descriptor);
+    expect(plain.object.type).toBe(solana.object.type);
     expect(plain.link).not.toBe(solana.link);
   });
 
@@ -93,7 +93,7 @@ describe("an identity", () => {
   it("reads as its closure its object, its root's, and the closures of their schemas", async () => {
     const identity = identities.encode(key(eip191), { at: 0 });
     expect(sortedLinksOf(await readClosureBlobs(identity.object))).toEqual(
-      [identity.link, identitySchema.link, schemaRoot.link, identity.root.link, identity.root.object.descriptor].sort(),
+      [identity.link, identitySchema.link, schemaRoot.link, identity.root.link, identity.root.object.type].sort(),
     );
   });
 
@@ -137,7 +137,7 @@ describe("an identity", () => {
 
   it("is refused when it is written to another schema", async () => {
     const other = keys.encode(key(ed25519));
-    await expect(readFrom(other.object)).rejects.toThrow(`the object is written to ${other.object.descriptor}`);
+    await expect(readFrom(other.object)).rejects.toThrow(`the object is written to ${other.object.type}`);
   });
 
   it("is not read of an object written to another schema of the same fields, which the compiler checks", () => {
@@ -303,9 +303,9 @@ describe("the agents of an identity", () => {
         identitySchema.link,
         schemaRoot.link,
         identity.root.link,
-        identity.root.object.descriptor,
+        identity.root.object.type,
         first.link,
-        first.object.descriptor,
+        first.object.type,
         second.link,
       ].sort(),
     );

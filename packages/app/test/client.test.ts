@@ -265,7 +265,7 @@ describe("a client of a runtime", () => {
     expect(requestedLinks).toEqual([]);
   });
 
-  it("reads a page of Objects as a row for each object, sorted by its descriptor and then by the object", async () => {
+  it("reads a page of Objects as a row for each object, sorted by its type and then by the object", async () => {
     const page = await clientOf(await queryableOfNote()).page("Objects", 0, 10);
     expect(page).toMatchObject({ start: 0, rowCount: 2, revision: 1 });
     expect(objectPairsIn(page.rows)).toEqual(

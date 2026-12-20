@@ -5,7 +5,7 @@ import { decodeBundle, encodeBundle } from "../src/index.ts";
 const bytesOf = (hex: string) => Uint8Array.from(Buffer.from(hex, "hex"));
 const hexOf = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
 
-// why: the objects are made with `objectFormat` alone, with a descriptor that links to plain text rather
+// why: the objects are made with `objectFormat` alone, with a type that links to plain text rather
 // than to a schema, so that the bytes written out below do not turn on how a schema is encoded.
 const anything = new Blob(new TextEncoder().encode("Anything"));
 const hello = new Blob(objectFormat.encode(new ObjectValue(anything.link, { text: "hello" })));
@@ -41,7 +41,7 @@ describe("the file of a bundle", () => {
     const bundle = decodeBundle(encodeBundle(rootLink, [root, hello, image, anything]));
     expect(bundle.root).toEqual(root);
     expect(bundle.link).toBe(rootLink);
-    expect(bundle.root.descriptor).toBe(anything.link);
+    expect(bundle.root.type).toBe(anything.link);
     for (const blob of [root, hello, image, anything]) expect(bundle.get(blob.link)).toEqual(blob);
     expect([...bundle.blobs()]).toEqual([root, hello, image, anything]);
   });

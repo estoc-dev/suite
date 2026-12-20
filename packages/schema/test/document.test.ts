@@ -13,7 +13,7 @@ test("a schema is the object of its title and its fields, of the schema root", (
     size: integer(),
   });
   const object = new TaggedObject(note);
-  expect(object.descriptor).toBe(schemaRoot.link);
+  expect(object.type).toBe(schemaRoot.link);
   const { title, fields } = new SchemaObject(object);
   expect({ title, fields }).toEqual({
     title: "Note",

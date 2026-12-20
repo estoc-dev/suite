@@ -19,7 +19,7 @@ export const heldBlobs: Blobs = new Blobs(new HeldBlobs());
 export const committedBlobs: Rows<typeof committedBlobSchema> = new Rows(new CommittedBlobs(), committedBlobSchema);
 
 /**
- * must: validate an object against the schema expected before its fields are used, as its descriptor is only
+ * must: validate an object against the schema expected before its fields are used, as its type is only
  * what its bytes name, and anyone can send a bundle with any object in it. Look for a Record that links to it
  * before it is taken for a statement of the store.
  */

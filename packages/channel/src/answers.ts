@@ -86,9 +86,9 @@ export function answerCalls(channel: Channel, answers: Iterable<Answer>): Promis
     answersBySchema.set(parametersSchema, answer);
   }
   return answerEach(channel, async (call, reply) => {
-    const { descriptor } = new TaggedObject(await readBlob(call.attachments, call.data.parameters.link));
-    const answer = answersBySchema.get(descriptor);
-    if (answer === undefined) throw new Error(`no call takes parameters written to ${descriptor}`);
+    const { type } = new TaggedObject(await readBlob(call.attachments, call.data.parameters.link));
+    const answer = answersBySchema.get(type);
+    if (answer === undefined) throw new Error(`no call takes parameters written to ${type}`);
     return answer.attachResult(call, reply);
   });
 }

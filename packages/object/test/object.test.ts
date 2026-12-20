@@ -176,7 +176,7 @@ describe("what a blob decodes to", () => {
     const data = { ...greeting, nonce: "read three ways" };
     const blob = new Blob(objectFormat.encode(new ObjectValue(login.link, data)));
     const { link } = blob;
-    expect(taggedObjectOf(blob)?.descriptor).toBe(login.link);
+    expect(taggedObjectOf(blob)?.type).toBe(login.link);
     expect(new DataObject(new TaggedObject(blob), login).data).toEqual(data);
     expect((await readObject(new Map([[link, blob]]), link, login)).data).toEqual(data);
   });
@@ -189,13 +189,13 @@ describe("what a blob decodes to", () => {
 });
 
 describe("a tagged object", () => {
-  it("is read without the schema its descriptor names, whether or not the data fits it", () => {
-    expect(new TaggedObject(encodeObject(login, greeting)).descriptor).toBe(login.link);
+  it("is read without the schema its type names, whether or not the data fits it", () => {
+    expect(new TaggedObject(encodeObject(login, greeting)).type).toBe(login.link);
     const unfit = new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(login.link, { v: 1 }))));
-    expect(unfit.descriptor).toBe(login.link);
+    expect(unfit.type).toBe(login.link);
   });
 
-  it("has its data read as fields by the schema its descriptor names alone", () => {
+  it("has its data read as fields by the schema its type names alone", () => {
     const object = new TaggedObject(encodeObject(login, greeting));
     expect(() => new DataObject(object, texts)).toThrow(`the object is written to ${login.link}, not to ${texts.link}`);
   });
@@ -225,7 +225,7 @@ describe("a tagged object", () => {
     expect(objectFitting(blob, login)).toBeUndefined();
   });
 
-  it("links to its descriptor and then to each link in its data", () => {
+  it("has as its links its type and then each link in its data", () => {
     const object = encodeObject(namedSchema, { $schema: "named", schema: new LinkValue(login.link) });
     expect(new TaggedObject(object).links).toEqual([namedSchema.link, login.link]);
   });
@@ -389,7 +389,7 @@ describe("what an object links to", () => {
 
   it("is read by its link with no schema, as the object that the blob holds", async () => {
     const innerRead = await readObject(outer, inner.link);
-    expect(innerRead.descriptor).toBe(pointer.link);
+    expect(innerRead.type).toBe(pointer.link);
     expect(await innerRead.readLinkedBlob(photo.link)).toBe(photo);
   });
 
@@ -412,7 +412,7 @@ describe("the tag of an object", () => {
   });
 
   it.each([
-    ["holds no descriptor", tagged("80")],
+    ["holds no type", tagged("80")],
     ["is cut short", tagged("82")],
     ["is followed by another item", new Blob(Uint8Array.of(...encodeObject(login, greeting).bytes, 0))],
   ])("starts a blob that is malformed, as what is under it %s", (_, blob) => {

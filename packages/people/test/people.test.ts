@@ -167,8 +167,7 @@ describe("an identity version received from elsewhere", () => {
     new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
   const blobsWithoutSchemasOf = async ({ object }: SignedIdentity) => {
     const blobs = [...(await Closure.readFrom(object)).blobs.values()].map(({ bytes }) => new Blob(bytes));
-    const isSchema = (blob: Blob) =>
-      blob.link === schemaRoot.link || taggedObjectOf(blob)?.descriptor === schemaRoot.link;
+    const isSchema = (blob: Blob) => blob.link === schemaRoot.link || taggedObjectOf(blob)?.type === schemaRoot.link;
     return new Map(blobs.filter((blob) => !isSchema(blob)).map((blob) => [blob.link, blob]));
   };
 

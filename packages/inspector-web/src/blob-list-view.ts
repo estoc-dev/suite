@@ -12,7 +12,7 @@ function summaryOf(inspection: BlobInspection, linkView: LinkView): Child {
   if (inspection instanceof UncheckedObject)
     return [
       muted("object written to "),
-      linkView(inspection.object.descriptor),
+      linkView(inspection.object.type),
       muted(", which is not a schema of Estoc Schema"),
     ];
   return [

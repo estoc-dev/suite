@@ -1,8 +1,8 @@
 # Estoc Object Format
 
 The Estoc Object Format is a layout of CBOR. An object consists of a
-descriptor, which is a link, and data, which can be any CBOR data item.
-Objects with the same descriptor share one blob; the data is each object's
+type, which is a link, and data, which can be any CBOR data item.
+Objects of the same type share one blob; the data is each object's
 own. The application defines how to interpret them. A bundle carries an
 object together with other blobs.
 
@@ -20,8 +20,8 @@ sha256:ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb
 ## 2. Objects
 
 ```cddl
-object = #6.1701799487([descriptor: link, data: any])  ; 0x656f663f, "eof?"
-link   = #6.1701799457(bstr .size 32)                  ; 0x656f6621, "eof!"
+object = #6.1701799487([type: link, data: any])  ; 0x656f663f, "eof?"
+link   = #6.1701799457(bstr .size 32)            ; 0x656f6621, "eof!"
 ```
 
 A blob is an object if it encodes exactly one CBOR data item matching
@@ -54,8 +54,8 @@ extension `.eof`.
 
 Each blob is given in hexadecimal.
 
-In this 102-byte object, the descriptor links to the blob `note`
-(`6e6f7465`). The data is a map with a text string and a link to `a`.
+In this 102-byte object, the type links to the blob `note` (`6e6f7465`).
+The data is a map with a text string and a link to `a`.
 
 ```
 da 656f663f                      tag 1701799487

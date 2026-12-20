@@ -29,9 +29,7 @@ describe("a lineage", () => {
       item: new LinkValue(second.link),
     });
     // @ts-expect-error: an object of Draft Node is not one of Lineage Node.
-    expect(() => new Lineage(head, trunk)).toThrow(
-      `is written to ${head.descriptor}, not to ${lineageNodeSchema.link}`,
-    );
+    expect(() => new Lineage(head, trunk)).toThrow(`is written to ${head.type}, not to ${lineageNodeSchema.link}`);
   });
 
   it("takes a head written to a Lineage Node schema built apart, whose link is the same", async () => {

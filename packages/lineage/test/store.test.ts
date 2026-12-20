@@ -30,7 +30,7 @@ const writtenObjects = recordedWrittenObjects.blobsLinkedAt("object");
 
 const headsOfEachLineage = (label: string, headsOf: (lineage: Lineage) => Iterable<Head>) =>
   new NamedFunction(crypto.randomUUID(), label, headSchema, async function* (object) {
-    if (object.descriptor === lineageNodeSchema.link) yield* headsOf(await readLineage(object));
+    if (object.type === lineageNodeSchema.link) yield* headsOf(await readLineage(object));
   });
 
 const headsOfEachSeries = headsOfEachLineage("heads of series", ({ first, link }) => [

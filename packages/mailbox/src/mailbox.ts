@@ -92,7 +92,7 @@ export async function mailboxAt(
   const transport = new TaggedObject(await readBlob(reader, object.data.transport.link), reader);
   const decodedTransport = decodeTransport(transport, transports);
   if (decodedTransport.transport === undefined)
-    throw new UndeliveredMessage("gone", `no transport given takes ${decodedTransport.descriptor}`);
+    throw new UndeliveredMessage("gone", `no transport given takes ${decodedTransport.type}`);
   return new Mailbox(
     object,
     await MailboxPublicKey.decode(object.data.key),
@@ -102,13 +102,13 @@ export async function mailboxAt(
 }
 
 type DecodedTransport =
-  | { readonly descriptor: Link<unknown>; readonly transport: Transport; readonly object: DataObject }
-  | { readonly descriptor: Link<unknown>; readonly transport: undefined };
+  | { readonly type: Link<unknown>; readonly transport: Transport; readonly object: DataObject }
+  | { readonly type: Link<unknown>; readonly transport: undefined };
 
 export function decodeTransport(object: TaggedObject, transports: readonly Transport[]): DecodedTransport {
-  const { descriptor } = object;
-  const transport = transports.find((each) => each.schema.link === descriptor);
+  const { type } = object;
+  const transport = transports.find((each) => each.schema.link === type);
   return transport === undefined
-    ? { descriptor, transport }
-    : { descriptor, transport, object: new DataObject(object, transport.schema) };
+    ? { type, transport }
+    : { type, transport, object: new DataObject(object, transport.schema) };
 }

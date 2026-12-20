@@ -32,11 +32,11 @@ export const committedBlobSchema = schema("Committed Blob", {
 });
 
 export function committedBlobOf(blob: Blob, firstRevision: number): DataObject<typeof committedBlobSchema> {
-  const descriptor = taggedObjectOf(blob)?.descriptor;
+  const type = taggedObjectOf(blob)?.type;
   return encodeObject(committedBlobSchema, {
     blob: new LinkValue(blob.link),
     revision: firstRevision,
     size: blob.bytes.length,
-    ...(descriptor === undefined ? {} : { schema: new LinkValue(descriptor) }),
+    ...(type === undefined ? {} : { schema: new LinkValue(type) }),
   });
 }

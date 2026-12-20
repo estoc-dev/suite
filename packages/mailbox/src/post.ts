@@ -32,7 +32,7 @@ export class Post {
     const secretKey = crypto.getRandomValues(new Uint8Array(32));
     const key = await MailboxKey.fromSecretKey(secretKey);
     const decodedTransport = decodeTransport(await makeTransport(key.publicKey), this.#transports);
-    if (decodedTransport.transport === undefined) throw new Error(`no transport takes ${decodedTransport.descriptor}`);
+    if (decodedTransport.transport === undefined) throw new Error(`no transport takes ${decodedTransport.type}`);
     const transport = decodedTransport.object;
     const mailbox = encodeObject(mailboxSchema, {
       key: key.publicKey,

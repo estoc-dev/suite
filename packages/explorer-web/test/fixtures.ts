@@ -142,7 +142,7 @@ export function sourceWithActions<S extends Pick<ActionSource, "get" | "objectsO
       })),
     async performEncoded(request) {
       const requestObject = new TaggedObject(request);
-      const action = actions.find(({ requestSchema }) => requestSchema.link === requestObject.descriptor);
+      const action = actions.find(({ requestSchema }) => requestSchema.link === requestObject.type);
       if (action === undefined) throw new Error("no action takes that request");
       const { result, commits } = await action.perform(new DataObject(requestObject, action.requestSchema).data);
       return {

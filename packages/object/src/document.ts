@@ -124,7 +124,7 @@ export type SchemaDocument = {
 
 /**
  * - why: a blob cannot hold its own link, so the schema that schema objects are written to is no schema object
- *   itself, and the descriptor of every schema object is the link of this plain text.
+ *   itself, and the type of every schema object is the link of this plain text.
  * - why: how a schema is read is not told here, since a change to any byte of this gives every schema
  *   and object another link.
  * - must: a change that gives a schema already written another meaning, in place of refusing it,

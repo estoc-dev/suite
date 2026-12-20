@@ -121,7 +121,7 @@ export async function functionAt(query: TaggedObject, link: Link<unknown>): Prom
 
 export async function schemaAt(query: TaggedObject, link: Link<unknown>): Promise<SchemaObject> {
   const object = taggedObjectOf(await query.readLinkedBlob(link));
-  if (object?.descriptor !== schemaRoot.link) throw refusalOf(link, "schema of rows");
+  if (object?.type !== schemaRoot.link) throw refusalOf(link, "schema of rows");
   return new SchemaObject(object);
 }
 
@@ -131,7 +131,7 @@ export async function variantAt<S extends SchemasByName>(
   schemas: S,
 ): Promise<VariantOf<S>> {
   const object = taggedObjectOf(await query.readLinkedBlob(link));
-  const schemaEntry = Object.entries(schemas).find(([, schema]) => schema.link === object?.descriptor);
+  const schemaEntry = Object.entries(schemas).find(([, schema]) => schema.link === object?.type);
   if (object === undefined || schemaEntry === undefined)
     throw refusalOf(
       link,

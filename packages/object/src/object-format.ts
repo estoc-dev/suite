@@ -39,10 +39,10 @@ function parseObjectTag(item: CborValue): Tag {
   return item;
 }
 
-function parseDescriptorAndData({ contents }: Tag): { descriptor: Link<unknown>; data: CborValue } {
+function parseTypeAndData({ contents }: Tag): { type: Link<unknown>; data: CborValue } {
   if (!Array.isArray(contents) || contents.length !== 2 || !isLinkTag(contents[0]))
-    throw new Error("an object is an array of two, the link to its descriptor and its data");
-  return { descriptor: linkOf(contents[0].contents), data: contents[1] };
+    throw new Error("an object is an array of two, the link that is its type and its data");
+  return { type: linkOf(contents[0].contents), data: contents[1] };
 }
 
 export let readFields: (object: DecodedObject) => ValueMap;
@@ -53,16 +53,16 @@ export let readFields: (object: DecodedObject) => ValueMap;
  */
 export class DecodedObject {
   readonly bytes: Uint8Array;
-  readonly descriptor: Link<unknown>;
+  readonly type: Link<unknown>;
   readonly links: readonly Link<unknown>[];
   readonly #data: CborValue;
   #fields: ValueMap | undefined;
 
   constructor(item: CborValue) {
     const tag = parseObjectTag(item);
-    const { descriptor, data } = parseDescriptorAndData(tag);
+    const { type, data } = parseTypeAndData(tag);
     this.bytes = bytesReadFor(tag);
-    this.descriptor = descriptor;
+    this.type = type;
     this.links = [...parseLinks(tag)];
     this.#data = data;
   }
@@ -78,7 +78,7 @@ export class DecodedObject {
     if (!(this.#data instanceof CborMap))
       throw new Error("the data of an object read by a schema is a map of its fields");
     const fields = dataMapOf(this.#data);
-    refuseUnlessWritten(this.bytes, objectFormat.encode(new ObjectValue(this.descriptor, fields)));
+    refuseUnlessWritten(this.bytes, objectFormat.encode(new ObjectValue(this.type, fields)));
     return fields;
   }
 }
@@ -89,7 +89,7 @@ function decodeObject(bytes: Uint8Array): DecodedObject {
 
 export const objectFormat = {
   encode(object: ObjectValue): Uint8Array<ArrayBuffer> {
-    const bytes = bytesOf(new Tag(objectTag, [cborValueOf(new LinkValue(object.descriptor)), cborMapOf(object.data)]));
+    const bytes = bytesOf(new Tag(objectTag, [cborValueOf(new LinkValue(object.type)), cborMapOf(object.data)]));
     // why: what is written is read back rather than measured as it is written, so that one reading decides what an object is.
     try {
       decodeObject(bytes);

@@ -23,7 +23,7 @@ const eip191Key = publicKeyOf(eip191);
 const encodeKeyBlob = (scheme: CurveScheme, data: ValueMap) =>
   new Blob(
     objectFormat.encode(
-      new ObjectValue(keys.encode(SoftwareSigner.fromSecretKey(scheme, secretKey).publicKey).object.descriptor, data),
+      new ObjectValue(keys.encode(SoftwareSigner.fromSecretKey(scheme, secretKey).publicKey).object.type, data),
     ),
   );
 
@@ -41,7 +41,7 @@ describe("a key", () => {
     async (scheme) => {
       const key = keys.encode(SoftwareSigner.fromSecretKey(scheme, secretKey).publicKey);
       const closure = await Closure.readFrom(key.object);
-      expect(sortedLinksOf(closure.blobs.values())).toEqual([key.link, key.object.descriptor, schemaRoot.link].sort());
+      expect(sortedLinksOf(closure.blobs.values())).toEqual([key.link, key.object.type, schemaRoot.link].sort());
       expect(await keys.read(await readObject(closure, key.link))).toEqual(key);
     },
   );
@@ -51,7 +51,7 @@ describe("a key", () => {
     const plain = keys.encode({ scheme: ed25519, bytes });
     const solana = keys.encode({ scheme: solanaOffchain, bytes });
     expect(plain.object.data).toEqual(solana.object.data);
-    expect(plain.object.descriptor).not.toBe(solana.object.descriptor);
+    expect(plain.object.type).not.toBe(solana.object.type);
     expect(plain.link).not.toBe(solana.link);
   });
 
@@ -87,6 +87,6 @@ describe("a key", () => {
 describe("the schema of a scheme", () => {
   it.each(schemes)("of $name has the scheme's name as its title, and takes a public key alone", (scheme) => {
     const key = keys.encode(SoftwareSigner.fromSecretKey(scheme, secretKey).publicKey);
-    expect(key.object.descriptor).toBe(schema(scheme.name, { publicKey: bytes() }).link);
+    expect(key.object.type).toBe(schema(scheme.name, { publicKey: bytes() }).link);
   });
 });

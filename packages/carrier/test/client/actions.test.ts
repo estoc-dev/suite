@@ -40,7 +40,7 @@ function schemasAt(queryable: Queryable, links: readonly Link<unknown>[]) {
     links.map(async (link) => {
       const blob = await queryable.store.get(link);
       assert.exists(blob);
-      return new TaggedObject(blob).descriptor;
+      return new TaggedObject(blob).type;
     }),
   );
 }

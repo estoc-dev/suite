@@ -54,13 +54,13 @@ export const schemaOf = (inspection: CheckedObject): Schema =>
  * signature verifies, is for the caller to settle.
  */
 export async function inspectObject(object: TaggedObject): Promise<ObjectInspection> {
-  if (object.descriptor === schemaRoot.link) return schemaRoot.checkObject(object);
+  if (object.type === schemaRoot.link) return schemaRoot.checkObject(object);
   const schema = await readSchema(object);
   return schema instanceof SchemaObject ? schema.checkObject(object) : new UncheckedObject(object, schema);
 }
 
 async function readSchema(object: TaggedObject): Promise<SchemaObject | UncheckedObject["schema"]> {
-  const schema = checkObject(await object.readLinkedBlob(object.descriptor));
+  const schema = checkObject(await object.readLinkedBlob(object.type));
   return schema instanceof MalformedObject ? schema : schemaRoot.checkObject(schema);
 }
 

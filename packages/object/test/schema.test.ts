@@ -28,12 +28,12 @@ const objectOfDocument = (data: ValueMap) =>
   new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schemaRoot.link, data))));
 
 describe("a schema object", () => {
-  it("reads back what encodeSchema wrote, an object of its document whose descriptor is the schema root", () => {
+  it("reads back what encodeSchema wrote, an object of its document whose type links to the schema root", () => {
     const read = new SchemaObject(new TaggedObject(new Blob(login.bytes)));
     expect(read).toEqual(login);
     expect(read.link).toBe(login.link);
     expect({ title: read.title, fields: read.fields }).toEqual(loginDocument);
-    expect(read.descriptor).toBe(schemaRoot.link);
+    expect(read.type).toBe(schemaRoot.link);
   });
 
   it("reads a schema from an object made of its document", () => {
@@ -46,7 +46,7 @@ describe("a schema object", () => {
     ["a set", { title: "Note", fields: { parents: { type: "set", items: { type: "link" } } } }],
     ["an optional field", { title: "Note", fields: { more: { type: "bytes", optional: true } } }],
     [
-      "a field of any name, as an object keeps none for its descriptor",
+      "a field of any name, as an object keeps none for its type",
       { title: "Note", fields: { $schema: { type: "string" }, schema: { type: "link" } } },
     ],
   ])("reads a schema with %s", (_, data) => {
@@ -57,7 +57,7 @@ describe("a schema object", () => {
   it.each<[string, Blob, RegExp]>([
     ["bytes that are no object", new Blob(new TextEncoder().encode('{"title":"Login","fields":{}}')), /./],
     [
-      "an object with another descriptor, though its data is a title and fields",
+      "an object of another type, though its data is a title and fields",
       new Blob(objectFormat.encode(new ObjectValue(login.link, loginDocument))),
       /is written to/,
     ],

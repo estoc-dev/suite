@@ -194,8 +194,8 @@ export class Runtime {
       })),
       answerTo(performCall, async ({ request }, { attachments, attach }) => {
         const requestObject = new TaggedObject(await readBlob(attachments, request.link));
-        const action = actionsByRequestSchema.get(requestObject.descriptor);
-        if (action === undefined) throw new Error(`no action takes a request written to ${requestObject.descriptor}`);
+        const action = actionsByRequestSchema.get(requestObject.type);
+        if (action === undefined) throw new Error(`no action takes a request written to ${requestObject.type}`);
         const { result, commits } = await action.perform(
           tasks,
           new DataObject(requestObject, action.requestSchema).data,

@@ -13,9 +13,9 @@ import {
   TaggedObject,
   type ValueMap,
 } from "@estoc/object";
-import { schema, string } from "@estoc/schema";
+import { bytes, link, schema, string } from "@estoc/schema";
 import { bytesToHex, concatBytes } from "@noble/hashes/utils.js";
-import { describe, expect, it, test } from "vitest";
+import { describe, expect, expectTypeOf, it, test } from "vitest";
 import {
   type CurveScheme,
   curveScheme,
@@ -155,6 +155,11 @@ describe("a signature", () => {
   ])("is refused as an object %s", async (_, change) => {
     const signature = await sign(hello, signer(ed25519));
     await expect(verifySignature(change(signature), identityOf(signature))).rejects.toThrow();
+  });
+
+  it("is not verified of an object written to another schema of the same fields, which the compiler checks", () => {
+    const otherSchema = schema("Another", { signedIdentity: link(), object: link(), signature: bytes() });
+    expectTypeOf<DataObject<typeof otherSchema>>().not.toExtend<Parameters<typeof signatures.verify>[0]>();
   });
 
   it("is refused with a byte after it", async () => {

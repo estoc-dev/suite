@@ -67,13 +67,6 @@ export class Keys {
     return this.#schemesByName.get(name);
   }
 
-  verify(object: DataObject<KeySchema>): Key {
-    const { link } = object.schema;
-    const implementation = this.#implementations.implementationOf(link);
-    if (implementation === undefined) throw new Error(`${link} is not a schema read here`);
-    return implementation.read(object);
-  }
-
   read(link: Link<unknown>, reader: Reader): Promise<Key> {
     return this.#implementations.read(link, reader);
   }

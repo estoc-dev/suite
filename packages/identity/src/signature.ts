@@ -87,7 +87,6 @@ export class Signatures {
   }
 
   async verify(signature: DataObject<typeof signatureSchema>, reader: Reader): Promise<Signature> {
-    if (signature.schema.link !== this.schema.link) throw new Error(`a signature is written to ${this.schema.link}`);
     return new Signature(signature, await this.#signedIdentities.read(signature.data.signedIdentity.link, reader));
   }
 

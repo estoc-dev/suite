@@ -15,7 +15,7 @@ import {
 } from "@estoc/object";
 import { array, bytes, link, optional, schema, unixMilliseconds } from "@estoc/schema";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { assert, describe, expect, it, vi } from "vitest";
+import { assert, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { Identity } from "../src/identity.ts";
 import {
   type CurveScheme,
@@ -145,19 +145,14 @@ describe("an identity", () => {
     await expect(readFrom(other.object)).rejects.toThrow(`the object is written to ${other.object.descriptor}`);
   });
 
-  it("is not read of an object written to another schema of the same fields", async () => {
-    const root = keys.encode(key(ed25519));
+  it("is not read of an object written to another schema of the same fields, which the compiler checks", () => {
     const draftSchema = schema("Draft", {
       prior: optional(link()),
       root: link(),
       agents: array(link()),
       at: unixMilliseconds(),
     });
-    const draft = encodeObject(draftSchema, { root: new LinkValue(root.link), agents: [], at: 0 });
-    // @ts-expect-error: an object of Draft is not one of Identity.
-    await expect(identities.read(draft, undefined, byLink(root.blobs))).rejects.toThrow(
-      `an identity is written to ${identitySchema.link}`,
-    );
+    expectTypeOf<DataObject<typeof draftSchema>>().not.toExtend<Parameters<typeof identities.read>[0]>();
   });
 
   it("is refused when the reader gives another blob for its link", async () => {
@@ -180,14 +175,9 @@ describe("a signed identity", () => {
     signature: await by.sign(digestOf(identity.link)),
   });
 
-  it("is refused by verify when it is written to another schema", async () => {
+  it("is not verified of an object written to another schema of the same fields, which the compiler checks", () => {
     const otherSchema = schema("Another", { identity: link(), signature: bytes() });
-    const by = signer(ed25519);
-    const object = encodeObject(otherSchema, await signedBy(by));
-    await expect(
-      // @ts-expect-error: an object of Another is not one of Signed Identity.
-      signedIdentities.verify(object, byLink(identities.encode(by.publicKey, { at: 0 }).blobs)),
-    ).rejects.toThrow(/a signed identity is written to/);
+    expectTypeOf<DataObject<typeof otherSchema>>().not.toExtend<Parameters<typeof signedIdentities.verify>[0]>();
   });
 
   it.each(schemes)("published by a $name root reads back from its blobs with its identity", async (scheme) => {

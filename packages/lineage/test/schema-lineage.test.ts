@@ -36,12 +36,12 @@ describe("the schema lineage of versions", () => {
   });
 
   it("has the head of every schema lineage of the same versions in the same order", () => {
-    expect(new SchemaLineage([v1, v2]).lineage.head.link).toBe(notes.lineage.head.link);
-    expect(new SchemaLineage([v2, v1]).lineage.head.link).not.toBe(notes.lineage.head.link);
+    expect(new SchemaLineage([v1, v2]).lineage.link).toBe(notes.lineage.link);
+    expect(new SchemaLineage([v2, v1]).lineage.link).not.toBe(notes.lineage.link);
   });
 
   it("holds the closure of its head in its blobs", async () => {
-    await expect(Closure.readFrom(byLink(notes.blobs), notes.lineage.head.link)).resolves.toBeInstanceOf(Closure);
+    await expect(Closure.readFrom(byLink(notes.blobs), notes.lineage.link)).resolves.toBeInstanceOf(Closure);
   });
 
   it("has the schema that an object of a version names, and no other", () => {

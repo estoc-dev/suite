@@ -130,6 +130,12 @@ test("the blobs of an object are the object and the blobs of its schema", () => 
   expect(blobsOf(object)).toEqual([object, ...login.blobs]);
 });
 
+test("the blobs of an object with those of its parts hold each blob once, those of the object first", () => {
+  const object = encodeObject(login, greeting);
+  const part = encodeObject(login, { ...greeting, nonce: "9a2e" });
+  expect(blobsOf(object, [part, ...login.blobs, object])).toEqual([object, ...login.blobs, part]);
+});
+
 describe("an object read by its link", () => {
   const object = encodeObject(login, greeting);
 

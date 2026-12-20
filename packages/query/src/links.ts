@@ -1,11 +1,6 @@
-import { type Blob, blobsOf, type DataObject, type Link, LinkValue, setOf } from "@estoc/object";
+import { type Link, LinkValue, setOf } from "@estoc/object";
 
 export const linkTo = ({ link }: { readonly link: Link<unknown> }): LinkValue<unknown> => new LinkValue(link);
-
-export function blobsOfDeclaration(object: DataObject, linkedBlobs: readonly Blob[]): Blob[] {
-  const blobs = [...blobsOf(object), ...linkedBlobs];
-  return [...new Map(blobs.map((blob) => [blob.link, blob])).values()];
-}
 
 /**
  * why: held in the order and without the repeats of the set of their links, which is what their object holds,

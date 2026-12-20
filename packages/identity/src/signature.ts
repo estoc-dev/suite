@@ -1,5 +1,6 @@
 import {
   type Blob,
+  blobsOf,
   type DataObject,
   digestOf,
   encodeObject,
@@ -13,7 +14,6 @@ import {
 import { bytes, type DataOf, link, schema } from "@estoc/schema";
 import { equalBytes } from "@noble/curves/utils.js";
 import { concatBytes } from "@noble/hashes/utils.js";
-import { distinctBlobsOf } from "./blobs.ts";
 import { isSameKey, verify } from "./key/interface.ts";
 import type { Key } from "./key/keys.ts";
 import type { SignedIdentities, SignedIdentity } from "./signed-identity.ts";
@@ -65,7 +65,7 @@ export class Signature extends Model<SignatureData> {
   }
 
   get blobs(): readonly Blob[] {
-    return distinctBlobsOf(this.object, this.signedIdentity.blobs);
+    return blobsOf(this.object, this.signedIdentity.blobs);
   }
 }
 

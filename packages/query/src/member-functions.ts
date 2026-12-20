@@ -1,5 +1,6 @@
 import {
   type Blob,
+  blobsOf,
   type DataObject,
   encodeObject,
   LinkValue,
@@ -13,7 +14,7 @@ import {
 import { type DataOf, link, schema } from "@estoc/schema";
 import { type Blobs, membersTold, Objects, Rows } from "./collection.ts";
 import { schemaAt } from "./collection-at.ts";
-import { blobsOfDeclaration, linkTo } from "./links.ts";
+import { linkTo } from "./links.ts";
 import { MembersOf } from "./members-of.ts";
 
 /**
@@ -34,7 +35,7 @@ abstract class DeclaredFunction<D extends ValueMap = ValueMap> {
   }
 
   get blobs(): Blob[] {
-    return blobsOfDeclaration(this.object, this.parameterBlobs);
+    return blobsOf(this.object, this.parameterBlobs);
   }
 
   /** why: given the bytes of the member and no reader, so what it gives is settled by the link of the member. */

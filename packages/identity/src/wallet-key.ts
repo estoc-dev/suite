@@ -1,5 +1,6 @@
 import {
   type Blob,
+  blobsOf,
   type DataObject,
   encodeObject,
   type Link,
@@ -9,7 +10,6 @@ import {
   readObject,
 } from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
-import { distinctBlobsOf } from "./blobs.ts";
 import type { PublicKey } from "./key/interface.ts";
 import type { Key, Keys } from "./key/keys.ts";
 
@@ -32,7 +32,7 @@ export class WalletKey extends Model<WalletKeyData> {
   }
 
   get blobs(): readonly Blob[] {
-    return distinctBlobsOf(this.object, this.key.blobs);
+    return blobsOf(this.object, this.key.blobs);
   }
 }
 

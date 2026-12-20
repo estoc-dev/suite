@@ -1,6 +1,14 @@
-import { type Blob, type DataObject, encodeObject, type Link, LinkValue, Model, type Reader } from "@estoc/object";
+import {
+  type Blob,
+  blobsOf,
+  type DataObject,
+  encodeObject,
+  type Link,
+  LinkValue,
+  Model,
+  type Reader,
+} from "@estoc/object";
 import { array, type DataOf, link, optional, schema, type UnixMilliseconds, unixMilliseconds } from "@estoc/schema";
-import { distinctBlobsOf } from "./blobs.ts";
 import type { PublicKey } from "./key/interface.ts";
 import type { Key, Keys } from "./key/keys.ts";
 import type { SignedIdentity } from "./signed-identity.ts";
@@ -52,7 +60,7 @@ export class Identity extends Model<IdentityData> {
 
   get blobs(): readonly Blob[] {
     const parts = [this.root, ...this.agents, ...(this.prior === undefined ? [] : [this.prior])];
-    return distinctBlobsOf(
+    return blobsOf(
       this.object,
       parts.flatMap(({ blobs }) => blobs),
     );

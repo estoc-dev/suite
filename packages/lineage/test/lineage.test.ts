@@ -10,12 +10,23 @@ const third = encodeObject(note, { text: "third" });
 const byLink = (blobs: readonly Blob[]) => new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
 const linksOf = (nodes: readonly LineageNodeObject[]) => nodes.map((node) => node.link);
 
+describe("a lineage", () => {
+  it("is refused when its head does not name the lineage it is given as previous", () => {
+    const trunk = Lineage.startingWith(first);
+    const branch = trunk.appending(second);
+    expect(() => new Lineage(branch.object, Lineage.startingWith(third))).toThrow("does not follow");
+    expect(() => new Lineage(branch.object, undefined)).toThrow("does not follow");
+    expect(() => new Lineage(trunk.object, Lineage.startingWith(third))).toThrow("does not follow");
+  });
+});
+
 describe("a lineage started with an item", () => {
   it("is one node, its first and its head, which names no node before it", () => {
     const lineage = Lineage.startingWith(first);
-    expect(lineage.nodes).toEqual([lineage.head]);
-    expect(lineage.first).toBe(lineage.head);
-    expect(lineage.head.data).toEqual({ item: new LinkValue(first.link) });
+    expect(lineage.nodes).toEqual([lineage.object]);
+    expect(lineage.first).toBe(lineage.object);
+    expect(lineage.previous).toBeUndefined();
+    expect(lineage.object.data).toEqual({ item: new LinkValue(first.link) });
     expect(lineage.items).toEqual([first.link]);
   });
 
@@ -27,13 +38,14 @@ describe("a lineage started with an item", () => {
 });
 
 describe("appending an item", () => {
-  it("keeps the nodes before and names the head as previous", () => {
+  it("has the lineage it appends to as previous, whose head its own head names", () => {
     const initialLineage = Lineage.startingWith(first);
     const extendedLineage = initialLineage.appending(second);
-    expect(linksOf(extendedLineage.nodes)).toEqual([initialLineage.head.link, extendedLineage.head.link]);
+    expect(extendedLineage.previous).toBe(initialLineage);
+    expect(linksOf(extendedLineage.nodes)).toEqual([initialLineage.link, extendedLineage.link]);
     expect(extendedLineage.first).toBe(initialLineage.first);
-    expect(extendedLineage.head.data).toEqual({
-      previous: new LinkValue(initialLineage.head.link),
+    expect(extendedLineage.object.data).toEqual({
+      previous: new LinkValue(initialLineage.link),
       item: new LinkValue(second.link),
     });
     expect(extendedLineage.items).toEqual([first.link, second.link]);
@@ -42,7 +54,7 @@ describe("appending an item", () => {
   it("leaves the lineage it appends to as it is", () => {
     const lineage = Lineage.startingWith(first);
     lineage.appending(second);
-    expect(lineage.nodes).toEqual([lineage.head]);
+    expect(lineage.nodes).toEqual([lineage.object]);
     expect(lineage.items).toEqual([first.link]);
   });
 
@@ -52,7 +64,7 @@ describe("appending an item", () => {
     const otherBranch = trunk.appending(first);
     expect(linksOf(branch.nodes).slice(0, 2)).toEqual(linksOf(trunk.nodes));
     expect(linksOf(otherBranch.nodes).slice(0, 2)).toEqual(linksOf(trunk.nodes));
-    expect(branch.head.link).not.toBe(otherBranch.head.link);
+    expect(branch.link).not.toBe(otherBranch.link);
   });
 
   it("puts an item appended twice in two nodes, and keeps both in items", () => {
@@ -65,7 +77,8 @@ describe("appending an item", () => {
 describe("reading a lineage", () => {
   it("gives back the nodes and items of one built by appending, from its blobs", async () => {
     const builtLineage = Lineage.startingWith(first).appending(second).appending(third);
-    const loadedLineage = await readLineage(builtLineage.head.link, byLink(builtLineage.blobs));
+    const loadedLineage = await readLineage(builtLineage.link, byLink(builtLineage.blobs));
+    expect(loadedLineage.previous?.link).toBe(builtLineage.previous?.link);
     expect(linksOf(loadedLineage.nodes)).toEqual(linksOf(builtLineage.nodes));
     expect(loadedLineage.first.link).toBe(builtLineage.first.link);
     expect(loadedLineage.items).toEqual(builtLineage.items);
@@ -75,8 +88,8 @@ describe("reading a lineage", () => {
     const middle = Lineage.startingWith(first).appending(second);
     const lineage = middle.appending(third);
     const blobs = byLink(lineage.blobs);
-    blobs.delete(middle.head.link);
-    await expect(readLineage(lineage.head.link, blobs)).rejects.toThrow(`no blob is given for ${middle.head.link}`);
+    blobs.delete(middle.link);
+    await expect(readLineage(lineage.link, blobs)).rejects.toThrow(`no blob is given for ${middle.link}`);
   });
 
   it("refuses a lineage whose previous names an object of another schema", async () => {

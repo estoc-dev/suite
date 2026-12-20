@@ -129,8 +129,10 @@ export function encodeObject<F extends ValueMap>(schema: SchemaObject<F>, data: 
   return new DataObject(new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schema.link, data)))), schema);
 }
 
-export function blobsOf(object: DataObject): Blob[] {
-  return [object, ...object.schema.blobs];
+export function blobsOf(object: DataObject, partBlobs: Iterable<Blob> = []): Blob[] {
+  const blobs = new Map<Link<unknown>, Blob>([object, ...object.schema.blobs].map((blob) => [blob.link, blob]));
+  for (const blob of partBlobs) blobs.set(blob.link, blob);
+  return [...blobs.values()];
 }
 
 export class AbsentBlob extends Error {

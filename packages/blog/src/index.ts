@@ -1,6 +1,7 @@
 export {
   bodies,
   encodeMarkdownBody,
+  type MarkdownBody,
   type MarkdownBodyData,
   markdownBody,
   markdownBodySchema,

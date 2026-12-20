@@ -21,9 +21,9 @@ describe("a post", () => {
     const reader = indexBlobs([post, body]);
 
     const { data } = await readObject(reader, post.link, postSchema);
-    expect(await bodies.read(data.body.link, reader)).toEqual({
-      html: "<p>Most of our online identities depend on platforms.</p>\n",
-    });
+    expect((await bodies.read(data.body.link, reader)).html).toBe(
+      "<p>Most of our online identities depend on platforms.</p>\n",
+    );
   });
 });
 
@@ -32,6 +32,17 @@ describe("a Markdown body", () => {
     const body = encodeMarkdownBody("## Identity\n");
     expect(body.schema.link).toBe(markdownBodySchema.link);
     expect(body.data).toEqual({ text: "## Identity\n" });
+  });
+
+  it("is read as a model that holds its object, and has as blobs the object and the closure of its schema", async () => {
+    const body = encodeMarkdownBody("## Identity\n");
+    const read = await bodies.read(body.link, indexBlobs([body]));
+    expect(read.link).toBe(body.link);
+    expect(read.object.data).toEqual({ text: "## Identity\n" });
+    expect(read.blobs.map(({ link }) => link)).toEqual([
+      body.link,
+      ...markdownBodySchema.blobs.map(({ link }) => link),
+    ]);
   });
 
   it("reads as headings, lists, links and code in HTML", async () => {

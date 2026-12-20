@@ -31,7 +31,7 @@ describe("the view of a blob list", () => {
     const view = await viewOf([album, photo, writtenToPhoto, misfit, cutShort, ...albumSchema.blobs]);
     const sizeOf = ({ bytes }: Blob) => `${bytes.length} bytes`;
     expect(textsOf(view, "li")).toEqual([
-      `${album.link}root` + `Album ${albumSchema.link}${sizeOf(album)}`,
+      `${album.link}rootshown` + `Album ${albumSchema.link}${sizeOf(album)}`,
       `${albumSchema.link}Estoc Schema ${schemaRoot.link}${sizeOf(albumSchema)}`,
       `${photo.link}bytes3 bytes`,
       `${writtenToPhoto.link}` +
@@ -42,7 +42,7 @@ describe("the view of a blob list", () => {
     ]);
   });
 
-  it("marks as shown the blob of the link given, and no other", async () => {
+  it("marks as shown, in words and as current, the blob of the link given, and no other", async () => {
     const view = await viewOf([album, photo, writtenToPhoto, misfit, cutShort, ...albumSchema.blobs], photo.link);
     expect(Array.from(view.querySelectorAll("li"), (item) => item.getAttribute("aria-current"))).toEqual([
       null,
@@ -53,5 +53,7 @@ describe("the view of a blob list", () => {
       null,
       null,
     ]);
+    expect(textsOf(view, ".mark")).toEqual(["root", "shown"]);
+    expect(textsOf(view, "[aria-current] .mark")).toEqual(["shown"]);
   });
 });

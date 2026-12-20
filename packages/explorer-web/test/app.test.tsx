@@ -301,7 +301,7 @@ describe("the page", () => {
     expect(textsOf(root, ".head dd")).toEqual([second.link, "3 bytes"]);
   });
 
-  it("keeps the place it shows, marked as pending, until the place a navigation names is read", async () => {
+  it("keeps the place it shows, and says that it reads the store, until the place a navigation names is read", async () => {
     const entry = encodeObject(entrySchema, { name: "alone", count: 7 });
     const source = sourceHolding(sourceOf(listOf("Entries", entriesOf(1))), entry);
     const reading = gate();
@@ -314,12 +314,12 @@ describe("the page", () => {
     });
     await vi.waitFor(() => expect(textsOf(root, "h1")).toEqual(["Entries"]));
     const opened = open(`#${entry.link}`);
-    await vi.waitFor(() => expect(root.querySelector("main.pending")).not.toBeNull());
+    await vi.waitFor(() => expect(textsOf(root, "[role=status]")).toEqual(["Reading the store."]));
     expect(textsOf(root, "h1")).toEqual(["Entries"]);
     reading.open();
     await opened;
     expect(textsOf(root, "h1")).toEqual(["Blob"]);
-    expect(root.querySelector("main.pending")).toBeNull();
+    expect(root.querySelector("[role=status]")).toBeNull();
   });
 
   it("finishes a navigation to the place it is reading only when the place is shown", async () => {
@@ -335,7 +335,7 @@ describe("the page", () => {
     });
     await vi.waitFor(() => expect(textsOf(root, "h1")).toEqual(["Entries"]));
     void open(`#${entry.link}`);
-    await vi.waitFor(() => expect(root.querySelector("main.pending")).not.toBeNull());
+    await vi.waitFor(() => expect(textsOf(root, "[role=status]")).toEqual(["Reading the store."]));
     const again = finishOf(open(`#${entry.link}`));
     await turn();
     expect(again.isFinished).toBe(false);

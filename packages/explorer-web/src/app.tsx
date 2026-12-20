@@ -142,8 +142,13 @@ function Explorer({
             Actions
           </a>
         </nav>
+        {isPending && (
+          <p className="status" role="status">
+            Reading the store.
+          </p>
+        )}
       </header>
-      <main className={isPending ? "pending" : undefined}>
+      <main>
         {placeResult.status === "rejected" ? (
           failureView(placeResult.reason)
         ) : (

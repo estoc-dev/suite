@@ -8,6 +8,8 @@
     <style>
       body {
         margin: 0;
+        background: var(--ground);
+        color: var(--ink);
         font: 15px/1.5 system-ui, sans-serif;
       }
       .schemes {
@@ -30,15 +32,21 @@
       }
       h1,
       h2,
+      h3,
       p,
       ul {
         margin: 0;
       }
       h1 {
+        padding: 24px 24px 0;
         font-size: 20px;
         font-weight: 600;
       }
       h2 {
+        font-size: 17px;
+        font-weight: 600;
+      }
+      h3 {
         font-size: 15px;
         font-weight: 600;
       }
@@ -93,7 +101,7 @@
         font-weight: 500;
       }
       button.quiet {
-        border-color: var(--line);
+        border-color: var(--line-strong);
         background: var(--surface);
         color: var(--ink);
       }
@@ -102,7 +110,20 @@
         background: var(--line);
         color: var(--ink-soft);
       }
-      button:focus-visible {
+      input {
+        padding: 5px 10px;
+        border: 1px solid var(--line-strong);
+        border-radius: 4px;
+        background: var(--surface);
+        color: var(--ink);
+        font: inherit;
+      }
+      input::placeholder {
+        color: var(--ink-soft);
+        opacity: 1;
+      }
+      button:focus-visible,
+      input:focus-visible {
         outline: 2px solid var(--accent);
         outline-offset: 1px;
       }
@@ -115,6 +136,9 @@
         overflow: hidden;
       }
       .rows li {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
         padding: 6px 12px;
         border-bottom: 1px solid var(--line);
       }
@@ -126,7 +150,14 @@
       }
       .rows [aria-current] {
         background: var(--accent-wash);
-        font-weight: 500;
+      }
+      .mark {
+        padding: 0 8px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: var(--surface);
+        color: var(--ink-soft);
+        font-size: 12px;
       }
       .messages {
         display: flex;
@@ -156,6 +187,9 @@
         color: var(--alarm);
         font-size: 13px;
       }
+      .message .alarm {
+        margin-top: 4px;
+      }
       .mono {
         font: 13px ui-monospace, Menlo, Consolas, monospace;
       }
@@ -167,15 +201,17 @@
     </style>
   </head>
   <body>
-    <div class="schemes">
-      <main class="scheme light"></main>
-      <main class="scheme dark"></main>
-    </div>
+    <main>
+      <h1>Estoc palette</h1>
+      <div class="schemes">
+        <section class="scheme light"><h2>Light</h2></section>
+        <section class="scheme dark"><h2>Dark</h2></section>
+      </div>
+    </main>
     <template id="specimen">
-      <h1>Palette</h1>
       <ul class="tokens"></ul>
       <section class="card">
-        <h2>A card on the ground</h2>
+        <h3>A card on the ground</h3>
         <p>Text in ink, with <a href="./palette.css">the palette</a> to follow.</p>
         <p class="soft">3 blobs · 2.4 KB · signed</p>
         <div class="buttons">
@@ -183,20 +219,24 @@
           <button type="button" class="quiet">Cancel</button>
           <button type="button" disabled>Send</button>
         </div>
+        <input aria-label="An address" placeholder="https://example.com/post.eof" />
       </section>
       <ul class="rows">
         <li>Notes</li>
         <li class="hover">Posts, under the pointer</li>
-        <li aria-current="true">Identities, selected</li>
+        <li aria-current="true">Identities, selected <span class="mark">current</span></li>
       </ul>
       <section class="messages">
         <p class="message">A message that arrived</p>
-        <p class="message mine">A message you sent</p>
+        <div class="message mine">
+          <p>A message you sent</p>
+          <p class="alarm">It may not have reached the mailbox.</p>
+        </div>
         <p class="waiting">Waiting for the carrier</p>
         <p class="alarm">The signature does not verify.</p>
       </section>
       <section class="card">
-        <h2>An object</h2>
+        <h3>An object</h3>
         <div class="value mono">
           <div>title <span>"Copper and verdigris"</span></div>
           <div>key <span class="soft">32 bytes</span> <span class="soft">9f2c4e0a…d71b</span></div>

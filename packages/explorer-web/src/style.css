@@ -78,10 +78,14 @@ th,
 
 .link {
   color: var(--accent);
+  text-underline-offset: 0.15em;
+}
+
+header nav .link {
   text-decoration: none;
 }
 
-.link:hover {
+header nav .link:hover {
   text-decoration: underline;
 }
 
@@ -115,6 +119,11 @@ header nav {
 header [aria-current] {
   color: var(--ink);
   font-weight: 500;
+}
+
+.status {
+  margin: 0 0 0 auto;
+  color: var(--attention);
 }
 
 main {
@@ -160,10 +169,6 @@ main {
 
 .dump {
   background: var(--ground);
-}
-
-.pending {
-  opacity: 0.6;
 }
 
 table {
@@ -273,7 +278,7 @@ textarea {
   box-sizing: border-box;
   width: 100%;
   padding: 5px 8px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: 4px;
   background: var(--surface);
   color: var(--ink);
@@ -341,7 +346,7 @@ button:disabled {
 
 .quiet {
   padding: 1px 8px;
-  border-color: var(--line);
+  border-color: var(--line-strong);
   background: var(--surface);
   color: var(--ink);
   font-size: 12px;

@@ -195,7 +195,7 @@ async function findCenter(page: Page, selector: string) {
 }
 
 describe("a body in the page in a browser", () => {
-  it("is shown in a frame of no origin and as tall as the body, and not in the page", async () => {
+  it("is shown in a frame of no origin, with links of the color of the page in each scheme, as tall as the body, and not in the page", async () => {
     const page = await openPage();
     await chooseFile(page, "post.eof", postBytes);
     const bandTexts = recordBandTexts(page, readBand);
@@ -204,12 +204,23 @@ describe("a body in the page in a browser", () => {
     const frame = await findBodyFrame(page);
     await expect.poll(() => frame.evaluate(() => document.body.innerHTML)).toContain("<em>word</em>");
     expect(await frame.evaluate(() => origin)).toBe("null");
-    expect(
-      await frame.evaluate(() => {
+    const linkColors = async () => ({
+      inFrame: await frame.evaluate(() => {
         const found = document.querySelector("a");
         return found === null ? undefined : getComputedStyle(found).color;
       }),
-    ).toBe("rgb(45, 106, 88)");
+      inPage: await page
+        .locator("main .link")
+        .first()
+        .evaluate((found) => getComputedStyle(found).color),
+    });
+    await page.emulateMedia({ colorScheme: "light" });
+    const light = await linkColors();
+    await page.emulateMedia({ colorScheme: "dark" });
+    const dark = await linkColors();
+    expect(light.inFrame).toBe(light.inPage);
+    expect(dark.inFrame).toBe(dark.inPage);
+    expect(dark.inPage).not.toBe(light.inPage);
     await expect
       .poll(async () => {
         const bodyHeight = await frame.evaluate(() =>

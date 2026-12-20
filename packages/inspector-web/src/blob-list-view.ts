@@ -25,7 +25,13 @@ function blobView({ blob, inspection, isRoot }: ListedBlob, isShown: boolean, li
   return h(
     "li",
     { "aria-current": isShown && "true" },
-    h("div", { class: "line" }, linkView(blob.link), isRoot && h("span", { class: "mark" }, "root")),
+    h(
+      "div",
+      { class: "line" },
+      linkView(blob.link),
+      isRoot && h("span", { class: "mark" }, "root"),
+      isShown && h("span", { class: "mark" }, "shown"),
+    ),
     h(
       "div",
       { class: "line" },

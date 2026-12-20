@@ -16,24 +16,30 @@ the pairings below in both schemes.
 - `--ground` is the page. A region sunk into a surface, such as a code
   block, a table header or the hover of a row, takes `--ground` as well.
 - `--surface` is a card, a panel, a bar or a field.
-- `--line` divides and frames; `--line-strong` outlines a control.
+- `--line` divides and frames; `--line-strong` outlines a control: a field,
+  or a button that is not filled.
 
-Every surface shares the hue of the ground and differs from it in lightness
-alone, so the surfaces read as one material and color stays free to mean
+The surfaces share the cool tint of the ground and differ from it mainly in
+lightness, so they read as one material and color stays free to mean
 something.
 
 ## Text
 
 `--ink` is text. `--ink-soft` is text that supports it: counts, labels,
 dates, sizes. Softer text is a token and not opacity, so it keeps its
-contrast on every surface.
+contrast on every surface. For the same reason a page that is reading what
+to show next says so in words, and does not fade what it still shows.
 
 ## Verdigris
 
-`--accent` marks what can be acted on and what is live: a link, the main
-button of a view, the focus ring, a drop target, an identity. Text and icons
-on an accent fill use `--on-accent`. A view has one main button; the others
-are drawn on `--surface` with `--line`.
+`--accent` marks what can be acted on and what is live: a link, a main
+button, the focus ring, a drop target, an identity. Text and icons on an
+accent fill use `--on-accent`.
+
+Each form, and each group of actions taken on its own, has at most one main
+button, filled with `--accent`. Where the choices weigh the same, none of
+them is filled. A button that is not filled is drawn on `--surface` and
+outlined with `--line-strong`, as a field is.
 
 `--accent-wash` is the ground of what is selected or what has arrived: the
 current row of a list, the peer a conversation is with, a drop target that
@@ -46,7 +52,7 @@ read as one of them.
 
 - What is yours: `--copper-wash`, such as the messages you sent.
 - What is waiting: `--attention`, on `--attention-wash` where it needs a
-  ground.
+  ground, such as a page still being read.
 - What has gone wrong: `--alarm`, for an error, a failed verification or a
   problem with a value.
 
@@ -57,7 +63,10 @@ not copper.
 
 What a color says, the page also says another way. A message you sent sits
 on the right as well as on copper; an error states what went wrong as well
-as being drawn in `--alarm`.
+as being drawn in `--alarm`. A link is underlined, apart from the links of a
+navigation bar, whose place says what they are. The current row of a list
+is marked in words as well as on `--accent-wash`, and a drop target that
+something is held over changes its outline as well as its ground.
 
 The values of an object are told apart by notation, not by hue. A string is
 shown with its quotes in `--ink`, bytes as hex in `--ink-soft` after their
@@ -71,5 +80,6 @@ the system. A page that needs a color for one scheme alone needs a new token
 instead, with a value for each.
 
 Text tokens reach a contrast of 4.5:1 (WCAG 2 AA) on the surfaces they are
-used on, in both schemes. A new token, or an existing one on a new ground,
-is checked against that before it is used.
+used on, in both schemes, and that counts a wash laid on a surface, such as
+an error inside a message you sent. A new token, or an existing one on a new
+ground, is checked against that before it is used.

@@ -104,8 +104,8 @@ export function requestOf(form: ActionForm, texts: ReadonlyMap<string, string>):
 }
 
 /**
- * why: the result and its schema are held here, as the form holds the result schema, so what the result
- * holds is shown from the blob of the reply with no read of the source.
+ * why: the result comes in the reply and the store need not hold it, so the page reads the result, and the
+ * result schema that the form holds, ahead of the source.
  */
 export function readResultPage(source: Pick<ActionSource, "get">, form: ActionForm, result: Blob): Promise<BlobPage> {
   const resultBlobs = new Map<Link<unknown>, Blob>([result, ...form.result.blobs].map((blob) => [blob.link, blob]));

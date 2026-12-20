@@ -50,7 +50,7 @@ export const schemaOf = (inspection: CheckedObject): Schema =>
   inspection instanceof SchemaObject ? schemaRoot : inspection.schema;
 
 /**
- * must: the reader holds the closure of every object it holds.
+ * must: the reader holds the closure of the object inspected.
  * must: this reads whatever is there by the schema the object names, so a title is the one its schema gave
  * itself and data that fits says only that its shape is right; whose the object is, and whether a
  * signature verifies, is for the caller to settle.
@@ -69,14 +69,14 @@ async function readSchema(
   return object instanceof MalformedObject ? object : schemaRoot.checkObject(object);
 }
 
-/** must: the reader holds the closure of every object it holds. */
+/** must: the reader holds the closure of the object inspected. */
 export async function inspectBlob(blob: Blob, reader: Reader): Promise<BlobInspection> {
   if (!hasObjectTag(blob)) return blob;
   const object = checkObject(blob);
   return object instanceof MalformedObject ? object : inspectObject(object, reader);
 }
 
-/** must: the reader holds the closure of every object it holds. */
+/** must: the reader holds the closure of the object inspected. */
 export async function inspectLink(link: Link<unknown>, reader: Reader): Promise<LinkInspection> {
   const blob = await blobAt(reader, link);
   return blob === undefined ? new AbsentBlob(link) : inspectBlob(blob, reader);

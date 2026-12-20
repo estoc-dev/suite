@@ -26,8 +26,6 @@ const { publish, signatures } = loadIdentity([ed25519]);
 const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
 const signedIdentity = await publish(root, { at: 0 });
 const signature = await signatures.sign(body, root, signedIdentity);
-const signatureBlob = signature.blobs.find((blob) => blob.link === signature.link);
-assert.exists(signatureBlob);
 const signatureFile = new File(
   [encodeBundle(signature.link, [...signature.blobs, body, ...markdownBodySchema.blobs])],
   "signature.eof",
@@ -178,7 +176,7 @@ describe("the page of a file", () => {
     expect(await readPage(loads.readFile(signatureFile))).toMatchObject({
       reading: { kind: "read", value: { link: signature.link } },
     });
-    const alone = new File([encodeBundle(signature.link, [signatureBlob])], "signature-alone.eof");
+    const alone = new File([encodeBundle(signature.link, [signature.object])], "signature-alone.eof");
     expect(await readPage(loads.readFile(alone))).toMatchObject({
       kind: "incomplete",
       name: "signature-alone.eof",

@@ -1,6 +1,7 @@
 import {
   AbsentBlob,
   Blob,
+  Closure,
   DataObject,
   digestOf,
   encodeObject,
@@ -37,12 +38,13 @@ const note = encodeObject(noteSchema, {
   replies: [new LinkValue(reply.link)],
   files: [new LinkValue(photo.link)],
 });
+const closure = new Closure(note, [reply, photo, ...noteSchema.blobs]);
 
 const objectOf = (schemaLink: Link<unknown>, data: ValueMap) =>
   new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schemaLink, data))));
 
 describe("the inspection of a link", () => {
-  it("is the blob it lacks where the reader gives none", async () => {
+  it("is an AbsentBlob for the link where the reader holds no blob for it", async () => {
     const inspection = await inspectLink(note.link, readerOf());
     assert.instanceOf(inspection, AbsentBlob);
     expect(inspection.link).toBe(note.link);
@@ -65,16 +67,14 @@ describe("the inspection of a link", () => {
   });
 
   it("is the inspection of the object where it leads to one", async () => {
-    const reader = readerOf(note, ...noteSchema.blobs);
-    expect(await inspectLink(note.link, reader)).toEqual(await inspectObject(note, reader));
+    expect(await inspectLink(note.link, closure)).toEqual(await inspectObject(note, closure));
   });
 
   it("leads to what the object links to through the same reader", async () => {
-    const reader = readerOf(note, reply, photo, ...noteSchema.blobs);
-    const inspection = await inspectLink(note.link, reader);
+    const inspection = await inspectLink(note.link, closure);
     assert(isObjectInspection(inspection));
     const { links } = inspectedObjectOf(inspection);
-    const linkedInspections = await Promise.all(links.map((link) => inspectLink(link, reader)));
+    const linkedInspections = await Promise.all(links.map((link) => inspectLink(link, closure)));
     expect(linkedInspections).toEqual([noteSchema, photo, reply]);
     expect(linkedInspections.map(isObjectInspection)).toEqual([true, false, true]);
   });
@@ -86,21 +86,21 @@ describe("the inspection of a blob", () => {
   });
 
   it("is the inspection of the object where it is one, by the schema the reader gives", async () => {
-    const reader = readerOf(...noteSchema.blobs);
-    expect(await inspectBlob(note, reader)).toEqual(await inspectObject(note, reader));
+    expect(await inspectBlob(note, closure)).toEqual(await inspectObject(note, closure));
   });
 });
 
 describe("the inspection of an object", () => {
   it("is a data object of the schema it names where its data fits", async () => {
-    const inspection = await inspectObject(new TaggedObject(note), readerOf(...noteSchema.blobs));
+    const inspection = await inspectObject(new TaggedObject(note), closure);
     assert.instanceOf(inspection, DataObject);
     expect(inspection).toEqual(note);
     expect(schemaOf(inspection)).toEqual(noteSchema);
   });
 
-  it("is a schema object where it names the schema root, read with no blob for the root", async () => {
-    const inspection = await inspectObject(new TaggedObject(noteSchema), readerOf());
+  it("is a schema object where it names the schema root", async () => {
+    const object = new TaggedObject(noteSchema);
+    const inspection = await inspectObject(object, new Closure(object, noteSchema.blobs));
     assert.instanceOf(inspection, SchemaObject);
     expect(inspection).toEqual(noteSchema);
     expect(schemaOf(inspection)).toBe(schemaRoot);
@@ -112,7 +112,7 @@ describe("the inspection of an object", () => {
       replies: [new LinkValue(reply.link), "a reply"],
       files: [],
     });
-    const inspection = await inspectObject(object, readerOf(...noteSchema.blobs));
+    const inspection = await inspectObject(object, new Closure(object, [reply, photo, ...noteSchema.blobs]));
     assert.instanceOf(inspection, MisfitObject);
     expect(schemaOf(inspection)).toEqual(noteSchema);
     expect(inspection.data).toMatchObject({ files: [] });
@@ -136,7 +136,7 @@ describe("the inspection of an object", () => {
         ),
       ),
     );
-    const inspection = await inspectObject(listing, readerOf(...noteSchema.blobs));
+    const inspection = await inspectObject(listing, new Closure(listing, [photo, ...noteSchema.blobs]));
     assert.instanceOf(inspection, MisfitObject);
     expect(inspection.data).toBeUndefined();
     expect(inspection.reason).toMatch(/map of its fields/);
@@ -145,7 +145,7 @@ describe("the inspection of an object", () => {
 
   it("is a misfit of the schema root where it names that and no schema holds its data", async () => {
     const float = objectOf(schemaRoot.link, { title: "Float", fields: { value: { type: "float" }, at: 7 } });
-    const inspection = await inspectObject(float, readerOf());
+    const inspection = await inspectObject(float, new Closure(float, [schemaRoot]));
     assert.instanceOf(inspection, MisfitObject);
     expect(schemaOf(inspection)).toBe(schemaRoot);
     expect(inspection.problems.map(({ path }) => path)).toEqual([
@@ -157,7 +157,7 @@ describe("the inspection of an object", () => {
 
 describe("an object without a schema to check it", () => {
   async function uncheckedObject(object: TaggedObject, ...blobs: readonly Blob[]) {
-    const inspection = await inspectObject(object, readerOf(...blobs));
+    const inspection = await inspectObject(object, new Closure(object, blobs));
     assert.instanceOf(inspection, UncheckedObject);
     expect(inspectedObjectOf(inspection)).toBe(object);
     return inspection;
@@ -170,16 +170,20 @@ describe("an object without a schema to check it", () => {
   });
 
   it.each([
-    ["written to another schema than the root", reply, `is written to ${noteSchema.link}, not to ${schemaRoot.link}`],
+    [
+      "written to another schema than the root",
+      new Closure(reply, noteSchema.blobs),
+      `is written to ${noteSchema.link}, not to ${schemaRoot.link}`,
+    ],
     [
       "written to the root whose document does not fit",
-      objectOf(schemaRoot.link, { title: "Float", fields: { value: { type: "float" } } }),
+      new Closure(objectOf(schemaRoot.link, { title: "Float", fields: { value: { type: "float" } } }), [schemaRoot]),
       '["fields","value","type"]: not one of',
     ],
   ])("has the misfit of the schema root that it names as its schema, %s", async (_, named, reason) => {
-    const { schema } = await uncheckedObject(objectOf(named.link, { text: "a note" }), named);
+    const { schema } = await uncheckedObject(objectOf(named.root.link, { text: "a note" }), ...named.blobs.values());
     assert.instanceOf(schema, MisfitObject);
-    expect(schema.object.link).toBe(named.link);
+    expect(schema.object.link).toBe(named.root.link);
     expect(schema.schema).toBe(schemaRoot);
     expect(schema.reason).toContain(reason);
   });
@@ -188,9 +192,8 @@ describe("an object without a schema to check it", () => {
 describe("a reader that fails as the schema is read", () => {
   it("fails the inspection, which reads the object once the reader gives the schema", async () => {
     const closed = new Error("the channel closed before the reply");
-    const reader = readerOf(note, ...noteSchema.blobs);
     let reads = 0;
-    const closing: Reader = { get: (link) => (++reads === 2 ? Promise.reject(closed) : reader.get(link)) };
+    const closing: Reader = { get: (link) => (++reads === 2 ? Promise.reject(closed) : closure.get(link)) };
     await expect(inspectLink(note.link, closing)).rejects.toBe(closed);
     expect(await inspectLink(note.link, closing)).toEqual(note);
   });

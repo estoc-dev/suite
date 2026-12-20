@@ -1,6 +1,16 @@
 import { encodeMarkdownBody, markdownBodySchema } from "@estoc/blog";
 import { ed25519, eip191, loadIdentity, SoftwareSigner, signatureSchema, solanaOffchain } from "@estoc/identity";
-import { Blob, encodeObject, type Link, LinkValue, ObjectValue, objectFormat, TaggedObject } from "@estoc/object";
+import {
+  Blob,
+  blobsOf,
+  Closure,
+  encodeObject,
+  type Link,
+  LinkValue,
+  ObjectValue,
+  objectFormat,
+  TaggedObject,
+} from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { bodyReading } from "../src/body-reading.ts";
@@ -10,8 +20,10 @@ import { signatureReading } from "../src/signature-reading.ts";
 
 const readerOf = (blobs: readonly Blob[]) => new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
 
-const readingAt = (blob: Blob, others: readonly Blob[] = []) =>
-  readingOf(new TaggedObject(blob), readerOf([blob, ...others]), readings);
+const readingAt = (blob: Blob, others: readonly Blob[] = []) => {
+  const object = new TaggedObject(blob);
+  return readingOf(object, new Closure(object, [blob, ...others]), readings);
+};
 
 const body = encodeMarkdownBody("## Identity\n");
 
@@ -53,7 +65,7 @@ describe("the reading of an object", () => {
       const agent = SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(2));
       const signedIdentity = await publish(root, { agents: [agent.publicKey], at: 1763078400000 });
       const signature = await signatures.sign(body, agent, signedIdentity);
-      expect(await readingAt(signature.object, signedIdentity.blobs)).toMatchObject({
+      expect(await readingAt(signature.object, [...signature.blobs, ...blobsOf(body)])).toMatchObject({
         kind: "read",
         as: signatureReading,
         value: {
@@ -68,7 +80,9 @@ describe("the reading of an object", () => {
 
   it("is the signature where the reader gives a later identity version that does not list its key", async () => {
     const later = await publish(root, { prior: signedIdentity, at: 1763164800000 });
-    expect(await readingAt(signature.object, [...signedIdentity.blobs, ...later.blobs])).toMatchObject({
+    const closure = new Closure(signature.object, [...signature.blobs, ...blobsOf(body)]);
+    const reader = readerOf([...closure.blobs.values(), ...later.blobs]);
+    expect(await readingOf(signature.object, reader, readings)).toMatchObject({
       kind: "read",
       as: signatureReading,
       value: { link: signature.link },
@@ -82,7 +96,7 @@ describe("the reading of an object", () => {
       object: new LinkValue(signature.signedObject),
       signature: bytes,
     });
-    expect(await readingAt(altered, signedIdentity.blobs)).toEqual({
+    expect(await readingAt(altered, [...signatureSchema.blobs, ...signedIdentity.blobs, ...blobsOf(body)])).toEqual({
       kind: "unread",
       as: signatureReading,
       error: new Error(`the signature does not verify for ${body.link}`),

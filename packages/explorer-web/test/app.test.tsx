@@ -1,16 +1,6 @@
 import { encodeMarkdownBody, markdownBodySchema } from "@estoc/blog";
 import { ed25519, loadIdentity, SoftwareSigner, signatureSchema } from "@estoc/identity";
-import {
-  Blob,
-  DataObject,
-  encodeObject,
-  type Link,
-  LinkValue,
-  schemaRoot,
-  setOf,
-  TaggedObject,
-  type ValueMap,
-} from "@estoc/object";
+import { Blob, encodeObject, type Link, LinkValue, schemaRoot, setOf, type ValueMap } from "@estoc/object";
 import { array, boolean, bytes, integer, link, optional, schema, set, string, unixMilliseconds } from "@estoc/schema";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { ActionSource } from "../src/action-page.ts";
@@ -625,14 +615,12 @@ describe("the page of an action", () => {
     const signer = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
     const signedIdentity = await publish(signer, { at: 1763078400000 });
     const signature = await signatures.sign(entry, signer, signedIdentity);
-    const signatureBlob = signature.blobs.find((blob) => blob.link === signature.link);
-    if (signatureBlob === undefined) throw new Error("the blobs of the signature do not hold it");
-    const others = signature.blobs.filter((blob) => blob !== signatureBlob);
+    const others = signature.blobs.filter((blob) => blob !== signature.object);
     const sign: GivenAction = {
       requestSchema: schema("Sign", {}),
       resultSchema: signatureSchema,
       perform: async () => ({
-        result: new DataObject(new TaggedObject(signatureBlob), signatureSchema).data,
+        result: signature.object.data,
         commits: [other],
       }),
     };

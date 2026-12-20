@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { encodeMarkdownBody, markdownBodySchema, postSchema } from "@estoc/blog";
 import { encodeBundle } from "@estoc/bundle";
 import { Blob, blobsOf, encodeObject, type Link, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
-import { link, schema } from "@estoc/schema";
+import { integer, link, schema } from "@estoc/schema";
 import { type Browser, chromium, type Frame, type Page } from "playwright";
 import { build, preview } from "vite";
 import { assert, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -23,6 +23,11 @@ const post = encodeObject(postSchema, { title: "Identity", publishedOn: "2026-10
 const postBytes = encodeBundle(post.link, blobsOf(post, blobsOf(body)));
 const misfitBody = new Blob(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
 const misfitBodyBytes = encodeBundle(misfitBody.link, [misfitBody, ...markdownBodySchema.blobs]);
+const invoiceSchema = schema("Invoice", { "Net total": integer() });
+const misnamedInvoice = new Blob(
+  objectFormat.encode(new ObjectValue(invoiceSchema.link, { "Net  total": 7, more: { "Net  total": 7 } })),
+);
+const misnamedInvoiceBytes = encodeBundle(misnamedInvoice.link, [misnamedInvoice, ...invoiceSchema.blobs]);
 
 let builtPages: string;
 let browser: Browser;
@@ -87,6 +92,13 @@ const fileAndHeadingOf = (page: Page) => page.locator("header .mono, main h1").a
 const addressFormsOf = (page: Page) => page.locator("form.address").count();
 
 describe("the page in a browser", () => {
+  it("shows two names that differ in their spaces alone as two, as fields and as keys", async () => {
+    const page = await openPage();
+    await chooseFile(page, "invoice.eof", misnamedInvoiceBytes);
+    await expect.poll(() => page.locator("td > .name").allInnerTexts()).toEqual(["more", "Net  total", "Net total"]);
+    expect(await page.locator(".key").allInnerTexts()).toEqual(["Net  total"]);
+  });
+
   it("shows a blob gone back to in the file it was of, though another file was chosen after it", async () => {
     const page = await openPage();
     await chooseFile(page, "album.eof", albumBytes);

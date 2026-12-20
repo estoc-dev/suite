@@ -75,6 +75,12 @@ h2 {
 
 .string {
   color: var(--string);
+}
+
+/* why: two names that differ in their spaces alone are shown as two. */
+.name,
+.key,
+.string {
   white-space: pre-wrap;
 }
 

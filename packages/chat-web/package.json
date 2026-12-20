@@ -11,14 +11,15 @@
   },
   "dependencies": {
     "@estoc/app": "workspace:*",
+    "@estoc/carrier": "workspace:*",
     "@estoc/channel": "workspace:*",
     "@estoc/chat": "workspace:*",
     "@estoc/correspondence": "workspace:*",
     "@estoc/identity": "workspace:*",
     "@estoc/keyring": "workspace:*",
     "@estoc/mailbox": "workspace:*",
-    "@estoc/carrier": "workspace:*",
     "@estoc/object": "workspace:*",
+    "@estoc/palette": "workspace:*",
     "@scure/base": "^2.4.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"

@@ -278,6 +278,9 @@ importers:
       '@estoc/object':
         specifier: workspace:*
         version: link:../object
+      '@estoc/palette':
+        specifier: workspace:*
+        version: link:../palette
       '@scure/base':
         specifier: ^2.4.0
         version: 2.4.0
@@ -455,6 +458,9 @@ importers:
       '@estoc/object':
         specifier: workspace:*
         version: link:../object
+      '@estoc/palette':
+        specifier: workspace:*
+        version: link:../palette
       '@estoc/sandbox-frame':
         specifier: workspace:*
         version: link:../sandbox-frame
@@ -563,6 +569,9 @@ importers:
       '@estoc/object':
         specifier: workspace:*
         version: link:../object
+      '@estoc/palette':
+        specifier: workspace:*
+        version: link:../palette
       '@estoc/sandbox-frame':
         specifier: workspace:*
         version: link:../sandbox-frame
@@ -754,6 +763,9 @@ importers:
       '@estoc/notes':
         specifier: workspace:*
         version: link:../notes
+      '@estoc/palette':
+        specifier: workspace:*
+        version: link:../palette
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -816,6 +828,12 @@ importers:
       vitest:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.5)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.5))
+
+  packages/palette:
+    devDependencies:
+      vite:
+        specifier: ^8.3.8
+        version: 8.3.8(@types/node@26.6.5)
 
   packages/people:
     dependencies:

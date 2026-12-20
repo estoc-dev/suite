@@ -1,4 +1,4 @@
-@import "./palette.css";
+@import "@estoc/palette/palette.css";
 
 :root {
   color: var(--ink);
@@ -46,14 +46,14 @@ li > :first-child {
 }
 
 a {
-  color: var(--link);
+  color: var(--accent);
 }
 
 code {
   padding: 1px 4px;
-  border: 1px solid var(--line-faint);
+  border: 1px solid var(--line);
   border-radius: 4px;
-  background: var(--sunk);
+  background: var(--ground);
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: 13px;
 }
@@ -62,7 +62,7 @@ pre {
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: var(--sunk);
+  background: var(--ground);
   overflow-x: auto;
 }
 
@@ -75,7 +75,7 @@ pre code {
 blockquote {
   padding-left: 12px;
   border-left: 3px solid var(--line);
-  color: var(--muted);
+  color: var(--ink-soft);
 }
 
 hr {

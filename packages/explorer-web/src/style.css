@@ -1,6 +1,8 @@
-@import "./palette.css";
+@import "@estoc/palette/palette.css";
 
 :root {
+  --header-height: 48px;
+  scroll-padding-top: var(--header-height);
   font-family: system-ui, sans-serif;
   font-size: 14px;
   line-height: 1.45;
@@ -39,7 +41,7 @@ h2 {
 
 .muted,
 .note {
-  color: var(--muted);
+  color: var(--ink-soft);
 }
 
 .note,
@@ -55,17 +57,13 @@ h2 {
 
 .problem,
 .failure {
-  color: var(--bad);
+  color: var(--alarm);
 }
 
 .failure {
   padding: 12px 24px;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
-}
-
-.string {
-  color: var(--string);
 }
 
 /* why: two names that differ in their spaces alone are shown as two. */
@@ -77,31 +75,38 @@ th,
 }
 
 .bytes {
-  color: var(--byte-ink);
+  color: var(--ink-soft);
 }
 
 .link {
-  color: var(--link);
+  color: var(--accent);
+  text-underline-offset: 0.15em;
+}
+
+.places .link {
   text-decoration: none;
 }
 
-.link:hover {
+.places .link:hover {
   text-decoration: underline;
 }
 
 .link:focus-visible {
-  outline: 2px solid var(--link);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: 2px;
 }
 
 header {
+  position: sticky;
+  top: 0;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px 24px;
-  min-height: 32px;
-  padding: 8px 24px;
+  justify-content: space-between;
+  gap: 24px;
+  box-sizing: border-box;
+  height: var(--header-height);
+  padding: 0 24px;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
 }
@@ -110,15 +115,22 @@ header {
   font-weight: 600;
 }
 
-header nav {
+.places {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 16px;
+  padding: 8px 24px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
 }
 
-header [aria-current] {
+.places [aria-current] {
   color: var(--ink);
   font-weight: 500;
+}
+
+.status {
+  color: var(--attention);
 }
 
 main {
@@ -150,7 +162,7 @@ main {
 }
 
 .head dt {
-  color: var(--muted);
+  color: var(--ink-soft);
 }
 
 .title {
@@ -163,11 +175,7 @@ main {
 }
 
 .dump {
-  background: var(--sunk);
-}
-
-.pending {
-  opacity: 0.6;
+  background: var(--ground);
 }
 
 table {
@@ -179,8 +187,8 @@ th,
 .band {
   padding: 8px 16px;
   border-bottom: 1px solid var(--line);
-  background: var(--sunk);
-  color: var(--muted);
+  background: var(--ground);
+  color: var(--ink-soft);
   font-size: 12px;
   font-weight: 500;
   text-align: left;
@@ -188,7 +196,7 @@ th,
 
 td {
   padding: 8px 16px;
-  border-bottom: 1px solid var(--line-faint);
+  border-bottom: 1px solid var(--line);
   vertical-align: top;
   white-space: nowrap;
 }
@@ -236,7 +244,7 @@ td .address {
 
 .part {
   padding-left: 12px;
-  border-left: 2px solid var(--line-faint);
+  border-left: 2px solid var(--line);
 }
 
 .line {
@@ -252,7 +260,7 @@ td .address {
 .key {
   flex-shrink: 0;
   max-width: 50%;
-  color: var(--muted);
+  color: var(--ink-soft);
 }
 
 .reading > .note,
@@ -277,7 +285,7 @@ textarea {
   box-sizing: border-box;
   width: 100%;
   padding: 5px 8px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: 4px;
   background: var(--surface);
   color: var(--ink);
@@ -291,7 +299,7 @@ textarea {
 input:focus-visible,
 textarea:focus-visible,
 button:focus-visible {
-  outline: 2px solid var(--link);
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
@@ -305,10 +313,10 @@ button:focus-visible {
 
 button {
   padding: 5px 14px;
-  border: 1px solid var(--ink);
+  border: 1px solid var(--accent);
   border-radius: 4px;
-  background: var(--ink);
-  color: var(--surface);
+  background: var(--accent);
+  color: var(--on-accent);
   font: inherit;
   font-weight: 500;
   cursor: pointer;
@@ -317,7 +325,7 @@ button {
 button:disabled {
   border-color: var(--line);
   background: var(--line);
-  color: var(--muted);
+  color: var(--ink-soft);
   cursor: default;
 }
 
@@ -345,7 +353,7 @@ button:disabled {
 
 .quiet {
   padding: 1px 8px;
-  border-color: var(--line);
+  border-color: var(--line-strong);
   background: var(--surface);
   color: var(--ink);
   font-size: 12px;

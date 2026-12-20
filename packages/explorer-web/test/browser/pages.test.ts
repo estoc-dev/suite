@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { encodeMarkdownBody } from "@estoc/blog";
+import { encodeMarkdownBody, postSchema } from "@estoc/blog";
 import { type Browser, chromium, type Locator, type Page } from "playwright";
 import { build, preview } from "vite";
 import { assert, beforeAll, describe, expect, it, onTestFinished } from "vitest";
@@ -158,6 +158,34 @@ const recordBandTexts = (page: Page, lastText: string): Promise<string[]> =>
     lastText,
   );
 
+/** must: call this before the page opens the channel to the runtime. */
+async function routeReplies(page: Page): Promise<{ hold(): void; release(): void }> {
+  let held: PromiseWithResolvers<void> | undefined;
+  await page.routeWebSocket(/./, (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage(async (message) => {
+      await held?.promise;
+      socket.send(message);
+    });
+  });
+  return {
+    hold() {
+      held = Promise.withResolvers();
+    },
+    release() {
+      held?.resolve();
+      held = undefined;
+    },
+  };
+}
+
+const isUncovered = (locator: Locator): Promise<boolean> =>
+  locator.evaluate((element) => {
+    const { left, top, width, height } = element.getBoundingClientRect();
+    const found = document.elementFromPoint(left + width / 2, top + height / 2);
+    return found !== null && element.contains(found);
+  });
+
 describe("the page of a store that a runtime of the machine holds", () => {
   it("shows the lists of the runtime, and says that the channel is closed once the runtime stops", async () => {
     const { address, runtime } = await startRuntime(join(await createFolder(), "store.db"));
@@ -193,6 +221,56 @@ describe("the page of a store that a runtime of the machine holds", () => {
       })
       .toBe(0);
     expect(await page.locator(".reading li").count()).toBe(0);
+  });
+
+  it("keeps the reading status in view when advancing from the end of a long list", async () => {
+    const { address } = await startRuntime(await writeSample());
+    const page = await openPage("about:blank");
+    const replies = await routeReplies(page);
+    await page.goto(`${address}#${postSchema.link}`);
+    await page.locator(".remaining a").click();
+    const firstObjects = page.getByText("Objects 1 to 50 of 121");
+    await firstObjects.waitFor();
+    const next = page.getByRole("link", { name: "Next" });
+    await next.scrollIntoViewIfNeeded();
+    expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
+
+    replies.hold();
+    await next.click();
+    const status = page.getByRole("status");
+    await expect.poll(() => status.allTextContents()).toEqual(["Reading the store."]);
+    expect(await isUncovered(status)).toBe(true);
+    expect(await isUncovered(firstObjects)).toBe(true);
+
+    replies.release();
+    await page.getByText("Objects 51 to 100 of 121").waitFor();
+    expect(await status.count()).toBe(0);
+  });
+
+  it("leaves the links to places where they can be reached and followed while it reads the store", async () => {
+    const { address } = await startRuntime(join(await createFolder(), "store.db"));
+    const page = await openPage("about:blank");
+    await page.setViewportSize({ width: 1500, height: 900 });
+    const replies = await routeReplies(page);
+    await page.goto(address);
+    const schemas = page.getByRole("link", { name: "Schemas" });
+    await schemas.waitFor();
+
+    replies.hold();
+    await schemas.click();
+    const status = page.getByRole("status");
+    await expect.poll(() => status.allTextContents()).toEqual(["Reading the store."]);
+    await page.keyboard.press("Tab");
+    const actions = page.getByRole("link", { name: "Actions" });
+    expect(await actions.evaluate((link) => link === document.activeElement)).toBe(true);
+    expect(await isUncovered(actions)).toBe(true);
+    const statusBox = await status.boundingBox();
+    assert.exists(statusBox);
+    await page.mouse.click(statusBox.x + statusBox.width / 2, statusBox.y + statusBox.height / 2);
+    expect(new URL(page.url()).hash).toBe(await schemas.getAttribute("href"));
+
+    replies.release();
+    await page.getByRole("heading", { name: "Schemas" }).waitFor();
   });
 
   it("goes back to where it was in a body longer than the view", async () => {

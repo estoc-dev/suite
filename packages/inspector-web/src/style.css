@@ -1,4 +1,4 @@
-@import "./palette.css";
+@import "@estoc/palette/palette.css";
 
 :root {
   font-family: system-ui, sans-serif;
@@ -40,7 +40,7 @@ h2 {
 
 .muted,
 .note {
-  color: var(--muted);
+  color: var(--ink-soft);
 }
 
 .note,
@@ -55,26 +55,18 @@ h2 {
 }
 
 .problem {
-  color: var(--bad);
+  color: var(--alarm);
 }
 
 .link {
-  color: var(--link);
-  text-decoration: none;
-}
-
-.link:hover {
-  text-decoration: underline;
+  color: var(--accent);
+  text-underline-offset: 0.15em;
 }
 
 .link:focus-visible {
-  outline: 2px solid var(--link);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: 2px;
-}
-
-.string {
-  color: var(--string);
 }
 
 .name,
@@ -84,7 +76,7 @@ h2 {
 }
 
 .bytes {
-  color: var(--byte-ink);
+  color: var(--ink-soft);
 }
 
 header {
@@ -98,9 +90,7 @@ header {
 }
 
 .brand {
-  color: inherit;
   font-weight: 600;
-  text-decoration: none;
 }
 
 main {
@@ -115,7 +105,7 @@ main {
 .button {
   display: inline-block;
   padding: 6px 12px;
-  border: 1px solid var(--control);
+  border: 1px solid var(--line-strong);
   border-radius: 6px;
   background: var(--surface);
   font-weight: 500;
@@ -123,11 +113,12 @@ main {
 }
 
 .button:hover {
-  background: var(--sunk);
+  background: var(--ground);
 }
 
-.button:focus-within {
-  outline: 2px solid var(--link);
+.button:focus-within,
+.address input:focus-visible {
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -148,15 +139,16 @@ header .button {
   align-items: center;
   gap: 12px;
   padding: 48px 24px;
-  border: 1.5px dashed var(--control);
+  border: 1.5px dashed var(--line-strong);
   border-radius: 8px;
-  background: var(--sunk);
+  background: var(--ground);
   text-align: center;
 }
 
 .over .drop {
-  border-color: var(--link);
-  background: var(--chip);
+  border-style: solid;
+  border-color: var(--accent);
+  background: var(--accent-wash);
 }
 
 .remote {
@@ -182,11 +174,16 @@ header .button {
   flex: 1;
   min-width: 0;
   padding: 6px 12px;
-  border: 1px solid var(--control);
+  border: 1px solid var(--line-strong);
   border-radius: 6px;
   background: var(--surface);
   color: inherit;
   font: inherit;
+}
+
+.address input::placeholder {
+  color: var(--ink-soft);
+  opacity: 1;
 }
 
 .address .button {
@@ -201,7 +198,7 @@ header .button {
   gap: 4px;
   padding: 12px 16px;
   border: 1px solid var(--line);
-  border-left: 3px solid var(--bad);
+  border-left: 3px solid var(--alarm);
   border-radius: 6px;
   background: var(--surface);
 }
@@ -221,7 +218,7 @@ header .button {
 }
 
 .head dt {
-  color: var(--muted);
+  color: var(--ink-soft);
 }
 
 .title {
@@ -235,7 +232,7 @@ header .button {
 }
 
 .dump {
-  background: var(--sunk);
+  background: var(--ground);
 }
 
 .blobs {
@@ -248,7 +245,7 @@ header .button {
   flex-direction: column;
   gap: 4px;
   padding: 10px 16px;
-  border-bottom: 1px solid var(--line-faint);
+  border-bottom: 1px solid var(--line);
 }
 
 .blobs li:last-child {
@@ -256,7 +253,7 @@ header .button {
 }
 
 .blobs [aria-current] {
-  background: var(--chip);
+  background: var(--accent-wash);
 }
 
 .mark {
@@ -265,7 +262,7 @@ header .button {
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--surface);
-  color: var(--muted);
+  color: var(--ink-soft);
   font-size: 12px;
   white-space: nowrap;
 }
@@ -286,8 +283,8 @@ th,
   padding: 8px 16px;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
-  background: var(--sunk);
-  color: var(--muted);
+  background: var(--ground);
+  color: var(--ink-soft);
   font-size: 12px;
   font-weight: 500;
   text-align: left;
@@ -304,7 +301,7 @@ th,
 
 td {
   padding: 10px 16px;
-  border-bottom: 1px solid var(--line-faint);
+  border-bottom: 1px solid var(--line);
   vertical-align: top;
 }
 
@@ -333,7 +330,7 @@ td:nth-child(2) {
 
 .part {
   padding-left: 12px;
-  border-left: 2px solid var(--line-faint);
+  border-left: 2px solid var(--line);
 }
 
 .line {
@@ -349,5 +346,5 @@ td:nth-child(2) {
 .key {
   flex-shrink: 0;
   max-width: 50%;
-  color: var(--muted);
+  color: var(--ink-soft);
 }

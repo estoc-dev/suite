@@ -4,6 +4,7 @@ import {
   type DataObject,
   type DataOf,
   encodeObject,
+  type FieldValuesOf,
   type Link,
   type LinkItem,
   LinkValue,
@@ -1044,13 +1045,40 @@ describe("rows of a schema whose fields a program names", () => {
     ).toThrow("takes the field description, which a row of Excerpt may leave out");
   });
 
-  it("are grouped by a field and give it to a field that is held where each field is held, and none lacks one, which the types refuse as well", () => {
+  it("are grouped by a field that is held and give it to one that is held, and are not asked for those that lack it, which the types refuse as well", () => {
     expect(headings.groupedBy("title").rowsOfEachGroup((group) => group).rowSchema).toBe(headings.rowSchema);
     expect(takenBy(headings.rowsTaking(label, (taking) => [taking.field("label", "title")]))).toEqual([
       { of: "field", rowField: "label", name: "title" },
     ]);
     // @ts-expect-error each field of a heading is held.
     expect(() => headings.rowsLacking("title")).toThrow("each row of Heading holds a value under title");
+  });
+
+  it("link under a field named besides one that a program names to what either leads to, as their data holds there, which the compiler checks", () => {
+    const referencesOf = (name: string) =>
+      schema("References", { [name]: link<Parcel>(), receipt: link<DataObject<typeof receipt>>() });
+    type References = ReturnType<typeof referencesOf>;
+    expectTypeOf<FieldValuesOf<References>["receipt"]>().toEqualTypeOf<DataOf<References>["receipt"]>();
+    const references = receiptsOfParcels.rowsTaking(referencesOf("parcel"), (taking) => [
+      taking.field("parcel", "right"),
+      taking.field("receipt", "left"),
+    ]);
+    const linked = references.collectionLinkedAt("receipt");
+    expect(references.query.collectionLinkedAt("receipt")).toBe(receipts);
+    expectTypeOf(linked).toEqualTypeOf<Rows<typeof parcel | typeof receipt>>();
+    // @ts-expect-error the types tell not the field named from the one that leads to a parcel.
+    const receiptsLinked: Rows<typeof receipt> = linked;
+    expect(receiptsLinked.rowSchema).toBe(receipt);
+  });
+
+  it("are unnested at a field named besides one that a program names into links to what the items of either lead to, which the compiler checks", () => {
+    const manifestOf = (name: string) =>
+      schema("Manifest", { [name]: array(link<Parcel>()), receipts: array(link<DataObject<typeof receipt>>()) });
+    const unnested = heldBlobs.rowsOf(manifestOf("parcels")).rowsUnnestedAt("receipts");
+    expectTypeOf(unnested).toEqualTypeOf<
+      Rows<UnnestedRowSchema<ReturnType<typeof manifestOf>, Parcel | DataObject<typeof receipt>>>
+    >();
+    expect(declaredBy(unnested).data).toMatchObject({ field: "receipts" });
   });
 });
 

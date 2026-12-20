@@ -64,7 +64,7 @@ type ValueOfItem<I> = I extends { readonly type: infer K }
       : never
   : never;
 
-type ValueOfField<F> = F extends { readonly type: infer K; readonly items: infer I }
+type HeldFieldValue<F> = F extends { readonly type: infer K; readonly items: infer I }
   ? K extends "set"
     ? SetValue<ValueOfItem<I>>
     : readonly ValueOfItem<I>[]
@@ -77,16 +77,18 @@ type ValueOfField<F> = F extends { readonly type: infer K; readonly items: infer
  *   of it, and a field written with no `optional` names none.
  */
 type FieldValue<F> = F extends { readonly type: string; readonly optional?: never }
-  ? ValueOfField<F>
-  : ValueOfField<F> | undefined;
+  ? HeldFieldValue<F>
+  : HeldFieldValue<F> | undefined;
 
 /**
- * why: told of each field apart and not read of the data, as data whose names the types are not told is a map of
- * the values held, which tells of no field that it may be left out.
+ * - why: told of each field apart and not read of the data, as data whose names the types are not told is a map of
+ *   the values held, which tells of no field that it may be left out.
+ * - why: where a name is not told, no field is told apart, one named besides included, as the data written with the
+ *   schema is that map, and a field told apart would be read as holding less than is written under it.
  */
-export type FieldValues<F extends SchemaDocument["fields"] = SchemaDocument["fields"]> = {
-  readonly [N in keyof F]: FieldValue<F[N]>;
-};
+export type FieldValues<F extends SchemaDocument["fields"] = SchemaDocument["fields"]> = string extends keyof F
+  ? { readonly [name: string]: FieldValue<F[string]> }
+  : { readonly [N in keyof F]: FieldValue<F[N]> };
 
 /** why: none where the names are not told, so that data read with a schema of any fields stays a map of values. */
 type OptionalIn<F> = string extends keyof F
@@ -94,9 +96,9 @@ type OptionalIn<F> = string extends keyof F
   : { [N in keyof F]: undefined extends FieldValue<F[N]> ? N : never }[keyof F];
 
 export type DataOfFields<F extends SchemaDocument["fields"]> = {
-  readonly [N in Exclude<keyof F, OptionalIn<F>>]: ValueOfField<F[N]>;
+  readonly [N in Exclude<keyof F, OptionalIn<F>>]: HeldFieldValue<F[N]>;
 } & {
-  readonly [N in OptionalIn<F>]?: ValueOfField<F[N]>;
+  readonly [N in OptionalIn<F>]?: HeldFieldValue<F[N]>;
 } extends infer D
   ? { readonly [N in keyof D]: D[N] }
   : never;

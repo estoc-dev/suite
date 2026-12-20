@@ -1,8 +1,9 @@
 import type { Bundle } from "@estoc/bundle";
-import { type Blob, type DataObject, encodeObject, type Link, LinkValue, type TaggedObject } from "@estoc/object";
-import { secretSchema, type UnixMilliseconds } from "@estoc/schema";
+import { type Blob, type DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { secretSchema } from "@estoc/schema";
 import { RefusedBatch } from "@estoc/store";
 import type { Tasks } from "@estoc/task";
+import type { Delivery } from "./delivery.ts";
 import { readMailboxKey } from "./held-mailbox-keys.ts";
 import { MailboxKey } from "./key.ts";
 import { decodeTransport, type Mailbox, mailboxAt, type Options, type Transport } from "./mailbox.ts";
@@ -10,14 +11,6 @@ import { ReceiveAtMailboxTask } from "./receive-at-mailbox-task.ts";
 import { RecordMailboxKeyTask } from "./record-mailbox-key-task.ts";
 import { RecordOutboundTask } from "./record-outbound-task.ts";
 import { type MailboxData, type MailboxKeyData, mailboxKeySchema, mailboxSchema } from "./schema.ts";
-
-export interface Delivery {
-  readonly direction: "inbound" | "outbound";
-  readonly bundle: Link<TaggedObject>;
-  readonly mailbox: Link<DataObject<MailboxData>>;
-  readonly at: UnixMilliseconds;
-  readonly link: Link<DataObject>;
-}
 
 export class Post {
   readonly #tasks: Tasks;

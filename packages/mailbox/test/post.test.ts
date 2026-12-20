@@ -75,13 +75,7 @@ describe("an outbox", () => {
     const outbox = await post.outbox(mailbox.link);
     expect(outbox.mailbox).toBe(mailbox.link);
     const delivery = await outbox.send(signature.link);
-    expect(delivery).toEqual({
-      direction: "outbound",
-      bundle: signature.link,
-      mailbox: mailbox.link,
-      at: 1002,
-      link: delivery.link,
-    });
+    expect(delivery).toMatchObject({ direction: "outbound", bundle: signature.link, mailbox: mailbox.link, at: 1002 });
     expect(await recordedIn(queryable)).toContain(delivery.link);
     expect((await readObject(queryable.store, delivery.link, outboundSchema)).data).toEqual({
       bundle: new LinkValue(signature.link),
@@ -265,7 +259,7 @@ describe("an inbox", () => {
       assert.exists(delivery);
       deliveries.push(delivery);
     }
-    expect(deliveries.map(({ link, ...delivery }) => delivery)).toEqual([
+    expect(deliveries).toMatchObject([
       { direction: "inbound", bundle: signature.link, mailbox: inbox.mailbox, at: 1001 },
       { direction: "inbound", bundle: signature.link, mailbox: inbox.mailbox, at: 1002 },
     ]);

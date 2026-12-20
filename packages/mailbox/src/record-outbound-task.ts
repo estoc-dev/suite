@@ -1,6 +1,6 @@
-import { blobsOf, type DataObject, encodeObject, type Link, LinkValue, type TaggedObject } from "@estoc/object";
+import { type DataObject, encodeObject, type Link, LinkValue, type TaggedObject } from "@estoc/object";
 import type { Reading, Task, TaskOutcome } from "@estoc/task";
-import type { Delivery } from "./post.ts";
+import { Delivery } from "./delivery.ts";
 import { type MailboxData, outboundSchema } from "./schema.ts";
 
 export class RecordOutboundTask implements Task<Delivery> {
@@ -19,9 +19,10 @@ export class RecordOutboundTask implements Task<Delivery> {
       mailbox: new LinkValue(mailbox),
       at,
     });
+    const delivery = new Delivery(outbound, mailbox);
     return {
-      output: { direction: "outbound", bundle, mailbox, at, link: outbound.link },
-      batch: { statements: [outbound.link], blobs: blobsOf(outbound) },
+      output: delivery,
+      batch: { statements: [delivery.link], blobs: delivery.blobs },
     };
   }
 }

@@ -1,7 +1,6 @@
-import type { Blob, DataObject, ValueMap } from "@estoc/object";
+import { type Blob, blobsOf, type DataObject, type ValueMap } from "@estoc/object";
 import type { Blobs } from "./collection.ts";
 import type { Grouping } from "./groups.ts";
-import { blobsOfDeclaration } from "./links.ts";
 
 export function groupsReadByAny(dependencies: readonly (Blobs | Grouping)[]): Grouping[] {
   const groupings = dependencies.flatMap((dependency) => dependency.query.groupsRead);
@@ -36,6 +35,6 @@ export abstract class Derivation<D extends ValueMap = ValueMap> {
 
   get blobs(): Blob[] {
     const blobsOfDependencies = this.dependencies.flatMap(({ query }) => query.blobs);
-    return blobsOfDeclaration(this.object, [...blobsOfDependencies, ...this.parameterBlobs]);
+    return blobsOf(this.object, [...blobsOfDependencies, ...this.parameterBlobs]);
   }
 }

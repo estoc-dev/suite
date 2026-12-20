@@ -33,11 +33,11 @@ const headsOfEachLineage = (label: string, headsOf: (lineage: Lineage) => Iterab
     if (head !== undefined) yield* headsOf(await readLineage(head.link, closure));
   });
 
-const headsOfEachSeries = headsOfEachLineage("heads of series", ({ first, head }) => [
-  { key: new LinkValue(first.link), head: new LinkValue(head.link) },
+const headsOfEachSeries = headsOfEachLineage("heads of series", ({ first, link }) => [
+  { key: new LinkValue(first.link), head: new LinkValue(link) },
 ]);
-const headsOfEachItem = headsOfEachLineage("heads of items", ({ items, head }) =>
-  items.map((item) => ({ key: new LinkValue(item), head: new LinkValue(head.link) })),
+const headsOfEachItem = headsOfEachLineage("heads of items", ({ items, link }) =>
+  items.map((item) => ({ key: new LinkValue(item), head: new LinkValue(link) })),
 );
 const headsOfSeries: HeadIndex = writtenObjects.rowsOfFunction(headsOfEachSeries);
 const headsOfItems: HeadIndex = writtenObjects.rowsOfFunction(headsOfEachItem);
@@ -49,7 +49,7 @@ const newQueryable = (...functions: readonly NamedFunction<ValueMap>[]) =>
   );
 
 async function recordHeads(queryable: Queryable, ...chains: readonly Lineage[]) {
-  const heads = chains.map(({ head }) => head.link);
+  const heads = chains.map(({ link }) => link);
   await queryable.store.commit({
     roots: heads,
     blobs: [...chains.flatMap(({ blobs }) => blobs), first, second, third, other, ...note.blobs],
@@ -75,7 +75,7 @@ describe("a lineage written to a store", () => {
     const queryable = newQueryable();
     const lineage = Lineage.startingWith(first).appending(second);
     await recordHeads(queryable, lineage);
-    const loadedLineage = await readLineage(lineage.head.link, queryable.store);
+    const loadedLineage = await readLineage(lineage.link, queryable.store);
     expect(loadedLineage.first.link).toBe(lineage.first.link);
     expect(loadedLineage.items).toEqual([first.link, second.link]);
   });
@@ -88,15 +88,15 @@ describe("a lineage written to a store", () => {
     await recordHeads(queryable, trunk);
     await recordHeads(queryable, branch, otherBranch, Lineage.startingWith(other));
     const heads = await readHeads(queryable, headsOfSeries, trunk.first.link);
-    expect(heads.sort()).toEqual([trunk.head.link, branch.head.link, otherBranch.head.link].sort());
+    expect(heads.sort()).toEqual([trunk.link, branch.link, otherBranch.link].sort());
   });
 
   it("goes into an index by item under each version it holds, those before its head among them", async () => {
     const queryable = newQueryable();
     const lineage = Lineage.startingWith(first).appending(second).appending(first);
     await recordHeads(queryable, lineage, Lineage.startingWith(other));
-    expect(await readHeads(queryable, headsOfItems, second.link)).toEqual([lineage.head.link]);
-    expect(await readHeads(queryable, headsOfItems, first.link)).toEqual([lineage.head.link]);
+    expect(await readHeads(queryable, headsOfItems, second.link)).toEqual([lineage.link]);
+    expect(await readHeads(queryable, headsOfItems, first.link)).toEqual([lineage.link]);
     expect(await readHeads(queryable, headsOfItems, third.link)).toEqual([]);
   });
 });

@@ -1,5 +1,6 @@
 import {
   type Blob,
+  blobsOf,
   type DataObject,
   digestOf,
   encodeObject,
@@ -11,7 +12,6 @@ import {
   readObject,
 } from "@estoc/object";
 import { bytes, type DataOf, link, schema } from "@estoc/schema";
-import { distinctBlobsOf } from "./blobs.ts";
 import type { Identities, Identity, IdentityContent } from "./identity.ts";
 import { verify } from "./key/interface.ts";
 import type { Signer } from "./signer.ts";
@@ -43,7 +43,7 @@ export class SignedIdentity extends Model<SignedIdentityData> {
   }
 
   get blobs(): readonly Blob[] {
-    return distinctBlobsOf(this.object, this.identity.blobs);
+    return blobsOf(this.object, this.identity.blobs);
   }
 }
 

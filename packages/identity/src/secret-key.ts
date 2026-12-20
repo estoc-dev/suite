@@ -10,7 +10,6 @@ import {
   readObject,
 } from "@estoc/object";
 import { type DataOf, link, type SecretData, schema, secretSchema } from "@estoc/schema";
-import { distinctBlobsOf } from "./blobs.ts";
 import { type CurveScheme, isCurveScheme } from "./key/curves.ts";
 import { isSameKey } from "./key/interface.ts";
 import type { Key, Keys } from "./key/keys.ts";
@@ -41,7 +40,7 @@ export class SecretKey extends Model<SecretKeyData> {
   }
 
   get blobs(): readonly Blob[] {
-    return distinctBlobsOf(this.object, [...blobsOf(this.#secret), ...this.key.blobs]);
+    return blobsOf(this.object, [...blobsOf(this.#secret), ...this.key.blobs]);
   }
 }
 

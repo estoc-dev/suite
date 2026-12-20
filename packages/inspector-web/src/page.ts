@@ -1,7 +1,7 @@
 import { type Bundle, decodeBundle } from "@estoc/bundle";
 import { inspectedObjectOf, inspectLink, isObjectInspection, type LinkInspection } from "@estoc/inspector";
 import { Closure, type Link, type TaggedObject } from "@estoc/object";
-import { blobListOf, type ListedBlob } from "./blob-list.ts";
+import { type ListedBlob, listBlobs } from "./blob-list.ts";
 import { type Reading, readingOf } from "./reading.ts";
 import { readings } from "./readings.ts";
 
@@ -94,7 +94,7 @@ async function openBundle(name: string, bytes: Uint8Array): Promise<OpenFile | R
   } catch (error) {
     return { kind: "incomplete", name, error };
   }
-  return { kind: "open", name, bytes, closure, blobs: await blobListOf(closure) };
+  return { kind: "open", name, bytes, closure, blobs: await listBlobs(closure) };
 }
 
 /**
@@ -128,7 +128,7 @@ export async function fetchFile(
   return openBundle(bundleUrl, bytes);
 }
 
-export async function pageOf(load: Load | undefined, addressedLink?: Link<unknown>): Promise<Page> {
+export async function readPage(load: Load | undefined, addressedLink?: Link<unknown>): Promise<Page> {
   if (load === undefined) return { kind: "closed" };
   const file = await load.fileTask;
   if (file.kind !== "open") return file;

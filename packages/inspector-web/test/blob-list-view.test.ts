@@ -3,7 +3,7 @@ import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { Blob, Closure, encodeObject, LinkValue, ObjectValue, objectFormat, schemaRoot } from "@estoc/object";
 import { array, link, schema } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
-import { blobListOf } from "../src/blob-list.ts";
+import { listBlobs } from "../src/blob-list.ts";
 import { blobListView } from "../src/blob-list-view.ts";
 import { bundleLinkView } from "../src/link-view.ts";
 
@@ -23,7 +23,7 @@ const textsOf = (view: HTMLElement, selector: string) =>
 
 async function viewOf(blobs: readonly Blob[], shownLink = album.link) {
   const bundle = decodeBundle(encodeBundle(album.link, blobs));
-  return blobListView(await blobListOf(new Closure(bundle.root, bundle.blobs())), shownLink, linkView);
+  return blobListView(await listBlobs(new Closure(bundle.root, bundle.blobs())), shownLink, linkView);
 }
 
 describe("the view of a blob list", () => {

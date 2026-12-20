@@ -2,7 +2,7 @@ import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { Blob, Closure, type DataObject, encodeObject, LinkValue, schemaRoot } from "@estoc/object";
 import { array, link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
-import { blobListOf } from "../src/blob-list.ts";
+import { listBlobs } from "../src/blob-list.ts";
 
 const noteSchema = schema("Note", { text: string(), replies: array(link()) });
 const photo = new Blob(new TextEncoder().encode("a photo"));
@@ -12,7 +12,7 @@ const stray = new Blob(new TextEncoder().encode("a stray blob"));
 
 const listOf = (root: DataObject, blobs: Iterable<Blob>) => {
   const bundle = decodeBundle(encodeBundle(root.link, [root, ...blobs]));
-  return blobListOf(new Closure(bundle.root, bundle.blobs()));
+  return listBlobs(new Closure(bundle.root, bundle.blobs()));
 };
 
 describe("the blob list of a closure", () => {

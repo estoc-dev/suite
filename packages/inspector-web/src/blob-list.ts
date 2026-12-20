@@ -7,7 +7,7 @@ export interface ListedBlob {
   readonly isRoot: boolean;
 }
 
-export async function blobListOf(closure: Closure<TaggedObject>): Promise<readonly ListedBlob[]> {
+export async function listBlobs(closure: Closure<TaggedObject>): Promise<readonly ListedBlob[]> {
   return Promise.all(
     Array.from(closure.blobs.values(), async (blob) => ({
       blob,

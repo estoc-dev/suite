@@ -115,12 +115,12 @@ function fileView(
   { followLink }: PageActions,
   frames: DrawnFrames,
 ): HTMLElement {
-  const isAbsent = inspection instanceof AbsentBlob;
+  const isOutsideClosure = inspection instanceof AbsentBlob;
   const linkView = bundleLinkView(load.bundleUrl, (followedLink) => followLink(load, followedLink));
   return h(
     "main",
     null,
-    h("h1", null, link === closure.root.link ? "Root" : isAbsent ? "Absent" : "Blob"),
+    h("h1", null, link === closure.root.link ? "Root" : isOutsideClosure ? "Outside the closure" : "Blob"),
     inspectionView(inspection, linkView, reading && readingView(reading, linkView, frames)),
     h("h2", null, "Blobs in the closure ", muted(`· ${blobs.length}`)),
     blobListView(blobs, link, linkView),

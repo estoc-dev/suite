@@ -25,7 +25,6 @@ export class Implementations<T, I extends Implementation<T> = Implementation<T>>
     return this.#implementations.get(descriptor);
   }
 
-  /** must: the reader holds the closure of the object, which reads what it links to from the reader. */
   async read(link: Link<unknown>, reader: Reader): Promise<T> {
     const object = new TaggedObject(await readBlob(reader, link), reader);
     const implementation = this.implementationOf(object.descriptor);

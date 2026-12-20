@@ -3,24 +3,34 @@ import { Blob, type Link } from "./link.ts";
 import { DecodedObject, objectFormat, readFields } from "./object-format.ts";
 import { describeProblems, type Problem } from "./problem.ts";
 import type { DataOf, Schema, SchemaObject } from "./schema.ts";
-import { heldBlobsIn, ObjectValue, type ValueMap } from "./value.ts";
+import { collectHeldBlobs, ObjectValue, type ValueMap } from "./value.ts";
 import { objectTag, UnreadableData } from "./value-encoding.ts";
 
 let fieldsOfObject: (object: TaggedObject) => ValueMap;
+let readerOfObject: (object: TaggedObject) => Reader;
 
 /**
- * why: a reader of its own kind, and not exported from this package: an object read from any other reader reads
- * what it links to from that reader, and one held here is given as it is, with what it links to in turn.
+ * why: a link names the same bytes whatever gives them, so an object reads all of its closure from one reader:
+ * here the blobs held, and then what each object among them reads from.
  */
 export class HeldBlobs implements Reader {
   readonly #blobs: ReadonlyMap<Link<unknown>, Blob>;
+  readonly #readers: readonly Reader[];
 
   constructor(blobs: Iterable<Blob> = []) {
-    this.#blobs = new Map(Array.from(blobs, (blob) => [blob.link, blob]));
+    const heldBlobs = Array.from(blobs);
+    this.#blobs = new Map(heldBlobs.map((blob) => [blob.link, blob]));
+    this.#readers = heldBlobs.flatMap((blob) => (blob instanceof TaggedObject ? [readerOfObject(blob)] : []));
   }
 
-  get(link: Link<unknown>): Blob | undefined {
-    return this.#blobs.get(link);
+  async get(link: Link<unknown>): Promise<Blob | undefined> {
+    const heldBlob = this.#blobs.get(link);
+    if (heldBlob !== undefined) return heldBlob;
+    for (const reader of this.#readers) {
+      const blob = await blobAt(reader, link);
+      if (blob !== undefined) return blob;
+    }
+    return undefined;
   }
 }
 
@@ -35,10 +45,7 @@ export class TaggedObject extends Blob {
   readonly #decodedObject: DecodedObject;
   readonly #linkedBlobs: Reader;
 
-  /**
-   * - must: a CBOR item given here is one that `CborSequence` read, so that each map in it is a `CborMap`.
-   * - must: a reader given here holds the closure of the object.
-   */
+  /** must: a CBOR item given here is one that `CborSequence` read, so that each map in it is a `CborMap`. */
   constructor(source: Blob | CborValue, linkedBlobs?: Reader) {
     const decodedObject =
       source instanceof TaggedObject
@@ -56,13 +63,12 @@ export class TaggedObject extends Blob {
   async readLinkedBlob(link: Link<unknown>): Promise<Blob> {
     if (!this.links.includes(link)) throw new Error(`${this.link} does not link to ${link}`);
     const blob = await readBlob(this.#linkedBlobs, link);
-    if (this.#linkedBlobs instanceof HeldBlobs)
-      return blob instanceof TaggedObject ? blob : (taggedObjectOf(blob) ?? blob);
     return objectReadFrom(this.#linkedBlobs, blob) ?? blob;
   }
 
   static {
     fieldsOfObject = (object) => readFields(object.#decodedObject);
+    readerOfObject = (object) => object.#linkedBlobs;
   }
 }
 
@@ -161,7 +167,7 @@ export interface Reader {
 
 export function encodeObject<S extends SchemaObject>(schema: S, data: NoInfer<DataOf<S>>): DataObject<S> {
   const blob = new Blob(objectFormat.encode(new ObjectValue(schema.link, data)));
-  return new DataObject(new TaggedObject(blob, new HeldBlobs([schema, ...heldBlobsIn(data)])), schema);
+  return new DataObject(new TaggedObject(blob, new HeldBlobs([schema, ...collectHeldBlobs(data)])), schema);
 }
 
 export function blobsOf(object: DataObject, partBlobs: Iterable<Blob> = []): Blob[] {
@@ -192,7 +198,6 @@ export async function readBlob(reader: Reader, link: Link<unknown>): Promise<Blo
   return blob;
 }
 
-/** must: the reader holds the closure of the object, which reads what it links to from the reader. */
 export async function readObject<S extends SchemaObject>(
   reader: Reader,
   link: Link<unknown>,
@@ -201,7 +206,6 @@ export async function readObject<S extends SchemaObject>(
   return new DataObject(new TaggedObject(await readBlob(reader, link), reader), schema);
 }
 
-/** must: the reader holds the closure of the object, which reads what it links to from the reader. */
 export async function readObjectNaming<S extends SchemaObject>(
   reader: Reader,
   link: Link<unknown>,
@@ -211,19 +215,22 @@ export async function readObjectNaming<S extends SchemaObject>(
   return object?.descriptor === schema.link ? new DataObject(object, schema) : undefined;
 }
 
-export function objectFitting<S extends SchemaObject>(blob: Blob, schema: S): DataObject<S> | undefined {
-  const object = taggedObjectOf(blob);
-  if (object === undefined) return undefined;
-  const checkedObject = schema.checkObject(object);
+function taggedObjectFitting<S extends SchemaObject>(
+  object: TaggedObject | undefined,
+  schema: S,
+): DataObject<S> | undefined {
+  const checkedObject = object && schema.checkObject(object);
   return checkedObject instanceof DataObject ? checkedObject : undefined;
 }
 
-/** must: the reader holds the closure of the object, which reads what it links to from the reader. */
+export function objectFitting<S extends SchemaObject>(blob: Blob, schema: S): DataObject<S> | undefined {
+  return taggedObjectFitting(taggedObjectOf(blob), schema);
+}
+
 export async function readObjectFitting<S extends SchemaObject>(
   reader: Reader,
   link: Link<unknown>,
   schema: S,
 ): Promise<DataObject<S> | undefined> {
-  const blob = await readBlob(reader, link);
-  return objectFitting(objectReadFrom(reader, blob) ?? blob, schema);
+  return taggedObjectFitting(objectReadFrom(reader, await readBlob(reader, link)), schema);
 }

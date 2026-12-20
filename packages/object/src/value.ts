@@ -1,12 +1,8 @@
 import { Blob, isLink, type Link } from "./link.ts";
 
-declare const marksLink: unique symbol;
-
 let heldBlobOf: (value: UntypedLinkValue) => Blob | undefined;
 
 class UntypedLinkValue {
-  // why: keeps a map with a `link` member from passing as a link where the types are checked.
-  declare readonly [marksLink]: true;
   readonly link: Link<unknown>;
   readonly #heldBlob: Blob | undefined;
 
@@ -84,20 +80,20 @@ export function hasLoneSurrogate(text: string): boolean {
   return loneSurrogate.test(text);
 }
 
-function* linkValuesIn(value: Value): Generator<UntypedLinkValue> {
+function* collectLinkValues(value: Value): Generator<UntypedLinkValue> {
   if (value instanceof UntypedLinkValue) yield value;
-  else if (Array.isArray(value)) for (const item of value) yield* linkValuesIn(item);
+  else if (Array.isArray(value)) for (const item of value) yield* collectLinkValues(item);
   else if (typeof value === "object" && !(value instanceof Uint8Array) && isMap(value))
-    for (const member of Object.values(value)) yield* linkValuesIn(member);
+    for (const member of Object.values(value)) yield* collectLinkValues(member);
 }
 
 export function* linksIn(value: Value): Generator<Link<unknown>> {
-  for (const { link } of linkValuesIn(value)) yield link;
+  for (const { link } of collectLinkValues(value)) yield link;
 }
 
-/** why: given to `encodeObject` and not exported from this package, so that what an object links to is read of the object. */
-export function* heldBlobsIn(value: Value): Generator<Blob> {
-  for (const linkValue of linkValuesIn(value)) {
+/** why: not exported from this package, so that what an object links to is read of the object. */
+export function* collectHeldBlobs(value: Value): Generator<Blob> {
+  for (const linkValue of collectLinkValues(value)) {
     const blob = heldBlobOf(linkValue);
     if (blob !== undefined) yield blob;
   }

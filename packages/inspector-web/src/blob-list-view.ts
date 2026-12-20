@@ -1,24 +1,19 @@
-import { isObjectInspection, type LinkInspection, schemaOf, UncheckedObject } from "@estoc/inspector";
-import { AbsentBlob, type Link, MalformedObject, MisfitObject } from "@estoc/object";
+import { type BlobInspection, isObjectInspection, schemaOf, UncheckedObject } from "@estoc/inspector";
+import { type Link, MalformedObject, MisfitObject } from "@estoc/object";
 import type { ListedBlob } from "./blob-list.ts";
 import { type Child, h, muted } from "./dom.ts";
 import type { LinkView } from "./link-view.ts";
 import { schemaView } from "./schema-view.ts";
 import { sizeOf } from "./text.ts";
 
-function summaryOf(inspection: LinkInspection, linkView: LinkView): Child {
-  if (inspection instanceof AbsentBlob) return muted("absent");
+function summaryOf(inspection: BlobInspection, linkView: LinkView): Child {
   if (inspection instanceof MalformedObject) return muted("malformed object");
   if (!isObjectInspection(inspection)) return muted("bytes");
   if (inspection instanceof UncheckedObject)
     return [
       muted("object written to "),
       linkView(inspection.object.descriptor),
-      muted(
-        inspection.schema instanceof AbsentBlob
-          ? ", for which no blob is given"
-          : ", which is not a schema of Estoc Schema",
-      ),
+      muted(", which is not a schema of Estoc Schema"),
     ];
   return [
     schemaView(schemaOf(inspection), linkView),

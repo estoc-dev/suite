@@ -1,9 +1,9 @@
-import { inspectLink, type LinkInspection } from "@estoc/inspector";
+import { type BlobInspection, inspectBlob } from "@estoc/inspector";
 import type { Blob, Closure, TaggedObject } from "@estoc/object";
 
 export interface ListedBlob {
   readonly blob: Blob;
-  readonly inspection: LinkInspection;
+  readonly inspection: BlobInspection;
   readonly isRoot: boolean;
 }
 
@@ -11,7 +11,7 @@ export async function listBlobs(closure: Closure<TaggedObject>): Promise<readonl
   return Promise.all(
     Array.from(closure.blobs.values(), async (blob) => ({
       blob,
-      inspection: await inspectLink(blob.link, closure),
+      inspection: await inspectBlob(blob, closure),
       isRoot: blob.link === closure.root.link,
     })),
   );

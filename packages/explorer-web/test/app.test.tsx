@@ -1,4 +1,4 @@
-import { encodeMarkdownBody } from "@estoc/blog";
+import { encodeMarkdownBody, markdownBodySchema } from "@estoc/blog";
 import { ed25519, loadIdentity, SoftwareSigner, signatureSchema } from "@estoc/identity";
 import {
   Blob,
@@ -305,7 +305,7 @@ describe("the page", () => {
       new Blob(Uint8Array.of(0, 10, 255)),
     ];
     location.hash = `#${first.link}`;
-    const root = show(sourceHolding(sourceOf(), first, second));
+    const root = show(sourceHolding(sourceOf(), first, second, ...entrySchema.blobs));
     await vi.waitFor(() => expect(textsOf(root, ".head dd")[0]).toBe(first.link));
     await open(`#${second.link}`);
     expect(textsOf(root, ".head dd")).toEqual([second.link, "3 bytes"]);
@@ -356,7 +356,7 @@ describe("the page", () => {
 
   it("finishes a navigation to the place it shows only once a frame of the place that is still reading is done", async () => {
     const body = encodeMarkdownBody("a *word*");
-    const root = show(sourceHolding(sourceOf(listOf("Entries", entriesOf(1))), body));
+    const root = show(sourceHolding(sourceOf(listOf("Entries", entriesOf(1))), body, ...markdownBodySchema.blobs));
     await vi.waitFor(() => expect(textsOf(root, "h1")).toEqual(["Entries"]));
     void open(`#${body.link}`);
     await vi.waitFor(() => expect(root.querySelectorAll("iframe")).toHaveLength(1));
@@ -1061,7 +1061,9 @@ describe("the page of a blob", () => {
 
   it("shows what links to the blob it comes to show, in place of what links to the one before", async () => {
     location.hash = `#${entry.link}`;
-    const root = show(sourceHolding(sourceWithLinks(sourceOf(), { links: [[entry.link, source]] }), entry));
+    const root = show(
+      sourceHolding(sourceWithLinks(sourceOf(), { links: [[entry.link, source]] }), entry, ...entrySchema.blobs),
+    );
     await vi.waitFor(() => expect(textsOf(root, ".sources a")).toEqual([source]));
     await open(`#${source}`);
     expect(textsOf(root, ".head dd")).toEqual([source]);
@@ -1073,7 +1075,11 @@ describe("the page of a blob", () => {
 
   it("finishes a navigation back to a blob only once it shows what links to it", async () => {
     location.hash = `#${entry.link}`;
-    const links = sourceHolding(sourceWithLinks(sourceOf(), { links: [[entry.link, source]] }), entry);
+    const links = sourceHolding(
+      sourceWithLinks(sourceOf(), { links: [[entry.link, source]] }),
+      entry,
+      ...entrySchema.blobs,
+    );
     const reading = gate();
     let isHeldBack = false;
     const root = show({
@@ -1095,7 +1101,7 @@ describe("the page of a blob", () => {
 
   it("finishes a navigation to a blob once it shows why what links to it was not read", async () => {
     const root = show({
-      ...sourceHolding(sourceOf(), entry),
+      ...sourceHolding(sourceOf(), entry, ...entrySchema.blobs),
       sourcesOf: () => Promise.reject(new Error("database is locked")),
     });
     await open(`#${entry.link}`);

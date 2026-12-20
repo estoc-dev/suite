@@ -178,12 +178,8 @@ describe("the view of a blob", () => {
     ]);
   });
 
-  it("shows no type where the schema is not given or is not one", async () => {
+  it("shows no type where what the object names as its schema is not one", async () => {
     const note = new Blob(objectFormat.encode(new ObjectValue(noteSchema.link, { text: "a note", tags: [] })));
-    const untyped = await viewAt(note.link, note);
-    expect(textsOf(untyped, ".head p")).toEqual(["The runtime gives no blob for it."]);
-    expect(textsOf(untyped, "section:first-of-type > .note")).toEqual(["The data is not read as fields."]);
-
     const toNote = new Blob(objectFormat.encode(new ObjectValue(note.link, { text: "a note" })));
     const refused = await viewAt(toNote.link, toNote, note, ...noteSchema.blobs);
     expect(textsOf(refused, ".head .problem")).toEqual([expect.stringMatching(/^Not a schema of Estoc Schema: /)]);
@@ -200,11 +196,8 @@ describe("the view of a blob", () => {
       ),
     );
 
-    it.each([
-      ["its schema is not given", []],
-      ["its data is not a map", album.blobs],
-    ])("links to what the data links to, in its order, where %s", async (_, blobs) => {
-      const view = await viewAt(object.link, object, ...blobs);
+    it("links to what the data links to, in its order, where its data is not a map", async () => {
+      const view = await viewAt(object.link, object, ...album.blobs);
       expect(textsOf(view, "section:first-of-type > .note")).toEqual(["The data is not read as fields."]);
       expect(textsOf(view, ".data-links a")).toEqual([photo.link, caption.link]);
       expect(view.querySelector("table.fields")).toBeNull();

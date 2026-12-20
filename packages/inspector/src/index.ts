@@ -1,6 +1,8 @@
 export { type FieldRow, type FieldTable, fieldTableOf, type Part, type Slot } from "./field-table.ts";
 export {
+  type BlobInspection,
   type CheckedObject,
+  inspectBlob,
   inspectedObjectOf,
   inspectLink,
   inspectObject,
@@ -11,5 +13,4 @@ export {
   UncheckedObject,
 } from "./inspection.ts";
 export { meaningOf } from "./meaning.ts";
-export { readReachedBlobs } from "./reached-blobs.ts";
 export { textOf } from "./text.ts";

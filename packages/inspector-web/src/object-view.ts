@@ -8,7 +8,7 @@ import {
   schemaOf,
   UncheckedObject,
 } from "@estoc/inspector";
-import { AbsentBlob, isValueMap, type Link, LinkValue, MisfitObject, typeNameOf, type Value } from "@estoc/object";
+import { isValueMap, type Link, LinkValue, MisfitObject, typeNameOf, type Value } from "@estoc/object";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { type Child, h, mono, muted } from "./dom.ts";
 import type { LinkView } from "./link-view.ts";
@@ -89,9 +89,7 @@ function checkView(inspection: ObjectInspection, linkView: LinkView): Child[] {
     const { object, schema } = inspection;
     return [
       linkView(object.descriptor),
-      schema instanceof AbsentBlob
-        ? h("p", { class: "note" }, "No blob is given for it.")
-        : h("p", { class: "problem" }, `Not a schema of Estoc Schema: ${schema.reason}`),
+      h("p", { class: "problem" }, `Not a schema of Estoc Schema: ${schema.reason}`),
     ];
   }
   return [

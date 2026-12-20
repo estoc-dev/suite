@@ -245,10 +245,6 @@ describe("an object whose data is not read as fields", () => {
   const objectBytesHex = (data: string) =>
     `da656f663f82da656f66215820${noteSchema.link.slice("sha256:".length)}${data}`;
 
-  it("has no table when the reader has no blob for its schema, which alone reads its data as fields", async () => {
-    expect(fieldTableOf(await inspectionOf({ text: 7, title: "Hello" }, photo.link))).toBeUndefined();
-  });
-
   it("has no table when what it names as its schema is not one", async () => {
     const notSchema = new Blob(objectFormat.encode(new ObjectValue(noteSchema.link, { text: "a note", replies: [] })));
     expect(fieldTableOf(await inspectionOf({ text: 7 }, notSchema.link, notSchema))).toBeUndefined();

@@ -103,11 +103,8 @@ describe("the view of an object", () => {
       return objectView(await inspectObject(object, reader), linkView);
     };
 
-    it.each([
-      ["its schema is not given", []],
-      ["its data is not a map", album.blobs],
-    ])("links to what the data links to, in its order, where %s", async (_, blobs) => {
-      const view = await viewOver(...blobs);
+    it("links to what the data links to, in its order, where its data is not a map", async () => {
+      const view = await viewOver(...album.blobs);
       expect(textsOf(view, "section > .note")).toEqual(["The data is not read as fields."]);
       expect(textsOf(view, ".data-links a")).toEqual([photo.link, caption.link]);
       expect(view.querySelector("table")).toBeNull();

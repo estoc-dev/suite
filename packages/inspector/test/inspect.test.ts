@@ -19,6 +19,7 @@ import {
 import { array, link, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
 import {
+  inspectBlob,
   inspectedObjectOf,
   inspectLink,
   inspectObject,
@@ -76,6 +77,17 @@ describe("the inspection of a link", () => {
     const linkedInspections = await Promise.all(links.map((link) => inspectLink(link, reader)));
     expect(linkedInspections).toEqual([noteSchema, photo, reply]);
     expect(linkedInspections.map(isObjectInspection)).toEqual([true, false, true]);
+  });
+});
+
+describe("the inspection of a blob", () => {
+  it("is the blob where that does not say it is an object", async () => {
+    expect(await inspectBlob(photo, readerOf())).toBe(photo);
+  });
+
+  it("is the inspection of the object where it is one, by the schema the reader gives", async () => {
+    const reader = readerOf(...noteSchema.blobs);
+    expect(await inspectBlob(note, reader)).toEqual(await inspectObject(note, reader));
   });
 });
 
@@ -150,12 +162,6 @@ describe("an object without a schema to check it", () => {
     expect(inspectedObjectOf(inspection)).toBe(object);
     return inspection;
   }
-
-  it("has the blob that the reader does not give", async () => {
-    const { schema } = await uncheckedObject(new TaggedObject(note));
-    assert.instanceOf(schema, AbsentBlob);
-    expect(schema.link).toBe(noteSchema.link);
-  });
 
   it("has the blob it names as its schema, which is no object", async () => {
     const { schema } = await uncheckedObject(objectOf(photo.link, { text: "a note" }), photo);

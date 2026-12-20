@@ -8,7 +8,7 @@ import {
   schemaOf,
   UncheckedObject,
 } from "@estoc/inspector";
-import { AbsentBlob, type Link, LinkValue, MisfitObject, typeNameOf, type Value } from "@estoc/object";
+import { type Link, LinkValue, MisfitObject, typeNameOf, type Value } from "@estoc/object";
 import { Fragment, type ReactNode } from "react";
 import type { Reading } from "./reading.ts";
 import { ReadingView } from "./reading-view.tsx";
@@ -106,11 +106,7 @@ function schemaView(inspection: ObjectInspection): ReactNode {
     return (
       <>
         {linkView(object.descriptor)}
-        {schema instanceof AbsentBlob ? (
-          <p className="note">The runtime gives no blob for it.</p>
-        ) : (
-          <p className="problem">Not a schema of Estoc Schema: {schema.reason}</p>
-        )}
+        <p className="problem">Not a schema of Estoc Schema: {schema.reason}</p>
       </>
     );
   }

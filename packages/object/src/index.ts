@@ -21,6 +21,7 @@ export {
   checkObject,
   DataObject,
   encodeObject,
+  HeldBlobs,
   hasObjectTag,
   MalformedObject,
   MisfitObject,

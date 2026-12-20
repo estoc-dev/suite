@@ -45,7 +45,11 @@ export class TaggedObject extends Blob {
   readonly #decodedObject: DecodedObject;
   readonly #linkedBlobs: Reader;
 
-  /** must: a CBOR item given here is one that `CborSequence` read, so that each map in it is a `CborMap`. */
+  /**
+   * - must: a CBOR item given here is one that `CborSequence` read, so that each map in it is a `CborMap`.
+   * - must: hand the object only to what may read all that `linkedBlobs` gives, as `HeldBlobs` reads any blob
+   *   there by its link, in the closure of the object or not.
+   */
   constructor(source: Blob | CborValue, linkedBlobs?: Reader) {
     const decodedObject =
       source instanceof TaggedObject

@@ -6,6 +6,7 @@ import {
   LinkValue,
   readObject,
   type SchemaObject,
+  TaggedObject,
   type Value,
 } from "@estoc/object";
 import { type Reading, settledOutcomeOf, type Task, type Tasks } from "./task.ts";
@@ -134,8 +135,10 @@ class NotingTasks implements Tasks {
         // why: read once, since an iterable may give its links only the first time.
         const roots = [...(outcome.batch.roots ?? [])];
         const statements = [...(outcome.batch.statements ?? [])];
-        proposedLinks = [...roots, ...statements];
-        return { output: outcome.output, batch: { roots, statements, blobs: outcome.batch.blobs } };
+        proposedLinks = [...roots, ...statements].map((target) =>
+          target instanceof TaggedObject ? target.link : target,
+        );
+        return { output: outcome.output, batch: { ...outcome.batch, roots, statements } };
       },
     });
     this.#runs.push(

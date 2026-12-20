@@ -82,6 +82,21 @@ describe("an action performed in the tasks of a store", () => {
     expect(await recordedStatementsIn(queryable)).toEqual([writtenAt(card("ace"), 0).link]);
   });
 
+  it("gives the links of the roots and the statements that the batch of its task gave as objects", async () => {
+    const queryable = newQueryable();
+    const [ace, written] = [
+      card("ace"),
+      encodeObject(writtenObjectSchema, { object: new LinkValue(card("ace")), at: 0 }),
+    ];
+    const addObjects = actionOver(schema("Add Objects", {}), schema("Added Objects", {}), async (_, tasks) => {
+      await tasks.run(taskProposing({ roots: [ace], statements: [written] }));
+      return {};
+    });
+    const { commits } = await perform(tasksOver(queryable), addObjects, {});
+    expect(commits).toEqual([ace.link, written.link]);
+    expect(await recordedStatementsIn(queryable)).toEqual([written.link]);
+  });
+
   it("gives no commits when it only reads, and reads the snapshot of a reading of those it is performed in", async () => {
     const queryable = newQueryable();
     await perform(tasksOver(queryable), addCard, { name: "king" });

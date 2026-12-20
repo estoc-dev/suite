@@ -97,10 +97,9 @@ export function* collectHeldBlobs(value: Value): Generator<Blob> {
 }
 
 /**
- * - why: items that encode to the same bytes are one member of a set, and each may hold blobs that the
- *   others do not, so the member holds those of them all. Only a link is merged, as a set holds no
- *   array or map.
- * - must: the two items encode to the same bytes.
+ * why: items that encode to the same bytes are one member of a set, and each may hold blobs that the others
+ * do not, so the member holds those of them all. Only a link is merged, as the set of a schema holds no
+ * array or map.
  */
 export function mergeHeldBlobs(item: Value, sameItem: Value): Value {
   return item instanceof UntypedLinkValue && sameItem instanceof UntypedLinkValue

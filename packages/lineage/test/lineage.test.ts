@@ -1,5 +1,5 @@
 import { type Blob, encodeObject, type Link, LinkValue } from "@estoc/object";
-import { schema, string } from "@estoc/schema";
+import { link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { Lineage, type LineageNodeObject, lineageNodeSchema, readLineage } from "../src/index.ts";
 
@@ -9,6 +9,8 @@ const second = encodeObject(note, { text: "second" });
 const third = encodeObject(note, { text: "third" });
 const byLink = (blobs: readonly Blob[]) => new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
 const linksOf = (nodes: readonly LineageNodeObject[]) => nodes.map((node) => node.link);
+const nodeSchemaTitled = (title: string) =>
+  schema(title, { previous: optional(link<LineageNodeObject>()), item: link() });
 
 describe("a lineage", () => {
   it("is refused when its head does not name the lineage it is given as previous", () => {
@@ -17,6 +19,41 @@ describe("a lineage", () => {
     expect(() => new Lineage(branch.object, Lineage.startingWith(third))).toThrow("does not follow");
     expect(() => new Lineage(branch.object, undefined)).toThrow("does not follow");
     expect(() => new Lineage(trunk.object, Lineage.startingWith(third))).toThrow("does not follow");
+  });
+
+  it("is refused when its head is written to another schema of the same fields", () => {
+    const trunk = Lineage.startingWith(first);
+    const head = encodeObject(nodeSchemaTitled("Draft Node"), {
+      previous: new LinkValue(trunk.link),
+      item: new LinkValue(second.link),
+    });
+    expect(() => new Lineage(head, trunk)).toThrow(
+      `is written to ${head.descriptor}, not to ${lineageNodeSchema.link}`,
+    );
+  });
+
+  it("takes a head written to a Lineage Node schema built apart, whose link is the same", async () => {
+    const trunk = Lineage.startingWith(first);
+    const head = encodeObject(nodeSchemaTitled("Lineage Node"), {
+      previous: new LinkValue(trunk.link),
+      item: new LinkValue(second.link),
+    });
+    const lineage = new Lineage(head, trunk).appending(first);
+    expect(lineage.link).toBe(trunk.appending(second).appending(first).link);
+    expect((await readLineage(lineage.link, byLink(lineage.blobs))).items).toEqual([
+      first.link,
+      second.link,
+      first.link,
+    ]);
+  });
+
+  it("has as blobs its head first, then the nodes before it and the closure of its schema, each once, and no item", () => {
+    const lineage = Lineage.startingWith(first).appending(second).appending(second);
+    const links = lineage.blobs.map((blob) => blob.link);
+    expect(links[0]).toBe(lineage.link);
+    expect(links.toSorted()).toEqual(
+      [...linksOf(lineage.nodes), ...lineageNodeSchema.blobs.map((blob) => blob.link)].toSorted(),
+    );
   });
 });
 

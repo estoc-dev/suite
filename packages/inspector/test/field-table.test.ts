@@ -1,5 +1,6 @@
 import {
   Blob,
+  Closure,
   type Link,
   LinkValue,
   MisfitObject,
@@ -13,7 +14,6 @@ import {
 import { array, integer, link, optional, schema, set, string, unixMilliseconds } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
 import { fieldTableOf, inspectObject, type Slot } from "../src/index.ts";
-import { readerOf } from "./fixtures.ts";
 
 const noteSchema = schema("Note", {
   text: string(),
@@ -21,11 +21,12 @@ const noteSchema = schema("Note", {
   more: optional(string()),
   at: optional(integer()),
 });
-const photo = new LinkValue(new Blob(new TextEncoder().encode("a photo")).link);
+const photoBlob = new Blob(new TextEncoder().encode("a photo"));
+const photo = new LinkValue(photoBlob.link);
 
 async function inspectionOf(data: ValueMap, schemaLink: Link<unknown> = noteSchema.link, ...others: readonly Blob[]) {
   const object = new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schemaLink, data))));
-  return inspectObject(object, readerOf(...noteSchema.blobs, ...others));
+  return inspectObject(object, new Closure(object, [photoBlob, ...noteSchema.blobs, ...others]));
 }
 
 async function tableOf(...given: Parameters<typeof inspectionOf>) {
@@ -245,10 +246,6 @@ describe("an object whose data is not read as fields", () => {
   const objectBytesHex = (data: string) =>
     `da656f663f82da656f66215820${noteSchema.link.slice("sha256:".length)}${data}`;
 
-  it("has no table when the reader has no blob for its schema, which alone reads its data as fields", async () => {
-    expect(fieldTableOf(await inspectionOf({ text: 7, title: "Hello" }, photo.link))).toBeUndefined();
-  });
-
   it("has no table when what it names as its schema is not one", async () => {
     const notSchema = new Blob(objectFormat.encode(new ObjectValue(noteSchema.link, { text: "a note", replies: [] })));
     expect(fieldTableOf(await inspectionOf({ text: 7 }, notSchema.link, notSchema))).toBeUndefined();
@@ -256,6 +253,6 @@ describe("an object whose data is not read as fields", () => {
 
   it("has no table when its data is not a map", async () => {
     const listing = new TaggedObject(new Blob(Uint8Array.from(Buffer.from(objectBytesHex("80"), "hex"))));
-    expect(fieldTableOf(await inspectObject(listing, readerOf(...noteSchema.blobs)))).toBeUndefined();
+    expect(fieldTableOf(await inspectObject(listing, new Closure(listing, noteSchema.blobs)))).toBeUndefined();
   });
 });

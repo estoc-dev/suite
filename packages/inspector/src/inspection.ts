@@ -9,6 +9,7 @@ import {
   MalformedObject,
   MisfitObject,
   type Reader,
+  readBlob,
   type Schema,
   SchemaObject,
   schemaRoot,
@@ -17,7 +18,7 @@ import {
 
 export class UncheckedObject {
   readonly object: TaggedObject;
-  readonly schema: AbsentBlob | MalformedObject | MisfitObject;
+  readonly schema: MalformedObject | MisfitObject;
 
   constructor(object: TaggedObject, schema: UncheckedObject["schema"]) {
     this.object = object;
@@ -29,7 +30,9 @@ export type CheckedObject = MisfitObject | DataObject | SchemaObject;
 
 export type ObjectInspection = UncheckedObject | CheckedObject;
 
-export type LinkInspection = AbsentBlob | Blob | MalformedObject | ObjectInspection;
+export type BlobInspection = Blob | MalformedObject | ObjectInspection;
+
+export type LinkInspection = AbsentBlob | BlobInspection;
 
 export function isObjectInspection(inspection: LinkInspection): inspection is ObjectInspection {
   return (
@@ -47,6 +50,7 @@ export const schemaOf = (inspection: CheckedObject): Schema =>
   inspection instanceof SchemaObject ? schemaRoot : inspection.schema;
 
 /**
+ * must: the reader holds the closure of the object inspected.
  * must: this reads whatever is there by the schema the object names, so a title is the one its schema gave
  * itself and data that fits says only that its shape is right; whose the object is, and whether a
  * signature verifies, is for the caller to settle.
@@ -61,16 +65,19 @@ async function readSchema(
   descriptor: Link<unknown>,
   reader: Reader,
 ): Promise<SchemaObject | UncheckedObject["schema"]> {
-  const blob = await blobAt(reader, descriptor);
-  if (blob === undefined) return new AbsentBlob(descriptor);
-  const object = checkObject(blob);
+  const object = checkObject(await readBlob(reader, descriptor));
   return object instanceof MalformedObject ? object : schemaRoot.checkObject(object);
 }
 
-export async function inspectLink(link: Link<unknown>, reader: Reader): Promise<LinkInspection> {
-  const blob = await blobAt(reader, link);
-  if (blob === undefined) return new AbsentBlob(link);
+/** must: the reader holds the closure of the object inspected. */
+export async function inspectBlob(blob: Blob, reader: Reader): Promise<BlobInspection> {
   if (!hasObjectTag(blob)) return blob;
   const object = checkObject(blob);
   return object instanceof MalformedObject ? object : inspectObject(object, reader);
+}
+
+/** must: the reader holds the closure of the object inspected. */
+export async function inspectLink(link: Link<unknown>, reader: Reader): Promise<LinkInspection> {
+  const blob = await blobAt(reader, link);
+  return blob === undefined ? new AbsentBlob(link) : inspectBlob(blob, reader);
 }

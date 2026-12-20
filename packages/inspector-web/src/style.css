@@ -75,6 +75,11 @@ h2 {
 
 .string {
   color: var(--string);
+}
+
+.name,
+.key,
+.string {
   white-space: pre-wrap;
 }
 

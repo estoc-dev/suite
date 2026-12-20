@@ -21,10 +21,6 @@ export type Reading<T = unknown> =
   | { readonly kind: "read"; readonly as: ReadingAs<T>; readonly value: T }
   | { readonly kind: "unread"; readonly as: ReadingAs<T>; readonly error: unknown };
 
-/**
- * why: a reading is picked by the descriptor of the object against the schemas the page holds, as the reader need
- * not hold the schema blob.
- */
 export async function readingOf(
   object: TaggedObject,
   reader: Reader,

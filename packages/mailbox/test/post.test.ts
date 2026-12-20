@@ -7,8 +7,9 @@ import { BlobsBackend, recordSchema, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { inboundSchema, ReceiveBundleTask, Tasks } from "@estoc/task";
-import { assert, describe, expect, it } from "vitest";
+import { assert, describe, expect, expectTypeOf, it } from "vitest";
 import { readClosureBlobs } from "../../identity/test/fixtures.ts";
+import { httpTransport } from "../src/http.ts";
 import {
   MailboxKey,
   mailboxAt,
@@ -39,7 +40,7 @@ async function postAt(
 }
 
 async function handOver({ queryable }: { readonly queryable: Queryable }, mailbox: Bundle) {
-  await tasksAt(queryable).run(new ReceiveBundleTask(mailbox));
+  await tasksAt(queryable).run(new ReceiveBundleTask(mailbox.root));
 }
 
 async function prepareSender(network: MemoryNetwork, backend = new BlobsBackend(nodeDatabase())) {
@@ -324,6 +325,25 @@ describe("an inbox", () => {
 
     expect(await inbox.receive(other.queue.takeOne())).toBeUndefined();
     expect(await recordedIn(queryable)).toEqual([inbox.key, inbox.mailbox].sort());
+  });
+
+  it("is opened at a transport object read of another store, in a store that holds nothing of it, and is made again from its key", async () => {
+    const elsewhere = new Store(new BlobsBackend(nodeDatabase()));
+    const written = encodeObject(httpTransport.schema, { url: "https://mail.example/inbox" });
+    await elsewhere.commit({ roots: [written] });
+    const transport = await (await elsewhere.snapshot()).readObject(written.link);
+    const queryable = new TableQueryable(new Store(new BlobsBackend(nodeDatabase())));
+    const post = new Post(tasksAt(queryable), { transports: [httpTransport] });
+
+    const inbox = await post.openInbox(() => transport);
+    expect((await post.inbox(inbox.key)).mailbox).toBe(inbox.mailbox);
+    expect([...(await queryable.store.closure(inbox.mailbox)).blobs.keys()]).toEqual(
+      expect.arrayContaining([written.link, ...httpTransport.schema.blobs.map(({ link }) => link)]),
+    );
+  });
+
+  it("is refused by the compiler where the transport it is given is a blob, which may hold no object", () => {
+    expectTypeOf<Blob>().not.toExtend<Awaited<ReturnType<Parameters<Post["openInbox"]>[0]>>>();
   });
 
   it("is not opened at a transport object that no transport given takes, and writes nothing", async () => {

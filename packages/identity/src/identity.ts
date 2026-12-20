@@ -1,4 +1,4 @@
-import { type DataObject, type DataOf, encodeObject, type Link, LinkValue, Model, type Reader } from "@estoc/object";
+import { type DataObject, type DataOf, encodeObject, HeldBlobs, type Link, LinkValue, Model } from "@estoc/object";
 import { array, link, optional, schema, type UnixMilliseconds, unixMilliseconds } from "@estoc/schema";
 import type { PublicKey } from "./key/interface.ts";
 import type { Key, Keys } from "./key/keys.ts";
@@ -85,11 +85,8 @@ export class Identities {
     return new Identity(encodeObject(this.schema, data), prior, rootKey, agentKeys);
   }
 
-  async read(
-    object: DataObject<typeof identitySchema>,
-    prior: SignedIdentity | undefined,
-    reader: Reader,
-  ): Promise<Identity> {
+  async read(object: DataObject<typeof identitySchema>, prior: SignedIdentity | undefined): Promise<Identity> {
+    const reader = new HeldBlobs([object]);
     const read = (key: LinkValue<unknown>) => this.#keys.read(key.link, reader);
     return new Identity(object, prior, await read(object.data.root), await Promise.all(object.data.agents.map(read)));
   }

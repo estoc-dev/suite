@@ -62,7 +62,7 @@ const handwrittenScheme = {
 };
 
 describe("a Secret Key", () => {
-  it.each(schemes)("in $name reads back from its blobs with a signer its key verifies", async (scheme) => {
+  it.each(schemes)("in $name reads back from its closure with a signer its key verifies", async (scheme) => {
     const secretKey = secretKeys.encode(scheme, secret);
     const read = await secretKeys.read(secretKey.link, await Closure.readFrom(secretKey.object));
     expect(read.object.data).toEqual({

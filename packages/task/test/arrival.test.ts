@@ -46,7 +46,7 @@ function sides() {
     snapshot: () => snapshotOf(queryable),
     async receive(at: number, root: DataObject, ...others: readonly Blob[]) {
       const bundle = decodeBundle(encodeBundle(root.link, [root, ...blobsWith(...others)]));
-      await tasksAt(queryable, at).run(new ReceiveBundleTask(bundle));
+      await tasksAt(queryable, at).run(new ReceiveBundleTask(bundle.root));
     },
     async record(at: number, root: DataObject, ...others: readonly DataObject[]) {
       await queryable.store.commit({ roots: [root.link], blobs: blobsWith(root, ...others) });

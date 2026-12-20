@@ -1,4 +1,4 @@
-import { type Blob, blobAt, Closure, type Link, readBlob, TaggedObject } from "@estoc/object";
+import { type Blob, blobAt, Closure, HeldBlobs, type Link, readBlob, TaggedObject } from "@estoc/object";
 import { type Batch, joinedReader, readBlobsToPut, readUnheldBlobs } from "./batch.ts";
 import type { BlobsBackend } from "./blobs-backend.ts";
 import type { SqliteConnection } from "./sqlite.ts";
@@ -14,7 +14,7 @@ export interface Snapshot {
   get(link: Link<unknown>): Promise<Blob | undefined>;
   closure(link: Link<unknown>): Promise<Closure<TaggedObject>>;
   readObject(link: Link<unknown>): Promise<TaggedObject>;
-  readReceivedObject(link: Link<unknown>, blobs: Iterable<Blob>): Promise<TaggedObject>;
+  readReceivedObject(object: TaggedObject): Promise<TaggedObject>;
 }
 
 /**
@@ -71,11 +71,11 @@ class StoreSnapshot implements Snapshot {
     return new TaggedObject(await readBlob(this, link), this);
   }
 
-  async readReceivedObject(link: Link<unknown>, blobs: Iterable<Blob>): Promise<TaggedObject> {
-    const receivedBlobs = new Map(Array.from(blobs, (blob) => [blob.link, blob]));
-    await readUnheldBlobs([link], receivedBlobs, (target) => this.#backend.hasAtRevision(this.revision, target));
-    const reader = joinedReader(receivedBlobs, this);
-    return new TaggedObject(await readBlob(reader, link), reader);
+  async readReceivedObject(object: TaggedObject): Promise<TaggedObject> {
+    const receivedBlobs = await readUnheldBlobs([object.link], new HeldBlobs([object]), (target) =>
+      this.#backend.hasAtRevision(this.revision, target),
+    );
+    return new TaggedObject(object, joinedReader(new Map(receivedBlobs.map((blob) => [blob.link, blob])), this));
   }
 }
 

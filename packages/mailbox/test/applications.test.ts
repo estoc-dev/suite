@@ -21,8 +21,8 @@ const { keys, identities, signatures, publish } = identity;
 
 const signer = (scheme: CurveScheme, fill: number) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
-// why: a bundle holds the Signature, the closure of its Signed Identity and the object signed, and not what
-// that object links to, which whoever reads the bundle here does not read.
+// why: whoever reads the bundle here verifies the Signature and reads the object signed, which takes these
+// blobs and not the whole closure of that object.
 const signedBlobsOf = async (signature: Signature, object: Blob) => [
   signature.object,
   object,

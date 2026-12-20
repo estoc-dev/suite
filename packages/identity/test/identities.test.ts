@@ -178,7 +178,21 @@ describe("a signed identity", () => {
     expectTypeOf<DataObject<typeof otherSchema>>().not.toExtend<Parameters<typeof signedIdentities.verify>[0]>();
   });
 
-  it.each(schemes)("published by a $name root reads back from its blobs with its identity", async (scheme) => {
+  it("verified of an object that came with blobs that read nothing themselves reads its closure of that object", async () => {
+    const signedIdentity = await publish(signer(ed25519), {
+      prior: await publish(signer(ed25519), { at: 500 }),
+      at: 1_000,
+    });
+    const blobs = (await readClosureBlobs(signedIdentity.object)).map(({ bytes }) => new Blob(bytes));
+    const object = new DataObject(new TaggedObject(signedIdentity.object, byLink(blobs)), signedIdentitySchema);
+    const verified = await signedIdentities.verify(object);
+    expect((await verified.object.readLinkedBlob(verified.identity.link)).bytes).toEqual(
+      verified.identity.object.bytes,
+    );
+    expect(sortedLinksOf(await readClosureBlobs(verified.object))).toEqual(sortedLinksOf(blobs));
+  });
+
+  it.each(schemes)("published by a $name root reads back from its closure with its identity", async (scheme) => {
     const signedIdentity = await publish(signer(scheme), { at: 1_000 });
     const read = await signedIdentities.read(signedIdentity.link, await Closure.readFrom(signedIdentity.object));
     expect(read.link).toBe(signedIdentity.link);
@@ -253,7 +267,7 @@ describe("a signed identity", () => {
 });
 
 describe("the agents of an identity", () => {
-  it("read back from its blobs in the order its root lists them", async () => {
+  it("read back from its closure in the order its root lists them", async () => {
     const agents = [key(ed25519, 3), key(solanaOffchain, 2), key(eip191, 4)];
     const signedIdentity = await publish(signer(eip191), { agents });
     const read = await signedIdentities.read(signedIdentity.link, await Closure.readFrom(signedIdentity.object));
@@ -332,7 +346,7 @@ describe("the agents of an identity", () => {
 describe("an identity that follows another", () => {
   const root = signer(eip191);
 
-  it("names the signed identity it follows, and reads back from its blobs with it", async () => {
+  it("names the signed identity it follows, and reads back from its closure with it", async () => {
     const first = await publish(root, { at: 1_000 });
     const second = await publish(root, { prior: first, agents: [key(ed25519, 2)], at: 2_000 });
     expect(second.identity.object.data.prior).toEqual(new LinkValue(first.link));
@@ -425,14 +439,12 @@ describe("an identity that follows another", () => {
 describe("the implementation of the signed identity schema", () => {
   const root = signer(ed25519, 4);
   const read = async (blob: Blob, blobs: readonly Blob[]) =>
-    signedIdentities.implementation.read(new DataObject(new TaggedObject(blob), signedIdentitySchema), byLink(blobs));
+    signedIdentities.implementation.read(new DataObject(new TaggedObject(blob, byLink(blobs)), signedIdentitySchema));
 
   it("reads a signed identity as verifying it does", async () => {
     const signedIdentity = await publish(root, { prior: await publish(root, { at: 500 }), at: 1_000 });
     const blobs = await readClosureBlobs(signedIdentity.object);
-    expect(await read(signedIdentity.object, blobs)).toEqual(
-      await signedIdentities.verify(signedIdentity.object, byLink(blobs)),
-    );
+    expect(await read(signedIdentity.object, blobs)).toEqual(await signedIdentities.verify(signedIdentity.object));
   });
 
   it("refuses a signed identity that another key signed", async () => {

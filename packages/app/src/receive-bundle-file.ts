@@ -12,7 +12,7 @@ export const receiveBundleFile = actionOver(
   schema("Received Bundle File", { root: link<TaggedObject>(), inbound: link<InboundObject>() }),
   async ({ file }, tasks) => {
     const bundle = decodeBundle(file);
-    const inbound = await tasks.run(new ReceiveBundleTask(bundle));
+    const inbound = await tasks.run(new ReceiveBundleTask(bundle.root));
     return { root: new LinkValue(bundle.link), inbound: new LinkValue(inbound.link) };
   },
 );

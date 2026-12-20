@@ -18,7 +18,7 @@ const key = (scheme: CurveScheme, fill = 1) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill)).publicKey;
 
 describe("a Wallet Key", () => {
-  it.each(schemes)("in $name reads back from its blobs with its key", async (scheme) => {
+  it.each(schemes)("in $name reads back from its closure with its key", async (scheme) => {
     const walletKey = walletKeys.encode(key(scheme));
     const read = await walletKeys.read(walletKey.link, await Closure.readFrom(walletKey.object));
     expect(read.object.data).toEqual({ key: new LinkValue(keys.encode(key(scheme)).link) });

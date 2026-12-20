@@ -49,18 +49,18 @@ const signaturesHonoredAsOfArrival = signaturesHonoredAsOfArrivalAmong(verifiedS
 
 const envelopeSchema = schema("Envelope", { enclosed: link() });
 
-type Held = TaggedObject | { readonly object: TaggedObject };
+type HeldObject = TaggedObject | { readonly object: TaggedObject };
 
-const objectOf = (held: Held): TaggedObject => (held instanceof TaggedObject ? held : held.object);
+const objectOf = (held: HeldObject): TaggedObject => (held instanceof TaggedObject ? held : held.object);
 
 const emptyQueryable = () =>
   new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
 
-async function write(queryable: Queryable, ...held: readonly Held[]): Promise<void> {
+async function write(queryable: Queryable, ...held: readonly HeldObject[]): Promise<void> {
   await queryable.store.commit({ roots: held.map(objectOf) });
 }
 
-async function queryableHolding(...arrivals: readonly (readonly [Held, number])[]): Promise<Queryable> {
+async function queryableHolding(...arrivals: readonly (readonly [HeldObject, number])[]): Promise<Queryable> {
   const queryable = emptyQueryable();
   for (const [held, at] of arrivals) {
     await write(queryable, held);

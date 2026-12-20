@@ -1,13 +1,15 @@
+import { encodeBundle } from "@estoc/bundle";
 import { mailboxKeySchema, mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { type DataObject, type Link, type LinkValue, readObject, TaggedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
+import { RefusedBatch } from "@estoc/store";
 import { inboundSchema, perform, Tasks, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { heldLinksIn, recordedStatementsIn } from "../../../query/test/links-read.ts";
 import { fetchMailboxOffer, mailboxOfferSchema, openInbox, originSchema } from "../../src/index.ts";
 import type { Mailboxes } from "../../src/mailboxes.ts";
-import { memoryCarrier, memoryQueryable, startCarrier, startServer, terms } from "../fixtures.ts";
+import { memoryCarrier, memoryQueryable, offerAt, startCarrier, startServer, terms } from "../fixtures.ts";
 
 const clock = () => 9_000;
 const tasksOf = (queryable: Queryable, tasksClock: () => number = Date.now) => new Tasks(queryable, tasksClock);
@@ -76,6 +78,23 @@ describe("Fetch Mailbox Offer", () => {
     ["not a url", "mail.example"],
   ])("refuses %s as the origin", async (_, origin) => {
     await expect(fetchOffer(origin, memoryQueryable())).rejects.toThrow();
+  });
+
+  it("takes an offer that the carrier gives without the blobs that the store holds, and none that leaves out what the store lacks", async () => {
+    let answer = new Uint8Array();
+    const { origin } = await startServer(async () => new Response(answer));
+    const [first, second] = [offerAt(origin), offerAt(origin, { ...terms, quotaBytes: terms.quotaBytes + 1 })];
+    const queryable = memoryQueryable();
+    answer = encodeBundle(first.link, [first, ...mailboxOfferSchema.blobs]);
+    await fetchOffer(origin, queryable);
+    answer = encodeBundle(second.link, [second]);
+    expect((await fetchOffer(origin, queryable)).link).toBe(second.link);
+    expect((await readObject(queryable.store, second.link, mailboxOfferSchema)).data).toEqual(second.data);
+
+    const emptyQueryable = memoryQueryable();
+    const heldBefore = await heldLinksIn(emptyQueryable);
+    await expect(fetchOffer(origin, emptyQueryable)).rejects.toThrow(RefusedBatch);
+    expect(await heldLinksIn(emptyQueryable)).toEqual(heldBefore);
   });
 
   it("refuses an offer that names another origin, and commits nothing", async () => {

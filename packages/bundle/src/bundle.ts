@@ -7,8 +7,9 @@ export class Bundle {
   readonly #blobs: ReadonlyMap<Link<unknown>, Blob>;
 
   constructor({ items }: CborSequence) {
-    this.root = parseRoot(items);
-    this.#blobs = indexBlobs(this.root, items.slice(1).map(parseBlob));
+    const root = parseRoot(items);
+    this.#blobs = indexBlobs(root, items.slice(1).map(parseBlob));
+    this.root = new TaggedObject(root, this);
   }
 
   get link(): Link<TaggedObject> {

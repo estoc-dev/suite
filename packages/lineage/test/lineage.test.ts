@@ -112,7 +112,7 @@ describe("appending an item", () => {
 });
 
 describe("reading a lineage", () => {
-  it("gives back the nodes and items of one built by appending, from its blobs", async () => {
+  it("gives back the nodes and items of one built by appending, from its closure", async () => {
     const builtLineage = Lineage.startingWith(first).appending(second).appending(third);
     const loadedLineage = await readLineage(builtLineage.link, await Closure.readFrom(builtLineage.object));
     expect(loadedLineage.previous?.link).toBe(builtLineage.previous?.link);

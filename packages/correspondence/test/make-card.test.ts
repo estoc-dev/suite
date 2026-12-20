@@ -5,7 +5,7 @@ import { assert, describe, expect, it } from "vitest";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
 import { cardSchema, makeCard } from "../src/index.ts";
 import {
-  type Held,
+  type HeldObject,
   mailboxNamed,
   publish,
   queryableHolding,
@@ -21,7 +21,7 @@ const alice = await publish(aliceKey.signer, { at: 0 });
 const mailbox = mailboxNamed("alice");
 const request = { actor: new LinkValue(alice.link), name: "Alice", mailbox: new LinkValue(mailbox.link) };
 
-async function aliceQueryable(...held: readonly Held[]) {
+async function aliceQueryable(...held: readonly HeldObject[]) {
   const queryable = await queryableHolding(alice, ...held);
   await recordSecretKey(queryable.store, aliceKey);
   return queryable;

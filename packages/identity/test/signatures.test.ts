@@ -38,7 +38,7 @@ import { byLink as blobsByLink, readClosureBlobs, schemes, sortedLinksOf } from 
 
 const { identities, keys, signatures, publish } = identityKit;
 const verifySignature = async (blob: Blob, blobs: Reader = new Map()) =>
-  signatures.verify(new DataObject(new TaggedObject(blob), signatureSchema), blobs);
+  signatures.verify(new DataObject(new TaggedObject(blob, blobs), signatureSchema));
 
 const signer = (scheme: CurveScheme, fill = 1) => SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 const key = (scheme: CurveScheme, fill = 1) => signer(scheme, fill).publicKey;
@@ -112,6 +112,13 @@ describe("a signature", () => {
         ...sortedLinksOf(await readClosureBlobs(hello)),
       ]),
     );
+  });
+
+  it("verified of an object that came with blobs that read nothing themselves reads its closure of that object", async () => {
+    const signature = await sign(hello, signer(ed25519));
+    const blobs = (await readClosureBlobs(signature.object)).map(({ bytes }) => new Blob(bytes));
+    const verified = await verifySignature(signature.object, blobsByLink(blobs));
+    expect(sortedLinksOf(await readClosureBlobs(verified.object))).toEqual(sortedLinksOf(blobs));
   });
 
   it("over a note reads back from its object and the closure of its signed identity, with no blob of the note", async () => {
@@ -295,7 +302,7 @@ describe("what a signature signs", () => {
 
 describe("the implementation of the signature schema", () => {
   const read = async (blob: Blob, blobs: Reader = new Map()) =>
-    signatures.implementation.read(new DataObject(new TaggedObject(blob), signatureSchema), blobs);
+    signatures.implementation.read(new DataObject(new TaggedObject(blob, blobs), signatureSchema));
 
   it("reads a signature as verifying it does", async () => {
     const signature = await sign(hello, signer(ed25519));

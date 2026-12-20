@@ -45,8 +45,7 @@ async function signersOf(link: Link<unknown>, receivedSignatures: ReceivedSignat
 
 const login = schema("Login", { audience: string(), nonce: string() });
 
-// why: the server knows its audience and the nonce it handed out, so it builds the object itself
-// and takes back only the signature, with its blobs.
+// why: the server knows its audience and the nonce it handed out, so it builds the object itself.
 async function loggedInIdentity(
   audience: string,
   nonce: string,

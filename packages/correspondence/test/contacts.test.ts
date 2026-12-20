@@ -9,7 +9,7 @@ import {
   cardOf,
   contactOf,
   contactsIn,
-  type Held,
+  type HeldObject,
   mailboxNamed,
   newQueryable,
   publish,
@@ -131,7 +131,7 @@ describe("the contacts of a store", () => {
   describe("of an identity that takes out the key that signed a card", () => {
     const withoutLaptop = publish(aliceKey.signer, { prior: alice, at: 500 });
     const bundlesOf = [
-      ["as the root of a bundle", (card: Signature): Held => card],
+      ["as the root of a bundle", (card: Signature): HeldObject => card],
       ["in the closure of the root of a bundle", contactOf],
     ] as const;
 

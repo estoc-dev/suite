@@ -1,4 +1,4 @@
-import { Blob, DataObject, encodeObject, LinkValue, TaggedObject } from "@estoc/object";
+import { AbsentBlob, Blob, DataObject, encodeObject, LinkValue, TaggedObject } from "@estoc/object";
 import { array, link, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
 import { decodeBundle, encodeBundle } from "../src/index.ts";
@@ -19,6 +19,15 @@ describe("a bundle", () => {
     expect([alice.link, hello.link, image.link].map((link) => bundle.get(link)?.bytes)).toEqual(
       [alice, hello, image].map(({ bytes }) => bytes),
     );
+  });
+
+  it("has a root that reads what it links to of the blobs after it, and not what they leave out", async () => {
+    const { root: read } = decodeBundle(encodeBundle(root.link, [root, hello, image]));
+    expect((await read.readLinkedBlob(image.link)).bytes).toEqual(image.bytes);
+    const note = await read.readLinkedBlob(hello.link);
+    expect(note).toBeInstanceOf(TaggedObject);
+    expect(note.bytes).toEqual(hello.bytes);
+    await expect(read.readLinkedBlob(alice.link)).rejects.toThrow(AbsentBlob);
   });
 
   it("gives an object back as a blob that reads as an object of its schema and not of another", () => {

@@ -2,10 +2,11 @@ import {
   Blob,
   type DataObject,
   encodeObject,
+  HeldBlobs,
   type Link,
   LinkValue,
   schemaRoot,
-  type TaggedObject,
+  TaggedObject,
 } from "@estoc/object";
 import { integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
@@ -238,8 +239,9 @@ describe("an object received with a Record among its blobs", () => {
     const statement = taken(alice, 1);
     const record = recordOf(statement);
     const shown = encodeObject(shownSchema, { card: new LinkValue(record.link) });
-    const blobs = [shown, ...shownSchema.blobs, record, ...recordSchema.blobs, statement, alice];
-    await expect((await store.snapshot()).readReceivedObject(shown.link, blobs)).rejects.toThrow(
+    const blobs = [...shownSchema.blobs, record, ...recordSchema.blobs, statement, alice];
+    const received = new TaggedObject(shown, new HeldBlobs(blobs));
+    await expect((await store.snapshot()).readReceivedObject(received)).rejects.toThrow(
       `${record.link} is a Record, which a batch does not give`,
     );
   });

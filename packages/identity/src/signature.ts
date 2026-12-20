@@ -4,6 +4,7 @@ import {
   type DataOf,
   digestOf,
   encodeObject,
+  HeldBlobs,
   type Implementation,
   type Link,
   LinkValue,
@@ -71,22 +72,23 @@ export class Signature extends Model<typeof signatureSchema> {
  */
 export class Signatures {
   readonly schema = signatureSchema;
-  readonly implementation: Implementation<Signature, typeof signatureSchema> = {
+  readonly implementation = {
     schema: signatureSchema,
-    read: (signature, reader) => this.verify(signature, reader),
-  };
+    read: (signature: DataObject<typeof signatureSchema>) => this.verify(signature),
+  } satisfies Implementation<Signature, typeof signatureSchema>;
   readonly #signedIdentities: SignedIdentities;
 
   constructor(signedIdentities: SignedIdentities) {
     this.#signedIdentities = signedIdentities;
   }
 
-  async verify(signature: DataObject<typeof signatureSchema>, reader: Reader): Promise<Signature> {
-    return new Signature(signature, await this.#signedIdentities.read(signature.data.signedIdentity.link, reader));
+  async verify(signature: DataObject<typeof signatureSchema>): Promise<Signature> {
+    const signedIdentity = signature.data.signedIdentity.link;
+    return new Signature(signature, await this.#signedIdentities.read(signedIdentity, new HeldBlobs([signature])));
   }
 
   async read(link: Link<unknown>, reader: Reader): Promise<Signature> {
-    return this.verify(await readObject(reader, link, this.schema), reader);
+    return this.verify(await readObject(reader, link, this.schema));
   }
 
   async sign(object: Blob, signer: Signer, signedIdentity: SignedIdentity): Promise<Signature> {

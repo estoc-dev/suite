@@ -1,5 +1,5 @@
 import type { Bundle } from "@estoc/bundle";
-import { type Blob, type DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { type DataObject, encodeObject, type Link, LinkValue, type TaggedObject } from "@estoc/object";
 import { secretSchema } from "@estoc/schema";
 import { RefusedBatch } from "@estoc/store";
 import type { Tasks } from "@estoc/task";
@@ -26,7 +26,7 @@ export class Post {
     return new Outbox(boundMailbox, this.#tasks);
   }
 
-  async openInbox(makeTransport: (publicKey: Uint8Array) => Blob | Promise<Blob>): Promise<Inbox> {
+  async openInbox(makeTransport: (publicKey: Uint8Array) => TaggedObject | Promise<TaggedObject>): Promise<Inbox> {
     // why: the secret key is 32 bytes that the store keeps, as for a signer, rather than a key that Web Crypto
     // makes and holds, so the same key opens messages after a restart.
     const secretKey = crypto.getRandomValues(new Uint8Array(32));

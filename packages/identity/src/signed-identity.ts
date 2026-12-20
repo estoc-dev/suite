@@ -3,6 +3,7 @@ import {
   type DataOf,
   digestOf,
   encodeObject,
+  HeldBlobs,
   type Implementation,
   type Link,
   LinkValue,
@@ -44,24 +45,25 @@ export class SignedIdentity extends Model<typeof signedIdentitySchema> {
 
 export class SignedIdentities {
   readonly schema = signedIdentitySchema;
-  readonly implementation: Implementation<SignedIdentity, typeof signedIdentitySchema> = {
+  readonly implementation = {
     schema: signedIdentitySchema,
-    read: (object, reader) => this.verify(object, reader),
-  };
+    read: (object: DataObject<typeof signedIdentitySchema>) => this.verify(object),
+  } satisfies Implementation<SignedIdentity, typeof signedIdentitySchema>;
   readonly #identities: Identities;
 
   constructor(identities: Identities) {
     this.#identities = identities;
   }
 
-  async verify(object: DataObject<typeof signedIdentitySchema>, reader: Reader): Promise<SignedIdentity> {
+  async verify(object: DataObject<typeof signedIdentitySchema>): Promise<SignedIdentity> {
+    const reader = new HeldBlobs([object]);
     const identity = await readObject(reader, object.data.identity.link, this.#identities.schema);
     const prior = identity.data.prior === undefined ? undefined : await this.read(identity.data.prior.link, reader);
-    return new SignedIdentity(object, await this.#identities.read(identity, prior, reader));
+    return new SignedIdentity(object, await this.#identities.read(identity, prior));
   }
 
   async read(link: Link<unknown>, reader: Reader): Promise<SignedIdentity> {
-    return this.verify(await readObject(reader, link, this.schema), reader);
+    return this.verify(await readObject(reader, link, this.schema));
   }
 
   async sign(root: Signer, content?: IdentityContent): Promise<SignedIdentity> {

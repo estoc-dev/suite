@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  type Blob,
-  blobsOf,
   type DataObject,
   encodeObject,
   encodeSchema,
@@ -16,10 +14,6 @@ class Text extends Model {
   constructor(object: DataObject, text: string) {
     super(object);
     this.text = text;
-  }
-
-  get blobs(): readonly Blob[] {
-    return blobsOf(this.object);
   }
 }
 

@@ -30,7 +30,7 @@ export const verifiedSignaturesOfObject = new NamedFunction(
   async function* (closure) {
     const object = await readObjectFitting(closure, closure.root.link, signatures.schema);
     if (object === undefined) return;
-    const signature = await signatures.verify(object, closure);
+    const signature = await signatures.verify(object);
     yield {
       identifier: new LinkValue(signature.signedIdentity.identity.identifier),
       signedIdentity: new LinkValue(signature.signedIdentity.link),

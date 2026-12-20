@@ -1,5 +1,14 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { Blob, Closure, type DataObject, type DataOf, encodeObject, LinkValue, type ValueMap } from "@estoc/object";
+import {
+  Blob,
+  Closure,
+  type DataObject,
+  type DataOf,
+  encodeObject,
+  LinkValue,
+  type TaggedObject,
+  type ValueMap,
+} from "@estoc/object";
 import { ascending, QueryableSnapshot, recordedStatements } from "@estoc/query";
 import { integer, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch, recordSchema, Store } from "@estoc/store";
@@ -8,7 +17,7 @@ import { describe, expect, it } from "vitest";
 import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { inboundSchema, ReceiveBundleTask, type ReceivedBundle } from "../src/index.ts";
+import { inboundSchema, ReceiveBundleTask } from "../src/index.ts";
 import { readingOf, tasksAt } from "./tasks.ts";
 
 const anything = schema("Anything", {
@@ -21,13 +30,13 @@ const anything = schema("Anything", {
 const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
 const object = (data: DataOf<typeof anything>) => encodeObject(anything, data);
 const bundleOf = (root: DataObject, blobs: Iterable<Blob> = [...anything.blobs]) =>
-  decodeBundle(encodeBundle(root.link, [root, ...blobs]));
+  decodeBundle(encodeBundle(root.link, [root, ...blobs])).root;
 
 function sides() {
   const queryable = new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
   return {
     queryable,
-    receive: async (bundle: ReceivedBundle, at: number, via?: DataObject) =>
+    receive: async (bundle: TaggedObject, at: number, via?: DataObject) =>
       tasksAt(queryable, at).run(new ReceiveBundleTask(bundle, via)),
   };
 }
@@ -55,13 +64,12 @@ describe("inboundSchema", () => {
 });
 
 describe("ReceiveBundleTask", () => {
-  it("is refused by the compiler where the root it is given is the link of a blob, which may hold no object", () => {
+  it("is refused by the compiler where it is given a blob, which may hold no object", () => {
     const note = object({ text: "a note" });
-    const image = utf8("an image");
     new ReceiveBundleTask(bundleOf(note));
-    new ReceiveBundleTask({ link: note.link, blobs: () => [note, ...anything.blobs] });
-    // @ts-expect-error: the link of a blob says nothing of what its bytes hold.
-    new ReceiveBundleTask({ link: image.link, blobs: () => [image] });
+    new ReceiveBundleTask(note);
+    // @ts-expect-error: a blob says nothing of what its bytes hold.
+    new ReceiveBundleTask(utf8("an image"));
   });
 
   it("keeps a bundle in the store, and records that it came in at the time of the task", async () => {
@@ -160,7 +168,7 @@ describe("ReceiveBundleTask", () => {
     const { queryable, receive } = sides();
     const note = object({ text: "a note" });
     const pointer = object({ to: new LinkValue(encodeObject(recordSchema, { object: new LinkValue(note) })) });
-    const bundle = decodeBundle(encodeBundle(pointer.link, (await Closure.readFrom(pointer)).blobs.values()));
+    const bundle = decodeBundle(encodeBundle(pointer.link, (await Closure.readFrom(pointer)).blobs.values())).root;
     await expect(receive(bundle, 1000)).rejects.toThrow(RefusedBatch);
     expect(await recordedStatementsIn(queryable)).toEqual([]);
     await queryable.store.commit({ statements: [note] });

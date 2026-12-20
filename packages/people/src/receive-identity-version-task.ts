@@ -1,5 +1,4 @@
 import type { SignedIdentity } from "@estoc/identity";
-import { Closure } from "@estoc/object";
 import { type Reading, ReceiveBundleTask, type Task, type TaskOutcome } from "@estoc/task";
 
 /**
@@ -15,8 +14,7 @@ export class ReceiveIdentityVersionTask implements Task<void> {
   }
 
   async outcomeAt(reading: Reading): Promise<TaskOutcome<void>> {
-    const { root, blobs } = await Closure.readFrom(this.#signedIdentity.object);
-    const { batch } = await new ReceiveBundleTask({ link: root.link, blobs: () => blobs.values() }).outcomeAt(reading);
+    const { batch } = await new ReceiveBundleTask(this.#signedIdentity.object).outcomeAt(reading);
     return { output: undefined, batch };
   }
 }

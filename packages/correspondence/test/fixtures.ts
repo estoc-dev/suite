@@ -1,6 +1,6 @@
 import { ed25519, identityKit, type SecretKey, type Signature, type signatureSchema } from "@estoc/identity";
 import { mailboxSchema } from "@estoc/mailbox";
-import { Closure, type DataObject, encodeObject, type Link, LinkValue, TaggedObject } from "@estoc/object";
+import { type DataObject, encodeObject, type Link, LinkValue, TaggedObject } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { ascending, FunctionTable, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
@@ -29,13 +29,13 @@ export function mailboxNamed(name: string) {
 export const cardOf = (name: string, mailbox: DataObject<typeof mailboxSchema>, at = 0) =>
   encodeObject(cardSchema, { name, mailbox: new LinkValue(mailbox), at });
 
-export type Held = TaggedObject | { readonly object: TaggedObject };
+export type HeldObject = TaggedObject | { readonly object: TaggedObject };
 
-const objectOf = (held: Held): TaggedObject => (held instanceof TaggedObject ? held : held.object);
+const objectOf = (held: HeldObject): TaggedObject => (held instanceof TaggedObject ? held : held.object);
 
 export const contactOf = (card: Signature) => encodeObject(contactSchema, { card: new LinkValue(card.object) });
 
-export async function queryableHolding(...held: readonly Held[]): Promise<Queryable> {
+export async function queryableHolding(...held: readonly HeldObject[]): Promise<Queryable> {
   const queryable = newQueryable();
   await queryable.store.commit({ roots: held.map(objectOf) });
   return queryable;
@@ -43,9 +43,8 @@ export async function queryableHolding(...held: readonly Held[]): Promise<Querya
 
 export const recordSecretKey = (store: Store, { object }: SecretKey) => store.commit({ statements: [object] });
 
-export async function receive(held: Held, queryable: Queryable, at?: number) {
-  const { root, blobs } = await Closure.readFrom(objectOf(held));
-  return tasksOver(queryable, at).run(new ReceiveBundleTask({ link: root.link, blobs: () => blobs.values() }));
+export async function receive(held: HeldObject, queryable: Queryable, at?: number) {
+  return tasksOver(queryable, at).run(new ReceiveBundleTask(objectOf(held)));
 }
 
 export const revisionOf = async (queryable: Queryable): Promise<number> => (await queryable.store.snapshot()).revision;

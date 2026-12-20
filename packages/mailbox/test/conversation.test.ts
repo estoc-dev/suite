@@ -81,7 +81,7 @@ interface Person {
 
 async function handOver(from: Person, to: Person, root: Link<unknown>) {
   const bundle = decodeBundle(encodeBundle(root, (await from.queryable.store.closure(root)).blobs.values()));
-  await to.tasks.run(new ReceiveBundleTask(bundle));
+  await to.tasks.run(new ReceiveBundleTask(bundle.root));
 }
 
 async function chat(faults: Faults = {}) {

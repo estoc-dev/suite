@@ -1,10 +1,12 @@
 import type { Bundle } from "@estoc/bundle";
-import { inspectLink, type LinkInspection, readReachedBlobs } from "@estoc/inspector";
+import { type LinkInspection, readReachedBlobs } from "@estoc/inspector";
 import type { Blob } from "@estoc/object";
+import { renderers } from "./renderers.ts";
 
 export interface ListedBlob {
   readonly blob: Blob;
   readonly inspection: LinkInspection;
+  readonly isSchemaLent: boolean;
   readonly isRoot: boolean;
   /**
    * why: a blob that the bundle leaves out may link to one that it holds, so a blob that is not reached may
@@ -16,11 +18,15 @@ export interface ListedBlob {
 export async function blobListOf(bundle: Bundle): Promise<readonly ListedBlob[]> {
   const reachedBlobs = await readReachedBlobs(bundle, bundle.link);
   return Promise.all(
-    Array.from(bundle.blobs(), async (blob) => ({
-      blob,
-      inspection: await inspectLink(blob.link, bundle),
-      isRoot: blob.link === bundle.link,
-      isReachedFromRoot: reachedBlobs.has(blob.link),
-    })),
+    Array.from(bundle.blobs(), async (blob) => {
+      const { inspection, isSchemaLent } = await renderers.read(blob.link, bundle);
+      return {
+        blob,
+        inspection,
+        isSchemaLent,
+        isRoot: blob.link === bundle.link,
+        isReachedFromRoot: reachedBlobs.has(blob.link),
+      };
+    }),
   );
 }

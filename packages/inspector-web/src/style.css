@@ -297,6 +297,18 @@ th,
   padding-top: 0;
 }
 
+.post {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px;
+}
+
+.post-title {
+  font-size: 18px;
+  font-weight: 600;
+}
+
 td {
   padding: 10px 16px;
   border-bottom: 1px solid var(--line-faint);

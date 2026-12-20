@@ -2,10 +2,10 @@ import { type Link, type SchemaObject, typeNameOf } from "@estoc/object";
 import { type ChangeEvent, type ReactNode, Suspense, use, useCallback, useSyncExternalStore } from "react";
 import { entryOf, type FormField } from "./action-page.ts";
 import type { ActionSession } from "./action-sessions.ts";
-import type { BlobPage } from "./blob-page.ts";
 import { blobPageView } from "./blob-view.tsx";
 import { remainingLinksView } from "./links-view.tsx";
 import type { ActionReading, Candidates } from "./place-reading.ts";
+import type { PageRendering } from "./renderer.ts";
 import { messageOf } from "./text.ts";
 import { linkView } from "./value-view.tsx";
 
@@ -94,7 +94,7 @@ function InputView({
   );
 }
 
-function ResultView({ reading }: { reading: Promise<PromiseSettledResult<BlobPage>> }) {
+function ResultView({ reading }: { reading: Promise<PromiseSettledResult<PageRendering>> }) {
   const page = use(reading);
   return page.status === "rejected" ? <p className="problem">{messageOf(page.reason)}</p> : blobPageView(page.value);
 }

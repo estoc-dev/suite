@@ -10,8 +10,8 @@ import {
 } from "@estoc/inspector";
 import { AbsentBlob, type Link, LinkValue, MisfitObject, typeNameOf, type Value } from "@estoc/object";
 import { Fragment, type ReactNode } from "react";
-import type { Reading } from "./reading.ts";
 import { ReadingView } from "./reading-view.tsx";
+import type { PageReading } from "./renderer.ts";
 import { quantityOf } from "./text.ts";
 import { linkView, valueView } from "./value-view.tsx";
 
@@ -100,7 +100,7 @@ function fieldTableView(table: FieldTable | undefined, dataLinks: readonly Link<
 
 // why: a title is the one the schema gave itself, so it is shown beside the link of the schema, which
 // is what tells one schema from another of the same title.
-function schemaView(inspection: ObjectInspection): ReactNode {
+function schemaView(inspection: ObjectInspection, isSchemaLent: boolean): ReactNode {
   if (inspection instanceof UncheckedObject) {
     const { object, schema } = inspection;
     return (
@@ -118,6 +118,7 @@ function schemaView(inspection: ObjectInspection): ReactNode {
   return (
     <>
       <span className="title">{title}</span> {linkView(link)}
+      {isSchemaLent && <p className="note">The runtime gives no blob for it, and this page holds it.</p>}
       {inspection instanceof MisfitObject ? (
         <p className="problem">The data does not fit it: {misfitText(inspection)}.</p>
       ) : (
@@ -130,7 +131,11 @@ function schemaView(inspection: ObjectInspection): ReactNode {
 const misfitText = ({ data, problems, reason }: MisfitObject) =>
   data === undefined ? reason : quantityOf(problems.length, "problem", "problems");
 
-export function objectView(inspection: ObjectInspection, reading: Reading | undefined): ReactNode {
+export function objectView(
+  inspection: ObjectInspection,
+  isSchemaLent: boolean,
+  reading: PageReading | undefined,
+): ReactNode {
   const object = inspectedObjectOf(inspection);
   return (
     <>
@@ -140,7 +145,7 @@ export function objectView(inspection: ObjectInspection, reading: Reading | unde
         <dt>Size</dt>
         <dd>{quantityOf(object.bytes.length, "byte", "bytes")}</dd>
         <dt>Schema</dt>
-        <dd>{schemaView(inspection)}</dd>
+        <dd>{schemaView(inspection, isSchemaLent)}</dd>
       </dl>
       {/* why: what the page reads the object as stands above its fields and does not take their place, as the
       fields are what the blob says of itself. */}

@@ -1,18 +1,24 @@
 import { identityKit, type Signature } from "@estoc/identity";
-import { Implementations } from "@estoc/object";
-import type { ReadingAs } from "./reading.ts";
+import { EmbeddedView } from "./reading-view.tsx";
+import type { PageRenderer, PageRendering } from "./renderer.ts";
 import { linkView } from "./value-view.tsx";
 
 const honoredBy =
   "Honored by the identity version it carries and those that version follows alone. The page looks at no others to verify it, a later one that the store holds among them.";
 
-const signatures = new Implementations([identityKit.signatures.implementation]);
+const { signatures } = identityKit;
 
-export const signatureReading: ReadingAs<Signature> = {
+export const signatureRenderer: PageRenderer<
+  { readonly signature: Signature; readonly object: PageRendering },
+  typeof signatures.schema
+> = {
   name: "a signature",
-  implementations: signatures,
-  read: ({ link }, reader) => signatures.read(link, reader),
-  viewOf: ({ signedIdentity, key, signedObject }) => ({
+  schema: signatures.schema,
+  read: async (object, { reader, embed }) => {
+    const signature = await signatures.verify(object, reader);
+    return { signature, object: await embed(signature.signedObject) };
+  },
+  viewOf: ({ signature: { signedIdentity, key, signedObject }, object }) => ({
     view: (
       <>
         <dl className="head">
@@ -24,6 +30,7 @@ export const signatureReading: ReadingAs<Signature> = {
           <dd>{linkView(signedObject)}</dd>
         </dl>
         <p className="note">{honoredBy}</p>
+        <EmbeddedView rendering={object} />
       </>
     ),
   }),

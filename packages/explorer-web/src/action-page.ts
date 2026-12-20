@@ -13,7 +13,8 @@ import {
   typeNameOf,
   type Value,
 } from "@estoc/object";
-import { type BlobPage, readBlobPage } from "./blob-page.ts";
+import type { PageRendering } from "./renderer.ts";
+import { renderers } from "./renderers.ts";
 import { readSchemaObject } from "./schema.ts";
 
 export type ActionSource = Pick<Client, "get" | "objectsOf" | "actions" | "performEncoded">;
@@ -107,7 +108,11 @@ export function requestOf(form: ActionForm, texts: ReadonlyMap<string, string>):
  * why: the result and its schema are held here, as the form holds the result schema, so what the result
  * holds is shown from the blob of the reply with no read of the source.
  */
-export function readResultPage(source: Pick<ActionSource, "get">, form: ActionForm, result: Blob): Promise<BlobPage> {
+export function readResultPage(
+  source: Pick<ActionSource, "get">,
+  form: ActionForm,
+  result: Blob,
+): Promise<PageRendering> {
   const resultBlobs = new Map<Link<unknown>, Blob>([result, ...form.result.blobs].map((blob) => [blob.link, blob]));
-  return readBlobPage({ get: async (link) => resultBlobs.get(link) ?? source.get(link) }, result.link);
+  return renderers.read(result.link, { get: async (link) => resultBlobs.get(link) ?? source.get(link) });
 }

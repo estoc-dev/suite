@@ -1,13 +1,18 @@
-import { isObjectInspection, type LinkInspection, textOf } from "@estoc/inspector";
+import { isObjectInspection, textOf } from "@estoc/inspector";
 import { AbsentBlob, MalformedObject } from "@estoc/object";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { h, mono } from "./dom.ts";
-import type { LinkView } from "./link-view.ts";
 import { objectView } from "./object-view.ts";
+import { readingView } from "./reading-view.ts";
+import type { PageRendering, ReadingViews } from "./renderer.ts";
 import { sizeOf } from "./text.ts";
 
-export function inspectionView(inspection: LinkInspection, linkView: LinkView, readingPart?: HTMLElement): HTMLElement {
-  if (isObjectInspection(inspection)) return objectView(inspection, linkView, readingPart);
+export function inspectionView({ inspection, isSchemaLent, reading }: PageRendering, views: ReadingViews): HTMLElement {
+  if (isObjectInspection(inspection))
+    return objectView(inspection, views.linkView, {
+      isSchemaLent,
+      readingPart: reading && readingView(reading, views),
+    });
   if (inspection instanceof AbsentBlob)
     return h(
       "section",

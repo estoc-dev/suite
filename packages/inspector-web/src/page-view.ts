@@ -6,7 +6,6 @@ import type { DrawnFrames } from "./drawn-frames.ts";
 import { inspectionView } from "./inspection-view.ts";
 import { bundleLinkView } from "./link-view.ts";
 import type { FileFailure, Load, Page, ShownFile } from "./page.ts";
-import { readingView } from "./reading-view.ts";
 import { messageOf, sizeOf } from "./text.ts";
 
 export interface PageActions {
@@ -101,18 +100,15 @@ function openView(actions: PageActions, above: Child): HTMLElement {
   );
 }
 
-function fileView(
-  { load, bundle, blobs, link, inspection, reading }: ShownFile,
-  { followLink }: PageActions,
-  frames: DrawnFrames,
-): HTMLElement {
+function fileView(shownFile: ShownFile, { followLink }: PageActions, frames: DrawnFrames): HTMLElement {
+  const { load, bundle, blobs, link, inspection } = shownFile;
   const isAbsent = inspection instanceof AbsentBlob;
   const linkView = bundleLinkView(load.bundleUrl, (followedLink) => followLink(load, followedLink));
   return h(
     "main",
     null,
     h("h1", null, link === bundle.link ? "Root" : isAbsent ? "Absent" : "Blob"),
-    inspectionView(inspection, linkView, reading && readingView(reading, linkView, frames)),
+    inspectionView(shownFile, { linkView, frames }),
     isAbsent &&
       h(
         "p",

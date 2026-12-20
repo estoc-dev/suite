@@ -136,14 +136,23 @@ describe("the page of a file", () => {
     expect(page.reading.value).toHaveProperty("blobs", [expect.objectContaining({ link: body.link })]);
   });
 
-  it("has no more than the fields of an object of a schema the page does not read", async () => {
+  it("has the post the page reads an object as, with its body read in place", async () => {
     const page = await pageOf(loads.readFile(postFile));
-    expect(page).toMatchObject({ link: post.link, reading: undefined });
+    expect(page).toMatchObject({
+      link: post.link,
+      isSchemaLent: true,
+      reading: { kind: "read", value: { post: { title: "Identity" }, body: { reading: { kind: "read" } } } },
+    });
+  });
+
+  it("has no more than the fields of an object of a schema the page does not read", async () => {
+    const page = await pageOf(loads.readFile(albumFile));
+    expect(page).toMatchObject({ link: album.link, isSchemaLent: false, reading: undefined });
   });
 
   it("is read from its file alone, though a file opened before gives what it lacks", async () => {
     expect(await pageOf(loads.readFile(signatureFile))).toMatchObject({
-      reading: { kind: "read", value: { link: signature.link } },
+      reading: { kind: "read", value: { signature: { link: signature.link }, object: { link: body.link } } },
     });
     const alone = new File([encodeBundle(signature.link, [signatureBlob])], "signature-alone.eof");
     expect(await pageOf(loads.readFile(alone))).toMatchObject({

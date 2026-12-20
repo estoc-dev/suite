@@ -205,9 +205,11 @@ describe("the page of a store that a runtime of the machine holds", () => {
     });
     expect(bottom).toBeGreaterThan(0);
     await page.locator("h2:has-text('Linked from') + section a").first().click();
-    await expect.poll(() => page.locator("iframe").count()).toBe(0);
+    await expect
+      .poll(() => page.locator(".reading .band").allTextContents())
+      .toEqual(["Read by this page as a post", readBand]);
     await page.goBack();
-    await page.getByText(readBand, { exact: true }).waitFor();
+    await expect.poll(() => page.locator(".reading .band").allTextContents()).toEqual([readBand]);
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(bottom);
   });
 });

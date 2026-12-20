@@ -265,6 +265,18 @@ td .address {
   border-top: 0;
 }
 
+.post {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px;
+}
+
+.post-title {
+  font-size: 18px;
+  font-weight: 600;
+}
+
 .turns {
   display: flex;
   justify-content: center;

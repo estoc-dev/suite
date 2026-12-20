@@ -2,17 +2,18 @@ import type { LinkPage, ListDescription } from "@estoc/app";
 import { DataObject, type Link, type SchemaObject } from "@estoc/object";
 import { type ActionForm, type ActionSource, entryOf, fieldsTaking, type TakingField } from "./action-page.ts";
 import { type ActionSession, ActionSessions } from "./action-sessions.ts";
-import { type BlobPage, readBlobPage } from "./blob-page.ts";
 import { type LinkSetPage, type LinkSource, readLinkSetPage, shownLinkLimit } from "./link-page.ts";
 import { type ListPage, readListPage, readRowSchema, type Source } from "./list-page.ts";
 import type { HistoryEntryID, LinksPlace, Place } from "./place.ts";
+import type { PageRendering } from "./renderer.ts";
+import { renderers } from "./renderers.ts";
 import { settleReading } from "./settle-reading.ts";
 
 export type PlaceSource = Source & ActionSource & LinkSource;
 
 export interface BlobReading {
   readonly link: Link<unknown>;
-  readonly page: BlobPage;
+  readonly page: PageRendering;
   readonly sources: PromiseSettledResult<LinkPage>;
   readonly takingFields?: PromiseSettledResult<readonly TakingField[]>;
 }
@@ -51,7 +52,7 @@ export async function readBlob(
   link: Link<unknown>,
 ): Promise<BlobReading> {
   const [page, sources] = await Promise.all([
-    readBlobPage(source, link),
+    renderers.read(link, source),
     settleReading(source.sourcesOf(link, 0, shownLinkLimit)),
   ]);
   const { inspection } = page;

@@ -662,7 +662,9 @@ describe("the page of an action", () => {
     expect(textsOf(root, "section .note")).toEqual(["Reading the result."]);
     expect(hrefsOf(root, ".commits a")).toEqual([[other, `#${other}`]]);
     reading.open();
-    await vi.waitFor(() => expect(textsOf(root, ".reading .band")).toEqual(["Read by this page as a signature"]));
+    await vi.waitFor(() =>
+      expect(textsOf(root, ".reading .band")).toEqual(["Read by this page as a signature", "Not read by this page"]),
+    );
     expect(textsOf(root, "section .note")).not.toContain("Reading the result.");
   });
 

@@ -27,7 +27,7 @@ async function viewOf(
   const object = new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(objectSchema.link, data))));
   const blobs = objectSchema instanceof SchemaObject ? objectSchema.blobs : [objectSchema];
   const reader = new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
-  return objectView(await inspectObject(object, reader), linkView, readingPart);
+  return objectView(await inspectObject(object, reader), linkView, { readingPart });
 }
 
 const textsOf = (view: HTMLElement, selector: string) =>

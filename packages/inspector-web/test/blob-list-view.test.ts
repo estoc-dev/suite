@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { encodeMarkdownBody, markdownBodySchema } from "@estoc/blog";
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { Blob, encodeObject, LinkValue, ObjectValue, objectFormat, schemaRoot } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
@@ -53,6 +54,15 @@ describe("the view of a blob list", () => {
     expect(textsOf(view, "li")).toEqual([
       `${album.link}root` +
         `object written to ${albumSchema.link}, for which no blob is given${album.bytes.length} bytes`,
+    ]);
+  });
+
+  it("says of an object whose schema the bundle leaves out and the page holds that no blob is given for it, beside its title", async () => {
+    const body = encodeMarkdownBody("a *word*");
+    const view = blobListView(await blobListOf(decodeBundle(encodeBundle(body.link, [body]))), body.link, linkView);
+    expect(textsOf(view, "li")).toEqual([
+      `${body.link}root` +
+        `Markdown Body ${markdownBodySchema.link}, for which no blob is given${body.bytes.length} bytes`,
     ]);
   });
 });

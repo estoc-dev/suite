@@ -108,6 +108,8 @@ const unverifiedSignature = encodeObject(signatures.schema, {
 const files: { readonly [name: string]: Uint8Array } = {
   "note.eof": encodeBundle(note.link, [note, reply, photo, ...noteSchema.blobs]),
   "post.eof": encodeBundle(post.link, [post, body, ...postSchema.blobs, ...markdownBodySchema.blobs]),
+  "post-schemas-absent.eof": encodeBundle(post.link, [post, body]),
+  "post-body-absent.eof": encodeBundle(post.link, [post, ...postSchema.blobs]),
   "body-misfit.eof": encodeBundle(misfitBody.link, [misfitBody, ...markdownBodySchema.blobs]),
   "body-misfit-schema-absent.eof": encodeBundle(misfitBody.link, [misfitBody]),
   "signature.eof": encodeBundle(signature.link, [...signature.blobs, ...signedPost]),

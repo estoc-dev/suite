@@ -1,9 +1,9 @@
 import type { LinkPage } from "@estoc/app";
 import type { Blob, Link, SchemaObject } from "@estoc/object";
 import { type ActionForm, type ActionSource, readActionForms, readResultPage, requestOf } from "./action-page.ts";
-import type { BlobPage } from "./blob-page.ts";
 import { shownLinkLimit } from "./link-page.ts";
 import type { ActionPlace, HistoryEntryID } from "./place.ts";
+import type { PageRendering } from "./renderer.ts";
 import { settleReading } from "./settle-reading.ts";
 
 export type ActionState =
@@ -13,7 +13,7 @@ export type ActionState =
       readonly kind: "performed";
       readonly result: Blob;
       readonly commits: readonly Link<unknown>[];
-      readonly resultPage: Promise<PromiseSettledResult<BlobPage>>;
+      readonly resultPage: Promise<PromiseSettledResult<PageRendering>>;
     };
 
 /**

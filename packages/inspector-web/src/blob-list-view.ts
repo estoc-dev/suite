@@ -1,4 +1,4 @@
-import { isObjectInspection, type LinkInspection, schemaOf, UncheckedObject } from "@estoc/inspector";
+import { isObjectInspection, schemaOf, UncheckedObject } from "@estoc/inspector";
 import { AbsentBlob, type Link, MalformedObject, MisfitObject } from "@estoc/object";
 import type { ListedBlob } from "./blob-list.ts";
 import { type Child, h, muted } from "./dom.ts";
@@ -6,7 +6,7 @@ import type { LinkView } from "./link-view.ts";
 import { schemaView } from "./schema-view.ts";
 import { sizeOf } from "./text.ts";
 
-function summaryOf(inspection: LinkInspection, linkView: LinkView): Child {
+function summaryOf({ inspection, isSchemaLent }: ListedBlob, linkView: LinkView): Child {
   if (inspection instanceof AbsentBlob) return muted("absent");
   if (inspection instanceof MalformedObject) return muted("malformed object");
   if (!isObjectInspection(inspection)) return muted("bytes");
@@ -22,15 +22,13 @@ function summaryOf(inspection: LinkInspection, linkView: LinkView): Child {
     ];
   return [
     schemaView(schemaOf(inspection), linkView),
+    isSchemaLent && muted(", for which no blob is given"),
     inspection instanceof MisfitObject && muted(", which its data does not fit"),
   ];
 }
 
-function blobView(
-  { blob, inspection, isRoot, isReachedFromRoot }: ListedBlob,
-  isShown: boolean,
-  linkView: LinkView,
-): HTMLElement {
+function blobView(listedBlob: ListedBlob, isShown: boolean, linkView: LinkView): HTMLElement {
+  const { blob, isRoot, isReachedFromRoot } = listedBlob;
   return h(
     "li",
     { "aria-current": isShown && "true" },
@@ -44,7 +42,7 @@ function blobView(
     h(
       "div",
       { class: "line" },
-      h("span", null, summaryOf(inspection, linkView)),
+      h("span", null, summaryOf(listedBlob, linkView)),
       h("span", { class: "muted size" }, sizeOf(blob.bytes)),
     ),
   );

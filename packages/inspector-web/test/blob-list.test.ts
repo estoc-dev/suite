@@ -1,7 +1,8 @@
+import { encodeMarkdownBody, markdownBodySchema } from "@estoc/blog";
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { Blob, type DataObject, encodeObject, LinkValue, schemaRoot } from "@estoc/object";
+import { Blob, DataObject, encodeObject, LinkValue, schemaRoot } from "@estoc/object";
 import { array, link, schema, string } from "@estoc/schema";
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { blobListOf } from "../src/blob-list.ts";
 
 const noteSchema = schema("Note", { text: string(), replies: array(link()) });
@@ -23,6 +24,20 @@ describe("the blob list of a bundle", () => {
   it("has what each blob reads as through the bundle", async () => {
     const blobs = await listOf(note, [photo, ...noteSchema.blobs]);
     expect(blobs.map(({ inspection }) => inspection)).toEqual([note, photo, noteSchema, new Blob(schemaRoot.bytes)]);
+  });
+
+  it("checks an object whose schema the bundle leaves out by the schema the page holds, and says it is lent", async () => {
+    const body = encodeMarkdownBody("a *word*");
+    const [listed] = await listOf(body, []);
+    assert.exists(listed);
+    assert.instanceOf(listed.inspection, DataObject);
+    expect(listed.inspection.schema).toBe(markdownBodySchema);
+    expect(listed.isSchemaLent).toBe(true);
+    expect((await listOf(body, markdownBodySchema.blobs)).map(({ isSchemaLent }) => isSchemaLent)).toEqual([
+      false,
+      false,
+      false,
+    ]);
   });
 
   it("reaches from the root the blobs that links in data and the schemas named lead to", async () => {

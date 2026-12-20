@@ -257,14 +257,15 @@ describe("the view of a blob", () => {
     const signedIdentity = await publish(root, { agents: [agent.publicKey], at: 1763078400000 });
     const signed = encodeObject(noteSchema, { text: "signed", tags: [] });
     const signature = await signatures.sign(signed, agent, signedIdentity);
-    const view = await viewAt(signature.link, ...signature.blobs);
-    expect(textsOf(view, ".reading .band")).toEqual(["Read by this page as a signature"]);
+    const view = await viewAt(signature.link, ...signature.blobs, signed, ...noteSchema.blobs);
+    expect(textsOf(view, ".reading .band")).toEqual(["Read by this page as a signature", "Not read by this page"]);
     expect(textsOf(view, ".reading dt")).toEqual(["Identifier", "Key", "Object"]);
     expect(hrefsOf(view, ".reading dd a")).toEqual(
       [keys.encode(root.publicKey).link, keys.encode(agent.publicKey).link, signed.link].map((link) => `#${link}`),
     );
     expect(textsOf(view, ".reading .note")).toEqual([
       "Honored by the identity version it carries and those that version follows alone. The page looks at no others to verify it, a later one that the store holds among them.",
+      signed.link,
     ]);
   });
 });

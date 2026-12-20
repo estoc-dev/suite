@@ -21,6 +21,7 @@ const emptyAlbumBytes = encodeBundle(emptyAlbum.link, [emptyAlbum]);
 const body = encodeMarkdownBody("## Identity\n\nA *word*, and [a link](https://example.com/).\n");
 const post = encodeObject(postSchema, { title: "Identity", publishedOn: "2026-10-20", body: new LinkValue(body.link) });
 const postBytes = encodeBundle(post.link, [post, body]);
+const bodyBytes = encodeBundle(body.link, [body]);
 const misfitBody = new Blob(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
 const misfitBodyBytes = encodeBundle(misfitBody.link, [misfitBody]);
 
@@ -185,9 +186,8 @@ async function findCenter(page: Page, selector: string) {
 describe("a body in the page in a browser", () => {
   it("is shown in a frame of no origin and as tall as the body, and not in the page", async () => {
     const page = await openPage();
-    await chooseFile(page, "post.eof", postBytes);
     const bandTexts = recordBandTexts(page, readBand);
-    await followLink(page, body.link);
+    await chooseFile(page, "body.eof", bodyBytes);
     expect(await bandTexts).toEqual(["Being read by this page as the body of a post", readBand]);
     const frame = await findBodyFrame(page);
     await expect.poll(() => frame.evaluate(() => document.body.innerHTML)).toContain("<em>word</em>");
@@ -210,16 +210,27 @@ describe("a body in the page in a browser", () => {
     expect(await page.locator("em").count()).toBe(0);
   });
 
-  it("is said to be unread by the page, with why, where its frame cannot read it, and not to be read before", async () => {
+  it("is said to be unread by the page, with why, where its data does not fit its schema, and is left to no frame", async () => {
     const page = await openPage();
     const bandTexts = recordBandTexts(page, unreadBand);
     await chooseFile(page, "misfit.eof", misfitBodyBytes);
-    expect(await bandTexts).toEqual(["Being read by this page as the body of a post", unreadBand]);
+    expect(await bandTexts).toEqual([unreadBand]);
     expect(await page.locator(".reading p").allTextContents()).toEqual([
       unreadBand,
       'the data does not fit its schema: ["text"]: not a string',
     ]);
     expect(await page.locator("iframe").count()).toBe(0);
+  });
+
+  it("is shown in a frame under the title of the post that links to it", async () => {
+    const page = await openPage();
+    await chooseFile(page, "post.eof", postBytes);
+    await expect
+      .poll(() => page.locator(".reading .band").allTextContents())
+      .toEqual(["Read by this page as a post", readBand]);
+    expect(await page.locator(".post p").allTextContents()).toEqual(["Identity", "2026-10-20"]);
+    const frame = await findBodyFrame(page);
+    await expect.poll(() => frame.evaluate(() => document.body.innerHTML)).toContain("<em>word</em>");
   });
 
   it("takes no file dropped on it, and is shown again as gone back to from one dropped beside it", async () => {

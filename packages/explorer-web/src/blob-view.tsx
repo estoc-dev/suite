@@ -4,16 +4,16 @@ import { AbsentBlob, type Link, MalformedObject } from "@estoc/object";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import type { ReactNode } from "react";
 import type { TakingField } from "./action-page.ts";
-import type { BlobPage } from "./blob-page.ts";
 import { remainingLinksView } from "./links-view.tsx";
 import { objectView } from "./object-view.tsx";
 import { fragmentOf } from "./place.ts";
 import type { BlobReading } from "./place-reading.ts";
+import type { PageRendering } from "./renderer.ts";
 import { messageOf, quantityOf } from "./text.ts";
 import { linkView } from "./value-view.tsx";
 
-export function blobPageView({ inspection, reading }: BlobPage): ReactNode {
-  if (isObjectInspection(inspection)) return objectView(inspection, reading);
+export function blobPageView({ inspection, isSchemaLent, reading }: PageRendering): ReactNode {
+  if (isObjectInspection(inspection)) return objectView(inspection, isSchemaLent, reading);
   if (inspection instanceof AbsentBlob)
     return (
       <>

@@ -84,7 +84,7 @@ function fieldTableView(table: FieldTable | undefined, dataLinks: readonly Link<
   );
 }
 
-function checkView(inspection: ObjectInspection, linkView: LinkView): Child[] {
+function checkView(inspection: ObjectInspection, isSchemaLent: boolean, linkView: LinkView): Child[] {
   if (inspection instanceof UncheckedObject) {
     const { object, schema } = inspection;
     return [
@@ -96,6 +96,7 @@ function checkView(inspection: ObjectInspection, linkView: LinkView): Child[] {
   }
   return [
     schemaView(schemaOf(inspection), linkView),
+    isSchemaLent && h("p", { class: "note" }, "No blob is given for it, and this page holds it."),
     inspection instanceof MisfitObject
       ? h("p", { class: "problem" }, `The data does not fit it: ${misfitText(inspection)}.`)
       : h("p", { class: "note" }, "The data fits it."),
@@ -107,7 +108,14 @@ const misfitText = ({ data, problems, reason }: MisfitObject) =>
 
 // why: what the page reads the object as stands above its fields and does not take their place, as the
 // fields are what the blob says of itself.
-export function objectView(inspection: ObjectInspection, linkView: LinkView, readingPart?: HTMLElement): HTMLElement {
+export function objectView(
+  inspection: ObjectInspection,
+  linkView: LinkView,
+  {
+    isSchemaLent = false,
+    readingPart,
+  }: { readonly isSchemaLent?: boolean; readonly readingPart?: HTMLElement | undefined } = {},
+): HTMLElement {
   const object = inspectedObjectOf(inspection);
   return h(
     "section",
@@ -120,7 +128,7 @@ export function objectView(inspection: ObjectInspection, linkView: LinkView, rea
       h("dt", null, "Size"),
       h("dd", null, sizeOf(object.bytes)),
       h("dt", null, "Schema"),
-      h("dd", null, checkView(inspection, linkView)),
+      h("dd", null, checkView(inspection, isSchemaLent, linkView)),
     ),
     readingPart,
     fieldTableView(fieldTableOf(inspection), object.links.slice(1), linkView),

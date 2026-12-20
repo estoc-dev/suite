@@ -12,4 +12,12 @@ export {
 } from "./inspection.ts";
 export { meaningOf } from "./meaning.ts";
 export { readReachedBlobs } from "./reached-blobs.ts";
+export {
+  type Reading,
+  type Renderer,
+  Renderers,
+  type Rendering,
+  type RenderingContext,
+  type ValueView,
+} from "./renderer.ts";
 export { textOf } from "./text.ts";

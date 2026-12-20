@@ -153,6 +153,7 @@ describe("the page of a result", () => {
     };
     expect(await readResultPage({ get }, await formOf(greet), result)).toMatchObject({
       inspection: result,
+      isSchemaLent: false,
       reading: undefined,
     });
   });

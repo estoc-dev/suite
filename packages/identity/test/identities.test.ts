@@ -1,6 +1,7 @@
 import {
   AbsentBlob,
   Blob,
+  Closure,
   DataObject,
   digestOf,
   encodeObject,
@@ -29,7 +30,7 @@ import {
   signedIdentitySchema,
   solanaOffchain,
 } from "../src/index.ts";
-import { blobOf, byLink, closure, dataOf, descriptorOf, schemes } from "./fixtures.ts";
+import { blobOf, byLink, dataOf, descriptorOf, schemes, sortedLinksOf } from "./fixtures.ts";
 
 const { keys, identities, signedIdentities, publish } = identityKit;
 
@@ -197,11 +198,14 @@ describe("a signed identity", () => {
     ]);
   });
 
-  it.each(schemes)("published by a $name root carries its closure as its blobs, and nothing else", async (scheme) => {
-    const signedIdentity = await publish(signer(scheme));
-    const blobs = byLink(signedIdentity.blobs);
-    expect(closure(signedIdentity.link, blobs)).toEqual(new Set(blobs.keys()));
-  });
+  it.each(schemes)(
+    "published by a $name root carries its closure as its blobs, each once, and nothing else",
+    async (scheme) => {
+      const { link, blobs } = await publish(signer(scheme));
+      const closure = await Closure.readFrom(byLink(blobs), link);
+      expect(sortedLinksOf(blobs)).toEqual(sortedLinksOf(closure.blobs.values()));
+    },
+  );
 
   it("is refused when another key signed it", async () => {
     const identity = identities.encode(key(ed25519), { at: 0 });
@@ -278,8 +282,8 @@ describe("the agents of an identity", () => {
     const signedIdentity = await publish(signer(eip191), { agents: [key(ed25519, 2), key(ed25519, 3)] });
     const links = linksOf(signedIdentity.identity.blobs);
     expect(new Set(links).size).toBe(links.length);
-    const blobs = byLink(signedIdentity.blobs);
-    expect(closure(signedIdentity.link, blobs)).toEqual(new Set(blobs.keys()));
+    const closure = await Closure.readFrom(byLink(signedIdentity.blobs), signedIdentity.link);
+    expect(sortedLinksOf(signedIdentity.blobs)).toEqual(sortedLinksOf(closure.blobs.values()));
   });
 
   it("are carried with the root and the closures of their schemas, each once", async () => {
@@ -334,8 +338,8 @@ describe("an identity that follows another", () => {
     const links = linksOf(third.identity.blobs);
     expect(new Set(links).size).toBe(links.length);
     expect(links).toEqual(expect.arrayContaining([first.link, second.link, ...linksOf(first.blobs)]));
-    const blobs = byLink(third.blobs);
-    expect(closure(third.link, blobs)).toEqual(new Set(blobs.keys()));
+    const closure = await Closure.readFrom(byLink(third.blobs), third.link);
+    expect(sortedLinksOf(third.blobs)).toEqual(sortedLinksOf(closure.blobs.values()));
   });
 
   it.each<[string, PublicKey, number, RegExp]>([

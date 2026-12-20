@@ -1,4 +1,4 @@
-import { encodeObject, LinkValue } from "@estoc/object";
+import { Closure, encodeObject, LinkValue } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import {
   type CurveScheme,
@@ -11,7 +11,7 @@ import {
   walletKeySchema,
 } from "../src/index.ts";
 import { WalletKey } from "../src/wallet-key.ts";
-import { byLink, closure, schemes } from "./fixtures.ts";
+import { byLink, schemes, sortedLinksOf } from "./fixtures.ts";
 
 const { keys, secretKeys, walletKeys } = identityKit;
 const key = (scheme: CurveScheme, fill = 1) =>
@@ -26,10 +26,10 @@ describe("a Wallet Key", () => {
     expect(isSameKey(read.key, key(scheme))).toBe(true);
   });
 
-  it.each(schemes)("in $name carries its closure as its blobs, and nothing else", (scheme) => {
+  it.each(schemes)("in $name carries its closure as its blobs, each once, and nothing else", async (scheme) => {
     const { link, blobs } = walletKeys.encode(key(scheme));
-    const blobsByLink = byLink(blobs);
-    expect(closure(link, blobsByLink)).toEqual(new Set(blobsByLink.keys()));
+    const closure = await Closure.readFrom(byLink(blobs), link);
+    expect(sortedLinksOf(blobs)).toEqual(sortedLinksOf(closure.blobs.values()));
   });
 
   it("is refused when its object does not link to the key it is given", () => {

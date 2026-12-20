@@ -1,6 +1,6 @@
 import { messageSchema, sendMessage } from "@estoc/correspondence";
 import { signedIdentitySchema } from "@estoc/identity";
-import { readObject } from "@estoc/object";
+import { Closure, readObject } from "@estoc/object";
 import { perform } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { recordCardOf } from "../../correspondence/test/correspondents.ts";
@@ -54,7 +54,7 @@ describe("Write Text Message", () => {
   it("fails for one whose card the store holds, and neither recorded nor took in a message, and writes nothing", async () => {
     const correspondents = chatters();
     const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
-    const closure = await bob.queryable.store.closure(bob.card);
+    const closure = await Closure.readFrom(bob.queryable.store, bob.card);
     await alice.queryable.store.commit({ roots: [bob.card], blobs: closure.blobs.values() });
     const revision = await revisionOf(alice.queryable);
     const writing = perform(alice.tasks, writeTextMessage, textRequestOf(alice, bob, "hi Bob"));

@@ -1,4 +1,4 @@
-import { type Blob, blobAt, Closure, HeldBlobs, type Link, readBlob, TaggedObject } from "@estoc/object";
+import { type Blob, blobAt, HeldBlobs, type Link, readBlob, TaggedObject } from "@estoc/object";
 import { type Batch, joinedReader, readBlobsToPut, readUnheldBlobs } from "./batch.ts";
 import type { BlobsBackend } from "./blobs-backend.ts";
 import type { SqliteConnection } from "./sqlite.ts";
@@ -12,7 +12,6 @@ export interface Snapshot {
   readonly revision: number;
   isOf(store: Store): boolean;
   get(link: Link<unknown>): Promise<Blob | undefined>;
-  closure(link: Link<unknown>): Promise<Closure<TaggedObject>>;
   readObject(link: Link<unknown>): Promise<TaggedObject>;
   readReceivedObject(object: TaggedObject): Promise<TaggedObject>;
 }
@@ -34,7 +33,6 @@ export interface Snapshot {
 export interface Store {
   get(link: Link<unknown>): Promise<Blob | undefined>;
   commit(batch: Batch): Promise<number>;
-  closure(link: Link<unknown>): Promise<Closure<TaggedObject>>;
   snapshot(): Promise<Snapshot>;
   snapshotAt(revision: number): Promise<Snapshot>;
 }
@@ -61,10 +59,6 @@ class StoreSnapshot implements Snapshot {
 
   async get(link: Link<unknown>): Promise<Blob | undefined> {
     return (await this.#backend.hasAtRevision(this.revision, link)) ? this.#store.get(link) : undefined;
-  }
-
-  closure(link: Link<unknown>): Promise<Closure<TaggedObject>> {
-    return Closure.readFrom(this, link);
   }
 
   async readObject(link: Link<unknown>): Promise<TaggedObject> {
@@ -94,10 +88,6 @@ export class StoreOf implements SqliteStore {
 
   async commit(batch: Batch): Promise<number> {
     return this.#backend.put(await readBlobsToPut(batch, (link) => this.#backend.has(link)));
-  }
-
-  closure(link: Link<unknown>): Promise<Closure<TaggedObject>> {
-    return Closure.readFrom(this, link);
   }
 
   async snapshot(): Promise<Snapshot> {

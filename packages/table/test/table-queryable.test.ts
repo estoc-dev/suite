@@ -1,5 +1,6 @@
 import {
   Blob,
+  Closure,
   type DataObject,
   type DataOf,
   encodeObject,
@@ -631,7 +632,7 @@ describe("the table of the links that blobs hold", () => {
     expect(await queryable.readsAt(snapshot).rowCountOf(pointers.rowsJoinedAtLinksOf("to"))).toBe(2);
     expect(tablesKeptOn(store)).toHaveLength(3);
     expect(await queryable.readsAt(snapshot).rowCountOf(pointers.rowsJoinedAtClosureOf("to"))).toBe(
-      (await store.closure(first.link)).blobs.size,
+      (await Closure.readFrom(store, first.link)).blobs.size,
     );
     expect(tablesKeptOn(store)).toHaveLength(3);
   });

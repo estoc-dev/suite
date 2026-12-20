@@ -158,10 +158,10 @@ describe("ReceiveBundleTask", () => {
     );
     const links = [...(await Closure.readFrom(output)).blobs.keys()].sort();
     expect(links).toEqual(
-      expect.arrayContaining([reply.link, ...(await queryable.store.closure(heldNote.link)).blobs.keys()]),
+      expect.arrayContaining([reply.link, ...(await Closure.readFrom(queryable.store, heldNote.link)).blobs.keys()]),
     );
     await queryable.store.commit(batch ?? {});
-    expect([...(await queryable.store.closure(output.link)).blobs.keys()].sort()).toEqual(links);
+    expect([...(await Closure.readFrom(queryable.store, output.link)).blobs.keys()].sort()).toEqual(links);
   });
 
   it("refuses a bundle whose root reaches a Record that the store does not hold, and takes the same bundle once it holds the Record", async () => {

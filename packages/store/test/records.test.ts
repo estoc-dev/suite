@@ -1,5 +1,6 @@
 import {
   Blob,
+  Closure,
   type DataObject,
   encodeObject,
   HeldBlobs,
@@ -59,7 +60,7 @@ describe("a store given a batch with statements", () => {
     expect(await store.get(record.link)).toMatchObject({ bytes: record.bytes });
     const snapshot = await store.snapshot();
     expect(snapshot.revision).toBe(1);
-    expect([...(await snapshot.closure(record.link)).blobs.keys()]).toContain(alice.link);
+    expect([...(await Closure.readFrom(snapshot, record.link)).blobs.keys()]).toContain(alice.link);
   });
 
   it("writes one Record of a statement, however often it is recorded", async () => {
@@ -150,7 +151,7 @@ describe("a store given a statement as an object", () => {
   it("writes its Record with what the statement links to, where the batch gives no blobs", async () => {
     const { store } = sides();
     await store.commit({ statements: [statement] });
-    expect([...(await store.closure(recordOf(statement).link)).blobs.keys()]).toEqual(
+    expect([...(await Closure.readFrom(store, recordOf(statement).link)).blobs.keys()]).toEqual(
       expect.arrayContaining([statement.link, alice.link, takenSchema.link, cardSchema.link, recordSchema.link]),
     );
   });
@@ -205,7 +206,7 @@ describe("a store given a statement as a link, and among the blobs an object of 
       const { backend, store } = sides();
       await store.commit({ statements: [statement], blobs });
       expect(await backend.revision()).toBe(1);
-      expect([...(await store.closure(recordOf(statement).link)).blobs.keys()]).toEqual(
+      expect([...(await Closure.readFrom(store, recordOf(statement).link)).blobs.keys()]).toEqual(
         expect.arrayContaining([statement.link, alice.link, takenSchema.link, cardSchema.link]),
       );
     },
@@ -226,7 +227,7 @@ describe("a store given a batch that links to what it writes with a Record", () 
     const statement = taken(alice, 1);
     const blobs = [statement, alice, cardSchema, takenSchema].map(({ bytes }) => new Blob(bytes));
     await store.commit({ statements: [statement.link], blobs });
-    expect([...(await store.closure(statement.link)).blobs.keys()]).toEqual(
+    expect([...(await Closure.readFrom(store, statement.link)).blobs.keys()]).toEqual(
       expect.arrayContaining([alice.link, cardSchema.link, takenSchema.link, schemaRoot.link]),
     );
   });
@@ -354,10 +355,10 @@ describe("a store that records a statement", () => {
     await store.commit(batchOf([statement], [...takenSchema.blobs]));
     const shown = encodeObject(shownSchema, { card: new LinkValue(statement.link) });
     await store.commit({ roots: [shown.link], blobs: [shown, ...shownSchema.blobs] });
-    expect([...(await store.closure(statement.link)).blobs.keys()]).toEqual(
+    expect([...(await Closure.readFrom(store, statement.link)).blobs.keys()]).toEqual(
       expect.arrayContaining([statement.link, alice.link]),
     );
-    expect([...(await store.closure(shown.link)).blobs.keys()]).toEqual(
+    expect([...(await Closure.readFrom(store, shown.link)).blobs.keys()]).toEqual(
       expect.arrayContaining([shown.link, statement.link]),
     );
   });
@@ -368,8 +369,10 @@ describe("a store that records a statement", () => {
     const statement = taken(alice, 1);
     await store.commit(batchOf([statement], [alice, ...cardSchema.blobs, ...takenSchema.blobs]));
     const record = recordOf(statement);
-    const { blobs } = await store.closure(record.link);
+    const { blobs } = await Closure.readFrom(store, record.link);
     expect(() => [...sendableBlobs(blobs.values())]).toThrow(`${record.link} is a Record, which is not sent`);
-    expect([...sendableBlobs((await store.closure(statement.link)).blobs.values())]).toHaveLength(blobs.size - 2);
+    expect([...sendableBlobs((await Closure.readFrom(store, statement.link)).blobs.values())]).toHaveLength(
+      blobs.size - 2,
+    );
   });
 });

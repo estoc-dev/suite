@@ -11,7 +11,17 @@ import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { createIdentity, generateKey, heldKeys } from "@estoc/keyring";
 import { MailboxKey, mailboxSchema, outboundSchema, Post, send } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { blobsOf, DataObject, encodeObject, type Link, LinkValue, readObjectNaming, TaggedObject } from "@estoc/object";
+import {
+  blobsOf,
+  Closure,
+  DataObject,
+  encodeObject,
+  type Link,
+  LinkValue,
+  readObject,
+  readObjectNaming,
+  TaggedObject,
+} from "@estoc/object";
 import { identityVersions } from "@estoc/people";
 import {
   ascending,
@@ -114,7 +124,8 @@ async function openInboxAt(origin: string, database: string) {
     const tasks = new Tasks(queryable, Date.now);
     const { mailboxOffer } = (await perform(tasks, fetchMailboxOffer, { origin })).result.data;
     const { link } = (await perform(tasks, openInbox, { offer: mailboxOffer })).result.data.mailbox;
-    return { mailbox: link, blobs: [...(await queryable.store.closure(link)).blobs.values()] };
+    // why: the mailbox is read of its closure, which is in hand once the store is closed.
+    return await readObject(await Closure.readFrom(queryable.store, link), link, mailboxSchema);
   } finally {
     backend.close();
   }
@@ -257,13 +268,12 @@ describe("main.ts", { timeout: 20_000 }, () => {
 
   it("receives what is posted to a mailbox that a carrier opened for its store, with no page asking for it, and stops while its channels to the carrier are open", async () => {
     const { database, pages } = await makePaths();
-    const { mailbox, blobs } = await openInboxAt((await startCarrier()).origin, database);
+    const mailbox = await openInboxAt((await startCarrier()).origin, database);
     const runtime = await start([database, pages]);
     const posted = encodeObject(noteSchema, { text: "posted to the mailbox" });
     const sender = new TableQueryable(new Store(new BlobsBackend(nodeDatabase())));
-    await sender.store.commit({ roots: [mailbox, posted.link], blobs: [...blobs, ...blobsOf(posted)] });
     const outbox = await new Post(new Tasks(sender, Date.now), { transports: [httpTransport] }).outbox(mailbox);
-    await outbox.send(posted.link);
+    await outbox.send(posted);
 
     const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
     await once(socket, "open");

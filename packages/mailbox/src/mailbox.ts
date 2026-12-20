@@ -1,18 +1,15 @@
 import {
-  type Blob,
   DataObject,
   type DataOf,
   type Link,
   Model,
-  type Reader,
-  readBlob,
   readObject,
   type SchemaObject,
-  TaggedObject,
+  type TaggedObject,
 } from "@estoc/object";
 import { equalBytes } from "@noble/curves/utils.js";
 import { MailboxPublicKey } from "./key.ts";
-import { mailboxSchema } from "./schema.ts";
+import type { mailboxSchema } from "./schema.ts";
 
 /**
  * why: a transport carries ciphertexts even where it encrypts on its own: a message is kept, passed
@@ -74,8 +71,8 @@ export class Mailbox extends Model<typeof mailboxSchema> {
     this.#route = implementation.routeTo(transport.data);
   }
 
-  async send(root: Link<unknown>, blobs: Iterable<Blob>): Promise<void> {
-    await this.#route.deliver(await this.#key.seal(root, blobs));
+  async send(object: TaggedObject): Promise<void> {
+    await this.#route.deliver(await this.#key.seal(object));
   }
 }
 
@@ -83,14 +80,8 @@ export class Mailbox extends Model<typeof mailboxSchema> {
  * why: a mailbox whose transport is not given is out of reach as much as one that its transport has
  * no route to, so it too is turned back as gone.
  */
-export async function mailboxAt(
-  link: Link<DataObject<typeof mailboxSchema>>,
-  reader: Reader,
-  { transports }: Options,
-): Promise<Mailbox> {
-  const object = await readObject(reader, link, mailboxSchema);
-  const transport = new TaggedObject(await readBlob(reader, object.data.transport.link), reader);
-  const decodedTransport = decodeTransport(transport, transports);
+export async function readMailbox(object: DataObject<typeof mailboxSchema>, { transports }: Options): Promise<Mailbox> {
+  const decodedTransport = decodeTransport(await readObject(object, object.data.transport.link), transports);
   if (decodedTransport.transport === undefined)
     throw new UndeliveredMessage("gone", `no transport given takes ${decodedTransport.type}`);
   return new Mailbox(

@@ -1,5 +1,6 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import {
+  Closure,
   type DataObject,
   type DataOf,
   encodeObject,
@@ -24,7 +25,7 @@ import { TableQueryable } from "@estoc/table";
 import { inboundSchema, type Reading, ReceiveBundleTask, Tasks } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { heldLinksIn } from "../../query/test/links-read.ts";
-import { type Inbox, type mailboxSchema, outboundSchema, Post } from "../src/index.ts";
+import { type Inbox, mailboxSchema, outboundSchema, Post } from "../src/index.ts";
 import { type Faults, MemoryNetwork, type Queue } from "./memory-network.ts";
 
 const line = schema("Line", { text: string() });
@@ -80,7 +81,7 @@ interface Person {
 }
 
 async function handOver(from: Person, to: Person, root: Link<unknown>) {
-  const bundle = decodeBundle(encodeBundle(root, (await from.queryable.store.closure(root)).blobs.values()));
+  const bundle = decodeBundle(encodeBundle(root, (await Closure.readFrom(from.queryable.store, root)).blobs.values()));
   await to.tasks.run(new ReceiveBundleTask(bundle.root));
 }
 
@@ -105,10 +106,11 @@ async function chat(faults: Faults = {}) {
   const atAlice = await mailboxFor(alice, bob);
   const atBob = await mailboxFor(bob, alice);
 
-  const say = async ({ queryable, post }: Person, to: Mailbox, text: string) => {
+  const outboxOf = async ({ queryable, post }: Person, to: Mailbox) =>
+    post.outbox(await readObject(queryable.store, to, mailboxSchema));
+  const say = async (person: Person, to: Mailbox, text: string) => {
     const object = encodeObject(line, { text });
-    await queryable.store.commit({ roots: [object.link], blobs: [object, ...line.blobs] });
-    await (await post.outbox(to)).send(object.link);
+    await (await outboxOf(person, to)).send(object);
     return object;
   };
   const receiveWhatWaits = async ({ inbox, queue }: { inbox: Inbox; queue: Queue }) => {
@@ -136,7 +138,8 @@ async function chat(faults: Faults = {}) {
       reading: () => alice.tasks.reading(),
       show: async (reading?: Reading) => show(atAlice.mailbox, atBob.mailbox, reading ?? (await alice.tasks.reading())),
       recorded: (direction: Direction) => recorded(alice, direction),
-      resend: async (root: Link<unknown>) => (await alice.post.outbox(atBob.mailbox)).send(root),
+      resend: async (root: Link<unknown>) =>
+        (await outboxOf(alice, atBob.mailbox)).send(await readObject(alice.queryable.store, root)),
       queryable: alice.queryable,
       conversation: (reading: Reading) => conversation(reading, atAlice.mailbox, atBob.mailbox),
     },

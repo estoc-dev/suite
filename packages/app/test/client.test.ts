@@ -2,6 +2,7 @@ import { answerCalls, answerTo } from "@estoc/channel";
 import {
   AbsentBlob,
   Blob,
+  Closure,
   DataObject,
   type DataOf,
   encodeObject,
@@ -423,7 +424,7 @@ describe("a client of a runtime", () => {
       requestedLinks.length = 0;
       await read(client);
       const requestedBlobs = [...requestedLinks];
-      const { blobs: closureOfLater } = await queryable.store.closure(later.link);
+      const { blobs: closureOfLater } = await Closure.readFrom(queryable.store, later.link);
       expect(requestedBlobs).toContain(later.link);
       expect(requestedBlobs.filter((link) => !closureOfLater.has(link))).toEqual([]);
       requestedLinks.length = 0;

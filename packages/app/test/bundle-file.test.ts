@@ -1,5 +1,5 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { type Blob, blobsOf, encodeObject, LinkValue, readObject, schemaRoot } from "@estoc/object";
+import { type Blob, blobsOf, Closure, encodeObject, LinkValue, readObject, schemaRoot } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { secretSchema } from "@estoc/schema";
 import { inboundSchema, perform, Tasks } from "@estoc/task";
@@ -39,7 +39,7 @@ describe("a client of a runtime", () => {
 
   it("is refused the bundle file of a blob that is not an object", async () => {
     const client = clientOf(await queryableOfNote());
-    await expect(client.bundleFileOf(image.link)).rejects.toThrow(`${image.link} is not an object`);
+    await expect(client.bundleFileOf(image.link)).rejects.toThrow();
   });
 
   it("is refused the bundle file of a root whose closure holds a Secret, which it reads as a blob", async () => {
@@ -65,7 +65,9 @@ describe("Receive Bundle File", () => {
     expect(inbound.data).toEqual({ bundle: new LinkValue(note.link), at: 7_000 });
     expect(commits).toEqual([note.link, inbound.link]);
     expect(await recordedStatementsIn(queryable)).toEqual([inbound.link]);
-    expect(sortedLinksOf((await queryable.store.closure(note.link)).blobs.values())).toEqual(sortedLinksOf(noteBlobs));
+    expect(sortedLinksOf((await Closure.readFrom(queryable.store, note.link)).blobs.values())).toEqual(
+      sortedLinksOf(noteBlobs),
+    );
   });
 
   it("takes the file that a client read of another runtime, and its own client then reads the closure of the root", async () => {

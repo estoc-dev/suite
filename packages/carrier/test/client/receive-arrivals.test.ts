@@ -99,13 +99,8 @@ async function urlOf(queryable: Queryable, mailbox: Link<DataObject<typeof mailb
 }
 
 async function sendNote(queryable: Queryable, mailbox: Link<DataObject<typeof mailboxSchema>>, sentNote = note) {
-  const sender = memoryQueryable();
-  await sender.store.commit({
-    roots: [mailbox, sentNote.link],
-    blobs: [...(await queryable.store.closure(mailbox)).blobs.values(), sentNote, ...noteSchema.blobs],
-  });
-  const post = new Post(new Tasks(sender, Date.now), { transports: [httpTransport] });
-  await (await post.outbox(mailbox)).send(sentNote.link);
+  const post = new Post(new Tasks(memoryQueryable(), Date.now), { transports: [httpTransport] });
+  await (await post.outbox(await readObject(queryable.store, mailbox, mailboxSchema))).send(sentNote);
 }
 
 async function waitingCountAt(

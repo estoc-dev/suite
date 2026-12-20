@@ -1,4 +1,4 @@
-import { encodeObject, LinkValue, readObject } from "@estoc/object";
+import { Closure, encodeObject, LinkValue, readObject } from "@estoc/object";
 import { ascending, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
@@ -27,7 +27,7 @@ async function prepareSender() {
   const queryable = new TableQueryable(new Store(new BlobsBackend(nodeDatabase())));
   const queue = network.queue();
   const mailbox = queue.mailbox(bob.publicKey);
-  await tasksAt(queryable).run(new ReceiveBundleTask(mailbox.root));
+  await tasksAt(queryable).run(new ReceiveBundleTask(mailbox));
   await queryable.store.commit({ roots: [hello.link], blobs: [hello, ...note.blobs] });
   const environment = { transports: [network.transport] };
   return { queryable, tasks: new Tasks(queryable, () => 1000), queue, mailbox, environment };
@@ -46,7 +46,7 @@ describe("Send", () => {
     });
     const bundle = await bob.open(queue.takeOne());
     expect(bundle.link).toBe(hello.link);
-    const { blobs } = await queryable.store.closure(hello.link);
+    const { blobs } = await Closure.readFrom(queryable.store, hello.link);
     expect(new Set(Array.from(bundle.blobs(), ({ link }) => link))).toEqual(new Set(blobs.keys()));
   });
 

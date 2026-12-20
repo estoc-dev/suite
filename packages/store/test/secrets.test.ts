@@ -1,4 +1,4 @@
-import { Blob, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
+import { Blob, Closure, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { BlobsBackend, recordSchema, Store, sendableBlobs } from "../src/index.ts";
@@ -40,7 +40,7 @@ describe("a store", () => {
     });
     expect((await readObject(store, secret.link, secretSchema)).data.bytes).toEqual(Uint8Array.of(7));
     expect(await sortedLinksIn(backend)).toContain(secret.link);
-    expect([...(await store.closure(key.link)).blobs.keys()]).toContain(secret.link);
+    expect([...(await Closure.readFrom(store, key.link)).blobs.keys()]).toContain(secret.link);
   });
 
   it("records a statement with the Secret it links to, which the closure of its Record holds", async () => {
@@ -52,7 +52,7 @@ describe("a store", () => {
       blobs: [key, secret, ...keySchema.blobs, ...secretSchema.blobs],
     });
     const record = encodeObject(recordSchema, { object: new LinkValue(key.link) });
-    expect([...(await store.closure(record.link)).blobs.keys()]).toEqual(
+    expect([...(await Closure.readFrom(store, record.link)).blobs.keys()]).toEqual(
       expect.arrayContaining([key.link, secret.link]),
     );
   });

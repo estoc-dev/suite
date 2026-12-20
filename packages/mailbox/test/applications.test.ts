@@ -5,15 +5,13 @@ import {
   eip191,
   type Identity,
   identityKit,
-  type Signature,
   SoftwareSigner,
   solanaOffchain,
 } from "@estoc/identity";
-import { type Blob, type DataObject, encodeObject, LinkValue, readObject, type SchemaObject } from "@estoc/object";
+import { type DataObject, encodeObject, LinkValue, readObject, type SchemaObject } from "@estoc/object";
 import { link, optional, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
-import { readClosureBlobs } from "../../identity/test/fixtures.ts";
-import { type Mailbox, MailboxKey, mailboxAt } from "../src/index.ts";
+import { type Mailbox, MailboxKey, readMailbox } from "../src/index.ts";
 import { type Faults, MemoryNetwork } from "./memory-network.ts";
 
 const identity = identityKit;
@@ -21,16 +19,9 @@ const { keys, identities, signatures, publish } = identity;
 
 const signer = (scheme: CurveScheme, fill: number) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
-// why: whoever reads the bundle here verifies the Signature and reads the object signed, which takes these
-// blobs and not the whole closure of that object.
-const signedBlobsOf = async (signature: Signature, object: Blob) => [
-  signature.object,
-  object,
-  ...(await readClosureBlobs(signature.signedIdentity.object)),
-];
 const sendSigned = async (mailbox: Mailbox, object: DataObject, by: SoftwareSigner) => {
   const signature = await signatures.sign(object, by, await publish(by, { at: 0 }));
-  await mailbox.send(signature.link, await signedBlobsOf(signature, object));
+  await mailbox.send(signature.object);
   return signature;
 };
 
@@ -69,15 +60,15 @@ describe("a chat line", () => {
     const network = new MemoryNetwork();
     const [atBob, atCarol] = await Promise.all([receiver(network, 12), receiver(network, 13)]);
     const sentSignature = await sendSigned(
-      await mailboxAt(atBob.mailbox.link, atBob.mailbox, { transports: [network.transport] }),
+      await readMailbox(atBob.mailbox, { transports: [network.transport] }),
       line,
       alice,
     );
     const [receivedBundle] = await atBob.take();
     assert.exists(receivedBundle);
     const signedLine = await readSigned(receivedBundle, chat);
-    const carolsMailbox = await mailboxAt(atCarol.mailbox.link, atCarol.mailbox, { transports: [network.transport] });
-    await carolsMailbox.send(signedLine.signature.link, await signedBlobsOf(signedLine.signature, signedLine.object));
+    const carolsMailbox = await readMailbox(atCarol.mailbox, { transports: [network.transport] });
+    await carolsMailbox.send(signedLine.signature.object);
     const [passedBundle] = await atCarol.take();
     assert.exists(passedBundle);
     return { sentSignature, receivedBundle, passedBundle };
@@ -94,7 +85,7 @@ describe("a chat line", () => {
   });
 
   it("written to Bob shows at Carol's that it is not for her", async () => {
-    const line = encodeObject(chat, { to: new LinkValue(keys.encode(bob.publicKey).link), text: "lunch at noon?" });
+    const line = encodeObject(chat, { to: new LinkValue(keys.encode(bob.publicKey).object), text: "lunch at noon?" });
     const { receivedBundle, passedBundle } = await passOn(line);
     expect((await readChat(receivedBundle, identities.encode(bob.publicKey, { at: 0 }))).forReader).toBe(true);
     expect((await readChat(passedBundle, identities.encode(carol.publicKey, { at: 0 }))).forReader).toBe(false);
@@ -112,8 +103,8 @@ describe("a one-time invitation", () => {
     const inviter = await receiver(network, 14);
     const { link } = inviter.mailbox;
     const answer = async (guest: SoftwareSigner) => {
-      const mailbox = await mailboxAt(link, inviter.mailbox, { transports: [network.transport] });
-      await sendSigned(mailbox, encodeObject(join, { invitation: new LinkValue(link) }), guest);
+      const mailbox = await readMailbox(inviter.mailbox, { transports: [network.transport] });
+      await sendSigned(mailbox, encodeObject(join, { invitation: new LinkValue(inviter.mailbox) }), guest);
     };
     let isUsed = false;
     const letIn = async () => {
@@ -172,8 +163,8 @@ describe("a sale sent to a registry", () => {
   const buyer = signer(eip191, 6);
   const seller = signer(solanaOffchain, 7);
   const terms = encodeObject(sale, {
-    buyer: new LinkValue(keys.encode(buyer.publicKey).link),
-    seller: new LinkValue(keys.encode(seller.publicKey).link),
+    buyer: new LinkValue(keys.encode(buyer.publicKey).object),
+    seller: new LinkValue(keys.encode(seller.publicKey).object),
     goods: "one bicycle",
     price: "120.00 CAD",
   });
@@ -181,7 +172,7 @@ describe("a sale sent to a registry", () => {
   const withRegistry = async (faults: Faults) => {
     const network = new MemoryNetwork(faults);
     const registry = await receiver(network, 15);
-    const mailbox = await mailboxAt(registry.mailbox.link, registry.mailbox, { transports: [network.transport] });
+    const mailbox = await readMailbox(registry.mailbox, { transports: [network.transport] });
     return { send: (party: SoftwareSigner) => sendSigned(mailbox, terms, party), take: registry.take };
   };
 

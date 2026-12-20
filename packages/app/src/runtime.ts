@@ -2,6 +2,7 @@ import { encodeBundle } from "@estoc/bundle";
 import { type Answer, type Attach, answerCalls, answerTo, attachObject, Caller, type Channel } from "@estoc/channel";
 import {
   type Blob,
+  Closure,
   DataObject,
   type DataOf,
   type Link,
@@ -160,9 +161,10 @@ export class Runtime {
       }),
       // why: a page asks for the file to hand it to another party, so it is refused what is not sent,
       // though the page reads each of those blobs by the call above.
-      answerTo(bundleFileCall, async ({ root: { link } }) => ({
-        file: encodeBundle(link, sendableBlobs((await store.closure(link)).blobs.values())),
-      })),
+      answerTo(bundleFileCall, async ({ root: { link } }) => {
+        const { blobs } = await Closure.readFrom(await (await store.snapshot()).readObject(link));
+        return { file: encodeBundle(link, sendableBlobs(blobs.values())) };
+      }),
       answerTo(listsCall, async (_, { attach }) => ({ lists: lists.map((list) => attachList(attach, list)) })),
       answerTo(pageCall, async ({ list: name, start, limit, revision }, { attach }) => {
         const list = listsByName.get(name);

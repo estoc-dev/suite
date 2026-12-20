@@ -1,5 +1,5 @@
 import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
-import type { Blob, Link } from "@estoc/object";
+import { Closure, type TaggedObject } from "@estoc/object";
 import { sendableBlobs } from "@estoc/store";
 import { Aes128Gcm, CipherSuite, DhkemX25519HkdfSha256, HkdfSha256 } from "@hpke/core";
 import { equalBytes } from "@noble/curves/utils.js";
@@ -37,8 +37,9 @@ export class MailboxPublicKey {
     return new MailboxPublicKey(bytes, await suite.kem.deserializePublicKey(bytes));
   }
 
-  async seal(root: Link<unknown>, blobs: Iterable<Blob>): Promise<Uint8Array<ArrayBuffer>> {
-    return this.#sealWith(messageInfo, encodeBundle(root, sendableBlobs(blobs)));
+  async seal(object: TaggedObject): Promise<Uint8Array<ArrayBuffer>> {
+    const { blobs } = await Closure.readFrom(object);
+    return this.#sealWith(messageInfo, encodeBundle(object.link, sendableBlobs(blobs.values())));
   }
 
   /** why: an X25519 key signs nothing, so whoever holds its secret key shows it by opening what is sealed to it. */

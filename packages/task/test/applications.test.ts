@@ -1,5 +1,6 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import {
+  Closure,
   type DataObject,
   encodeObject,
   type Link,
@@ -55,7 +56,7 @@ describe("a reply", () => {
     const note = encodeObject(noteSchema, { text: "hello" });
     const reply = replyTo(note, "hello yourself");
     await aliceQueryable.store.commit({ roots: [reply.link], blobs: [note, reply, ...schemas] });
-    const file = encodeBundle(reply.link, (await aliceQueryable.store.closure(reply.link)).blobs.values());
+    const file = encodeBundle(reply.link, (await Closure.readFrom(aliceQueryable.store, reply.link)).blobs.values());
 
     const bob = newQueryable();
     const receivedStatement = await receive(bob, file);

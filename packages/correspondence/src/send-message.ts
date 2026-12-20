@@ -1,6 +1,6 @@
 import { signatureSchema } from "@estoc/identity";
-import { type Options, Post } from "@estoc/mailbox";
-import { type DataObject, LinkValue } from "@estoc/object";
+import { mailboxSchema, type Options, Post } from "@estoc/mailbox";
+import { type DataObject, LinkValue, readObject } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { actionOver } from "@estoc/task";
 import { readLatestCardGivenBy } from "./latest-card.ts";
@@ -16,11 +16,11 @@ export const sendMessage = actionOver(
   schema("Send Message", { message: link<DataObject<typeof signatureSchema>>() }),
   schema("Sent Message", { outbound: link<DataObject>() }),
   async ({ message }, tasks, environment: Options) => {
-    const { snapshot } = await tasks.reading();
-    for (const { data } of await snapshot.rowsOf(messages.rowsWhere("message", message))) {
-      const { mailbox } = await readLatestCardGivenBy(data.to.link, data.from.link, snapshot);
-      const outbox = await new Post(tasks, environment).outbox(mailbox);
-      const outbound = await outbox.send(message.link);
+    const reading = await tasks.reading();
+    for (const { data } of await reading.snapshot.rowsOf(messages.rowsWhere("message", message))) {
+      const { mailbox } = await readLatestCardGivenBy(data.to.link, data.from.link, reading.snapshot);
+      const outbox = await new Post(tasks, environment).outbox(await readObject(reading, mailbox, mailboxSchema));
+      const outbound = await outbox.send(await reading.readObject(message.link));
       return { outbound: new LinkValue(outbound.link) };
     }
     throw new Error(`${message.link} is not a message that the store lists`);

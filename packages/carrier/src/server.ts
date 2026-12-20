@@ -1,7 +1,7 @@
 import { encodeBundle } from "@estoc/bundle";
 import type { ChannelService } from "@estoc/channel";
 import { MailboxPublicKey } from "@estoc/mailbox";
-import { blobsOf, type DataObject, encodeObject } from "@estoc/object";
+import { Closure, type DataObject, encodeObject } from "@estoc/object";
 import type { UnixMilliseconds } from "@estoc/schema";
 import { hex } from "@scure/base";
 import { answer, bundleAnswer } from "./answer.ts";
@@ -46,7 +46,7 @@ export class Carrier {
     }
     const { pathname } = new URL(request.url);
     const name = pathname.slice(1);
-    if (pathname === "/") return answerTo(request, "GET", async () => answerWithObject(this.#offer));
+    if (pathname === "/") return answerTo(request, "GET", () => answerWithObject(this.#offer));
     if (name === this.#offer.link) return answerTo(request, "POST", () => this.#open(request));
     const mailbox = await this.#mailboxes.mailboxWithKey(name);
     return mailbox === undefined ? answer(404) : answerTo(request, "POST", () => this.#receive(request, mailbox));
@@ -90,7 +90,8 @@ export class Carrier {
   }
 }
 
-const answerWithObject = (object: DataObject): Response => bundleAnswer(encodeBundle(object.link, blobsOf(object)));
+const answerWithObject = async (object: DataObject): Promise<Response> =>
+  bundleAnswer(encodeBundle(object.link, (await Closure.readFrom(object)).blobs.values()));
 
 async function answerTo(request: Request, method: string, handle: () => Promise<Response>): Promise<Response> {
   if (request.method !== method) return answer(405, null, { allow: method });

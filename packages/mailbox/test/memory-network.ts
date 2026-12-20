@@ -1,8 +1,7 @@
-import { type DataObject, encodeObject } from "@estoc/object";
+import { type DataObject, encodeObject, LinkValue } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { hex } from "@scure/base";
-import { type Route, type Transport, UndeliveredMessage } from "../src/index.ts";
-import { type MailboxBundle, mailboxBundle } from "./mailbox-bundle.ts";
+import { mailboxSchema, type Route, type Transport, UndeliveredMessage } from "../src/index.ts";
 
 export interface Faults {
   readonly deliversTwice?: boolean;
@@ -13,7 +12,7 @@ export interface Faults {
 export interface Queue {
   readonly name: string;
   readonly transport: DataObject;
-  mailbox(key: Uint8Array): MailboxBundle;
+  mailbox(key: Uint8Array): DataObject<typeof mailboxSchema>;
   take(): Uint8Array[];
   takeOne(): Uint8Array;
   turnBack(kind: UndeliveredMessage["kind"]): void;
@@ -52,7 +51,7 @@ export class MemoryNetwork {
     return {
       name,
       transport,
-      mailbox: (key) => mailboxBundle(key, transport),
+      mailbox: (key) => encodeObject(mailboxSchema, { key, transport: new LinkValue(transport) }),
       take,
       takeOne: () => {
         const takenCiphertexts = take();

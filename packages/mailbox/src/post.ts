@@ -1,12 +1,12 @@
 import type { Bundle } from "@estoc/bundle";
-import { type DataObject, encodeObject, type Link, LinkValue, type TaggedObject } from "@estoc/object";
+import { DataObject, encodeObject, type Link, LinkValue, type TaggedObject } from "@estoc/object";
 import { secretSchema } from "@estoc/schema";
 import { RefusedBatch } from "@estoc/store";
 import type { Tasks } from "@estoc/task";
 import type { Delivery } from "./delivery.ts";
 import { readMailboxKey } from "./held-mailbox-keys.ts";
 import { MailboxKey } from "./key.ts";
-import { decodeTransport, type Mailbox, mailboxAt, type Options, type Transport } from "./mailbox.ts";
+import { decodeTransport, type Mailbox, type Options, readMailbox, type Transport } from "./mailbox.ts";
 import { ReceiveAtMailboxTask } from "./receive-at-mailbox-task.ts";
 import { RecordMailboxKeyTask } from "./record-mailbox-key-task.ts";
 import { RecordOutboundTask } from "./record-outbound-task.ts";
@@ -21,9 +21,16 @@ export class Post {
     this.#transports = transports;
   }
 
-  async outbox(mailbox: Link<DataObject<typeof mailboxSchema>>): Promise<Outbox> {
-    const boundMailbox = await mailboxAt(mailbox, await this.#tasks.reading(), { transports: this.#transports });
-    return new Outbox(boundMailbox, this.#tasks);
+  /**
+   * why: the mailbox is read as the store receives it here, before anything is sent, and not left to the commit of
+   * the Outbound. A mailbox whose closure the store cannot hold would otherwise be sent to and leave no record.
+   */
+  async outbox(mailbox: DataObject<typeof mailboxSchema>): Promise<Outbox> {
+    const receivedMailbox = await (await this.#tasks.reading()).readReceivedObject(mailbox);
+    return new Outbox(
+      await readMailbox(new DataObject(receivedMailbox, mailboxSchema), { transports: this.#transports }),
+      this.#tasks,
+    );
   }
 
   async openInbox(makeTransport: (publicKey: Uint8Array) => TaggedObject | Promise<TaggedObject>): Promise<Inbox> {
@@ -74,10 +81,9 @@ export class Outbox {
     return this.#mailbox.link;
   }
 
-  async send(root: Link<unknown>): Promise<Delivery> {
-    const closure = await (await this.#tasks.reading()).closure(root);
-    await this.#mailbox.send(closure.root.link, closure.blobs.values());
-    return this.#tasks.run(new RecordOutboundTask(closure.root, this.#mailbox.object));
+  async send(object: TaggedObject): Promise<Delivery> {
+    await this.#mailbox.send(object);
+    return this.#tasks.run(new RecordOutboundTask(object, this.#mailbox.object));
   }
 }
 

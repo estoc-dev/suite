@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Worker } from "node:worker_threads";
-import { encodeObject } from "@estoc/object";
+import { Closure, encodeObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { BlobsBackend, Store } from "../../src/index.ts";
@@ -105,7 +105,7 @@ describe("a store with nothing made to query it", () => {
     const note = encodeObject(anything, { text: "hello" });
     await store.commit({ roots: [note.link], blobs: [note, ...anything.blobs] });
     expect(await store.get(note.link)).toMatchObject({ bytes: note.bytes });
-    expect([...(await store.closure(note.link)).blobs.keys()]).toContain(anything.link);
+    expect([...(await Closure.readFrom(store, note.link)).blobs.keys()]).toContain(anything.link);
     backend.close();
     expect(await readdir(dirname(path))).toEqual(["store.db"]);
   });

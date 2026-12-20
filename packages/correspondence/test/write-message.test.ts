@@ -1,5 +1,5 @@
 import { signedIdentitySchema } from "@estoc/identity";
-import { Blob, type Link, LinkValue, readObject, readObjectNaming, type TaggedObject } from "@estoc/object";
+import { Blob, Closure, type Link, LinkValue, readObject, readObjectNaming, type TaggedObject } from "@estoc/object";
 import { perform, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
@@ -85,7 +85,7 @@ describe("Write Message", () => {
   it("fails for one whose card the store holds, and neither recorded nor took in a message, and writes nothing", async () => {
     const correspondents = new Correspondents();
     const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
-    const closure = await bob.queryable.store.closure(bob.card);
+    const closure = await Closure.readFrom(bob.queryable.store, bob.card);
     await alice.queryable.store.commit({ roots: [bob.card], blobs: closure.blobs.values() });
     const body = await writeNote(alice, "hi Bob");
     const revision = await revisionOf(alice.queryable);
@@ -104,7 +104,7 @@ describe("Write Message", () => {
 
   it("fails for an actor of whose keys the store records no Secret Key, and writes nothing", async () => {
     const { alice, bob, body } = await aliceWithContactBob();
-    const closure = await bob.queryable.store.closure(bob.signedIdentity.link);
+    const closure = await Closure.readFrom(bob.queryable.store, bob.signedIdentity.link);
     await alice.queryable.store.commit({ roots: [bob.signedIdentity.link], blobs: closure.blobs.values() });
     const revision = await revisionOf(alice.queryable);
     const request = { ...writeRequestOf(alice, bob, body.link), actor: new LinkValue(bob.signedIdentity.link) };

@@ -1,5 +1,6 @@
+import { encodeBundle } from "@estoc/bundle";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { type Blob, encodeObject, LinkValue, readObject } from "@estoc/object";
+import { encodeObject, LinkValue, readObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -7,9 +8,10 @@ import { TableQueryable } from "@estoc/table";
 import { inboundSchema, perform, Tasks } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { readClosureBlobs } from "../../identity/test/fixtures.ts";
-import { mailboxAt, mailboxKeySchema, Post, receive } from "../src/index.ts";
+import { mailboxKeySchema, mailboxSchema, Post, readMailbox, receive } from "../src/index.ts";
 import { MemoryNetwork } from "./memory-network.ts";
 import { recordedIn } from "./recorded.ts";
+import { sealBytes } from "./sealed-bytes.ts";
 
 const { signatures, publish } = identityKit;
 const note = schema("Note", { text: string() });
@@ -24,11 +26,9 @@ async function openReceiver(network = new MemoryNetwork()) {
   const tasks = new Tasks(queryable, () => ++latestTime);
   const queue = network.queue();
   const inbox = await new Post(tasks, { transports: [network.transport] }).openInbox(() => queue.transport);
-  const sendToIt = async (blobs: Blob[]) => {
-    await (await mailboxAt(inbox.mailbox, queryable.store, { transports: [network.transport] })).send(
-      signature.link,
-      blobs,
-    );
+  const mailbox = await readObject(queryable.store, inbox.mailbox, mailboxSchema);
+  const sendToIt = async () => {
+    await (await readMailbox(mailbox, { transports: [network.transport] })).send(signature.object);
     return queue.takeOne();
   };
   return {
@@ -38,6 +38,7 @@ async function openReceiver(network = new MemoryNetwork()) {
     inbox,
     mailboxKey: new LinkValue(inbox.key),
     sendToIt,
+    sealToIt: (bundle: Uint8Array) => sealBytes(mailbox.data.key, bundle),
     latestTime: () => latestTime,
   };
 }
@@ -45,7 +46,7 @@ async function openReceiver(network = new MemoryNetwork()) {
 describe("Receive", () => {
   it("keeps the bundle that the ciphertext opens to with the Mailbox Key, and gives the Inbound of it at the time of its task", async () => {
     const { queryable, tasks, inbox, mailboxKey, sendToIt, latestTime } = await openReceiver();
-    const ciphertext = await sendToIt(signatureBlobs);
+    const ciphertext = await sendToIt();
 
     const { result } = await perform(tasks, receive, { mailboxKey, ciphertext });
     assert.exists(result.data.inbound);
@@ -59,7 +60,7 @@ describe("Receive", () => {
 
   it("commits the bundle it took and the Inbound of it, and nothing else", async () => {
     const { queryable, tasks, mailboxKey, sendToIt } = await openReceiver();
-    const ciphertext = await sendToIt(signatureBlobs);
+    const ciphertext = await sendToIt();
     const recordedBefore = await recordedIn(queryable);
 
     const { result, commits } = await perform(tasks, receive, { mailboxKey, ciphertext });
@@ -70,7 +71,7 @@ describe("Receive", () => {
   it("gives no Inbound of what does not open with the Mailbox Key, and commits nothing", async () => {
     const { network, tasks, mailboxKey } = await openReceiver();
     const other = await openReceiver(network);
-    const ciphertext = await other.sendToIt(signatureBlobs);
+    const ciphertext = await other.sendToIt();
 
     const { result, commits } = await perform(tasks, receive, { mailboxKey, ciphertext });
     expect(result.data).toEqual({});
@@ -78,8 +79,9 @@ describe("Receive", () => {
   });
 
   it("gives no Inbound of a bundle that leaves out a blob that its root links to and the store does not hold, and commits nothing", async () => {
-    const { queryable, tasks, mailboxKey, sendToIt } = await openReceiver();
-    const ciphertext = await sendToIt(signatureBlobs.filter(({ link }) => link !== hello.link));
+    const { queryable, tasks, mailboxKey, sealToIt } = await openReceiver();
+    const sentBlobs = signatureBlobs.filter(({ link }) => link !== hello.link);
+    const ciphertext = await sealToIt(encodeBundle(signature.link, sentBlobs));
 
     const { result, commits } = await perform(tasks, receive, { mailboxKey, ciphertext });
     expect(result.data).toEqual({});
@@ -93,7 +95,7 @@ describe("Receive", () => {
 
   it("fails for a request whose mailbox key is not a Mailbox Key, and records nothing", async () => {
     const { queryable, tasks, inbox, sendToIt } = await openReceiver();
-    const ciphertext = await sendToIt(signatureBlobs);
+    const ciphertext = await sendToIt();
     const recordedBefore = await recordedIn(queryable);
 
     const request = receive.requestSchema.validate({ mailboxKey: new LinkValue(inbox.mailbox), ciphertext });

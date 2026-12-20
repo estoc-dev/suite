@@ -1,5 +1,6 @@
 import {
   Blob,
+  Closure,
   type DataObject,
   type DataOf,
   encodeObject,
@@ -203,7 +204,8 @@ const linksOf = (rows: readonly DataObject[]) => rows.map(({ link }) => link);
 
 async function sortedLinksHeldBy(store: Store, written: readonly { readonly link: Link<unknown> }[]) {
   const held = new Set<Link<unknown>>();
-  for (const { link } of written) for (const reached of (await store.closure(link)).blobs.keys()) held.add(reached);
+  for (const { link } of written)
+    for (const reached of (await Closure.readFrom(store, link)).blobs.keys()) held.add(reached);
   return [...held].toSorted();
 }
 
@@ -461,11 +463,8 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
   });
 
   describe("the blobs held or linked to under a field", () => {
-    async function heldLinksOf(store: Store, written: readonly { readonly link: Link<unknown> }[]) {
-      const held = new Set<Link<unknown>>();
-      for (const { link } of written) for (const reached of (await store.closure(link)).blobs.keys()) held.add(reached);
-      return [...held].map((link) => linkRowOf({ link }));
-    }
+    const heldLinksOf = async (store: Store, written: readonly { readonly link: Link<unknown> }[]) =>
+      (await sortedLinksHeldBy(store, written)).map((link) => linkRowOf({ link }));
 
     it("give one row of Link per held blob", async () => {
       const store = newStore();
@@ -1831,7 +1830,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     }
 
     const rowsJoinedAtClosureOf = async (store: Store, left: DataObject, linked: { readonly link: Link<unknown> }) =>
-      [...(await store.closure(linked.link)).blobs.keys()].map((link) => joinedRowOf(left, { link }));
+      [...(await Closure.readFrom(store, linked.link)).blobs.keys()].map((link) => joinedRowOf(left, { link }));
 
     it("are a joined row for each link that the blob linked to holds, its type among them, and none of a blob that is no object", async () => {
       const { snapshot, queryable } = await receiptStore();

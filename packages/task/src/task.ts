@@ -1,4 +1,4 @@
-import type { Blob, Closure, Link, TaggedObject } from "@estoc/object";
+import type { Blob, Link, TaggedObject } from "@estoc/object";
 import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import type { UnixMilliseconds } from "@estoc/schema";
 import type { Batch, Snapshot } from "@estoc/store";
@@ -7,7 +7,6 @@ export interface Reading {
   readonly at: UnixMilliseconds;
   readonly snapshot: QueryableSnapshot;
   get(link: Link<unknown>): Promise<Blob | undefined>;
-  closure(link: Link<unknown>): Promise<Closure<TaggedObject>>;
   readObject(link: Link<unknown>): Promise<TaggedObject>;
   readReceivedObject(object: TaggedObject): Promise<TaggedObject>;
 }
@@ -54,10 +53,6 @@ class StoreReading implements Reading {
 
   get(link: Link<unknown>): Promise<Blob | undefined> {
     return this.#blobs.get(link);
-  }
-
-  closure(link: Link<unknown>): Promise<Closure<TaggedObject>> {
-    return this.#blobs.closure(link);
   }
 
   readObject(link: Link<unknown>): Promise<TaggedObject> {

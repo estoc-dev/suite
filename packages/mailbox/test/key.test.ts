@@ -1,31 +1,26 @@
 import { encodeBundle } from "@estoc/bundle";
-import { Blob, encodeObject } from "@estoc/object";
-import { schema, string } from "@estoc/schema";
-import { Aes128Gcm, CipherSuite, DhkemX25519HkdfSha256, HkdfSha256 } from "@hpke/core";
+import { Blob, Closure, encodeObject, LinkValue } from "@estoc/object";
+import { link, schema } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { MailboxKey, MailboxPublicKey } from "../src/index.ts";
+import { sealBytes } from "./sealed-bytes.ts";
 
 const utf8 = (text: string) => new TextEncoder().encode(text);
 const bob = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(2));
 const carol = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(3));
-const note = schema("Note", { text: string() });
-const root = encodeObject(note, { text: "hello" });
+const pointer = schema("Pointer", { file: link() });
 const blob = new Blob(utf8("blob"));
+const root = encodeObject(pointer, { file: new LinkValue(blob) });
 const bobPublicKey = await MailboxPublicKey.decode(bob.publicKey);
-const ciphertext = await bobPublicKey.seal(root.link, [root, blob]);
-
-// why: a public key seals a bundle alone, so what is not one is sealed by HPKE itself, as another sender may.
-async function sealBytesToBob(plaintext: Uint8Array): Promise<Uint8Array> {
-  const suite = new CipherSuite({ kem: new DhkemX25519HkdfSha256(), kdf: new HkdfSha256(), aead: new Aes128Gcm() });
-  const recipientPublicKey = await suite.kem.deserializePublicKey(bob.publicKey);
-  const { enc, ct } = await suite.seal({ recipientPublicKey, info: utf8("Estoc Message") }, plaintext);
-  return new Uint8Array([...new Uint8Array(enc), ...new Uint8Array(ct)]);
-}
+const ciphertext = await bobPublicKey.seal(root);
+const sealBytesToBob = (plaintext: Uint8Array) => sealBytes(bob.publicKey, plaintext);
 
 describe("a mailbox key", () => {
-  it("opens what was sealed to it to the bundle inside, as many times as it arrives", async () => {
+  it("opens what was sealed to it to a bundle of the closure of the object, as many times as it arrives", async () => {
+    const closure = await Closure.readFrom(root);
     for (const bundle of [await bob.open(ciphertext), await bob.open(ciphertext)]) {
       expect(bundle.link).toBe(root.link);
+      expect(new Set(Array.from(bundle.blobs(), ({ link }) => link))).toEqual(new Set(closure.blobs.keys()));
       expect(bundle.get(blob.link)).toEqual(blob);
     }
   });

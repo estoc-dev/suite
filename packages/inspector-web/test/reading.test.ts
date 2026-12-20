@@ -22,7 +22,7 @@ const readerOf = (blobs: readonly Blob[]) => new Map<Link<unknown>, Blob>(blobs.
 
 const readingAt = (blob: Blob, others: readonly Blob[] = []) => {
   const object = new TaggedObject(blob);
-  return readingOf(object, new Closure(object, others), readings);
+  return readingOf(new TaggedObject(object, new Closure(object, others)), readings);
 };
 
 /** why: a closure read of a reader holds each object as one that reads from that reader, so a blob is told by its bytes. */
@@ -84,7 +84,7 @@ describe("the reading of an object", () => {
   it("is the signature where the reader gives a later identity version that does not list its key", async () => {
     const later = await publish(root, { prior: signedIdentity, at: 1763164800000 });
     const reader = readerOf([...(await readClosureBlobs(signature.object)), ...(await readClosureBlobs(later.object))]);
-    expect(await readingOf(signature.object, reader, readings)).toMatchObject({
+    expect(await readingOf(new TaggedObject(signature.object, reader), readings)).toMatchObject({
       kind: "read",
       as: signatureReading,
       value: { link: signature.link },

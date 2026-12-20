@@ -1,5 +1,5 @@
 import { curveScheme, ed25519, ed25519Curve, eip191, identityKit, solanaOffchain } from "@estoc/identity";
-import { encodeObject, LinkValue, readObjectNaming } from "@estoc/object";
+import { encodeObject, LinkValue, readObject, readObjectNaming } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { FunctionTable, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
@@ -27,7 +27,9 @@ describe("Create Identity", () => {
     async (scheme) => {
       const queryable = newQueryable();
       const { result } = await perform(tasksOver(queryable), createIdentity, { scheme: scheme.name });
-      const { identity } = await signedIdentities.read(result.data.signedIdentity.link, queryable.store);
+      const { identity } = await signedIdentities.read(
+        await readObject(queryable.store, result.data.signedIdentity.link),
+      );
       expect(identity.root.scheme).toBe(scheme);
       expect(identity.prior).toBeUndefined();
       expect(identity.agents).toEqual([]);
@@ -38,7 +40,9 @@ describe("Create Identity", () => {
   it("gives a Signed Identity that an actor signs as in a later reading, by its root", async () => {
     const queryable = newQueryable();
     const { result } = await perform(tasksOver(queryable), createIdentity, { scheme: ed25519.name });
-    const { link, identity } = await signedIdentities.read(result.data.signedIdentity.link, queryable.store);
+    const { link, identity } = await signedIdentities.read(
+      await readObject(queryable.store, result.data.signedIdentity.link),
+    );
 
     const reading = await tasksOver(queryable).reading();
     const actor = await actorFor(link, reading);
@@ -65,7 +69,9 @@ describe("Create Identity", () => {
     const tasks = tasksOver(queryable, (revision) => revisions.push(revision));
     const { result, commits } = await perform(tasks, createIdentity, { scheme: ed25519.name });
     expect(revisions).toHaveLength(1);
-    const { link, identity } = await signedIdentities.read(result.data.signedIdentity.link, queryable.store);
+    const { link, identity } = await signedIdentities.read(
+      await readObject(queryable.store, result.data.signedIdentity.link),
+    );
     const [first, ...statements] = commits;
     expect(first).toBe(link);
     expect(statements.toSorted()).toEqual(await recordedStatementsIn(queryable));

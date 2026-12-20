@@ -1,5 +1,5 @@
 import { identityKit, type signatureSchema, type signedIdentitySchema } from "@estoc/identity";
-import { type DataObject, type DataOf, LinkValue, readObjectFitting, type SchemaObject } from "@estoc/object";
+import { type DataObject, type DataOf, LinkValue, objectFitting, type SchemaObject } from "@estoc/object";
 import { type Blobs, heldBlobs, NamedFunction, type Rows } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
 
@@ -27,10 +27,10 @@ export const verifiedSignaturesOfObject = new NamedFunction(
   "a5f9b0eb-087f-49f4-80c1-861b9c69a100",
   "verified signatures",
   verifiedSignatureSchema,
-  async function* (closure) {
-    const object = await readObjectFitting(closure, closure.root.link, signatures.schema);
-    if (object === undefined) return;
-    const signature = await signatures.verify(object);
+  async function* (object) {
+    const signatureObject = objectFitting(object, signatures.schema);
+    if (signatureObject === undefined) return;
+    const signature = await signatures.verify(signatureObject);
     yield {
       identifier: new LinkValue(signature.signedIdentity.identity.identifier),
       signedIdentity: new LinkValue(signature.signedIdentity.link),

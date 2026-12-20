@@ -15,8 +15,6 @@ export async function readBlobPage(reader: Reader, link: Link<unknown>): Promise
   const inspection = await inspectLink(link, reader);
   return {
     inspection,
-    reading: isObjectInspection(inspection)
-      ? await readingOf(inspectedObjectOf(inspection), reader, readings)
-      : undefined,
+    reading: isObjectInspection(inspection) ? await readingOf(inspectedObjectOf(inspection), readings) : undefined,
   };
 }

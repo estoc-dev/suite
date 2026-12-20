@@ -5,15 +5,13 @@ import {
   encodeObject,
   linksIn,
   type SchemaObject,
-  type TaggedObject,
+  TaggedObject,
 } from "@estoc/object";
 
 /** must: pick the name at random where the function is written, as `crypto.randomUUID()` gives one. */
 export type FunctionName = `${string}-${string}-${string}-${string}-${string}`;
 
-type RowsOfClosure<S extends SchemaObject> = (
-  closure: Closure<TaggedObject>,
-) => Iterable<DataOf<S>> | AsyncIterable<DataOf<S>>;
+type RowsOfObject<S extends SchemaObject> = (object: TaggedObject) => Iterable<DataOf<S>> | AsyncIterable<DataOf<S>>;
 
 /**
  * - must: the rows depend on the closure alone, as the rows of an object are kept for wherever it is
@@ -29,11 +27,11 @@ export class NamedFunction<S extends SchemaObject> {
   readonly name: FunctionName;
   readonly label: string;
   readonly rows: S;
-  readonly #rowsOf: RowsOfClosure<S>;
+  readonly #rowsOf: RowsOfObject<S>;
 
   // why: what `rowsOf` gives is held to `rows` here, and nowhere after, since a queryable holds functions
   // of any rows together.
-  constructor(name: FunctionName, label: string, rows: S, rowsOf: RowsOfClosure<NoInfer<S>>) {
+  constructor(name: FunctionName, label: string, rows: S, rowsOf: RowsOfObject<NoInfer<S>>) {
     this.name = name;
     this.label = label;
     this.rows = rows;
@@ -41,9 +39,10 @@ export class NamedFunction<S extends SchemaObject> {
   }
 
   async *rowsOfClosure(closure: Closure<TaggedObject>): AsyncIterable<DataObject<S>> {
-    // why: called apart from `this`, so the function is given the closure and no receiver.
+    // why: called apart from `this`, so the function is given the object and no receiver.
     const rowsOf = this.#rowsOf;
-    for await (const row of rowsOf(closure)) {
+    // why: the object reads of its closure and not of what the root was read of, so the function reads nothing else.
+    for await (const row of rowsOf(new TaggedObject(closure.root, closure))) {
       const object = encodeObject(this.rows, row);
       for (const linked of linksIn(object.data))
         if (!closure.blobs.has(linked))

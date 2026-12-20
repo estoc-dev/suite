@@ -6,6 +6,7 @@ import {
   LinkValue,
   ObjectValue,
   objectFormat,
+  readObject,
   type ValueMap,
 } from "@estoc/object";
 import { secretSchema } from "@estoc/schema";
@@ -26,7 +27,7 @@ import {
   verify,
 } from "../src/index.ts";
 import { SecretKey } from "../src/secret-key.ts";
-import { byLink, readClosureBlobs, schemes, sortedLinksOf } from "./fixtures.ts";
+import { byLink, readClosureBlobs, readFromClosureOf, schemes, sortedLinksOf } from "./fixtures.ts";
 
 const { keys, secretKeys } = identityKit;
 const secret = new Uint8Array(32).fill(1);
@@ -64,7 +65,7 @@ const handwrittenScheme = {
 describe("a Secret Key", () => {
   it.each(schemes)("in $name reads back from its closure with a signer its key verifies", async (scheme) => {
     const secretKey = secretKeys.encode(scheme, secret);
-    const read = await secretKeys.read(secretKey.link, await Closure.readFrom(secretKey.object));
+    const read = await secretKeys.read(await readFromClosureOf(secretKey.object));
     expect(read.object.data).toEqual({
       key: new LinkValue(secretKey.key.link),
       secret: new LinkValue(heldSecret.link),
@@ -110,7 +111,9 @@ describe("a Secret Key", () => {
       secret: new LinkValue(heldSecret.link),
     });
     await expect(
-      secretKeys.read(blob.link, byLink([blob, ...secretBlobs, ...(await readClosureBlobs(other.object))])),
+      secretKeys.read(
+        await readObject(byLink([blob, ...secretBlobs, ...(await readClosureBlobs(other.object))]), blob.link),
+      ),
     ).rejects.toThrow(/is not that of/);
   });
 
@@ -132,7 +135,9 @@ describe("a Secret Key", () => {
         secret: new LinkValue(heldSecret.link),
       });
       await expect(
-        kit.secretKeys.read(blob.link, byLink([blob, ...secretBlobs, ...(await readClosureBlobs(key.object))])),
+        kit.secretKeys.read(
+          await readObject(byLink([blob, ...secretBlobs, ...(await readClosureBlobs(key.object))]), blob.link),
+        ),
       ).rejects.toThrow(/not one a curve signs in/);
     },
   );
@@ -148,7 +153,7 @@ describe("a Secret Key", () => {
   it("is refused when its key is in a scheme the kit does not read, and not written in one", async () => {
     const kit = loadIdentity([ed25519]);
     const secretKey = secretKeys.encode(eip191, secret);
-    await expect(kit.secretKeys.read(secretKey.link, await Closure.readFrom(secretKey.object))).rejects.toThrow(
+    await expect(kit.secretKeys.read(await readFromClosureOf(secretKey.object))).rejects.toThrow(
       /not a schema read here/,
     );
     expect(() => kit.secretKeys.encode(eip191, secret)).toThrow(/not one written here/);

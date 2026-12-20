@@ -4,11 +4,13 @@ import {
   type DataOf,
   encodeObject,
   type Field,
+  HeldBlobs,
   type Link,
   LinkValue,
   ObjectValue,
+  objectFitting,
   objectFormat,
-  readObjectFitting,
+  readObject,
   SchemaObject,
   schemaRoot,
   setOf,
@@ -20,7 +22,6 @@ import { memoryDatabase } from "../../store/test/databases.ts";
 import {
   ascending,
   type Blobs,
-  collectionAt,
   type committedBlobSchema,
   committedBlobs,
   descending,
@@ -37,6 +38,7 @@ import {
   orderedRowSchema,
   type Queryable,
   type Rows,
+  readCollection,
   recordedStatements,
   rowsInIndexOrder,
   rowsInOrderOf,
@@ -105,8 +107,8 @@ const recordedParcels = recordedStatements.rowsOf(parcel);
 
 const label = schema("Label", { note: string(), to: link() });
 
-const labelsOfParcel = new NamedFunction(crypto.randomUUID(), "labels", label, async function* (closure) {
-  const object = await readObjectFitting(closure, closure.root.link, parcel);
+const labelsOfParcel = new NamedFunction(crypto.randomUUID(), "labels", label, async function* (tagged) {
+  const object = objectFitting(tagged, parcel);
   if (object === undefined) return;
   const { note, to, weight } = object.data;
   yield { note, to };
@@ -882,12 +884,9 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       await record(store, ...recorded);
       const snapshot = await store.snapshot();
       const blobGiven = schema("Blob Given", { link: string(), bytes: bytes() });
-      const blobsGiven = new NamedFunction(
-        crypto.randomUUID(),
-        "blobs given",
-        blobGiven,
-        ({ root: { link, bytes } }) => [{ link, bytes }],
-      );
+      const blobsGiven = new NamedFunction(crypto.randomUUID(), "blobs given", blobGiven, ({ link, bytes }) => [
+        { link, bytes },
+      ]);
       const queryable = queryableOn(store, new FunctionTable([blobsGiven]));
 
       const given = recorded.map(({ link, bytes }) => encodeObject(blobGiven, { link, bytes }));
@@ -895,13 +894,14 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       expect(sortedLinksOf(await queryable.readsAt(snapshot).rowsOf(ofRecorded))).toEqual(sortedLinksOf(given));
     });
 
-    it("are given the closure of the object alone to read", async () => {
+    it("are given an object that reads its closure alone", async () => {
       const store = newStore();
       await hold(store, parcelOf({ at: 1 }), there);
       const snapshot = await store.snapshot();
       expect(await snapshot.get(there.link)).toEqual(there);
-      const readable = new NamedFunction(crypto.randomUUID(), "readable", label, async function* (closure) {
-        for (const to of [toHere, toThere]) if (closure.get(to.link) !== undefined) yield { note: "read", to };
+      const readable = new NamedFunction(crypto.randomUUID(), "readable", label, async function* (object) {
+        const held = new HeldBlobs([object]);
+        for (const to of [toHere, toThere]) if ((await held.get(to.link)) !== undefined) yield { note: "read", to };
       });
       const queryable = queryableOn(store, new FunctionTable([readable]));
 
@@ -913,8 +913,8 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       const store = newStore();
       await hold(store, parcelOf({ at: 1, note: "here" }), parcelOf({ at: 2, note: "there", to: toThere }));
       const snapshot = await store.snapshot();
-      const leading = new NamedFunction(crypto.randomUUID(), "leading", label, async function* (closure) {
-        const object = await readObjectFitting(closure, closure.root.link, parcel);
+      const leading = new NamedFunction(crypto.randomUUID(), "leading", label, async function* (tagged) {
+        const object = objectFitting(tagged, parcel);
         if (object === undefined) return;
         yield { note: object.data.note, to: object.data.to };
         yield { note: object.data.note, to: toThere };
@@ -2774,7 +2774,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       async function expectReadAsDeclared(collection: Blobs) {
         const { object, blobs } = collection.query;
         await declarations.commit({ roots: [object.link], blobs: [...blobs, here, there] });
-        const declared = await collectionAt(declarations, object.link);
+        const declared = await readCollection(await readObject(declarations, object.link));
         expect(declared.query.object.link).toBe(object.link);
         const membersOf = async (readsOfStore: SnapshotReads, members: Blobs) =>
           (await readsOfStore.rowsOf(members.linkRows())).map(({ data }) => data.link.link).toSorted();

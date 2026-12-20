@@ -5,8 +5,8 @@ import {
   encodeObject,
   type Link,
   LinkValue,
+  objectFitting,
   readObject,
-  readObjectNaming,
 } from "@estoc/object";
 import {
   ascending,
@@ -39,14 +39,14 @@ const delivery = schema("Delivery", {
 });
 type Delivery = DataOf<typeof delivery>;
 
-const deliveriesOfStatement = new NamedFunction(crypto.randomUUID(), "deliveries", delivery, async function* (closure) {
-  const inbound = await readObjectNaming(closure, closure.root.link, inboundSchema);
+const deliveriesOfStatement = new NamedFunction(crypto.randomUUID(), "deliveries", delivery, async function* (object) {
+  const inbound = objectFitting(object, inboundSchema);
   // why: what was handed over out of band came in at no mailbox, and gives no row.
   if (inbound?.data.via !== undefined) {
     const { via, at, bundle } = inbound.data;
     yield { direction: "inbound", mailbox: via, at, bundle };
   }
-  const outbound = await readObjectNaming(closure, closure.root.link, outboundSchema);
+  const outbound = objectFitting(object, outboundSchema);
   if (outbound !== undefined) {
     const { mailbox, at, bundle } = outbound.data;
     yield { direction: "outbound", mailbox, at, bundle };

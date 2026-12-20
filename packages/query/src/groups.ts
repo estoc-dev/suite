@@ -1,4 +1,4 @@
-import { type DataObject, encodeObject, type Reader, type SchemaObject, typeNameOf } from "@estoc/object";
+import { type DataObject, encodeObject, type SchemaObject, typeNameOf } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { type Blobs, type ClassOf, collectionLike, type Rows } from "./collection.ts";
 import { collectionAt, groupingAt, rowsAt } from "./collection-at.ts";
@@ -43,8 +43,9 @@ export class Grouping<out S extends SchemaObject = SchemaObject> {
 class RowsGroupedBy<S extends SchemaObject = SchemaObject> extends Derivation<typeof RowsGroupedBy.schema> {
   static readonly schema = schema("Rows Grouped By", { rows: link(), field: string() });
 
-  static async read({ data }: RowsGroupedBy["object"], reader: Reader): Promise<Grouping> {
-    return new Grouping(new RowsGroupedBy(await rowsAt(reader, data.rows.link), data.field));
+  static async read(object: RowsGroupedBy["object"]): Promise<Grouping> {
+    const { data } = object;
+    return new Grouping(new RowsGroupedBy(await rowsAt(object, data.rows.link), data.field));
   }
 
   readonly of = "rowsGroupedBy";
@@ -68,8 +69,9 @@ class RowsGroupedBy<S extends SchemaObject = SchemaObject> extends Derivation<ty
 class RowsOfGroup<S extends SchemaObject = SchemaObject> extends KeptRows<typeof RowsOfGroup.schema, S> {
   static readonly schema = schema("Rows Of Group", { grouping: link() });
 
-  static async read({ data }: RowsOfGroup["object"], reader: Reader): Promise<Rows<SchemaObject>> {
-    return rowsKeptBy(new RowsOfGroup(await groupingAt(reader, data.grouping.link)));
+  static async read(object: RowsOfGroup["object"]): Promise<Rows<SchemaObject>> {
+    const { data } = object;
+    return rowsKeptBy(new RowsOfGroup(await groupingAt(object, data.grouping.link)));
   }
 
   readonly of = "rowsOfGroup";
@@ -88,9 +90,10 @@ class RowsOfEachGroup<S extends SchemaObject = SchemaObject> extends CollectionD
 > {
   static readonly schema = schema("Rows Of Each Group", { grouping: link(), membersGiven: link() });
 
-  static async read({ data }: RowsOfEachGroup["object"], reader: Reader): Promise<Blobs> {
-    const membersGiven = await collectionAt(reader, data.membersGiven.link);
-    const grouping = await groupingAt(reader, data.grouping.link);
+  static async read(object: RowsOfEachGroup["object"]): Promise<Blobs> {
+    const { data } = object;
+    const membersGiven = await collectionAt(object, data.membersGiven.link);
+    const grouping = await groupingAt(object, data.grouping.link);
     return collectionLike(membersGiven, new RowsOfEachGroup(grouping, membersGiven));
   }
 

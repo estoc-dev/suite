@@ -4,7 +4,6 @@ import {
   type DataObject,
   encodeObject,
   isInteger,
-  type Reader,
   type SchemaObject,
   setOf,
   typeNameOf,
@@ -30,12 +29,13 @@ function requireFieldComparedWith(rowSchema: SchemaObject, name: string, value: 
 class RowsWhere<S extends SchemaObject = SchemaObject> extends KeptRows<typeof RowsWhere.schema, S> {
   static readonly schema = schema("Rows Where", { rows: link(), field: string(), value: link() });
 
-  static async read({ data }: RowsWhere["object"], reader: Reader): Promise<Rows<SchemaObject>> {
+  static async read(object: RowsWhere["object"]): Promise<Rows<SchemaObject>> {
+    const { data } = object;
     return rowsKeptBy(
       new RowsWhere(
-        await rowsAt(reader, data.rows.link),
+        await rowsAt(object, data.rows.link),
         data.field,
-        await variantAt(reader, data.value.link, valueSchemas),
+        await variantAt(object, data.value.link, valueSchemas),
       ),
     );
   }
@@ -65,8 +65,9 @@ class RowsWhere<S extends SchemaObject = SchemaObject> extends KeptRows<typeof R
 class RowsUnion extends CollectionDerivation<typeof RowsUnion.schema> {
   static readonly schema = schema("Rows Union", { rows: set(link()) });
 
-  static async read({ data }: RowsUnion["object"], reader: Reader): Promise<Blobs> {
-    return collectionPutTogether(await valuesAt(reader, data.rows, collectionAt));
+  static async read(object: RowsUnion["object"]): Promise<Blobs> {
+    const { data } = object;
+    return collectionPutTogether(await valuesAt(data.rows, (link) => collectionAt(object, link)));
   }
 
   readonly of = "rowsUnion";
@@ -120,8 +121,9 @@ function requireIntegerAt(rowSchema: SchemaObject, name: string): void {
 class RowsWithin<S extends SchemaObject = SchemaObject> extends KeptRows<typeof RowsWithin.schema, S> {
   static readonly schema = schema("Rows Within", { rows: link(), field: string(), start: integer(), end: integer() });
 
-  static async read({ data }: RowsWithin["object"], reader: Reader): Promise<Rows<SchemaObject>> {
-    return rowsKeptBy(new RowsWithin(await rowsAt(reader, data.rows.link), data.field, data.start, data.end));
+  static async read(object: RowsWithin["object"]): Promise<Rows<SchemaObject>> {
+    const { data } = object;
+    return rowsKeptBy(new RowsWithin(await rowsAt(object, data.rows.link), data.field, data.start, data.end));
   }
 
   readonly of = "rowsWithin";
@@ -159,8 +161,9 @@ function requireFieldsOfOneType(rowSchema: SchemaObject, field: string, boundFie
 class RowsAtMost<S extends SchemaObject = SchemaObject> extends KeptRows<typeof RowsAtMost.schema, S> {
   static readonly schema = schema("Rows At Most", { rows: link(), field: string(), boundField: string() });
 
-  static async read({ data }: RowsAtMost["object"], reader: Reader): Promise<Rows<SchemaObject>> {
-    return rowsKeptBy(new RowsAtMost(await rowsAt(reader, data.rows.link), data.field, data.boundField));
+  static async read(object: RowsAtMost["object"]): Promise<Rows<SchemaObject>> {
+    const { data } = object;
+    return rowsKeptBy(new RowsAtMost(await rowsAt(object, data.rows.link), data.field, data.boundField));
   }
 
   readonly of = "rowsAtMost";
@@ -185,8 +188,9 @@ function requireOptionalAt(rowSchema: SchemaObject, name: string): void {
 class RowsLacking<S extends SchemaObject = SchemaObject> extends KeptRows<typeof RowsLacking.schema, S> {
   static readonly schema = schema("Rows Lacking", { rows: link(), field: string() });
 
-  static async read({ data }: RowsLacking["object"], reader: Reader): Promise<Rows<SchemaObject>> {
-    return rowsKeptBy(new RowsLacking(await rowsAt(reader, data.rows.link), data.field));
+  static async read(object: RowsLacking["object"]): Promise<Rows<SchemaObject>> {
+    const { data } = object;
+    return rowsKeptBy(new RowsLacking(await rowsAt(object, data.rows.link), data.field));
   }
 
   readonly of = "rowsLacking";

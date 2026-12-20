@@ -11,7 +11,7 @@ const signatures = new Implementations([identityKit.signatures.implementation]);
 export const signatureReading: ReadingAs<Signature> = {
   name: "a signature",
   implementations: signatures,
-  read: ({ link }, reader) => signatures.read(link, reader),
+  read: (object) => signatures.read(object),
   viewOf: ({ signedIdentity, key, signedObject }) => ({
     view: (
       <>

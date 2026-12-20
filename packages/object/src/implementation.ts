@@ -1,10 +1,10 @@
 import type { Link } from "./link.ts";
-import { DataObject, type Reader, readBlob, TaggedObject } from "./object.ts";
+import { DataObject, type TaggedObject } from "./object.ts";
 import type { SchemaObject } from "./schema.ts";
 
 export interface Implementation<T, S extends SchemaObject = SchemaObject> {
   readonly schema: S;
-  read(object: DataObject<S>, reader: Reader): T | Promise<T>;
+  read(object: DataObject<S>): T | Promise<T>;
 }
 
 export class Implementations<T, I extends Implementation<T> = Implementation<T>> {
@@ -25,10 +25,9 @@ export class Implementations<T, I extends Implementation<T> = Implementation<T>>
     return this.#implementations.get(descriptor);
   }
 
-  async read(link: Link<unknown>, reader: Reader): Promise<T> {
-    const object = new TaggedObject(await readBlob(reader, link), reader);
+  async read(object: TaggedObject): Promise<T> {
     const implementation = this.implementationOf(object.descriptor);
     if (implementation === undefined) throw new Error(`${object.descriptor} is not a schema read here`);
-    return implementation.read(new DataObject(object, implementation.schema), reader);
+    return implementation.read(new DataObject(object, implementation.schema));
   }
 }

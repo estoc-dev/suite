@@ -19,6 +19,7 @@ import {
   ObjectValue,
   objectFitting,
   objectFormat,
+  type Reader,
   readObject,
   readObjectFitting,
   readObjectNaming,
@@ -257,6 +258,14 @@ describe("what an object links to", () => {
   const outer = encodeObject(pointer, { to: new LinkValue(inner) });
   const readerOf = (...blobs: Blob[]) => new Map(blobs.map((blob) => [blob.link, blob] as const));
   const plainBlobsOf = (...blobs: Blob[]) => readerOf(...blobs.map((blob) => new Blob(blob.bytes)));
+  const readings: readonly [
+    string,
+    (source: Reader | TaggedObject, link: Link<unknown>, schema: typeof pointer) => Promise<TaggedObject | undefined>,
+  ][] = [
+    ["by its link", readObject],
+    ["that names a schema", readObjectNaming],
+    ["that fits a schema", readObjectFitting],
+  ];
 
   it("is read of an object encoded with links made of blobs, and of each object among them in turn, with nothing else given", async () => {
     const innerRead = await outer.readLinkedBlob(inner.link);
@@ -333,11 +342,7 @@ describe("what an object links to", () => {
     await expect(innerRead.readLinkedBlob(photo.link)).rejects.toThrow(AbsentBlob);
   });
 
-  it.each([
-    ["by its link", readObject],
-    ["that names a schema", readObjectNaming],
-    ["that fits a schema", readObjectFitting],
-  ])(
+  it.each(readings)(
     "is read of the reader of an object read %s, and of that reader by each object among them in turn",
     async (_, read) => {
       const outerRead = await read(plainBlobsOf(outer, inner, photo, ...pointer.blobs), outer.link, pointer);
@@ -367,6 +372,35 @@ describe("what an object links to", () => {
     const reading = innerRead.readLinkedBlob(photo.link);
     await expect(reading).rejects.toBeInstanceOf(AbsentBlob);
     await expect(reading).rejects.toMatchObject({ link: photo.link });
+  });
+
+  it.each(readings)(
+    "is read %s of the object that links to it, and reads what it links to as that object does",
+    async (_, read) => {
+      const innerRead = await read(outer, inner.link, pointer);
+      assert.exists(innerRead);
+      expect(await innerRead.readLinkedBlob(photo.link)).toBe(photo);
+      const outerOfReader = await readObject(plainBlobsOf(outer, inner, photo, ...pointer.blobs), outer.link);
+      const innerOfReader = await read(outerOfReader, inner.link, pointer);
+      assert.exists(innerOfReader);
+      expect((await innerOfReader.readLinkedBlob(photo.link)).bytes).toEqual(photo.bytes);
+    },
+  );
+
+  it("is read by its link with no schema, as the object that the blob holds", async () => {
+    const innerRead = await readObject(outer, inner.link);
+    expect(innerRead.descriptor).toBe(pointer.link);
+    expect(await innerRead.readLinkedBlob(photo.link)).toBe(photo);
+  });
+
+  it.each(readings)("is refused %s of an object that does not link to it", async (_, read) => {
+    await expect(read(outer, photo.link, pointer)).rejects.toThrow(`${outer.link} does not link to ${photo.link}`);
+  });
+
+  it("is refused by its link where the blob is no object, and is none that names or fits a schema", async () => {
+    await expect(readObject(inner, photo.link)).rejects.toThrow("the bytes are not a CBOR sequence");
+    expect(await readObjectNaming(inner, photo.link, pointer)).toBeUndefined();
+    expect(await readObjectFitting(inner, photo.link, pointer)).toBeUndefined();
   });
 });
 

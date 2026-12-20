@@ -2,7 +2,6 @@
 import { inspectObject } from "@estoc/inspector";
 import {
   Blob,
-  Closure,
   digestOf,
   type Link,
   ObjectValue,
@@ -14,6 +13,7 @@ import {
 } from "@estoc/object";
 import { array, schema, string, unixMilliseconds } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
+import { objectWithBlobs } from "../../inspector/test/fixtures.ts";
 import { h } from "../src/dom.ts";
 import { bundleLinkView } from "../src/link-view.ts";
 import { objectView } from "../src/object-view.ts";
@@ -27,7 +27,7 @@ async function viewOf(
 ): Promise<HTMLElement> {
   const object = new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(objectSchema.link, data))));
   const blobs = objectSchema instanceof SchemaObject ? objectSchema.blobs : [objectSchema];
-  return objectView(await inspectObject(object, new Closure(object, blobs)), linkView, readingPart);
+  return objectView(await inspectObject(objectWithBlobs(object, ...blobs)), linkView, readingPart);
 }
 
 const textsOf = (view: HTMLElement, selector: string) =>
@@ -98,17 +98,17 @@ describe("the view of an object", () => {
         ),
       ),
     );
-    const closure = new Closure(object, [photo, caption, ...album.blobs]);
+    const held = objectWithBlobs(object, photo, caption, ...album.blobs);
 
     it("links to what the data links to, in its order, where its data is not a map", async () => {
-      const view = objectView(await inspectObject(object, closure), linkView);
+      const view = objectView(await inspectObject(held), linkView);
       expect(textsOf(view, "section > .note")).toEqual(["The data is not read as fields."]);
       expect(textsOf(view, ".data-links a")).toEqual([photo.link, caption.link]);
       expect(view.querySelector("table")).toBeNull();
     });
 
     it("says why under its schema, where its data is not a map", async () => {
-      const view = objectView(await inspectObject(object, closure), linkView);
+      const view = objectView(await inspectObject(held), linkView);
       expect(textsOf(view, ".head .problem")).toEqual([
         "The data does not fit it: the data of an object read by a schema is a map of its fields.",
       ]);
@@ -118,7 +118,7 @@ describe("the view of an object", () => {
       const titleHex = Buffer.from("title").toString("hex");
       const bytes = Buffer.from(`da656f663f82${linkHex(album.link)}a165${titleHex}82${linkHex(photo.link)}f6`, "hex");
       const listing = new TaggedObject(new Blob(Uint8Array.from(bytes)));
-      const view = objectView(await inspectObject(listing, new Closure(listing, [photo, ...album.blobs])), linkView);
+      const view = objectView(await inspectObject(objectWithBlobs(listing, photo, ...album.blobs)), linkView);
       expect(textsOf(view, ".head .problem")).toEqual([
         'The data does not fit it: ["title","1"]: not a value of the fields of an object.',
       ]);

@@ -7,7 +7,7 @@ const indexBlobs = (blobs: readonly Blob[]) => new Map<Link<unknown>, Blob>(blob
 
 async function readHtml(text: string): Promise<string> {
   const body = encodeMarkdownBody(text);
-  return (await bodies.read(body.link, indexBlobs([body]))).html;
+  return (await bodies.read(await readObject(indexBlobs([body]), body.link))).html;
 }
 
 describe("a post", () => {
@@ -21,7 +21,7 @@ describe("a post", () => {
     const reader = indexBlobs([post, body]);
 
     const { data } = await readObject(reader, post.link, postSchema);
-    expect((await bodies.read(data.body.link, reader)).html).toBe(
+    expect((await bodies.read(await readObject(reader, data.body.link))).html).toBe(
       "<p>Most of our online identities depend on platforms.</p>\n",
     );
   });
@@ -36,7 +36,7 @@ describe("a Markdown body", () => {
 
   it("is read as a model that holds its object", async () => {
     const object = encodeMarkdownBody("## Identity\n");
-    const body = await bodies.read(object.link, indexBlobs([object]));
+    const body = await bodies.read(await readObject(indexBlobs([object]), object.link));
     expect(body.link).toBe(object.link);
     expect(body.object.data).toEqual({ text: "## Identity\n" });
   });
@@ -58,6 +58,8 @@ describe("a Markdown body", () => {
 describe("a body written to a schema that is not listed", () => {
   it("is refused", async () => {
     const body = encodeObject(schema("Plain Body", { text: string() }), { text: "plain" });
-    await expect(bodies.read(body.link, indexBlobs([body]))).rejects.toThrow("is not a schema read here");
+    await expect(bodies.read(await readObject(indexBlobs([body]), body.link))).rejects.toThrow(
+      "is not a schema read here",
+    );
   });
 });

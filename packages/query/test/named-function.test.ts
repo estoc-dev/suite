@@ -1,4 +1,13 @@
-import { Blob, Closure, encodeObject, LinkValue, type TaggedObject } from "@estoc/object";
+import {
+  Blob,
+  Closure,
+  DataObject,
+  encodeObject,
+  HeldBlobs,
+  LinkValue,
+  readObject,
+  type TaggedObject,
+} from "@estoc/object";
 import { integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { FunctionTable, type heldBlobs, NamedFunction } from "../src/index.ts";
@@ -38,15 +47,28 @@ describe("a named function", () => {
     expectTypeOf<PublicMembersOf<Closure<TaggedObject>>>().not.toExtend<Parameters<Texts["rowsOfClosure"]>[0]>();
   });
 
-  it("is run on a closure with no receiver, and gives each row as an object of its rows", async () => {
+  it("is run on the root of a closure with no receiver, and gives each row as an object of its rows", async () => {
     const size = schema("Size", { size: integer() });
-    function sizesOfClosure(this: void, { root: { bytes } }: Closure<TaggedObject>) {
+    function sizesOfObject(this: void, { bytes }: TaggedObject) {
       if (this !== undefined) throw new Error("the function was given a receiver");
       return [{ size: bytes.length }];
     }
-    const sizes = new NamedFunction(crypto.randomUUID(), "sizes", size, sizesOfClosure);
+    const sizes = new NamedFunction(crypto.randomUUID(), "sizes", size, sizesOfObject);
     const rows = await rowsOf(sizes.rowsOfClosure(await closureOfNote()));
     expect(rows.map(({ schema, data }) => [schema.link, data])).toEqual([[size.link, { size: note.bytes.length }]]);
+  });
+
+  it("is given the root as an object that reads what it links to, and nothing outside its closure", async () => {
+    const pointer = schema("Pointer", { to: link() });
+    const pointing = encodeObject(pointer, { to: new LinkValue(note) });
+    const outside = new Blob(new TextEncoder().encode("outside"));
+    const reader = new Map([pointing, note, outside, ...pointer.blobs, ...text.blobs].map((blob) => [blob.link, blob]));
+    const texts = new NamedFunction(crypto.randomUUID(), "texts", text, async function* (object) {
+      expect(await new HeldBlobs([object]).get(outside.link)).toBeUndefined();
+      yield (await readObject(object, new DataObject(object, pointer).data.to.link, text)).data;
+    });
+    const rows = await rowsOf(texts.rowsOfClosure(await Closure.readFrom(reader, pointing.link)));
+    expect(rows.map(({ data }) => data)).toEqual([{ text: "note" }]);
   });
 
   it("throws on an object where a row it gives links outside its closure", async () => {

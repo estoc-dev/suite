@@ -5,7 +5,6 @@ import {
   encodeObject,
   LinkValue,
   objectFitting,
-  type Reader,
   type SchemaObject,
   type TaggedObject,
   taggedObjectOf,
@@ -66,8 +65,9 @@ class ObjectOfBlob extends DeclaredFunction<typeof ObjectOfBlob.schema> {
 class RowOfSchema<T extends SchemaObject = SchemaObject> extends DeclaredFunction<typeof RowOfSchema.schema> {
   static readonly schema = schema("Row Of Schema", { rowSchema: link() });
 
-  static async read({ data }: RowOfSchema["object"], reader: Reader): Promise<RowOfSchema> {
-    return new RowOfSchema(await schemaAt(reader, data.rowSchema.link));
+  static async read(object: RowOfSchema["object"]): Promise<RowOfSchema> {
+    const { data } = object;
+    return new RowOfSchema(await schemaAt(object, data.rowSchema.link));
   }
 
   readonly of = "rowOfSchema";

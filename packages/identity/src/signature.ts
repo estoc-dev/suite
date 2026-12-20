@@ -1,16 +1,15 @@
 import {
   type Blob,
-  type DataObject,
+  DataObject,
   type DataOf,
   digestOf,
   encodeObject,
-  HeldBlobs,
   type Implementation,
   type Link,
   LinkValue,
   Model,
-  type Reader,
   readObject,
+  type TaggedObject,
 } from "@estoc/object";
 import { bytes, link, schema } from "@estoc/schema";
 import { equalBytes } from "@noble/curves/utils.js";
@@ -83,12 +82,12 @@ export class Signatures {
   }
 
   async verify(signature: DataObject<typeof signatureSchema>): Promise<Signature> {
-    const signedIdentity = signature.data.signedIdentity.link;
-    return new Signature(signature, await this.#signedIdentities.read(signedIdentity, new HeldBlobs([signature])));
+    const signedIdentity = await readObject(signature, signature.data.signedIdentity.link);
+    return new Signature(signature, await this.#signedIdentities.read(signedIdentity));
   }
 
-  async read(link: Link<unknown>, reader: Reader): Promise<Signature> {
-    return this.verify(await readObject(reader, link, this.schema));
+  read(object: TaggedObject): Promise<Signature> {
+    return this.verify(new DataObject(object, this.schema));
   }
 
   async sign(object: Blob, signer: Signer, signedIdentity: SignedIdentity): Promise<Signature> {

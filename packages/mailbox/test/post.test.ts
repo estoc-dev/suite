@@ -103,7 +103,7 @@ describe("an outbox", () => {
     await (await atBob.post.outbox(atCarol.link)).send(signature.link);
     const bundle = await carol.open(queue.takeOne());
     expect(bundle.link).toBe(signature.link);
-    expect((await signatures.read(bundle.link, bundle)).signedObject).toBe(hello.link);
+    expect((await signatures.read(bundle.root)).signedObject).toBe(hello.link);
   });
 
   it("records nothing when the transport cannot hand on what it sends, and rejects as the transport does", async () => {
@@ -267,7 +267,7 @@ describe("an inbox", () => {
     expect(await recordedIn(queryable)).toEqual(
       [inbox.key, inbox.mailbox, ...deliveries.map(({ link }) => link)].sort(),
     );
-    expect((await signatures.read(signature.link, queryable.store)).signedObject).toBe(hello.link);
+    expect((await signatures.read(await readObject(queryable.store, signature.link))).signedObject).toBe(hello.link);
   });
 
   it("records what it keeps with an Inbound whose via is its mailbox", async () => {

@@ -3,10 +3,9 @@ import {
   encodeObject,
   type Implementation,
   Implementations,
-  type Link,
   Model,
-  type Reader,
   type SchemaObject,
+  type TaggedObject,
 } from "@estoc/object";
 import { type BytesItem, bytes, schema } from "@estoc/schema";
 import type { PublicKey, Scheme } from "./interface.ts";
@@ -61,8 +60,8 @@ export class Keys {
     return this.#schemesByName.get(name);
   }
 
-  read(link: Link<unknown>, reader: Reader): Promise<Key> {
-    return this.#implementations.read(link, reader);
+  read(object: TaggedObject): Promise<Key> {
+    return this.#implementations.read(object);
   }
 
   encode({ scheme, bytes: publicKey }: PublicKey): Key {

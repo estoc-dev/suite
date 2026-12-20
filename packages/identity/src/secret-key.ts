@@ -1,4 +1,4 @@
-import { type DataObject, encodeObject, type Link, LinkValue, Model, type Reader, readObject } from "@estoc/object";
+import { DataObject, encodeObject, LinkValue, Model, readObject, type TaggedObject } from "@estoc/object";
 import { link, schema, secretSchema } from "@estoc/schema";
 import { type CurveScheme, isCurveScheme } from "./key/curves.ts";
 import { isSameKey } from "./key/interface.ts";
@@ -50,12 +50,12 @@ export class SecretKeys {
     return new SecretKey(object, key, secret);
   }
 
-  async read(link: Link<unknown>, reader: Reader): Promise<SecretKey> {
-    const object = await readObject(reader, link, this.schema);
+  async read(object: TaggedObject): Promise<SecretKey> {
+    const secretKey = new DataObject(object, this.schema);
     return new SecretKey(
-      object,
-      await this.#keys.read(object.data.key.link, reader),
-      await readObject(reader, object.data.secret.link, secretSchema),
+      secretKey,
+      await this.#keys.read(await readObject(secretKey, secretKey.data.key.link)),
+      await readObject(secretKey, secretKey.data.secret.link, secretSchema),
     );
   }
 }

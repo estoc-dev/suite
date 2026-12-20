@@ -24,7 +24,7 @@ export {
   type TakenFields,
   type ValueComparedWith,
 } from "./collection.ts";
-export { collectionAt } from "./collection-at.ts";
+export { readCollection } from "./collection-at.ts";
 export type { CollectionQuery } from "./collection-query.ts";
 export type { Grouping, RowsGroupedBy, RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
 export { isGrouping } from "./groups.ts";

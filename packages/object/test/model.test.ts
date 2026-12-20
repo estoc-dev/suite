@@ -32,7 +32,6 @@ const texts = new Implementations([plainText, noteText]);
 
 const hello = encodeObject(plain, { text: "hello" });
 const helloNote = encodeObject(note, { body: "hello" });
-const reader = new Map([hello, helloNote].map((object) => [object.link, object]));
 
 describe("a model", () => {
   it("has the link of the object it holds", () => {
@@ -40,10 +39,7 @@ describe("a model", () => {
   });
 
   it("read from schemas of other fields holds the object of each, with its fields as written", async () => {
-    const [fromPlain, fromNote] = await Promise.all([
-      texts.read(hello.link, reader),
-      texts.read(helloNote.link, reader),
-    ]);
+    const [fromPlain, fromNote] = await Promise.all([texts.read(hello), texts.read(helloNote)]);
     expect(fromPlain.text).toBe(fromNote.text);
     expect(fromPlain.object.data).toEqual({ text: "hello" });
     expect(fromNote.object.data).toEqual({ body: "hello" });

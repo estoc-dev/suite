@@ -1,12 +1,4 @@
-import {
-  type Blob,
-  blobsOf,
-  type DataObject,
-  encodeObject,
-  type LinkItem,
-  type Reader,
-  type SchemaObject,
-} from "@estoc/object";
+import { type Blob, blobsOf, type DataObject, encodeObject, type LinkItem, type SchemaObject } from "@estoc/object";
 import { array, type IntegerItem, integer, link, schema, string } from "@estoc/schema";
 import { Rows } from "./collection.ts";
 import { rowsAt, type VariantOf, valuesAt, variantAt } from "./collection-at.ts";
@@ -47,11 +39,12 @@ export type DirectedField = VariantOf<typeof directedFieldSchemas>;
 class RowsOrderedBy<S extends SchemaObject = SchemaObject> extends CollectionDerivation<typeof RowsOrderedBy.schema> {
   static readonly schema = schema("Rows Ordered By", { rows: link(), by: array(link()) });
 
-  static async read({ data }: RowsOrderedBy["object"], reader: Reader): Promise<Rows<OrderedRowSchema>> {
+  static async read(object: RowsOrderedBy["object"]): Promise<Rows<OrderedRowSchema>> {
+    const { data } = object;
     return new Rows(
       new RowsOrderedBy(
-        await rowsAt(reader, data.rows.link),
-        await valuesAt(reader, data.by, (reader, link) => variantAt(reader, link, directedFieldSchemas)),
+        await rowsAt(object, data.rows.link),
+        await valuesAt(data.by, (link) => variantAt(object, link, directedFieldSchemas)),
       ),
       orderedRowSchema(),
     );

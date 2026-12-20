@@ -20,7 +20,7 @@ describe("Write Message", () => {
   it("gives a Signature by the actor over a Message of the body to the identifier it is asked for", async () => {
     const { alice, bob, body } = await aliceWithContactBob();
     const { result } = await writeFrom(alice, writeRequestOf(alice, bob, body.link));
-    const signature = await signatures.read(result.data.message.link, alice.queryable.store);
+    const signature = await signatures.read(await readObject(alice.queryable.store, result.data.message.link));
     expect(signature.signedIdentity.link).toBe(alice.signedIdentity.link);
     const message = await readObject(alice.queryable.store, signature.signedObject, messageSchema);
     expect(message.data.to.link).toBe(bob.signedIdentity.identity.identifier);
@@ -36,7 +36,7 @@ describe("Write Message", () => {
     expect(others).toEqual([]);
     assert.exists(writtenObjectLink);
     const writtenObject = await readObjectNaming(alice.queryable.store, writtenObjectLink, writtenObjectSchema);
-    const signature = await signatures.read(result.data.message.link, alice.queryable.store);
+    const signature = await signatures.read(await readObject(alice.queryable.store, result.data.message.link));
     const { at } = (await readObject(alice.queryable.store, signature.signedObject, messageSchema)).data;
     expect(writtenObject?.data).toEqual({ object: result.data.message, at });
     expect(await recordedStatementsIn(alice.queryable)).toEqual([...recordedBefore, writtenObjectLink].sort());

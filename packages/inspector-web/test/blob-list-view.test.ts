@@ -23,7 +23,7 @@ const textsOf = (view: HTMLElement, selector: string) =>
 
 async function viewOf(blobs: readonly Blob[], shownLink = album.link) {
   const bundle = decodeBundle(encodeBundle(album.link, blobs));
-  return blobListView(await listBlobs(new Closure(bundle.root, bundle.blobs())), shownLink, linkView);
+  return blobListView(await listBlobs(await Closure.readFrom(bundle.root)), shownLink, linkView);
 }
 
 describe("the view of a blob list", () => {

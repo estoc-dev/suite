@@ -4,7 +4,7 @@ import {
   type DataOf,
   encodeObject,
   LinkValue,
-  readObjectFitting,
+  objectFitting,
   type SchemaObject,
 } from "@estoc/object";
 import {
@@ -129,8 +129,8 @@ describe("the rows a table queryable reads", () => {
     });
 
     it("are those a function gives", async () => {
-      const copies = new NamedFunction(crypto.randomUUID(), "copies", named, async function* (closure) {
-        const object = await readObjectFitting(closure, closure.root.link, named);
+      const copies = new NamedFunction(crypto.randomUUID(), "copies", named, async function* (tagged) {
+        const object = objectFitting(tagged, named);
         if (object !== undefined) yield object.data;
       });
       const reads = await readsOf(new FunctionTable([copies]));
@@ -482,9 +482,9 @@ describe("a table", () => {
 describe("the table of the rows a function gives", () => {
   const momentOf = (at: number) => ({ at });
   const momentsNamed = (name = crypto.randomUUID(), onRun = () => {}) =>
-    new NamedFunction(name, "moments", other, async function* (closure) {
+    new NamedFunction(name, "moments", other, async function* (tagged) {
       onRun();
-      const object = await readObjectFitting(closure, closure.root.link, card);
+      const object = objectFitting(tagged, card);
       if (object !== undefined) yield momentOf(object.data.at);
     });
 

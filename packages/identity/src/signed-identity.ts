@@ -1,15 +1,13 @@
 import {
-  type DataObject,
+  DataObject,
   type DataOf,
   digestOf,
   encodeObject,
-  HeldBlobs,
   type Implementation,
-  type Link,
   LinkValue,
   Model,
-  type Reader,
   readObject,
+  type TaggedObject,
 } from "@estoc/object";
 import { bytes, link, schema } from "@estoc/schema";
 import type { Identities, Identity, IdentityContent } from "./identity.ts";
@@ -56,14 +54,16 @@ export class SignedIdentities {
   }
 
   async verify(object: DataObject<typeof signedIdentitySchema>): Promise<SignedIdentity> {
-    const reader = new HeldBlobs([object]);
-    const identity = await readObject(reader, object.data.identity.link, this.#identities.schema);
-    const prior = identity.data.prior === undefined ? undefined : await this.read(identity.data.prior.link, reader);
+    const identity = await readObject(object, object.data.identity.link, this.#identities.schema);
+    const prior =
+      identity.data.prior === undefined
+        ? undefined
+        : await this.verify(await readObject(identity, identity.data.prior.link, this.schema));
     return new SignedIdentity(object, await this.#identities.read(identity, prior));
   }
 
-  async read(link: Link<unknown>, reader: Reader): Promise<SignedIdentity> {
-    return this.verify(await readObject(reader, link, this.schema));
+  read(object: TaggedObject): Promise<SignedIdentity> {
+    return this.verify(new DataObject(object, this.schema));
   }
 
   async sign(root: Signer, content?: IdentityContent): Promise<SignedIdentity> {

@@ -22,7 +22,7 @@ describe("Generate Key", () => {
     async (scheme) => {
       const queryable = newQueryable();
       const { result } = await perform(tasksOver(queryable), generateKey, { scheme: scheme.name });
-      const key = await keys.read(result.data.key.link, queryable.store);
+      const key = await keys.read(await readObject(queryable.store, result.data.key.link));
       expect(key.scheme).toBe(scheme);
       const signer = await signerFor(key.link, await tasksOver(queryable).reading());
       assert.exists(signer);

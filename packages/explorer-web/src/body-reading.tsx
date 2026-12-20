@@ -6,9 +6,9 @@ import { SandboxFrameView } from "./sandbox-frame-view.tsx";
 export const bodyReading: ReadingAs<{ readonly link: Link<unknown>; readonly blobs: readonly Blob[] }> = {
   name: "the body of a post",
   implementations: bodies,
-  read: async ({ link }, reader) => ({
-    link,
-    blobs: Array.from((await Closure.readFrom(reader, link)).blobs.values()),
+  read: async (body) => ({
+    link: body.link,
+    blobs: Array.from((await Closure.readFrom(body)).blobs.values()),
   }),
   viewOf: ({ link, blobs }) => {
     // why: the frame is opened once the view is committed, so what it is asked is passed on to a promise made here.

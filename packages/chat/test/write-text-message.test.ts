@@ -19,7 +19,7 @@ describe("Write Text Message", () => {
   it("gives a Signature by the actor over a Message to the identifier it is asked for whose body is a Text of the text", async () => {
     const { alice, bob } = await aliceWithContactBob();
     const { result } = await perform(alice.tasks, writeTextMessage, textRequestOf(alice, bob, "hi Bob"));
-    const signature = await signatures.read(result.data.message.link, alice.queryable.store);
+    const signature = await signatures.read(await readObject(alice.queryable.store, result.data.message.link));
     expect(signature.signedIdentity.link).toBe(alice.signedIdentity.link);
     const message = await readObject(alice.queryable.store, signature.signedObject, messageSchema);
     expect(message.data.to.link).toBe(identifierOf(bob));
@@ -42,7 +42,7 @@ describe("Write Text Message", () => {
     await perform(alice.tasks, sendMessage, result.data, alice.environment);
     const delivery = await bob.inbox.receive(bob.queue.takeOne());
     expect(delivery?.bundle).toBe(result.data.message.link);
-    const signature = await signatures.read(result.data.message.link, bob.queryable.store);
+    const signature = await signatures.read(await readObject(bob.queryable.store, result.data.message.link));
     const { body } = (await readObject(bob.queryable.store, signature.signedObject, messageSchema)).data;
     expect((await readObject(bob.queryable.store, body.link, textSchema)).data.text).toBe("hi Bob");
   });

@@ -1,4 +1,4 @@
-import { Blob, Closure, ObjectValue, objectFormat, schemaRoot, type ValueMap } from "@estoc/object";
+import { Blob, Closure, ObjectValue, objectFormat, readObject, schemaRoot, type ValueMap } from "@estoc/object";
 import { bytes, schema } from "@estoc/schema";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
@@ -14,7 +14,7 @@ import {
 import { schemes, sortedLinksOf } from "./fixtures.ts";
 
 const { keys } = identityKit;
-const readKey = (blob: Blob) => keys.read(blob.link, new Map([[blob.link, blob]]));
+const readKey = async (blob: Blob) => keys.read(await readObject(new Map([[blob.link, blob]]), blob.link));
 
 const secretKey = new Uint8Array(32).fill(1);
 const publicKeyOf = (scheme: CurveScheme) => SoftwareSigner.fromSecretKey(scheme, secretKey).publicKey.bytes;
@@ -42,7 +42,7 @@ describe("a key", () => {
       const key = keys.encode(SoftwareSigner.fromSecretKey(scheme, secretKey).publicKey);
       const closure = await Closure.readFrom(key.object);
       expect(sortedLinksOf(closure.blobs.values())).toEqual([key.link, key.object.descriptor, schemaRoot.link].sort());
-      expect(await keys.read(key.link, closure)).toEqual(key);
+      expect(await keys.read(await readObject(closure, key.link))).toEqual(key);
     },
   );
 
@@ -81,12 +81,6 @@ describe("a key", () => {
     const lookalike = schema("ed25519ctx", { publicKey: bytes() });
     const lookalikeBlob = new Blob(objectFormat.encode(new ObjectValue(lookalike.link, { publicKey: ed25519Key })));
     await expect(readKey(lookalikeBlob)).rejects.toThrow(`${lookalike.link} is not a schema read here`);
-  });
-
-  it("is refused when the reader gives another blob for its link", async () => {
-    const key = keys.encode(SoftwareSigner.fromSecretKey(ed25519, secretKey).publicKey);
-    const other = keys.encode(SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2)).publicKey);
-    await expect(keys.read(key.link, new Map([[key.link, other.object]]))).rejects.toThrow(/another blob/);
   });
 });
 

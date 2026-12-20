@@ -1,5 +1,5 @@
 import { hexToBytes } from "@noble/hashes/utils.js";
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { assert, describe, expect, expectTypeOf, it } from "vitest";
 import {
   AbsentBlob,
   Blob,
@@ -87,6 +87,13 @@ describe("the closure read of an object", () => {
     expect(new Set(closure.blobs.keys())).toEqual(
       new Set([outer, inner, text, ...pointer.blobs].map(({ link }) => link)),
     );
+  });
+
+  it("holds each object as the root reads it, so that the object reads what it links to", async () => {
+    const closure = await Closure.readFrom(new TaggedObject(outer, reader));
+    const innerHeld = closure.blobs.get(inner.link);
+    assert.instanceOf(innerHeld, TaggedObject);
+    expect((await innerHeld.readLinkedBlob(text.link)).link).toBe(text.link);
   });
 
   it("is refused when no object supplies the linked blob", async () => {

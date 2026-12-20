@@ -1,5 +1,5 @@
 import { answerCalls, answerTo, Caller, serveFrameChannels } from "@estoc/channel";
-import type { Implementations } from "@estoc/object";
+import { type Implementations, readObject } from "@estoc/object";
 import type { Body } from "./body.ts";
 import { heightChannelName, setHeightCall, showCall, showChannelName } from "./calls.ts";
 
@@ -21,7 +21,7 @@ export function serveBodies(window: Window, bodies: Implementations<Body>): void
       (channel) =>
         answerCalls(channel, [
           answerTo(showCall, async ({ body }, { attachments }) => {
-            document.body.innerHTML = (await bodies.read(body.link, attachments)).html;
+            document.body.innerHTML = (await bodies.read(await readObject(attachments, body.link))).html;
             // why: the page is told the height of the body before it is told that the body is shown, so the frame
             // is as tall as the body by then. It is not left to the observer, which a browser may hold back while
             // the frame is out of view.

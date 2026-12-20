@@ -7,7 +7,6 @@ import {
   type LinkItem,
   type LinkValue,
   memberOf,
-  type Reader,
   type SchemaObject,
 } from "@estoc/object";
 import { type IntegerItem, integer, link, schema, string } from "@estoc/schema";
@@ -43,8 +42,9 @@ function requireLinksAt({ title, fields }: SchemaObject, name: string): void {
 class RowsUnnestedAt<S extends SchemaObject = SchemaObject> extends CollectionDerivation<typeof RowsUnnestedAt.schema> {
   static readonly schema = schema("Rows Unnested At", { rows: link(), field: string() });
 
-  static async read({ data }: RowsUnnestedAt["object"], reader: Reader): Promise<Rows<UnnestedRowSchema>> {
-    return new Rows(new RowsUnnestedAt(await rowsAt(reader, data.rows.link), data.field), unnestedRowSchema());
+  static async read(object: RowsUnnestedAt["object"]): Promise<Rows<UnnestedRowSchema>> {
+    const { data } = object;
+    return new Rows(new RowsUnnestedAt(await rowsAt(object, data.rows.link), data.field), unnestedRowSchema());
   }
 
   readonly of = "rowsUnnestedAt";

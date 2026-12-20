@@ -10,17 +10,20 @@
         margin: 0;
         background: var(--ground);
         color: var(--ink);
-        font: 15px/1.5 system-ui, sans-serif;
+        font-family: var(--font-body);
+        font-size: var(--text-body);
+        line-height: var(--leading-body);
       }
       .schemes {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr));
       }
       .scheme {
+        min-width: 0;
         display: flex;
         flex-direction: column;
-        gap: 16px;
-        padding: 24px;
+        gap: var(--space-5);
+        padding: var(--inset-page);
         background: var(--ground);
         color: var(--ink);
       }
@@ -37,51 +40,94 @@
       ul {
         margin: 0;
       }
-      h1 {
-        padding: 24px 24px 0;
-        font-size: 20px;
+      h1,
+      h2,
+      h3 {
         font-weight: 600;
+        line-height: var(--leading-heading);
+      }
+      h1 {
+        padding: var(--inset-page) var(--inset-page) 0;
+        font-size: var(--text-title);
       }
       h2 {
-        font-size: 17px;
-        font-weight: 600;
+        font-size: var(--text-section);
       }
       h3 {
-        font-size: 15px;
-        font-weight: 600;
+        font-size: var(--text-body);
       }
       .tokens {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-        gap: 8px;
+        grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+        gap: var(--space-2);
         padding: 0;
         list-style: none;
       }
       .tokens li {
         display: flex;
         align-items: center;
-        gap: 8px;
-        font: 12px ui-monospace, Menlo, Consolas, monospace;
+        gap: var(--space-2);
+        font-family: var(--font-mono);
+        font-size: var(--text-label);
       }
       .tokens span {
         width: 24px;
         height: 24px;
         flex: none;
         border: 1px solid var(--line-strong);
-        border-radius: 4px;
+        border-radius: var(--radius-control);
       }
       .card {
         display: flex;
         flex-direction: column;
-        gap: 10px;
-        padding: 14px 16px;
+        gap: var(--space-3);
+        padding: var(--inset-card);
         border: 1px solid var(--line);
-        border-radius: 8px;
+        border-radius: var(--radius-card);
         background: var(--surface);
       }
       .soft {
         color: var(--ink-soft);
-        font-size: 13px;
+        font-size: var(--text-small);
+      }
+      .type {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+        padding: 0;
+        list-style: none;
+      }
+      .type li {
+        display: flex;
+        align-items: baseline;
+        gap: var(--space-4);
+      }
+      .type code,
+      .space code,
+      .widths code {
+        flex: none;
+        width: 9rem;
+        color: var(--ink-soft);
+        font-family: var(--font-mono);
+        font-size: var(--text-label);
+      }
+      .space,
+      .widths {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-1);
+        padding: 0;
+        list-style: none;
+      }
+      .space li,
+      .widths li {
+        display: flex;
+        align-items: center;
+        gap: var(--space-4);
+      }
+      .space span {
+        height: var(--space-3);
+        background: var(--accent-wash);
       }
       a {
         color: var(--accent);
@@ -89,12 +135,12 @@
       .buttons {
         display: flex;
         flex-wrap: wrap;
-        gap: 8px;
+        gap: var(--space-3);
       }
       button {
-        padding: 5px 14px;
+        padding: var(--inset-control);
         border: 1px solid var(--accent);
-        border-radius: 4px;
+        border-radius: var(--radius-control);
         background: var(--accent);
         color: var(--on-accent);
         font: inherit;
@@ -111,9 +157,9 @@
         color: var(--ink-soft);
       }
       input {
-        padding: 5px 10px;
+        padding: var(--inset-control);
         border: 1px solid var(--line-strong);
-        border-radius: 4px;
+        border-radius: var(--radius-control);
         background: var(--surface);
         color: var(--ink);
         font: inherit;
@@ -131,15 +177,15 @@
         padding: 0;
         list-style: none;
         border: 1px solid var(--line);
-        border-radius: 8px;
+        border-radius: var(--radius-card);
         background: var(--surface);
         overflow: hidden;
       }
       .rows li {
         display: flex;
         justify-content: space-between;
-        gap: 8px;
-        padding: 6px 12px;
+        gap: var(--space-3);
+        padding: var(--inset-row);
         border-bottom: 1px solid var(--line);
       }
       .rows li:last-child {
@@ -152,23 +198,23 @@
         background: var(--accent-wash);
       }
       .mark {
-        padding: 0 8px;
+        padding: 0 var(--space-2);
         border: 1px solid var(--line);
         border-radius: 999px;
         background: var(--surface);
         color: var(--ink-soft);
-        font-size: 12px;
+        font-size: var(--text-label);
       }
       .messages {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-3);
       }
       .message {
         align-self: flex-start;
-        padding: 6px 12px;
+        padding: var(--space-2) var(--space-4);
         border: 1px solid var(--line);
-        border-radius: 8px;
+        border-radius: var(--radius-card);
         background: var(--surface);
       }
       .mine {
@@ -177,25 +223,26 @@
       }
       .waiting {
         align-self: flex-start;
-        padding: 1px 8px;
-        border-radius: 4px;
+        padding: var(--inset-control-small);
+        border-radius: var(--radius-control);
         background: var(--attention-wash);
         color: var(--attention);
-        font-size: 13px;
+        font-size: var(--text-small);
       }
       .alarm {
         color: var(--alarm);
-        font-size: 13px;
+        font-size: var(--text-small);
       }
       .message .alarm {
-        margin-top: 4px;
+        margin-top: var(--space-1);
       }
       .mono {
-        font: 13px ui-monospace, Menlo, Consolas, monospace;
+        font-family: var(--font-mono);
+        font-size: var(--text-mono);
       }
       .value {
-        padding: 10px 12px;
-        border-radius: 6px;
+        padding: var(--space-3) var(--space-4);
+        border-radius: var(--radius-control);
         background: var(--ground);
       }
     </style>
@@ -210,6 +257,16 @@
     </main>
     <template id="specimen">
       <ul class="tokens"></ul>
+      <ul class="type">
+        <li><code>text-title</code><span style="font-size: var(--text-title); font-weight: 600">Inspector</span></li>
+        <li><code>text-section</code><span style="font-size: var(--text-section); font-weight: 600">Fields</span></li>
+        <li><code>text-body</code><span>A note on the ground</span></li>
+        <li><code>text-small</code><span class="soft">3 blobs · 2.4 KB</span></li>
+        <li><code>text-label</code><span class="soft" style="font-size: var(--text-label)">name</span></li>
+        <li><code>text-mono</code><span class="mono">sha256:dc0e3c46</span></li>
+      </ul>
+      <ul class="space"></ul>
+      <ul class="widths"></ul>
       <section class="card">
         <h3>A card on the ground</h3>
         <p>Text in ink, with <a href="./palette.css">the palette</a> to follow.</p>
@@ -245,19 +302,43 @@
       </section>
     </template>
     <script type="module">
-      const tokens = [...document.styleSheets]
+      const root = getComputedStyle(document.documentElement);
+      const declarations = [...document.styleSheets]
         .flatMap((sheet) => [...sheet.cssRules])
         .filter((rule) => rule.selectorText === ":root")
-        .flatMap((rule) => [...rule.style].filter((name) => name.startsWith("--")));
+        .flatMap((rule) =>
+          [...rule.style]
+            .filter((name) => name.startsWith("--"))
+            .map((name) => ({ name, value: root.getPropertyValue(name).trim() })),
+        );
+      const colors = declarations.filter(({ value }) => CSS.supports("color", value));
+      const spaces = declarations.filter(({ name }) => name.startsWith("--space-"));
+      const widths = declarations.filter(({ name }) => name === "--measure" || name.startsWith("--width-"));
       const specimen = document.querySelector("#specimen");
       for (const scheme of document.querySelectorAll(".scheme")) {
         scheme.append(specimen.content.cloneNode(true));
-        for (const name of tokens) {
+        for (const { name } of colors) {
           const swatch = document.createElement("span");
           swatch.style.background = `var(${name})`;
           const item = document.createElement("li");
           item.append(swatch, name.slice(2));
           scheme.querySelector(".tokens").append(item);
+        }
+        for (const { name, value } of spaces) {
+          const label = document.createElement("code");
+          label.textContent = `${name.slice(2)} ${value}`;
+          const bar = document.createElement("span");
+          bar.style.width = `var(${name})`;
+          const item = document.createElement("li");
+          item.append(label, bar);
+          scheme.querySelector(".space").append(item);
+        }
+        for (const { name, value } of widths) {
+          const label = document.createElement("code");
+          label.textContent = name.slice(2);
+          const item = document.createElement("li");
+          item.append(label, value);
+          scheme.querySelector(".widths").append(item);
         }
       }
     </script>

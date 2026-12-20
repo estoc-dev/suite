@@ -65,19 +65,23 @@ function fieldTableView(table: FieldTable | undefined, dataLinks: readonly Link<
   const { rows, isTyped } = table;
   if (rows.length === 0) return h("p", { class: "note" }, "The object has no fields.");
   return h(
-    "table",
-    null,
-    h("thead", null, h("tr", null, h("th", null, "Field"), h("th", null, "Value"), isTyped && h("th", null, "Type"))),
+    "div",
+    { class: "fields" },
     h(
-      "tbody",
+      "table",
       null,
-      rows.map((row) =>
-        h(
-          "tr",
-          null,
-          h("td", null, mono(row.name, "name")),
-          h("td", null, slotView(row.slot, linkView)),
-          isTyped && typeCell(row),
+      h("thead", null, h("tr", null, h("th", null, "Field"), h("th", null, "Value"), isTyped && h("th", null, "Type"))),
+      h(
+        "tbody",
+        null,
+        rows.map((row) =>
+          h(
+            "tr",
+            null,
+            h("td", null, mono(row.name, "name")),
+            h("td", null, slotView(row.slot, linkView)),
+            isTyped && typeCell(row),
+          ),
         ),
       ),
     ),

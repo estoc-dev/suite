@@ -186,6 +186,17 @@ const isUncovered = (locator: Locator): Promise<boolean> =>
     return found !== null && element.contains(found);
   });
 
+/** why: read before any click, as a click scrolls what it clicks into view. */
+async function leftEdgesAfterScrollingFields(page: Page, beside: Locator) {
+  const leftOf = () => beside.evaluate((element) => element.getBoundingClientRect().left);
+  const before = await leftOf();
+  const scrollLeft = await page.locator(".fields").evaluate((element) => {
+    element.scrollLeft = element.scrollWidth;
+    return element.scrollLeft;
+  });
+  return { isScrolled: scrollLeft > 0, isInPlace: (await leftOf()) === before };
+}
+
 describe("the page of a store that a runtime of the machine holds", () => {
   it("shows the lists of the runtime, and says that the channel is closed once the runtime stops", async () => {
     const { address, runtime } = await startRuntime(join(await createFolder(), "store.db"));
@@ -210,7 +221,18 @@ describe("the page of a store that a runtime of the machine holds", () => {
       ["one", "two"],
     );
     expect(await frame.evaluate(() => origin)).toBe("null");
-    expect(await frame.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe("15px");
+    const typeOfDocument = () => {
+      const style = getComputedStyle(document.documentElement);
+      return {
+        textBody: style.getPropertyValue("--text-body"),
+        fontFamily: style.fontFamily,
+        fontSize: style.fontSize,
+        lineHeight: style.lineHeight,
+      };
+    };
+    const typeOfPage = await page.evaluate(typeOfDocument);
+    expect(typeOfPage.textBody).not.toBe("");
+    expect(await frame.evaluate(typeOfDocument)).toEqual(typeOfPage);
     await expect
       .poll(async () => {
         const bodyHeight = await frame.evaluate(() =>
@@ -221,6 +243,30 @@ describe("the page of a store that a runtime of the machine holds", () => {
       })
       .toBe(0);
     expect(await page.locator(".reading li").count()).toBe(0);
+  });
+
+  it("scrolls the fields of a body to their last column in a window 375 wide and leaves the frame of the body in place", async () => {
+    const { address } = await startRuntime(await writeSample());
+    const page = await openPage("about:blank");
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.goto(`${address}#${sampleBody.link}`);
+    await page.getByText(readBand, { exact: true }).waitFor();
+    expect(await leftEdgesAfterScrollingFields(page, page.locator("iframe"))).toEqual({
+      isScrolled: true,
+      isInPlace: true,
+    });
+  });
+
+  it("scrolls the fields of an action to their last column in a window 375 wide and leaves Perform in place", async () => {
+    const { address } = await startRuntime(join(await createFolder(), "store.db"));
+    const page = await openPage("about:blank");
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.goto(address);
+    await page.getByRole("link", { name: "Actions" }).click();
+    await page.getByRole("link", { name: "Generate Key" }).click();
+    const perform = page.getByRole("button", { name: "Perform" });
+    await perform.waitFor();
+    expect(await leftEdgesAfterScrollingFields(page, perform)).toEqual({ isScrolled: true, isInPlace: true });
   });
 
   it("keeps the reading status in view when advancing from the end of a long list", async () => {

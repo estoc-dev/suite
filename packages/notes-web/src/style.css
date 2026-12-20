@@ -1,9 +1,9 @@
 @import "@estoc/palette/palette.css";
 
 :root {
-  font-family: system-ui, sans-serif;
-  font-size: 15px;
-  line-height: 1.5;
+  font-family: var(--font-body);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
   color: var(--ink);
   background: var(--ground);
 }
@@ -16,17 +16,18 @@ ul {
 }
 
 h1 {
-  font-size: 20px;
+  font-size: var(--text-title);
   font-weight: 600;
+  line-height: var(--leading-heading);
 }
 
 main {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  max-width: 640px;
+  gap: var(--space-4);
+  max-width: var(--measure);
   margin: 0 auto;
-  padding: 24px;
+  padding: var(--inset-page);
 }
 
 fieldset {
@@ -39,16 +40,16 @@ fieldset {
 .notes {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-4);
   padding: 0;
   list-style: none;
 }
 
 .card {
-  padding: 12px 16px;
+  padding: var(--inset-card);
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-card);
 }
 
 /* why: the line breaks and the spaces of a note are part of its text. */
@@ -60,32 +61,32 @@ fieldset {
 .foot {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-top: 8px;
+  gap: var(--space-4);
+  margin-top: var(--space-3);
 }
 
 .muted,
 .note {
   color: var(--ink-soft);
-  font-size: 13px;
+  font-size: var(--text-small);
 }
 
 .problem {
   color: var(--alarm);
-  font-size: 13px;
+  font-size: var(--text-small);
 }
 
 form .problem {
-  margin-top: 8px;
+  margin-top: var(--space-3);
 }
 
 textarea {
   display: block;
   box-sizing: border-box;
   width: 100%;
-  padding: 6px 8px;
+  padding: var(--inset-control);
   border: 1px solid var(--line-strong);
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--ink);
   font: inherit;
@@ -93,9 +94,9 @@ textarea {
 }
 
 button {
-  padding: 5px 14px;
+  padding: var(--inset-control);
   border: 1px solid var(--accent);
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   background: var(--accent);
   color: var(--on-accent);
   font: inherit;
@@ -111,11 +112,11 @@ button:disabled {
 }
 
 .quiet {
-  padding: 1px 8px;
+  padding: var(--inset-control-small);
   border-color: var(--line-strong);
   background: var(--surface);
   color: var(--ink);
-  font-size: 12px;
+  font-size: var(--text-label);
 }
 
 textarea:focus-visible,

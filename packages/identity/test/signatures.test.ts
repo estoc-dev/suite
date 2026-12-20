@@ -124,7 +124,7 @@ describe("a signature", () => {
     ["its object named by a map that holds its link", (f) => ({ ...f, object: { link: hello.link } })],
     [
       "an identity written in place of the link to its signed identity",
-      (f) => ({ ...f, signedIdentity: dataOf(identities.encode(signer(ed25519).publicKey, { at: 0 })) }),
+      (f) => ({ ...f, signedIdentity: identities.encode(signer(ed25519).publicKey, { at: 0 }).object.data }),
     ],
     [
       "its identity in place of its signed identity",

@@ -1,8 +1,8 @@
 export {
   type Identities,
+  type Identity,
   type IdentityContent,
   type IdentityData,
-  type IdentityObject,
   identitySchema,
 } from "./identity.ts";
 export { type Curve, type CurveScheme, curveScheme, ed25519Curve, secp256k1Curve } from "./key/curves.ts";

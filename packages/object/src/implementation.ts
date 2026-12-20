@@ -26,7 +26,7 @@ export class Implementations<T, I extends Implementation<T> = Implementation<T>>
   }
 
   async read(link: Link<unknown>, reader: Reader): Promise<T> {
-    const object = new TaggedObject(await readBlob(reader, link));
+    const object = new TaggedObject(await readBlob(reader, link), reader);
     const implementation = this.implementationOf(object.descriptor);
     if (implementation === undefined) throw new Error(`${object.descriptor} is not a schema read here`);
     return implementation.read(new DataObject(object, implementation.schema), reader);

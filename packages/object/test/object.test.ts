@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { hexToBytes } from "@noble/hashes/utils.js";
-import { assert, describe, expect, it, test } from "vitest";
+import { assert, describe, expect, expectTypeOf, it, test } from "vitest";
 import {
   AbsentBlob,
   Blob,
@@ -23,6 +23,7 @@ import {
   readObjectFitting,
   readObjectNaming,
   SchemaObject,
+  schemaRoot,
   TaggedObject,
   taggedObjectOf,
 } from "../src/index.ts";
@@ -226,6 +227,146 @@ describe("a tagged object", () => {
   it("links to its descriptor and then to each link in its data", () => {
     const object = encodeObject(namedSchema, { $schema: "named", schema: new LinkValue(login.link) });
     expect(new TaggedObject(object).links).toEqual([namedSchema.link, login.link]);
+  });
+});
+
+describe("a link made of a blob", () => {
+  const object = encodeObject(login, greeting);
+
+  it("is the link of the blob", () => {
+    expect(new LinkValue(object)).toEqual(new LinkValue(object.link));
+  });
+
+  it("is, to the compiler, a link to what the link of the blob is to", () => {
+    expectTypeOf(new LinkValue(object)).toEqualTypeOf<LinkValue<typeof object>>();
+    expectTypeOf(new LinkValue(new Blob(object.bytes))).toEqualTypeOf<LinkValue<unknown>>();
+  });
+});
+
+describe("a link value", () => {
+  it("requires more than its public members to satisfy the compiler", () => {
+    expectTypeOf<Pick<LinkValue<unknown>, keyof LinkValue<unknown>>>().not.toExtend<LinkValue<unknown>>();
+  });
+});
+
+describe("what an object links to", () => {
+  const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
+  const pair = encodeSchema({ title: "Pair", fields: { a: { type: "link" }, b: { type: "link" } } });
+  const photo = new Blob(Uint8Array.of(0x89, 0x50, 0x4e, 0x47));
+  const inner = encodeObject(pointer, { to: new LinkValue(photo) });
+  const outer = encodeObject(pointer, { to: new LinkValue(inner) });
+  const readerOf = (...blobs: Blob[]) => new Map(blobs.map((blob) => [blob.link, blob] as const));
+  const plainBlobsOf = (...blobs: Blob[]) => readerOf(...blobs.map((blob) => new Blob(blob.bytes)));
+
+  it("is read of an object encoded with links made of blobs, and of each object among them in turn, with nothing else given", async () => {
+    const innerRead = await outer.readLinkedBlob(inner.link);
+    expect(innerRead.link).toBe(inner.link);
+    assert.instanceOf(innerRead, TaggedObject);
+    expect(await innerRead.readLinkedBlob(photo.link)).toBe(photo);
+  });
+
+  it("holds the schema that an object is encoded with, and the schema root where the object is a schema", async () => {
+    const schemaRead = await outer.readLinkedBlob(pointer.link);
+    expect(schemaRead.link).toBe(pointer.link);
+    assert.instanceOf(schemaRead, TaggedObject);
+    expect(await schemaRead.readLinkedBlob(schemaRoot.link)).toBe(schemaRoot);
+    expect(await pointer.readLinkedBlob(schemaRoot.link)).toBe(schemaRoot);
+    const schemaOfBytes = new SchemaObject(new TaggedObject(new Blob(pointer.bytes)));
+    expect(await schemaOfBytes.readLinkedBlob(schemaRoot.link)).toBe(schemaRoot);
+  });
+
+  it("is read by an object made of another as that one reads it", async () => {
+    const innerRead = await new DataObject(new TaggedObject(outer), pointer).readLinkedBlob(inner.link);
+    assert.instanceOf(innerRead, TaggedObject);
+    expect(await innerRead.readLinkedBlob(photo.link)).toBe(photo);
+  });
+
+  it.each([
+    ["first", { a: new LinkValue(inner), b: new LinkValue(new Blob(inner.bytes)) }],
+    ["last", { b: new LinkValue(new Blob(inner.bytes)), a: new LinkValue(inner) }],
+  ])(
+    "is read through a blob that two fields link to, where the field written %s holds what the blob links to",
+    async (_, data) => {
+      const innerRead = await encodeObject(pair, data).readLinkedBlob(inner.link);
+      assert.instanceOf(innerRead, TaggedObject);
+      expect(await innerRead.readLinkedBlob(photo.link)).toBe(photo);
+    },
+  );
+
+  it("is read through the schema of an object that also links to its schema by a blob that holds nothing", async () => {
+    const selfDescribed = encodeObject(pointer, { to: new LinkValue(new Blob(pointer.bytes)) });
+    const schemaRead = await selfDescribed.readLinkedBlob(pointer.link);
+    assert.instanceOf(schemaRead, TaggedObject);
+    expect(await schemaRead.readLinkedBlob(schemaRoot.link)).toBe(schemaRoot);
+  });
+
+  it("is read through two objects of one link that each hold one of the two blobs they link to", async () => {
+    const [left, right] = [new Blob(Uint8Array.of(1)), new Blob(Uint8Array.of(2))];
+    const holdingLeft = encodeObject(pair, { a: new LinkValue(left), b: new LinkValue(right.link) });
+    const holdingRight = encodeObject(pair, { a: new LinkValue(left.link), b: new LinkValue(right) });
+    const both = encodeObject(pair, { a: new LinkValue(holdingLeft), b: new LinkValue(holdingRight) });
+    const read = await both.readLinkedBlob(holdingLeft.link);
+    assert.instanceOf(read, TaggedObject);
+    expect(await read.readLinkedBlob(left.link)).toBe(left);
+    expect(await read.readLinkedBlob(right.link)).toBe(right);
+  });
+
+  it("is refused for a link that the object does not link to", async () => {
+    await expect(outer.readLinkedBlob(photo.link)).rejects.toThrow(`${outer.link} does not link to ${photo.link}`);
+  });
+
+  it("is absent of an object encoded with a link made of a link, by an error that has the link", async () => {
+    const reading = encodeObject(pointer, { to: new LinkValue(photo.link) }).readLinkedBlob(photo.link);
+    await expect(reading).rejects.toBeInstanceOf(AbsentBlob);
+    await expect(reading).rejects.toMatchObject({ link: photo.link });
+  });
+
+  it("is absent of an object made of a blob alone", async () => {
+    await expect(new TaggedObject(new Blob(outer.bytes)).readLinkedBlob(inner.link)).rejects.toThrow(AbsentBlob);
+  });
+
+  it("is absent past a blob that was not given as an object, where nothing else held gives it", async () => {
+    const innerRead = await encodeObject(pointer, { to: new LinkValue(new Blob(inner.bytes)) }).readLinkedBlob(
+      inner.link,
+    );
+    assert.instanceOf(innerRead, TaggedObject);
+    await expect(innerRead.readLinkedBlob(photo.link)).rejects.toThrow(AbsentBlob);
+  });
+
+  it.each([
+    ["by its link", readObject],
+    ["that names a schema", readObjectNaming],
+    ["that fits a schema", readObjectFitting],
+  ])(
+    "is read of the reader of an object read %s, and of that reader by each object among them in turn",
+    async (_, read) => {
+      const outerRead = await read(plainBlobsOf(outer, inner, photo, ...pointer.blobs), outer.link, pointer);
+      assert.exists(outerRead);
+      const innerRead = await outerRead.readLinkedBlob(inner.link);
+      assert.instanceOf(innerRead, TaggedObject);
+      expect((await innerRead.readLinkedBlob(photo.link)).bytes).toEqual(photo.bytes);
+      const schemaRead = await innerRead.readLinkedBlob(pointer.link);
+      assert.instanceOf(schemaRead, TaggedObject);
+      expect((await schemaRead.readLinkedBlob(schemaRoot.link)).link).toBe(schemaRoot.link);
+    },
+  );
+
+  it("is read of the reader of an object, whatever the blobs that the reader gives were made of", async () => {
+    const innerByLink = encodeObject(pointer, { to: new LinkValue(photo.link) });
+    const outerRead = await readObject(readerOf(outer, innerByLink, photo), outer.link, pointer);
+    const innerRead = await outerRead.readLinkedBlob(inner.link);
+    assert.instanceOf(innerRead, TaggedObject);
+    expect(await innerRead.readLinkedBlob(photo.link)).toBe(photo);
+  });
+
+  it("is read of a reader that holds a part of the closure, and absent at the link the reader gives no blob for", async () => {
+    const outerRead = await readObject(plainBlobsOf(outer, inner), outer.link, pointer);
+    expect(outerRead.data.to.link).toBe(inner.link);
+    const innerRead = await outerRead.readLinkedBlob(inner.link);
+    assert.instanceOf(innerRead, TaggedObject);
+    const reading = innerRead.readLinkedBlob(photo.link);
+    await expect(reading).rejects.toBeInstanceOf(AbsentBlob);
+    await expect(reading).rejects.toMatchObject({ link: photo.link });
   });
 });
 

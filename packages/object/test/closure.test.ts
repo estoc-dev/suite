@@ -9,10 +9,13 @@ import {
   encodeSchema,
   type Link,
   LinkValue,
-  type TaggedObject,
+  setOf,
+  TaggedObject,
 } from "../src/index.ts";
 
 const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
+const pair = encodeSchema({ title: "Pair", fields: { a: { type: "link" }, b: { type: "link" } } });
+const group = encodeSchema({ title: "Group", fields: { members: { type: "set", items: { type: "link" } } } });
 const pointerTo = (link: Link<unknown>) => encodeObject(pointer, { to: new LinkValue(link) });
 const readerOf = (...blobs: Blob[]) => new Map(blobs.map((blob) => [blob.link, blob] as const));
 
@@ -65,6 +68,98 @@ describe("the closure of an object", () => {
 
   it("of a data object is, to the compiler, a closure of a tagged object", () => {
     expectTypeOf<Closure<DataObject>>().toExtend<Closure<TaggedObject>>();
+  });
+});
+
+describe("the closure read of an object", () => {
+  const pointerHolding = (blob: Blob) => encodeObject(pointer, { to: new LinkValue(blob) });
+  const heldOuter = pointerHolding(pointerHolding(text));
+
+  it("holds what `readFrom` reads of a reader that holds those blobs, where the links of the object are made of blobs", async () => {
+    const closure = await Closure.readFrom(heldOuter);
+    const read = await Closure.readFrom(reader, outer.link);
+    expect(closure.root).toBe(heldOuter);
+    expect(new Set(closure.blobs.keys())).toEqual(new Set(read.blobs.keys()));
+  });
+
+  it("holds what the reader of the object holds of it, where the object is read of a reader", async () => {
+    const closure = await Closure.readFrom(new TaggedObject(outer, reader));
+    expect(new Set(closure.blobs.keys())).toEqual(
+      new Set([outer, inner, text, ...pointer.blobs].map(({ link }) => link)),
+    );
+  });
+
+  it("is refused when no object supplies the linked blob", async () => {
+    const reading = Closure.readFrom(pointerHolding(inner));
+    await expect(reading).rejects.toBeInstanceOf(AbsentBlob);
+    await expect(reading).rejects.toMatchObject({ link: text.link });
+  });
+
+  it("holds a blob that one of two paths to an object gives", async () => {
+    const holdingText = pointerHolding(text);
+    const closure = await Closure.readFrom(
+      encodeObject(pair, {
+        a: new LinkValue(new Blob(holdingText.bytes)),
+        b: new LinkValue(pointerHolding(holdingText)),
+      }),
+    );
+    expect(closure.blobs.has(text.link)).toBe(true);
+  });
+
+  it.each([
+    ["first", (withText: Blob, withLinkOnly: Blob) => ({ a: new LinkValue(withText), b: new LinkValue(withLinkOnly) })],
+    ["last", (withText: Blob, withLinkOnly: Blob) => ({ a: new LinkValue(withLinkOnly), b: new LinkValue(withText) })],
+  ])("holds a blob that two objects link to, where the object linked %s holds it", async (_, dataOf) => {
+    const objectWithLinkOnly = encodeObject(pair, { a: new LinkValue(text.link), b: new LinkValue(text.link) });
+    const closure = await Closure.readFrom(encodeObject(pair, dataOf(pointerHolding(text), objectWithLinkOnly)));
+    expect(new Set(closure.blobs.keys())).toEqual(
+      new Set([closure.root, inner, objectWithLinkOnly, text, ...pointer.blobs, pair].map(({ link }) => link)),
+    );
+  });
+
+  it("holds the blobs that two objects of one link each hold one of", async () => {
+    const [left, right] = [new Blob(Uint8Array.of(1)), new Blob(Uint8Array.of(2))];
+    const holdingLeft = encodeObject(pair, { a: new LinkValue(left), b: new LinkValue(right.link) });
+    const holdingRight = encodeObject(pair, { a: new LinkValue(left.link), b: new LinkValue(right) });
+    const closure = await Closure.readFrom(
+      encodeObject(pair, { a: new LinkValue(holdingLeft), b: new LinkValue(holdingRight) }),
+    );
+    expect(new Set(closure.blobs.keys())).toEqual(
+      new Set([closure.root, holdingLeft, left, right, ...pair.blobs].map(({ link }) => link)),
+    );
+  });
+
+  describe("where a set is given two members of one link", () => {
+    const [left, right] = [new Blob(Uint8Array.of(1)), new Blob(Uint8Array.of(2))];
+    const objectWithBoth = encodeObject(pair, { a: new LinkValue(left), b: new LinkValue(right) });
+    const objectWithLeft = encodeObject(pair, { a: new LinkValue(left), b: new LinkValue(right.link) });
+    const objectWithRight = encodeObject(pair, { a: new LinkValue(left.link), b: new LinkValue(right) });
+    const groupOf = (...members: (Blob | Link<unknown>)[]) =>
+      encodeObject(group, { members: setOf(members.map((member) => new LinkValue(member))) });
+    const linksOfWhole = new Set(
+      [groupOf(objectWithBoth), objectWithBoth, left, right, ...group.blobs, pair].map(({ link }) => link),
+    );
+
+    it.each([
+      ["each holds one of the two blobs they link to", [objectWithLeft, objectWithRight]],
+      ["one holds both blobs and the other one of them", [objectWithBoth, objectWithLeft]],
+      ["one holds an object with both blobs and the other is made of the link", [objectWithBoth, objectWithBoth.link]],
+    ])("holds one member, and the blobs that either member holds in either order, where %s", async (_, members) => {
+      for (const root of [groupOf(...members), groupOf(...members.toReversed())]) {
+        expect(root.data.members).toHaveLength(1);
+        expect(new Set((await Closure.readFrom(root)).blobs.keys())).toEqual(linksOfWhole);
+      }
+    });
+
+    it("is refused where neither member holds a blob", async () => {
+      const reading = Closure.readFrom(groupOf(objectWithLeft, objectWithLeft.link));
+      await expect(reading).rejects.toBeInstanceOf(AbsentBlob);
+      await expect(reading).rejects.toMatchObject({ link: right.link });
+    });
+  });
+
+  it("of a data object is, to the compiler, a closure of that data object", () => {
+    expectTypeOf(Closure.readFrom(heldOuter)).toEqualTypeOf<Promise<Closure<typeof heldOuter>>>();
   });
 });
 

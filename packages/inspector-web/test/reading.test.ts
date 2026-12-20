@@ -25,6 +25,9 @@ const readingAt = (blob: Blob, others: readonly Blob[] = []) => {
   return readingOf(object, new Closure(object, others), readings);
 };
 
+/** why: a closure read of a reader holds each object as one that reads from that reader, so a blob is told by its bytes. */
+const matchBlobs = (blobs: readonly Blob[]) => blobs.map(({ link, bytes }) => expect.objectContaining({ link, bytes }));
+
 const body = encodeMarkdownBody("## Identity\n");
 
 const schemes = [ed25519, eip191, solanaOffchain];
@@ -39,7 +42,7 @@ describe("the reading of an object", () => {
     expect(await readingAt(body, markdownBodySchema.blobs)).toEqual({
       kind: "read",
       as: bodyReading,
-      value: { link: body.link, blobs: [new TaggedObject(body), ...markdownBodySchema.blobs] },
+      value: { link: body.link, blobs: matchBlobs([body, ...markdownBodySchema.blobs]) },
     });
   });
 
@@ -54,7 +57,7 @@ describe("the reading of an object", () => {
     expect(await readingAt(misfit, markdownBodySchema.blobs)).toEqual({
       kind: "read",
       as: bodyReading,
-      value: { link: misfit.link, blobs: [new TaggedObject(misfit), ...markdownBodySchema.blobs] },
+      value: { link: misfit.link, blobs: matchBlobs([misfit, ...markdownBodySchema.blobs]) },
     });
   });
 

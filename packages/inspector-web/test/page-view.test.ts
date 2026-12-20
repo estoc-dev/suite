@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { encodeBundle } from "@estoc/bundle";
-import { Blob, encodeObject, LinkValue } from "@estoc/object";
+import { Blob, blobsOf, encodeObject, LinkValue, schemaRoot } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
 import { fragmentOf } from "../src/address.ts";
@@ -14,7 +14,7 @@ const photoBytes = Uint8Array.of(0, 10, 255);
 const photo = new Blob(photoBytes);
 const albumSchema = schema("Album", { cover: link() });
 const album = encodeObject(albumSchema, { cover: new LinkValue(photo.link) });
-const albumFile = new File([encodeBundle(album.link, [album, photo])], "album.eof");
+const albumFile = new File([encodeBundle(album.link, blobsOf(album, [photo]))], "album.eof");
 const albumUrl = "https://example.com/album.eof";
 const loads = new Loads();
 
@@ -100,24 +100,36 @@ describe("the view of a page", () => {
     expect(textsOf(view, "header")).toEqual([`Inspector${`album.eof · ${albumFile.size} bytes`}Open another…`]);
     expect(textsOf(view, "h1")).toEqual(["Root"]);
     expect(textsOf(view, ".head dd:first-of-type")).toEqual([album.link]);
-    expect(view.querySelectorAll(".blobs li")).toHaveLength(2);
+    expect(view.querySelectorAll(".blobs li")).toHaveLength(4);
   });
 
-  it("says of a link the file has no blob for that a bundle can leave blobs out", async () => {
-    const view = viewOf(await pageOf(loads.readFile(albumFile), albumSchema.link));
-    expect(textsOf(view, "h1")).toEqual(["Absent"]);
-    expect(textsOf(view, "main > .note")).toEqual([
-      "A bundle need not be complete: it can leave out a blob that its reader already holds.",
+  it("names a file that does not hold the closure of its root, with a blob it leaves out", async () => {
+    const file = new File([encodeBundle(album.link, [album, ...albumSchema.blobs])], "album.eof");
+    const view = viewOf(await pageOf(loads.readFile(file)));
+    expect(textsOf(view, "[role=alert] p:first-child")).toEqual([
+      `album.eof does not hold the closure of its root: no blob is given for ${photo.link}.`,
     ]);
+  });
+
+  it("names as absent a link that the closure has no blob for", async () => {
+    const view = viewOf(await pageOf(loads.readFile(albumFile), new Blob(Uint8Array.of(1)).link));
+    expect(textsOf(view, "h1")).toEqual(["Absent"]);
   });
 
   it("leads from a blob of a fetched bundle to the others at the URL of that bundle", async () => {
     const load = new Load({ kind: "fetching", name: albumUrl }, readFile(albumFile), albumUrl);
     const view = viewOf(await pageOf(load));
     expect(Array.from(view.querySelectorAll("main a"), (anchor) => anchor.getAttribute("href"))).toEqual(
-      [albumSchema.link, photo.link, album.link, albumSchema.link, photo.link].map((link) =>
-        fragmentOf({ bundleUrl: albumUrl, link }),
-      ),
+      [
+        albumSchema.link,
+        photo.link,
+        album.link,
+        albumSchema.link,
+        albumSchema.link,
+        schemaRoot.link,
+        photo.link,
+        schemaRoot.link,
+      ].map((link) => fragmentOf({ bundleUrl: albumUrl, link })),
     );
   });
 

@@ -1,11 +1,11 @@
 import { encodeBundle } from "@estoc/bundle";
-import { encodeObject } from "@estoc/object";
+import { blobsOf, encodeObject } from "@estoc/object";
 import { schema } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { Loads } from "../src/loads.ts";
 
 const album = encodeObject(schema("Album", {}), {});
-const albumFile = new File([encodeBundle(album.link, [album])], "album.eof");
+const albumFile = new File([encodeBundle(album.link, blobsOf(album))], "album.eof");
 
 describe("the loads held", () => {
   it("are found by their keys, and none by what is not the key of one", () => {

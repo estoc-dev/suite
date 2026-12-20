@@ -76,6 +76,15 @@ function failureTexts(failure: FileFailure): Child {
         cause !== undefined && h("p", { class: "note" }, messageOf(cause)),
       ];
     }
+    case "incomplete":
+      return [
+        h("p", null, name, " does not hold the closure of its root: ", messageOf(failure.error), "."),
+        h(
+          "p",
+          { class: "note" },
+          "This page reads nothing but the file, so it opens a bundle only with every blob that its root links to, directly or through others.",
+        ),
+      ];
   }
 }
 
@@ -102,7 +111,7 @@ function openView(actions: PageActions, above: Child): HTMLElement {
 }
 
 function fileView(
-  { load, bundle, blobs, link, inspection, reading }: ShownFile,
+  { load, closure, blobs, link, inspection, reading }: ShownFile,
   { followLink }: PageActions,
   frames: DrawnFrames,
 ): HTMLElement {
@@ -111,15 +120,9 @@ function fileView(
   return h(
     "main",
     null,
-    h("h1", null, link === bundle.link ? "Root" : isAbsent ? "Absent" : "Blob"),
+    h("h1", null, link === closure.root.link ? "Root" : isAbsent ? "Absent" : "Blob"),
     inspectionView(inspection, linkView, reading && readingView(reading, linkView, frames)),
-    isAbsent &&
-      h(
-        "p",
-        { class: "note" },
-        "A bundle need not be complete: it can leave out a blob that its reader already holds.",
-      ),
-    h("h2", null, "Blobs in the file ", muted(`· ${blobs.length}`)),
+    h("h2", null, "Blobs in the closure ", muted(`· ${blobs.length}`)),
     blobListView(blobs, link, linkView),
   );
 }

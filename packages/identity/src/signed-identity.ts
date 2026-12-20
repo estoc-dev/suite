@@ -61,7 +61,6 @@ export class SignedIdentities {
   }
 
   async verify(object: DataObject<typeof signedIdentitySchema>, reader: Reader): Promise<SignedIdentity> {
-    if (object.schema.link !== this.schema.link) throw new Error(`a signed identity is written to ${this.schema.link}`);
     const identity = await readObject(reader, object.data.identity.link, this.#identities.schema);
     const prior = identity.data.prior === undefined ? undefined : await this.read(identity.data.prior.link, reader);
     return new SignedIdentity(object, await this.#identities.read(identity, prior, reader));

@@ -108,7 +108,6 @@ export class Identities {
     prior: SignedIdentity | undefined,
     reader: Reader,
   ): Promise<Identity> {
-    if (object.schema.link !== this.schema.link) throw new Error(`an identity is written to ${this.schema.link}`);
     const read = (key: LinkValue<unknown>) => this.#keys.read(key.link, reader);
     return new Identity(object, prior, await read(object.data.root), await Promise.all(object.data.agents.map(read)));
   }

@@ -18,8 +18,9 @@ export const writeMessage = actionOver(
   }),
   schema("Written Message", { message: link<DataObject<typeof signatureSchema>>() }),
   async ({ actor, to, body }, tasks) => {
-    const signingActor = await actorFor(actor.link, await tasks.reading());
-    const message = await tasks.run(new WriteMessageTask(signingActor, to.link, body.link));
+    const reading = await tasks.reading();
+    const signingActor = await actorFor(actor.link, reading);
+    const message = await tasks.run(new WriteMessageTask(signingActor, to.link, await reading.readObject(body.link)));
     return { message: new LinkValue(message.link) };
   },
 ).taking("actor", signedIdentitySchema);

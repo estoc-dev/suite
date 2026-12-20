@@ -96,11 +96,11 @@ async function writeSignedNote(database: string) {
   const backend = new BlobsBackend(nodeDatabase(database));
   try {
     const store = new Store(backend);
-    await store.commit({ statements: [agentKey.link], blobs: agentKey.blobs });
+    await store.commit({ statements: [agentKey.object] });
     await store.commit({ roots: [note.link], blobs: noteBlobs });
-    await store.commit(writtenObjectsOf([note.link], 2));
-    await store.commit({ roots: [signature.link], blobs: signature.blobs });
-    await store.commit(writtenObjectsOf([signature.link], 3));
+    await store.commit(writtenObjectsOf([note], 2));
+    await store.commit({ roots: [signature.object] });
+    await store.commit(writtenObjectsOf([signature.object], 3));
   } finally {
     backend.close();
   }

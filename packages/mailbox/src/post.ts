@@ -36,14 +36,14 @@ export class Post {
     const transport = decodedTransport.object;
     const mailbox = encodeObject(mailboxSchema, {
       key: key.publicKey,
-      transport: new LinkValue(transport.link),
+      transport: new LinkValue(transport),
     });
     const secret = encodeObject(secretSchema, { bytes: secretKey });
     const object = encodeObject(mailboxKeySchema, {
-      mailbox: new LinkValue(mailbox.link),
-      secret: new LinkValue(secret.link),
+      mailbox: new LinkValue(mailbox),
+      secret: new LinkValue(secret),
     });
-    await this.#tasks.run(new RecordMailboxKeyTask(object, mailbox, [secret, transport]));
+    await this.#tasks.run(new RecordMailboxKeyTask(object, mailbox));
     return this.#inbox(mailbox, object.link, key);
   }
 
@@ -77,7 +77,7 @@ export class Outbox {
   async send(root: Link<unknown>): Promise<Delivery> {
     const closure = await (await this.#tasks.reading()).closure(root);
     await this.#mailbox.send(closure.root.link, closure.blobs.values());
-    return this.#tasks.run(new RecordOutboundTask(closure.root.link, this.mailbox));
+    return this.#tasks.run(new RecordOutboundTask(closure.root, this.#mailbox.object));
   }
 }
 

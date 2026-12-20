@@ -19,10 +19,7 @@ export const readingOf = (queryable: Queryable, at = 0): Promise<Reading> => new
 
 export async function queryableHavingSeen(...versions: readonly SignedIdentity[]): Promise<Queryable> {
   const queryable = new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
-  await queryable.store.commit({
-    roots: versions.map(({ link }) => link),
-    blobs: versions.flatMap(({ blobs }) => blobs),
-  });
+  await queryable.store.commit({ roots: versions.map(({ object }) => object) });
   return queryable;
 }
 

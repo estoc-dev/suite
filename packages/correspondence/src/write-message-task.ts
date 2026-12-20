@@ -1,5 +1,5 @@
 import type { Signature } from "@estoc/identity";
-import { blobsOf, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { encodeObject, type Link, LinkValue, type TaggedObject } from "@estoc/object";
 import type { Actor } from "@estoc/people";
 import { type Batch, joinedBatch } from "@estoc/store";
 import { type Reading, type Task, type TaskOutcome, writtenObjectsOf } from "@estoc/task";
@@ -9,9 +9,9 @@ import { messageSchema } from "./message.ts";
 export class WriteMessageTask implements Task<Signature> {
   readonly #actor: Actor;
   readonly #to: Link<unknown>;
-  readonly #body: Link<unknown>;
+  readonly #body: TaggedObject;
 
-  constructor(actor: Actor, to: Link<unknown>, body: Link<unknown>) {
+  constructor(actor: Actor, to: Link<unknown>, body: TaggedObject) {
     this.#actor = actor;
     this.#to = to;
     this.#body = body;
@@ -22,17 +22,14 @@ export class WriteMessageTask implements Task<Signature> {
     // again each time the message is sent.
     await readLatestCardGivenBy(this.#to, this.#actor.identifier, reading.snapshot);
     const message = encodeObject(messageSchema, {
-      to: new LinkValue(this.#to),
+      to: new LinkValue(await reading.readObject(this.#to)),
       body: new LinkValue(this.#body),
       at: reading.at,
     });
     const signature = await this.#actor.sign(message, reading);
     return {
       output: signature,
-      batch: joinedBatch(
-        { roots: [signature.link], blobs: [...signature.blobs, ...blobsOf(message)] },
-        writtenObjectsOf([signature.link], reading.at),
-      ),
+      batch: joinedBatch({ roots: [signature.object] }, writtenObjectsOf([signature.object], reading.at)),
     };
   }
 }

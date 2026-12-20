@@ -1,6 +1,4 @@
 import {
-  type Blob,
-  blobsOf,
   type DataObject,
   type DataOf,
   digestOf,
@@ -42,10 +40,6 @@ export class SignedIdentity extends Model<typeof signedIdentitySchema> {
   get signature(): Uint8Array {
     return this.object.data.signature;
   }
-
-  get blobs(): readonly Blob[] {
-    return blobsOf(this.object, this.identity.blobs);
-  }
 }
 
 export class SignedIdentities {
@@ -73,7 +67,7 @@ export class SignedIdentities {
   async sign(root: Signer, content?: IdentityContent): Promise<SignedIdentity> {
     const identity = this.#identities.encode(root.publicKey, content);
     const signature = await root.sign(digestOf(identity.link));
-    const data = { identity: new LinkValue(identity.link), signature };
+    const data = { identity: new LinkValue(identity.object), signature };
     return new SignedIdentity(encodeObject(this.schema, data), identity);
   }
 }

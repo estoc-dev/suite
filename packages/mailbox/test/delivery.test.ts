@@ -14,19 +14,6 @@ const mailbox = mailboxWithKey(1);
 const other = mailboxWithKey(2);
 
 describe("a delivery", () => {
-  it("has as blobs its object and the closure of its schema, and not the bundle or the mailbox it links to", () => {
-    const inbound = encodeObject(inboundSchema, {
-      bundle: new LinkValue(bundle.link),
-      at: 1000,
-      via: new LinkValue(mailbox.link),
-    });
-    const delivery = new Delivery(inbound, mailbox.link);
-    expect(delivery.blobs.map(({ link }) => link)).toEqual([
-      inbound.link,
-      ...inboundSchema.blobs.map(({ link }) => link),
-    ]);
-  });
-
   it("is refused when its Outbound links to another mailbox than it is given", () => {
     const outbound = encodeObject(outboundSchema, {
       bundle: new LinkValue(bundle.link),

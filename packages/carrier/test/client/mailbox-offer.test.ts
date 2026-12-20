@@ -1,4 +1,5 @@
 import { httpTransport } from "@estoc/mailbox/http";
+import { Closure } from "@estoc/object";
 import { hex } from "@scure/base";
 import { describe, expect, it } from "vitest";
 import { MailboxOffer } from "../../src/client/mailbox-offer.ts";
@@ -14,12 +15,10 @@ describe("a carrier's offer of mailboxes", () => {
     expect((await fetchOfferAt(origin)).object.data).toEqual({ origin, ...terms });
   });
 
-  it("has as blobs its object and the closure of its schema", async () => {
+  it("reads its closure from what the carrier answered with", async () => {
     const offer = await fetchOfferAt((await startCarrier()).origin);
-    expect(offer.blobs.map(({ link }) => link)).toEqual([
-      offer.link,
-      ...mailboxOfferSchema.blobs.map(({ link }) => link),
-    ]);
+    const { blobs } = await Closure.readFrom(offer.object);
+    expect([...blobs.keys()].sort()).toEqual([offer.link, ...mailboxOfferSchema.blobs.map(({ link }) => link)].sort());
   });
 
   it("is refused when it names another origin than the one that answered with it", async () => {

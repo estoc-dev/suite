@@ -1,4 +1,4 @@
-import { type Blob, blobsOf, type DataObject, type Link, Model, type TaggedObject } from "@estoc/object";
+import { type DataObject, type Link, Model, type TaggedObject } from "@estoc/object";
 import type { UnixMilliseconds } from "@estoc/schema";
 import type { inboundSchema } from "@estoc/task";
 import { type mailboxSchema, outboundSchema } from "./schema.ts";
@@ -30,10 +30,6 @@ export class Delivery extends Model<typeof outboundSchema | typeof inboundSchema
 
   get at(): UnixMilliseconds {
     return this.object.data.at;
-  }
-
-  get blobs(): readonly Blob[] {
-    return blobsOf(this.object);
   }
 }
 

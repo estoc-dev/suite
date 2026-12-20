@@ -1,6 +1,5 @@
 import {
   type Blob,
-  blobsOf,
   type DataObject,
   encodeObject,
   type Link,
@@ -36,8 +35,8 @@ export class Lineage extends Model<typeof lineageNodeSchema> {
     this.previous = previous;
   }
 
-  static startingWith(item: { readonly link: Link<unknown> }): Lineage {
-    return new Lineage(encodeObject(lineageNodeSchema, { item: new LinkValue(item.link) }), undefined);
+  static startingWith(item: Blob): Lineage {
+    return new Lineage(encodeObject(lineageNodeSchema, { item: new LinkValue(item) }), undefined);
   }
 
   get first(): LineageNodeObject {
@@ -52,13 +51,9 @@ export class Lineage extends Model<typeof lineageNodeSchema> {
     return this.nodes.map((node) => node.data.item.link);
   }
 
-  get blobs(): readonly Blob[] {
-    return blobsOf(this.object, this.previous?.blobs);
-  }
-
-  appending(item: { readonly link: Link<unknown> }): Lineage {
+  appending(item: Blob): Lineage {
     return new Lineage(
-      encodeObject(lineageNodeSchema, { previous: new LinkValue(this.link), item: new LinkValue(item.link) }),
+      encodeObject(lineageNodeSchema, { previous: new LinkValue(this.object), item: new LinkValue(item) }),
       this,
     );
   }

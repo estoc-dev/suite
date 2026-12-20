@@ -1,6 +1,6 @@
 import type { Signature } from "@estoc/identity";
-import type { mailboxSchema } from "@estoc/mailbox";
-import { blobsOf, type DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { mailboxSchema } from "@estoc/mailbox";
+import { type DataObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import type { Actor } from "@estoc/people";
 import { joinedBatch } from "@estoc/store";
 import { type Reading, type Task, type TaskOutcome, writtenObjectsOf } from "@estoc/task";
@@ -20,16 +20,13 @@ export class MakeCardTask implements Task<Signature> {
   async outcomeAt(reading: Reading): Promise<TaskOutcome<Signature>> {
     const card = encodeObject(cardSchema, {
       name: this.#name,
-      mailbox: new LinkValue(this.#mailbox),
+      mailbox: new LinkValue(await readObject(reading, this.#mailbox, mailboxSchema)),
       at: reading.at,
     });
     const signature = await this.#actor.sign(card, reading);
     return {
       output: signature,
-      batch: joinedBatch(
-        { roots: [signature.link], blobs: [...signature.blobs, ...blobsOf(card)] },
-        writtenObjectsOf([signature.link], reading.at),
-      ),
+      batch: joinedBatch({ roots: [signature.object] }, writtenObjectsOf([signature.object], reading.at)),
     };
   }
 }

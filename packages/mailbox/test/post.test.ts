@@ -8,6 +8,7 @@ import { nodeDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { inboundSchema, ReceiveBundleTask, Tasks } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
+import { readClosureBlobs } from "../../identity/test/fixtures.ts";
 import {
   MailboxKey,
   mailboxAt,
@@ -26,7 +27,7 @@ const note = schema("Note", { text: string() });
 const alice = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
 const hello = encodeObject(note, { text: "hello, Bob" });
 const signature = await signatures.sign(hello, alice, await publish(alice, { at: 0 }));
-const signatureBlobs = [...signature.blobs, hello, ...note.blobs];
+const signatureBlobs = await readClosureBlobs(signature.object);
 const bob = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(2));
 
 async function postAt(
@@ -303,7 +304,12 @@ describe("an inbox", () => {
   it("keeps nothing of a bundle that leaves out a blob in its root's closure that the store does not hold", async () => {
     const network = new MemoryNetwork();
     const { queryable, queue, inbox } = await openReceiver(network);
-    await sendTo(network, queryable, inbox.mailbox, [...signature.blobs, ...note.blobs]);
+    await sendTo(
+      network,
+      queryable,
+      inbox.mailbox,
+      signatureBlobs.filter(({ link }) => link !== hello.link),
+    );
 
     expect(await inbox.receive(queue.takeOne())).toBeUndefined();
     expect(await recordedIn(queryable)).toEqual([inbox.key, inbox.mailbox].sort());

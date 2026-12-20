@@ -1,5 +1,5 @@
 import { ed25519, eip191, type signatureSchema, type signedIdentitySchema } from "@estoc/identity";
-import { type Blob, blobsOf, type DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { type DataObject, encodeObject, LinkValue, TaggedObject } from "@estoc/object";
 import { ascending, FunctionTable, heldBlobs, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
@@ -49,26 +49,22 @@ const signaturesHonoredAsOfArrival = signaturesHonoredAsOfArrivalAmong(verifiedS
 
 const envelopeSchema = schema("Envelope", { enclosed: link() });
 
-interface HeldObject {
-  readonly link: Link<unknown>;
-  readonly blobs: readonly Blob[];
-}
+type Held = TaggedObject | { readonly object: TaggedObject };
+
+const objectOf = (held: Held): TaggedObject => (held instanceof TaggedObject ? held : held.object);
 
 const emptyQueryable = () =>
   new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
 
-async function write(queryable: Queryable, ...held: readonly HeldObject[]): Promise<void> {
-  await queryable.store.commit({
-    roots: held.map(({ link }) => link),
-    blobs: [...blobsOf(hello), ...blobsOf(card), ...held.flatMap(({ blobs }) => blobs)],
-  });
+async function write(queryable: Queryable, ...held: readonly Held[]): Promise<void> {
+  await queryable.store.commit({ roots: held.map(objectOf) });
 }
 
-async function queryableHolding(...arrivals: readonly (readonly [HeldObject, number])[]): Promise<Queryable> {
+async function queryableHolding(...arrivals: readonly (readonly [Held, number])[]): Promise<Queryable> {
   const queryable = emptyQueryable();
   for (const [held, at] of arrivals) {
     await write(queryable, held);
-    await queryable.store.commit(writtenObjectsOf([held.link], at));
+    await queryable.store.commit(writtenObjectsOf([objectOf(held)], at));
   }
   return queryable;
 }
@@ -112,8 +108,7 @@ describe("the signatures honored as of when each came, among verified ones", () 
 
   it("hold a signature that came in the closure of what was written before that identity version", async () => {
     const { first, second, signature } = await chain();
-    const envelope = encodeObject(envelopeSchema, { enclosed: new LinkValue(signature.link) });
-    const enclosing = { link: envelope.link, blobs: [...blobsOf(envelope), ...signature.blobs] };
+    const enclosing = encodeObject(envelopeSchema, { enclosed: new LinkValue(signature.object) });
     expect(await signaturesIn(await queryableHolding([first, 1], [enclosing, 5], [second, 9]))).toEqual([
       signature.link,
     ]);
@@ -185,7 +180,7 @@ describe("the signatures honored as of when each came, among verified ones", () 
     const queryable = await queryableHolding([first, 1], [signature, 5], [second, 9]);
     expect(await signaturesIn(queryable)).toEqual([signature.link]);
     await write(queryable, third);
-    await queryable.store.commit(writtenObjectsOf([third.link], 12));
+    await queryable.store.commit(writtenObjectsOf([third.object], 12));
     expect(await signaturesIn(queryable)).toEqual([signature.link]);
   });
 

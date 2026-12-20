@@ -32,6 +32,13 @@ const noBatchAfterAnswer = "a task run after the action answered proposes no bat
 
 const taskProposing = (batch: Batch): Task<void> => ({ outcomeAt: async () => ({ output: undefined, batch }) });
 
+const taskRecordingWrittenObject = (object: Link<unknown>, at: number): Task<void> => ({
+  outcomeAt: async (reading) => ({
+    output: undefined,
+    batch: writtenObjectsOf([await reading.readObject(object)], at),
+  }),
+});
+
 const addingBatch = (name: string): Batch => ({
   roots: [card(name).link],
   blobs: [card(name), ...cardSchema.blobs],
@@ -42,7 +49,7 @@ const addedCardNamed = (name: string) => ({ card: new LinkValue(card(name).link)
 const taskWritingCard = (name: string): Task<ReturnType<typeof addedCardNamed>> => ({
   outcomeAt: async ({ at }) => ({
     output: addedCardNamed(name),
-    batch: joinedBatch(addingBatch(name), writtenObjectsOf([card(name).link], at)),
+    batch: joinedBatch(addingBatch(name), writtenObjectsOf([card(name)], at)),
   }),
 });
 
@@ -145,12 +152,12 @@ describe("an action performed in the tasks of a store", () => {
       const once = function* <T>(links: readonly T[]) {
         yield* links;
       };
-      const { statements = [], blobs } = writtenObjectsOf([card("ace").link], 0);
+      const { statements } = writtenObjectsOf([card("ace")], 0);
       await tasks.run(
         taskProposing({
           roots: once(cards.map(({ link }) => link)),
-          statements: once([...statements]),
-          blobs: [...cards, ...cardSchema.blobs, ...blobs],
+          statements: once(statements),
+          blobs: [...cards, ...cardSchema.blobs],
         }),
       );
       return {};
@@ -192,9 +199,8 @@ describe("an action performed in the tasks of a store", () => {
 
   it("gives the commits of tasks under way at once, in either order", async () => {
     const addBoth = actionOver(schema("Add Both Cards", {}), schema("Added Both Cards", {}), async (_, tasks) => {
-      const { statements = [], blobs } = writtenObjectsOf([card("ace").link], 0);
       await Promise.all([
-        tasks.run(taskProposing({ statements, blobs: [...blobs, card("ace"), ...cardSchema.blobs] })),
+        tasks.run(taskProposing(writtenObjectsOf([card("ace")], 0))),
         tasks.run(taskAddingCard("king")),
       ]);
       return {};
@@ -223,7 +229,7 @@ describe("an action performed in the tasks of a store", () => {
       followUps.push(
         tasks
           .run(taskAddingCard(name))
-          .then(() => tasks.run(taskProposing(writtenObjectsOf([card(name).link], 0))))
+          .then(() => tasks.run(taskProposing(writtenObjectsOf([card(name)], 0))))
           .catch((error: unknown) => error),
       );
       return { card: new LinkValue(card(name).link) };
@@ -318,7 +324,7 @@ describe("an action performed in the tasks of a store", () => {
       async ({ first, second }, tasks) => {
         const firstOutcome = await perform(tasks, addCard, { name: first });
         const firstCard = firstOutcome.result.data.card;
-        await tasks.run(taskProposing(writtenObjectsOf([firstCard.link], 1)));
+        await tasks.run(taskRecordingWrittenObject(firstCard.link, 1));
         const secondOutcome = await perform(tasks, addCard, { name: second });
         return { cards: [firstCard, secondOutcome.result.data.card] };
       },
@@ -412,7 +418,7 @@ const dealOfAnything = actionOver(
   schema("Deal", { top: link<Card>(), rest: array(link<Card>()), to: link() }),
   schema("Dealt Hand", { size: integer() }),
   async ({ top, rest }, tasks) => {
-    await tasks.run(taskProposing(writtenObjectsOf([top.link], 0)));
+    await tasks.run(taskRecordingWrittenObject(top.link, 0));
     return { size: 1 + rest.length };
   },
 );

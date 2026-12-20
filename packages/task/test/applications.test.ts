@@ -103,7 +103,7 @@ describe("an object slipped into a bundle", () => {
     const bob = newQueryable();
     const contact = encodeObject(contactSchema, { name: "Alice" });
     await bob.store.commit({ roots: [contact.link], blobs: [contact, ...schemas] });
-    await bob.store.commit(writtenObjectsOf([contact.link], Date.now()));
+    await bob.store.commit(writtenObjectsOf([contact], Date.now()));
 
     const slippedContact = encodeObject(contactSchema, { name: "Mallory, a friend of Bob's" });
     const reply = replyTo(slippedContact, "a friend of yours");

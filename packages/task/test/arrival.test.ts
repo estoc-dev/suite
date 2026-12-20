@@ -50,7 +50,7 @@ function sides() {
     },
     async record(at: number, root: DataObject, ...others: readonly DataObject[]) {
       await queryable.store.commit({ roots: [root.link], blobs: blobsWith(root, ...others) });
-      await queryable.store.commit(writtenObjectsOf([root.link], at));
+      await queryable.store.commit(writtenObjectsOf([root], at));
     },
   };
 }
@@ -120,7 +120,7 @@ describe("when something came to a user's devices, by the records of a store", (
       enclosedNote: new LinkValue(image.link),
     });
     await queryable.store.commit({ roots: [hello.link], blobs: [image, ...blobsWith(hello, ada)] });
-    await queryable.store.commit(writtenObjectsOf([hello.link], 7));
+    await queryable.store.commit(writtenObjectsOf([hello], 7));
 
     expect(await timesIn(await snapshot(), image.link)).toEqual([7]);
   });
@@ -130,7 +130,7 @@ describe("when something came to a user's devices, by the records of a store", (
     const image = new Blob(new TextEncoder().encode("an image"));
     await queryable.store.commit({ roots: [image.link], blobs: [image] });
     const snapshotOfHeld = await snapshot();
-    await queryable.store.commit(writtenObjectsOf([image.link], 3));
+    await queryable.store.commit(writtenObjectsOf([image], 3));
 
     expect(await timesIn(snapshotOfHeld, image.link)).toEqual([]);
     expect(await timesIn(await snapshot(), image.link)).toEqual([3]);
@@ -146,9 +146,9 @@ describe("when something came to a user's devices, by the records of a store", (
       enclosedNote: new LinkValue(image.link),
     });
     await queryable.store.commit({ roots: [image.link], blobs: [image] });
-    await queryable.store.commit(writtenObjectsOf([image.link], 3));
+    await queryable.store.commit(writtenObjectsOf([image], 3));
     await receive(7, hello, ada, image);
-    await queryable.store.commit(writtenObjectsOf([image.link], 9));
+    await queryable.store.commit(writtenObjectsOf([image], 9));
 
     const snapshotOfAll = await snapshot();
     expect(await timesIn(snapshotOfAll, image.link)).toEqual([3]);
@@ -175,7 +175,7 @@ describe("when something came to a user's devices, by the records of a store", (
     const queryable = new TableQueryable(new Store(backend));
     const ada = card("Ada");
     await queryable.store.commit({ roots: [ada.link], blobs: blobsWith(ada) });
-    await queryable.store.commit(writtenObjectsOf([ada.link], 7));
+    await queryable.store.commit(writtenObjectsOf([ada], 7));
     const snapshotBefore = await snapshotOf(queryable);
     isRevisionGiven = false;
 

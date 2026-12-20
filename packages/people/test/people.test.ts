@@ -33,7 +33,7 @@ describe("the index of the people of a store", () => {
       new Store(new BlobsBackend(nodeDatabase())),
       new FunctionTable(peopleFunctions),
     );
-    await queryable.store.commit({ roots: [second.link, forged.link], blobs: [...second.blobs, forged] });
+    await queryable.store.commit({ roots: [second.object, forged] });
 
     const snapshot = new QueryableSnapshot(queryable, await queryable.store.snapshot());
     const signedIdentitiesOfRows = [];
@@ -57,7 +57,7 @@ describe("a person of a store, found by their identifier", () => {
       new Store(new BlobsBackend(nodeDatabase())),
       new FunctionTable(peopleFunctions),
     );
-    await queryable.store.commit({ roots: [later.link], blobs: [...later.blobs] });
+    await queryable.store.commit({ roots: [later.object] });
 
     const people = peopleIn(await readingOf(queryable));
     const person = await people.personIdentifiedBy(published.identity.identifier);
@@ -74,7 +74,7 @@ describe("a person of a store, found by their identifier", () => {
       new Store(new BlobsBackend(nodeDatabase())),
       new FunctionTable(peopleFunctions),
     );
-    await queryable.store.commit({ roots: [ofOther.link], blobs: [...ofOther.blobs] });
+    await queryable.store.commit({ roots: [ofOther.object] });
 
     const people = peopleIn(await readingOf(queryable));
     expect(await people.personIdentifiedBy(published.identity.identifier)).toBeUndefined();
@@ -92,7 +92,7 @@ describe("a signature by an agent, checked against the people of a store", () =>
       new Store(new BlobsBackend(nodeDatabase())),
       new FunctionTable(peopleFunctions),
     );
-    await queryable.store.commit({ roots: [listing.link], blobs: [...listing.blobs] });
+    await queryable.store.commit({ roots: [listing.object] });
 
     await expect(checkHonors(peopleIn(await readingOf(queryable)), byAgent)).resolves.toBeUndefined();
   });
@@ -105,7 +105,7 @@ describe("a signature by an agent, checked against the people of a store", () =>
       new Store(new BlobsBackend(nodeDatabase())),
       new FunctionTable(peopleFunctions),
     );
-    await queryable.store.commit({ roots: [withoutAgent.link], blobs: [...withoutAgent.blobs] });
+    await queryable.store.commit({ roots: [withoutAgent.object] });
 
     await expect(checkHonors(peopleIn(await readingOf(queryable)), byAgent)).rejects.toThrow(
       `the signature by ${byAgent.key.link} is not honored by the identity versions of ${listing.identity.identifier}`,
@@ -129,13 +129,13 @@ describe("an actor signing with a signer", () => {
       new Store(new BlobsBackend(nodeDatabase())),
       new FunctionTable(peopleFunctions),
     );
-    await queryable.store.commit({ roots: [listing.link], blobs: [...listing.blobs] });
+    await queryable.store.commit({ roots: [listing.object] });
     const actor = actorSigningWith(agent, listing.identity.identifier);
     const earlier = await readingOf(queryable);
     expect((await actor.sign(hello, earlier)).signedIdentity.link).toBe(listing.link);
 
     const later = await publish(root, { prior: listing, agents: [agent.publicKey], at: 2_000 });
-    await queryable.store.commit({ roots: [later.link], blobs: [...later.blobs] });
+    await queryable.store.commit({ roots: [later.object] });
     expect((await actor.sign(hello, earlier)).signedIdentity.link).toBe(listing.link);
     const reading = await readingOf(queryable);
     const signature = await actor.sign(hello, reading);
@@ -149,10 +149,10 @@ describe("an actor signing with a signer", () => {
       new Store(new BlobsBackend(nodeDatabase())),
       new FunctionTable(peopleFunctions),
     );
-    await queryable.store.commit({ roots: [listing.link], blobs: [...listing.blobs] });
+    await queryable.store.commit({ roots: [listing.object] });
     const actor = actorSigningWith(agent, listing.identity.identifier);
     const withoutAgent = await publish(root, { prior: listing, at: 2_000 });
-    await queryable.store.commit({ roots: [withoutAgent.link], blobs: [...withoutAgent.blobs] });
+    await queryable.store.commit({ roots: [withoutAgent.object] });
 
     await expect(actor.sign(hello, await readingOf(queryable))).rejects.toThrow(
       `the signer's key does not sign for ${withoutAgent.identity.link}`,

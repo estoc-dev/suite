@@ -1,6 +1,6 @@
 import { encodeMarkdownBody, postSchema } from "@estoc/blog";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { Blob, blobsOf, encodeObject, LinkValue } from "@estoc/object";
+import { Blob, encodeObject, LinkValue } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, joinedBatch, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -30,11 +30,9 @@ async function writePost(store: Store, day: number, text: string): Promise<void>
   const post = encodeObject(postSchema, {
     title: `Post ${day + 1}`,
     publishedOn: new Date(at).toISOString().slice(0, 10),
-    body: new LinkValue(body.link),
+    body: new LinkValue(body),
   });
-  await store.commit(
-    joinedBatch({ roots: [post.link], blobs: [...blobsOf(post), ...blobsOf(body)] }, writtenObjectsOf([post.link], at)),
-  );
+  await store.commit(joinedBatch({ roots: [post] }, writtenObjectsOf([post], at)));
 }
 
 async function writeSample(store: Store): Promise<void> {
@@ -49,27 +47,19 @@ async function writeSample(store: Store): Promise<void> {
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="3"/></svg>',
     ),
   );
-  const photo = encodeObject(photoSchema, { caption: "A circle", image: new LinkValue(image.link) });
-  await store.commit(
-    joinedBatch(
-      { roots: [photo.link], blobs: [...blobsOf(photo), image] },
-      writtenObjectsOf([photo.link], firstDay + 121 * DAY),
-    ),
-  );
+  const photo = encodeObject(photoSchema, { caption: "A circle", image: new LinkValue(image) });
+  await store.commit(joinedBatch({ roots: [photo] }, writtenObjectsOf([photo], firstDay + 121 * DAY)));
 
   const { publish, secretKeys, signatures } = identityKit;
   const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
   // why: recorded as the Generate Key action records a key, from a secret fixed here since the action
   // draws another each run.
   const agentKey = secretKeys.encode(ed25519, new Uint8Array(32).fill(2));
-  await store.commit({ statements: [agentKey.link], blobs: agentKey.blobs });
+  await store.commit({ statements: [agentKey.object] });
   const agent = agentKey.signer;
   const signedIdentity = await publish(root, { agents: [agent.publicKey], at: firstDay });
   const signature = await signatures.sign(photo, agent, signedIdentity);
   await store.commit(
-    joinedBatch(
-      { roots: [signature.link], blobs: signature.blobs },
-      writtenObjectsOf([signature.link], firstDay + 122 * DAY),
-    ),
+    joinedBatch({ roots: [signature.object] }, writtenObjectsOf([signature.object], firstDay + 122 * DAY)),
   );
 }

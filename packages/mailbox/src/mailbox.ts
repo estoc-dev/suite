@@ -1,6 +1,5 @@
 import {
   type Blob,
-  blobsOf,
   DataObject,
   type DataOf,
   type Link,
@@ -59,7 +58,6 @@ export interface Options {
 
 export class Mailbox extends Model<typeof mailboxSchema> {
   readonly #key: MailboxPublicKey;
-  readonly #transport: DataObject;
   readonly #route: Route;
 
   constructor(
@@ -73,12 +71,7 @@ export class Mailbox extends Model<typeof mailboxSchema> {
     if (object.data.transport.link !== transport.link)
       throw new Error(`${object.link} does not link to ${transport.link} as its transport`);
     this.#key = key;
-    this.#transport = transport;
     this.#route = implementation.routeTo(transport.data);
-  }
-
-  get blobs(): readonly Blob[] {
-    return blobsOf(this.object, blobsOf(this.#transport));
   }
 
   async send(root: Link<unknown>, blobs: Iterable<Blob>): Promise<void> {

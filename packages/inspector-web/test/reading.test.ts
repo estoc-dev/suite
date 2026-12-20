@@ -2,7 +2,6 @@ import { encodeMarkdownBody, markdownBodySchema } from "@estoc/blog";
 import { ed25519, eip191, loadIdentity, SoftwareSigner, signatureSchema, solanaOffchain } from "@estoc/identity";
 import {
   Blob,
-  blobsOf,
   Closure,
   encodeObject,
   type Link,
@@ -13,6 +12,7 @@ import {
 } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
+import { readClosureBlobs } from "../../identity/test/fixtures.ts";
 import { bodyReading } from "../src/body-reading.ts";
 import { readingOf } from "../src/reading.ts";
 import { readings } from "../src/readings.ts";
@@ -68,7 +68,7 @@ describe("the reading of an object", () => {
       const agent = SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(2));
       const signedIdentity = await publish(root, { agents: [agent.publicKey], at: 1763078400000 });
       const signature = await signatures.sign(body, agent, signedIdentity);
-      expect(await readingAt(signature.object, [...signature.blobs, ...blobsOf(body)])).toMatchObject({
+      expect(await readingAt(signature.object, await readClosureBlobs(signature.object))).toMatchObject({
         kind: "read",
         as: signatureReading,
         value: {
@@ -83,8 +83,7 @@ describe("the reading of an object", () => {
 
   it("is the signature where the reader gives a later identity version that does not list its key", async () => {
     const later = await publish(root, { prior: signedIdentity, at: 1763164800000 });
-    const closure = new Closure(signature.object, [...signature.blobs, ...blobsOf(body)]);
-    const reader = readerOf([...closure.blobs.values(), ...later.blobs]);
+    const reader = readerOf([...(await readClosureBlobs(signature.object)), ...(await readClosureBlobs(later.object))]);
     expect(await readingOf(signature.object, reader, readings)).toMatchObject({
       kind: "read",
       as: signatureReading,
@@ -99,7 +98,7 @@ describe("the reading of an object", () => {
       object: new LinkValue(signature.signedObject),
       signature: bytes,
     });
-    expect(await readingAt(altered, [...signatureSchema.blobs, ...signedIdentity.blobs, ...blobsOf(body)])).toEqual({
+    expect(await readingAt(altered, await readClosureBlobs(signature.object))).toEqual({
       kind: "unread",
       as: signatureReading,
       error: new Error(`the signature does not verify for ${body.link}`),

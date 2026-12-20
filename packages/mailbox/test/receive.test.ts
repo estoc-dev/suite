@@ -6,6 +6,7 @@ import { nodeDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { inboundSchema, perform, Tasks } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
+import { readClosureBlobs } from "../../identity/test/fixtures.ts";
 import { mailboxAt, mailboxKeySchema, Post, receive } from "../src/index.ts";
 import { MemoryNetwork } from "./memory-network.ts";
 import { recordedIn } from "./recorded.ts";
@@ -15,7 +16,7 @@ const note = schema("Note", { text: string() });
 const alice = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
 const hello = encodeObject(note, { text: "hello, Bob" });
 const signature = await signatures.sign(hello, alice, await publish(alice, { at: 0 }));
-const signatureBlobs = [...signature.blobs, hello, ...note.blobs];
+const signatureBlobs = await readClosureBlobs(signature.object);
 
 async function openReceiver(network = new MemoryNetwork()) {
   const queryable = new TableQueryable(new Store(new BlobsBackend(nodeDatabase())));
@@ -78,7 +79,7 @@ describe("Receive", () => {
 
   it("gives no Inbound of a bundle that leaves out a blob that its root links to and the store does not hold, and commits nothing", async () => {
     const { queryable, tasks, mailboxKey, sendToIt } = await openReceiver();
-    const ciphertext = await sendToIt([...signature.blobs, ...note.blobs]);
+    const ciphertext = await sendToIt(signatureBlobs.filter(({ link }) => link !== hello.link));
 
     const { result, commits } = await perform(tasks, receive, { mailboxKey, ciphertext });
     expect(result.data).toEqual({});

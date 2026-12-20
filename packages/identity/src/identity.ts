@@ -1,14 +1,4 @@
-import {
-  type Blob,
-  blobsOf,
-  type DataObject,
-  type DataOf,
-  encodeObject,
-  type Link,
-  LinkValue,
-  Model,
-  type Reader,
-} from "@estoc/object";
+import { type DataObject, type DataOf, encodeObject, type Link, LinkValue, Model, type Reader } from "@estoc/object";
 import { array, link, optional, schema, type UnixMilliseconds, unixMilliseconds } from "@estoc/schema";
 import type { PublicKey } from "./key/interface.ts";
 import type { Key, Keys } from "./key/keys.ts";
@@ -64,14 +54,6 @@ export class Identity extends Model<typeof identitySchema> {
     return [this.root, ...this.agents];
   }
 
-  get blobs(): readonly Blob[] {
-    const parts = [this.root, ...this.agents, ...(this.prior === undefined ? [] : [this.prior])];
-    return blobsOf(
-      this.object,
-      parts.flatMap(({ blobs }) => blobs),
-    );
-  }
-
   hasSigner(key: Key): boolean {
     return this.signers.some(({ link }) => link === key.link);
   }
@@ -95,9 +77,9 @@ export class Identities {
     const rootKey = this.#keys.encode(root);
     const agentKeys = agents.map((agent) => this.#keys.encode(agent));
     const data: IdentityData = {
-      ...(prior === undefined ? {} : { prior: new LinkValue(prior.link) }),
-      root: new LinkValue(rootKey.link),
-      agents: agentKeys.map(({ link }) => new LinkValue(link)),
+      ...(prior === undefined ? {} : { prior: new LinkValue(prior.object) }),
+      root: new LinkValue(rootKey.object),
+      agents: agentKeys.map(({ object }) => new LinkValue(object)),
       at,
     };
     return new Identity(encodeObject(this.schema, data), prior, rootKey, agentKeys);

@@ -34,15 +34,11 @@ describe("a Markdown body", () => {
     expect(body.data).toEqual({ text: "## Identity\n" });
   });
 
-  it("is read as a model that holds its object, and has as blobs the object and the closure of its schema", async () => {
+  it("is read as a model that holds its object", async () => {
     const object = encodeMarkdownBody("## Identity\n");
     const body = await bodies.read(object.link, indexBlobs([object]));
     expect(body.link).toBe(object.link);
     expect(body.object.data).toEqual({ text: "## Identity\n" });
-    expect(body.blobs.map(({ link }) => link)).toEqual([
-      object.link,
-      ...markdownBodySchema.blobs.map(({ link }) => link),
-    ]);
   });
 
   it("reads as headings, lists, links and code in HTML", async () => {

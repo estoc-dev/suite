@@ -1,5 +1,5 @@
 import { httpTransport } from "@estoc/mailbox/http";
-import { type Blob, blobsOf, DataObject, encodeObject, Model } from "@estoc/object";
+import { DataObject, encodeObject, Model, TaggedObject } from "@estoc/object";
 
 import { hex } from "@scure/base";
 import { CarrierOrigin } from "../carrier-origin.ts";
@@ -14,10 +14,6 @@ export class MailboxOffer extends Model<typeof mailboxOfferSchema> {
     this.#origin = new CarrierOrigin(object.data.origin);
   }
 
-  get blobs(): readonly Blob[] {
-    return blobsOf(this.object);
-  }
-
   /**
    * why: where the offer came from is not asked, as the carrier at the origin that it names opens a mailbox
    * only by the offer that it makes itself.
@@ -29,8 +25,8 @@ export class MailboxOffer extends Model<typeof mailboxOfferSchema> {
 }
 
 export async function fetchMailboxOfferAt(origin: CarrierOrigin): Promise<MailboxOffer> {
-  const { root } = await fetchBundle(origin.urlAt("/"));
-  const object = new DataObject(root, mailboxOfferSchema);
+  const bundle = await fetchBundle(origin.urlAt("/"));
+  const object = new DataObject(new TaggedObject(bundle.root, bundle), mailboxOfferSchema);
   if (object.data.origin !== origin.toString())
     throw new Error(`the Mailbox offer at ${origin} names ${object.data.origin}`);
   return new MailboxOffer(object);

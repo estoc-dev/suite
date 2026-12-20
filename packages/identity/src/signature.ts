@@ -1,6 +1,5 @@
 import {
   type Blob,
-  blobsOf,
   type DataObject,
   type DataOf,
   digestOf,
@@ -64,10 +63,6 @@ export class Signature extends Model<typeof signatureSchema> {
   get signature(): Uint8Array {
     return this.object.data.signature;
   }
-
-  get blobs(): readonly Blob[] {
-    return blobsOf(this.object, this.signedIdentity.blobs);
-  }
 }
 
 /**
@@ -94,16 +89,12 @@ export class Signatures {
     return this.verify(await readObject(reader, link, this.schema), reader);
   }
 
-  async sign(
-    object: { readonly link: Link<unknown> },
-    signer: Signer,
-    signedIdentity: SignedIdentity,
-  ): Promise<Signature> {
+  async sign(object: Blob, signer: Signer, signedIdentity: SignedIdentity): Promise<Signature> {
     const key = signedIdentity.identity.signers.find((listed) => isSameKey(listed, signer.publicKey));
     if (key === undefined) throw new Error(`the signer's key does not sign for ${signedIdentity.identity.link}`);
     const data = {
-      signedIdentity: new LinkValue(signedIdentity.link),
-      object: new LinkValue(object.link),
+      signedIdentity: new LinkValue(signedIdentity.object),
+      object: new LinkValue(object),
       signature: concatBytes(
         digestOf(key.link),
         await signer.sign(digestOf(object.link), digestOf(signedIdentity.link)),

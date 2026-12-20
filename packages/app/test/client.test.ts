@@ -153,7 +153,7 @@ describe("a client of a runtime", () => {
 
   it("reads a page at the revision of an earlier one as that page, whatever was written since", async () => {
     const queryable = await queryableOfNote();
-    await queryable.store.commit(writtenObjectsOf([note.link], 1));
+    await queryable.store.commit(writtenObjectsOf([note], 1));
     const client = clientOf(queryable);
     const earlier = {
       blobs: await client.page("Blobs", 0, 2),
@@ -198,16 +198,16 @@ describe("a client of a runtime", () => {
 
   it("reads a page of Records as a row for each statement recorded, the last recorded first, with its schema and the revision of its Record", async () => {
     const queryable = await queryableOfNote();
-    const first = writtenObjectsOf([note.link], 1);
-    const second = writtenObjectsOf([image.link], 2);
+    const first = writtenObjectsOf([note], 1);
+    const second = writtenObjectsOf([image], 2);
     await queryable.store.commit(first);
     await queryable.store.commit(second);
     const client = clientOf(queryable);
     const page = await client.page("Records", 0, 10);
     expect(page).toMatchObject({ start: 0, rowCount: 2, revision: 3 });
-    const rowsAt = (revision: number, statements: Iterable<Link<unknown>> = []) =>
-      Array.from(statements, (statement) => ({
-        statement: new LinkValue(statement),
+    const rowsAt = (revision: number, statements: Iterable<TaggedObject> = []) =>
+      Array.from(statements, ({ link }) => ({
+        statement: new LinkValue(link),
         schema: new LinkValue(writtenObjectSchema.link),
         revision,
       }));
@@ -239,22 +239,24 @@ describe("a client of a runtime", () => {
       }
     })(nodeDatabase());
     const queryable = await queryableOfNote(backend);
-    await queryable.store.commit(writtenObjectsOf([note.link], 1));
+    await queryable.store.commit(writtenObjectsOf([note], 1));
     const client = clientOf(queryable);
     const earlier = await client.page("Records", 0, 1);
-    const later = writtenObjectsOf([image.link], 2);
+    const later = writtenObjectsOf([image], 2);
     recordAfterReading = () => queryable.store.commit(later);
     expect(await client.page("Records", 0, 1)).toEqual(earlier);
     const page = await client.page("Records", 0, 1);
     expect(page).toMatchObject({ start: 0, rowCount: 2, revision: earlier.revision + 1 });
-    expect(recordedStatementsIn(page.rows).map(({ statement }) => statement.link)).toEqual(later.statements);
+    expect(recordedStatementsIn(page.rows).map(({ statement }) => statement.link)).toEqual(
+      later.statements.map(({ link }) => link),
+    );
   });
 
   it("reads no blob of the store again for a page of Records or of Blobs, once the records were listed", async () => {
     const requestedLinks: Link<unknown>[] = [];
     const queryable = await queryableOfNote(backendNoting(requestedLinks));
-    await queryable.store.commit(writtenObjectsOf([note.link], 1));
-    await queryable.store.commit(writtenObjectsOf([image.link], 2));
+    await queryable.store.commit(writtenObjectsOf([note], 1));
+    await queryable.store.commit(writtenObjectsOf([image], 2));
     const client = clientOf(queryable);
     await client.page("Records", 0, 10);
     requestedLinks.length = 0;

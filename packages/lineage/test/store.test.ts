@@ -50,11 +50,8 @@ const newQueryable = (...functions: readonly NamedFunction<SchemaObject>[]) =>
   );
 
 async function recordHeads(queryable: Queryable, ...chains: readonly Lineage[]) {
-  const heads = chains.map(({ link }) => link);
-  await queryable.store.commit({
-    roots: heads,
-    blobs: [...chains.flatMap(({ blobs }) => blobs), first, second, third, other, ...note.blobs],
-  });
+  const heads = chains.map(({ object }) => object);
+  await queryable.store.commit({ roots: heads });
   await queryable.store.commit(writtenObjectsOf(heads, Date.now()));
 }
 
@@ -135,11 +132,8 @@ describe("an index that reads by a schema lineage", () => {
     await recordHeads(queryable, Lineage.startingWith(first));
     const untitledObject = encodeObject(note, { text: "untitled" });
     const titledObject = encodeObject(titledNote, { title: "Greeting", body: "titled" });
-    await queryable.store.commit({
-      roots: [untitledObject.link, titledObject.link],
-      blobs: [untitledObject, titledObject, ...notes.blobs],
-    });
-    await queryable.store.commit(writtenObjectsOf([untitledObject.link, titledObject.link], Date.now()));
+    await queryable.store.commit({ roots: [untitledObject, titledObject] });
+    await queryable.store.commit(writtenObjectsOf([untitledObject, titledObject], Date.now()));
     const titledNotes = writtenObjects.rowsOfFunction(titledNotesOfObject);
     const rows: DataOf<typeof titledRowSchema>[] = [];
     for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(

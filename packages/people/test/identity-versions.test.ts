@@ -1,5 +1,14 @@
 import { ed25519, eip191, type SignedIdentity } from "@estoc/identity";
-import { Blob, digestOf, type Link, LinkValue, ObjectValue, objectFormat, type ValueMap } from "@estoc/object";
+import {
+  Blob,
+  digestOf,
+  type Link,
+  LinkValue,
+  ObjectValue,
+  objectFormat,
+  type TaggedObject,
+  type ValueMap,
+} from "@estoc/object";
 import { FunctionTable, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -48,7 +57,10 @@ async function readingOf(queryable: Queryable, rows: Rows<typeof identityVersion
   return data;
 }
 
-async function queryableHolding(roots: readonly Link<unknown>[], blobs: readonly Blob[]): Promise<Queryable> {
+async function queryableHolding(
+  roots: readonly (Link<unknown> | TaggedObject)[],
+  blobs: readonly Blob[] = [],
+): Promise<Queryable> {
   const queryable = new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
   await queryable.store.commit({ roots, blobs: [...blobs, ...signedIdentities.schema.blobs] });
   return queryable;
@@ -61,7 +73,7 @@ describe("the index of identity versions", () => {
     const first = await publish(signer(ed25519, 5), { at: 2_000 });
     const second = await publish(signer(ed25519, 5), { prior: first, at: 3_000 });
     const ofAnother = await publish(signer(ed25519, 6), { at: 1_000 });
-    const queryable = await queryableHolding([ofAnother.link, second.link], [...ofAnother.blobs, ...second.blobs]);
+    const queryable = await queryableHolding([ofAnother.object, second.object]);
 
     const data = await readingOf(queryable, identityVersions);
     expect(data).toHaveLength(3);
@@ -75,37 +87,37 @@ describe("the index of identity versions", () => {
     ["with agents", () => publish(root, { agents: [key(ed25519, 2)], at: 1_000 })],
   ])("gives the row of an identity version %s", async (_, signIdentity) => {
     const signedIdentity = await signIdentity();
-    const queryable = await queryableHolding([signedIdentity.link], signedIdentity.blobs);
+    const queryable = await queryableHolding([signedIdentity.object]);
     expect(await readingOf(queryable, identityVersions)).toEqual([identityVersionOf(signedIdentity)]);
   });
 
   it("gives no row of a Signed Identity that another key signed", async () => {
-    const { identity, blobs } = await publish(root, { at: 1_000 });
+    const { identity } = await publish(root, { at: 1_000 });
     const forgedBlob = writtenSigned({
       identity: new LinkValue(identity.link),
       signature: await signer(ed25519, 9).sign(digestOf(identity.link)),
     });
-    const queryable = await queryableHolding([forgedBlob.link], [forgedBlob, ...blobs]);
+    const queryable = await queryableHolding([forgedBlob.link, identity.object], [forgedBlob]);
     expect(await readingOf(queryable, identityVersions)).toEqual([]);
   });
 
   it("gives no row of a Signed Identity that names what is not an identity", async () => {
     const rootKey = keys.encode(root.publicKey);
     const signedIdentityBlob = unsignedOf(rootKey.link);
-    const queryable = await queryableHolding([signedIdentityBlob.link], [signedIdentityBlob, ...rootKey.blobs]);
+    const queryable = await queryableHolding([signedIdentityBlob.link, rootKey.object], [signedIdentityBlob]);
     expect(await readingOf(queryable, identityVersions)).toEqual([]);
   });
 
   it("gives no row of an object that names the schema of a Signed Identity and does not fit it", async () => {
-    const { identity, blobs } = await publish(root, { at: 1_000 });
+    const { identity } = await publish(root, { at: 1_000 });
     const misfit = writtenSigned({ identity: new LinkValue(identity.link) });
-    const queryable = await queryableHolding([misfit.link], [misfit, ...blobs]);
+    const queryable = await queryableHolding([misfit.link, identity.object], [misfit]);
     expect(await readingOf(queryable, identityVersions)).toEqual([]);
   });
 
   it("gives no row of an object of another schema", async () => {
     const rootKey = keys.encode(root.publicKey);
-    const queryable = await queryableHolding([rootKey.link], rootKey.blobs);
+    const queryable = await queryableHolding([rootKey.object]);
     expect(await readingOf(queryable, identityVersions)).toEqual([]);
   });
 });
@@ -116,18 +128,15 @@ describe("the identity versions over links", () => {
   it("hold the row of a Signed Identity given, and none of one that is held and not given", async () => {
     const recordedVersion = await publish(signer(ed25519, 7), { at: 1_000 });
     const unrecordedVersion = await publish(signer(ed25519, 8), { at: 1_000 });
-    const queryable = await queryableHolding(
-      [recordedVersion.link, unrecordedVersion.link],
-      [...recordedVersion.blobs, ...unrecordedVersion.blobs],
-    );
-    await queryable.store.commit(writtenObjectsOf([recordedVersion.link], 1));
+    const queryable = await queryableHolding([recordedVersion.object, unrecordedVersion.object]);
+    await queryable.store.commit(writtenObjectsOf([recordedVersion.object], 1));
     expect(await readingOf(queryable, recordedVersions)).toEqual([identityVersionOf(recordedVersion)]);
   });
 
   it("hold none of what the links give that is not a Signed Identity", async () => {
     const rootKey = keys.encode(signer(ed25519, 4).publicKey);
-    const queryable = await queryableHolding([rootKey.link], rootKey.blobs);
-    await queryable.store.commit(writtenObjectsOf([rootKey.link], 1));
+    const queryable = await queryableHolding([rootKey.object]);
+    await queryable.store.commit(writtenObjectsOf([rootKey.object], 1));
     expect(await readingOf(queryable, recordedVersions)).toEqual([]);
   });
 });

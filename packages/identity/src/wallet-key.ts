@@ -1,14 +1,4 @@
-import {
-  type Blob,
-  blobsOf,
-  type DataObject,
-  encodeObject,
-  type Link,
-  LinkValue,
-  Model,
-  type Reader,
-  readObject,
-} from "@estoc/object";
+import { type DataObject, encodeObject, type Link, LinkValue, Model, type Reader, readObject } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import type { PublicKey } from "./key/interface.ts";
 import type { Key, Keys } from "./key/keys.ts";
@@ -28,10 +18,6 @@ export class WalletKey extends Model<typeof walletKeySchema> {
     if (object.data.key.link !== key.link) throw new Error(`${object.link} does not link to ${key.link} as its key`);
     this.key = key;
   }
-
-  get blobs(): readonly Blob[] {
-    return blobsOf(this.object, this.key.blobs);
-  }
 }
 
 export class WalletKeys {
@@ -44,7 +30,7 @@ export class WalletKeys {
 
   encode(publicKey: PublicKey): WalletKey {
     const key = this.#keys.encode(publicKey);
-    return new WalletKey(encodeObject(this.schema, { key: new LinkValue(key.link) }), key);
+    return new WalletKey(encodeObject(this.schema, { key: new LinkValue(key.object) }), key);
   }
 
   async read(link: Link<unknown>, reader: Reader): Promise<WalletKey> {

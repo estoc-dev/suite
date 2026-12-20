@@ -15,9 +15,9 @@ export class CreateIdentityTask implements Task<SignedIdentity> {
     return {
       output: signedIdentity,
       batch: joinedBatch(
-        { statements: [root.link], blobs: root.blobs },
-        { roots: [signedIdentity.link], blobs: signedIdentity.blobs },
-        writtenObjectsOf([signedIdentity.link], at),
+        { statements: [root.object] },
+        { roots: [signedIdentity.object] },
+        writtenObjectsOf([signedIdentity.object], at),
       ),
     };
   }

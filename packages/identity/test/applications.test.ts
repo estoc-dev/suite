@@ -1,9 +1,11 @@
 import {
   type Blob,
   blobAt,
+  Closure,
   DataObject,
   type DataOf,
   encodeObject,
+  HeldBlobs,
   type Link,
   LinkValue,
   type Reader,
@@ -22,14 +24,12 @@ import {
   SoftwareSigner,
   solanaOffchain,
 } from "../src/index.ts";
-import { byLink } from "./fixtures.ts";
 
 const { keys, identities, publish, signatures } = identityKit;
 
 const signer = (scheme: CurveScheme, fill: number) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
-const sign = async (object: { readonly link: Link<unknown> }, by: Signer) =>
-  signatures.sign(object, by, await publish(by, { at: 0 }));
+const sign = async (object: Blob, by: Signer) => signatures.sign(object, by, await publish(by, { at: 0 }));
 
 interface ReceivedSignatures {
   readonly blobs: Reader;
@@ -51,10 +51,10 @@ async function loggedInIdentity(
   audience: string,
   nonce: string,
   signature: Link<unknown>,
-  blobs: readonly Blob[],
+  blobs: Reader,
 ): Promise<Identity | undefined> {
   const expected = encodeObject(login, { audience, nonce });
-  const read = await signatures.read(signature, byLink(blobs));
+  const read = await signatures.read(signature, blobs);
   return read.signedObject === expected.link ? read.signedIdentity.identity : undefined;
 }
 
@@ -62,8 +62,8 @@ describe("a login", () => {
   const user = signer(eip191, 1);
   const loginSignature = sign(encodeObject(login, { audience: "https://app.estoc.dev", nonce: "6f1c0a9e" }), user);
   const logIn = async (audience: string, nonce: string) => {
-    const { link, blobs } = await loginSignature;
-    return loggedInIdentity(audience, nonce, link, blobs);
+    const { link, object } = await loginSignature;
+    return loggedInIdentity(audience, nonce, link, await Closure.readFrom(object));
   };
 
   it("logs in whoever signed it, though the object names no one", async () => {
@@ -78,12 +78,12 @@ describe("a login", () => {
   it("signed by a browser key that a later identity version of the user lists logs the user in", async () => {
     const browser = signer(ed25519, 5);
     const prior = (await loginSignature).signedIdentity;
-    const { link, blobs } = await signatures.sign(
+    const { link, object } = await signatures.sign(
       encodeObject(login, { audience: "https://app.estoc.dev", nonce: "6f1c0a9e" }),
       browser,
       await publish(user, { prior, agents: [browser.publicKey], at: 1 }),
     );
-    const identity = await loggedInIdentity("https://app.estoc.dev", "6f1c0a9e", link, blobs);
+    const identity = await loggedInIdentity("https://app.estoc.dev", "6f1c0a9e", link, await Closure.readFrom(object));
     expect(identity?.link).not.toBe(identities.encode(user.publicKey, { at: 0 }).link);
     expect(identity?.identifier).toBe((await logIn("https://app.estoc.dev", "6f1c0a9e"))?.identifier);
   });
@@ -132,11 +132,10 @@ const terms = encodeObject(sale, {
 });
 const confirmation = encodeObject(delivery, { sale: new LinkValue(terms.link) });
 const receive = (givenSignatures: readonly Signature[]): ReceivedSignatures => ({
-  blobs: byLink([terms, confirmation, ...givenSignatures.flatMap(({ blobs }) => blobs)]),
+  blobs: new HeldBlobs([terms, confirmation, ...givenSignatures.map(({ object }) => object)]),
   signatures: givenSignatures.map(({ link }) => link),
 });
-const signedBy = (...pairs: [{ readonly link: Link<unknown> }, SoftwareSigner][]) =>
-  Promise.all(pairs.map(([object, by]) => sign(object, by)));
+const signedBy = (...pairs: [Blob, SoftwareSigner][]) => Promise.all(pairs.map(([object, by]) => sign(object, by)));
 
 describe("a sale", () => {
   it("is in force only once its buyer and its seller have both signed it", async () => {

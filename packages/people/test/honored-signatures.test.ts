@@ -3,8 +3,8 @@ import {
   eip191,
   type Signature,
   type SignatureData,
+  type SignedIdentity,
   type SignedIdentityData,
-  type SignedIdentityObject,
 } from "@estoc/identity";
 import { blobsOf, type DataObject, encodeObject, LinkValue } from "@estoc/object";
 import { ascending, heldBlobs, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
@@ -47,13 +47,13 @@ const signedNotesAmong = (verifiedSignatures: Rows<VerifiedSignatureData>) =>
       taking.fieldAt("text", "right", "text"),
     ]);
 
-async function queryableHolding(...held: readonly (Signature | SignedIdentityObject)[]): Promise<Queryable> {
+async function queryableHolding(...held: readonly (Signature | SignedIdentity)[]): Promise<Queryable> {
   const queryable = await queryableHavingSeen();
   await write(queryable, ...held);
   return queryable;
 }
 
-async function write(queryable: Queryable, ...held: readonly (Signature | SignedIdentityObject)[]): Promise<void> {
+async function write(queryable: Queryable, ...held: readonly (Signature | SignedIdentity)[]): Promise<void> {
   await queryable.store.commit({
     roots: held.map(({ link }) => link),
     blobs: [...blobsOf(hello), ...blobsOf(card), ...held.flatMap(({ blobs }) => blobs)],

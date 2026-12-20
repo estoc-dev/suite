@@ -21,8 +21,8 @@ export {
 } from "./signature.ts";
 export {
   type SignedIdentities,
+  type SignedIdentity,
   type SignedIdentityData,
-  type SignedIdentityObject,
   signedIdentitySchema,
 } from "./signed-identity.ts";
 export { type Signer, SoftwareSigner } from "./signer.ts";

@@ -6,7 +6,7 @@ import { Keys } from "./key/keys.ts";
 import { solanaOffchain } from "./key/solana-offchain.ts";
 import { SecretKeys } from "./secret-key.ts";
 import { Signatures } from "./signature.ts";
-import { SignedIdentities, type SignedIdentityObject } from "./signed-identity.ts";
+import { SignedIdentities, type SignedIdentity } from "./signed-identity.ts";
 import type { Signer } from "./signer.ts";
 import { WalletKeys } from "./wallet-key.ts";
 
@@ -17,7 +17,7 @@ export interface IdentityKit {
   readonly signatures: Signatures;
   readonly secretKeys: SecretKeys;
   readonly walletKeys: WalletKeys;
-  publish(root: Signer, content?: IdentityContent): Promise<SignedIdentityObject>;
+  publish(root: Signer, content?: IdentityContent): Promise<SignedIdentity>;
 }
 
 export function loadIdentity(schemes: readonly Scheme[]): IdentityKit {

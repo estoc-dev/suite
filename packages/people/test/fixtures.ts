@@ -1,4 +1,4 @@
-import { type CurveScheme, identityKit, type SignedIdentityObject, SoftwareSigner } from "@estoc/identity";
+import { type CurveScheme, identityKit, type SignedIdentity, SoftwareSigner } from "@estoc/identity";
 import { type Link, LinkValue } from "@estoc/object";
 import { FunctionTable, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
@@ -17,7 +17,7 @@ export const tasksAt = (queryable: Queryable, at = 0): Tasks => new Tasks(querya
 
 export const readingOf = (queryable: Queryable, at = 0): Promise<Reading> => new Tasks(queryable, () => at).reading();
 
-export async function queryableHavingSeen(...versions: readonly SignedIdentityObject[]): Promise<Queryable> {
+export async function queryableHavingSeen(...versions: readonly SignedIdentity[]): Promise<Queryable> {
   const queryable = new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
   await queryable.store.commit({
     roots: versions.map(({ link }) => link),
@@ -26,14 +26,11 @@ export async function queryableHavingSeen(...versions: readonly SignedIdentityOb
   return queryable;
 }
 
-export const peopleHavingSeen = async (...versions: readonly SignedIdentityObject[]): Promise<People> =>
+export const peopleHavingSeen = async (...versions: readonly SignedIdentity[]): Promise<People> =>
   peopleIn(await readingOf(await queryableHavingSeen(...versions)));
 
 /** why: the rows come in no order that says anything, so the links are sorted. */
-export async function versionsHeldIn(
-  queryable: Queryable,
-  { identity }: SignedIdentityObject,
-): Promise<Link<unknown>[]> {
+export async function versionsHeldIn(queryable: Queryable, { identity }: SignedIdentity): Promise<Link<unknown>[]> {
   const ofIdentifier = identityVersions.rowsWhere("identifier", new LinkValue(identity.identifier));
   const held: Link<unknown>[] = [];
   for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(ofIdentifier))

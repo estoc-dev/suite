@@ -1,4 +1,4 @@
-import { ed25519, eip191, type SignedIdentityObject } from "@estoc/identity";
+import { ed25519, eip191, type SignedIdentity } from "@estoc/identity";
 import { encodeObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
@@ -8,7 +8,7 @@ import { key, peopleHavingSeen, publish, signatures, signer } from "./fixtures.t
 const note = schema("Note", { text: string() });
 const hello = encodeObject(note, { text: "hello" });
 
-async function personIn(people: People, { identity }: SignedIdentityObject): Promise<Person> {
+async function personIn(people: People, { identity }: SignedIdentity): Promise<Person> {
   const person = await people.personIdentifiedBy(identity.identifier);
   if (person === undefined) throw new Error(`the reader holds no identity version of ${identity.identifier}`);
   return person;

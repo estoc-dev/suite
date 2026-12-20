@@ -1,4 +1,4 @@
-import { identityKit, type Signature, type SignedIdentityObject } from "@estoc/identity";
+import { identityKit, type Signature, type SignedIdentity } from "@estoc/identity";
 import { type Link, LinkValue, type Reader, readObjectFitting } from "@estoc/object";
 import { type Blobs, descending, heldBlobs, NamedFunction, type Rows } from "@estoc/query";
 import { type DataOf, link, schema, unixMilliseconds } from "@estoc/schema";
@@ -53,7 +53,7 @@ export const currentIdentityVersions: Rows<IdentityVersionData> = identityVersio
       .collectionLinkedAt("row"),
   );
 
-export function identityVersionOf({ identity, link }: SignedIdentityObject): IdentityVersionData {
+export function identityVersionOf({ identity, link }: SignedIdentity): IdentityVersionData {
   return {
     identifier: new LinkValue(identity.identifier),
     at: identity.at,

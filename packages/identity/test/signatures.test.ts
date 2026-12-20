@@ -28,7 +28,7 @@ import {
   type PublicKey,
   type Signature,
   type SignatureData,
-  type SignedIdentityObject,
+  type SignedIdentity,
   type Signer,
   SoftwareSigner,
   signatureSchema,
@@ -49,7 +49,7 @@ const encodeSignature = (signature: Signature, data: ValueMap) =>
 const rewriteSignature = (signature: Signature, change: ValueMap) =>
   encodeSignature(signature, { ...dataOf(signature), ...change });
 const linksOf = (blobs: readonly Blob[]) => blobs.map((blob) => blob.link);
-const byLink = (...identities: SignedIdentityObject[]) => blobsByLink(identities.flatMap(({ blobs }) => blobs));
+const byLink = (...identities: SignedIdentity[]) => blobsByLink(identities.flatMap(({ blobs }) => blobs));
 const identityOf = (signature: Signature) => byLink(signature.signedIdentity);
 const sign = async (object: { readonly link: Link<unknown> }, by: Signer) =>
   signatures.sign(object, by, await publish(by, { at: 0 }));

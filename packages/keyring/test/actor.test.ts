@@ -1,4 +1,4 @@
-import { ed25519, identityKit, isSameKey, type SignedIdentityObject, SoftwareSigner } from "@estoc/identity";
+import { ed25519, identityKit, isSameKey, type SignedIdentity, SoftwareSigner } from "@estoc/identity";
 import { AbsentBlob, encodeObject } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { FunctionTable, type Queryable } from "@estoc/query";
@@ -23,7 +23,7 @@ const tasksOf = (queryable: Queryable) => new Tasks(queryable, () => 0);
 
 const readingOf = (queryable: Queryable): Promise<Reading> => tasksOf(queryable).reading();
 
-const hold = (queryable: Queryable, { link, blobs }: SignedIdentityObject) =>
+const hold = (queryable: Queryable, { link, blobs }: SignedIdentity) =>
   queryable.store.commit({ roots: [link], blobs });
 
 const generateKey = (queryable: Queryable) => tasksOf(queryable).run(new GenerateKeyTask(ed25519));

@@ -1,4 +1,4 @@
-import type { SignedIdentityObject } from "@estoc/identity";
+import type { SignedIdentity } from "@estoc/identity";
 import { outboundSchema, send, UndeliveredMessage } from "@estoc/mailbox";
 import { blobsOf, encodeObject, LinkValue, readObject } from "@estoc/object";
 import type { Rows } from "@estoc/query";
@@ -40,7 +40,7 @@ function noteOf(text: string): HeldObject {
   return { link: note.link, blobs: blobsOf(note) };
 }
 
-function messageOf(to: SignedIdentityObject, body: HeldObject, at: number): HeldObject {
+function messageOf(to: SignedIdentity, body: HeldObject, at: number): HeldObject {
   const message = encodeObject(messageSchema, {
     to: new LinkValue(to.identity.identifier),
     body: new LinkValue(body.link),

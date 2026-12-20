@@ -1,4 +1,4 @@
-import type { SignedIdentityObject } from "@estoc/identity";
+import type { SignedIdentity } from "@estoc/identity";
 import { type Reading, ReceiveBundleTask, type Task, type TaskOutcome } from "@estoc/task";
 
 /**
@@ -7,9 +7,9 @@ import { type Reading, ReceiveBundleTask, type Task, type TaskOutcome } from "@e
  * a signature that carries it is honored.
  */
 export class ReceiveIdentityVersionTask implements Task<void> {
-  readonly #signedIdentity: SignedIdentityObject;
+  readonly #signedIdentity: SignedIdentity;
 
-  constructor(signedIdentity: SignedIdentityObject) {
+  constructor(signedIdentity: SignedIdentity) {
     this.#signedIdentity = signedIdentity;
   }
 

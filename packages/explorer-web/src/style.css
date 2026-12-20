@@ -1,4 +1,4 @@
-@import "./palette.css";
+@import "@estoc/palette/palette.css";
 
 :root {
   font-family: system-ui, sans-serif;
@@ -39,7 +39,7 @@ h2 {
 
 .muted,
 .note {
-  color: var(--muted);
+  color: var(--ink-soft);
 }
 
 .note,
@@ -55,17 +55,13 @@ h2 {
 
 .problem,
 .failure {
-  color: var(--bad);
+  color: var(--alarm);
 }
 
 .failure {
   padding: 12px 24px;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
-}
-
-.string {
-  color: var(--string);
 }
 
 /* why: two names that differ in their spaces alone are shown as two. */
@@ -77,11 +73,11 @@ th,
 }
 
 .bytes {
-  color: var(--byte-ink);
+  color: var(--ink-soft);
 }
 
 .link {
-  color: var(--link);
+  color: var(--accent);
   text-decoration: none;
 }
 
@@ -90,7 +86,7 @@ th,
 }
 
 .link:focus-visible {
-  outline: 2px solid var(--link);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: 2px;
 }
@@ -150,7 +146,7 @@ main {
 }
 
 .head dt {
-  color: var(--muted);
+  color: var(--ink-soft);
 }
 
 .title {
@@ -163,7 +159,7 @@ main {
 }
 
 .dump {
-  background: var(--sunk);
+  background: var(--ground);
 }
 
 .pending {
@@ -179,8 +175,8 @@ th,
 .band {
   padding: 8px 16px;
   border-bottom: 1px solid var(--line);
-  background: var(--sunk);
-  color: var(--muted);
+  background: var(--ground);
+  color: var(--ink-soft);
   font-size: 12px;
   font-weight: 500;
   text-align: left;
@@ -188,7 +184,7 @@ th,
 
 td {
   padding: 8px 16px;
-  border-bottom: 1px solid var(--line-faint);
+  border-bottom: 1px solid var(--line);
   vertical-align: top;
   white-space: nowrap;
 }
@@ -236,7 +232,7 @@ td .address {
 
 .part {
   padding-left: 12px;
-  border-left: 2px solid var(--line-faint);
+  border-left: 2px solid var(--line);
 }
 
 .line {
@@ -252,7 +248,7 @@ td .address {
 .key {
   flex-shrink: 0;
   max-width: 50%;
-  color: var(--muted);
+  color: var(--ink-soft);
 }
 
 .reading > .note,
@@ -291,7 +287,7 @@ textarea {
 input:focus-visible,
 textarea:focus-visible,
 button:focus-visible {
-  outline: 2px solid var(--link);
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
@@ -305,10 +301,10 @@ button:focus-visible {
 
 button {
   padding: 5px 14px;
-  border: 1px solid var(--ink);
+  border: 1px solid var(--accent);
   border-radius: 4px;
-  background: var(--ink);
-  color: var(--surface);
+  background: var(--accent);
+  color: var(--on-accent);
   font: inherit;
   font-weight: 500;
   cursor: pointer;
@@ -317,7 +313,7 @@ button {
 button:disabled {
   border-color: var(--line);
   background: var(--line);
-  color: var(--muted);
+  color: var(--ink-soft);
   cursor: default;
 }
 

@@ -1,0 +1,14 @@
+{
+  "name": "@estoc/palette",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./palette.css": "./palette.css"
+  },
+  "scripts": {
+    "dev": "vite"
+  },
+  "devDependencies": {
+    "vite": "^8.3.8"
+  }
+}

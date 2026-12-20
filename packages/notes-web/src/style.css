@@ -1,11 +1,6 @@
+@import "@estoc/palette/palette.css";
+
 :root {
-  --ground: #f3f4f1;
-  --surface: #ffffff;
-  --ink: #16191b;
-  --muted: #5a6066;
-  --line: #d9dcd6;
-  --link: #2d5ba3;
-  --bad: #8c1d16;
   font-family: system-ui, sans-serif;
   font-size: 15px;
   line-height: 1.5;
@@ -71,12 +66,12 @@ fieldset {
 
 .muted,
 .note {
-  color: var(--muted);
+  color: var(--ink-soft);
   font-size: 13px;
 }
 
 .problem {
-  color: var(--bad);
+  color: var(--alarm);
   font-size: 13px;
 }
 
@@ -99,10 +94,10 @@ textarea {
 
 button {
   padding: 5px 14px;
-  border: 1px solid var(--ink);
+  border: 1px solid var(--accent);
   border-radius: 4px;
-  background: var(--ink);
-  color: var(--surface);
+  background: var(--accent);
+  color: var(--on-accent);
   font: inherit;
   font-weight: 500;
   cursor: pointer;
@@ -111,7 +106,7 @@ button {
 button:disabled {
   border-color: var(--line);
   background: var(--line);
-  color: var(--muted);
+  color: var(--ink-soft);
   cursor: default;
 }
 
@@ -125,6 +120,6 @@ button:disabled {
 
 textarea:focus-visible,
 button:focus-visible {
-  outline: 2px solid var(--link);
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }

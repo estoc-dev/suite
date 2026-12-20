@@ -209,7 +209,7 @@ describe("a body in the page in a browser", () => {
         const found = document.querySelector("a");
         return found === null ? undefined : getComputedStyle(found).color;
       }),
-    ).toBe("rgb(45, 91, 163)");
+    ).toBe("rgb(45, 106, 88)");
     await expect
       .poll(async () => {
         const bodyHeight = await frame.evaluate(() =>

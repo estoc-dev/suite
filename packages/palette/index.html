@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Estoc palette</title>
+    <link rel="stylesheet" href="./palette.css" />
+    <style>
+      body {
+        margin: 0;
+        font: 15px/1.5 system-ui, sans-serif;
+      }
+      .schemes {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+      }
+      .scheme {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        padding: 24px;
+        background: var(--ground);
+        color: var(--ink);
+      }
+      .light {
+        color-scheme: light;
+      }
+      .dark {
+        color-scheme: dark;
+      }
+      h1,
+      h2,
+      p,
+      ul {
+        margin: 0;
+      }
+      h1 {
+        font-size: 20px;
+        font-weight: 600;
+      }
+      h2 {
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .tokens {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+        gap: 8px;
+        padding: 0;
+        list-style: none;
+      }
+      .tokens li {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font: 12px ui-monospace, Menlo, Consolas, monospace;
+      }
+      .tokens span {
+        width: 24px;
+        height: 24px;
+        flex: none;
+        border: 1px solid var(--line-strong);
+        border-radius: 4px;
+      }
+      .card {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 14px 16px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--surface);
+      }
+      .soft {
+        color: var(--ink-soft);
+        font-size: 13px;
+      }
+      a {
+        color: var(--accent);
+      }
+      .buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      button {
+        padding: 5px 14px;
+        border: 1px solid var(--accent);
+        border-radius: 4px;
+        background: var(--accent);
+        color: var(--on-accent);
+        font: inherit;
+        font-weight: 500;
+      }
+      button.quiet {
+        border-color: var(--line);
+        background: var(--surface);
+        color: var(--ink);
+      }
+      button:disabled {
+        border-color: var(--line);
+        background: var(--line);
+        color: var(--ink-soft);
+      }
+      button:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+      .rows {
+        padding: 0;
+        list-style: none;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--surface);
+        overflow: hidden;
+      }
+      .rows li {
+        padding: 6px 12px;
+        border-bottom: 1px solid var(--line);
+      }
+      .rows li:last-child {
+        border-bottom: 0;
+      }
+      .rows .hover {
+        background: var(--ground);
+      }
+      .rows [aria-current] {
+        background: var(--accent-wash);
+        font-weight: 500;
+      }
+      .messages {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .message {
+        align-self: flex-start;
+        padding: 6px 12px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--surface);
+      }
+      .mine {
+        align-self: flex-end;
+        background: var(--copper-wash);
+      }
+      .waiting {
+        align-self: flex-start;
+        padding: 1px 8px;
+        border-radius: 4px;
+        background: var(--attention-wash);
+        color: var(--attention);
+        font-size: 13px;
+      }
+      .alarm {
+        color: var(--alarm);
+        font-size: 13px;
+      }
+      .mono {
+        font: 13px ui-monospace, Menlo, Consolas, monospace;
+      }
+      .value {
+        padding: 10px 12px;
+        border-radius: 6px;
+        background: var(--ground);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="schemes">
+      <main class="scheme light"></main>
+      <main class="scheme dark"></main>
+    </div>
+    <template id="specimen">
+      <h1>Palette</h1>
+      <ul class="tokens"></ul>
+      <section class="card">
+        <h2>A card on the ground</h2>
+        <p>Text in ink, with <a href="./palette.css">the palette</a> to follow.</p>
+        <p class="soft">3 blobs · 2.4 KB · signed</p>
+        <div class="buttons">
+          <button type="button">Commit</button>
+          <button type="button" class="quiet">Cancel</button>
+          <button type="button" disabled>Send</button>
+        </div>
+      </section>
+      <ul class="rows">
+        <li>Notes</li>
+        <li class="hover">Posts, under the pointer</li>
+        <li aria-current="true">Identities, selected</li>
+      </ul>
+      <section class="messages">
+        <p class="message">A message that arrived</p>
+        <p class="message mine">A message you sent</p>
+        <p class="waiting">Waiting for the carrier</p>
+        <p class="alarm">The signature does not verify.</p>
+      </section>
+      <section class="card">
+        <h2>An object</h2>
+        <div class="value mono">
+          <div>title <span>"Copper and verdigris"</span></div>
+          <div>key <span class="soft">32 bytes</span> <span class="soft">9f2c4e0a…d71b</span></div>
+          <div>body <a href="#body">sha256:dc0e3c46…922d78</a></div>
+        </div>
+      </section>
+    </template>
+    <script type="module">
+      const tokens = [...document.styleSheets]
+        .flatMap((sheet) => [...sheet.cssRules])
+        .filter((rule) => rule.selectorText === ":root")
+        .flatMap((rule) => [...rule.style].filter((name) => name.startsWith("--")));
+      const specimen = document.querySelector("#specimen");
+      for (const scheme of document.querySelectorAll(".scheme")) {
+        scheme.append(specimen.content.cloneNode(true));
+        for (const name of tokens) {
+          const swatch = document.createElement("span");
+          swatch.style.background = `var(${name})`;
+          const item = document.createElement("li");
+          item.append(swatch, name.slice(2));
+          scheme.querySelector(".tokens").append(item);
+        }
+      }
+    </script>
+  </body>
+</html>

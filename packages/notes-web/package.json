@@ -12,6 +12,7 @@
     "@estoc/app": "workspace:*",
     "@estoc/channel": "workspace:*",
     "@estoc/notes": "workspace:*",
+    "@estoc/palette": "workspace:*",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

@@ -94,6 +94,9 @@ Schemas are specified in [docs/schema.md](docs/schema.md).
   each link it holds. An action has a page with a form of the fields of
   its request schema, which has the explorer perform it and shows the
   result and what was committed.
+- `@estoc/palette`: the colors the pages share, named by role, each with a
+  light and a dark value. How each is used is in
+  [docs/design.md](docs/design.md).
 
 Semantics carry meaning. Estoc writes them, and they do nothing that a
 semantics written elsewhere could not.

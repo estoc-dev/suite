@@ -241,3 +241,34 @@ describe("the page of a chat that added two cards of one identity, each of a mai
     expect(await messagesOf(alice)).toEqual([["mine", "hi Bob"]]);
   });
 });
+
+describe("the page of a chat in a window of 600 by 360", () => {
+  it("scrolls each text, the field of the message and its Send button to where a click reaches them", async () => {
+    const origin = await servePages();
+    const [alice, bob] = [await openPage(origin), await openPage(origin)];
+    await start(alice, "Alice");
+    await addContactAt(await start(bob, "Bob"), alice);
+    await expect.poll(() => contactNamesIn(alice)).toEqual(["Bob"]);
+    await say(alice, "hi Bob");
+    await say(alice, "are you there");
+    await expect.poll(() => messagesOf(alice)).toHaveLength(2);
+
+    await alice.setViewportSize({ width: 600, height: 360 });
+    const parts = [
+      ...(await alice.locator(".message .text").all()),
+      alice.getByRole("textbox", { name: "Message" }),
+      alice.getByRole("button", { name: "Send", exact: true }),
+    ];
+    const reached: boolean[] = [];
+    for (const part of parts) {
+      await part.scrollIntoViewIfNeeded();
+      reached.push(
+        await part.evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+        }),
+      );
+    }
+    expect(reached).toEqual([true, true, true, true]);
+  });
+});

@@ -38,6 +38,7 @@ h1 {
 h2 {
   font-size: var(--text-small);
   font-weight: 600;
+  line-height: var(--leading-heading);
   color: var(--ink-soft);
 }
 
@@ -114,7 +115,8 @@ nav {
   flex: 1;
   flex-direction: column;
   gap: var(--space-3);
-  min-height: 0;
+  /* why: not 0, so a short window keeps a few lines of the texts and the page scrolls to the rest. */
+  min-height: 4lh;
   overflow-y: auto;
 }
 

@@ -119,43 +119,45 @@ export function ActionView({ reading: { session, candidatesByField } }: { readin
           <dd>{schemaView(form.result)}</dd>
         </dl>
         {form.fields.length > 0 && (
-          <table className="fields">
-            <thead>
-              <tr>
-                <th>Field</th>
-                <th>Value</th>
-                <th>Type</th>
-              </tr>
-            </thead>
-            <tbody>
-              {form.fields.map((formField) => (
-                <tr key={formField.name}>
-                  <td>
-                    <span className="mono name">{formField.name}</span>
-                  </td>
-                  <td className="entry">
-                    <InputView
-                      session={session}
-                      formField={formField}
-                      candidates={candidatesByField.get(formField.name)}
-                    />
-                  </td>
-                  <td>
-                    <span className="mono">{typeNameOf(formField.field)}</span>
-                    {formField.field.optional === true && <span className="muted"> · optional</span>}
-                    {formField.target !== undefined && (
-                      <>
-                        <span className="muted"> · to </span>
-                        <a className="link" href={`#${formField.target.link}`} title={formField.target.link}>
-                          {formField.target.title}
-                        </a>
-                      </>
-                    )}
-                  </td>
+          <div className="fields">
+            <table>
+              <thead>
+                <tr>
+                  <th>Field</th>
+                  <th>Value</th>
+                  <th>Type</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {form.fields.map((formField) => (
+                  <tr key={formField.name}>
+                    <td>
+                      <span className="mono name">{formField.name}</span>
+                    </td>
+                    <td className="entry">
+                      <InputView
+                        session={session}
+                        formField={formField}
+                        candidates={candidatesByField.get(formField.name)}
+                      />
+                    </td>
+                    <td>
+                      <span className="mono">{typeNameOf(formField.field)}</span>
+                      {formField.field.optional === true && <span className="muted"> · optional</span>}
+                      {formField.target !== undefined && (
+                        <>
+                          <span className="muted"> · to </span>
+                          <a className="link" href={`#${formField.target.link}`} title={formField.target.link}>
+                            {formField.target.title}
+                          </a>
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
         <p className="perform">
           <button type="submit" disabled={state?.kind === "performing"}>

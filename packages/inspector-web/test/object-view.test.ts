@@ -133,7 +133,7 @@ describe("the view of an object", () => {
 
   it("shows what the page reads the object as above its fields", async () => {
     const view = await viewOf(schema("Note", { text: string() }), { text: "a note" }, h("div", { class: "reading" }));
-    expect(partsOf(view)).toEqual(["head", "reading", "TABLE"]);
+    expect(partsOf(view)).toEqual(["head", "reading", "fields"]);
   });
 
   it("shows the fields alone, and as text, where the page reads the object as nothing", async () => {

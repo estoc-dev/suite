@@ -75,26 +75,28 @@ function fieldTableView(table: FieldTable | undefined, dataLinks: readonly Link<
   const { rows, isTyped } = table;
   if (rows.length === 0) return <p className="note">The object has no fields.</p>;
   return (
-    <table className="fields">
-      <thead>
-        <tr>
-          <th>Field</th>
-          <th>Value</th>
-          {isTyped && <th>Type</th>}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => (
-          <tr key={row.name}>
-            <td>
-              <span className="mono name">{row.name}</span>
-            </td>
-            <td>{slotView(row.slot)}</td>
-            {isTyped && typeCell(row)}
+    <div className="fields">
+      <table>
+        <thead>
+          <tr>
+            <th>Field</th>
+            <th>Value</th>
+            {isTyped && <th>Type</th>}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.name}>
+              <td>
+                <span className="mono name">{row.name}</span>
+              </td>
+              <td>{slotView(row.slot)}</td>
+              {isTyped && typeCell(row)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

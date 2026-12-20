@@ -151,6 +151,11 @@ main {
   border-radius: var(--radius-card);
 }
 
+/* why: a wide table of fields scrolls alone, so the text and the buttons beside it in its card stay in place. */
+.fields {
+  overflow-x: auto;
+}
+
 .card > .note,
 .dump {
   padding: var(--inset-card);

@@ -6,7 +6,7 @@ corners from the tokens there, chosen by the role of what is drawn. A page
 defines no colors, font sizes, line heights, spacing or radii of its own.
 What belongs to the layout of one page alone, such as the width of a
 sidebar or the height of a header, is written in that page, and so are the
-widths of lines and outlines.
+widths of lines and outlines and the radius of a pill.
 
 The palette is copper and verdigris on one cool ground. Verdigris is the one
 accent; warm color is kept for what is yours, what is waiting and what has
@@ -137,9 +137,9 @@ written in the page, since a custom property is not read inside `@media`.
 
 ## Light and dark
 
-Each token holds a light and a dark value, and a page follows the scheme of
-the system. A page that needs a color for one scheme alone needs a new token
-instead, with a value for each.
+Each color token holds a light and a dark value, and a page follows the
+scheme of the system. A page that needs a color for one scheme alone needs a
+new token instead, with a value for each.
 
 Text tokens reach a contrast of 4.5:1 (WCAG 2 AA) on the surfaces they are
 used on, in both schemes, and that counts a wash laid on a surface, such as

@@ -210,7 +210,7 @@ describe("the view of a blob", () => {
       const view = await closureView(closure);
       expect(textsOf(view, "section:first-of-type > .note")).toEqual(["The data is not read as fields."]);
       expect(textsOf(view, ".data-links a")).toEqual([photo.link, caption.link]);
-      expect(view.querySelector("table.fields")).toBeNull();
+      expect(view.querySelector(".fields")).toBeNull();
     });
 
     it("says why under its schema, where its data is not a map", async () => {

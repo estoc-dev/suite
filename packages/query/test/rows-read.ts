@@ -463,12 +463,8 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
   });
 
   describe("the blobs held or linked to under a field", () => {
-    async function heldLinksOf(store: Store, written: readonly { readonly link: Link<unknown> }[]) {
-      const held = new Set<Link<unknown>>();
-      for (const { link } of written)
-        for (const reached of (await Closure.readFrom(store, link)).blobs.keys()) held.add(reached);
-      return [...held].map((link) => linkRowOf({ link }));
-    }
+    const heldLinksOf = async (store: Store, written: readonly { readonly link: Link<unknown> }[]) =>
+      (await sortedLinksHeldBy(store, written)).map((link) => linkRowOf({ link }));
 
     it("give one row of Link per held blob", async () => {
       const store = newStore();

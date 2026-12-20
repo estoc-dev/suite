@@ -1,5 +1,5 @@
 import type { Bundle } from "@estoc/bundle";
-import { type DataObject, encodeObject, type Link, LinkValue, type TaggedObject } from "@estoc/object";
+import { DataObject, encodeObject, type Link, LinkValue, type TaggedObject } from "@estoc/object";
 import { secretSchema } from "@estoc/schema";
 import { RefusedBatch } from "@estoc/store";
 import type { Tasks } from "@estoc/task";
@@ -21,8 +21,16 @@ export class Post {
     this.#transports = transports;
   }
 
+  /**
+   * why: the mailbox is read as the store receives it here, before anything is sent, and not left to the commit of
+   * the Outbound. A mailbox whose closure the store cannot hold would otherwise be sent to and leave no record.
+   */
   async outbox(mailbox: DataObject<typeof mailboxSchema>): Promise<Outbox> {
-    return new Outbox(await readMailbox(mailbox, { transports: this.#transports }), this.#tasks);
+    const receivedMailbox = await (await this.#tasks.reading()).readReceivedObject(mailbox);
+    return new Outbox(
+      await readMailbox(new DataObject(receivedMailbox, mailboxSchema), { transports: this.#transports }),
+      this.#tasks,
+    );
   }
 
   async openInbox(makeTransport: (publicKey: Uint8Array) => TaggedObject | Promise<TaggedObject>): Promise<Inbox> {

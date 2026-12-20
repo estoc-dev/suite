@@ -1,9 +1,9 @@
-import { encodeBundle } from "@estoc/bundle";
+import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { type Blob, Closure, type DataObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
+import { type Blob, Closure, DataObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
 import { type Queryable, QueryableSnapshot, recordedStatements } from "@estoc/query";
 import { link, schema, secretSchema, string } from "@estoc/schema";
-import { BlobsBackend, recordSchema, Store } from "@estoc/store";
+import { BlobsBackend, RefusedBatch, recordSchema, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { inboundSchema, ReceiveBundleTask, Tasks } from "@estoc/task";
@@ -50,6 +50,12 @@ async function prepareSender(network: MemoryNetwork, backend = new BlobsBackend(
   return { ...at, queue, mailbox: queue.mailbox(bob.publicKey) };
 }
 
+async function mailboxGivenWithout(absentLink: Link<unknown>, mailbox: DataObject<typeof mailboxSchema>) {
+  const { blobs } = await Closure.readFrom(mailbox);
+  const givenBlobs = Array.from(blobs.values()).filter(({ link }) => link !== absentLink);
+  return new DataObject(decodeBundle(encodeBundle(mailbox.link, givenBlobs)).root, mailboxSchema);
+}
+
 async function openReceiver(network: MemoryNetwork, backend = new BlobsBackend(nodeDatabase())) {
   const at = await postAt(network, new TableQueryable(new Store(backend)));
   const queue = network.queue();
@@ -70,12 +76,12 @@ describe("an outbox", () => {
     const outbox = await post.outbox(mailbox);
     expect(outbox.mailbox).toBe(mailbox.link);
     const delivery = await outbox.send(signature.object);
-    expect(delivery).toMatchObject({ direction: "outbound", bundle: signature.link, mailbox: mailbox.link, at: 1000 });
+    expect(delivery).toMatchObject({ direction: "outbound", bundle: signature.link, mailbox: mailbox.link, at: 1001 });
     expect(await recordedIn(queryable)).toEqual([delivery.link]);
     expect((await readObject(queryable.store, delivery.link, outboundSchema)).data).toEqual({
       bundle: new LinkValue(signature.link),
       mailbox: new LinkValue(mailbox.link),
-      at: 1000,
+      at: 1001,
     });
 
     const bundle = await bob.open(queue.takeOne());
@@ -122,6 +128,31 @@ describe("an outbox", () => {
     await expect(sending).rejects.toThrow(UndeliveredMessage);
     await expect(sending).rejects.toMatchObject({ kind: "gone" });
     expect(await recordedIn(queryable)).toEqual(before);
+  });
+
+  it("is not made for a mailbox given without a blob of its closure that the store does not hold, and sends nothing", async () => {
+    const network = new MemoryNetwork();
+    const { queryable, post, queue, mailbox } = await prepareSender(network);
+    const before = await recordedIn(queryable);
+
+    const making = post.outbox(await mailboxGivenWithout(network.transport.schema.link, mailbox));
+    await expect(making).rejects.toThrow(RefusedBatch);
+    expect(queue.take()).toEqual([]);
+    expect(await recordedIn(queryable)).toEqual(before);
+  });
+
+  it("sends to a mailbox given without a blob of its closure that the store holds, and gives a delivery that reads that closure", async () => {
+    const network = new MemoryNetwork();
+    const { queryable, post, queue, mailbox } = await prepareSender(network);
+    await queryable.store.commit({ roots: [network.transport.schema] });
+
+    const outbox = await post.outbox(await mailboxGivenWithout(network.transport.schema.link, mailbox));
+    const delivery = await outbox.send(signature.object);
+    expect((await bob.open(queue.takeOne())).link).toBe(signature.link);
+    expect(await recordedIn(queryable)).toEqual([delivery.link]);
+    expect(new Set((await Closure.readFrom(delivery.object)).blobs.keys())).toEqual(
+      new Set((await Closure.readFrom(queryable.store, delivery.link)).blobs.keys()),
+    );
   });
 
   it("is not made for a mailbox that the transport has no route to, and rejects as the transport does", async () => {

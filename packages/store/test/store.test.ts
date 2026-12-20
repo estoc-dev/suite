@@ -16,7 +16,6 @@ import { assert, describe, expect, expectTypeOf, it } from "vitest";
 import { type Batch, BlobsBackend, RefusedBatch, Store } from "../src/index.ts";
 import { memoryDatabase } from "./databases.ts";
 
-// why: every field these tests write, each optional or an array, so that one schema takes all their objects.
 const anything = schema("Anything", {
   text: optional(string()),
   hash: optional(string()),

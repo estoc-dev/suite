@@ -9,7 +9,7 @@ import {
   encodeSchema,
   type Link,
   LinkValue,
-  type TaggedObject,
+  TaggedObject,
 } from "../src/index.ts";
 
 const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
@@ -65,6 +65,35 @@ describe("the closure of an object", () => {
 
   it("of a data object is, to the compiler, a closure of a tagged object", () => {
     expectTypeOf<Closure<DataObject>>().toExtend<Closure<TaggedObject>>();
+  });
+});
+
+describe("the closure read of an object", () => {
+  const pointerHolding = (blob: Blob) => encodeObject(pointer, { to: new LinkValue(blob) });
+  const heldOuter = pointerHolding(pointerHolding(text));
+
+  it("holds what `readFrom` reads of a reader that holds those blobs, where the links of the object are made of blobs", async () => {
+    const closure = await Closure.readFrom(heldOuter);
+    const read = await Closure.readFrom(reader, outer.link);
+    expect(closure.root).toBe(heldOuter);
+    expect(new Set(closure.blobs.keys())).toEqual(new Set(read.blobs.keys()));
+  });
+
+  it("holds what the reader of the object holds of it, where the object is read of a reader", async () => {
+    const closure = await Closure.readFrom(new TaggedObject(outer, reader));
+    expect(new Set(closure.blobs.keys())).toEqual(
+      new Set([outer, inner, text, ...pointer.blobs].map(({ link }) => link)),
+    );
+  });
+
+  it("is refused where a link in it is made of a link, by an error that has the link", async () => {
+    const reading = Closure.readFrom(pointerHolding(inner));
+    await expect(reading).rejects.toBeInstanceOf(AbsentBlob);
+    await expect(reading).rejects.toMatchObject({ link: text.link });
+  });
+
+  it("of a data object is, to the compiler, a closure of that data object", () => {
+    expectTypeOf(Closure.readFrom(heldOuter)).toEqualTypeOf<Promise<Closure<typeof heldOuter>>>();
   });
 });
 

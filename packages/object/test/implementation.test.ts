@@ -47,6 +47,15 @@ describe("implementations", () => {
     await expect(texts.read(echo.link, reader)).resolves.toEqual({ link: echo.link, text: '"hello"' });
   });
 
+  it("give an implementation an object that reads what it links to of the reader", async () => {
+    const quotedBytes: Implementation<Uint8Array, typeof quote> = {
+      schema: quote,
+      read: async (object) => (await object.readLinkedBlob(object.data.quotes.link)).bytes,
+    };
+    const reading = new Implementations([quotedBytes]).read(echo.link, blobs(hello, echo));
+    await expect(reading).resolves.toEqual(hello.bytes);
+  });
+
   it("read as the shape their implementations give, with no type named for it", () => {
     expectTypeOf(texts.read).returns.toEqualTypeOf<Promise<Text>>();
   });

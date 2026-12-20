@@ -1,15 +1,24 @@
-import { isLink, type Link } from "./link.ts";
+import { Blob, isLink, type Link } from "./link.ts";
 
 declare const marksLink: unique symbol;
+
+let heldBlobOf: (value: UntypedLinkValue) => Blob | undefined;
 
 class UntypedLinkValue {
   // why: keeps a map with a `link` member from passing as a link where the types are checked.
   declare readonly [marksLink]: true;
   readonly link: Link<unknown>;
+  readonly #heldBlob: Blob | undefined;
 
-  constructor(link: Link<unknown>) {
+  constructor(target: Link<unknown> | Blob) {
+    const link = target instanceof Blob ? target.link : target;
     if (!isLink(link)) throw new Error("a link is sha256: and 64 lowercase hex digits");
     this.link = link;
+    this.#heldBlob = target instanceof Blob ? target : undefined;
+  }
+
+  static {
+    heldBlobOf = (value) => value.#heldBlob;
   }
 }
 
@@ -23,7 +32,9 @@ class UntypedLinkValue {
 export type LinkValue<T> = UntypedLinkValue & { readonly link: Link<T> };
 
 // biome-ignore lint/nursery/noUnsafeTypeAssertion: the class takes no type parameter, so its constructor is given the one of `LinkValue<T>`.
-export const LinkValue = UntypedLinkValue as new <T>(link: Link<T>) => LinkValue<T>;
+export const LinkValue = UntypedLinkValue as new <T>(
+  target: Link<T> | (Blob & { readonly link: Link<T> }),
+) => LinkValue<T>;
 
 export class ObjectValue {
   readonly descriptor: Link<unknown>;
@@ -73,9 +84,21 @@ export function hasLoneSurrogate(text: string): boolean {
   return loneSurrogate.test(text);
 }
 
-export function* linksIn(value: Value): Generator<Link<unknown>> {
-  if (value instanceof LinkValue) yield value.link;
-  else if (Array.isArray(value)) for (const item of value) yield* linksIn(item);
+function* linkValuesIn(value: Value): Generator<UntypedLinkValue> {
+  if (value instanceof UntypedLinkValue) yield value;
+  else if (Array.isArray(value)) for (const item of value) yield* linkValuesIn(item);
   else if (typeof value === "object" && !(value instanceof Uint8Array) && isMap(value))
-    for (const member of Object.values(value)) yield* linksIn(member);
+    for (const member of Object.values(value)) yield* linkValuesIn(member);
+}
+
+export function* linksIn(value: Value): Generator<Link<unknown>> {
+  for (const { link } of linkValuesIn(value)) yield link;
+}
+
+/** why: given to `encodeObject` and not exported from this package, so that what an object links to is read of the object. */
+export function* heldBlobsIn(value: Value): Generator<Blob> {
+  for (const linkValue of linkValuesIn(value)) {
+    const blob = heldBlobOf(linkValue);
+    if (blob !== undefined) yield blob;
+  }
 }

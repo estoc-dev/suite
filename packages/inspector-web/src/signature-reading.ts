@@ -9,7 +9,7 @@ const honoredBy =
 
 const signatures = new Implementations([identityKit.signatures.implementation]);
 
-function signatureView({ signedIdentity, key, object }: Signature, { linkView }: ReadingViews): Child {
+function signatureView({ signedIdentity, key, signedObject }: Signature, { linkView }: ReadingViews): Child {
   return [
     h(
       "dl",
@@ -19,7 +19,7 @@ function signatureView({ signedIdentity, key, object }: Signature, { linkView }:
       h("dt", null, "Key"),
       h("dd", null, linkView(key.link)),
       h("dt", null, "Object"),
-      h("dd", null, linkView(object)),
+      h("dd", null, linkView(signedObject)),
     ),
     h("p", { class: "note" }, honoredBy),
   ];

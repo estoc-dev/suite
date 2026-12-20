@@ -30,7 +30,7 @@ async function readSigned<F extends ValueMap>(bundle: Bundle, schema: SchemaObje
   return {
     signature,
     identity: signature.signedIdentity.identity,
-    object: await readObject(bundle, signature.object, schema),
+    object: await readObject(bundle, signature.signedObject, schema),
   };
 }
 

@@ -21,7 +21,7 @@ describe("Write Text Message", () => {
     const { result } = await perform(alice.tasks, writeTextMessage, textRequestOf(alice, bob, "hi Bob"));
     const signature = await signatures.read(result.data.message.link, alice.queryable.store);
     expect(signature.signedIdentity.link).toBe(alice.signedIdentity.link);
-    const message = await readObject(alice.queryable.store, signature.object, messageSchema);
+    const message = await readObject(alice.queryable.store, signature.signedObject, messageSchema);
     expect(message.data.to.link).toBe(identifierOf(bob));
     expect((await readObject(alice.queryable.store, message.data.body.link, textSchema)).data).toEqual({
       text: "hi Bob",
@@ -43,7 +43,7 @@ describe("Write Text Message", () => {
     const delivery = await bob.inbox.receive(bob.queue.takeOne());
     expect(delivery?.bundle).toBe(result.data.message.link);
     const signature = await signatures.read(result.data.message.link, bob.queryable.store);
-    const { body } = (await readObject(bob.queryable.store, signature.object, messageSchema)).data;
+    const { body } = (await readObject(bob.queryable.store, signature.signedObject, messageSchema)).data;
     expect((await readObject(bob.queryable.store, body.link, textSchema)).data.text).toBe("hi Bob");
   });
 

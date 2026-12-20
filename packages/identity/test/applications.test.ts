@@ -38,7 +38,7 @@ interface ReceivedSignatures {
 async function signersOf(link: Link<unknown>, receivedSignatures: ReceivedSignatures): Promise<Identity[]> {
   const read = receivedSignatures.signatures.map((signature) => signatures.read(signature, receivedSignatures.blobs));
   return (await Promise.all(read))
-    .filter((signature) => signature.object === link)
+    .filter((signature) => signature.signedObject === link)
     .map((signature) => signature.signedIdentity.identity);
 }
 
@@ -54,7 +54,7 @@ async function loggedInIdentity(
 ): Promise<Identity | undefined> {
   const expected = encodeObject(login, { audience, nonce });
   const read = await signatures.read(signature, byLink(blobs));
-  return read.object === expected.link ? read.signedIdentity.identity : undefined;
+  return read.signedObject === expected.link ? read.signedIdentity.identity : undefined;
 }
 
 describe("a login", () => {

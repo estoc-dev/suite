@@ -101,7 +101,7 @@ const signedPost = [...signatures.schema.blobs, post, body, ...postSchema.blobs,
 const signatureAlone = signature.blobs.filter((blob) => blob.link === signature.link);
 const unverifiedSignature = encodeObject(signatures.schema, {
   signedIdentity: new LinkValue(signedIdentity.link),
-  object: new LinkValue(signature.object),
+  object: new LinkValue(signature.signedObject),
   signature: signature.signature.map((byte, index) => (index === 1 ? byte ^ 1 : byte)),
 });
 

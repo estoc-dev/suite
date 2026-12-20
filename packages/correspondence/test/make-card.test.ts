@@ -33,7 +33,7 @@ describe("Make Card", () => {
     const { result } = await perform(tasksOver(queryable, 2_000), makeCard, request);
     const signature = await signatures.read(result.data.card.link, queryable.store);
     expect(signature.signedIdentity.link).toBe(alice.link);
-    expect((await readObject(queryable.store, signature.object, cardSchema)).data).toEqual({
+    expect((await readObject(queryable.store, signature.signedObject, cardSchema)).data).toEqual({
       name: "Alice",
       mailbox: request.mailbox,
       at: 2_000,

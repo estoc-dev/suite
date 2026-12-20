@@ -1,9 +1,9 @@
 @import "@estoc/palette/palette.css";
 
 :root {
-  font-family: system-ui, sans-serif;
-  font-size: 15px;
-  line-height: 1.5;
+  font-family: var(--font-body);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
   color: var(--ink);
   background: var(--ground);
 }
@@ -30,12 +30,13 @@ ol {
 }
 
 h1 {
-  font-size: 20px;
+  font-size: var(--text-title);
   font-weight: 600;
+  line-height: var(--leading-heading);
 }
 
 h2 {
-  font-size: 13px;
+  font-size: var(--text-small);
   font-weight: 600;
   color: var(--ink-soft);
 }
@@ -50,31 +51,37 @@ fieldset {
 .start {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  max-width: 420px;
+  gap: var(--space-4);
+  max-width: var(--width-form);
   margin: 0 auto;
-  padding: 48px 24px;
+  padding: var(--space-7) var(--inset-page);
+}
+
+.start fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
 }
 
 .start label {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  font-size: 13px;
+  gap: var(--space-1);
+  font-size: var(--text-small);
   color: var(--ink-soft);
 }
 
 .chat {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-columns: 320px minmax(0, 1fr);
   height: 100%;
 }
 
 aside {
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  padding: 20px 16px;
+  gap: var(--space-5);
+  padding: var(--space-5) var(--space-4);
   overflow-y: auto;
   background: var(--surface);
   border-right: 1px solid var(--line);
@@ -84,40 +91,40 @@ aside section,
 nav {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .offer {
-  padding: 10px 12px;
+  padding: var(--space-3) var(--space-4);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-card);
   background: var(--ground);
 }
 
 .conversation {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-4);
   min-height: 0;
-  padding: 20px 24px;
+  padding: var(--space-5) var(--inset-page);
 }
 
 .messages {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-3);
   min-height: 0;
   overflow-y: auto;
 }
 
 .message {
   align-self: flex-start;
-  max-width: min(520px, 80%);
-  padding: 6px 12px;
+  max-width: min(var(--measure), 80%);
+  padding: var(--space-2) var(--space-4);
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-card);
 }
 
 .mine {
@@ -134,37 +141,37 @@ nav {
 .foot {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-3);
 }
 
 .conversation fieldset {
   display: flex;
   align-items: flex-end;
-  gap: 8px;
+  gap: var(--space-3);
 }
 
 .muted,
 .note {
   color: var(--ink-soft);
-  font-size: 13px;
+  font-size: var(--text-small);
 }
 
 .message .muted {
-  font-size: 11px;
+  font-size: var(--text-label);
 }
 
 .chat > .note {
-  padding: 24px;
+  padding: var(--inset-page);
 }
 
 .problem {
   color: var(--alarm);
-  font-size: 13px;
+  font-size: var(--text-small);
 }
 
 form .problem,
 .offer .problem {
-  margin-top: 8px;
+  margin-top: var(--space-3);
 }
 
 input,
@@ -173,9 +180,9 @@ textarea {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  padding: 6px 8px;
+  padding: var(--inset-control);
   border: 1px solid var(--line-strong);
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--ink);
   font: inherit;
@@ -187,13 +194,13 @@ textarea {
 
 input[readonly] {
   color: var(--ink-soft);
-  font-size: 12px;
+  font-size: var(--text-label);
 }
 
 button {
-  padding: 5px 14px;
+  padding: var(--inset-control);
   border: 1px solid var(--accent);
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   background: var(--accent);
   color: var(--on-accent);
   font: inherit;
@@ -210,23 +217,23 @@ fieldset:disabled button {
 }
 
 .quiet {
-  padding: 4px 10px;
+  padding: var(--inset-control-small);
   border-color: var(--line-strong);
   background: var(--surface);
   color: var(--ink);
-  font-size: 12px;
+  font-size: var(--text-label);
 }
 
 .message .quiet,
 .given-cards .quiet {
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 .given-cards {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 8px;
+  gap: var(--space-3);
 }
 
 .given-cards li {
@@ -235,7 +242,7 @@ fieldset:disabled button {
 
 .peer {
   width: 100%;
-  padding: 6px 10px;
+  padding: var(--space-2) var(--space-3);
   border-color: transparent;
   background: none;
   color: var(--ink);

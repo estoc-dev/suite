@@ -1,4 +1,4 @@
-import { ed25519, eip191, type SignedIdentityObject } from "@estoc/identity";
+import { ed25519, eip191, type SignedIdentity } from "@estoc/identity";
 import { Blob, digestOf, type Link, LinkValue, ObjectValue, objectFormat, type ValueMap } from "@estoc/object";
 import { FunctionTable, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
@@ -133,7 +133,7 @@ describe("the identity versions over links", () => {
 
 describe("the identity versions a reader has seen", () => {
   const wallet = signer(eip191);
-  const currentIn = async (people: People, { identity }: SignedIdentityObject) =>
+  const currentIn = async (people: People, { identity }: SignedIdentity) =>
     (await people.currentIdentityVersionOf(identity.identifier)).link;
 
   it("give as current the identity version of a root with the greatest at", async () => {

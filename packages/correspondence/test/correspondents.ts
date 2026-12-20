@@ -1,4 +1,4 @@
-import type { SignatureData, SignedIdentityObject } from "@estoc/identity";
+import type { SignatureData, SignedIdentity } from "@estoc/identity";
 import { type Inbox, type Options, Post } from "@estoc/mailbox";
 import { type DataObject, encodeObject, type Link, LinkValue, readObjectNaming } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
@@ -13,7 +13,7 @@ export const noteSchema = schema("Note", { text: string() });
 export interface Correspondent {
   readonly queryable: Queryable;
   readonly tasks: Tasks;
-  readonly signedIdentity: SignedIdentityObject;
+  readonly signedIdentity: SignedIdentity;
   readonly inbox: Inbox;
   readonly queue: Queue;
   readonly card: Link<DataObject<SignatureData>>;

@@ -6,6 +6,7 @@ import {
   type Implementation,
   type Link,
   LinkValue,
+  Model,
   type Reader,
   readObject,
 } from "@estoc/object";
@@ -22,16 +23,33 @@ export const signedIdentitySchema = schema("Signed Identity", {
 
 export type SignedIdentityData = DataOf<typeof signedIdentitySchema>;
 
-export interface SignedIdentityObject {
-  readonly link: Link<DataObject<SignedIdentityData>>;
+export class SignedIdentity extends Model<SignedIdentityData> {
   readonly identity: Identity;
-  readonly signature: Uint8Array;
-  readonly blobs: readonly Blob[];
+
+  constructor(object: DataObject<SignedIdentityData>, identity: Identity) {
+    super(object);
+    const { data } = object;
+    if (data.identity.link !== identity.link) {
+      throw new Error(`${object.link} does not link to ${identity.link} as its identity`);
+    }
+    if (!verify(identity.root, digestOf(identity.link), data.signature)) {
+      throw new Error(`the root of ${identity.link} did not sign ${object.link}`);
+    }
+    this.identity = identity;
+  }
+
+  get signature(): Uint8Array {
+    return this.object.data.signature;
+  }
+
+  get blobs(): readonly Blob[] {
+    return distinctBlobsOf(this.object, this.identity.blobs);
+  }
 }
 
 export class SignedIdentities {
   readonly schema = signedIdentitySchema;
-  readonly implementation: Implementation<SignedIdentityObject, SignedIdentityData> = {
+  readonly implementation: Implementation<SignedIdentity, SignedIdentityData> = {
     schema: signedIdentitySchema,
     read: (object, reader) => this.verify(object, reader),
   };
@@ -41,29 +59,21 @@ export class SignedIdentities {
     this.#identities = identities;
   }
 
-  async verify(object: DataObject<SignedIdentityData>, reader: Reader): Promise<SignedIdentityObject> {
+  async verify(object: DataObject<SignedIdentityData>, reader: Reader): Promise<SignedIdentity> {
     if (object.schema.link !== this.schema.link) throw new Error(`a signed identity is written to ${this.schema.link}`);
     const identity = await readObject(reader, object.data.identity.link, this.#identities.schema);
     const prior = identity.data.prior === undefined ? undefined : await this.read(identity.data.prior.link, reader);
-    return this.#signedIdentityOf(object, await this.#identities.read(identity, prior, reader));
+    return new SignedIdentity(object, await this.#identities.read(identity, prior, reader));
   }
 
-  async read(link: Link<unknown>, reader: Reader): Promise<SignedIdentityObject> {
+  async read(link: Link<unknown>, reader: Reader): Promise<SignedIdentity> {
     return this.verify(await readObject(reader, link, this.schema), reader);
   }
 
-  async sign(root: Signer, content?: IdentityContent): Promise<SignedIdentityObject> {
+  async sign(root: Signer, content?: IdentityContent): Promise<SignedIdentity> {
     const identity = this.#identities.encode(root.publicKey, content);
     const signature = await root.sign(digestOf(identity.link));
     const data = { identity: new LinkValue(identity.link), signature };
-    return this.#signedIdentityOf(encodeObject(this.schema, data), identity);
-  }
-
-  #signedIdentityOf(object: DataObject<SignedIdentityData>, identity: Identity): SignedIdentityObject {
-    const { signature } = object.data;
-    if (!verify(identity.root, digestOf(identity.link), signature)) {
-      throw new Error(`the root of ${identity.link} did not sign ${object.link}`);
-    }
-    return { link: object.link, identity, signature, blobs: distinctBlobsOf(object, identity.blobs) };
+    return new SignedIdentity(encodeObject(this.schema, data), identity);
   }
 }

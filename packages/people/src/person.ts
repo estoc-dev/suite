@@ -1,4 +1,4 @@
-import type { Signature, SignedIdentityObject } from "@estoc/identity";
+import type { Signature, SignedIdentity } from "@estoc/identity";
 import type { Link } from "@estoc/object";
 
 export interface SeenIdentityVersions {
@@ -12,11 +12,11 @@ export interface SeenIdentityVersions {
 
 export interface Person {
   readonly identifier: Link<unknown>;
-  current(): Promise<SignedIdentityObject>;
+  current(): Promise<SignedIdentity>;
   hasSigned(signature: Signature): boolean;
 }
 
 export interface People extends SeenIdentityVersions {
   personIdentifiedBy(identifier: Link<unknown>): Promise<Person | undefined>;
-  currentIdentityVersionOf(identifier: Link<unknown>): Promise<SignedIdentityObject>;
+  currentIdentityVersionOf(identifier: Link<unknown>): Promise<SignedIdentity>;
 }

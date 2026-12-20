@@ -1,4 +1,4 @@
-import { LinkValue } from "@estoc/object";
+import { encodeObject, LinkValue } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import {
   type CurveScheme,
@@ -8,17 +8,20 @@ import {
   isSameKey,
   loadIdentity,
   SoftwareSigner,
+  walletKeySchema,
 } from "../src/index.ts";
-import { byLink, closure, dataOf, schemes } from "./fixtures.ts";
+import { WalletKey } from "../src/wallet-key.ts";
+import { byLink, closure, schemes } from "./fixtures.ts";
 
 const { keys, secretKeys, walletKeys } = identityKit;
-const key = (scheme: CurveScheme) => SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(1)).publicKey;
+const key = (scheme: CurveScheme, fill = 1) =>
+  SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill)).publicKey;
 
 describe("a Wallet Key", () => {
   it.each(schemes)("in $name reads back from its blobs with its key", async (scheme) => {
     const walletKey = walletKeys.encode(key(scheme));
     const read = await walletKeys.read(walletKey.link, byLink(walletKey.blobs));
-    expect(dataOf(read)).toEqual({ key: new LinkValue(keys.encode(key(scheme)).link) });
+    expect(read.object.data).toEqual({ key: new LinkValue(keys.encode(key(scheme)).link) });
     expect(read.key.link).toBe(walletKey.key.link);
     expect(isSameKey(read.key, key(scheme))).toBe(true);
   });
@@ -27,6 +30,11 @@ describe("a Wallet Key", () => {
     const { link, blobs } = walletKeys.encode(key(scheme));
     const blobsByLink = byLink(blobs);
     expect(closure(link, blobsByLink)).toEqual(new Set(blobsByLink.keys()));
+  });
+
+  it("is refused when its object does not link to the key it is given", () => {
+    const object = encodeObject(walletKeySchema, { key: new LinkValue(keys.encode(key(ed25519)).link) });
+    expect(() => new WalletKey(object, keys.encode(key(ed25519, 2)))).toThrow(/does not link to .* as its key/);
   });
 
   it("is not read as a Secret Key", async () => {

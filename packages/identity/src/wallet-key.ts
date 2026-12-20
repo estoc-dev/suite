@@ -1,4 +1,13 @@
-import { type Blob, type DataObject, encodeObject, type Link, LinkValue, type Reader, readObject } from "@estoc/object";
+import {
+  type Blob,
+  type DataObject,
+  encodeObject,
+  type Link,
+  LinkValue,
+  Model,
+  type Reader,
+  readObject,
+} from "@estoc/object";
 import { type DataOf, link, schema } from "@estoc/schema";
 import { distinctBlobsOf } from "./blobs.ts";
 import type { PublicKey } from "./key/interface.ts";
@@ -13,10 +22,18 @@ export const walletKeySchema = schema("Wallet Key", { key: link() });
 
 export type WalletKeyData = DataOf<typeof walletKeySchema>;
 
-export interface WalletKeyObject {
-  readonly link: Link<unknown>;
+export class WalletKey extends Model<WalletKeyData> {
   readonly key: Key;
-  readonly blobs: readonly Blob[];
+
+  constructor(object: DataObject<WalletKeyData>, key: Key) {
+    super(object);
+    if (object.data.key.link !== key.link) throw new Error(`${object.link} does not link to ${key.link} as its key`);
+    this.key = key;
+  }
+
+  get blobs(): readonly Blob[] {
+    return distinctBlobsOf(this.object, this.key.blobs);
+  }
 }
 
 export class WalletKeys {
@@ -27,17 +44,13 @@ export class WalletKeys {
     this.#keys = keys;
   }
 
-  encode(publicKey: PublicKey): WalletKeyObject {
+  encode(publicKey: PublicKey): WalletKey {
     const key = this.#keys.encode(publicKey);
-    return walletKeyOf(encodeObject(this.schema, { key: new LinkValue(key.link) }), key);
+    return new WalletKey(encodeObject(this.schema, { key: new LinkValue(key.link) }), key);
   }
 
-  async read(link: Link<unknown>, reader: Reader): Promise<WalletKeyObject> {
+  async read(link: Link<unknown>, reader: Reader): Promise<WalletKey> {
     const object = await readObject(reader, link, this.schema);
-    return walletKeyOf(object, await this.#keys.read(object.data.key.link, reader));
+    return new WalletKey(object, await this.#keys.read(object.data.key.link, reader));
   }
-}
-
-function walletKeyOf(object: DataObject<WalletKeyData>, key: Key): WalletKeyObject {
-  return { link: object.link, key, blobs: distinctBlobsOf(object, key.blobs) };
 }

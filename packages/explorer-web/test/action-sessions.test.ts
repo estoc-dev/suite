@@ -1,9 +1,16 @@
-import { Blob, encodeObject, LinkValue } from "@estoc/object";
+import { Blob, blobsOf, encodeObject, LinkValue } from "@estoc/object";
 import { link, optional, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it, vi } from "vitest";
 import type { ActionSource } from "../src/action-page.ts";
 import { ActionSessions } from "../src/action-sessions.ts";
-import { entrySchema, type GivenAction, sourceOf, sourceWithActions, sourceWithLinks } from "./fixtures.ts";
+import {
+  entrySchema,
+  type GivenAction,
+  sourceHolding,
+  sourceOf,
+  sourceWithActions,
+  sourceWithLinks,
+} from "./fixtures.ts";
 
 const greetingSchema = schema("Greeting", { text: string(), to: link() });
 
@@ -28,7 +35,8 @@ async function sessionOver(source: ActionSource) {
   return session;
 }
 
-const sessionOf = (action: GivenAction) => sessionOver(sourceWithActions(sourceOf(), action));
+const sessionOf = (action: GivenAction) =>
+  sessionOver(sourceHolding(sourceWithActions(sourceOf(), action), ...blobsOf(entry)));
 
 describe("the sessions of the actions", () => {
   it("hold a session with the form of each action, in the order of the runtime", async () => {
@@ -128,7 +136,7 @@ describe("the session of an action", () => {
 
   it("reads the page of its result where the source has since stopped giving blobs", async () => {
     let isClosed = false;
-    const source = sourceWithActions(sourceOf(), greet);
+    const source = sourceHolding(sourceWithActions(sourceOf(), greet), ...blobsOf(entry));
     const session = await sessionOver({
       ...source,
       async get(asked) {

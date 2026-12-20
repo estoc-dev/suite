@@ -1,6 +1,6 @@
 import { encodeMarkdownBody, markdownBodySchema } from "@estoc/blog";
 import { ed25519, loadIdentity, SoftwareSigner, signatureSchema } from "@estoc/identity";
-import { Blob, encodeObject, type Link, LinkValue, schemaRoot, setOf, type ValueMap } from "@estoc/object";
+import { Blob, blobsOf, encodeObject, type Link, LinkValue, schemaRoot, setOf, type ValueMap } from "@estoc/object";
 import { array, boolean, bytes, integer, link, optional, schema, set, string, unixMilliseconds } from "@estoc/schema";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { ActionSource } from "../src/action-page.ts";
@@ -561,14 +561,17 @@ describe("the page of an action", () => {
     expect(textsOf(root, "header [aria-current]")).toEqual([]);
   });
 
-  it("has the runtime perform the action on what was typed, and shows the result and the commits", async () => {
+  it("has the runtime perform the action on what was typed, shows the result and the commits, and leads to the object the result links to", async () => {
     location.hash = placeOf(greet);
     const commits = [entry.link, other];
     const root = show(
-      sourceWithActions(sourceOf(), {
-        ...greet,
-        perform: async (request) => ({ ...(await greet.perform(request)), commits }),
-      }),
+      sourceHolding(
+        sourceWithActions(sourceOf(), {
+          ...greet,
+          perform: async (request) => ({ ...(await greet.perform(request)), commits }),
+        }),
+        entry,
+      ),
     );
     await vi.waitFor(() => expect(textsOf(root, "h1")).toEqual(["Greet"]));
     type(root, "words", "good day");
@@ -584,18 +587,24 @@ describe("the page of an action", () => {
       [other, `#${other}`],
     ]);
     expect(textsOf(root, "[role=alert]")).toEqual([]);
+    await open(`#${entry.link}`);
+    expect(textsOf(root, "h1")).toEqual(["Blob"]);
+    expect(textsOf(root, ".head .title")).toEqual(["Entry"]);
   });
 
   it("shows the result of an action with no read of the source", async () => {
     location.hash = placeOf(greet);
     const { source, close } = closing(
-      sourceWithActions(sourceOf(), {
-        ...greet,
-        async perform(request) {
-          close();
-          return { ...(await greet.perform(request)), commits: [other] };
-        },
-      }),
+      sourceHolding(
+        sourceWithActions(sourceOf(), {
+          ...greet,
+          async perform(request) {
+            close();
+            return { ...(await greet.perform(request)), commits: [other] };
+          },
+        }),
+        entry,
+      ),
     );
     const performed = vi.spyOn(source, "performEncoded");
     const root = show(source);
@@ -615,7 +624,6 @@ describe("the page of an action", () => {
     const signer = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
     const signedIdentity = await publish(signer, { at: 1763078400000 });
     const signature = await signatures.sign(entry, signer, signedIdentity);
-    const others = signature.blobs.filter((blob) => blob !== signature.object);
     const sign: GivenAction = {
       requestSchema: schema("Sign", {}),
       resultSchema: signatureSchema,
@@ -635,7 +643,8 @@ describe("the page of an action", () => {
           return sign.perform(request);
         },
       }),
-      ...others,
+      ...signedIdentity.blobs,
+      ...blobsOf(entry),
     );
     const root = show({
       ...source,
@@ -665,7 +674,7 @@ describe("the page of an action", () => {
 
   it("shows why the action failed in place of a result, and the result of the request after it", async () => {
     location.hash = placeOf(greet);
-    const root = show(sourceWithActions(sourceOf(), greet));
+    const root = show(sourceHolding(sourceWithActions(sourceOf(), greet), entry));
     await vi.waitFor(() => expect(textsOf(root, "h1")).toEqual(["Greet"]));
     type(root, "words", "good day");
     type(root, "to", "nowhere");
@@ -744,7 +753,7 @@ describe("the page of an action", () => {
   it("shows the form of another action once the fragment names it, with what was typed for that one", async () => {
     location.hash = placeOf(greet);
     const farewell = { ...greet, requestSchema: schema("Farewell", { words: string(), to: link() }) };
-    const root = show(sourceWithActions(sourceOf(), greet, farewell));
+    const root = show(sourceHolding(sourceWithActions(sourceOf(), greet, farewell), entry));
     await vi.waitFor(() => expect(textsOf(root, "h1")).toEqual(["Greet"]));
     type(root, "words", "good day");
     type(root, "to", entry.link);
@@ -776,13 +785,18 @@ describe("the page of an action", () => {
 
   it("lists the objects held that a field takes, and sets the field to the one that is used", async () => {
     location.hash = placeOf(greet);
-    const objects = [entry.link, other];
+    const another = encodeObject(entrySchema, { name: "another", count: 8 });
+    const objects = [entry.link, another.link];
     const root = show(
-      sourceWithActions(
-        sourceWithLinks(sourceOf(), {
-          objects: [[greetingSchema.link, other], ...objects.map((object) => [entrySchema.link, object] as const)],
-        }),
-        greet,
+      sourceHolding(
+        sourceWithActions(
+          sourceWithLinks(sourceOf(), {
+            objects: [[greetingSchema.link, other], ...objects.map((object) => [entrySchema.link, object] as const)],
+          }),
+          greet,
+        ),
+        entry,
+        another,
       ),
     );
     await vi.waitFor(() => expect(hrefsOf(root, ".candidates a")).toEqual(objects.map((link) => [link, `#${link}`])));
@@ -791,9 +805,9 @@ describe("the page of an action", () => {
     type(root, "to", "somewhere");
     type(root, "words", "good day");
     root.querySelectorAll<HTMLButtonElement>(".candidates button")[1]?.click();
-    await vi.waitFor(() => expect(typedIn(root)).toContainEqual(["to", other]));
+    await vi.waitFor(() => expect(typedIn(root)).toContainEqual(["to", another.link]));
     perform(root);
-    await vi.waitFor(() => expect(textsOf(root, "section tbody tr")).toContain(`to${other}link`));
+    await vi.waitFor(() => expect(textsOf(root, "section tbody tr")).toContain(`to${another.link}link`));
     expect(typedIn(root)).toContainEqual(["words", "good day"]);
   });
 
@@ -864,7 +878,7 @@ describe("the page of an action", () => {
 
   it("shows why the objects were not read under the field, and performs on what is typed", async () => {
     location.hash = placeOf(greet);
-    const source = sourceWithActions(sourceOf(), greet);
+    const source = sourceHolding(sourceWithActions(sourceOf(), greet), entry);
     const root = show({ ...source, objectsOf: () => Promise.reject(new Error("database is locked")) });
     await vi.waitFor(() => expect(textsOf(root, "tbody .problem")).toEqual(["database is locked"]));
     expect(textsOf(root, "[role=alert]")).toEqual([]);

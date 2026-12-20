@@ -22,7 +22,7 @@ const readerOf = (blobs: readonly Blob[]) => new Map<Link<unknown>, Blob>(blobs.
 
 const readingAt = (blob: Blob, others: readonly Blob[] = []) => {
   const object = new TaggedObject(blob);
-  return readingOf(object, new Closure(object, [blob, ...others]), readings);
+  return readingOf(object, new Closure(object, others), readings);
 };
 
 const body = encodeMarkdownBody("## Identity\n");

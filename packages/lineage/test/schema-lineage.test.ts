@@ -1,4 +1,12 @@
-import { Blob, Closure, encodeObject, type Implementation, type Link, ObjectValue, objectFormat } from "@estoc/object";
+import {
+  Blob,
+  Closure,
+  encodeObject,
+  type Implementation,
+  ObjectValue,
+  objectFormat,
+  TaggedObject,
+} from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { Lineage, SchemaLineage } from "../src/index.ts";
@@ -24,7 +32,6 @@ const notes = new SchemaLineage([v1, v2]);
 
 const untitledNote = encodeObject(noteV1, { text: "hello" });
 const titledNote = encodeObject(noteV2, { title: "Greeting", body: "hello" });
-const byLink = (blobs: readonly Blob[]) => new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
 
 describe("the schema lineage of versions", () => {
   it("is the lineage of their schemas, in their order", () => {
@@ -58,9 +65,8 @@ describe("the schema lineage of versions", () => {
 
 describe("reading with a schema lineage", () => {
   it("reads an object of each version with that version", async () => {
-    const reader = byLink([untitledNote, titledNote]);
-    await expect(notes.read(untitledNote.link, reader)).resolves.toEqual({ text: "hello" });
-    await expect(notes.read(titledNote.link, reader)).resolves.toEqual({ title: "Greeting", text: "hello" });
+    await expect(notes.read(untitledNote)).resolves.toEqual({ text: "hello" });
+    await expect(notes.read(titledNote)).resolves.toEqual({ title: "Greeting", text: "hello" });
   });
 
   it("reads as the shape its versions give, with no type named for it", () => {
@@ -69,15 +75,11 @@ describe("reading with a schema lineage", () => {
 
   it("refuses an object of the schema of no version", async () => {
     const object = encodeObject(other, { text: "hello" });
-    await expect(notes.read(object.link, byLink([object]))).rejects.toThrow(`${other.link} is not a schema read here`);
+    await expect(notes.read(object)).rejects.toThrow(`${other.link} is not a schema read here`);
   });
 
   it("refuses an object of a version whose data does not fit its schema", async () => {
     const blob = new Blob(objectFormat.encode(new ObjectValue(noteV1.link, { body: "hello" })));
-    await expect(notes.read(blob.link, byLink([blob]))).rejects.toThrow("the data does not fit its schema");
-  });
-
-  it("refuses an object the reader does not give", async () => {
-    await expect(notes.read(titledNote.link, byLink([]))).rejects.toThrow(`no blob is given for ${titledNote.link}`);
+    await expect(notes.read(new TaggedObject(blob))).rejects.toThrow("the data does not fit its schema");
   });
 });

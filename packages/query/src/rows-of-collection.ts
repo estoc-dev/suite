@@ -1,4 +1,4 @@
-import { type Blob, type DataObject, encodeObject, type LinkItem, type Reader, type SchemaObject } from "@estoc/object";
+import { type Blob, type DataObject, encodeObject, type LinkItem, type SchemaObject } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { type LinkRowSchema, linkSchema } from "./blob-rows.ts";
 import { type Blobs, type MemberOf, Rows } from "./collection.ts";
@@ -30,10 +30,11 @@ abstract class RowsOfCollection<
 class RowsOfFunction extends RowsOfCollection<typeof RowsOfFunction.schema> {
   static readonly schema = schema("Rows Of Function", { collection: link(), name: string(), rowSchema: link() });
 
-  static async read({ data }: RowsOfFunction["object"], reader: Reader): Promise<Rows<SchemaObject>> {
-    const rowSchema = await schemaAt(reader, data.rowSchema.link);
+  static async read(object: RowsOfFunction["object"]): Promise<Rows<SchemaObject>> {
+    const { data } = object;
+    const rowSchema = await schemaAt(object, data.rowSchema.link);
     return new Rows(
-      new RowsOfFunction(await collectionAt(reader, data.collection.link), data.name, rowSchema),
+      new RowsOfFunction(await collectionAt(object, data.collection.link), data.name, rowSchema),
       rowSchema,
     );
   }
@@ -64,8 +65,9 @@ class RowsOfFunction extends RowsOfCollection<typeof RowsOfFunction.schema> {
 class LinkRows extends RowsOfCollection<typeof LinkRows.schema> {
   static readonly schema = schema("Link Rows", { collection: link() });
 
-  static async read({ data }: LinkRows["object"], reader: Reader): Promise<Rows<LinkRowSchema>> {
-    return new Rows(new LinkRows(await collectionAt(reader, data.collection.link)), linkSchema());
+  static async read(object: LinkRows["object"]): Promise<Rows<LinkRowSchema>> {
+    const { data } = object;
+    return new Rows(new LinkRows(await collectionAt(object, data.collection.link)), linkSchema());
   }
 
   readonly of = "linkRows";

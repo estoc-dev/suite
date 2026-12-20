@@ -5,9 +5,9 @@ import {
   encodeObject,
   type LinkItem,
   type LinkValue,
-  type Reader,
   type SchemaObject,
   setOf,
+  type TaggedObject,
   typeNameOf,
 } from "@estoc/object";
 import { link, type OptionalField, optional, type SetField, type StringItem, schema, set, string } from "@estoc/schema";
@@ -56,8 +56,9 @@ abstract class RowsJoined<
 class RowsJoinedAt<S extends SchemaObject = SchemaObject> extends RowsJoined<typeof RowsJoinedAt.schema, S, Blobs> {
   static readonly schema = schema("Rows Joined At", { left: link(), field: string(), right: link() });
 
-  static async read({ data }: RowsJoinedAt["object"], reader: Reader) {
-    return rowsJoinedAt(await rowsAt(reader, data.left.link), data.field, await collectionAt(reader, data.right.link));
+  static async read(object: RowsJoinedAt["object"]) {
+    const { data } = object;
+    return rowsJoinedAt(await rowsAt(object, data.left.link), data.field, await collectionAt(object, data.right.link));
   }
 
   readonly of = "rowsJoinedAt";
@@ -107,8 +108,9 @@ class RowsJoinedAtLinksOf<S extends SchemaObject = SchemaObject> extends RowsRea
 > {
   static readonly schema = schema("Rows Joined At Links Of", { left: link(), field: string() });
 
-  static async read({ data }: RowsJoinedAtLinksOf["object"], reader: Reader) {
-    return rowsJoinedAtLinksOf(await rowsAt(reader, data.left.link), data.field);
+  static async read(object: RowsJoinedAtLinksOf["object"]) {
+    const { data } = object;
+    return rowsJoinedAtLinksOf(await rowsAt(object, data.left.link), data.field);
   }
 
   readonly of = "rowsJoinedAtLinksOf";
@@ -126,8 +128,9 @@ class RowsJoinedAtClosureOf<S extends SchemaObject = SchemaObject> extends RowsR
 > {
   static readonly schema = schema("Rows Joined At Closure Of", { left: link(), field: string() });
 
-  static async read({ data }: RowsJoinedAtClosureOf["object"], reader: Reader) {
-    return rowsJoinedAtClosureOf(await rowsAt(reader, data.left.link), data.field);
+  static async read(object: RowsJoinedAtClosureOf["object"]) {
+    const { data } = object;
+    return rowsJoinedAtClosureOf(await rowsAt(object, data.left.link), data.field);
   }
 
   readonly of = "rowsJoinedAtClosureOf";
@@ -212,11 +215,12 @@ class RowsJoinedWhere<
 > extends RowsJoinedBySame<typeof RowsJoinedWhere.schema, S, T> {
   static readonly schema = schema("Rows Joined Where", { left: link(), right: link(), same: set(link()) });
 
-  static async read({ data }: RowsJoinedWhere["object"], reader: Reader) {
+  static async read(object: RowsJoinedWhere["object"]) {
+    const { data } = object;
     return rowsJoinedWhere(
-      await rowsAt(reader, data.left.link),
-      await rowsAt(reader, data.right.link),
-      await sameFieldsAt(reader, data.same),
+      await rowsAt(object, data.left.link),
+      await rowsAt(object, data.right.link),
+      await sameFieldsAt(object, data.same),
     );
   }
 
@@ -235,11 +239,12 @@ class RowsLeftJoinedWhere<
 > extends RowsJoinedBySame<typeof RowsLeftJoinedWhere.schema, S, T> {
   static readonly schema = schema("Rows Left Joined Where", { left: link(), right: link(), same: set(link()) });
 
-  static async read({ data }: RowsLeftJoinedWhere["object"], reader: Reader) {
+  static async read(object: RowsLeftJoinedWhere["object"]) {
+    const { data } = object;
     return rowsLeftJoinedWhere(
-      await rowsAt(reader, data.left.link),
-      await rowsAt(reader, data.right.link),
-      await sameFieldsAt(reader, data.same),
+      await rowsAt(object, data.left.link),
+      await rowsAt(object, data.right.link),
+      await sameFieldsAt(object, data.same),
     );
   }
 
@@ -254,8 +259,8 @@ class RowsLeftJoinedWhere<
 
 export { RowsJoinedAt, RowsJoinedAtClosureOf, RowsJoinedAtLinksOf, RowsJoinedWhere, RowsLeftJoinedWhere };
 
-const sameFieldsAt = (reader: Reader, same: readonly LinkValue<unknown>[]): Promise<SameFields[]> =>
-  valuesAt(reader, same, (reader, link) => objectAt(reader, link, sameFieldsSchema));
+const sameFieldsAt = (object: TaggedObject, same: readonly LinkValue<unknown>[]): Promise<SameFields[]> =>
+  valuesAt(same, (link) => objectAt(object, link, sameFieldsSchema));
 
 export const rowsJoinedAt = <S extends SchemaObject, R extends Blobs>(
   left: Rows<S>,

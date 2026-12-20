@@ -8,9 +8,9 @@ import {
   type Link,
   LinkValue,
   ObjectValue,
+  objectFitting,
   objectFormat,
   readBlob,
-  readObjectNaming,
   type SchemaObject,
   schemaRoot,
   TaggedObject,
@@ -458,8 +458,8 @@ const functionOverNotes = <F extends SchemaObject>(
   label: string,
   rows: (note: DataObject<typeof noteSchema>) => Iterable<NoInfer<DataOf<F>>>,
 ): NamedFunction<F> =>
-  new NamedFunction(crypto.randomUUID(), label, rowSchema, async function* (closure) {
-    const note = await readObjectNaming(closure, closure.root.link, noteSchema);
+  new NamedFunction(crypto.randomUUID(), label, rowSchema, async function* (object) {
+    const note = objectFitting(object, noteSchema);
     if (note !== undefined) yield* rows(note);
   });
 

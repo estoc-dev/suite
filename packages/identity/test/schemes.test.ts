@@ -1,4 +1,4 @@
-import { Closure, digestOf, encodeObject } from "@estoc/object";
+import { digestOf, encodeObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { ed25519 as edwards } from "@noble/curves/ed25519.js";
 import { p256 } from "@noble/curves/nist.js";
@@ -22,6 +22,7 @@ import {
   signingText,
   solanaOffchain,
 } from "../src/index.ts";
+import { readFromClosureOf } from "./fixtures.ts";
 
 const secretKey = new Uint8Array(32).fill(1);
 
@@ -124,7 +125,7 @@ describe("a scheme given as a Scheme alone", () => {
     const hello = encodeObject(schema("Note", { text: string() }), { text: "hello" });
     const signedIdentity = await publish(p256Signer);
     const signature = await signatures.sign(hello, p256Signer, signedIdentity);
-    const read = await signatures.read(signature.link, await Closure.readFrom(signature.object));
+    const read = await signatures.read(await readFromClosureOf(signature.object));
     expect(isSameKey(read.key, p256Signer.publicKey)).toBe(true);
     const der = await p256Signer.sign(digestOf(hello.link), digestOf(signedIdentity.link));
     expect(der.length).not.toBe(64);
@@ -139,7 +140,7 @@ describe("loadIdentity", () => {
     const publicKey = SoftwareSigner.fromSecretKey(eip191, secretKey).publicKey;
     const key = everyKey.encode(publicKey);
     expect(() => keys.encode(publicKey)).toThrow("the eip191 scheme is not one written here");
-    await expect(keys.read(key.link, await Closure.readFrom(key.object))).rejects.toThrow(
+    await expect(keys.read(await readFromClosureOf(key.object))).rejects.toThrow(
       `${key.object.descriptor} is not a schema read here`,
     );
   });

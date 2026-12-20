@@ -1,5 +1,5 @@
 import { identityKit, type Signature, type SignedIdentity } from "@estoc/identity";
-import { type DataOf, type Link, LinkValue, type Reader, readObjectFitting } from "@estoc/object";
+import { type DataOf, type Link, LinkValue, objectFitting } from "@estoc/object";
 import { type Blobs, descending, heldBlobs, NamedFunction, type Rows } from "@estoc/query";
 import { link, schema, unixMilliseconds } from "@estoc/schema";
 import type { Reading } from "@estoc/task";
@@ -20,9 +20,9 @@ export const identityVersionsOfObject = new NamedFunction(
   "ab3c3343-0af9-404f-86f9-e4f5b33e46df",
   "identity versions",
   identityVersionSchema,
-  async function* (closure) {
-    const object = await readObjectFitting(closure, closure.root.link, signedIdentities.schema);
-    if (object !== undefined) yield identityVersionOf(await signedIdentities.verify(object));
+  async function* (object) {
+    const signedIdentity = objectFitting(object, signedIdentities.schema);
+    if (signedIdentity !== undefined) yield identityVersionOf(await signedIdentities.verify(signedIdentity));
   },
 );
 
@@ -69,16 +69,16 @@ function currentAmong(heldVersions: readonly IdentityVersionData[]): IdentityVer
 async function isHonored(
   { key }: Signature,
   heldVersions: readonly IdentityVersionData[],
-  reader: Reader,
+  reading: Reading,
 ): Promise<boolean> {
   const current = currentAmong(heldVersions);
   if (current === undefined) return false;
-  const { identity } = await signedIdentities.read(current.signedIdentity.link, reader);
+  const { identity } = await signedIdentities.read(await reading.readObject(current.signedIdentity.link));
   return identity.hasSigner(key);
 }
 
 export function peopleIn(reading: Reading): People {
-  const read = (link: Link<unknown>) => signedIdentities.read(link, reading);
+  const read = async (link: Link<unknown>) => signedIdentities.read(await reading.readObject(link));
   const heldVersionsOf = async (identifier: Link<unknown>) => {
     const ofIdentifier = identityVersions.rowsWhere("identifier", new LinkValue(identifier));
     const heldVersions: IdentityVersionData[] = [];

@@ -11,6 +11,7 @@ import {
   ObjectValue,
   objectFormat,
   type Reader,
+  readObject,
   SchemaObject,
   schemaRoot,
   setOf,
@@ -36,7 +37,6 @@ import {
   ascending,
   type Blobs,
   type CollectionQuery,
-  collectionAt,
   committedBlobs,
   descending,
   fieldOf,
@@ -57,6 +57,7 @@ import {
   orderedRowSchema,
   type Rows,
   type RowsOrderedBy,
+  readCollection,
   rowsInIndexOrder,
   rowsOrderedAs,
   type TakenFields,
@@ -1560,6 +1561,7 @@ describe("rows declared", () => {
       const held = new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
       return { get: (blobLink) => held.get(blobLink) };
     };
+    const collectionAt = async (reader: Reader, link: Link<unknown>) => readCollection(await readObject(reader, link));
     const blobsOf = (...declared: readonly RowsOfAnyFields[]) => declared.flatMap(({ query }) => query.blobs);
     const writtenAs = ({ query }: RowsOfAnyFields, data: ValueMap) =>
       new Blob(objectFormat.encode(new ObjectValue(query.object.schema.link, data)));

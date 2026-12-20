@@ -11,6 +11,8 @@ import {
   LinkValue,
   ObjectValue,
   objectFormat,
+  readObject,
+  TaggedObject,
 } from "../src/index.ts";
 import { schemaTaking } from "./documents.ts";
 
@@ -29,31 +31,31 @@ const plainText: Implementation<Text, typeof plain> = {
 };
 const quotedText: Implementation<Text, typeof quote> = {
   schema: quote,
-  async read({ link, data }, reader) {
-    const quoted = await texts.read(data.quotes.link, reader);
-    return { link, text: `"${quoted.text}"` };
+  async read(object) {
+    const quoted = await texts.read(await readObject(object, object.data.quotes.link));
+    return { link: object.link, text: `"${quoted.text}"` };
   },
 };
 const texts = new Implementations([plainText, quotedText]);
 
 const hello = encodeObject(plain, { text: "hello" });
-const echo = encodeObject(quote, { quotes: new LinkValue(hello.link) });
+const echo = encodeObject(quote, { quotes: new LinkValue(hello) });
+const echoOfLink = encodeObject(quote, { quotes: new LinkValue(hello.link) });
 const blobs = (...objects: DataObject[]) => new Map(objects.map((object) => [object.link, object]));
 
 describe("implementations", () => {
   it("read each object with the implementation of the schema it names", async () => {
-    const reader = blobs(hello, echo);
-    await expect(texts.read(hello.link, reader)).resolves.toEqual({ link: hello.link, text: "hello" });
-    await expect(texts.read(echo.link, reader)).resolves.toEqual({ link: echo.link, text: '"hello"' });
+    await expect(texts.read(hello)).resolves.toEqual({ link: hello.link, text: "hello" });
+    await expect(texts.read(echo)).resolves.toEqual({ link: echo.link, text: '"hello"' });
   });
 
-  it("give an implementation an object that reads what it links to of the reader", async () => {
-    const quotedBytes: Implementation<Uint8Array, typeof quote> = {
-      schema: quote,
-      read: async (object) => (await object.readLinkedBlob(object.data.quotes.link)).bytes,
-    };
-    const reading = new Implementations([quotedBytes]).read(echo.link, blobs(hello, echo));
-    await expect(reading).resolves.toEqual(hello.bytes);
+  it("read the quoted text from the same reader as the quote", async () => {
+    const read = await readObject(blobs(hello, echoOfLink), echoOfLink.link);
+    await expect(texts.read(read)).resolves.toEqual({ link: echo.link, text: '"hello"' });
+  });
+
+  it("give an implementation the object alone", () => {
+    expectTypeOf(quotedText.read).parameters.toEqualTypeOf<[DataObject<typeof quote>]>();
   });
 
   it("read as the shape their implementations give, with no type named for it", () => {
@@ -71,26 +73,18 @@ describe("implementations", () => {
 
   it("refuse an object written to a schema that is not one of theirs", async () => {
     const object = encodeObject(other, { text: "hello" });
-    await expect(texts.read(object.link, blobs(object))).rejects.toThrow(`${other.link} is not a schema read here`);
+    await expect(texts.read(object)).rejects.toThrow(`${other.link} is not a schema read here`);
   });
 
   it("refuse an object whose data does not fit its schema", async () => {
     const blob = new Blob(objectFormat.encode(new ObjectValue(plain.link, { body: "hello" })));
-    await expect(texts.read(blob.link, new Map([[blob.link, blob]]))).rejects.toThrow(
-      "the data does not fit its schema",
-    );
+    await expect(texts.read(new TaggedObject(blob))).rejects.toThrow("the data does not fit its schema");
   });
 
-  it("refuse an object that links to one the reader gives no blob for, by an error that has that link", async () => {
-    const reading = texts.read(echo.link, blobs(echo));
+  it("report the missing link when the quoted text is absent", async () => {
+    const reading = texts.read(echoOfLink);
     await expect(reading).rejects.toBeInstanceOf(AbsentBlob);
     await expect(reading).rejects.toMatchObject({ link: hello.link });
-  });
-
-  it("refuse a blob given for a link other than its own", async () => {
-    await expect(texts.read(hello.link, new Map([[hello.link, echo]]))).rejects.toThrow(
-      `the blob given for ${hello.link} is another blob`,
-    );
   });
 
   it("refuse two implementations of one schema", () => {

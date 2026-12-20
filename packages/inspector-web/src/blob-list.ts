@@ -11,7 +11,7 @@ export async function listBlobs(closure: Closure<TaggedObject>): Promise<readonl
   return Promise.all(
     Array.from(closure.blobs.values(), async (blob) => ({
       blob,
-      inspection: await inspectBlob(blob, closure),
+      inspection: await inspectBlob(blob),
       isRoot: blob.link === closure.root.link,
     })),
   );

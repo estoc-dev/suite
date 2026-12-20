@@ -4,7 +4,7 @@ import {
   type Implementation,
   type Link,
   LinkValue,
-  readObjectNaming,
+  readObject,
   type SchemaObject,
 } from "@estoc/object";
 import { ascending, FunctionTable, NamedFunction, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
@@ -29,9 +29,8 @@ type HeadIndex = Rows<typeof headSchema>;
 const writtenObjects = recordedWrittenObjects.blobsLinkedAt("object");
 
 const headsOfEachLineage = (label: string, headsOf: (lineage: Lineage) => Iterable<Head>) =>
-  new NamedFunction(crypto.randomUUID(), label, headSchema, async function* (closure) {
-    const head = await readObjectNaming(closure, closure.root.link, lineageNodeSchema);
-    if (head !== undefined) yield* headsOf(await readLineage(head.link, closure));
+  new NamedFunction(crypto.randomUUID(), label, headSchema, async function* (object) {
+    if (object.descriptor === lineageNodeSchema.link) yield* headsOf(await readLineage(object));
   });
 
 const headsOfEachSeries = headsOfEachLineage("heads of series", ({ first, link }) => [
@@ -73,7 +72,7 @@ describe("a lineage written to a store", () => {
     const queryable = newQueryable();
     const lineage = Lineage.startingWith(first).appending(second);
     await recordHeads(queryable, lineage);
-    const loadedLineage = await readLineage(lineage.link, queryable.store);
+    const loadedLineage = await readLineage(await readObject(queryable.store, lineage.link));
     expect(loadedLineage.first.link).toBe(lineage.first.link);
     expect(loadedLineage.items).toEqual([first.link, second.link]);
   });
@@ -122,9 +121,9 @@ describe("an index that reads by a schema lineage", () => {
       crypto.randomUUID(),
       "titled notes",
       titledRowSchema,
-      async function* (closure) {
-        if (!notes.hasSchemaNamedBy(closure.root)) return;
-        const { text, title } = await notes.read(closure.root.link, closure);
+      async function* (object) {
+        if (!notes.hasSchemaNamedBy(object)) return;
+        const { text, title } = await notes.read(object);
         yield { text, title: title ?? "" };
       },
     );

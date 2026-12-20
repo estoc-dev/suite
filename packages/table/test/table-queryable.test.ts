@@ -3,9 +3,11 @@ import {
   type DataObject,
   type DataOf,
   encodeObject,
+  HeldBlobs,
   LinkValue,
-  readObjectFitting,
+  objectFitting,
   type SchemaObject,
+  TaggedObject,
 } from "@estoc/object";
 import {
   ascending,
@@ -129,8 +131,8 @@ describe("the rows a table queryable reads", () => {
     });
 
     it("are those a function gives", async () => {
-      const copies = new NamedFunction(crypto.randomUUID(), "copies", named, async function* (closure) {
-        const object = await readObjectFitting(closure, closure.root.link, named);
+      const copies = new NamedFunction(crypto.randomUUID(), "copies", named, async function* (tagged) {
+        const object = objectFitting(tagged, named);
         if (object !== undefined) yield object.data;
       });
       const reads = await readsOf(new FunctionTable([copies]));
@@ -482,9 +484,9 @@ describe("a table", () => {
 describe("the table of the rows a function gives", () => {
   const momentOf = (at: number) => ({ at });
   const momentsNamed = (name = crypto.randomUUID(), onRun = () => {}) =>
-    new NamedFunction(name, "moments", other, async function* (closure) {
+    new NamedFunction(name, "moments", other, async function* (tagged) {
       onRun();
-      const object = await readObjectFitting(closure, closure.root.link, card);
+      const object = objectFitting(tagged, card);
       if (object !== undefined) yield momentOf(object.data.at);
     });
 
@@ -574,6 +576,38 @@ describe("the table of the rows a function gives", () => {
     );
     expect(await queryable.readsAt(late).rowCountOf(momentRows)).toBe(3);
   });
+});
+
+describe("the rows a function gives of an object at a snapshot", () => {
+  const unrelated = cardOf({ name: "unrelated" });
+  const isReadable = schema("Readable", { name: string() });
+  const readable = new NamedFunction(crypto.randomUUID(), "readable", isReadable, async function* (tagged) {
+    const pointing = objectFitting(tagged, pointer);
+    if (pointing === undefined) return;
+    const pointed = await new HeldBlobs([pointing]).get(pointing.data.to.link);
+    assert.instanceOf(pointed, TaggedObject);
+    yield { name: (await new HeldBlobs([pointed]).get(unrelated.link)) === undefined ? "absent" : "present" };
+  });
+  const readableRows = heldBlobs.rowsOfFunction(readable);
+  const [pointed] = variedCards;
+  const pointing = encodeObject(pointer, { to: new LinkValue(pointed) });
+
+  it.for([
+    ["filled before the store holds more", true],
+    ["first filled once the store holds more", false],
+  ] as const)(
+    "read nothing that the store came to hold outside its closure, where the table is %s",
+    async ([, isFilledEarly]) => {
+      const store = newStore();
+      const queryable = new TableQueryable(store, new FunctionTable([readable]));
+      const namesAt = async (snapshot: Snapshot) =>
+        (await queryable.readsAt(snapshot).rowsOf(readableRows)).map(({ data }) => data.name);
+      const early = await store.snapshotAt(await store.commit({ roots: [pointing], blobs: [here] }));
+      if (isFilledEarly) expect(await namesAt(early)).toEqual(["absent"]);
+      await hold(store, unrelated);
+      expect(await namesAt(early)).toEqual(["absent"]);
+    },
+  );
 });
 
 describe("the table of the links that blobs hold", () => {

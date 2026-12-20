@@ -1,4 +1,4 @@
-import type { Implementations, Reader, TaggedObject } from "@estoc/object";
+import type { Implementations, TaggedObject } from "@estoc/object";
 import type { ReactNode } from "react";
 
 export interface ValueView {
@@ -13,7 +13,7 @@ export interface ValueView {
 export interface ReadingAs<T> {
   readonly name: string;
   readonly implementations: Implementations<unknown>;
-  read(object: TaggedObject, reader: Reader): Promise<T>;
+  read(object: TaggedObject): Promise<T>;
   viewOf(value: T): ValueView;
 }
 
@@ -23,13 +23,12 @@ export type Reading<T = unknown> =
 
 export async function readingOf(
   object: TaggedObject,
-  reader: Reader,
   readings: readonly ReadingAs<unknown>[],
 ): Promise<Reading | undefined> {
   const as = readings.find(({ implementations }) => implementations.implementationOf(object.descriptor) !== undefined);
   if (as === undefined) return undefined;
   try {
-    return { kind: "read", as, value: await as.read(object, reader) };
+    return { kind: "read", as, value: await as.read(object) };
   } catch (error) {
     return { kind: "unread", as, error };
   }

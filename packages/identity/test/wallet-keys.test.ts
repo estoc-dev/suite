@@ -1,4 +1,4 @@
-import { Closure, encodeObject, LinkValue } from "@estoc/object";
+import { encodeObject, LinkValue } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import {
   type CurveScheme,
@@ -11,7 +11,7 @@ import {
   walletKeySchema,
 } from "../src/index.ts";
 import { WalletKey } from "../src/wallet-key.ts";
-import { readClosureBlobs, schemes, sortedLinksOf } from "./fixtures.ts";
+import { readClosureBlobs, readFromClosureOf, schemes, sortedLinksOf } from "./fixtures.ts";
 
 const { keys, secretKeys, walletKeys } = identityKit;
 const key = (scheme: CurveScheme, fill = 1) =>
@@ -20,7 +20,7 @@ const key = (scheme: CurveScheme, fill = 1) =>
 describe("a Wallet Key", () => {
   it.each(schemes)("in $name reads back from its closure with its key", async (scheme) => {
     const walletKey = walletKeys.encode(key(scheme));
-    const read = await walletKeys.read(walletKey.link, await Closure.readFrom(walletKey.object));
+    const read = await walletKeys.read(await readFromClosureOf(walletKey.object));
     expect(read.object.data).toEqual({ key: new LinkValue(keys.encode(key(scheme)).link) });
     expect(read.key.link).toBe(walletKey.key.link);
     expect(isSameKey(read.key, key(scheme))).toBe(true);
@@ -44,15 +44,13 @@ describe("a Wallet Key", () => {
 
   it("is not read as a Secret Key", async () => {
     const walletKey = walletKeys.encode(key(ed25519));
-    await expect(secretKeys.read(walletKey.link, await Closure.readFrom(walletKey.object))).rejects.toThrow(
-      /is written to/,
-    );
+    await expect(secretKeys.read(await readFromClosureOf(walletKey.object))).rejects.toThrow(/is written to/);
   });
 
   it("is refused when its key is in a scheme the kit does not read, and not written in one", async () => {
     const kit = loadIdentity([ed25519]);
     const walletKey = walletKeys.encode(key(eip191));
-    await expect(kit.walletKeys.read(walletKey.link, await Closure.readFrom(walletKey.object))).rejects.toThrow(
+    await expect(kit.walletKeys.read(await readFromClosureOf(walletKey.object))).rejects.toThrow(
       /not a schema read here/,
     );
     expect(() => kit.walletKeys.encode(key(eip191))).toThrow(/not one written here/);

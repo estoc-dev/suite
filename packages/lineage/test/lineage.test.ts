@@ -1,4 +1,4 @@
-import { type Blob, Closure, encodeObject, type Link, LinkValue, type TaggedObject } from "@estoc/object";
+import { type Blob, Closure, encodeObject, type Link, LinkValue, readObject, type TaggedObject } from "@estoc/object";
 import { link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { Lineage, type LineageNodeObject, lineageNodeSchema, readLineage } from "../src/index.ts";
@@ -42,11 +42,7 @@ describe("a lineage", () => {
     });
     const lineage = new Lineage(head, trunk).appending(first);
     expect(lineage.link).toBe(trunk.appending(second).appending(first).link);
-    expect((await readLineage(lineage.link, await Closure.readFrom(lineage.object))).items).toEqual([
-      first.link,
-      second.link,
-      first.link,
-    ]);
+    expect((await readLineage(lineage.object)).items).toEqual([first.link, second.link, first.link]);
   });
 
   it("reads as its closure its nodes, the closure of its schema and the closures of its items", async () => {
@@ -114,7 +110,8 @@ describe("appending an item", () => {
 describe("reading a lineage", () => {
   it("gives back the nodes and items of one built by appending, from its closure", async () => {
     const builtLineage = Lineage.startingWith(first).appending(second).appending(third);
-    const loadedLineage = await readLineage(builtLineage.link, await Closure.readFrom(builtLineage.object));
+    const closure = await Closure.readFrom(builtLineage.object);
+    const loadedLineage = await readLineage(await readObject(closure, builtLineage.link));
     expect(loadedLineage.previous?.link).toBe(builtLineage.previous?.link);
     expect(linksOf(loadedLineage.nodes)).toEqual(linksOf(builtLineage.nodes));
     expect(loadedLineage.first.link).toBe(builtLineage.first.link);
@@ -126,7 +123,9 @@ describe("reading a lineage", () => {
     const lineage = middle.appending(third);
     const blobs = byLink(await readClosureBlobs(lineage.object));
     blobs.delete(middle.link);
-    await expect(readLineage(lineage.link, blobs)).rejects.toThrow(`no blob is given for ${middle.link}`);
+    await expect(readLineage(await readObject(blobs, lineage.link))).rejects.toThrow(
+      `no blob is given for ${middle.link}`,
+    );
   });
 
   it("refuses a lineage whose previous names an object of another schema", async () => {
@@ -136,7 +135,7 @@ describe("reading a lineage", () => {
       item: new LinkValue(second.link),
     });
     const blobs = byLink([head, ...lineageNodeSchema.blobs, first, note]);
-    await expect(readLineage(head.link, blobs)).rejects.toThrow(
+    await expect(readLineage(await readObject(blobs, head.link))).rejects.toThrow(
       `the object is written to ${note.link}, not to ${lineageNodeSchema.link}`,
     );
   });

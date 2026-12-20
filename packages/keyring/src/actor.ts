@@ -7,7 +7,7 @@ import { signerFor } from "./signer.ts";
 const { signatures, signedIdentities } = identityKit;
 
 export async function actorFor(signedIdentity: Link<unknown>, reading: Reading): Promise<Actor> {
-  const { identifier } = (await signedIdentities.read(signedIdentity, reading)).identity;
+  const { identifier } = (await signedIdentities.read(await reading.readObject(signedIdentity))).identity;
   const signingIn = async (signingReading: Reading) => {
     const current = await peopleIn(signingReading).currentIdentityVersionOf(identifier);
     for (const key of current.identity.signers) {

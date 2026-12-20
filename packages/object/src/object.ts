@@ -202,20 +202,33 @@ export async function readBlob(reader: Reader, link: Link<unknown>): Promise<Blo
   return blob;
 }
 
-export async function readObject<S extends SchemaObject>(
-  reader: Reader,
+async function readBlobOf(source: Reader | TaggedObject, link: Link<unknown>): Promise<Blob> {
+  if (source instanceof TaggedObject) return source.readLinkedBlob(link);
+  const blob = await readBlob(source, link);
+  return objectReadFrom(source, blob) ?? blob;
+}
+
+export function readObject(source: Reader | TaggedObject, link: Link<unknown>): Promise<TaggedObject>;
+export function readObject<S extends SchemaObject>(
+  source: Reader | TaggedObject,
   link: Link<unknown>,
   schema: S,
-): Promise<DataObject<S>> {
-  return new DataObject(new TaggedObject(await readBlob(reader, link), reader), schema);
+): Promise<DataObject<S>>;
+export async function readObject(
+  source: Reader | TaggedObject,
+  link: Link<unknown>,
+  schema?: SchemaObject,
+): Promise<TaggedObject> {
+  const object = new TaggedObject(await readBlobOf(source, link));
+  return schema === undefined ? object : new DataObject(object, schema);
 }
 
 export async function readObjectNaming<S extends SchemaObject>(
-  reader: Reader,
+  source: Reader | TaggedObject,
   link: Link<unknown>,
   schema: S,
 ): Promise<DataObject<S> | undefined> {
-  const object = objectReadFrom(reader, await readBlob(reader, link));
+  const object = taggedObjectOf(await readBlobOf(source, link));
   return object?.descriptor === schema.link ? new DataObject(object, schema) : undefined;
 }
 
@@ -232,9 +245,9 @@ export function objectFitting<S extends SchemaObject>(blob: Blob, schema: S): Da
 }
 
 export async function readObjectFitting<S extends SchemaObject>(
-  reader: Reader,
+  source: Reader | TaggedObject,
   link: Link<unknown>,
   schema: S,
 ): Promise<DataObject<S> | undefined> {
-  return taggedObjectFitting(objectReadFrom(reader, await readBlob(reader, link)), schema);
+  return taggedObjectFitting(taggedObjectOf(await readBlobOf(source, link)), schema);
 }

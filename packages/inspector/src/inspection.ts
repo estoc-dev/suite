@@ -9,7 +9,6 @@ import {
   MalformedObject,
   MisfitObject,
   type Reader,
-  readBlob,
   type Schema,
   SchemaObject,
   schemaRoot,
@@ -50,34 +49,32 @@ export const schemaOf = (inspection: CheckedObject): Schema =>
   inspection instanceof SchemaObject ? schemaRoot : inspection.schema;
 
 /**
- * must: the reader holds the closure of the object inspected.
  * must: this reads whatever is there by the schema the object names, so a title is the one its schema gave
  * itself and data that fits says only that its shape is right; whose the object is, and whether a
  * signature verifies, is for the caller to settle.
  */
-export async function inspectObject(object: TaggedObject, reader: Reader): Promise<ObjectInspection> {
+export async function inspectObject(object: TaggedObject): Promise<ObjectInspection> {
   if (object.descriptor === schemaRoot.link) return schemaRoot.checkObject(object);
-  const schema = await readSchema(object.descriptor, reader);
+  const schema = await readSchema(object);
   return schema instanceof SchemaObject ? schema.checkObject(object) : new UncheckedObject(object, schema);
 }
 
-async function readSchema(
-  descriptor: Link<unknown>,
-  reader: Reader,
-): Promise<SchemaObject | UncheckedObject["schema"]> {
-  const object = checkObject(await readBlob(reader, descriptor));
-  return object instanceof MalformedObject ? object : schemaRoot.checkObject(object);
+async function readSchema(object: TaggedObject): Promise<SchemaObject | UncheckedObject["schema"]> {
+  const schema = checkObject(await object.readLinkedBlob(object.descriptor));
+  return schema instanceof MalformedObject ? schema : schemaRoot.checkObject(schema);
 }
 
-/** must: the reader holds the closure of the object inspected. */
-export async function inspectBlob(blob: Blob, reader: Reader): Promise<BlobInspection> {
-  if (!hasObjectTag(blob)) return blob;
-  const object = checkObject(blob);
-  return object instanceof MalformedObject ? object : inspectObject(object, reader);
+const objectOfBlob = (blob: Blob): Blob | TaggedObject | MalformedObject =>
+  hasObjectTag(blob) ? checkObject(blob) : blob;
+
+export async function inspectBlob(blob: Blob): Promise<BlobInspection> {
+  const object = objectOfBlob(blob);
+  return object instanceof TaggedObject ? inspectObject(object) : object;
 }
 
-/** must: the reader holds the closure of the object inspected. */
 export async function inspectLink(link: Link<unknown>, reader: Reader): Promise<LinkInspection> {
   const blob = await blobAt(reader, link);
-  return blob === undefined ? new AbsentBlob(link) : inspectBlob(blob, reader);
+  if (blob === undefined) return new AbsentBlob(link);
+  const object = objectOfBlob(blob);
+  return object instanceof TaggedObject ? inspectObject(new TaggedObject(object, reader)) : object;
 }

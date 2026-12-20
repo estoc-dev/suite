@@ -35,11 +35,11 @@ const sendSigned = async (mailbox: Mailbox, object: DataObject, by: SoftwareSign
 };
 
 async function readSigned<F extends SchemaObject>(bundle: Bundle, schema: F) {
-  const signature = await signatures.read(bundle.link, bundle);
+  const signature = await signatures.read(bundle.root);
   return {
     signature,
     identity: signature.signedIdentity.identity,
-    object: await readObject(bundle, signature.signedObject, schema),
+    object: await readObject(signature.object, signature.signedObject, schema),
   };
 }
 

@@ -6,9 +6,9 @@ import type { ReadingAs } from "./reading.ts";
 export const bodyReading: ReadingAs<{ readonly link: Link<unknown>; readonly blobs: readonly Blob[] }> = {
   name: "the body of a post",
   implementations: bodies,
-  read: async ({ link }, reader) => ({
-    link,
-    blobs: Array.from((await Closure.readFrom(reader, link)).blobs.values()),
+  read: async (body) => ({
+    link: body.link,
+    blobs: Array.from((await Closure.readFrom(body)).blobs.values()),
   }),
   viewOf: ({ link, blobs }, { frames }) => {
     const view = h("div");

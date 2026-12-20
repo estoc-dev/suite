@@ -9,6 +9,7 @@ import {
   type Link,
   LinkValue,
   type Reader,
+  readObject,
   TaggedObject,
 } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
@@ -37,7 +38,9 @@ interface ReceivedSignatures {
 }
 
 async function signersOf(link: Link<unknown>, receivedSignatures: ReceivedSignatures): Promise<Identity[]> {
-  const read = receivedSignatures.signatures.map((signature) => signatures.read(signature, receivedSignatures.blobs));
+  const read = receivedSignatures.signatures.map(async (signature) =>
+    signatures.read(await readObject(receivedSignatures.blobs, signature)),
+  );
   return (await Promise.all(read))
     .filter((signature) => signature.signedObject === link)
     .map((signature) => signature.signedIdentity.identity);
@@ -53,7 +56,7 @@ async function loggedInIdentity(
   blobs: Reader,
 ): Promise<Identity | undefined> {
   const expected = encodeObject(login, { audience, nonce });
-  const read = await signatures.read(signature, blobs);
+  const read = await signatures.read(await readObject(blobs, signature));
   return read.signedObject === expected.link ? read.signedIdentity.identity : undefined;
 }
 

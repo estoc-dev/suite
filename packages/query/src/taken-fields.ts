@@ -4,7 +4,6 @@ import {
   type DataObject,
   encodeObject,
   type Field,
-  type Reader,
   type SchemaObject,
   setOf,
   typeNameOf,
@@ -74,10 +73,11 @@ function requireFieldsTaken(rows: Rows<SchemaObject>, rowSchema: SchemaObject, t
 class RowsTaking<S extends SchemaObject = SchemaObject> extends CollectionDerivation<typeof RowsTaking.schema> {
   static readonly schema = schema("Rows Taking", { rows: link(), rowSchema: link(), taken: set(link()) });
 
-  static async read({ data }: RowsTaking["object"], reader: Reader): Promise<Rows<SchemaObject>> {
-    const rowSchema = await schemaAt(reader, data.rowSchema.link);
-    const taken = await valuesAt(reader, data.taken, (reader, link) => variantAt(reader, link, takenFieldSchemas));
-    return new Rows(new RowsTaking(await rowsAt(reader, data.rows.link), rowSchema, taken), rowSchema);
+  static async read(object: RowsTaking["object"]): Promise<Rows<SchemaObject>> {
+    const { data } = object;
+    const rowSchema = await schemaAt(object, data.rowSchema.link);
+    const taken = await valuesAt(data.taken, (link) => variantAt(object, link, takenFieldSchemas));
+    return new Rows(new RowsTaking(await rowsAt(object, data.rows.link), rowSchema, taken), rowSchema);
   }
 
   readonly of = "rowsTaking";
@@ -143,8 +143,9 @@ class MembersLinkedAt<S extends SchemaObject = SchemaObject> extends CollectionD
 > {
   static readonly schema = schema("Members Linked At", { rows: link(), field: string() });
 
-  static async read({ data }: MembersLinkedAt["object"], reader: Reader): Promise<Blobs> {
-    return membersLinkedAt(await rowsAt(reader, data.rows.link), data.field);
+  static async read(object: MembersLinkedAt["object"]): Promise<Blobs> {
+    const { data } = object;
+    return membersLinkedAt(await rowsAt(object, data.rows.link), data.field);
   }
 
   readonly of = "membersLinkedAt";

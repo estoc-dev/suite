@@ -90,7 +90,7 @@ async function openBundle(name: string, bytes: Uint8Array): Promise<OpenFile | R
   }
   let closure: Closure<TaggedObject>;
   try {
-    closure = new Closure(bundle.root, bundle.blobs());
+    closure = await Closure.readFrom(bundle.root);
   } catch (error) {
     return { kind: "incomplete", name, error };
   }
@@ -134,8 +134,6 @@ export async function readPage(load: Load | undefined, addressedLink?: Link<unkn
   if (file.kind !== "open") return file;
   const link = addressedLink ?? file.closure.root.link;
   const inspection = await inspectLink(link, file.closure);
-  const reading = isObjectInspection(inspection)
-    ? await readingOf(inspectedObjectOf(inspection), file.closure, readings)
-    : undefined;
+  const reading = isObjectInspection(inspection) ? await readingOf(inspectedObjectOf(inspection), readings) : undefined;
   return { ...file, load, link, inspection, reading };
 }

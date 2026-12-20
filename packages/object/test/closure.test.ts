@@ -1,5 +1,5 @@
 import { hexToBytes } from "@noble/hashes/utils.js";
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { assert, describe, expect, expectTypeOf, it } from "vitest";
 import {
   AbsentBlob,
   Blob,
@@ -7,6 +7,7 @@ import {
   type DataObject,
   encodeObject,
   encodeSchema,
+  HeldBlobs,
   type Link,
   LinkValue,
   setOf,
@@ -87,6 +88,38 @@ describe("the closure read of an object", () => {
     expect(new Set(closure.blobs.keys())).toEqual(
       new Set([outer, inner, text, ...pointer.blobs].map(({ link }) => link)),
     );
+  });
+
+  const closuresOfOuter = {
+    "read of an object": () => Closure.readFrom(new TaggedObject(outer, reader)),
+    "read of a reader": () => Closure.readFrom(reader, outer.link),
+    "made of blobs that read nothing themselves": async () =>
+      new Closure(
+        outer,
+        [inner, text, ...pointer.blobs].map(({ bytes }) => new Blob(bytes)),
+      ),
+    "made of objects that read more than the closure": async () =>
+      new Closure(outer, [new TaggedObject(inner, reader), text, ...pointer.blobs]),
+  };
+
+  describe.for(Object.entries(closuresOfOuter))("%s", ([, closureOfOuter]) => {
+    it("holds each object as one that reads what it links to", async () => {
+      const closure = await closureOfOuter();
+      const innerHeld = closure.blobs.get(inner.link);
+      assert.instanceOf(innerHeld, TaggedObject);
+      expect(closure.get(inner.link)).toBe(innerHeld);
+      expect((await innerHeld.readLinkedBlob(text.link)).bytes).toEqual(text.bytes);
+    });
+
+    it("holds each object as one that reads no blob outside the closure", async () => {
+      const closure = await closureOfOuter();
+      const innerGiven = await new HeldBlobs([new TaggedObject(closure.root, closure)]).get(inner.link);
+      assert.instanceOf(innerGiven, TaggedObject);
+      expect((await new HeldBlobs([innerGiven]).get(text.link))?.bytes).toEqual(text.bytes);
+      expect(await new HeldBlobs([innerGiven]).get(elsewhere.link)).toBeUndefined();
+      for (const blob of closure.blobs.values())
+        if (blob instanceof TaggedObject) expect(await new HeldBlobs([blob]).get(elsewhere.link)).toBeUndefined();
+    });
   });
 
   it("is refused when no object supplies the linked blob", async () => {

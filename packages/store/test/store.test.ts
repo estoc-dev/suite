@@ -245,17 +245,17 @@ describe("a store given a batch of objects", () => {
   });
 
   it.each([
-    ["first", (reading: TaggedObject, unreading: TaggedObject) => [reading, unreading]],
-    ["last", (reading: TaggedObject, unreading: TaggedObject) => [unreading, reading]],
+    ["first", (objectWithImage: TaggedObject, objectWithLink: TaggedObject) => [objectWithImage, objectWithLink]],
+    ["last", (objectWithImage: TaggedObject, objectWithLink: TaggedObject) => [objectWithLink, objectWithImage]],
   ])(
     "keeps a blob that one object links to without reading it, where the object that reads it comes %s",
     async (_, rootsOf) => {
       const store = newStore();
       const image = utf8("an image");
-      const reading = object({ text: "reading", image: new LinkValue(image) });
-      const unreading = object({ text: "unreading", image: new LinkValue(image.link) });
-      await store.commit({ roots: rootsOf(reading, unreading) });
-      expect(await store.get(unreading.link)).toMatchObject({ bytes: unreading.bytes });
+      const objectWithImage = object({ text: "with the image", image: new LinkValue(image) });
+      const objectWithLink = object({ text: "with the link", image: new LinkValue(image.link) });
+      await store.commit({ roots: rootsOf(objectWithImage, objectWithLink) });
+      expect(await store.get(objectWithLink.link)).toMatchObject({ bytes: objectWithLink.bytes });
       expect(await store.get(image.link)).toEqual(image);
     },
   );

@@ -8,7 +8,7 @@ import {
   TaggedObject,
   taggedObjectOf,
 } from "@estoc/object";
-import { isRecord, type RecordObject, recordOf } from "./record.ts";
+import { isRecord, recordOf } from "./record.ts";
 
 export interface Batch {
   readonly roots?: Iterable<Link<unknown> | TaggedObject>;
@@ -50,7 +50,7 @@ export function joinedReader(...readers: readonly Reader[]): Reader {
   };
 }
 
-function statementOf(statement: Link<unknown> | TaggedObject, givenBlobs: ReadonlyMap<Link<unknown>, Blob>) {
+function decodeStatement(statement: Link<unknown> | TaggedObject, givenBlobs: ReadonlyMap<Link<unknown>, Blob>) {
   if (statement instanceof TaggedObject) return statement;
   const blob = givenBlobs.get(statement);
   if (blob === undefined) {
@@ -68,11 +68,8 @@ interface BatchStep {
   readonly target: Link<unknown>;
 }
 
-/**
- * why: what holds a link holds the closure of the object there, so the blob of a link that is held is not read,
- * and what it links to is not followed.
- */
-export async function blobsReachedFrom(
+/** why: a link that is held is not read of `reader`, since what holds a link holds the closure of the object there. */
+export async function readUnheldBlobs(
   roots: Iterable<Link<unknown>>,
   reader: Reader,
   isHeld: (link: Link<unknown>) => boolean | Promise<boolean>,
@@ -102,23 +99,28 @@ export async function blobsReachedFrom(
 }
 
 /**
- * why: one reader for the whole batch, and not each object asked for what it links to, since a blob reached
- * from one root may link to what only another root, or `blobs`, gives.
+ * - why: one reader for the whole batch, and not each object asked for what it links to, since a blob reached
+ *   from one root may link to what only another root, or `blobs`, gives.
+ * - why: a statement given as a link is decoded only to encode its Record, and adds no reader, so that
+ *   `blobs` is read the same for it as for a root given as a link.
  */
-export async function blobsKeptBy(
+export async function readBlobsToPut(
   { roots = [], statements = [], blobs = [] }: Batch,
   isHeld: (link: Link<unknown>) => Promise<boolean>,
 ): Promise<Blob[]> {
   const givenBlobs = hashedBlobs(blobs);
-  const givenStatements = Array.from(statements, (statement) => statementOf(statement, givenBlobs));
-  const records: readonly RecordObject[] = givenStatements.map(recordOf);
-  const recordLinks = new Set<Link<unknown>>(records.map(({ link }) => link));
-  const targets = [...Array.from(roots), ...givenStatements];
-  const reachedBlobs = await blobsReachedFrom(
+  const givenStatements = Array.from(statements);
+  const recordBlobs = new Map(
+    givenStatements
+      .flatMap((statement) => blobsOf(recordOf(decodeStatement(statement, givenBlobs))))
+      .map((blob) => [blob.link, blob]),
+  );
+  const targets = [...roots, ...givenStatements];
+  const reachedBlobs = await readUnheldBlobs(
     targets.map((target) => (target instanceof TaggedObject ? target.link : target)),
     joinedReader(givenBlobs, new HeldBlobs(targets.filter((target) => target instanceof TaggedObject))),
-    // why: a Record the store encodes is written with the batch, so what links to it reads none from the batch.
-    async (link) => recordLinks.has(link) || (await isHeld(link)),
+    // why: the store writes the blobs of the Records with the batch, so none of them is read of the batch.
+    async (link) => recordBlobs.has(link) || (await isHeld(link)),
   );
-  return [...reachedBlobs, ...records.flatMap((record) => blobsOf(record))];
+  return [...reachedBlobs, ...recordBlobs.values()];
 }

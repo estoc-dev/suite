@@ -2,7 +2,7 @@ import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { Blob, Closure, type DataObject, type DataOf, encodeObject, LinkValue, type ValueMap } from "@estoc/object";
 import { ascending, QueryableSnapshot, recordedStatements } from "@estoc/query";
 import { integer, link, optional, schema, string } from "@estoc/schema";
-import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
+import { BlobsBackend, RefusedBatch, recordSchema, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table";
 import { describe, expect, it } from "vitest";
 import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
@@ -154,6 +154,19 @@ describe("ReceiveBundleTask", () => {
     );
     await queryable.store.commit(batch ?? {});
     expect([...(await queryable.store.closure(output.link)).blobs.keys()].sort()).toEqual(links);
+  });
+
+  it("refuses a bundle whose root reaches a Record that the store does not hold, and takes the same bundle once it holds the Record", async () => {
+    const { queryable, receive } = sides();
+    const note = object({ text: "a note" });
+    const pointer = object({ to: new LinkValue(encodeObject(recordSchema, { object: new LinkValue(note) })) });
+    const bundle = decodeBundle(encodeBundle(pointer.link, (await Closure.readFrom(pointer)).blobs.values()));
+    await expect(receive(bundle, 1000)).rejects.toThrow(RefusedBatch);
+    expect(await recordedStatementsIn(queryable)).toEqual([]);
+    await queryable.store.commit({ statements: [note] });
+    const inbound = await receive(bundle, 1001);
+    expect(await queryable.store.get(pointer.link)).toMatchObject({ bytes: pointer.bytes });
+    expect(await recordedStatementsIn(queryable)).toEqual([note.link, inbound.link].sort());
   });
 
   it("keeps neither the bundle nor a record of it when the channel links to a blob that nothing holds", async () => {

@@ -1,4 +1,12 @@
-import { Blob, type DataObject, encodeObject, type Link, LinkValue, type TaggedObject } from "@estoc/object";
+import {
+  Blob,
+  type DataObject,
+  encodeObject,
+  type Link,
+  LinkValue,
+  schemaRoot,
+  type TaggedObject,
+} from "@estoc/object";
 import { integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { BlobsBackend, RefusedBatch, recordSchema, Store, sendableBlobs } from "../src/index.ts";
@@ -169,6 +177,57 @@ describe("a store given a statement as an object", () => {
     await expect(refusal).rejects.toThrow(RefusedBatch);
     await expect(refusal).rejects.toThrow(`${record.link} is a Record, which a batch does not give`);
     expect(await backend.revision()).toBe(0);
+  });
+});
+
+describe("a store given a statement as a link, and among the blobs an object of that link which reads its closure", () => {
+  const alice = card("Alice");
+  const statement = encodeObject(takenSchema, { card: new LinkValue(alice), at: 1 });
+  const bytesOnly = new Blob(statement.bytes);
+  const orders = [
+    ["before", [statement, bytesOnly]],
+    ["after", [bytesOnly, statement]],
+  ] as const;
+
+  it.each(orders)(
+    "refuses the batch for what the blobs leave out, where the object comes %s a blob of its bytes",
+    async (_, blobs) => {
+      const { backend, store } = sides();
+      await expect(store.commit({ statements: [statement.link], blobs })).rejects.toThrow(RefusedBatch);
+      expect(await backend.revision()).toBe(0);
+    },
+  );
+
+  it.each(orders)(
+    "writes the closure of the object where the statement is given as it, and it comes %s a blob of its bytes",
+    async (_, blobs) => {
+      const { backend, store } = sides();
+      await store.commit({ statements: [statement], blobs });
+      expect(await backend.revision()).toBe(1);
+      expect([...(await store.closure(recordOf(statement).link)).blobs.keys()]).toEqual(
+        expect.arrayContaining([statement.link, alice.link, takenSchema.link, cardSchema.link]),
+      );
+    },
+  );
+});
+
+describe("a store given a batch that links to what it writes with a Record", () => {
+  it("keeps the Record schema as a root, of which the batch gives no blob", async () => {
+    const { store } = sides();
+    const statement = encodeObject(takenSchema, { card: new LinkValue(card("Alice")), at: 1 });
+    await store.commit({ roots: [recordSchema.link], statements: [statement] });
+    expect(await store.get(recordSchema.link)).toMatchObject({ bytes: recordSchema.bytes });
+  });
+
+  it("takes blobs that link to the schema root and leave it out", async () => {
+    const { store } = sides();
+    const alice = card("Alice");
+    const statement = taken(alice, 1);
+    const blobs = [statement, alice, cardSchema, takenSchema].map(({ bytes }) => new Blob(bytes));
+    await store.commit({ statements: [statement.link], blobs });
+    expect([...(await store.closure(statement.link)).blobs.keys()]).toEqual(
+      expect.arrayContaining([alice.link, cardSchema.link, takenSchema.link, schemaRoot.link]),
+    );
   });
 });
 

@@ -38,9 +38,9 @@ export class Post {
     // makes and holds, so the same key opens messages after a restart.
     const secretKey = crypto.getRandomValues(new Uint8Array(32));
     const key = await MailboxKey.fromSecretKey(secretKey);
-    const decoded = decodeTransport(await makeTransport(key.publicKey), this.#transports);
-    if (decoded.transport === undefined) throw new Error(`no transport takes ${decoded.descriptor}`);
-    const transport = decoded.object;
+    const decodedTransport = decodeTransport(await makeTransport(key.publicKey), this.#transports);
+    if (decodedTransport.transport === undefined) throw new Error(`no transport takes ${decodedTransport.descriptor}`);
+    const transport = decodedTransport.object;
     const mailbox = encodeObject(mailboxSchema, {
       key: key.publicKey,
       transport: new LinkValue(transport.link),

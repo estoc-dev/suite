@@ -31,8 +31,8 @@ export interface Transport<F extends ValueMap = ValueMap> {
 export interface Route {
   /**
    * - must: an implementation rejects with `UndeliveredMessage` when the ciphertext cannot be handed on.
-   * - must: a caller takes resolving only as the ciphertext handed on: nothing confirms that a message
-   *   arrived, and none is sent again.
+   * - must: a caller takes resolving only as the ciphertext handed on, not as a sign that the message
+   *   arrived.
    */
   deliver(ciphertext: Uint8Array<ArrayBuffer>): Promise<void>;
 }
@@ -96,10 +96,15 @@ export async function mailboxAt(
   { transports }: Options,
 ): Promise<Mailbox> {
   const object = await readObject(reader, link, mailboxSchema);
-  const decoded = decodeTransport(await readBlob(reader, object.data.transport.link), transports);
-  if (decoded.transport === undefined)
-    throw new UndeliveredMessage("gone", `no transport given takes ${decoded.descriptor}`);
-  return new Mailbox(object, await MailboxPublicKey.decode(object.data.key), decoded.object, decoded.transport);
+  const decodedTransport = decodeTransport(await readBlob(reader, object.data.transport.link), transports);
+  if (decodedTransport.transport === undefined)
+    throw new UndeliveredMessage("gone", `no transport given takes ${decodedTransport.descriptor}`);
+  return new Mailbox(
+    object,
+    await MailboxPublicKey.decode(object.data.key),
+    decodedTransport.object,
+    decodedTransport.transport,
+  );
 }
 
 type DecodedTransport =

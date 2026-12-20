@@ -25,7 +25,7 @@ export class MarkdownBody extends Model<MarkdownBodyData> implements Body {
   }
 }
 
-export const markdownBody: Implementation<MarkdownBody, MarkdownBodyData> = {
+const markdownBody: Implementation<MarkdownBody, MarkdownBodyData> = {
   schema: markdownBodySchema,
   read: (object) => new MarkdownBody(object),
 };

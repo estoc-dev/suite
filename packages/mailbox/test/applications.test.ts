@@ -39,7 +39,7 @@ async function readSigned<F extends SchemaObject>(bundle: Bundle, schema: F) {
   return {
     signature,
     identity: signature.signedIdentity.identity,
-    object: await readObject(bundle, signature.signedObject, schema),
+    object: await readObject(signature.object, signature.signedObject, schema),
   };
 }
 

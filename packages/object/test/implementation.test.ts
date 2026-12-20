@@ -49,7 +49,7 @@ describe("implementations", () => {
     await expect(texts.read(echo)).resolves.toEqual({ link: echo.link, text: '"hello"' });
   });
 
-  it("read an object that a reader gives, whose implementation reads what it links to of that reader", async () => {
+  it("read the quoted text from the same reader as the quote", async () => {
     const read = await readObject(blobs(hello, echoOfLink), echoOfLink.link);
     await expect(texts.read(read)).resolves.toEqual({ link: echo.link, text: '"hello"' });
   });
@@ -81,7 +81,7 @@ describe("implementations", () => {
     await expect(texts.read(new TaggedObject(blob))).rejects.toThrow("the data does not fit its schema");
   });
 
-  it("refuse an object that links to one it reads no blob for, by an error that has that link", async () => {
+  it("report the missing link when the quoted text is absent", async () => {
     const reading = texts.read(echoOfLink);
     await expect(reading).rejects.toBeInstanceOf(AbsentBlob);
     await expect(reading).rejects.toMatchObject({ link: hello.link });

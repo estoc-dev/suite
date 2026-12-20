@@ -79,7 +79,7 @@ describe("the inspection of a link", () => {
     expect(linkedInspections.map(isObjectInspection)).toEqual([true, false, true]);
   });
 
-  it("is of an object that reads what it links to of the reader, where the blob there reads nothing itself", async () => {
+  it("keeps the reader when it decodes an object from bytes", async () => {
     const plainNote = new Blob(note.bytes);
     const inspection = await inspectLink(note.link, readerOf(plainNote, reply, photo, ...noteSchema.blobs));
     assert.instanceOf(inspection, DataObject);

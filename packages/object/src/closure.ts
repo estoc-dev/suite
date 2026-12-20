@@ -34,7 +34,14 @@ export class Closure<O extends TaggedObject> implements Reader {
       step = collecting.next(blob);
     }
     this.root = root;
-    this.#blobs = step.value;
+    // why: a blob given here may be an object that reads more than this closure, so each object is held as one
+    // that reads the closure.
+    this.#blobs = new Map(
+      Array.from(step.value, ([link, blob]) => {
+        const object = taggedObjectOf(blob);
+        return [link, object === undefined ? blob : new TaggedObject(object, this)];
+      }),
+    );
   }
 
   get blobs(): ReadonlyMap<Link<unknown>, Blob> {

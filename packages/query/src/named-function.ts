@@ -41,7 +41,7 @@ export class NamedFunction<S extends SchemaObject> {
   async *rowsOfClosure(closure: Closure<TaggedObject>): AsyncIterable<DataObject<S>> {
     // why: called apart from `this`, so the function is given the object and no receiver.
     const rowsOf = this.#rowsOf;
-    // why: the object reads of its closure and not of what the root was read of, so the function reads nothing else.
+    // why: the root may read more than its closure, as one read of a store reads all that the store holds.
     for await (const row of rowsOf(new TaggedObject(closure.root, closure))) {
       const object = encodeObject(this.rows, row);
       for (const linked of linksIn(object.data))

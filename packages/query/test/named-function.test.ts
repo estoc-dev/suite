@@ -1,15 +1,6 @@
-import {
-  Blob,
-  Closure,
-  DataObject,
-  encodeObject,
-  HeldBlobs,
-  LinkValue,
-  readObject,
-  type TaggedObject,
-} from "@estoc/object";
+import { Blob, Closure, DataObject, encodeObject, HeldBlobs, LinkValue, readObject, TaggedObject } from "@estoc/object";
 import { integer, link, schema, string } from "@estoc/schema";
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { assert, describe, expect, expectTypeOf, it } from "vitest";
 import { FunctionTable, type heldBlobs, NamedFunction } from "../src/index.ts";
 
 const text = schema("Text", { text: string() });
@@ -69,6 +60,24 @@ describe("a named function", () => {
     });
     const rows = await rowsOf(texts.rowsOfClosure(await Closure.readFrom(reader, pointing.link)));
     expect(rows.map(({ data }) => data)).toEqual([{ text: "note" }]);
+  });
+
+  it("is given a root whose linked objects, however they are read of it, read nothing outside its closure", async () => {
+    const pointer = schema("Pointer", { to: link() });
+    const pointing = encodeObject(pointer, { to: new LinkValue(note) });
+    const outside = new Blob(new TextEncoder().encode("outside"));
+    const reader = new Map([pointing, note, outside, ...pointer.blobs, ...text.blobs].map((blob) => [blob.link, blob]));
+    const texts = new NamedFunction(crypto.randomUUID(), "texts", text, async function* (object) {
+      const noteLink = new DataObject(object, pointer).data.to.link;
+      const readings = [await new HeldBlobs([object]).get(noteLink), await readObject(object, noteLink)];
+      for (const linked of readings) {
+        assert.instanceOf(linked, TaggedObject);
+        expect(await new HeldBlobs([linked]).get(outside.link)).toBeUndefined();
+        yield new DataObject(linked, text).data;
+      }
+    });
+    const rows = await rowsOf(texts.rowsOfClosure(await Closure.readFrom(reader, pointing.link)));
+    expect(rows.map(({ data }) => data)).toEqual([{ text: "note" }, { text: "note" }]);
   });
 
   it("throws on an object where a row it gives links outside its closure", async () => {

@@ -1,14 +1,9 @@
-import { type Blob, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
+import { encodeObject, LinkValue, readObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { bodies, encodeMarkdownBody, markdownBodySchema, postSchema } from "../src/index.ts";
 
-const indexBlobs = (blobs: readonly Blob[]) => new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
-
-async function readHtml(text: string): Promise<string> {
-  const body = encodeMarkdownBody(text);
-  return (await bodies.read(await readObject(indexBlobs([body]), body.link))).html;
-}
+const readHtml = async (text: string): Promise<string> => (await bodies.read(encodeMarkdownBody(text))).html;
 
 describe("a post", () => {
   it("links to its body, which is read by the schema the body names", async () => {
@@ -16,12 +11,10 @@ describe("a post", () => {
     const post = encodeObject(postSchema, {
       title: "Imagining the internet from offline",
       publishedOn: "2026-10-20",
-      body: new LinkValue(body.link),
+      body: new LinkValue(body),
     });
-    const reader = indexBlobs([post, body]);
 
-    const { data } = await readObject(reader, post.link, postSchema);
-    expect((await bodies.read(await readObject(reader, data.body.link))).html).toBe(
+    expect((await bodies.read(await readObject(post, post.data.body.link))).html).toBe(
       "<p>Most of our online identities depend on platforms.</p>\n",
     );
   });
@@ -36,7 +29,7 @@ describe("a Markdown body", () => {
 
   it("is read as a model that holds its object", async () => {
     const object = encodeMarkdownBody("## Identity\n");
-    const body = await bodies.read(await readObject(indexBlobs([object]), object.link));
+    const body = await bodies.read(object);
     expect(body.link).toBe(object.link);
     expect(body.object.data).toEqual({ text: "## Identity\n" });
   });
@@ -58,8 +51,6 @@ describe("a Markdown body", () => {
 describe("a body written to a schema that is not listed", () => {
   it("is refused", async () => {
     const body = encodeObject(schema("Plain Body", { text: string() }), { text: "plain" });
-    await expect(bodies.read(await readObject(indexBlobs([body]), body.link))).rejects.toThrow(
-      "is not a schema read here",
-    );
+    await expect(bodies.read(body)).rejects.toThrow("is not a schema read here");
   });
 });

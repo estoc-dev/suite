@@ -392,7 +392,7 @@ describe("the page", () => {
     const opened = open("#list=Entries");
     reading.open();
     await opened;
-    expect(textsOf(root, "[role=alert]")).toEqual(["the channel is closed"]);
+    expect(textsOf(root, "main [role=alert]")).toEqual(["the channel is closed"]);
   });
 
   it("shows the place of a navigation made as soon as the page says that it reads the store", async () => {
@@ -508,9 +508,11 @@ describe("the page", () => {
     expect(cellsOf(root)).toEqual([]);
   });
 
-  it("shows why the lists were not read", async () => {
+  it("shows why the lists were not read in place of them and of the list, and leads to the schemas and the actions", async () => {
     const root = show({ ...sourceOf(), lists: () => Promise.reject(new Error("the channel is closed")) });
-    await vi.waitFor(() => expect(textsOf(root, "[role=alert]")).toEqual(["the channel is closed"]));
+    await vi.waitFor(() => expect(textsOf(root, ".places [role=alert]")).toEqual(["the channel is closed"]));
+    expect(textsOf(root, "main [role=alert]")).toEqual(["the channel is closed"]);
+    expect(textsOf(root, ".places a")).toEqual(["Schemas", "Actions"]);
   });
 });
 
@@ -614,6 +616,19 @@ describe("the page of an action", () => {
     await open(`#${greetingSchema.link}`);
     expect(textsOf(root, "tbody tr")[0]).toBe('title"Greeting"');
     expect(textsOf(root, "section:last-of-type .problem")).toEqual(["the channel is closed"]);
+  });
+
+  it("shows the schemas of what the action gives and takes where the lists are not read", async () => {
+    location.hash = `#${greetingSchema.link}`;
+    const root = show({
+      ...sourceWithActions(sourceOf(), greet, tick),
+      lists: () => Promise.reject(new Error("database is locked")),
+    });
+    await vi.waitFor(() => expect(textsOf(root, "tbody tr")[0]).toBe('title"Greeting"'));
+    await open(`#${greet.requestSchema.link}`);
+    expect(textsOf(root, "tbody tr")[0]).toBe('title"Greet"');
+    expect(textsOf(root, "main [role=alert]")).toEqual([]);
+    expect(textsOf(root, ".places [role=alert]")).toEqual(["database is locked"]);
   });
 
   it("has the runtime perform the action on what was typed, shows the result and the commits, and leads to the object the result links to", async () => {

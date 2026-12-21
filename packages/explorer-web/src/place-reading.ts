@@ -80,7 +80,7 @@ async function readAction(session: ActionSession): Promise<ActionReading> {
 }
 
 async function readDescribedBlob(schemas: Promise<readonly SchemaObject[]>, link: Link<unknown>): Promise<Blob> {
-  const blob = (await schemas).flatMap(({ blobs }) => blobs).find((described) => described.link === link);
+  const blob = (await schemas).flatMap(({ blobs }) => blobs).find((candidate) => candidate.link === link);
   if (blob === undefined) throw new AbsentBlob(link);
   return blob;
 }
@@ -129,11 +129,8 @@ export class PlaceReader {
     return { kind: "links", place, page: await readLinkSetPage(this.#linkSource, place, place.from, place.revision) };
   }
 
-  /**
-   * why: a runtime describes its lists and actions with schemas that its store need not hold, and the page links
-   * to each of them by its link, so a blob is read of whichever of the store and those schemas holds it. A failure
-   * to read one of them is told only where none of the others holds the blob.
-   */
+  // why: the page links to the schemas that a runtime describes its lists and actions with, which its store need not
+  // hold.
   async #readBlob(link: Link<unknown>): Promise<Blob> {
     const readings = await Promise.allSettled([
       this.#source.readBlob(link),

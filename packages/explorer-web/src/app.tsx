@@ -108,10 +108,8 @@ function Explorer({
   isPending: boolean;
 }) {
   const lists = use(listsReading);
-  if (lists.status === "rejected") return failureView(lists.reason);
   const placeResult = use(visit.reading);
   const { place } = visit;
-  const shownList = findShownList(lists.value, place);
   return (
     <>
       <header>
@@ -123,16 +121,18 @@ function Explorer({
         )}
       </header>
       <nav className="places">
-        {lists.value.map((list) => (
-          <a
-            key={list.name}
-            className="link"
-            href={fragmentOf({ list: list.name })}
-            aria-current={list === shownList ? "page" : undefined}
-          >
-            {list.name}
-          </a>
-        ))}
+        {lists.status === "rejected"
+          ? failureView(lists.reason)
+          : lists.value.map((list) => (
+              <a
+                key={list.name}
+                className="link"
+                href={fragmentOf({ list: list.name })}
+                aria-current={list === findShownList(lists.value, place) ? "page" : undefined}
+              >
+                {list.name}
+              </a>
+            ))}
         <a
           className="link"
           href={fragmentOf(schemasPlace)}

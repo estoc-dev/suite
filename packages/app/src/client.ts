@@ -7,10 +7,9 @@ import {
   encodeObject,
   type Link,
   Reference,
-  readBlob,
   readObject,
   SchemaObject,
-  TaggedObject,
+  type TaggedObject,
 } from "@estoc/object";
 import type { ActionOutcome } from "@estoc/task";
 import {
@@ -93,7 +92,7 @@ export class Client {
   }
 
   async readObject(link: Link<unknown>): Promise<TaggedObject> {
-    return new TaggedObject(await readBlob(this.#storeBlobs, link), this.#storeBlobs);
+    return readObject(new Reference(link, this.#storeBlobs));
   }
 
   async bundleFileOf(root: TaggedObject): Promise<Uint8Array> {

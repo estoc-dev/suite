@@ -1,17 +1,9 @@
-import type { signatureSchema } from "@estoc/identity";
-import type { mailboxSchema } from "@estoc/mailbox";
-import type { DataObject, Link } from "@estoc/object";
+import type { Link } from "@estoc/object";
 import type { QueryableSnapshot } from "@estoc/query";
-import type { UnixMilliseconds } from "@estoc/schema";
 import { contacts, type RecordedContactData } from "./contacts.ts";
 import { type GivenCardData, givenCards } from "./given-cards.ts";
 
-export interface CardOfCorrespondent {
-  readonly card: Link<DataObject<typeof signatureSchema>>;
-  readonly name: string;
-  readonly mailbox: Link<DataObject<typeof mailboxSchema>>;
-  readonly at: UnixMilliseconds;
-}
+export type CardOfCorrespondent = Pick<RecordedContactData, "card" | "name" | "mailbox" | "at">;
 
 export interface CardsOfStore {
   readonly contacts: readonly RecordedContactData[];
@@ -32,10 +24,10 @@ export function latestCardGivenBy(
     ...cards.contacts.filter(({ identifier }) => identifier.link === correspondent),
     ...cards.givenCards.filter(({ from, to }) => from.link === correspondent && to.link === recipient),
   ]
-    .map(({ card, name, mailbox, at }) => ({ card: card.link, name, mailbox: mailbox.link, at }))
     .sort(
       // why: two cards of one time are told apart by their links, so each reading picks the same one.
-      (one, other) => one.at - other.at || Number(one.card > other.card) - Number(one.card < other.card),
+      (one, other) =>
+        one.at - other.at || Number(one.card.link > other.card.link) - Number(one.card.link < other.card.link),
     )
     .at(-1);
 }

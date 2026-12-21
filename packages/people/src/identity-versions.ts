@@ -1,4 +1,4 @@
-import { identityKit, type Signature, type SignedIdentity } from "@estoc/identity";
+import { identityKit, type SignedIdentity } from "@estoc/identity";
 import { type DataOf, type Link, objectFitting, Reference, readObject } from "@estoc/object";
 import { type Blobs, descending, heldBlobs, NamedFunction, type Rows } from "@estoc/query";
 import { link, schema, unixMilliseconds } from "@estoc/schema";
@@ -66,13 +66,6 @@ function currentAmong(heldVersions: readonly IdentityVersionData[]): IdentityVer
   return [...heldVersions].sort(compareIdentityVersions).at(-1);
 }
 
-async function isHonored({ key }: Signature, heldVersions: readonly IdentityVersionData[]): Promise<boolean> {
-  const current = currentAmong(heldVersions);
-  if (current === undefined) return false;
-  const { identity } = await signedIdentities.read(await readObject(current.signedIdentity));
-  return identity.hasSigner(key);
-}
-
 export function peopleIn(reading: Reading): People {
   const heldVersionsOf = async (identifier: Link<unknown>) => {
     const ofIdentifier = identityVersions.rowsWhere("identifier", identifier);
@@ -96,8 +89,10 @@ export function peopleIn(reading: Reading): People {
       if (person === undefined) throw new Error(`the reader holds no identity version of ${identifier}`);
       return person.current();
     },
-    honors: async (signature) =>
-      isHonored(signature, await heldVersionsOf(signature.signedIdentity.identity.identifier)),
+    honors: async ({ key, signedIdentity }) => {
+      const person = await personIdentifiedBy(signedIdentity.identity.identifier);
+      return person !== undefined && (await person.current()).identity.hasSigner(key);
+    },
   };
 }
 

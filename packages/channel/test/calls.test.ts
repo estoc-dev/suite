@@ -37,8 +37,8 @@ const reversalCall = {
 
 const reverseBlob = ({ bytes }: Blob) => new Blob(bytes.toReversed());
 
-const reversalAnswer = answerTo(reversalCall, async (parameters) => ({
-  reversedBlob: Reference.fromBlob(reverseBlob(await parameters.readLinkedBlob(parameters.data.blob.link))),
+const reversalAnswer = answerTo(reversalCall, async ({ data }) => ({
+  reversedBlob: Reference.fromBlob(reverseBlob(await data.blob.read())),
 }));
 
 const pairSchema = schema("Pair", { left: integer(), right: integer() });
@@ -106,8 +106,8 @@ describe("a caller", () => {
     const [near, far] = channelEnds();
     answerCalls(far, [reversalAnswer]);
     const blob = new Blob(Uint8Array.of(1, 2, 3));
-    const result = await new Caller(near).call(reversalCall, { blob: Reference.fromBlob(blob) });
-    expect(await result.readLinkedBlob(result.data.reversedBlob.link)).toEqual(new Blob(Uint8Array.of(3, 2, 1)));
+    const { data } = await new Caller(near).call(reversalCall, { blob: Reference.fromBlob(blob) });
+    expect(await data.reversedBlob.read()).toEqual(new Blob(Uint8Array.of(3, 2, 1)));
   });
 
   it("gives the far end the closure of its parameters, with that of an object which a reference of them reads", async () => {

@@ -1,6 +1,6 @@
 import { signatureSchema } from "@estoc/identity";
 import { mailboxSchema, type Options, Post } from "@estoc/mailbox";
-import { DataObject, Reference } from "@estoc/object";
+import { DataObject, Reference, readObject } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { actionOver } from "@estoc/task";
 import { readLatestCardGivenBy } from "./latest-card.ts";
@@ -20,9 +20,9 @@ export const sendMessage = actionOver(
     for (const { data } of await reading.snapshot.rowsOf(messages.rowsWhere("message", message.link))) {
       const { mailbox } = await readLatestCardGivenBy(data.to.link, data.from.link, reading.snapshot);
       const outbox = await new Post(tasks, environment).outbox(
-        new DataObject(await reading.readObject(mailbox), mailboxSchema),
+        new DataObject(await readObject(mailbox), mailboxSchema),
       );
-      const outbound = await outbox.send(await reading.readObject(message.link));
+      const outbound = await outbox.send(await readObject(data.message));
       return { outbound: Reference.fromBlob(outbound.object) };
     }
     throw new Error(`${message.link} is not a message that the store lists`);

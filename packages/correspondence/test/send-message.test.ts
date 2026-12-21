@@ -49,6 +49,13 @@ describe("Send Message", () => {
     ).toBe("hi Bob");
   });
 
+  it("sends the message that the store holds, where the reference of the request reads no blob", async () => {
+    const { alice, bob } = await aliceWithContactBob();
+    const { message } = await write(alice, bob);
+    await send(alice, { message: new Reference(message.link, { get: () => undefined }) });
+    expect((await bob.inbox.receive(bob.queue.takeOne()))?.bundle).toBe(message.link);
+  });
+
   it("gives the Outbound that the store records of the message and of the mailbox", async () => {
     const { alice, bob } = await aliceWithContactBob();
     const written = await write(alice, bob);

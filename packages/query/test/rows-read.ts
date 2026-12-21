@@ -2766,7 +2766,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
         rows.map(async (row) => {
           const linkRow = new DataObject(await readObject(row.data.link), linkSchema());
           const committed = new DataObject(await readObject(linkRow.data.link), committedBlobSchema);
-          return committed.readLinkedBlob(committed.data.blob.link);
+          return committed.data.blob.read();
         }),
       );
       expect(sortedLinksOf(blobsLedTo)).toEqual(await sortedLinksOfClosures([sent]));

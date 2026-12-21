@@ -26,8 +26,8 @@ export function rowsOrderedAs<S extends SchemaObject>(
 }
 
 /**
- * why: an ordered row holds the link of its row and none of the fields, so the rows are read as the
- * objects those links lead to, and put in the order of the indexes here.
+ * why: the rows are read together as one collection and not each by the reference that an ordered row holds,
+ * since a row that no store holds is found by a query of its collection, which would run once for each of them.
  */
 export async function rowsInOrderOf<S extends SchemaObject>(
   reads: SnapshotReads,

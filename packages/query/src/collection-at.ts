@@ -8,7 +8,6 @@ import {
   SchemaObject,
   schemaRoot,
   TaggedObject,
-  tryDecodeObject,
 } from "@estoc/object";
 
 import { type Blobs, type Rows, requireRows } from "./collection.ts";
@@ -120,8 +119,9 @@ export async function functionAt(reference: Reference<unknown>): Promise<MemberF
 }
 
 export async function schemaAt(reference: Reference<unknown>): Promise<SchemaObject> {
-  const object = tryDecodeObject(await reference.read());
-  if (object?.type !== schemaRoot.link) throw refusalOf(reference.link, "schema of rows");
+  const object = await reference.read();
+  if (!(object instanceof TaggedObject) || object.type !== schemaRoot.link)
+    throw refusalOf(reference.link, "schema of rows");
   return new SchemaObject(object);
 }
 

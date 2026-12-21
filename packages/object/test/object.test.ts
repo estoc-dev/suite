@@ -425,7 +425,7 @@ describe("what a reference reads", () => {
     expect(await innerRead.readLinkedBlob(right.link)).toBe(right);
   });
 
-  it("is an object, and what it links to, where one of two references in a set reads the one alone and the other the other", async () => {
+  it("is an object and what it links to, where a set merges a reference that reads the object with one that reads the blobs it links to", async () => {
     const outerOfReader = (...blobs: Blob[]) => new DataObject(new TaggedObject(outer, readerOf(...blobs)), pointer);
     const holdingInner = outerOfReader(inner).data.to;
     const holdingLinked = outerOfReader(left, right).data.to;

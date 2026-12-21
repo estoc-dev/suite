@@ -60,8 +60,8 @@ export async function readTaggedBlob(reader: Reader, link: Link<unknown>): Promi
 }
 
 /**
- * why: an object that is read comes as a `TaggedObject`, so bytes that are an object and come as another blob
- * were read of nothing that gives what they link to, and what takes an object or a link to one refuses them.
+ * why: refused, as an object made of the bytes and an empty reader would hide that whoever gave them left out what
+ * reads the blobs they link to.
  */
 export const refusalOfObjectBytes = (blob: Blob): Error =>
   new Error(`${blob.link} is an object, and is given as bytes with nothing that reads what it links to`);

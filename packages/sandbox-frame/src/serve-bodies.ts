@@ -14,14 +14,15 @@ export function serveBodies(window: Window, bodies: Implementations<Body>): void
   });
   const heightCaller = Promise.withResolvers<Caller>();
   const sendHeight = (caller: Caller) =>
-    caller.call(setHeightCall, () => ({ height: Math.ceil(root.getBoundingClientRect().height) }));
+    caller.call(setHeightCall, { height: Math.ceil(root.getBoundingClientRect().height) });
   serveFrameChannels(window, [
     [
       showChannelName,
       (channel) =>
         answerCalls(channel, [
-          answerTo(showCall, async ({ body }, { attachments }) => {
-            document.body.innerHTML = (await bodies.read(await readObject(attachments, body.link))).html;
+          answerTo(showCall, async (parameters) => {
+            const body = await readObject(parameters, parameters.data.body.link);
+            document.body.innerHTML = (await bodies.read(body)).html;
             // why: the page is told the height of the body before it is told that the body is shown, so the frame
             // is as tall as the body by then. It is not left to the observer, which a browser may hold back while
             // the frame is out of view.

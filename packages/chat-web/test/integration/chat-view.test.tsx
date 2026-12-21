@@ -6,7 +6,7 @@ import { writeTextMessage } from "@estoc/chat";
 import { chatMessagesList, givenCardsList, writtenCardsList } from "@estoc/chat/app";
 import { makeCard, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
 import type { signatureSchema } from "@estoc/identity";
-import type { DataObject, LinkValue } from "@estoc/object";
+import { type DataObject, type LinkValue, readObject } from "@estoc/object";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, assert, describe, expect, it, onTestFinished } from "vitest";
@@ -124,7 +124,8 @@ async function showStarted(page: Page, carrierOrigin: string, name: string): Pro
 async function writtenCardAt({ client }: Page) {
   const [writtenCard] = (await client.rowsOf(writtenCardsList, 0)).rows;
   assert.exists(writtenCard);
-  return { ...writtenCard.data, file: await client.bundleFileOf(writtenCard.data.card.link) };
+  const card = await readObject(writtenCard, writtenCard.data.card.link);
+  return { ...writtenCard.data, file: await client.bundleFileOf(card) };
 }
 
 async function recordCardOf(other: Page, { client }: Page) {
@@ -270,7 +271,7 @@ describe("the page of a chat that is opened at the link of a card", () => {
     await addContact(bob, alice);
     await recordCardOf(alice, bob);
     const message = await writeOwnCard(bob, alice);
-    const fragment = cardFragmentOf(await bob.client.bundleFileOf(message.link));
+    const fragment = cardFragmentOf(await bob.client.bundleFileOf(await bob.client.readObject(message.link)));
     location.hash = fragment;
     const root = show(alice, origin);
     await pickContact(root, "Bob");

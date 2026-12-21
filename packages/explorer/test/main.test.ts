@@ -203,7 +203,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     onTestFinished(() => socket.terminate());
     await once(socket, "open");
     const client = new Client(socketChannel(socket));
-    expect((await client.actions()).map(({ request }) => request.link)).toEqual(
+    expect((await client.actions()).map(({ requestSchema }) => requestSchema.link)).toEqual(
       [generateKey, createIdentity, send, fetchMailboxOffer, openInbox].map(({ requestSchema }) => requestSchema.link),
     );
 
@@ -278,7 +278,8 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
     await once(socket, "open");
     const client = new Client(socketChannel(socket));
-    await expect.poll(() => client.get(posted.link), { timeout: 10_000 }).toMatchObject({ bytes: posted.bytes });
+    const postedBytes = async () => (await client.readBlob(posted.link).catch(() => undefined))?.bytes;
+    await expect.poll(postedBytes, { timeout: 10_000 }).toEqual(posted.bytes);
     socket.terminate();
     expect(await runtime.stop()).toBe(0);
   });

@@ -1,14 +1,16 @@
 import type { LinkPage, ListDescription, OrderingFieldData } from "@estoc/app";
 import {
-  Blob,
+  AbsentBlob,
+  type Blob,
   DataObject,
   encodeObject,
   type Link,
-  LinkValue,
   type Reader,
+  readBlob,
   type SchemaObject,
   schemaRoot,
   TaggedObject,
+  taggedObjectOf,
   type ValueMap,
 } from "@estoc/object";
 import { integer, link, optional, schema, string } from "@estoc/schema";
@@ -25,9 +27,19 @@ export function readerOf(...blobs: readonly Blob[]): Reader {
   return new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
 }
 
+/** why: a blob that is an object reads its closure of the reader, as one that a client reads of the store does. */
+export async function readStoreBlob(reader: Reader, link: Link<unknown>): Promise<Blob> {
+  const blob = await readBlob(reader, link);
+  const object = taggedObjectOf(blob);
+  return object === undefined ? blob : new TaggedObject(object, reader);
+}
+
+type BlobSource = Pick<LinkSource, "readBlob">;
+
+const blobSourceOf = (reader: Reader): BlobSource => ({ readBlob: (link) => readStoreBlob(reader, link) });
+
 export interface GivenList {
   readonly description: ListDescription;
-  readonly rowSchema: SchemaObject;
   readonly rows: ValueMap[];
 }
 
@@ -40,7 +52,7 @@ export function listOf(
   order: readonly OrderingFieldData[] = [],
   rowSchema: SchemaObject = entrySchema,
 ): GivenList {
-  return { description: { name, rows: new LinkValue(rowSchema.link), order }, rowSchema, rows };
+  return { description: { name, rowSchema, order }, rows };
 }
 
 function pageIn<T>(items: readonly T[], start: number, limit = items.length): { start: number; items: T[] } {
@@ -48,12 +60,14 @@ function pageIn<T>(items: readonly T[], start: number, limit = items.length): { 
   return { start: first, items: items.slice(first, first + Math.max(limit, 0)) };
 }
 
-/** why: each row stands for what one revision added, so a page at a revision is of the first so many rows. */
+/**
+ * - why: each row stands for what one revision added, so a page at a revision is of the first so many rows.
+ * - why: the source holds no blob, as a store need not hold the schema that the rows of a list are written to.
+ */
 export function sourceOf(...lists: readonly GivenList[]): Source & ActionSource & LinkSource {
-  const blobs = readerOf(...lists.flatMap(({ rowSchema }) => rowSchema.blobs));
   const noLinks = async () => ({ start: 0, linkCount: 0, revision: 0, links: [] });
   return {
-    get: async (link) => blobs.get(link),
+    ...blobSourceOf(readerOf()),
     lists: async () => lists.map(({ description }) => description),
     async page(name, start, limit, revision) {
       const list = lists.find(({ description }) => description.name === name);
@@ -64,7 +78,10 @@ export function sourceOf(...lists: readonly GivenList[]): Source & ActionSource 
         start: page.start,
         rowCount: rows.length,
         revision: rows.length,
-        rows: page.items.map((row) => new Blob(encodeObject(list.rowSchema, list.rowSchema.validate(row)).bytes)),
+        rows: page.items.map((row) => {
+          const { rowSchema } = list.description;
+          return encodeObject(rowSchema, rowSchema.validate(row));
+        }),
       };
     },
     objectsOf: noLinks,
@@ -81,7 +98,7 @@ export type ObjectPair = readonly [kind: Link<unknown>, object: Link<unknown>];
 type LinkPair = readonly [target: Link<unknown>, source: Link<unknown>];
 
 /** why: each pair stands for what one revision added, so a page at a revision is of the first so many pairs. */
-export function sourceWithLinks<S extends object>(
+export function sourceWithLinks<S extends BlobSource>(
   source: S,
   { objects = [], links = [] }: { readonly objects?: readonly ObjectPair[]; readonly links?: readonly LinkPair[] },
 ): S & LinkSource {
@@ -104,15 +121,24 @@ export function sourceWithLinks<S extends object>(
   };
   return {
     ...source,
-    objectsOf: async (schema, start, limit, revision) => pageUnder(objects, schema, start, limit, revision),
-    sourcesOf: async (target, start, limit, revision) => pageUnder(links, target, start, limit, revision),
+    objectsOf: async (schema, start, limit, revision) => pageUnder(objects, schema.link, start, limit, revision),
+    sourcesOf: async (target, start, limit, revision) => pageUnder(links, target.link, start, limit, revision),
     schemas: async (start, limit, revision) => pageUnder(objects, schemaRoot.link, start, limit, revision),
   };
 }
 
-export function sourceHolding<S extends Reader>(source: S, ...blobs: readonly Blob[]): S {
+async function blobIfHeld(source: BlobSource, link: Link<unknown>): Promise<Blob | undefined> {
+  try {
+    return await source.readBlob(link);
+  } catch (error) {
+    if (error instanceof AbsentBlob) return undefined;
+    throw error;
+  }
+}
+
+export function sourceHolding<S extends BlobSource>(source: S, ...blobs: readonly Blob[]): S {
   const held = readerOf(...blobs);
-  return { ...source, get: async (link) => (await held.get(link)) ?? source.get(link) };
+  return { ...source, ...blobSourceOf({ get: async (link) => (await held.get(link)) ?? blobIfHeld(source, link) }) };
 }
 
 export interface GivenAction {
@@ -122,33 +148,29 @@ export interface GivenAction {
   perform(request: ValueMap): Promise<{ result: ValueMap; commits: Link<unknown>[] }>;
 }
 
-export function sourceWithActions<S extends Pick<ActionSource, "get" | "objectsOf">>(
+/** why: a result reads its schema of the reply and the rest of the source, as one that a client is given does. */
+export function sourceWithActions<S extends Pick<ActionSource, "objectsOf"> & BlobSource>(
   source: S,
   ...actions: readonly GivenAction[]
 ): S & ActionSource {
-  const held = sourceHolding(
-    source,
-    ...actions.flatMap(({ requestSchema, resultSchema, targetSchemas = {} }) =>
-      [requestSchema, resultSchema, ...Object.values(targetSchemas)].flatMap(({ blobs }) => blobs),
-    ),
-  );
   return {
-    ...held,
+    ...source,
     actions: async () =>
       actions.map(({ requestSchema, resultSchema, targetSchemas = {} }) => ({
-        request: new LinkValue(requestSchema.link),
-        result: new LinkValue(resultSchema.link),
-        targets: Object.entries(targetSchemas).map(([field, { link }]) => ({ field, schema: new LinkValue(link) })),
+        requestSchema,
+        resultSchema,
+        targets: Object.entries(targetSchemas).map(([field, schema]) => ({ field, schema })),
       })),
     async performEncoded(request) {
-      const requestObject = new TaggedObject(request);
-      const action = actions.find(({ requestSchema }) => requestSchema.link === requestObject.type);
+      const action = actions.find(({ requestSchema }) => requestSchema.link === request.type);
       if (action === undefined) throw new Error("no action takes that request");
-      const { result, commits } = await action.perform(new DataObject(requestObject, action.requestSchema).data);
-      return {
-        result: new Blob(encodeObject(action.resultSchema, action.resultSchema.validate(result)).bytes),
-        commits,
+      const { result, commits } = await action.perform(new DataObject(request, action.requestSchema).data);
+      const resultSchemaBlobs = readerOf(...action.resultSchema.blobs);
+      const replyBlobs: Reader = {
+        get: async (link) => (await resultSchemaBlobs.get(link)) ?? blobIfHeld(source, link),
       };
+      const encodedResult = encodeObject(action.resultSchema, action.resultSchema.validate(result));
+      return { result: new TaggedObject(encodedResult, replyBlobs), commits };
     },
   };
 }

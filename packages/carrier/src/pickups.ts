@@ -22,8 +22,8 @@ class Pickup {
   async verifyMailboxKey(origin: string): Promise<boolean> {
     const key = await MailboxPublicKey.decode(hex.decode(this.mailbox.hexKey));
     const { challenge, isAnsweredBy } = await key.sealChallenge(origin);
-    const { result } = await this.#caller.call(proveMailboxKeyCall, () => ({ challenge }));
-    return isAnsweredBy(result.nonce);
+    const { data } = await this.#caller.call(proveMailboxKeyCall, { challenge });
+    return isAnsweredBy(data.nonce);
   }
 
   /**
@@ -45,7 +45,7 @@ class Pickup {
         continue;
       }
       const { ciphertext } = earliest;
-      await this.#caller.call(takeCiphertextCall, () => ({ ciphertext }));
+      await this.#caller.call(takeCiphertextCall, { ciphertext });
       await earliest.drop();
     }
   }

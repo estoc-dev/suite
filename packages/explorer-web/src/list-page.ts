@@ -1,32 +1,13 @@
 import type { Client, ListDescription } from "@estoc/app";
-import {
-  DataObject,
-  type Field,
-  type Link,
-  memberOf,
-  type SchemaObject,
-  TaggedObject,
-  type Value,
-} from "@estoc/object";
-import { readSchemaObject } from "./schema.ts";
+import { DataObject, type Field, memberOf, type Value } from "@estoc/object";
 
-export type Source = Pick<Client, "get" | "lists" | "page">;
+export type Source = Pick<Client, "lists" | "page">;
 
 export const pageSize = 50;
 
 export interface Column {
   readonly name: string;
   readonly field: Field;
-}
-
-export interface RowSchema {
-  readonly schema: SchemaObject;
-  readonly columns: readonly Column[];
-}
-
-export async function readRowSchema(source: Source, link: Link<SchemaObject>): Promise<RowSchema> {
-  const schema = await readSchemaObject(source, link);
-  return { schema, columns: Object.entries(schema.fields).map(([name, field]) => ({ name, field })) };
 }
 
 export interface ListPage {
@@ -40,14 +21,14 @@ export interface ListPage {
 }
 
 export async function readListPage(
-  source: Source,
+  source: Pick<Source, "page">,
   list: ListDescription,
-  { schema, columns }: RowSchema,
   from: number | undefined,
   revision?: number,
 ): Promise<ListPage> {
   const page = await source.page(list.name, from ?? 0, pageSize, revision);
   const end = page.start + page.rows.length;
+  const columns = Object.entries(list.rowSchema.fields).map(([name, field]): Column => ({ name, field }));
   const fieldsOrdered = list.order.map(({ field }) => field);
   // why: the fields a list is sorted by come first, so the order of its rows is read off the first columns.
   const shownColumns = [
@@ -55,7 +36,7 @@ export async function readListPage(
     ...columns.filter(({ name }) => !fieldsOrdered.includes(name)),
   ];
   const rows = page.rows.map((row) => {
-    const { data } = new DataObject(new TaggedObject(row), schema);
+    const { data } = new DataObject(row, list.rowSchema);
     return shownColumns.map(({ name }) => memberOf(data, name));
   });
   return {

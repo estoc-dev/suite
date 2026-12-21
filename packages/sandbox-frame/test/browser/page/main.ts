@@ -1,4 +1,4 @@
-import { type Blob, encodeObject } from "@estoc/object";
+import { encodeObject, type TaggedObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { frameScript } from "../../../src/frame-script.ts";
 import { SandboxFrame } from "../../../src/index.ts";
@@ -13,9 +13,9 @@ declare global {
 
 let sandboxFrame: SandboxFrame | undefined;
 
-function show(body: Blob): Promise<void> {
+function show(body: TaggedObject): Promise<void> {
   sandboxFrame ??= new SandboxFrame(document.body, frameScript);
-  return sandboxFrame.show(body.link, [body]);
+  return sandboxFrame.show(body);
 }
 
 globalThis.showMarkup = (markup) => show(encodeObject(markupBodySchema, { markup }));

@@ -4,7 +4,6 @@ export {
   type CheckedObject,
   inspectBlob,
   inspectedObjectOf,
-  inspectLink,
   inspectObject,
   isObjectInspection,
   type LinkInspection,

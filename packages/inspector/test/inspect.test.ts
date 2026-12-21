@@ -22,13 +22,12 @@ import { assert, describe, expect, it } from "vitest";
 import {
   inspectBlob,
   inspectedObjectOf,
-  inspectLink,
   inspectObject,
   isObjectInspection,
   schemaOf,
   UncheckedObject,
 } from "../src/index.ts";
-import { objectWithBlobs, readerOf } from "./fixtures.ts";
+import { objectWithBlobs } from "./fixtures.ts";
 
 const noteSchema = schema("Note", { text: string(), replies: array(link()), files: array(link()) });
 const photo = new Blob(new TextEncoder().encode("a photo"));
@@ -43,58 +42,35 @@ const closure = new Closure(note, [reply, photo, ...noteSchema.blobs]);
 const objectOf = (schemaLink: Link<unknown>, data: ValueMap) =>
   new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schemaLink, data))));
 
-describe("the inspection of a link", () => {
-  it("is an AbsentBlob for the link where the reader holds no blob for it", async () => {
-    const inspection = await inspectLink(note.link, readerOf());
-    assert.instanceOf(inspection, AbsentBlob);
-    expect(inspection.link).toBe(note.link);
-  });
-
-  it("is the blob where that does not say it is an object", async () => {
-    expect(await inspectLink(photo.link, readerOf(photo))).toBe(photo);
-  });
-
-  it("is the blob of the schema root, which is text and no object", async () => {
-    expect(await inspectLink(schemaRoot.link, readerOf(schemaRoot))).toBe(schemaRoot);
-  });
-
-  it("is malformed where the blob says it is an object and is not read as one", async () => {
-    const cutShort = new Blob(note.bytes.slice(0, -1));
-    const inspection = await inspectLink(cutShort.link, readerOf(cutShort));
-    assert.instanceOf(inspection, MalformedObject);
-    expect(inspection.blob).toBe(cutShort);
-    expect(inspection.reason).toBe("the bytes are not a CBOR sequence");
-  });
-
-  it("is the inspection of the object where it leads to one", async () => {
-    expect(await inspectLink(note.link, closure)).toEqual(await inspectObject(note));
-  });
-
-  it("leads to what the object links to through the same reader", async () => {
-    const inspection = await inspectLink(note.link, closure);
-    assert(isObjectInspection(inspection));
-    const { links } = inspectedObjectOf(inspection);
-    const linkedInspections = await Promise.all(links.map((link) => inspectLink(link, closure)));
-    expect(linkedInspections).toEqual([noteSchema, photo, reply]);
-    expect(linkedInspections.map(isObjectInspection)).toEqual([true, false, true]);
-  });
-
-  it("keeps the reader when it decodes an object from bytes", async () => {
-    const plainNote = new Blob(note.bytes);
-    const inspection = await inspectLink(note.link, readerOf(plainNote, reply, photo, ...noteSchema.blobs));
-    assert.instanceOf(inspection, DataObject);
-    expect((await inspection.readLinkedBlob(reply.link)).link).toBe(reply.link);
-    expect(await inspection.readLinkedBlob(photo.link)).toBe(photo);
-  });
-});
-
 describe("the inspection of a blob", () => {
   it("is the blob where that does not say it is an object", async () => {
     expect(await inspectBlob(photo)).toBe(photo);
   });
 
+  it("is the blob of the schema root, which is text and no object", async () => {
+    expect(await inspectBlob(schemaRoot)).toBe(schemaRoot);
+  });
+
+  it("is malformed where the blob says it is an object and is not read as one", async () => {
+    const cutShort = new Blob(note.bytes.slice(0, -1));
+    const inspection = await inspectBlob(cutShort);
+    assert.instanceOf(inspection, MalformedObject);
+    expect(inspection.blob).toBe(cutShort);
+    expect(inspection.reason).toBe("the bytes are not a CBOR sequence");
+  });
+
   it("is the inspection of the object where it is one", async () => {
     expect(await inspectBlob(note)).toEqual(await inspectObject(note));
+  });
+
+  it("leads to what the object links to through what the object reads", async () => {
+    const inspection = await inspectBlob(new TaggedObject(new Blob(note.bytes), closure));
+    assert(isObjectInspection(inspection));
+    const inspected = inspectedObjectOf(inspection);
+    const linkedBlobs = await Promise.all(inspected.links.map((link) => inspected.readLinkedBlob(link)));
+    const linkedInspections = await Promise.all(linkedBlobs.map(inspectBlob));
+    expect(linkedInspections).toEqual([noteSchema, photo, reply]);
+    expect(linkedInspections.map(isObjectInspection)).toEqual([true, false, true]);
   });
 
   it("is refused of an object made of the blob alone, which reads no schema", async () => {
@@ -210,8 +186,9 @@ describe("a reader that fails as the schema is read", () => {
   it("fails the inspection, which reads the object once the reader gives the schema", async () => {
     const closed = new Error("the channel closed before the reply");
     let reads = 0;
-    const closing: Reader = { get: (link) => (++reads === 2 ? Promise.reject(closed) : closure.get(link)) };
-    await expect(inspectLink(note.link, closing)).rejects.toBe(closed);
-    expect(await inspectLink(note.link, closing)).toEqual(note);
+    const closing: Reader = { get: (link) => (++reads === 1 ? Promise.reject(closed) : closure.get(link)) };
+    const read = new TaggedObject(note, closing);
+    await expect(inspectObject(read)).rejects.toBe(closed);
+    expect(await inspectObject(read)).toEqual(note);
   });
 });

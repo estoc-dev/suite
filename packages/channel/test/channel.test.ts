@@ -18,7 +18,7 @@ import {
 } from "../src/index.ts";
 import { halfCall, thirdCall } from "./call-kinds.ts";
 
-const halfAnswer = answerTo(halfCall, async ({ dividend }) => ({ half: dividend / 2 }));
+const halfAnswer = answerTo(halfCall, async ({ data: { dividend } }) => ({ half: dividend / 2 }));
 
 function carrierKeepingWhatItIsGiven() {
   const sentBytes: number[] = [];
@@ -84,7 +84,7 @@ describe("a channel over a port", () => {
   });
 });
 
-const thirdAnswer = answerTo(thirdCall, async ({ dividend }) => ({ third: dividend / 3 }));
+const thirdAnswer = answerTo(thirdCall, async ({ data: { dividend } }) => ({ third: dividend / 3 }));
 
 function workerServing(services: Parameters<typeof serveWorkerChannels>[1]) {
   const scope = new EventTarget();
@@ -168,16 +168,16 @@ describe("the channel to a worker", () => {
       ["thirds", (channel) => answerCalls(channel, [thirdAnswer])],
     ]);
     const [halves, thirds] = [new Caller(channelTo(worker, "halves")), new Caller(channelTo(worker, "thirds"))];
-    expect((await thirds.call(thirdCall, () => ({ dividend: 6 }))).result).toEqual({ third: 2 });
-    expect((await halves.call(halfCall, () => ({ dividend: 6 }))).result).toEqual({ half: 3 });
-    await expect(halves.call(thirdCall, () => ({ dividend: 6 }))).rejects.toThrow(
+    expect((await thirds.call(thirdCall, { dividend: 6 })).data).toEqual({ third: 2 });
+    expect((await halves.call(halfCall, { dividend: 6 })).data).toEqual({ half: 3 });
+    await expect(halves.call(thirdCall, { dividend: 6 })).rejects.toThrow(
       `no call takes parameters written to ${thirdCall.parameters.link}`,
     );
   });
 
   it("closes where the worker has no service for its name, which fails the calls made before", async () => {
     const { worker } = workerServing([["halves", (channel) => answerCalls(channel, [halfAnswer])]]);
-    const call = new Caller(channelTo(worker, "thirds")).call(halfCall, () => ({ dividend: 4 }));
+    const call = new Caller(channelTo(worker, "thirds")).call(halfCall, { dividend: 4 });
     await expect(call).rejects.toThrow("the channel closed before the reply");
   });
 
@@ -193,7 +193,7 @@ describe("the channel to a worker", () => {
 
   it("closes once the worker gives an error, which fails the calls made before", async () => {
     const { worker, giveError } = workerServing([["halves", waitingService]]);
-    const call = new Caller(worker.channelNamed("halves")).call(halfCall, () => ({ dividend: 4 }));
+    const call = new Caller(worker.channelNamed("halves")).call(halfCall, { dividend: 4 });
     giveError();
     await expect(call).rejects.toThrow("the channel closed before the reply");
   });
@@ -203,12 +203,12 @@ describe("the channel to a worker", () => {
     const channel = worker.channelNamed("halves");
     giveError();
     await setImmediate();
-    await expect(new Caller(channel).call(halfCall, () => ({ dividend: 4 }))).rejects.toThrow("the channel is closed");
+    await expect(new Caller(channel).call(halfCall, { dividend: 4 })).rejects.toThrow("the channel is closed");
   });
 
   it("closes by itself where it is opened after the worker gave an error", async () => {
     const { worker, giveError } = workerServing([["halves", (channel) => answerCalls(channel, [halfAnswer])]]);
-    const firstCall = new Caller(worker.channelNamed("halves")).call(halfCall, () => ({ dividend: 4 }));
+    const firstCall = new Caller(worker.channelNamed("halves")).call(halfCall, { dividend: 4 });
     giveError();
     await expect(firstCall).rejects.toThrow("the channel closed before the reply");
     const { events, isToldOfClose } = recordEventsOf(worker.channelNamed("halves"));
@@ -270,9 +270,9 @@ describe("a serving worker", () => {
         throw failure;
       },
     );
-    const call = expect(
-      new Caller(worker.channelNamed("halves")).call(halfCall, () => ({ dividend: 4 })),
-    ).rejects.toThrow("the channel closed before the reply");
+    const call = expect(new Caller(worker.channelNamed("halves")).call(halfCall, { dividend: 4 })).rejects.toThrow(
+      "the channel closed before the reply",
+    );
     worker.terminate();
     await call;
     await setImmediate();

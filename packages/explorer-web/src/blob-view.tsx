@@ -1,6 +1,6 @@
 import type { LinkPage } from "@estoc/app";
 import { isObjectInspection, textOf } from "@estoc/inspector";
-import { AbsentBlob, type Link, MalformedObject } from "@estoc/object";
+import { type Link, MalformedObject } from "@estoc/object";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import type { ReactNode } from "react";
 import type { TakingField } from "./action-page.ts";
@@ -14,16 +14,6 @@ import { linkView } from "./value-view.tsx";
 
 export function blobPageView({ inspection, reading }: BlobPage): ReactNode {
   if (isObjectInspection(inspection)) return objectView(inspection, reading);
-  if (inspection instanceof AbsentBlob)
-    return (
-      <>
-        <dl className="head">
-          <dt>Link</dt>
-          <dd className="mono">{inspection.link}</dd>
-        </dl>
-        <p className="note">The runtime gives no blob for it.</p>
-      </>
-    );
   const isMalformed = inspection instanceof MalformedObject;
   const { link, bytes } = isMalformed ? inspection.blob : inspection;
   const text = textOf(bytes);

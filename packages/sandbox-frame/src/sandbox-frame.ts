@@ -1,5 +1,5 @@
 import { answerCalls, answerTo, Caller, ServingFrame } from "@estoc/channel";
-import type { Blob, Link } from "@estoc/object";
+import { LinkValue, type TaggedObject } from "@estoc/object";
 import { heightChannelName, setHeightCall, showCall, showChannelName } from "./calls.ts";
 
 /**
@@ -40,8 +40,8 @@ export class SandboxFrame {
     this.#script = script;
   }
 
-  /** must: `blobs` hold every blob that the body is read from, as the frame is given no other. */
-  async show(body: Link<unknown>, blobs: Iterable<Blob>): Promise<void> {
+  /** must: `body` holds every blob that it is read from, as the frame is given no other. */
+  async show(body: TaggedObject): Promise<void> {
     const box = this.#box;
     if (box === undefined) throw new Error("the frame was removed");
     // why: a refresh that the markup of a body sets for later stays due in its document, and would take the
@@ -55,14 +55,12 @@ export class SandboxFrame {
     });
     this.#frame = frame;
     void answerCalls(frame.channelNamed(heightChannelName), [
-      answerTo(setHeightCall, async ({ height }) => {
+      answerTo(setHeightCall, async ({ data: { height } }) => {
         box.style.height = `${height}px`;
         return {};
       }),
     ]);
-    await new Caller(frame.channelNamed(showChannelName)).call(showCall, (attach) => ({
-      body: attach(body, blobs),
-    }));
+    await new Caller(frame.channelNamed(showChannelName)).call(showCall, { body: new LinkValue(body) });
   }
 
   remove(): void {

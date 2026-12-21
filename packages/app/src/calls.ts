@@ -1,8 +1,14 @@
 import type { DataObject, DataOf, SchemaObject } from "@estoc/object";
 import { array, boolean, bytes, integer, link, optional, schema, set, string } from "@estoc/schema";
 
+/**
+ * - why: the blob is asked for by its digest and not by a link, as the parameters would then link to the blob,
+ *   and what asks for it does not hold it.
+ * - why: a store that holds no blob for the digest answers with no bytes and does not fail the call, as
+ *   `HeldBlobs` asks its next reader for a blob only where the one before it gives none.
+ */
 export const blobCall = {
-  parameters: schema("Blob Parameters", { link: link() }),
+  parameters: schema("Blob Parameters", { digest: bytes() }),
   result: schema("Blob Result", { bytes: optional(bytes()) }),
 };
 
@@ -20,8 +26,6 @@ export const listSchema = schema("List", {
   rows: link<SchemaObject>(),
   order: array(link<DataObject<typeof orderingFieldSchema>>()),
 });
-
-export type ListData = DataOf<typeof listSchema>;
 
 export const listsCall = {
   parameters: schema("Lists Parameters", {}),
@@ -79,15 +83,11 @@ export const sourcesCall = {
 
 export const actionTargetSchema = schema("Action Target", { field: string(), schema: link<SchemaObject>() });
 
-export type ActionTargetData = DataOf<typeof actionTargetSchema>;
-
 export const actionSchema = schema("Action", {
   request: link<SchemaObject>(),
   result: link<SchemaObject>(),
   targets: set(link<DataObject<typeof actionTargetSchema>>()),
 });
-
-export type ActionData = DataOf<typeof actionSchema>;
 
 export const actionsCall = {
   parameters: schema("Actions Parameters", {}),

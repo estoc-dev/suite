@@ -15,8 +15,10 @@ export async function takeCiphertexts(
 ): Promise<void> {
   const channel = channelClosingOnAbort(socketChannelClosingWithoutSigns(new WebSocket(url)), signal);
   await answerCalls(channel, [
-    answerTo(proveMailboxKeyCall, async ({ challenge }) => ({ nonce: await key.openChallenge(challenge, url.origin) })),
-    answerTo(takeCiphertextCall, async ({ ciphertext }) => {
+    answerTo(proveMailboxKeyCall, async ({ data: { challenge } }) => ({
+      nonce: await key.openChallenge(challenge, url.origin),
+    })),
+    answerTo(takeCiphertextCall, async ({ data: { ciphertext } }) => {
       await take(ciphertext);
       return {};
     }),

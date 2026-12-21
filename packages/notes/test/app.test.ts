@@ -28,7 +28,7 @@ describe("a client of the notes app", () => {
   it("lists Notes alone, and the actions that write a note and revise one", async () => {
     const client = clientOfNotes();
     expect((await client.lists()).map(({ name }) => name)).toEqual(["Notes"]);
-    expect((await client.actions()).map(({ request }) => request.link)).toEqual([
+    expect((await client.actions()).map(({ requestSchema }) => requestSchema.link)).toEqual([
       writeNote.requestSchema.link,
       reviseNote.requestSchema.link,
     ]);

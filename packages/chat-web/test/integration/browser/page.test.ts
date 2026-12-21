@@ -185,7 +185,7 @@ async function cardsOfOneIdentity(pagesOrigin: string, names: readonly [earlier:
   const cardAt = async (card: Link<unknown>, mailbox: Link<DataObject<typeof mailboxSchema>>) => {
     const { transport } = (await readObject(queryable.store, mailbox, mailboxSchema)).data;
     return {
-      link: pagesOrigin + cardFragmentOf(await client.bundleFileOf(card)),
+      link: pagesOrigin + cardFragmentOf(await client.bundleFileOf(await client.readObject(card))),
       mailboxAddress: (await readObject(queryable.store, transport.link, httpTransport.schema)).data.url,
     };
   };

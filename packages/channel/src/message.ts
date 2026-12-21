@@ -1,54 +1,63 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import {
+  AbsentBlob,
   type Blob,
   DataObject,
-  type DataOf,
-  encodeObject,
   type Link,
-  LinkValue,
   type Reader,
   type SchemaObject,
+  TaggedObject,
 } from "@estoc/object";
 
-export interface Message<F extends SchemaObject> {
-  readonly data: DataOf<F>;
-  readonly attachments: Reader;
+/**
+ * - must: `isKnownToHold` is true of a link only where the other end reads the blob there, and the closure of an
+ *   object there, of what it holds, with no message that attaches them.
+ * - must: `get` gives the blobs that the other end leaves out of its messages as this end holds them.
+ */
+export interface SharedBlobs extends Reader {
+  isKnownToHold(link: Link<unknown>): boolean | Promise<boolean>;
 }
 
-export function decodeMessage<F extends SchemaObject>(message: Uint8Array, schema: F): Message<F> {
-  const bundle = decodeBundle(message);
-  return { data: new DataObject(bundle.root, schema).data, attachments: bundle };
+export const noSharedBlobs: SharedBlobs = { get: () => undefined, isKnownToHold: () => false };
+
+async function linkedBlobAt(object: TaggedObject, link: Link<unknown>): Promise<Blob | undefined> {
+  try {
+    return await object.readLinkedBlob(link);
+  } catch (error) {
+    if (error instanceof AbsentBlob) return undefined;
+    throw error;
+  }
 }
 
 /**
- * why: what attaches blobs gives the link to them, and they are not listed apart from the links, so that a
- * field is filled and what it links to is attached in one place.
+ * why: a link that the object holds no blob for, as one written of a link alone, is left to the other end,
+ * which reads it of what it holds.
  */
-export type Attach = <T>(root: Link<T>, blobs: Iterable<Blob>) => LinkValue<T>;
-
-export function attachObject<F extends SchemaObject>(
-  attach: Attach,
-  schema: F,
-  data: NoInfer<DataOf<F>>,
-): LinkValue<DataObject<F>> {
-  const object = encodeObject(schema, data);
-  return attach(object.link, [object]);
+async function readUnsharedBlobs(root: TaggedObject, sharedBlobs: SharedBlobs): Promise<Blob[]> {
+  const blobs = new Map<Link<unknown>, Blob>([[root.link, root]]);
+  const pendingObjects = [root];
+  for (let object = pendingObjects.pop(); object !== undefined; object = pendingObjects.pop()) {
+    for (const link of object.links) {
+      if (blobs.has(link) || (await sharedBlobs.isKnownToHold(link))) continue;
+      const blob = await linkedBlobAt(object, link);
+      if (blob === undefined) continue;
+      blobs.set(link, blob);
+      if (blob instanceof TaggedObject) pendingObjects.push(blob);
+    }
+  }
+  return [...blobs.values()];
 }
 
-export class MessageWriter {
-  readonly #attachments: Blob[] = [];
+export async function encodeMessage(object: TaggedObject, sharedBlobs: SharedBlobs): Promise<Uint8Array<ArrayBuffer>> {
+  return encodeBundle(object.link, await readUnsharedBlobs(object, sharedBlobs));
+}
 
-  readonly attach: Attach = (root, blobs) => {
-    const attachments = [...blobs];
-    if (!attachments.some((blob) => blob.link === root))
-      throw new Error(`the blobs attached for ${root} do not hold it`);
-    // why: an engine bounds how many arguments a function takes, and a whole bundle can hold more blobs than that.
-    for (const blob of attachments) this.#attachments.push(blob);
-    return new LinkValue(root);
-  };
-
-  encode<F extends SchemaObject>(schema: F, data: NoInfer<DataOf<F>>): Uint8Array<ArrayBuffer> {
-    const object = encodeObject(schema, data);
-    return encodeBundle(object.link, [object, ...this.#attachments]);
-  }
+export function decodeMessage<F extends SchemaObject>(
+  message: Uint8Array,
+  schema: F,
+  sharedBlobs: Reader,
+): DataObject<F> {
+  const attachments = decodeBundle(message);
+  const blobs: Reader = { get: (link) => attachments.get(link) ?? sharedBlobs.get(link) };
+  return new DataObject(new TaggedObject(attachments.root, blobs), schema);
 }

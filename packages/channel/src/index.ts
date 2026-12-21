@@ -13,4 +13,4 @@ export {
   serveFrameChannels,
   serveWorkerChannels,
 } from "./channel.ts";
-export { type Attach, attachObject } from "./message.ts";
+export type { SharedBlobs } from "./message.ts";

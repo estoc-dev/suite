@@ -1,6 +1,6 @@
 import { type Bundle, decodeBundle } from "@estoc/bundle";
-import { inspectedObjectOf, inspectLink, isObjectInspection, type LinkInspection } from "@estoc/inspector";
-import { Closure, type Link, type TaggedObject } from "@estoc/object";
+import { inspectBlob, inspectedObjectOf, isObjectInspection, type LinkInspection } from "@estoc/inspector";
+import { AbsentBlob, Closure, type Link, type TaggedObject } from "@estoc/object";
 import { type ListedBlob, listBlobs } from "./blob-list.ts";
 import { type Reading, readingOf } from "./reading.ts";
 import { readings } from "./readings.ts";
@@ -133,7 +133,8 @@ export async function readPage(load: Load | undefined, addressedLink?: Link<unkn
   const file = await load.fileTask;
   if (file.kind !== "open") return file;
   const link = addressedLink ?? file.closure.root.link;
-  const inspection = await inspectLink(link, file.closure);
+  const blob = file.closure.get(link);
+  const inspection = blob === undefined ? new AbsentBlob(link) : await inspectBlob(blob);
   const reading = isObjectInspection(inspection) ? await readingOf(inspectedObjectOf(inspection), readings) : undefined;
   return { ...file, load, link, inspection, reading };
 }

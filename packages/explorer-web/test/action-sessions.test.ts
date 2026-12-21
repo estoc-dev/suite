@@ -134,24 +134,18 @@ describe("the session of an action", () => {
     expect(session.state).toMatchObject({ kind: "performed", result: new Blob(bytes), commits });
   });
 
-  it("reads the page of its result where the source has since stopped giving blobs", async () => {
-    let isClosed = false;
-    const source = sourceHolding(sourceWithActions(sourceOf(), greet), ...blobsOf(entry));
-    const session = await sessionOver({
-      ...source,
-      async get(asked) {
-        if (isClosed) throw new Error("database is locked");
-        return source.get(asked);
-      },
-    });
-    isClosed = true;
+  it("reads the page of its result of the result alone, which holds the schema it is written to", async () => {
+    const session = await sessionOver(sourceWithActions(sourceOf(), greet));
     session.setText("words", "hello");
     session.setText("to", entry.link);
     await session.perform();
     const { state } = session;
     assert(state?.kind === "performed");
     const result = encodeObject(greetingSchema, { text: "hello!", to: new LinkValue(entry.link) });
-    expect(await state.resultPage).toMatchObject({ status: "fulfilled", value: { inspection: result } });
+    expect(await state.resultPage).toMatchObject({
+      status: "fulfilled",
+      value: { inspection: { link: result.link, data: result.data, schema: { link: greetingSchema.link } } },
+    });
   });
 
   it("reads the first of the objects held that are written to a schema, and how many there are", async () => {
@@ -160,9 +154,9 @@ describe("the session of an action", () => {
     const session = await sessionOver(
       sourceWithActions(sourceWithLinks(sourceOf(), { objects: [[greetingSchema.link, other], ...pairs] }), greet),
     );
-    expect(await session.readObjectsOf(entrySchema.link)).toMatchObject({ links: objects.slice(0, 10), linkCount: 12 });
-    expect(await session.readObjectsOf(greetingSchema.link)).toMatchObject({ links: [other], linkCount: 1 });
-    expect(await session.readObjectsOf(tick.requestSchema.link)).toMatchObject({ links: [], linkCount: 0 });
+    expect(await session.readObjectsOf(entrySchema)).toMatchObject({ links: objects.slice(0, 10), linkCount: 12 });
+    expect(await session.readObjectsOf(greetingSchema)).toMatchObject({ links: [other], linkCount: 1 });
+    expect(await session.readObjectsOf(tick.requestSchema)).toMatchObject({ links: [], linkCount: 0 });
   });
 
   it("holds why the runtime failed", async () => {

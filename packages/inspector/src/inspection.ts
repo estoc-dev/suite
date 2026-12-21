@@ -1,14 +1,11 @@
 import {
-  AbsentBlob,
+  type AbsentBlob,
   type Blob,
-  blobAt,
   checkObject,
   DataObject,
   hasObjectTag,
-  type Link,
   MalformedObject,
   MisfitObject,
-  type Reader,
   type Schema,
   SchemaObject,
   schemaRoot,
@@ -70,11 +67,4 @@ const objectOfBlob = (blob: Blob): Blob | TaggedObject | MalformedObject =>
 export async function inspectBlob(blob: Blob): Promise<BlobInspection> {
   const object = objectOfBlob(blob);
   return object instanceof TaggedObject ? inspectObject(object) : object;
-}
-
-export async function inspectLink(link: Link<unknown>, reader: Reader): Promise<LinkInspection> {
-  const blob = await blobAt(reader, link);
-  if (blob === undefined) return new AbsentBlob(link);
-  const object = objectOfBlob(blob);
-  return object instanceof TaggedObject ? inspectObject(new TaggedObject(object, reader)) : object;
 }

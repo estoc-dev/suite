@@ -27,7 +27,7 @@ import { FrameScript } from "../src/sandbox-frame-view.tsx";
 import { type GivenAction, sourceHolding, sourceOf, sourceWithActions, sourceWithLinks } from "./fixtures.ts";
 
 async function viewOver(
-  source: ActionSource & Pick<LinkSource, "sourcesOf">,
+  source: ActionSource & Pick<LinkSource, "readBlob" | "sourcesOf">,
   link: Link<unknown>,
 ): Promise<HTMLElement> {
   const reading = await readBlob(source, new ActionSessions(source), link);
@@ -71,12 +71,6 @@ const photo = new Blob(Uint8Array.of(0, 10, 255));
 const noteSchema = schema("Note", { text: string(), tags: array(string()), more: optional(bytes()) });
 
 describe("the view of a blob", () => {
-  it("shows the link alone where no blob is given for it", async () => {
-    const view = await viewAt(photo.link);
-    expect(textsOf(view, "dt, dd")).toEqual(["Link", photo.link]);
-    expect(textsOf(view, "section:first-of-type .note")).toEqual(["The runtime gives no blob for it."]);
-  });
-
   it("shows the size and the hex of bytes that are not an object", async () => {
     const view = await viewAt(photo.link, photo);
     expect(textsOf(view, "dt, dd")).toEqual(["Link", photo.link, "Size", "3 bytes"]);
@@ -276,7 +270,7 @@ describe("what links to a blob, under its view", () => {
   const target = photo.link;
   const sourcesOf = (count: number) => Array.from({ length: count }, (_, at) => new Blob(Uint8Array.of(at)).link);
   const linkedFrom = (...sources: readonly Link<unknown>[]) =>
-    sourceWithLinks(sourceOf(), {
+    sourceWithLinks(sourceHolding(sourceOf(), photo), {
       links: [[new Blob(Uint8Array.of(255)).link, target], ...sources.map((source) => [target, source] as const)],
     });
   const sectionOf = (view: HTMLElement) => {

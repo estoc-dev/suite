@@ -1,38 +1,32 @@
 import {
+  DataObject,
   type DataOf,
+  encodeObject,
   type Link,
-  type LinkValue,
-  type Reader,
-  readBlob,
+  LinkValue,
   readObject,
   type SchemaObject,
-  TaggedObject,
+  type TaggedObject,
 } from "@estoc/object";
 import { type CallKind, callSchema, replySchema } from "./call.ts";
 import type { Channel } from "./channel.ts";
-import { type Attach, attachObject, decodeMessage, type Message, MessageWriter } from "./message.ts";
+import { decodeMessage, encodeMessage, noSharedBlobs, type SharedBlobs } from "./message.ts";
 
-type AttachResult = (call: Message<typeof callSchema>, reply: MessageWriter) => Promise<LinkValue<unknown>>;
+type WriteResult = (call: DataObject<typeof callSchema>) => Promise<TaggedObject>;
 
 export interface Answer {
   readonly parametersSchema: Link<SchemaObject>;
-  readonly attachResult: AttachResult;
+  writeResult(parameters: TaggedObject): Promise<TaggedObject>;
 }
 
 export function answerTo<P extends SchemaObject, R extends SchemaObject>(
   kind: CallKind<P, R>,
-  answer: (
-    parameters: NoInfer<DataOf<P>>,
-    blobs: { readonly attachments: Reader; readonly attach: Attach },
-  ) => Promise<NoInfer<DataOf<R>>>,
+  answer: (parameters: DataObject<P>) => Promise<NoInfer<DataOf<R>>>,
 ): Answer {
   return {
     parametersSchema: kind.parameters.link,
-    attachResult: async ({ data: { parameters }, attachments }, reply) => {
-      const { data } = await readObject(attachments, parameters.link, kind.parameters);
-      const { attach } = reply;
-      return attachObject(attach, kind.result, await answer(data, { attachments, attach }));
-    },
+    writeResult: async (parameters) =>
+      encodeObject(kind.result, await answer(new DataObject(parameters, kind.parameters))),
   };
 }
 
@@ -40,24 +34,30 @@ export function answerTo<P extends SchemaObject, R extends SchemaObject>(
 const formatReason = (error: unknown): string =>
   (error instanceof Error ? error.message : String(error)).toWellFormed();
 
-async function replyTo(call: Message<typeof callSchema>, attachResult: AttachResult): Promise<Uint8Array<ArrayBuffer>> {
+async function replyTo(
+  call: DataObject<typeof callSchema>,
+  writeResult: WriteResult,
+  sharedBlobs: SharedBlobs,
+): Promise<Uint8Array<ArrayBuffer>> {
   const { id } = call.data;
   try {
-    const reply = new MessageWriter();
-    return reply.encode(replySchema, { id, result: await attachResult(call, reply) });
+    const result = new LinkValue(await writeResult(call));
+    return await encodeMessage(encodeObject(replySchema, { id, result }), sharedBlobs);
   } catch (error) {
-    return new MessageWriter().encode(replySchema, { id, error: formatReason(error) });
+    // why: what failed may be the reading of the shared blobs, and a reply that tells of a failure holds all of
+    // its closure, so it is written with no question to them.
+    return encodeMessage(encodeObject(replySchema, { id, error: formatReason(error) }), noSharedBlobs);
   }
 }
 
-function answerEach(channel: Channel, attachResult: AttachResult): Promise<void> {
+function answerEach(channel: Channel, sharedBlobs: SharedBlobs, writeResult: WriteResult): Promise<void> {
   const unfinishedCalls = new Set<Promise<void>>();
   return new Promise((resolve) => {
     channel.receive(
       (message) => {
-        let call: Message<typeof callSchema>;
+        let call: DataObject<typeof callSchema>;
         try {
-          call = decodeMessage(message, callSchema);
+          call = decodeMessage(message, callSchema, sharedBlobs);
         } catch {
           // why: there is no telling which call a message that is not one would be answered as, so the
           // channel is closed.
@@ -67,7 +67,7 @@ function answerEach(channel: Channel, attachResult: AttachResult): Promise<void>
         // why: the answer runs after the call is among the unfinished, so that one that closes the
         // channel before it first waits is still waited for.
         const pendingAnswer = Promise.resolve()
-          .then(() => replyTo(call, attachResult))
+          .then(() => replyTo(call, writeResult, sharedBlobs))
           .then((reply) => channel.send(reply))
           .finally(() => unfinishedCalls.delete(pendingAnswer));
         unfinishedCalls.add(pendingAnswer);
@@ -77,7 +77,11 @@ function answerEach(channel: Channel, attachResult: AttachResult): Promise<void>
   });
 }
 
-export function answerCalls(channel: Channel, answers: Iterable<Answer>): Promise<void> {
+export function answerCalls(
+  channel: Channel,
+  answers: Iterable<Answer>,
+  sharedBlobs: SharedBlobs = noSharedBlobs,
+): Promise<void> {
   const answersBySchema = new Map<Link<unknown>, Answer>();
   for (const answer of answers) {
     const { parametersSchema } = answer;
@@ -85,16 +89,16 @@ export function answerCalls(channel: Channel, answers: Iterable<Answer>): Promis
       throw new Error(`two calls take parameters written to ${parametersSchema}`);
     answersBySchema.set(parametersSchema, answer);
   }
-  return answerEach(channel, async (call, reply) => {
-    const { type } = new TaggedObject(await readBlob(call.attachments, call.data.parameters.link));
-    const answer = answersBySchema.get(type);
-    if (answer === undefined) throw new Error(`no call takes parameters written to ${type}`);
-    return answer.attachResult(call, reply);
+  return answerEach(channel, sharedBlobs, async (call) => {
+    const parameters = await readObject(call, call.data.parameters.link);
+    const answer = answersBySchema.get(parameters.type);
+    if (answer === undefined) throw new Error(`no call takes parameters written to ${parameters.type}`);
+    return answer.writeResult(parameters);
   });
 }
 
 export function refuseCalls(channel: Channel, error: unknown): Promise<void> {
-  return answerEach(channel, async () => {
+  return answerEach(channel, noSharedBlobs, async () => {
     throw error;
   });
 }

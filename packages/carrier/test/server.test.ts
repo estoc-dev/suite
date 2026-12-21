@@ -141,8 +141,8 @@ async function pickupAt(
   onTestFinished(() => receivingEnd.close());
   const taken: Uint8Array[] = [];
   void answerCalls(receivingEnd, [
-    answerTo(proveMailboxKeyCall, async ({ challenge }) => ({ nonce: await nonceOf(challenge) })),
-    answerTo(takeCiphertextCall, async ({ ciphertext }) => {
+    answerTo(proveMailboxKeyCall, async ({ data: { challenge } }) => ({ nonce: await nonceOf(challenge) })),
+    answerTo(takeCiphertextCall, async ({ data: { ciphertext } }) => {
       taken.push(ciphertext);
       await take(ciphertext);
       return {};

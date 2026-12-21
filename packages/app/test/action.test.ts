@@ -28,6 +28,7 @@ import {
   note,
   noteSchema,
   queryableOfNote,
+  readStoreObject,
   tellTime,
   writeThenFail,
 } from "./fixtures.ts";
@@ -37,17 +38,16 @@ const { secretKeys } = identityKit;
 describe("a client of a runtime that is given actions", () => {
   it("lists them in the order given, each by the schemas of its request and its result and of what its fields take", async () => {
     const client = clientOf(emptyQueryable(), appListing([], [listedAction(annotate), listedAction(generateKey)]));
-    expect(await client.actions()).toEqual([
-      {
-        request: new LinkValue(annotate.requestSchema.link),
-        result: new LinkValue(annotatedSchema.link),
-        targets: [{ field: "note", schema: new LinkValue(noteSchema.link) }],
-      },
-      {
-        request: new LinkValue(generateKey.requestSchema.link),
-        result: new LinkValue(generateKey.resultSchema.link),
-        targets: [],
-      },
+    const actions = await client.actions();
+    expect(
+      actions.map(({ requestSchema, resultSchema, targets }) => ({
+        request: requestSchema.link,
+        result: resultSchema.link,
+        targets: targets.map(({ field, schema }) => [field, schema.link]),
+      })),
+    ).toEqual([
+      { request: annotate.requestSchema.link, result: annotatedSchema.link, targets: [["note", noteSchema.link]] },
+      { request: generateKey.requestSchema.link, result: generateKey.resultSchema.link, targets: [] },
     ]);
   });
 
@@ -55,13 +55,16 @@ describe("a client of a runtime that is given actions", () => {
     expect(await clientOf(emptyQueryable()).actions()).toEqual([]);
   });
 
-  it("reads the schemas of their requests and results and of what their fields take, though the store does not hold them", async () => {
+  it("is given the schemas of their requests and results and of what their fields take, though the store does not hold them", async () => {
     const queryable = emptyQueryable();
-    const client = clientOf(queryable, appListing([], [listedAction(annotate)]));
-    for (const shownSchema of [annotate.requestSchema, annotatedSchema, noteSchema]) {
+    const [action] = await clientOf(queryable, appListing([], [listedAction(annotate)])).actions();
+    assert.exists(action);
+    const { requestSchema, resultSchema, targets } = action;
+    expect([requestSchema, resultSchema, ...targets.map(({ schema }) => schema)].map(({ fields }) => fields)).toEqual(
+      [annotate.requestSchema, annotatedSchema, noteSchema].map(({ fields }) => fields),
+    );
+    for (const shownSchema of [annotate.requestSchema, annotatedSchema, noteSchema])
       expect(await queryable.store.get(shownSchema.link)).toBeUndefined();
-      expect(await client.get(shownSchema.link)).toMatchObject({ bytes: shownSchema.bytes });
-    }
   });
 
   it("performs the action that the schema of a request names, and reads its result and what it committed", async () => {
@@ -74,7 +77,7 @@ describe("a client of a runtime that is given actions", () => {
     expect(commits).toHaveLength(1);
     const [secretKey] = commits;
     assert.exists(secretKey);
-    expect((await readObject(client, secretKey, secretKeys.schema)).data.key.link).toBe(key.link);
+    expect((await readStoreObject(client, secretKey, secretKeys.schema)).data.key.link).toBe(key.link);
     const records = await client.page("Records", 0, 10);
     expect(
       records.rows.map((row) => new DataObject(new TaggedObject(row), recordedStatementSchema).data.statement.link),
@@ -90,7 +93,7 @@ describe("a client of a runtime that is given actions", () => {
     const { result, commits } = await client.performEncoded(request);
     const { annotation } = new DataObject(new TaggedObject(result), annotatedSchema).data;
     expect(commits).toEqual([annotation.link]);
-    expect((await readObject(client, annotation.link, noteSchema)).data).toEqual({
+    expect((await readStoreObject(client, annotation.link, noteSchema)).data).toEqual({
       text: "seen",
       image: new LinkValue(note.link),
     });
@@ -101,7 +104,7 @@ describe("a client of a runtime that is given actions", () => {
     const { result, commits } = await client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
     expect(result.schema.link).toBe(annotatedSchema.link);
     expect(commits).toEqual([result.data.annotation.link]);
-    expect((await readObject(client, result.data.annotation.link, noteSchema)).data.text).toBe("seen");
+    expect((await readStoreObject(client, result.data.annotation.link, noteSchema)).data.text).toBe("seen");
   });
 
   it("is refused an action that the runtime was not given", async () => {
@@ -122,7 +125,7 @@ describe("a client of a runtime that is given actions", () => {
     const client = clientOf(emptyQueryable(), appListing([], [listedAction(writeThenFail)]));
     const request = encodeObject(writeThenFail.requestSchema, {});
     await expect(client.performEncoded(request)).rejects.toThrow("the action failed after it wrote");
-    expect(await client.get(lateNote.link)).toMatchObject({ bytes: lateNote.bytes });
+    expect((await client.readBlob(lateNote.link)).bytes).toEqual(lateNote.bytes);
   });
 
   it("is refused a request whose link is to an object of another schema than its field takes, and nothing is written", async () => {
@@ -150,21 +153,21 @@ describe("a client of a runtime that is given actions", () => {
     );
   });
 
-  it("is refused a request that it links to and does not attach, though the store holds it, and has it performed once it attaches it", async () => {
+  it("has a request performed that it links to by a link alone where the store holds it, and is refused one that the store does not hold", async () => {
     const queryable = await queryableOfNote();
     const request = encodeObject(annotate.requestSchema, { note: new LinkValue(note.link), text: "seen" });
-    await queryable.store.commit({ roots: [request.link], blobs: [request, ...annotate.requestSchema.blobs] });
     const [near, far] = channelEnds();
     new Runtime(queryable, appListing([], [listedAction(annotate)])).serve(far);
     const caller = new Caller(near);
     const { revision } = await queryable.store.snapshot();
-    await expect(caller.call(performCall, () => ({ request: new LinkValue(request.link) }))).rejects.toThrow(
+    await expect(caller.call(performCall, { request: new LinkValue(request.link) })).rejects.toThrow(
       new AbsentBlob(request.link).message,
     );
     expect((await queryable.store.snapshot()).revision).toBe(revision);
 
-    const { result } = await caller.call(performCall, (attach) => ({ request: attach(request.link, [request]) }));
-    const [annotation] = result.commits;
+    await queryable.store.commit({ roots: [request] });
+    const { data } = await caller.call(performCall, { request: new LinkValue(request.link) });
+    const [annotation] = data.commits;
     assert.exists(annotation);
     expect((await readObject(queryable.store, annotation.link, noteSchema)).data.text).toBe("seen");
   });

@@ -12,10 +12,10 @@ describe("the frames of what is drawn", () => {
     const parent = h("div");
     const first = frames.open(parent);
     const second = frames.open(parent);
-    const shown = first.show(body.link, [body]);
+    const shown = first.show(body);
     frames.removeAll();
     await expect(shown).rejects.toThrow();
-    await expect(second.show(body.link, [body])).rejects.toThrow();
+    await expect(second.show(body)).rejects.toThrow();
     expect(parent.children).toHaveLength(0);
   });
 });

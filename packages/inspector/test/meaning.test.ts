@@ -1,6 +1,6 @@
 import type { Item } from "@estoc/object";
 import { describe, expect, it } from "vitest";
-import { meaningOf } from "../src/index.ts";
+import { meaningOf } from "../src/meaning.ts";
 
 const instant: Item = { type: "integer", format: "unix-milliseconds" };
 

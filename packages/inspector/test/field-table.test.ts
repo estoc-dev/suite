@@ -12,7 +12,8 @@ import {
 } from "@estoc/object";
 import { array, integer, link, optional, schema, set, string, unixMilliseconds } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
-import { fieldTableOf, inspectObject, type Slot } from "../src/index.ts";
+import { fieldTableOf, type Slot } from "../src/field-table.ts";
+import { inspectObject } from "../src/inspection.ts";
 import { objectWithBlobs } from "./fixtures.ts";
 
 const noteSchema = schema("Note", {

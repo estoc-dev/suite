@@ -1,5 +1,4 @@
 import {
-  type AbsentBlob,
   type Blob,
   checkObject,
   DataObject,
@@ -28,9 +27,7 @@ export type ObjectInspection = UncheckedObject | CheckedObject;
 
 export type BlobInspection = Blob | MalformedObject | ObjectInspection;
 
-export type LinkInspection = AbsentBlob | BlobInspection;
-
-export function isObjectInspection(inspection: LinkInspection): inspection is ObjectInspection {
+export function isObjectInspection(inspection: BlobInspection): inspection is ObjectInspection {
   return (
     inspection instanceof UncheckedObject ||
     inspection instanceof MisfitObject ||

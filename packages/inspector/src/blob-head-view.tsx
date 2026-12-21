@@ -6,7 +6,9 @@ export function BlobHeadView({ blob: { link, bytes }, children }: { blob: Blob; 
   return (
     <dl className="head">
       <dt>Link</dt>
-      <dd className="mono">{link}</dd>
+      <dd>
+        <span className="mono">{link}</span>
+      </dd>
       <dt>Size</dt>
       <dd>{quantityOf(bytes.length, "byte", "bytes")}</dd>
       {children}

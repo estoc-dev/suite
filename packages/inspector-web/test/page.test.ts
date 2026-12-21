@@ -135,48 +135,45 @@ describe("the page of a file", () => {
     expect(page).toMatchObject({
       kind: "open",
       link: album.link,
-      inspection: { link: album.link, schema: { link: albumSchema.link } },
+      rendering: { inspection: { link: album.link, schema: { link: albumSchema.link } } },
     });
   });
 
   it("is at the link that is named", async () => {
     const page = await readPage(loads.readFile(albumFile), photo.link);
-    expect(page).toMatchObject({ kind: "open", link: photo.link, inspection: photo });
+    expect(page).toMatchObject({ kind: "open", link: photo.link, rendering: { inspection: photo } });
   });
 
   it("has the body the page reads an object as, with the blobs of the file reached from it, at the link of the object", async () => {
     const page = await readPage(loads.readFile(postFile), body.link);
-    expect(page).toMatchObject({ link: body.link, reading: { kind: "read", value: { link: body.link } } });
-    assert(page.kind === "open" && page.reading?.kind === "read");
-    const framedBody = page.reading.value;
+    assert(page.kind === "open" && page.rendering?.reading?.kind === "read");
+    expect(page.link).toBe(body.link);
+    const framedBody = page.rendering.reading.value;
     assert.instanceOf(framedBody, TaggedObject);
+    expect(framedBody.link).toBe(body.link);
     expect(new Set((await Closure.readFrom(framedBody)).blobs.keys())).toEqual(
       new Set([body, markdownBodySchema, schemaRoot].map(({ link }) => link)),
     );
   });
 
-  it("has no reading of a body the file carries outside the closure of its root, at the link of that body", async () => {
+  it("has no rendering of a body the file carries outside the closure of its root, at the link of that body", async () => {
     const formerBody = encodeMarkdownBody("## A first edition\n");
     const file = new File(
       [encodeBundle(post.link, [post, body, formerBody, postSchema, schemaRoot, markdownBodySchema, schemaRoot])],
       "post.eof",
     );
     const page = await readPage(loads.readFile(file), formerBody.link);
-    expect(page).toMatchObject({
-      link: formerBody.link,
-      inspection: new AbsentBlob(formerBody.link),
-      reading: undefined,
-    });
+    expect(page).toMatchObject({ kind: "open", link: formerBody.link, rendering: undefined });
   });
 
   it("has no more than the fields of an object of a schema the page does not read", async () => {
     const page = await readPage(loads.readFile(postFile));
-    expect(page).toMatchObject({ link: post.link, reading: undefined });
+    expect(page).toMatchObject({ link: post.link, rendering: { reading: undefined } });
   });
 
   it("is the incompleteness of its file, though a file opened before holds what it leaves out", async () => {
     expect(await readPage(loads.readFile(signatureFile))).toMatchObject({
-      reading: { kind: "read", value: { link: signature.link } },
+      rendering: { reading: { kind: "read", value: { link: signature.link } } },
     });
     const alone = new File([encodeBundle(signature.link, [signature.object])], "signature-alone.eof");
     expect(await readPage(loads.readFile(alone))).toMatchObject({

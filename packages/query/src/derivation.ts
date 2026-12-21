@@ -8,9 +8,10 @@ export function groupsReadByAny(dependencies: readonly (Blobs | Grouping)[]): Gr
 }
 
 /**
- * must: a kind writes its object of the same values that it holds in its fields, as a queryable reads the
- * fields and goes by the link of the object. It gives among `dependencies` each collection whose rows it
- * reads and each grouping that it reads a group of.
+ * - must: a kind writes its object of the same values that it holds in its fields, as a queryable reads the
+ *   fields and goes by the link of the object.
+ * - must: a kind gives among `dependencies` each collection whose rows it reads and each grouping that it reads a
+ *   group of.
  */
 export abstract class Derivation<O extends SchemaObject = SchemaObject> {
   abstract readonly of: string;

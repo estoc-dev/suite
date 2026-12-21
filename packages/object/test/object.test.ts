@@ -18,10 +18,9 @@ import {
   ObjectValue,
   objectFitting,
   objectFormat,
+  objectNaming,
   Reference,
   readObject,
-  readObjectFitting,
-  readObjectNaming,
   SchemaObject,
   schemaRoot,
   setOf,
@@ -264,14 +263,6 @@ describe("what an object links to", () => {
   const inner = encodeObject(pointer, { to: Reference.fromBlob(photo) });
   const outer = encodeObject(pointer, { to: Reference.fromBlob(inner) });
   const plainBlobsOf = (...blobs: Blob[]) => readerOf(...blobs.map((blob) => new Blob(blob.bytes)));
-  const readings: readonly [
-    string,
-    (reference: Reference<unknown>, schema: typeof pointer) => Promise<TaggedObject | undefined>,
-  ][] = [
-    ["with a schema", readObject],
-    ["where it names a schema", readObjectNaming],
-    ["where it fits a schema", readObjectFitting],
-  ];
 
   it("is read of an object encoded with references made of blobs, and of each object among them in turn, with nothing else given", async () => {
     const innerRead = await outer.readLinkedBlob(inner.link);
@@ -365,34 +356,26 @@ describe("what an object links to", () => {
     await expect(reading).rejects.toMatchObject({ link: photo.link });
   });
 
-  it.each(readings)(
-    "is read %s through the data of the object that links to it, and reads what it links to as that object does",
-    async (_, read) => {
-      const innerRead = await read(outer.data.to, pointer);
-      assert.exists(innerRead);
-      expect(await innerRead.readLinkedBlob(photo.link)).toBe(photo);
-      const outerOfReader = new DataObject(
-        new TaggedObject(outer, plainBlobsOf(outer, inner, photo, pointer, schemaRoot)),
-        pointer,
-      );
-      const innerOfReader = await read(outerOfReader.data.to, pointer);
-      assert.exists(innerOfReader);
-      expect((await innerOfReader.readLinkedBlob(photo.link)).bytes).toEqual(photo.bytes);
-    },
-  );
-
-  it("is read through the data with no schema, as the object that the blob holds", async () => {
+  it("is read through the data of the object that links to it, and reads what it links to as that object does", async () => {
     const innerRead = await readObject(outer.data.to);
     expect(innerRead.type).toBe(pointer.link);
     expect(await innerRead.readLinkedBlob(photo.link)).toBe(photo);
+    const outerOfReader = new DataObject(
+      new TaggedObject(outer, plainBlobsOf(outer, inner, photo, pointer, schemaRoot)),
+      pointer,
+    );
+    const innerOfReader = await readObject(outerOfReader.data.to);
+    expect((await innerOfReader.readLinkedBlob(photo.link)).bytes).toEqual(photo.bytes);
   });
 
-  it("is refused through the data where the blob is no object, and is none that names or fits a schema", async () => {
+  it("is refused through the data where the blob is no object", async () => {
     await expect(readObject(inner.data.to)).rejects.toThrow(
       `${photo.link} is not an object: the bytes are not a CBOR sequence`,
     );
-    expect(await readObjectNaming(inner.data.to, pointer)).toBeUndefined();
-    expect(await readObjectFitting(inner.data.to, pointer)).toBeUndefined();
+  });
+
+  it("is refused through the data where the reference reads no blob", async () => {
+    await expect(readObject(new Reference(inner.link, readerOf()))).rejects.toThrow(AbsentBlob);
   });
 });
 
@@ -535,55 +518,37 @@ describe("a decoded object read from an item of a CBOR sequence", () => {
   });
 });
 
-describe("the object read that names a schema", () => {
-  const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
-  const pointingTo = (blob: Blob) => encodeObject(pointer, { to: Reference.fromBlob(blob) });
-
-  it("is the object where the blob names the schema, and none where it names another", async () => {
+describe("the object that names a schema", () => {
+  it("is the object where the blob names the schema, and none where it names another", () => {
     const object = encodeObject(login, greeting);
-    expect(await readObjectNaming(pointingTo(object).data.to, login)).toEqual(object);
-    expect(await readObjectNaming(pointingTo(object).data.to, texts)).toBeUndefined();
+    expect(objectNaming(object, login)).toEqual(object);
+    expect(objectNaming(object, texts)).toBeUndefined();
   });
 
-  it.each(malformed)("is none of a blob %s", async (_, blob) => {
-    expect(await readObjectNaming(pointingTo(blob).data.to, login)).toBeUndefined();
+  it.each(malformed)("is none of a blob %s", (_, blob) => {
+    expect(objectNaming(blob, login)).toBeUndefined();
   });
 
-  it("is refused where the blob names the schema and its data does not fit it", async () => {
+  it("is refused where the blob names the schema and its data does not fit it", () => {
     const object = readingNothing(bytesOfObject(login, { v: 1 }));
-    await expect(readObjectNaming(pointingTo(object).data.to, login)).rejects.toThrow("does not fit its schema");
-  });
-
-  it("is refused where the reference reads no blob", async () => {
-    const { link } = encodeObject(login, greeting);
-    const reference = new Reference(link, readerOf());
-    await expect(readObjectNaming(reference, login)).rejects.toThrow(AbsentBlob);
+    expect(() => objectNaming(object, login)).toThrow("does not fit its schema");
   });
 });
 
-describe("the object read that fits a schema", () => {
-  const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
-  const pointingTo = (blob: Blob) => encodeObject(pointer, { to: Reference.fromBlob(blob) });
-
-  it("is the object where the blob names the schema and fits it, and none where it names another", async () => {
+describe("the object that fits a schema", () => {
+  it("is the object where the blob names the schema and fits it, and none where it names another", () => {
     const object = encodeObject(login, greeting);
-    expect(await readObjectFitting(pointingTo(object).data.to, login)).toEqual(object);
-    expect(await readObjectFitting(pointingTo(object).data.to, texts)).toBeUndefined();
+    expect(objectFitting(object, login)).toEqual(object);
+    expect(objectFitting(object, texts)).toBeUndefined();
   });
 
-  it.each(malformed)("is none of a blob %s", async (_, blob) => {
-    expect(await readObjectFitting(pointingTo(blob).data.to, login)).toBeUndefined();
+  it.each(malformed)("is none of a blob %s", (_, blob) => {
+    expect(objectFitting(blob, login)).toBeUndefined();
   });
 
-  it("is none where the blob names the schema and its data does not fit it", async () => {
+  it("is none where the blob names the schema and its data does not fit it", () => {
     const object = readingNothing(bytesOfObject(login, { v: 1 }));
-    expect(await readObjectFitting(pointingTo(object).data.to, login)).toBeUndefined();
-  });
-
-  it("is refused where the reference reads no blob", async () => {
-    const { link } = encodeObject(login, greeting);
-    const reference = new Reference(link, readerOf());
-    await expect(readObjectFitting(reference, login)).rejects.toThrow(AbsentBlob);
+    expect(objectFitting(object, login)).toBeUndefined();
   });
 });
 

@@ -95,11 +95,8 @@ export async function readObject(reference: Reference<unknown>): Promise<TaggedO
   return object;
 }
 
-export async function readObjectNaming<S extends SchemaObject>(
-  reference: Reference<unknown>,
-  schema: S,
-): Promise<DataObject<S> | undefined> {
-  const object = checkObject(await reference.read());
+export function objectNaming<S extends SchemaObject>(blob: Blob, schema: S): DataObject<S> | undefined {
+  const object = checkObject(blob);
   return object instanceof TaggedObject && object.type === schema.link ? new DataObject(object, schema) : undefined;
 }
 
@@ -107,11 +104,4 @@ export function objectFitting<S extends SchemaObject>(blob: Blob, schema: S): Da
   const object = checkObject(blob);
   const checkedObject = object instanceof TaggedObject ? schema.checkObject(object) : undefined;
   return checkedObject instanceof DataObject ? checkedObject : undefined;
-}
-
-export async function readObjectFitting<S extends SchemaObject>(
-  reference: Reference<unknown>,
-  schema: S,
-): Promise<DataObject<S> | undefined> {
-  return objectFitting(await reference.read(), schema);
 }

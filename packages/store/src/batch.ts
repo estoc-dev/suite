@@ -62,20 +62,12 @@ async function readUnheldBlobsOf(root: TaggedObject, isHeld: HeldLinks): Promise
 }
 
 /**
- * - why: each root reads what is unheld of its own closure, and nothing of what another root reads, so the
- *   roots are taken or refused whatever their order.
- * - why: each link is asked of `isHeld` once, so the roots are all read against one answer for it.
+ * why: each root reads what is unheld of its own closure, and nothing of what another root reads, so the
+ * roots are taken or refused whatever their order.
  */
 export async function readUnheldBlobs(roots: Iterable<TaggedObject>, isHeld: HeldLinks): Promise<Blob[]> {
-  const answers = new Map<Link<unknown>, boolean | Promise<boolean>>();
-  const isHeldAsFirstAnswered: HeldLinks = (link) => {
-    const answer = answers.get(link) ?? isHeld(link);
-    answers.set(link, answer);
-    return answer;
-  };
   const unheldBlobs = new Map<Link<unknown>, Blob>();
-  for (const root of roots)
-    for (const blob of await readUnheldBlobsOf(root, isHeldAsFirstAnswered)) unheldBlobs.set(blob.link, blob);
+  for (const root of roots) for (const blob of await readUnheldBlobsOf(root, isHeld)) unheldBlobs.set(blob.link, blob);
   return [...unheldBlobs.values()];
 }
 

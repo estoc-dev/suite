@@ -45,7 +45,6 @@ export class ActionSession {
     return this.#texts.get(field) ?? "";
   }
 
-  // why: the texts are replaced and not changed, so a request that is being read keeps those it was given.
   setText(field: string, text: string): void {
     this.#texts = new Map(this.#texts).set(field, text);
     this.#notify();

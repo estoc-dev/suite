@@ -63,6 +63,11 @@ class RowsUnnestedAt<S extends SchemaObject = SchemaObject> extends CollectionDe
   collectionLinkedAt(field: string): Rows<S> | undefined {
     return field === "row" ? this.rows : undefined;
   }
+
+  collectionsGivingRowsLinkedAt(field: string): readonly Rows<SchemaObject>[] {
+    if (field === "row") return [this.rows];
+    return field === "item" ? this.rows.query.collectionsGivingRowsLinkedAt(this.field) : [];
+  }
 }
 
 export { RowsUnnestedAt };

@@ -97,7 +97,7 @@ describe("a morphism", () => {
     );
   });
 
-  it("refuses an image written to a schema that the compiler takes for its target", () => {
+  it("refuses an image written to another schema than its target", () => {
     const toLinkedNoted = new Morphism(plain, linked, (_, closure) => plainToLinkedNoted.mapClosure(closure));
     expect(() => toLinkedNoted.mapClosure(closureOf(hello))).toThrow(
       `the image of ${hello.link} is written to ${linkedNoted.link}, not to ${linked.link}`,

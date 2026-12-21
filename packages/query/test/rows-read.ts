@@ -2775,6 +2775,73 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       const { blobs } = await Closure.readFrom(joined);
       expect([...blobs.keys()]).toEqual(expect.arrayContaining([joined.data.left.link, sent.link, here.link]));
     });
+
+    const links = committedBlobs.linkRows();
+    const orderedLinks = links.orderedBy(ascending("link"));
+    const rowsLinkingToCommittedBlobs: readonly [string, (target: Link<unknown>) => Rows<typeof links.rowSchema>][] = [
+      ["read again as rows of their schema", () => links.rowsOf(links.rowSchema)],
+      ["put together with the same rows read again", () => links.union(links.rowsOf(links.rowSchema))],
+      [
+        "kept of those that ordered rows link to",
+        (target) => orderedLinks.collectionLinkedAt("row").rowsWhere("link", target),
+      ],
+      [
+        "taken of what ordered rows link to",
+        () => orderedLinks.rowsTaking(links.rowSchema, (taking) => [taking.fieldAt("link", "row", "link")]),
+      ],
+      ["given of each group", () => committedBlobs.groupedBy("revision").rowsOfEachGroup((group) => group.linkRows())],
+    ];
+
+    it.for(rowsLinkingToCommittedBlobs)(
+      "reads that row and its closure, where the rows are %s",
+      async ([, rowsLinkingTo]) => {
+        const { reads } = await readsOfParcel();
+        const committed = await reads.rowsOf(committedBlobs);
+        const [target] = committed;
+        assert.exists(target);
+        const rows = await reads.rowsOf(rowsLinkingTo(target.link));
+        expect(rows).not.toHaveLength(0);
+        for (const row of rows) {
+          const linked = await readObject(row, row.data.link.link, committedBlobSchema);
+          expect(linked.data).toEqual(committed.find(({ link }) => link === linked.link)?.data);
+          const { blobs } = await Closure.readFrom(row);
+          expect([...blobs.keys()]).toEqual(expect.arrayContaining([linked.link, linked.data.blob.link]));
+        }
+      },
+    );
+
+    it("reads the row on the right of a left join, which is a row given of others", async () => {
+      const { reads } = await readsOfParcel();
+      const joined = committedBlobs.rowsLeftJoinedWhere(heldBlobs.linkRows(), (sides) => [sides.same("blob", "link")]);
+      const rows = await reads.rowsOf(joined);
+      expect(rows).not.toHaveLength(0);
+      for (const row of rows) {
+        assert.exists(row.data.right);
+        const right = await readObject(row, row.data.right.link, linkSchema());
+        expect(right.data.link.link).toBe(
+          (await readObject(row, row.data.left.link, committedBlobSchema)).data.blob.link,
+        );
+        expect((await Closure.readFrom(row)).blobs.has(right.link)).toBe(true);
+      }
+    });
+
+    it("is read of an object that links to it after a row of a left join whose right is left out", async () => {
+      const store = newStore();
+      await hold(store, parcelOf({ at: 1 }), parcelOf({ at: 2 }));
+      const reads = queryableOn(store).readsAt(await store.snapshot());
+      const unmatched = parcels.rowsLeftJoinedWhere(parcels.rowsWhere("note", "none holds this"), (sides) => [
+        sides.same("at", "at"),
+      ]);
+      const rows = await reads.rowsOf(unmatched);
+      expect(rows.map(({ data }) => data.right)).toEqual([undefined, undefined]);
+      const page = encodeObject(schema("Page", { rows: array(link()) }), {
+        rows: rows.map((row) => new LinkValue(row)),
+      });
+      for (const row of rows) expect((await readObject(page, row.link, unmatched.rowSchema)).data).toEqual(row.data);
+      expect([...(await Closure.readFrom(page)).blobs.keys()]).toEqual(
+        expect.arrayContaining(rows.flatMap((row) => [row.link, row.data.left.link])),
+      );
+    });
   });
 
   describe("rows declared at a link", () => {

@@ -145,10 +145,10 @@ describe("the session of an action", () => {
     });
     session.setText("words", "hello");
     session.setText("to", entry.link);
-    const performing = session.perform();
+    const completion = session.perform();
     session.setText("words", "goodbye");
     session.setText("note", "set since");
-    await performing;
+    await completion;
     expect(requests).toEqual([{ words: "hello", to: expect.objectContaining({ link: entry.link }) }]);
     expect(["words", "note"].map((field) => session.textOf(field))).toEqual(["goodbye", "set since"]);
   });

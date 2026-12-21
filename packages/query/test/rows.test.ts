@@ -1880,3 +1880,91 @@ describe("the rows that rows link to under a field", () => {
     expect(parcels.blobsLinkedAt("to").query.collectionLinkedAt("link")).toBeUndefined();
   });
 });
+
+describe("the collections that give the rows linked to under a field", () => {
+  const links = destinations.linkRows();
+  const orderedLinks = links.orderedBy(ascending("link"));
+  const givingAt = ({ query }: RowsOfAnyFields, field: string) =>
+    query.collectionsGivingRowsLinkedAt(field).map((rows) => rows.query.object.link);
+  const linksOf = (...collections: readonly RowsOfAnyFields[]) => collections.map(({ query }) => query.object.link);
+
+  it("are the rows a link row is given of, also where those are told as objects, and none where they are blobs held", () => {
+    expect(givingAt(links, "link")).toEqual(linksOf(destinations));
+    expect(givingAt(destinations.objects().linkRows(), "link")).toEqual(linksOf(destinations));
+    expect(givingAt(heldBlobs.linkRows(), "link")).toEqual([]);
+    expect(givingAt(parcels, "to")).toEqual([]);
+    expect(givingAt(committedBlobs, "blob")).toEqual([]);
+  });
+
+  it("are, of rows that are those of others, the ones that give what those link to", () => {
+    const [here] = [encodeObject(destination, { to: new LinkValue(schemaRoot) })];
+    expect(givingAt(links.rowsWhere("link", here.link), "link")).toEqual(linksOf(destinations));
+    expect(givingAt(links.rowsOf(links.rowSchema), "link")).toEqual(linksOf(destinations));
+    expect(givingAt(orderedLinks.collectionLinkedAt("row"), "link")).toEqual(linksOf(destinations));
+    expect(givingAt(orderedLinks.collectionLinkedAt("row").rowsWhere("link", here.link), "link")).toEqual(
+      linksOf(destinations),
+    );
+    expect(givingAt(links.union(links.rowsOf(links.rowSchema)), "link")).toEqual(linksOf(destinations));
+    const kept = destinations.rowsWhere("to", schemaRoot.link);
+    expect(givingAt(links.union(kept.linkRows()), "link").toSorted()).toEqual(linksOf(destinations, kept).toSorted());
+  });
+
+  it("are, of rows that take fields, the rows read under their link, and those that give what a field taken links to", () => {
+    const pointer = schema("Pointer", { to: link(), row: link() });
+    const taken = orderedLinks.rowsTaking(pointer, (taking) => [
+      taking.fieldAt("to", "row", "link"),
+      taking.link("row"),
+    ]);
+    expect(givingAt(taken, "to")).toEqual(linksOf(destinations));
+    expect(givingAt(taken, "row")).toEqual(linksOf(orderedLinks));
+    const copied = orderedLinks.rowsTaking(schema("Copy", { to: link() }), (taking) => [taking.field("to", "row")]);
+    expect(givingAt(copied, "to")).toEqual(linksOf(links));
+    expect(givingAt(copied, "index")).toEqual([]);
+  });
+
+  it("are the rows on each side of a join, the rows put in order and the rows unnested", () => {
+    const joined = links.rowsLeftJoinedWhere(receipts.linkRows(), (sides) => [sides.same("link", "link")]);
+    expect(givingAt(joined, "left")).toEqual(linksOf(links));
+    expect(givingAt(joined, "right")).toEqual(linksOf(receipts.linkRows()));
+    expect(givingAt(links.rowsJoinedAt("link", heldBlobs), "right")).toEqual([]);
+    expect(givingAt(orderedLinks, "row")).toEqual(linksOf(links));
+    expect(givingAt(orderedLinks, "index")).toEqual([]);
+    const routes = heldBlobs.rowsOf(schema("Route", { stops: array(link()) }));
+    expect(givingAt(routes.rowsUnnestedAt("stops"), "row")).toEqual(linksOf(routes));
+    expect(givingAt(routes.rowsUnnestedAt("stops"), "item")).toEqual([]);
+  });
+
+  it("are, of what is reached of a row linked to, those that give what it links to, or all that give a row in its closure", () => {
+    const linksOfLinks = links.linkRows();
+    expect(givingAt(linksOfLinks.rowsJoinedAtLinksOf("link"), "right")).toEqual(linksOf(destinations));
+    expect(givingAt(linksOfLinks.rowsJoinedAtClosureOf("link"), "right").toSorted()).toEqual(
+      linksOf(links, destinations).toSorted(),
+    );
+    expect(givingAt(linksOfLinks.rowsJoinedAtLinksOf("link"), "left")).toEqual(linksOf(linksOfLinks));
+    const destinationOfObject = new NamedFunction(crypto.randomUUID(), "destinations", destination, () => []);
+    expect(givingAt(linksOfLinks.rowsOfFunction(destinationOfObject), "to").toSorted()).toEqual(
+      linksOf(linksOfLinks, links, destinations).toSorted(),
+    );
+    expect(givingAt(heldBlobs.rowsOfFunction(destinationOfObject), "to")).toEqual([]);
+  });
+
+  it("are, of a held object, the rows that give the object it is of", () => {
+    expect(givingAt(links.objectRows(), "object")).toEqual(linksOf(links));
+    expect(givingAt(links.objectRows(), "schema")).toEqual([]);
+    expect(givingAt(heldObjects.objectRows(), "object")).toEqual([]);
+  });
+
+  it("are, of rows given of each group that link to rows of the group, the rows of every group", () => {
+    const grouping = destinations.groupedBy("to");
+    const [rowsOfGroups] = grouping
+      .rowsOfEachGroup((group) => group.linkRows())
+      .query.collectionsGivingRowsLinkedAt("link");
+    assert.exists(rowsOfGroups);
+    assert(rowsOfGroups.query.of === "rowsOfEachGroup");
+    expect(rowsOfGroups.query.groupsRead).toEqual([]);
+    expect(rowsOfGroups.query.membersGiven.query.of).toBe("rowsOfGroup");
+    expect(rowsOfGroups.rowSchema).toBe(destination);
+    const kept = grouping.rowsOfEachGroup((group) => group.rowsJoinedAt("to", links));
+    expect(givingAt(kept, "right")).toEqual(linksOf(links));
+  });
+});

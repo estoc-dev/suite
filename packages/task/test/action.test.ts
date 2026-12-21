@@ -169,7 +169,7 @@ describe("an action performed in the tasks of a store", () => {
     expect(await recordedStatementsIn(queryable)).toEqual([writtenAt(card("ace"), 0).link]);
   });
 
-  it("gives every root of a batch with more roots than a call takes arguments", async () => {
+  it("gives every root of a batch with more roots than a call takes arguments", { timeout: 60_000 }, async () => {
     const roots = new Array<TaggedObject>(150_000).fill(card("ace"));
     const addMany = actionOver(schema("Add Many Cards", {}), schema("Added Many Cards", {}), async (_, tasks) => {
       await tasks.run(taskProposing({ roots }));

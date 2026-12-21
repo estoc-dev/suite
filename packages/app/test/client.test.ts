@@ -154,6 +154,34 @@ describe("a client of a runtime", () => {
     expect(dataByLink(linked)).toEqual(dataByLink(committed));
   });
 
+  it("reads the rows of a page that are left joined, the row on the right where one holds the same and none where none does", async () => {
+    const links = committedBlobs.linkRows();
+    const matched = listOf(
+      links.rowsOf(links.rowSchema).rowsLeftJoinedWhere(links, (sides) => [sides.same("link", "link")]),
+      "Matched",
+      [ascending("left")],
+    );
+    const unmatched = listOf(
+      links.rowsLeftJoinedWhere(links.rowsWhere("link", schemaRoot.link), (sides) => [sides.same("link", "link")]),
+      "Unmatched",
+      [ascending("left")],
+    );
+    const client = clientOf(await queryableOfNote(), appListing([matched, unmatched]));
+    const matchedPage = await client.rowsOf(matched, 0, 10);
+    expect(matchedPage.rows).toHaveLength(noteBlobs.length);
+    for (const row of matchedPage.rows) {
+      const { left, right } = row.data;
+      assert.exists(right);
+      expect(right.link).toBe(left.link);
+      const linkRow = await readObject(row, right.link, links.rowSchema);
+      expect((await readObject(linkRow, linkRow.data.link.link, committedBlobSchema)).link).toBe(
+        linkRow.data.link.link,
+      );
+    }
+    const unmatchedPage = await client.rowsOf(unmatched, 0, 10);
+    expect(unmatchedPage.rows.map(({ data }) => data.right)).toEqual(noteBlobs.map(() => undefined));
+  });
+
   it("sends, with a call that links to an object which it read of the store, none of that object", async () => {
     const [near, far] = channelEnds();
     const sentCalls: Uint8Array[] = [];

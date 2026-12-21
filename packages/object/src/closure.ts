@@ -38,8 +38,6 @@ export class Closure implements Reader {
       if (blob === undefined) throw new AbsentBlob(targetLink);
       step = collecting.next(blob);
     }
-    // why: each object, the root among them, is held as one that reads the blobs here, so what is read of
-    // the closure reads nothing of what its blobs were read of.
     this.root = new TaggedObject(root, this);
     this.#blobs = new Map(
       Array.from(step.value, ([link, blob]) => {

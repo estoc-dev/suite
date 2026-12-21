@@ -41,8 +41,7 @@ export class Morphism<S extends SchemaObject, T extends SchemaObject> {
 
 export class Morphisms<T extends SchemaObject> {
   readonly target: T;
-  // why: a function rather than the morphism, since morphisms from different schemas share no type.
-  readonly #imagesBySource = new Map<Link<unknown>, (closure: Closure) => Closure>();
+  readonly #morphismsBySource = new Map<Link<unknown>, Pick<Morphism<SchemaObject, T>, "mapClosure">>();
 
   constructor(target: T) {
     this.target = target;
@@ -54,18 +53,18 @@ export class Morphisms<T extends SchemaObject> {
       throw new Error(`the morphism from ${source.link} maps to ${morphism.target.link}, not to ${this.target.link}`);
     if (source.link === this.target.link)
       throw new Error(`${source.link} is the target, and the closure of its object is given as it is`);
-    if (this.#imagesBySource.has(source.link)) throw new Error(`${source.link} is given two morphisms`);
+    if (this.#morphismsBySource.has(source.link)) throw new Error(`${source.link} is given two morphisms`);
     const added = new Morphisms(this.target);
-    for (const [link, imageOf] of this.#imagesBySource) added.#imagesBySource.set(link, imageOf);
-    added.#imagesBySource.set(source.link, (closure) => morphism.mapClosure(closure));
+    for (const [link, each] of this.#morphismsBySource) added.#morphismsBySource.set(link, each);
+    added.#morphismsBySource.set(source.link, morphism);
     return added;
   }
 
   mapClosure(closure: Closure): Closure {
     const { root } = closure;
     if (root.type === this.target.link) return closure;
-    const imageOf = this.#imagesBySource.get(root.type);
-    if (imageOf === undefined) throw new Error(`${root.type} is not a schema mapped here`);
-    return imageOf(closure);
+    const morphism = this.#morphismsBySource.get(root.type);
+    if (morphism === undefined) throw new Error(`${root.type} is not a schema mapped here`);
+    return morphism.mapClosure(closure);
   }
 }

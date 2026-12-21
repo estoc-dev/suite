@@ -25,7 +25,7 @@ import {
   isObjectInspection,
   schemaOf,
   UncheckedObject,
-} from "../src/index.ts";
+} from "../src/inspection.ts";
 import { objectWithBlobs } from "./fixtures.ts";
 
 const noteSchema = schema("Note", { text: string(), replies: array(link()), files: array(link()) });

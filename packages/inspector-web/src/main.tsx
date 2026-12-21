@@ -1,19 +1,20 @@
 import type { Link } from "@estoc/object";
 import { frameScript } from "@estoc/sandbox-frame/frame-script";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
 import { fragmentOf, parseAddress, parseFragment } from "./address.ts";
-import { DrawnFrames } from "./drawn-frames.ts";
 import { Loads } from "./loads.ts";
 import type { Load, Page } from "./page.ts";
-import { pageView } from "./page-view.ts";
+import { type PageActions, PageView } from "./page-view.tsx";
 import { ShownPages } from "./shown-pages.ts";
 
-const appFound = document.querySelector("#app");
-if (appFound === null) throw new Error("the page holds no element #app");
-const app = appFound;
+const app = document.querySelector("#app");
+if (app === null) throw new Error("the page holds no element #app");
+const root = createRoot(app);
 
 const loads = new Loads();
 const pages = new ShownPages(draw);
-const frames = new DrawnFrames(frameScript);
+const actions: PageActions = { openFile, openAddress, followLink: go };
 
 // why: an address does not say which load it is of, so an entry of the history keeps the key of its load.
 function showEntry(): void {
@@ -44,9 +45,14 @@ function openAddress(text: string): void {
   if (bundleUrl !== undefined) go(loads.fetchFile(bundleUrl), link);
 }
 
+let drawnPageCount = 0;
+
 function draw(page: Page): void {
-  frames.removeAll();
-  app.replaceChildren(...pageView(page, { openFile, openAddress, followLink: go }, frames));
+  drawnPageCount += 1;
+  // why: a key of its own, as React would keep elements of the page before it, with the focus and the scroll they had.
+  const view = <PageView key={drawnPageCount} page={page} actions={actions} frameScript={frameScript} />;
+  // why: committed at once, as React would commit it after the scroll, which would then be that of the page before it.
+  flushSync(() => root.render(view));
   window.scrollTo(0, 0);
 }
 

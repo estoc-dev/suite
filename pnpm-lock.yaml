@@ -584,15 +584,9 @@ importers:
 
   packages/inspector-web:
     dependencies:
-      '@estoc/blog':
-        specifier: workspace:*
-        version: link:../blog
       '@estoc/bundle':
         specifier: workspace:*
         version: link:../bundle
-      '@estoc/identity':
-        specifier: workspace:*
-        version: link:../identity
       '@estoc/inspector':
         specifier: workspace:*
         version: link:../inspector
@@ -605,16 +599,34 @@ importers:
       '@estoc/sandbox-frame':
         specifier: workspace:*
         version: link:../sandbox-frame
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+    devDependencies:
+      '@estoc/blog':
+        specifier: workspace:*
+        version: link:../blog
+      '@estoc/identity':
+        specifier: workspace:*
+        version: link:../identity
       '@estoc/schema':
         specifier: workspace:*
         version: link:../schema
-      '@noble/hashes':
-        specifier: ^2.4.0
-        version: 2.4.0
-    devDependencies:
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5
+      '@types/react':
+        specifier: 19.3.4
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.4)
+      '@vitejs/plugin-react':
+        specifier: 6.3.1
+        version: 6.3.1(vite@8.3.8(@types/node@26.6.5))
       happy-dom:
         specifier: ^21.0.4
         version: 21.0.4

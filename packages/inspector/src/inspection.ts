@@ -1,5 +1,4 @@
 import {
-  type AbsentBlob,
   type Blob,
   checkObject,
   DataObject,
@@ -26,11 +25,14 @@ export type CheckedObject = MisfitObject | DataObject | SchemaObject;
 
 export type ObjectInspection = UncheckedObject | CheckedObject;
 
+/**
+ * must: verify a signature separately before relying on its signer.
+ *
+ * must: identify a schema by its link, as it gives itself its title.
+ */
 export type BlobInspection = Blob | MalformedObject | ObjectInspection;
 
-export type LinkInspection = AbsentBlob | BlobInspection;
-
-export function isObjectInspection(inspection: LinkInspection): inspection is ObjectInspection {
+export function isObjectInspection(inspection: BlobInspection): inspection is ObjectInspection {
   return (
     inspection instanceof UncheckedObject ||
     inspection instanceof MisfitObject ||
@@ -45,11 +47,6 @@ export const inspectedObjectOf = (inspection: ObjectInspection): TaggedObject =>
 export const schemaOf = (inspection: CheckedObject): Schema =>
   inspection instanceof SchemaObject ? schemaRoot : inspection.schema;
 
-/**
- * must: this reads whatever is there by the schema the object names, so a title is the one its schema gave
- * itself and data that fits says only that its shape is right; whose the object is, and whether a
- * signature verifies, is for the caller to settle.
- */
 export async function inspectObject(object: TaggedObject): Promise<ObjectInspection> {
   if (object.type === schemaRoot.link) return schemaRoot.checkObject(object);
   const schema = await readSchema(object);

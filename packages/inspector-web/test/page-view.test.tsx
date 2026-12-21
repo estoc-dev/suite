@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 import { encodeBundle } from "@estoc/bundle";
+import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
 import { Blob, Closure, encodeObject, Reference, schemaRoot } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
 import { fragmentOf } from "../src/address.ts";
-import { h } from "../src/dom.ts";
-import { DrawnFrames } from "../src/drawn-frames.ts";
 import { Loads } from "../src/loads.ts";
 import { Load, type Page, readFile, readPage } from "../src/page.ts";
-import { type PageActions, pageView } from "../src/page-view.ts";
+import { type PageActions, PageView } from "../src/page-view.tsx";
+import { render } from "./fixtures.ts";
 
 const photoBytes = Uint8Array.of(0, 10, 255);
 const photo = new Blob(photoBytes);
@@ -20,14 +20,12 @@ const stray = new Blob(Uint8Array.of(1));
 const loads = new Loads();
 
 const viewOf = (page: Page, actions: Partial<PageActions> = {}) =>
-  h(
-    "div",
-    null,
-    pageView(
-      page,
-      { openFile: () => {}, openAddress: () => {}, followLink: () => {}, ...actions },
-      new DrawnFrames(""),
-    ),
+  render(
+    <PageView
+      page={page}
+      actions={{ openFile: () => {}, openAddress: () => {}, followLink: () => {}, ...actions }}
+      frameScript=""
+    />,
   );
 
 const textsOf = (view: HTMLElement, selector: string) =>
@@ -52,7 +50,7 @@ describe("the view of a page", () => {
     const input = view.querySelector<HTMLInputElement>("input[type=url]");
     assert.exists(input);
     input.value = albumUrl;
-    view.querySelector("form")?.dispatchEvent(new Event("submit", { cancelable: true }));
+    view.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     expect(openedAddresses).toEqual([albumUrl]);
   });
 
@@ -158,14 +156,14 @@ describe("the view of a page", () => {
     expect(click.defaultPrevented).toBe(true);
   });
 
-  it("leaves to the browser a click that opens a link in another tab", async () => {
-    const followedLinks: unknown[] = [];
-    const view = viewOf(await readPage(loads.readFile(albumFile)), {
-      followLink: (...followed) => followedLinks.push(followed),
-    });
-    const click = new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true });
-    view.querySelector(`main a[href="#${photo.link}"]`)?.dispatchEvent(click);
-    expect(followedLinks).toEqual([]);
-    expect(click.defaultPrevented).toBe(false);
+  it("says of a signature that the page looks for no later identity version in the same file", async () => {
+    const { publish, signatures } = loadIdentity([ed25519]);
+    const signer = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
+    const signature = await signatures.sign(album, signer, await publish(signer, { at: 0 }));
+    const blobs = (await Closure.readFrom(signature.object)).blobs.values();
+    const file = new File([encodeBundle(signature.link, blobs)], "signature.eof");
+    const view = viewOf(await readPage(loads.readFile(file)));
+    expect(textsOf(view, ".reading .band")).toEqual(["Read by this page as a signature"]);
+    expect(textsOf(view, ".reading .note")).toEqual([expect.stringContaining("a later one in the same file")]);
   });
 });

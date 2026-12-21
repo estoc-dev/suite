@@ -1,9 +1,7 @@
 import { type Bundle, decodeBundle } from "@estoc/bundle";
-import { inspectBlob, inspectedObjectOf, isObjectInspection, type LinkInspection } from "@estoc/inspector";
-import { AbsentBlob, Closure, type Link } from "@estoc/object";
+import { type Rendering, readRendering } from "@estoc/inspector";
+import { Closure, type Link } from "@estoc/object";
 import { type ListedBlob, listBlobs } from "./blob-list.ts";
-import { type Reading, readingOf } from "./reading.ts";
-import { readings } from "./readings.ts";
 
 export interface ReadFailure {
   readonly kind: "unread";
@@ -75,8 +73,7 @@ export class Load {
 export interface ShownFile extends OpenFile {
   readonly load: Load;
   readonly link: Link<unknown>;
-  readonly inspection: LinkInspection;
-  readonly reading: Reading | undefined;
+  readonly rendering: Rendering | undefined;
 }
 
 export type Page = { readonly kind: "closed" } | WaitingPage | FileFailure | ShownFile;
@@ -134,7 +131,5 @@ export async function readPage(load: Load | undefined, addressedLink?: Link<unkn
   if (file.kind !== "open") return file;
   const link = addressedLink ?? file.closure.root.link;
   const blob = file.closure.get(link);
-  const inspection = blob === undefined ? new AbsentBlob(link) : await inspectBlob(blob);
-  const reading = isObjectInspection(inspection) ? await readingOf(inspectedObjectOf(inspection), readings) : undefined;
-  return { ...file, load, link, inspection, reading };
+  return { ...file, load, link, rendering: blob && (await readRendering(blob)) };
 }

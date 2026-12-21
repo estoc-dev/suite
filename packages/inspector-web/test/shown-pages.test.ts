@@ -74,7 +74,12 @@ describe("the pages shown", async () => {
     await pages.show(albumLoad);
     await pages.show(loads.readFile(emptyAlbumFile));
     await pages.show(albumLoad, photo.link);
-    expect(drawnPages.at(-1)).toMatchObject({ kind: "open", name: "album.eof", link: photo.link, inspection: photo });
+    expect(drawnPages.at(-1)).toMatchObject({
+      kind: "open",
+      name: "album.eof",
+      link: photo.link,
+      rendering: { inspection: photo },
+    });
   });
 
   it("follow the links of a fetched bundle in the file that was fetched", async () => {

@@ -199,6 +199,16 @@ describe("the view of a rendering", () => {
         "The data does not fit it: the data of an object read by a schema is a map of its fields.",
       ]);
     });
+
+    it("says under its schema where the value is that no field holds, and still links to what the data links to", async () => {
+      const titleHex = Buffer.from("title").toString("hex");
+      const bytes = Buffer.from(`da656f663f82${linkHex(album.link)}a165${titleHex}82${linkHex(photo.link)}f6`, "hex");
+      const view = await viewOf(objectWithBlobs(objectOf(Uint8Array.from(bytes)), photo, album, schemaRoot));
+      expect(textsOf(view, ".head .problem")).toEqual([
+        'The data does not fit it: ["title","1"]: not a value of the fields of an object.',
+      ]);
+      expect(textsOf(view, ".data-links a")).toEqual([photo.link]);
+    });
   });
 
   it("lists no links apart from the fields of an object whose data is read as fields", async () => {

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
+import { type InspectorPage, InspectorPageContext } from "@estoc/inspector";
 import {
   Blob,
   Closure,
@@ -13,10 +14,10 @@ import {
 import { array, link, schema } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { listBlobs } from "../src/blob-list.ts";
-import { blobListView } from "../src/blob-list-view.ts";
-import { bundleLinkView } from "../src/link-view.ts";
+import { BlobListView } from "../src/blob-list-view.tsx";
+import { render } from "./fixtures.ts";
 
-const linkView = bundleLinkView(undefined, () => {});
+const inspectorPage: InspectorPage = { frameScript: "", blobSourceName: "the same file", addressOf: (link) => link };
 const photo = new Blob(Uint8Array.of(0, 10, 255));
 const albumSchema = schema("Album", { cover: link(), pages: array(link()) });
 const misfit = new TaggedObject(
@@ -38,11 +39,16 @@ const textsOf = (view: HTMLElement, selector: string) =>
 
 async function viewOf(blobs: readonly Blob[], shownLink = album.link) {
   const bundle = decodeBundle(encodeBundle(album.link, blobs));
-  return blobListView(await listBlobs(await Closure.readFrom(bundle.root)), shownLink, linkView);
+  const listedBlobs = await listBlobs(await Closure.readFrom(bundle.root));
+  return render(
+    <InspectorPageContext value={inspectorPage}>
+      <BlobListView blobs={listedBlobs} shownLink={shownLink} />
+    </InspectorPageContext>,
+  );
 }
 
 describe("the view of a blob list", () => {
-  it("has a blob an item, with what it reads as and its size", async () => {
+  it("shows one item per blob, with its inspection and size", async () => {
     const view = await viewOf([album, photo, writtenToPhoto, misfit, cutShort, albumSchema, schemaRoot]);
     const sizeOf = ({ bytes }: Blob) => `${bytes.length} bytes`;
     expect(textsOf(view, "li")).toEqual([

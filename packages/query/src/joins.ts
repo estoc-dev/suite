@@ -1,12 +1,10 @@
 import {
-  type Blob,
-  blobsOf,
   type DataObject,
   encodeObject,
   type LinkItem,
   type LinkValue,
   type SchemaObject,
-  setOf,
+  type SetValue,
   type TaggedObject,
   typeNameOf,
 } from "@estoc/object";
@@ -14,7 +12,7 @@ import { link, type OptionalField, optional, type SetField, type StringItem, sch
 import { type Blobs, type MemberOf, Rows } from "./collection.ts";
 import { collectionAt, objectAt, rowsAt, valuesAt } from "./collection-at.ts";
 import { CollectionDerivation } from "./collection-derivation.ts";
-import { inSetOrder, linkTo } from "./links.ts";
+import { linkSetOf, linkTo } from "./links.ts";
 import { fieldOf, requireLinkAt } from "./row-fields.ts";
 import { comparedTypes } from "./value-objects.ts";
 
@@ -182,14 +180,16 @@ abstract class RowsJoinedBySame<
   T extends SchemaObject,
 > extends RowsJoined<O, S, Rows<T>> {
   readonly same: readonly SameFields[];
+  readonly #linksToSame: SetValue<LinkValue<unknown>>;
 
   constructor(left: Rows<S>, right: Rows<T>, same: readonly SameFields[]) {
-    const sameOnce = inSetOrder(same, ({ link }) => link);
+    const { links, items: sameOnce } = linkSetOf(same, (sameFields) => sameFields);
     if (sameOnce.length === 0)
       throw new Error("rows are joined where fields hold the same, and no two fields are told here");
     for (const { data } of sameOnce) requireFieldsJoined(left.rowSchema, right.rowSchema, data);
     super(left, right);
     this.same = sameOnce;
+    this.#linksToSame = links;
   }
 
   /**
@@ -200,12 +200,8 @@ abstract class RowsJoinedBySame<
     return {
       left: linkTo(this.left.query.object),
       right: linkTo(this.right.query.object),
-      same: setOf(this.same.map(linkTo)),
+      same: this.#linksToSame,
     };
-  }
-
-  protected override get parameterBlobs(): readonly Blob[] {
-    return this.same.flatMap((object) => blobsOf(object));
   }
 }
 

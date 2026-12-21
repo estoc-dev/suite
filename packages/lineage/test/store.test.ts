@@ -61,7 +61,7 @@ async function readHeads(
 ): Promise<Link<LineageNodeObject>[]> {
   const heads: Link<LineageNodeObject>[] = [];
   for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(
-    rows.rowsWhere("key", new LinkValue(key)).orderedBy(ascending("head")),
+    rows.rowsWhere("key", key).orderedBy(ascending("head")),
   ))
     heads.push(data.head.link);
   return heads;

@@ -80,7 +80,7 @@ async function isHonored(
 export function peopleIn(reading: Reading): People {
   const read = async (link: Link<unknown>) => signedIdentities.read(await reading.readObject(link));
   const heldVersionsOf = async (identifier: Link<unknown>) => {
-    const ofIdentifier = identityVersions.rowsWhere("identifier", new LinkValue(identifier));
+    const ofIdentifier = identityVersions.rowsWhere("identifier", identifier);
     const heldVersions: IdentityVersionData[] = [];
     for (const { data } of await reading.snapshot.rowsOf(ofIdentifier)) heldVersions.push(data);
     return heldVersions;

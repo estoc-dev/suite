@@ -1,4 +1,3 @@
-import { LinkValue } from "@estoc/object";
 import { perform } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { givenCards, sendMessage, writeMessage } from "../src/index.ts";
@@ -96,8 +95,8 @@ describe("the given cards of a store", () => {
     const fromAlice = await giveCardOf(alice, bob);
     const messagesIn = async (rows: typeof givenCards) =>
       (await givenCardsIn(alice.queryable, rows)).map(({ message }) => message);
-    expect(await messagesIn(givenCards.rowsWhere("from", new LinkValue(b)))).toEqual([fromBob.message.link]);
-    expect(await messagesIn(givenCards.rowsWhere("to", new LinkValue(b)))).toEqual([fromAlice.message.link]);
-    expect(await messagesIn(givenCards.rowsWhere("from", new LinkValue(a)))).toEqual([fromAlice.message.link]);
+    expect(await messagesIn(givenCards.rowsWhere("from", b))).toEqual([fromBob.message.link]);
+    expect(await messagesIn(givenCards.rowsWhere("to", b))).toEqual([fromAlice.message.link]);
+    expect(await messagesIn(givenCards.rowsWhere("from", a))).toEqual([fromAlice.message.link]);
   });
 });

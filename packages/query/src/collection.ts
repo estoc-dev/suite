@@ -3,6 +3,7 @@ import type {
   DataObject,
   FieldValues,
   FieldValuesOf,
+  Link,
   LinkValue,
   SchemaObject,
   SetValue,
@@ -20,8 +21,8 @@ import type { ComparedValue } from "./value-objects.ts";
 // extended before it is declared.
 export { Blobs, type ClassOf, type MemberOf, Objects, Rows };
 
-/** why: links are compared as addresses, so a link is compared with one that is said to link to anything. */
-export type ValueComparedWith<T> = T extends LinkValue<unknown> ? LinkValue<unknown> : Extract<T, ComparedValue>;
+/** why: links are compared as addresses, so a field that holds a link is compared with the link of any blob. */
+export type ValueComparedWith<T> = T extends LinkValue<unknown> ? Link<unknown> : Extract<T, ComparedValue>;
 
 export type LinkedField<F extends FieldValues> = FieldGiving<F, LinkValue<unknown>>;
 

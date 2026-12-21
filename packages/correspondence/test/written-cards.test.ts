@@ -93,10 +93,10 @@ describe("the written cards of a store", () => {
     const queryable = await aliceQueryable();
     const [atHome, atWork] = [await makeCardIn(queryable, "Alice"), await makeCardIn(queryable, "Alice at work", work)];
     expect(await writtenCardsIn(queryable)).toHaveLength(2);
-    expect(await writtenCardsIn(queryable, writtenCards.rowsWhere("card", new LinkValue(atWork)))).toEqual([
+    expect(await writtenCardsIn(queryable, writtenCards.rowsWhere("card", atWork))).toEqual([
       { signedIdentity: alice.link, identifier, card: atWork, name: "Alice at work", mailbox: work.link, at: 1_000 },
     ]);
-    expect(await writtenCardsIn(queryable, writtenCards.rowsWhere("card", new LinkValue(atHome)))).toEqual([
+    expect(await writtenCardsIn(queryable, writtenCards.rowsWhere("card", atHome))).toEqual([
       { signedIdentity: alice.link, identifier, card: atHome, name: "Alice", mailbox: home.link, at: 1_000 },
     ]);
   });

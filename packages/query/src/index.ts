@@ -71,4 +71,4 @@ export {
   type UnnestedRowSchema,
   unnestedRowSchema,
 } from "./unnesting.ts";
-export { type ComparedValue, valueHeldBy } from "./value-objects.ts";
+export type { ComparedValue } from "./value-objects.ts";

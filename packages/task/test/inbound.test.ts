@@ -199,7 +199,7 @@ describe("what ReceiveBundleTask records", () => {
     await receive(bundle, 1000);
     await receive(bundle, 1001);
     const rows = await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(
-      cameIn.rowsWhere("bundle", new LinkValue(bundle.link)).orderedBy(ascending("at")),
+      cameIn.rowsWhere("bundle", bundle.link).orderedBy(ascending("at")),
     );
     expect(rows.map(({ data }) => data.at)).toEqual([1000, 1001]);
   });

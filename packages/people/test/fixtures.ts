@@ -1,5 +1,5 @@
 import { type CurveScheme, identityKit, type SignedIdentity, SoftwareSigner } from "@estoc/identity";
-import { type Link, LinkValue } from "@estoc/object";
+import type { Link } from "@estoc/object";
 import { FunctionTable, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -28,7 +28,7 @@ export const peopleHavingSeen = async (...versions: readonly SignedIdentity[]): 
 
 /** why: the rows come in no order that says anything, so the links are sorted. */
 export async function versionsHeldIn(queryable: Queryable, { identity }: SignedIdentity): Promise<Link<unknown>[]> {
-  const ofIdentifier = identityVersions.rowsWhere("identifier", new LinkValue(identity.identifier));
+  const ofIdentifier = identityVersions.rowsWhere("identifier", identity.identifier);
   const held: Link<unknown>[] = [];
   for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(ofIdentifier))
     held.push(data.signedIdentity.link);

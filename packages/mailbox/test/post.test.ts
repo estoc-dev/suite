@@ -252,7 +252,7 @@ describe("an inbox", () => {
       .rowsTaking(keyOfMailbox, (taking) => [taking.field("mailbox", "mailbox"), taking.link("key")]);
     const keys = [];
     for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(
-      keysOfMailboxes.rowsWhere("mailbox", new LinkValue(inbox.mailbox)),
+      keysOfMailboxes.rowsWhere("mailbox", inbox.mailbox),
     ))
       keys.push(data.key.link);
     expect(keys).toEqual([inbox.key]);

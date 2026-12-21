@@ -5,7 +5,6 @@ import {
   type DataOf,
   encodeObject,
   type Link,
-  LinkValue,
   objectFitting,
   readObject,
 } from "@estoc/object";
@@ -61,7 +60,7 @@ const newQueryable = () =>
 async function conversation(reading: Reading, mine: Mailbox, theirs: Mailbox): Promise<Delivery[]> {
   const first = async (direction: Direction, mailbox: Mailbox) => {
     const seenBundles = new Set<Link<unknown>>();
-    const selectedRows = deliveries.rowsWhere("direction", direction).rowsWhere("mailbox", new LinkValue(mailbox));
+    const selectedRows = deliveries.rowsWhere("direction", direction).rowsWhere("mailbox", mailbox);
     return (await reading.snapshot.rowsInOrderOf(selectedRows.orderedBy(ascending("at"), ascending("bundle"))))
       .map(({ data }) => data)
       .filter(({ bundle }) => {

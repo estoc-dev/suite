@@ -33,8 +33,7 @@ const snapshotOf = async (queryable: Queryable) => new QueryableSnapshot(queryab
 
 async function timesIn(snapshot: QueryableSnapshot, link: Link<unknown>): Promise<number[]> {
   const times: number[] = [];
-  for (const { data } of await snapshot.rowsOf(earliestArrivals.rowsWhere("object", new LinkValue(link))))
-    times.push(data.at);
+  for (const { data } of await snapshot.rowsOf(earliestArrivals.rowsWhere("object", link))) times.push(data.at);
   return times;
 }
 

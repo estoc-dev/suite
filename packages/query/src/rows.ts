@@ -81,7 +81,7 @@ export class Rows<out S extends SchemaObject> extends Objects {
     return rowsUnnestedAt(this, field);
   }
 
-  groupedBy<N extends FieldGiving<FieldValuesOf<S>, ComparedValue>>(field: N): Grouping<S> {
+  groupedBy<N extends FieldGiving<FieldValuesOf<S>, LinkValue<unknown> | ComparedValue>>(field: N): Grouping<S> {
     return rowsGroupedBy(this, field);
   }
 

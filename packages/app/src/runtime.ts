@@ -184,11 +184,11 @@ export class Runtime {
         );
       }),
       answerTo(schemasCall, async ({ start, limit, revision }) => {
-        const rows = heldObjects.objectRows().rowsWhere("schema", new LinkValue(schemaRoot.link));
+        const rows = heldObjects.objectRows().rowsWhere("schema", schemaRoot.link);
         return linkPageOf(await snapshotOf(revision), rows, ascending("object"), ({ object }) => object, start, limit);
       }),
       answerTo(sourcesCall, async ({ target, start, limit, revision }) => {
-        const rows = heldLinks.rowsWhere("target", target);
+        const rows = heldLinks.rowsWhere("target", target.link);
         return linkPageOf(await snapshotOf(revision), rows, ascending("source"), ({ source }) => source, start, limit);
       }),
       answerTo(actionsCall, async (_, { attach }) => ({

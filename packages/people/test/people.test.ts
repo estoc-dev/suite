@@ -221,8 +221,7 @@ describe("an identity version received from elsewhere", () => {
     const snapshot = new QueryableSnapshot(queryable, await queryable.store.snapshot());
     for (const { link } of [later, first]) {
       const times: number[] = [];
-      for (const { data } of await snapshot.rowsOf(earliestArrivals.rowsWhere("object", new LinkValue(link))))
-        times.push(data.at);
+      for (const { data } of await snapshot.rowsOf(earliestArrivals.rowsWhere("object", link))) times.push(data.at);
       expect(times).toEqual([5]);
     }
   });

@@ -66,7 +66,7 @@ describe("Make Card", () => {
   it("gives a Signature whose earliest arrival is at the time of the reading", async () => {
     const queryable = await aliceQueryable(mailbox);
     const { result } = await perform(tasksOver(queryable, 2_000), makeCard, request);
-    const arrivals = earliestArrivals.rowsWhere("object", new LinkValue(result.data.card.link));
+    const arrivals = earliestArrivals.rowsWhere("object", result.data.card.link);
     const times: number[] = [];
     for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(arrivals))
       times.push(data.at);

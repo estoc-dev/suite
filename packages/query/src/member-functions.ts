@@ -1,6 +1,5 @@
 import {
   type Blob,
-  blobsOf,
   type DataObject,
   encodeObject,
   LinkValue,
@@ -18,23 +17,14 @@ import { MembersOf } from "./members-of.ts";
 /**
  * - why: an object of its own that links to nothing of the collection it is run on, so one function is told
  *   once and run on any collection whose members it takes.
- * - why: a protected member, and the class of each function exported as a type alone from the package, so the
- *   compiler takes no object written out for a function.
- * - must: a function gives among `parameterBlobs` the blobs of each value that the data of its object links to.
  * - must: `membersOf` refuses a collection of members that the function does not take, as what is read of a store
  *   is of no type that tells.
+ * - must: a function writes its object of all that settles what `membersGivenOf` gives, as a queryable keeps what
+ *   it gives of a member by the link of that object.
  */
 abstract class DeclaredFunction<O extends SchemaObject = SchemaObject> {
   abstract readonly of: string;
   abstract readonly object: DataObject<O>;
-
-  protected get parameterBlobs(): readonly Blob[] {
-    return [];
-  }
-
-  get blobs(): Blob[] {
-    return blobsOf(this.object, this.parameterBlobs);
-  }
 
   /** why: given the bytes of the member and no reader, so what it gives is settled by the link of the member. */
   abstract membersGivenOf(member: Blob): readonly TaggedObject[];
@@ -78,10 +68,6 @@ class RowOfSchema<T extends SchemaObject = SchemaObject> extends DeclaredFunctio
     super();
     this.rowSchema = rowSchema;
     this.object = encodeObject(RowOfSchema.schema, { rowSchema: linkTo(rowSchema) });
-  }
-
-  protected override get parameterBlobs(): readonly Blob[] {
-    return this.rowSchema.blobs;
   }
 
   membersGivenOf(member: Blob): readonly TaggedObject[] {

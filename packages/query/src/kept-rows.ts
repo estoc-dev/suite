@@ -1,21 +1,19 @@
-import {
-  type Blob,
-  blobsOf,
-  type DataObject,
-  encodeObject,
-  isInteger,
-  type SchemaObject,
-  setOf,
-  typeNameOf,
-} from "@estoc/object";
+import { type DataObject, encodeObject, isInteger, type SchemaObject, typeNameOf } from "@estoc/object";
 import { integer, link, schema, set, string } from "@estoc/schema";
 import { type Blobs, type ClassOf, collectionLike, isRows, Objects, Rows } from "./collection.ts";
 import { collectionAt, rowsAt, valuesAt, variantAt } from "./collection-at.ts";
 import { CollectionDerivation, KeptRows } from "./collection-derivation.ts";
 import type { RowsOfGroup } from "./groups.ts";
-import { inSetOrder, linkTo } from "./links.ts";
+import { linkSetOf, linkTo } from "./links.ts";
 import { fieldOf } from "./row-fields.ts";
-import { type ComparedValue, comparedTypes, type ValueObject, valueObjectOf, valueSchemas } from "./value-objects.ts";
+import {
+  type ComparedValue,
+  comparedTypes,
+  type ValueObject,
+  valueHeldBy,
+  valueObjectOf,
+  valueSchemas,
+} from "./value-objects.ts";
 
 function requireFieldComparedWith(rowSchema: SchemaObject, name: string, value: ValueObject): void {
   const type = typeNameOf(fieldOf(rowSchema, name));
@@ -43,6 +41,11 @@ class RowsWhere<S extends SchemaObject = SchemaObject> extends KeptRows<typeof R
   readonly of = "rowsWhere";
   readonly field: string;
   readonly value: ValueObject;
+  /**
+   * why: read of the object of the value where the rows are declared, so a digest that is of no link is refused
+   * there, and not by what runs the query.
+   */
+  readonly comparedValue: ComparedValue;
   readonly object: DataObject<typeof RowsWhere.schema>;
 
   constructor(rows: Rows<S>, field: string, value: ValueObject) {
@@ -50,15 +53,12 @@ class RowsWhere<S extends SchemaObject = SchemaObject> extends KeptRows<typeof R
     super(rows);
     this.field = field;
     this.value = value;
+    this.comparedValue = valueHeldBy(value);
     this.object = encodeObject(RowsWhere.schema, {
       rows: linkTo(rows.query.object),
       field,
       value: linkTo(value.object),
     });
-  }
-
-  protected override get parameterBlobs(): readonly Blob[] {
-    return blobsOf(this.value.object);
   }
 }
 
@@ -75,12 +75,15 @@ class RowsUnion extends CollectionDerivation<typeof RowsUnion.schema> {
   readonly object: DataObject<typeof RowsUnion.schema>;
 
   constructor(rows: readonly Blobs[]) {
-    const [first, ...others] = inSetOrder(rows, (each) => each.query.object.link);
+    const {
+      links,
+      items: [first, ...others],
+    } = linkSetOf(rows, (each) => each.query.object);
     if (first === undefined) throw new Error("a union is of rows put together, and no rows are told here");
     const inputs = [first, ...others] as const;
     super(inputs);
     this.rows = inputs;
-    this.object = encodeObject(RowsUnion.schema, { rows: setOf(this.rows.map((each) => linkTo(each.query.object))) });
+    this.object = encodeObject(RowsUnion.schema, { rows: links });
   }
 
   collectionLinkedAt(field: string): Blobs | undefined {
@@ -213,7 +216,7 @@ export const rowsKeptBy = <S extends SchemaObject>(query: RowsKept<S>): Rows<S> 
   new Rows(query, query.rows.rowSchema);
 
 export const rowsWhere = <S extends SchemaObject>(rows: Rows<S>, field: string, value: ComparedValue): Rows<S> =>
-  rowsKeptBy(new RowsWhere(rows, field, valueObjectOf(value)));
+  rowsKeptBy(new RowsWhere(rows, field, valueObjectOf(value, typeNameOf(fieldOf(rows.rowSchema, field)))));
 
 export const rowsUnion = <C extends Blobs>(rows: readonly [C, ...C[]]): ClassOf<C> =>
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: each collection put together is of the class of `C` or narrower, and so is the class common to them, which the types do not work out.

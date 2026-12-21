@@ -17,8 +17,6 @@ import {
 } from "@estoc/object";
 import { array, boolean, bytes, integer, link, optional, schema, set, string } from "@estoc/schema";
 
-// why: the files to open in the page by hand are written beside the package and kept out of git, as
-// this script writes them again.
 const directory = new URL("../samples/", import.meta.url);
 
 const noteSchema = schema("Note", {
@@ -124,20 +122,17 @@ const unverifiedSignature = encodeObject(signatures.schema, {
   signature: signature.signature.map((byte, index) => (index === 1 ? byte ^ 1 : byte)),
 });
 
+const encodeClosure = async (root: TaggedObject) =>
+  encodeBundle(root.link, (await Closure.readFrom(root)).blobs.values());
+
 const files: { readonly [name: string]: Uint8Array } = {
   "note.eof": encodeBundle(note.link, [note, reply, photo, noteSchema, schemaRoot]),
-  "post.eof": encodeBundle(post.link, [post, body, postSchema, schemaRoot, markdownBodySchema, schemaRoot]),
-  "post-body-misfit.eof": encodeBundle(
-    postWithMisfitBody.link,
-    (await Closure.readFrom(postWithMisfitBody)).blobs.values(),
-  ),
-  "post-body-note.eof": encodeBundle(postWithNoteBody.link, (await Closure.readFrom(postWithNoteBody)).blobs.values()),
+  "post.eof": await encodeClosure(post),
+  "post-body-misfit.eof": await encodeClosure(postWithMisfitBody),
+  "post-body-note.eof": await encodeClosure(postWithNoteBody),
   "body-misfit.eof": encodeBundle(misfitBody.link, [misfitBody, markdownBodySchema, schemaRoot]),
-  "signature.eof": encodeBundle(signature.link, (await Closure.readFrom(signature.object)).blobs.values()),
-  "signature-unverified.eof": encodeBundle(
-    unverifiedSignature.link,
-    (await Closure.readFrom(unverifiedSignature)).blobs.values(),
-  ),
+  "signature.eof": await encodeClosure(signature.object),
+  "signature-unverified.eof": await encodeClosure(unverifiedSignature),
   "misfit.eof": encodeBundle(misfit.link, [misfit, reply, noteSchema, schemaRoot]),
   "misfit-path-names.eof": encodeBundle(misfitWithPathNames.link, [misfitWithPathNames, pathSchema, schemaRoot]),
   "malformed.eof": encodeBundle(noteWithCutReply.link, [noteWithCutReply, cutReply, noteSchema, schemaRoot]),

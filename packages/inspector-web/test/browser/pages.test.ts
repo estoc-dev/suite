@@ -17,7 +17,7 @@ import {
   schemaRoot,
 } from "@estoc/object";
 import { integer, link, schema } from "@estoc/schema";
-import { type Browser, chromium, type Frame, type Page } from "playwright";
+import { type Browser, chromium, type Frame, type Locator, type Page } from "playwright";
 import { build, preview } from "vite";
 import { assert, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { fragmentOf } from "../../src/address.ts";
@@ -301,13 +301,18 @@ describe("a body in the page in a browser", () => {
     expect(await page.locator("iframe").count()).toBe(0);
   });
 
-  it("is shown in a frame under the title of its post, and that under who signed the post, at a signature of the post", async () => {
+  it("is shown in a frame inside the post that a signature embeds", async () => {
     const page = await openPage();
     await chooseFile(page, "signature.eof", signatureBytes);
-    await expect
-      .poll(() => page.locator(".reading .band").allTextContents())
-      .toEqual(["Read by this page as a signature", "Read by this page as a post", readBand]);
-    expect(await page.locator(".post .title").allTextContents()).toEqual(["Identity"]);
+    const signatureReading = page.locator(":not(.reading) > .reading");
+    const postReading = signatureReading.locator(":scope > .reading");
+    const bodyReading = postReading.locator(":scope > .reading");
+    const readBands = (reading: Locator) => reading.locator(":scope > .band").allTextContents();
+    await expect.poll(() => readBands(bodyReading)).toEqual([readBand]);
+    expect(await readBands(signatureReading)).toEqual(["Read by this page as a signature"]);
+    expect(await readBands(postReading)).toEqual(["Read by this page as a post"]);
+    expect(await postReading.locator(":scope > .post > .title").allTextContents()).toEqual(["Identity"]);
+    expect(await bodyReading.locator("iframe").count()).toBe(1);
     const frame = await findBodyFrame(page);
     expect(await frame.evaluate(() => document.body.innerHTML)).toContain("<em>word</em>");
   });

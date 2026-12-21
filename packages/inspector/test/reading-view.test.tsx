@@ -189,7 +189,7 @@ describe("the view of a post", () => {
     ]);
   });
 
-  it("shows its title and its day still, and says why its body is not read, where that does not fit its schema", async () => {
+  it("shows its title and its day still, and says why its body is not read, where a renderer takes that and its data does not fit", async () => {
     const misfit = new Blob(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
     const misfitBody = objectWithBlobs(new TaggedObject(misfit, new Map()), markdownBodySchema, schemaRoot);
     const view = viewOf(await readPost({ body: Reference.fromBlob(misfitBody) }));

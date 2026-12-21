@@ -1,9 +1,9 @@
-import { type DataObject, encodeObject, type Field, type SchemaObject, setOf, typeNameOf } from "@estoc/object";
+import { type DataObject, encodeObject, type Field, type SchemaObject, typeNameOf } from "@estoc/object";
 import { link, schema, set, string } from "@estoc/schema";
 import { Blobs, collectionLike, Rows, requireRows } from "./collection.ts";
 import { rowsAt, schemaAt, type VariantOf, valuesAt, variantAt } from "./collection-at.ts";
 import { CollectionDerivation } from "./collection-derivation.ts";
-import { inSetOrder, linkTo } from "./links.ts";
+import { linkSetOf, linkTo } from "./links.ts";
 import { fieldOf, requireFieldIn, requireLinkAt } from "./row-fields.ts";
 
 const takenFieldSchemas = {
@@ -78,7 +78,7 @@ class RowsTaking<S extends SchemaObject = SchemaObject> extends CollectionDeriva
   readonly object: DataObject<typeof RowsTaking.schema>;
 
   constructor(rows: Rows<S>, rowSchema: SchemaObject, taken: readonly TakenField[]) {
-    const takenOnce = inSetOrder(taken, ({ object }) => object);
+    const { links, items: takenOnce } = linkSetOf(taken, ({ object }) => object);
     requireFieldsTaken(rows, rowSchema, takenOnce);
     super([rows]);
     this.rows = rows;
@@ -87,7 +87,7 @@ class RowsTaking<S extends SchemaObject = SchemaObject> extends CollectionDeriva
     this.object = encodeObject(RowsTaking.schema, {
       rows: linkTo(rows.query.object),
       rowSchema: linkTo(rowSchema),
-      taken: setOf(takenOnce.map((takenField) => linkTo(takenField.object))),
+      taken: links,
     });
   }
 

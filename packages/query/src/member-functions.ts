@@ -14,18 +14,15 @@ import { schemaAt } from "./collection-at.ts";
 import { linkTo } from "./links.ts";
 import { MembersOf } from "./members-of.ts";
 
-declare const marksFunction: unique symbol;
-
 /**
  * - why: an object of its own that links to nothing of the collection it is run on, so one function is told
  *   once and run on any collection whose members it takes.
- * - why: a private member, and the class of each function exported as a type alone from the package, so the
- *   compiler takes no object written out for a function.
  * - must: `membersOf` refuses a collection of members that the function does not take, as what is read of a store
  *   is of no type that tells.
+ * - must: a function writes its object of all that settles what `membersGivenOf` gives, as a queryable keeps what
+ *   it gives of a member by the link of that object.
  */
 abstract class DeclaredFunction<O extends SchemaObject = SchemaObject> {
-  declare private readonly [marksFunction]: true;
   abstract readonly of: string;
   abstract readonly object: DataObject<O>;
 

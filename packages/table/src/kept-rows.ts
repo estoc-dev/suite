@@ -1,4 +1,4 @@
-import { type CollectionQuery, valueHeldBy } from "@estoc/query";
+import type { CollectionQuery } from "@estoc/query";
 import { type Sql, sql } from "@estoc/store/sqlite";
 import { columnOf } from "./columns.ts";
 import { fieldValueOf } from "./field-value.ts";
@@ -27,7 +27,7 @@ export function sqlRowsKept(query: KeptRows, statement: Statement): Sql {
       const { field } = query;
       return sql`
         SELECT * FROM ${rows} compared
-        WHERE compared.${columnOf(field)} = ${fieldValueOf(query.rows.rowSchema, field, valueHeldBy(query.value))}`;
+        WHERE compared.${columnOf(field)} = ${fieldValueOf(query.rows.rowSchema, field, query.comparedValue)}`;
     }
   }
 }

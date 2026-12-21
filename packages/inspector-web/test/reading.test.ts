@@ -25,7 +25,6 @@ const readingAt = (blob: Blob, others: readonly Blob[] = []) => {
   return readingOf(new TaggedObject(object, new Closure(object, others)), readings);
 };
 
-/** why: the links are compared in any order, as the order a closure is walked in says nothing of what is reached. */
 async function expectFramedBody(blob: Blob, others: readonly Blob[]): Promise<void> {
   const reading = await readingAt(blob, others);
   assert(reading?.kind === "read");
@@ -33,8 +32,8 @@ async function expectFramedBody(blob: Blob, others: readonly Blob[]): Promise<vo
   const framedBody = reading.value;
   assert.instanceOf(framedBody, TaggedObject);
   expect(framedBody.link).toBe(blob.link);
-  expect([...(await Closure.readFrom(framedBody)).blobs.keys()].sort()).toEqual(
-    [blob, ...others].map(({ link }) => link).sort(),
+  expect(new Set((await Closure.readFrom(framedBody)).blobs.keys())).toEqual(
+    new Set([blob, ...others].map(({ link }) => link)),
   );
 }
 

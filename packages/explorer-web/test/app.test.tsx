@@ -139,7 +139,6 @@ function closing(source: AppSource): { source: AppSource; close: () => void } {
   return {
     source: {
       readBlob: whileOpen(source.readBlob),
-      readObject: whileOpen(source.readObject),
       lists: whileOpen(source.lists),
       page: whileOpen(source.page),
       objectsOf: whileOpen(source.objectsOf),
@@ -428,6 +427,16 @@ describe("the page", () => {
     await vi.waitFor(() => expect(textsOf(root, "main [role=alert]")).toEqual(["the channel is closed"]));
   });
 
+  it("shows the schema that the rows of a list are written to, which the store does not hold, and why a blob that neither holds was not read", async () => {
+    location.hash = `#${entrySchema.link}`;
+    const root = show(sourceOf(listOf("Entries", entriesOf(1))));
+    await vi.waitFor(() => expect(textsOf(root, ".head dd")[0]).toBe(entrySchema.link));
+    expect(textsOf(root, "tbody tr")[0]).toBe('title"Entry"');
+    const absent = new Blob(Uint8Array.of(1)).link;
+    await open(`#${absent}`);
+    expect(textsOf(root, "main [role=alert]")).toEqual([`no blob is given for ${absent}`]);
+  });
+
   it("shows nothing where a row leaves out a field, whatever every object inherits under its name", async () => {
     const vehicleSchema = schema("Vehicle", { name: string(), constructor: optional(string()) });
     const vehicles: ValueMap[] = [{ name: "One" }, { name: "Two", constructor: "Factory" }];
@@ -561,6 +570,29 @@ describe("the page of an action", () => {
     ]);
     expect(hrefsOf(root, "tbody a")).toEqual([["Entry", `#${entrySchema.link}`]]);
     expect(textsOf(root, ".places [aria-current]")).toEqual([]);
+  });
+
+  it("leads by each link of the form to the schema it names, though the store holds none of them", async () => {
+    location.hash = placeOf(greet);
+    const root = show(sourceWithActions(sourceOf(), greet, tick));
+    await vi.waitFor(() => expect(textsOf(root, "h1")).toEqual(["Greet"]));
+    const schemaLinks = hrefsOf(root, ".head a, tbody a");
+    expect(schemaLinks.map(([title]) => title)).toEqual([greet.requestSchema.link, greetingSchema.link, "Entry"]);
+    const shownTitles: (string | undefined)[] = [];
+    for (const [, href] of schemaLinks) {
+      await open(href ?? "");
+      shownTitles.push(textsOf(root, "tbody tr")[0]);
+    }
+    expect(shownTitles).toEqual(['title"Greet"', 'title"Greeting"', 'title"Entry"']);
+  });
+
+  it("shows a schema of an action, which the store does not hold, where the page is loaded at its link, and no object that fits it", async () => {
+    location.hash = `#${greetingSchema.link}`;
+    const root = show(sourceWithActions(sourceOf(), greet, tick));
+    await vi.waitFor(() => expect(textsOf(root, "tbody tr")[0]).toBe('title"Greeting"'));
+    await open(`#objects=${encodeURIComponent(greetingSchema.link)}`);
+    expect(textsOf(root, "h1")).toEqual(["Objects"]);
+    expect(textsOf(root, "section .note")).toEqual(["The page has no objects."]);
   });
 
   it("has the runtime perform the action on what was typed, shows the result and the commits, and leads to the object the result links to", async () => {

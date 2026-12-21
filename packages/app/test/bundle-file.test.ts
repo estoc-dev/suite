@@ -1,7 +1,7 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { type Blob, blobsOf, Closure, encodeObject, LinkValue, readObject, schemaRoot } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
-import { secretSchema } from "@estoc/schema";
+import { link, schema, secretSchema, string } from "@estoc/schema";
 import { inboundSchema, perform, Tasks } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
@@ -39,6 +39,27 @@ describe("a client of a runtime", () => {
     const bundle = decodeBundle(await clientOf(emptyQueryable()).bundleFileOf(plainNote));
     expect(bundle.link).toBe(plainNote.link);
     expect(sortedLinksOf(bundle.blobs())).toEqual(sortedLinksOf(blobsOf(plainNote)));
+  });
+
+  it("reads the bundle file of a root that links to an object read of the store and to one that it wrote, whichever of the two fields is written first", async () => {
+    const client = clientOf(await queryableOfNote());
+    const writtenSchema = schema("Written On The Page", { text: string() });
+    const writtenObject = encodeObject(writtenSchema, { text: "the store does not hold it" });
+    const stored = new LinkValue(await client.readObject(note.link));
+    const written = new LinkValue(writtenObject);
+    const pairSchema = schema("Pair", { stored: link(), written: link() });
+
+    for (const data of [
+      { stored, written },
+      { written, stored },
+    ]) {
+      const pair = encodeObject(pairSchema, data);
+      const bundle = decodeBundle(await client.bundleFileOf(pair));
+      expect(bundle.link).toBe(pair.link);
+      expect(sortedLinksOf(bundle.blobs())).toEqual(
+        sortedLinksOf([pair, pairSchema, writtenObject, writtenSchema, ...noteBlobs]),
+      );
+    }
   });
 
   it("is refused the bundle file of a root that links to a blob which neither it nor the store holds", async () => {

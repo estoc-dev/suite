@@ -150,8 +150,8 @@ describe("the page of a file", () => {
     assert(page.kind === "open" && page.reading?.kind === "read");
     const framedBody = page.reading.value;
     assert.instanceOf(framedBody, TaggedObject);
-    expect([...(await Closure.readFrom(framedBody)).blobs.keys()].sort()).toEqual(
-      [body, ...markdownBodySchema.blobs].map(({ link }) => link).sort(),
+    expect(new Set((await Closure.readFrom(framedBody)).blobs.keys())).toEqual(
+      new Set([body, ...markdownBodySchema.blobs].map(({ link }) => link)),
     );
   });
 

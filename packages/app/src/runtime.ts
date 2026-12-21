@@ -1,6 +1,7 @@
 import { encodeBundle } from "@estoc/bundle";
 import { type Answer, answerCalls, answerTo, Caller, type Channel, type SharedBlobs } from "@estoc/channel";
 import {
+  blobAt,
   Closure,
   DataObject,
   type DataOf,
@@ -8,7 +9,6 @@ import {
   type Link,
   LinkValue,
   linkOf,
-  readBlob,
   readObject,
   SchemaObject,
   schemaRoot,
@@ -149,7 +149,10 @@ export class Runtime {
     });
     this.#tasks = tasks;
     this.#answers = [
-      answerTo(blobCall, async ({ data: { digest } }) => ({ bytes: (await readBlob(store, linkOf(digest))).bytes })),
+      answerTo(blobCall, async ({ data: { digest } }) => {
+        const blob = await blobAt(store, linkOf(digest));
+        return blob === undefined ? {} : { bytes: blob.bytes };
+      }),
       // why: a page asks for the file to hand it to another party, so it is refused what is not sent,
       // though the page reads each of those blobs by the call above.
       answerTo(bundleFileCall, async (parameters) => {

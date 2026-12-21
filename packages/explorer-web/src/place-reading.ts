@@ -1,5 +1,5 @@
 import type { LinkPage, ListDescription } from "@estoc/app";
-import { DataObject, type Link, type SchemaObject } from "@estoc/object";
+import { AbsentBlob, type Blob, DataObject, type Link, type SchemaObject } from "@estoc/object";
 import { type ActionForm, type ActionSource, entryOf, fieldsTaking, type TakingField } from "./action-page.ts";
 import { type ActionSession, ActionSessions } from "./action-sessions.ts";
 import { type BlobPage, readBlobPage } from "./blob-page.ts";
@@ -83,12 +83,19 @@ async function readAction(session: ActionSession): Promise<ActionReading> {
 export class PlaceReader {
   readonly lists: Promise<PromiseSettledResult<readonly ListDescription[]>>;
   readonly #source: PlaceSource;
+  readonly #linkSource: LinkSource;
   readonly #sessions: ActionSessions;
 
   constructor(source: PlaceSource) {
     this.#source = source;
     this.#sessions = new ActionSessions(source);
     this.lists = settleReading(source.lists());
+    this.#linkSource = {
+      readBlob: (link) => this.#readBlob(link),
+      objectsOf: (...span) => source.objectsOf(...span),
+      sourcesOf: (...span) => source.sourcesOf(...span),
+      schemas: (...span) => source.schemas(...span),
+    };
   }
 
   /**
@@ -107,12 +114,42 @@ export class PlaceReader {
       if (list === undefined) return { kind: "unlisted" };
       return { kind: "list", list, page: await readListPage(this.#source, list, place?.from, place?.revision) };
     }
-    if ("blob" in place) return { kind: "blob", blob: await readBlob(this.#source, this.#sessions, place.blob) };
+    if ("blob" in place) return { kind: "blob", blob: await readBlob(this.#linkSource, this.#sessions, place.blob) };
     if ("actions" in place) return { kind: "actions", forms: (await this.#sessions.all()).map(({ form }) => form) };
     if ("action" in place) {
       const session = await this.#sessions.enter(place, historyEntry);
       return { kind: "action", action: session && (await readAction(session)) };
     }
-    return { kind: "links", place, page: await readLinkSetPage(this.#source, place, place.from, place.revision) };
+    return { kind: "links", place, page: await readLinkSetPage(this.#linkSource, place, place.from, place.revision) };
+  }
+
+  /**
+   * why: a runtime describes its lists and actions with schemas that its store need not hold, and the page links
+   * to each of them by its link, so a blob that the store does not hold is read of those schemas.
+   */
+  async #readBlob(link: Link<unknown>): Promise<Blob> {
+    try {
+      return await this.#source.readBlob(link);
+    } catch (error) {
+      if (!(error instanceof AbsentBlob)) throw error;
+      const describedBlobs = (await this.#describedSchemas()).flatMap(({ blobs }) => blobs);
+      const blob = describedBlobs.find((described) => described.link === link);
+      if (blob === undefined) throw error;
+      return blob;
+    }
+  }
+
+  async #describedSchemas(): Promise<SchemaObject[]> {
+    const lists = await this.lists;
+    if (lists.status === "rejected") throw lists.reason;
+    const sessions = await this.#sessions.all();
+    return [
+      ...lists.value.map(({ rowSchema }) => rowSchema),
+      ...sessions.flatMap(({ form: { request, result, fields } }) => [
+        request,
+        result,
+        ...fields.flatMap(({ target }) => target ?? []),
+      ]),
+    ];
   }
 }

@@ -44,7 +44,9 @@ async function replyTo(
     const result = new LinkValue(await writeResult(call));
     return await encodeMessage(encodeObject(replySchema, { id, result }), sharedBlobs);
   } catch (error) {
-    return encodeMessage(encodeObject(replySchema, { id, error: formatReason(error) }), sharedBlobs);
+    // why: what failed may be the reading of the shared blobs, and a reply that tells of a failure holds all of
+    // its closure, so it is written with no question to them.
+    return encodeMessage(encodeObject(replySchema, { id, error: formatReason(error) }), noSharedBlobs);
   }
 }
 

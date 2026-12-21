@@ -78,7 +78,9 @@ export class Client {
     const linksReadOfStore = new Set<Link<unknown>>();
     this.#storeBlobs = {
       get: async (link) => {
-        const blob = new Blob((await this.#caller.call(blobCall, { digest: digestOf(link) })).data.bytes);
+        const { bytes } = (await this.#caller.call(blobCall, { digest: digestOf(link) })).data;
+        if (bytes === undefined) return undefined;
+        const blob = new Blob(bytes);
         linksReadOfStore.add(blob.link);
         return blob;
       },

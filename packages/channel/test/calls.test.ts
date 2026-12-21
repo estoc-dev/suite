@@ -110,7 +110,7 @@ describe("a caller", () => {
     expect(await result.readLinkedBlob(result.data.reversedBlob.link)).toEqual(new Blob(Uint8Array.of(3, 2, 1)));
   });
 
-  it("gives the far end the closure of an object that a link of its parameters holds, and that of the call", async () => {
+  it("gives the far end the closure of its parameters, with that of an object which a link of them holds", async () => {
     const [near, far] = channelEnds();
     const closures = Promise.withResolvers<Closure<DataObject>>();
     answerCalls(far, [
@@ -451,6 +451,22 @@ describe("the ends of a channel that are given the blobs that both hold", () => 
     });
     expect((await caller.call(sumCall, { pair: new LinkValue(pair) })).data).toEqual({ sum: 3 });
     expect(attachedLinks(sentCalls[0], [pair.link])).toEqual([pair.link]);
+  });
+
+  it("answer a call with why the blobs that both hold could not be read, and the calls after it once they are read", async () => {
+    const [near, far] = channelEnds();
+    let isFailing = true;
+    answerCalls(far, [halfAnswer], {
+      get: () => undefined,
+      isKnownToHold() {
+        if (isFailing) throw new Error("the blobs cannot be read");
+        return false;
+      },
+    });
+    const caller = new Caller(near);
+    await expect(caller.call(halfCall, { dividend: 4 })).rejects.toThrow("the blobs cannot be read");
+    isFailing = false;
+    expect((await caller.call(halfCall, { dividend: 4 })).data).toEqual({ half: 2 });
   });
 });
 

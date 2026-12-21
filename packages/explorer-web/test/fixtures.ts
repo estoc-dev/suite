@@ -7,7 +7,6 @@ import {
   type Link,
   type Reader,
   readBlob,
-  readObject,
   type SchemaObject,
   schemaRoot,
   TaggedObject,
@@ -35,12 +34,9 @@ export async function readStoreBlob(reader: Reader, link: Link<unknown>): Promis
   return object === undefined ? blob : new TaggedObject(object, reader);
 }
 
-type BlobSource = Pick<LinkSource, "readBlob" | "readObject">;
+type BlobSource = Pick<LinkSource, "readBlob">;
 
-const blobSourceOf = (reader: Reader): BlobSource => ({
-  readBlob: (link) => readStoreBlob(reader, link),
-  readObject: (link) => readObject(reader, link),
-});
+const blobSourceOf = (reader: Reader): BlobSource => ({ readBlob: (link) => readStoreBlob(reader, link) });
 
 export interface GivenList {
   readonly description: ListDescription;

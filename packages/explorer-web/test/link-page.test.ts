@@ -1,14 +1,17 @@
-import { Blob, schemaRoot } from "@estoc/object";
+import { AbsentBlob, Blob, schemaRoot } from "@estoc/object";
 import { schema } from "@estoc/schema";
 import { describe, expect, it, vi } from "vitest";
 import { readLinkSetPage } from "../src/link-page.ts";
-import { sourceOf, sourceWithLinks } from "./fixtures.ts";
+import { sourceHolding, sourceOf, sourceWithLinks } from "./fixtures.ts";
 
 describe("a page of a set of links", () => {
-  const target = new Blob(Uint8Array.of(1)).link;
-  const noteSchema = schema("Note", {}).link;
-  const held = Array.from({ length: 120 }, (_, at) => new Blob(Uint8Array.of(2, at)).link);
-  const source = sourceWithLinks(sourceOf(), {
+  const targetBlob = new Blob(Uint8Array.of(1));
+  const target = targetBlob.link;
+  const noteSchemaObject = schema("Note", {});
+  const noteSchema = noteSchemaObject.link;
+  const heldBlobs = Array.from({ length: 120 }, (_, at) => new Blob(Uint8Array.of(2, at)));
+  const held = heldBlobs.map(({ link }) => link);
+  const source = sourceWithLinks(sourceHolding(sourceOf(), targetBlob, noteSchemaObject, ...heldBlobs), {
     objects: [[target, noteSchema], ...held.map((object) => [noteSchema, object] as const)],
     links: [[noteSchema, target], ...held.slice(0, 30).map((source) => [target, source] as const)],
   });
@@ -42,7 +45,7 @@ describe("a page of a set of links", () => {
       linkCount: 30,
       revision: 31,
     });
-    expect(sourcesOf.mock.calls).toEqual([[target, 0, 50, undefined]]);
+    expect(sourcesOf.mock.calls).toEqual([[targetBlob, 0, 50, undefined]]);
   });
 
   it("holds the schemas held, read as one page of the runtime", async () => {
@@ -66,6 +69,15 @@ describe("a page of a set of links", () => {
       revision: 81,
       previous: 0,
     });
+  });
+
+  it("is not read for the objects of a schema, or for what links to a blob, that the source does not hold", async () => {
+    const absent = new Blob(Uint8Array.of(3)).link;
+    const absentSchema = schema("Absent", {}).link;
+    await expect(readLinkSetPage(source, { sourcesOf: absent }, undefined)).rejects.toThrow(new AbsentBlob(absent));
+    await expect(readLinkSetPage(source, { objectsOf: absentSchema }, undefined)).rejects.toThrow(
+      new AbsentBlob(absentSchema),
+    );
   });
 
   it("holds no link where the set has none", async () => {

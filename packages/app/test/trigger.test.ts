@@ -1,6 +1,6 @@
 import { getEventListeners } from "node:events";
 import { setImmediate } from "node:timers/promises";
-import { type Blob, encodeObject, LinkValue } from "@estoc/object";
+import { AbsentBlob, type Blob, encodeObject, LinkValue } from "@estoc/object";
 
 import { describe, expect, it } from "vitest";
 import { Client, Growth, type ListedAction, listedAction, Runtime, Trigger, type TriggerHost } from "../src/index.ts";
@@ -76,7 +76,7 @@ describe("a runtime that runs the triggers of its app", () => {
     await runtime.runTriggers(unabortedSignal());
     expect(await growth.revisionPast(readRevision)).toBe(readRevision + 1);
     const annotation = annotationOf("from a trigger");
-    expect(await client.get(annotation.link)).toMatchObject({ bytes: annotation.bytes });
+    expect((await client.readBlob(annotation.link)).bytes).toEqual(annotation.bytes);
   });
 
   it("has an action performed for a trigger though the app does not list it for a page", async () => {
@@ -89,8 +89,10 @@ describe("a runtime that runs the triggers of its app", () => {
 
     await expect(client.perform(annotate, request)).rejects.toThrow("no action takes a request written to");
     await runtime.runTriggers(unabortedSignal());
-    expect(await client.get(annotationOf("from a trigger").link)).toBeDefined();
-    expect(await client.get(annotationOf("from a page").link)).toBeUndefined();
+    expect((await client.readBlob(annotationOf("from a trigger").link)).link).toBe(annotationOf("from a trigger").link);
+    await expect(client.readBlob(annotationOf("from a page").link)).rejects.toThrow(
+      new AbsentBlob(annotationOf("from a page").link).message,
+    );
   });
 
   it("runs triggers whose actions take different requests", async () => {
@@ -102,8 +104,8 @@ describe("a runtime that runs the triggers of its app", () => {
     const { client } = pageOf(runtime);
 
     await runtime.runTriggers(unabortedSignal());
-    expect(await client.get(annotationOf("from a trigger").link)).toBeDefined();
-    expect(await client.get(lateNote.link)).toMatchObject({ bytes: lateNote.bytes });
+    expect((await client.readBlob(annotationOf("from a trigger").link)).link).toBe(annotationOf("from a trigger").link);
+    expect((await client.readBlob(lateNote.link)).bytes).toEqual(lateNote.bytes);
   });
 
   it("fails what a trigger has performed with what failed the action, and fails itself with what failed a trigger", async () => {
@@ -117,7 +119,7 @@ describe("a runtime that runs the triggers of its app", () => {
 
     await expect(runtime.runTriggers(unabortedSignal())).rejects.toThrow("the action failed after it wrote");
     expect(performErrors).toEqual([new Error("the action failed after it wrote")]);
-    expect(await client.get(lateNote.link)).toMatchObject({ bytes: lateNote.bytes });
+    expect((await client.readBlob(lateNote.link)).bytes).toEqual(lateNote.bytes);
   });
 
   it("fails itself with what a trigger threw before it returned a promise, and runs the triggers listed after that one", async () => {
@@ -135,7 +137,7 @@ describe("a runtime that runs the triggers of its app", () => {
 
     await expect(runtime.runTriggers(unabortedSignal())).rejects.toBe(triggerError);
     await annotationEnd.promise;
-    expect(await client.get(annotationOf("from a trigger").link)).toBeDefined();
+    expect((await client.readBlob(annotationOf("from a trigger").link)).link).toBe(annotationOf("from a trigger").link);
   });
 
   it("gives a trigger a reading that holds what an action that a page had performed wrote", async () => {
@@ -318,7 +320,9 @@ describe("a runtime that runs the triggers of its app", () => {
     await run;
     const stopError = new Error("the triggers were stopped");
     expect(askErrors).toEqual([stopError, stopError, stopError]);
-    expect(await client.get(annotationOf("after the abort").link)).toBeUndefined();
+    await expect(client.readBlob(annotationOf("after the abort").link)).rejects.toThrow(
+      new AbsentBlob(annotationOf("after the abort").link).message,
+    );
   });
 
   it("fails what a trigger asks where its signal had aborted before the triggers ran", async () => {

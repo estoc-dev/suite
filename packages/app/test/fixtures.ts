@@ -1,5 +1,5 @@
 import { type Channel, portChannel } from "@estoc/channel";
-import { Blob, type DataObject, encodeObject, LinkValue, type SchemaObject, schemaRoot } from "@estoc/object";
+import { Blob, DataObject, encodeObject, type Link, LinkValue, type SchemaObject, schemaRoot } from "@estoc/object";
 import { FunctionTable, type NamedFunction, type Queryable } from "@estoc/query";
 import { integer, link, optional, schema, string } from "@estoc/schema";
 import { type Batch, BlobsBackend, Store } from "@estoc/store";
@@ -92,4 +92,12 @@ export function clientOf(queryable: Queryable, app: App = appListing()): Client 
   const [near, far] = channelEnds();
   new Runtime(queryable, app).serve(far);
   return new Client(near);
+}
+
+export async function readStoreObject<S extends SchemaObject>(
+  client: Client,
+  link: Link<unknown>,
+  schema: S,
+): Promise<DataObject<S>> {
+  return new DataObject(await client.readObject(link), schema);
 }

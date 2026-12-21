@@ -1,18 +1,18 @@
 import { encodeBundle } from "@estoc/bundle";
-import { type Answer, type Attach, answerCalls, answerTo, attachObject, Caller, type Channel } from "@estoc/channel";
+import { type Answer, answerCalls, answerTo, Caller, type Channel, type SharedBlobs } from "@estoc/channel";
 import {
-  type Blob,
   Closure,
   DataObject,
   type DataOf,
+  encodeObject,
   type Link,
   LinkValue,
-  type Reader,
+  linkOf,
   readBlob,
+  readObject,
   SchemaObject,
   schemaRoot,
   setOf,
-  TaggedObject,
 } from "@estoc/object";
 import {
   ascending,
@@ -74,24 +74,25 @@ async function linkPageOf<S extends SchemaObject>(
   };
 }
 
-const attachList = (attach: Attach, { name, rowSchema, order }: List) =>
-  attachObject(attach, listSchema, {
+const describeList = ({ name, rowSchema, order }: List) =>
+  encodeObject(listSchema, {
     name,
-    rows: new LinkValue(rowSchema.link),
-    order: order.map(({ field, direction }) =>
-      attachObject(attach, orderingFieldSchema, { field, isDescending: direction === "descending" }),
+    rows: new LinkValue(rowSchema),
+    order: order.map(
+      ({ field, direction }) =>
+        new LinkValue(encodeObject(orderingFieldSchema, { field, isDescending: direction === "descending" })),
     ),
   });
 
-const attachAction = (attach: Attach, { requestSchema, resultSchema, targetSchemas }: ListedAction) =>
-  attachObject(attach, actionSchema, {
-    request: new LinkValue(requestSchema.link),
-    result: new LinkValue(resultSchema.link),
+const describeAction = ({ requestSchema, resultSchema, targetSchemas }: ListedAction) =>
+  encodeObject(actionSchema, {
+    request: new LinkValue(requestSchema),
+    result: new LinkValue(resultSchema),
     targets: setOf(
       Object.entries(targetSchemas).flatMap(([field, schema]) =>
         schema === undefined
           ? []
-          : [attachObject(attach, actionTargetSchema, { field, schema: new LinkValue(schema.link) })],
+          : [new LinkValue(encodeObject(actionTargetSchema, { field, schema: new LinkValue(schema) }))],
       ),
     ),
   });
@@ -99,7 +100,7 @@ const attachAction = (attach: Attach, { requestSchema, resultSchema, targetSchem
 // why: a call fails where the page refuses it or its channel closed, and neither leaves the runtime
 // anything to do.
 function tellRevision(growthCaller: Caller, revision: number): void {
-  growthCaller.call(growthCall, () => ({ revision })).catch(() => {});
+  growthCaller.call(growthCall, { revision }).catch(() => {});
 }
 
 /**
@@ -110,6 +111,7 @@ export class Runtime {
   readonly #answers: readonly Answer[];
   readonly #growthReceivers = new Set<(revision: number) => void>();
   readonly #store: Store;
+  readonly #storeBlobs: SharedBlobs;
   readonly #tasks: Tasks;
   readonly #triggers: readonly Trigger[];
 
@@ -133,19 +135,11 @@ export class Runtime {
       if (actionsByRequestSchema.has(link)) throw new Error(`two actions take a request written to ${link}`);
       actionsByRequestSchema.set(link, action);
     }
-    // why: a page reads these schemas to show the lists and the actions, which the store need not hold.
-    const shownSchemas = [
-      ...lists.map(({ rowSchema }) => rowSchema),
-      ...actions.flatMap(({ requestSchema, resultSchema, targetSchemas }) => [
-        requestSchema,
-        resultSchema,
-        ...Object.values(targetSchemas).filter((schema) => schema !== undefined),
-      ]),
-    ];
-    const schemaBlobs = new Map<Link<unknown>, Blob>(
-      shownSchemas.flatMap(({ blobs }) => blobs.map((blob) => [blob.link, blob])),
-    );
-    const reader: Reader = { get: async (link) => (await store.get(link)) ?? schemaBlobs.get(link) };
+    // why: a page reads a blob of the store by a call, so a reply attaches none of them.
+    this.#storeBlobs = {
+      get: (link) => store.get(link),
+      isKnownToHold: async (link) => (await store.get(link)) !== undefined,
+    };
     const snapshotOf = async (revision: number | undefined) =>
       new QueryableSnapshot(queryable, await (revision === undefined ? store.snapshot() : store.snapshotAt(revision)));
     // why: told as each batch is put and not as an action answers, since an action that fails may
@@ -155,25 +149,24 @@ export class Runtime {
     });
     this.#tasks = tasks;
     this.#answers = [
-      answerTo(blobCall, async ({ link: { link } }) => {
-        const blob = await reader.get(link);
-        return blob === undefined ? {} : { bytes: blob.bytes };
-      }),
+      answerTo(blobCall, async ({ data: { digest } }) => ({ bytes: (await readBlob(store, linkOf(digest))).bytes })),
       // why: a page asks for the file to hand it to another party, so it is refused what is not sent,
       // though the page reads each of those blobs by the call above.
-      answerTo(bundleFileCall, async ({ root: { link } }) => {
-        const { blobs } = await Closure.readFrom(await (await store.snapshot()).readObject(link));
-        return { file: encodeBundle(link, sendableBlobs(blobs.values())) };
+      answerTo(bundleFileCall, async (parameters) => {
+        const root = await readObject(parameters, parameters.data.root.link);
+        const { blobs } = await Closure.readFrom(root);
+        return { file: encodeBundle(root.link, sendableBlobs(blobs.values())) };
       }),
-      answerTo(listsCall, async (_, { attach }) => ({ lists: lists.map((list) => attachList(attach, list)) })),
-      answerTo(pageCall, async ({ list: name, start, limit, revision }, { attach }) => {
+      answerTo(listsCall, async () => ({ lists: lists.map((list) => new LinkValue(describeList(list))) })),
+      answerTo(pageCall, async ({ data: { list: name, start, limit, revision } }) => {
         const list = listsByName.get(name);
         if (list === undefined) throw new Error(`there is no list named ${name}`);
         const { rows, ...rest } = await list.page(await snapshotOf(revision), start, limit);
-        return { ...rest, rows: rows.map((row) => attach(row.link, [row])) };
+        return { ...rest, rows: rows.map((row) => new LinkValue(row)) };
       }),
-      answerTo(objectsCall, async ({ schema, start, limit, revision }) => {
-        const objects = heldBlobs.rowsOf(new SchemaObject(new TaggedObject(await readBlob(reader, schema.link))));
+      answerTo(objectsCall, async (parameters) => {
+        const { schema, start, limit, revision } = parameters.data;
+        const objects = heldBlobs.rowsOf(new SchemaObject(await readObject(parameters, schema.link)));
         return linkPageOf(
           await snapshotOf(revision),
           objects.linkRows(),
@@ -183,35 +176,32 @@ export class Runtime {
           limit,
         );
       }),
-      answerTo(schemasCall, async ({ start, limit, revision }) => {
+      answerTo(schemasCall, async ({ data: { start, limit, revision } }) => {
         const rows = heldObjects.objectRows().rowsWhere("schema", schemaRoot.link);
         return linkPageOf(await snapshotOf(revision), rows, ascending("object"), ({ object }) => object, start, limit);
       }),
-      answerTo(sourcesCall, async ({ target, start, limit, revision }) => {
+      answerTo(sourcesCall, async ({ data: { target, start, limit, revision } }) => {
         const rows = heldLinks.rowsWhere("target", target.link);
         return linkPageOf(await snapshotOf(revision), rows, ascending("source"), ({ source }) => source, start, limit);
       }),
-      answerTo(actionsCall, async (_, { attach }) => ({
-        actions: actions.map((action) => attachAction(attach, action)),
+      answerTo(actionsCall, async () => ({
+        actions: actions.map((action) => new LinkValue(describeAction(action))),
       })),
-      answerTo(performCall, async ({ request }, { attachments, attach }) => {
-        const requestObject = new TaggedObject(await readBlob(attachments, request.link));
+      answerTo(performCall, async (parameters) => {
+        const requestObject = await readObject(parameters, parameters.data.request.link);
         const action = actionsByRequestSchema.get(requestObject.type);
         if (action === undefined) throw new Error(`no action takes a request written to ${requestObject.type}`);
         const { result, commits } = await action.perform(
           tasks,
           new DataObject(requestObject, action.requestSchema).data,
         );
-        return {
-          result: attach(result.link, [result]),
-          commits: commits.map((link) => new LinkValue(link)),
-        };
+        return { result: new LinkValue(result), commits: commits.map((link) => new LinkValue(link)) };
       }),
     ];
   }
 
   serve(channel: Channel): Promise<void> {
-    return answerCalls(channel, this.#answers);
+    return answerCalls(channel, this.#answers, this.#storeBlobs);
   }
 
   /**

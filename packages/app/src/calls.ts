@@ -1,9 +1,13 @@
 import type { DataObject, DataOf, SchemaObject } from "@estoc/object";
 import { array, boolean, bytes, integer, link, optional, schema, set, string } from "@estoc/schema";
 
+/**
+ * why: the blob is asked for by its digest and not by a link, as the parameters would then link to the blob, and
+ * what asks for it does not hold it.
+ */
 export const blobCall = {
-  parameters: schema("Blob Parameters", { link: link() }),
-  result: schema("Blob Result", { bytes: optional(bytes()) }),
+  parameters: schema("Blob Parameters", { digest: bytes() }),
+  result: schema("Blob Result", { bytes: bytes() }),
 };
 
 export const bundleFileCall = {

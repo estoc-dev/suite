@@ -15,6 +15,7 @@ import {
   noteBlobs,
   noteSchema,
   queryableOfNote,
+  readStoreObject,
 } from "./fixtures.ts";
 
 const sortedLinksOf = (blobs: Iterable<Blob>) => Array.from(blobs, (blob) => blob.link).sort();
@@ -27,19 +28,22 @@ describe("a client of a runtime", () => {
     const plainNote = encodeObject(noteSchema, { text: "with no image" });
     await queryable.store.commit({ roots: [plainNote.link], blobs: [plainNote] });
 
-    const bundle = decodeBundle(await clientOf(queryable).bundleFileOf(plainNote.link));
+    const client = clientOf(queryable);
+    const bundle = decodeBundle(await client.bundleFileOf(await readStoreObject(client, plainNote.link, noteSchema)));
     expect(bundle.link).toBe(plainNote.link);
     expect(sortedLinksOf(bundle.blobs())).toEqual(sortedLinksOf(blobsOf(plainNote)));
   });
 
-  it("is refused the bundle file of a root that the store does not hold", async () => {
-    const client = clientOf(emptyQueryable());
-    await expect(client.bundleFileOf(note.link)).rejects.toThrow(`no blob is given for ${note.link}`);
+  it("reads the bundle file of a root that it holds with its closure, though the store does not hold it", async () => {
+    const plainNote = encodeObject(noteSchema, { text: "with no image" });
+    const bundle = decodeBundle(await clientOf(emptyQueryable()).bundleFileOf(plainNote));
+    expect(bundle.link).toBe(plainNote.link);
+    expect(sortedLinksOf(bundle.blobs())).toEqual(sortedLinksOf(blobsOf(plainNote)));
   });
 
-  it("is refused the bundle file of a blob that is not an object", async () => {
-    const client = clientOf(await queryableOfNote());
-    await expect(client.bundleFileOf(image.link)).rejects.toThrow();
+  it("is refused the bundle file of a root that links to a blob which neither it nor the store holds", async () => {
+    const client = clientOf(emptyQueryable());
+    await expect(client.bundleFileOf(note)).rejects.toThrow(`no blob is given for ${image.link}`);
   });
 
   it("is refused the bundle file of a root whose closure holds a Secret, which it reads as a blob", async () => {
@@ -49,8 +53,10 @@ describe("a client of a runtime", () => {
     await queryable.store.commit({ roots: [keeper.link], blobs: [...blobsOf(keeper), ...blobsOf(secret)] });
 
     const client = clientOf(queryable);
-    await expect(client.bundleFileOf(keeper.link)).rejects.toThrow(`${secret.link} is a Secret, which is not sent`);
-    expect(await client.get(secret.link)).toMatchObject({ bytes: secret.bytes });
+    await expect(client.bundleFileOf(await readStoreObject(client, keeper.link, noteSchema))).rejects.toThrow(
+      `${secret.link} is a Secret, which is not sent`,
+    );
+    expect((await client.readBlob(secret.link)).bytes).toEqual(secret.bytes);
   });
 });
 
@@ -74,10 +80,11 @@ describe("Receive Bundle File", () => {
     const giver = clientOf(await queryableOfNote());
     const taker = clientOf(emptyQueryable(), appListing([], [listedAction(receiveBundleFile)]));
 
-    const { result } = await taker.perform(receiveBundleFile, { file: await giver.bundleFileOf(note.link) });
+    const file = await giver.bundleFileOf(await readStoreObject(giver, note.link, noteSchema));
+    const { result } = await taker.perform(receiveBundleFile, { file });
     expect(result.data.root.link).toBe(note.link);
-    expect(await taker.get(note.link)).toMatchObject({ bytes: note.bytes });
-    expect(await taker.get(image.link)).toEqual(image);
+    expect((await taker.readBlob(note.link)).bytes).toEqual(note.bytes);
+    expect(await taker.readBlob(image.link)).toEqual(image);
   });
 
   it("fails for a file that is not a bundle, and writes nothing", async () => {

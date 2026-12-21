@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { encodeMarkdownBody, markdownBodySchema, postSchema } from "@estoc/blog";
 import { encodeBundle } from "@estoc/bundle";
 import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
-import { AbsentBlob, Blob, encodeObject, LinkValue, schemaRoot } from "@estoc/object";
+import { AbsentBlob, Blob, Closure, encodeObject, LinkValue, schemaRoot, TaggedObject } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { afterAll, assert, describe, expect, it } from "vitest";
 import { readClosureBlobs } from "../../identity/test/fixtures.ts";
@@ -148,9 +148,10 @@ describe("the page of a file", () => {
     const page = await readPage(loads.readFile(postFile), body.link);
     expect(page).toMatchObject({ link: body.link, reading: { kind: "read", value: { link: body.link } } });
     assert(page.kind === "open" && page.reading?.kind === "read");
-    expect(page.reading.value).toHaveProperty(
-      "blobs",
-      [body, ...markdownBodySchema.blobs].map(({ link }) => expect.objectContaining({ link })),
+    const framedBody = page.reading.value;
+    assert.instanceOf(framedBody, TaggedObject);
+    expect([...(await Closure.readFrom(framedBody)).blobs.keys()].sort()).toEqual(
+      [body, ...markdownBodySchema.blobs].map(({ link }) => link).sort(),
     );
   });
 

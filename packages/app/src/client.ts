@@ -1,28 +1,26 @@
-import { Caller, type CallKind, type Channel } from "@estoc/channel";
+import { Caller, type Channel, type SharedBlobs } from "@estoc/channel";
 import {
   Blob,
   DataObject,
   type DataOf,
+  digestOf,
   encodeObject,
   type Link,
   LinkValue,
-  type Reader,
   readBlob,
   readObject,
-  type SchemaObject,
+  SchemaObject,
   TaggedObject,
+  taggedObjectOf,
 } from "@estoc/object";
 import type { ActionOutcome } from "@estoc/task";
 import {
-  type ActionData,
-  type ActionTargetData,
   actionSchema,
   actionsCall,
   actionTargetSchema,
   blobCall,
   bundleFileCall,
   type LinkPageData,
-  type ListData,
   listSchema,
   listsCall,
   type OrderingFieldData,
@@ -43,22 +41,23 @@ export interface LinkPage {
 }
 
 export interface Page extends Omit<RowPage, "rows"> {
-  readonly rows: readonly Blob[];
+  readonly rows: readonly TaggedObject[];
 }
 
-export interface ListDescription extends Omit<ListData, "order"> {
+export interface ListDescription {
+  readonly name: string;
+  readonly rowSchema: SchemaObject;
   readonly order: readonly OrderingFieldData[];
 }
 
-export interface ActionDescription extends Omit<ActionData, "targets"> {
-  readonly targets: readonly ActionTargetData[];
+export interface ActionDescription {
+  readonly requestSchema: SchemaObject;
+  readonly resultSchema: SchemaObject;
+  readonly targets: readonly { readonly field: string; readonly schema: SchemaObject }[];
 }
 
-const readData = <F extends SchemaObject>(
-  reader: Reader,
-  links: readonly LinkValue<DataObject<F>>[],
-  schema: F,
-): Promise<DataOf<F>[]> => Promise.all(links.map(async ({ link }) => (await readObject(reader, link, schema)).data));
+const readSchema = async (source: TaggedObject, { link }: LinkValue<SchemaObject>): Promise<SchemaObject> =>
+  new SchemaObject(await readObject(source, link));
 
 const linkPageOf = ({ links, ...rest }: LinkPageData): LinkPage => ({
   ...rest,
@@ -71,45 +70,63 @@ const spanOf = (start: number, limit: number, revision: number | undefined) => (
   ...(revision !== undefined && { revision }),
 });
 
-export class Client implements Reader {
+export class Client {
   readonly #caller: Caller;
+  readonly #storeBlobs: SharedBlobs;
 
   constructor(channel: Channel) {
-    this.#caller = new Caller(channel);
+    const linksReadOfStore = new Set<Link<unknown>>();
+    this.#storeBlobs = {
+      get: async (link) => {
+        const blob = new Blob((await this.#caller.call(blobCall, { digest: digestOf(link) })).data.bytes);
+        linksReadOfStore.add(blob.link);
+        return blob;
+      },
+      isKnownToHold: (link) => linksReadOfStore.has(link),
+    };
+    this.#caller = new Caller(channel, this.#storeBlobs);
   }
 
-  async #call<P extends SchemaObject, R extends SchemaObject>(
-    kind: CallKind<P, R>,
-    parameters: NoInfer<DataOf<P>>,
-  ): Promise<DataOf<R>> {
-    return (await this.#caller.call(kind, () => parameters)).result;
+  async readBlob(link: Link<unknown>): Promise<Blob> {
+    const blob = await readBlob(this.#storeBlobs, link);
+    const object = taggedObjectOf(blob);
+    return object === undefined ? blob : new TaggedObject(object, this.#storeBlobs);
   }
 
-  async get(link: Link<unknown>): Promise<Blob | undefined> {
-    const { bytes } = await this.#call(blobCall, { link: new LinkValue(link) });
-    return bytes && new Blob(bytes);
+  async readObject(link: Link<unknown>): Promise<TaggedObject> {
+    return readObject(this.#storeBlobs, link);
   }
 
-  async bundleFileOf(root: Link<unknown>): Promise<Uint8Array> {
-    return (await this.#call(bundleFileCall, { root: new LinkValue(root) })).file;
+  async bundleFileOf(root: TaggedObject): Promise<Uint8Array> {
+    return (await this.#caller.call(bundleFileCall, { root: new LinkValue(root) })).data.file;
   }
 
   async lists(): Promise<ListDescription[]> {
-    const { result, attachments } = await this.#caller.call(listsCall, () => ({}));
-    const lists = await readData(attachments, result.lists, listSchema);
+    const result = await this.#caller.call(listsCall, {});
     return Promise.all(
-      lists.map(async (list) => ({ ...list, order: await readData(attachments, list.order, orderingFieldSchema) })),
+      result.data.lists.map(async ({ link }) => {
+        const list = await readObject(result, link, listSchema);
+        const order = list.data.order.map(
+          async (field) => (await readObject(list, field.link, orderingFieldSchema)).data,
+        );
+        return {
+          name: list.data.name,
+          rowSchema: await readSchema(list, list.data.rows),
+          order: await Promise.all(order),
+        };
+      }),
     );
   }
 
   async page(list: string, start: number, limit?: number, revision?: number): Promise<Page> {
-    const { result, attachments } = await this.#caller.call(pageCall, () => ({
+    const result = await this.#caller.call(pageCall, {
       list,
       start,
       ...(limit !== undefined && { limit }),
       ...(revision !== undefined && { revision }),
-    }));
-    return { ...result, rows: await Promise.all(result.rows.map(({ link }) => readBlob(attachments, link))) };
+    });
+    const { rows, ...rest } = result.data;
+    return { ...rest, rows: await Promise.all(rows.map(({ link }) => readObject(result, link))) };
   }
 
   async rowsOf<F extends SchemaObject>(
@@ -119,41 +136,46 @@ export class Client implements Reader {
     revision?: number,
   ): Promise<RowPage<F>> {
     const { rows, ...rest } = await this.page(list.name, start, limit, revision);
-    return { ...rest, rows: rows.map((row) => new DataObject(new TaggedObject(row), list.rowSchema)) };
+    return { ...rest, rows: rows.map((row) => new DataObject(row, list.rowSchema)) };
   }
 
-  async objectsOf(schema: Link<SchemaObject>, start: number, limit: number, revision?: number): Promise<LinkPage> {
+  async objectsOf(schema: SchemaObject, start: number, limit: number, revision?: number): Promise<LinkPage> {
     const span = spanOf(start, limit, revision);
-    return linkPageOf(await this.#call(objectsCall, { schema: new LinkValue(schema), ...span }));
+    return linkPageOf((await this.#caller.call(objectsCall, { schema: new LinkValue(schema), ...span })).data);
   }
 
   async schemas(start: number, limit: number, revision?: number): Promise<LinkPage> {
-    return linkPageOf(await this.#call(schemasCall, spanOf(start, limit, revision)));
+    return linkPageOf((await this.#caller.call(schemasCall, spanOf(start, limit, revision))).data);
   }
 
-  async sourcesOf(target: Link<unknown>, start: number, limit: number, revision?: number): Promise<LinkPage> {
+  async sourcesOf(target: Blob, start: number, limit: number, revision?: number): Promise<LinkPage> {
     const span = spanOf(start, limit, revision);
-    return linkPageOf(await this.#call(sourcesCall, { target: new LinkValue(target), ...span }));
+    return linkPageOf((await this.#caller.call(sourcesCall, { target: new LinkValue(target), ...span })).data);
   }
 
   async actions(): Promise<ActionDescription[]> {
-    const { result, attachments } = await this.#caller.call(actionsCall, () => ({}));
-    const actions = await readData(attachments, result.actions, actionSchema);
+    const result = await this.#caller.call(actionsCall, {});
     return Promise.all(
-      actions.map(async (action) => ({
-        ...action,
-        targets: await readData(attachments, action.targets, actionTargetSchema),
-      })),
+      result.data.actions.map(async ({ link }) => {
+        const action = await readObject(result, link, actionSchema);
+        const targets = action.data.targets.map(async (targetLink) => {
+          const target = await readObject(action, targetLink.link, actionTargetSchema);
+          return { field: target.data.field, schema: await readSchema(target, target.data.schema) };
+        });
+        return {
+          requestSchema: await readSchema(action, action.data.request),
+          resultSchema: await readSchema(action, action.data.result),
+          targets: await Promise.all(targets),
+        };
+      }),
     );
   }
 
-  async performEncoded(request: DataObject): Promise<{ result: Blob; commits: Link<unknown>[] }> {
-    const { result, attachments } = await this.#caller.call(performCall, (attach) => ({
-      request: attach(request.link, [request]),
-    }));
+  async performEncoded(request: DataObject): Promise<{ result: TaggedObject; commits: Link<unknown>[] }> {
+    const result = await this.#caller.call(performCall, { request: new LinkValue(request) });
     return {
-      result: await readBlob(attachments, result.result.link),
-      commits: result.commits.map(({ link }) => link),
+      result: await readObject(result, result.data.result.link),
+      commits: result.data.commits.map(({ link }) => link),
     };
   }
 
@@ -162,6 +184,6 @@ export class Client implements Reader {
     request: NoInfer<DataOf<Q>>,
   ): Promise<ActionOutcome<R>> {
     const { result, commits } = await this.performEncoded(encodeObject(action.requestSchema, request));
-    return { result: new DataObject(new TaggedObject(result), action.resultSchema), commits };
+    return { result: new DataObject(result, action.resultSchema), commits };
   }
 }

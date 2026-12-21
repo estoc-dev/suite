@@ -1,36 +1,32 @@
 import { encodeMarkdownBody, markdownBodySchema } from "@estoc/blog";
 import { ed25519, eip191, loadIdentity, SoftwareSigner, signatureSchema, solanaOffchain } from "@estoc/identity";
-import { AbsentBlob, Blob, encodeObject, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
+import { Blob, Closure, encodeObject, LinkValue, ObjectValue, objectFormat, TaggedObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { readClosureBlobs } from "../../identity/test/fixtures.ts";
 import { readBlobPage } from "../src/blob-page.ts";
 import { bodyReading } from "../src/body-reading.tsx";
 import { signatureReading } from "../src/signature-reading.tsx";
-import { readerOf } from "./fixtures.ts";
+import { readerOf, readStoreBlob } from "./fixtures.ts";
 
-const readingAt = async (blob: Blob, others: readonly Blob[] = []) =>
-  (await readBlobPage(readerOf(blob, ...others), blob.link)).reading;
+const pageAt = async (blob: Blob, others: readonly Blob[] = []) =>
+  readBlobPage(await readStoreBlob(readerOf(blob, ...others), blob.link));
+
+const readingAt = async (blob: Blob, others: readonly Blob[] = []) => (await pageAt(blob, others)).reading;
 
 const body = encodeMarkdownBody("## Identity\n");
 
-/**
- * - why: the blobs are compared in any order, as the order the reader is walked in says nothing of what is reached.
- * - why: a closure read of a reader holds each object as one that reads from that reader, so a blob is told by its bytes.
- */
+/** why: the links are compared in any order, as the order the reader is walked in says nothing of what is reached. */
 async function expectFramedBody(blob: Blob, others: readonly Blob[]): Promise<void> {
   const reading = await readingAt(blob, others);
-  expect(reading).toEqual({
-    kind: "read",
-    as: bodyReading,
-    value: {
-      link: blob.link,
-      blobs: expect.arrayContaining(
-        [blob, ...others].map(({ link, bytes }) => expect.objectContaining({ link, bytes })),
-      ),
-    },
-  });
-  expect(reading).toHaveProperty("value.blobs.length", others.length + 1);
+  assert(reading?.kind === "read");
+  expect(reading.as).toBe(bodyReading);
+  const framedBody = reading.value;
+  assert.instanceOf(framedBody, TaggedObject);
+  expect(framedBody.link).toBe(blob.link);
+  expect([...(await Closure.readFrom(framedBody)).blobs.keys()].sort()).toEqual(
+    [blob, ...others].map(({ link }) => link).sort(),
+  );
 }
 
 const schemes = [ed25519, eip191, solanaOffchain];
@@ -41,21 +37,14 @@ const signedIdentity = await publish(root, { agents: [agent.publicKey], at: 1763
 const signature = await signatures.sign(body, agent, signedIdentity);
 
 describe("the page of a blob", () => {
-  it("holds what the reader gives for the link, read as an object where it is one", async () => {
-    const reader = readerOf(body, ...markdownBodySchema.blobs);
-    expect((await readBlobPage(reader, body.link)).inspection).toEqual(body);
+  it("holds the blob, read as an object where it is one", async () => {
+    const { inspection } = await pageAt(body, markdownBodySchema.blobs);
+    expect(inspection).toMatchObject({ link: body.link, data: body.data });
   });
 
-  it("holds no reading for bytes that are not an object, and for a link with no blob", async () => {
+  it("holds no reading for bytes that are not an object", async () => {
     const blob = new Blob(Uint8Array.of(0, 10, 255));
-    expect(await readBlobPage(readerOf(blob), blob.link)).toEqual({
-      inspection: blob,
-      reading: undefined,
-    });
-    expect(await readBlobPage(readerOf(), body.link)).toEqual({
-      inspection: new AbsentBlob(body.link),
-      reading: undefined,
-    });
+    expect(await readBlobPage(blob)).toEqual({ inspection: blob, reading: undefined });
   });
 });
 

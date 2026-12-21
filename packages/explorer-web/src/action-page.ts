@@ -1,6 +1,5 @@
 import type { Client } from "@estoc/app";
 import {
-  type Blob,
   type DataObject,
   encodeObject,
   type Field,
@@ -13,10 +12,8 @@ import {
   typeNameOf,
   type Value,
 } from "@estoc/object";
-import { type BlobPage, readBlobPage } from "./blob-page.ts";
-import { readSchemaObject } from "./schema.ts";
 
-export type ActionSource = Pick<Client, "get" | "objectsOf" | "actions" | "performEncoded">;
+export type ActionSource = Pick<Client, "objectsOf" | "actions" | "performEncoded">;
 
 export interface FormField {
   readonly name: string;
@@ -31,24 +28,15 @@ export interface ActionForm {
   readonly fields: readonly FormField[];
 }
 
-export async function readActionForms(source: ActionSource): Promise<ActionForm[]> {
-  return Promise.all(
-    (await source.actions()).map(async (action) => {
-      const request = await readSchemaObject(source, action.request.link);
-      return {
-        request,
-        result: await readSchemaObject(source, action.result.link),
-        fields: await Promise.all(
-          Object.entries(request.fields).map(async ([name, field]) => {
-            const target = action.targets.find((each) => each.field === name);
-            return target === undefined
-              ? { name, field }
-              : { name, field, target: await readSchemaObject(source, target.schema.link) };
-          }),
-        ),
-      };
+export async function readActionForms(source: Pick<ActionSource, "actions">): Promise<ActionForm[]> {
+  return (await source.actions()).map(({ requestSchema, resultSchema, targets }) => ({
+    request: requestSchema,
+    result: resultSchema,
+    fields: Object.entries(requestSchema.fields).map(([name, field]) => {
+      const target = targets.find((each) => each.field === name);
+      return target === undefined ? { name, field } : { name, field, target: target.schema };
     }),
-  );
+  }));
 }
 
 export interface TakingField {
@@ -101,13 +89,4 @@ export function requestOf(form: ActionForm, texts: ReadonlyMap<string, string>):
     }),
   );
   return encodeObject(form.request, form.request.validate(data));
-}
-
-/**
- * why: the result comes in the reply and the store need not hold it, so the page reads the result, and the
- * result schema that the form holds, ahead of the source.
- */
-export function readResultPage(source: Pick<ActionSource, "get">, form: ActionForm, result: Blob): Promise<BlobPage> {
-  const resultBlobs = new Map<Link<unknown>, Blob>([result, ...form.result.blobs].map((blob) => [blob.link, blob]));
-  return readBlobPage({ get: async (link) => resultBlobs.get(link) ?? source.get(link) }, result.link);
 }

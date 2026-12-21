@@ -1,7 +1,7 @@
 import type { LinkPage } from "@estoc/app";
-import type { Blob, Link, SchemaObject } from "@estoc/object";
-import { type ActionForm, type ActionSource, readActionForms, readResultPage, requestOf } from "./action-page.ts";
-import type { BlobPage } from "./blob-page.ts";
+import type { Link, SchemaObject, TaggedObject } from "@estoc/object";
+import { type ActionForm, type ActionSource, readActionForms, requestOf } from "./action-page.ts";
+import { type BlobPage, readBlobPage } from "./blob-page.ts";
 import { shownLinkLimit } from "./link-page.ts";
 import type { ActionPlace, HistoryEntryID } from "./place.ts";
 import { settleReading } from "./settle-reading.ts";
@@ -11,7 +11,7 @@ export type ActionState =
   | { readonly kind: "failed"; readonly error: unknown }
   | {
       readonly kind: "performed";
-      readonly result: Blob;
+      readonly result: TaggedObject;
       readonly commits: readonly Link<unknown>[];
       readonly resultPage: Promise<PromiseSettledResult<BlobPage>>;
     };
@@ -54,14 +54,14 @@ export class ActionSession {
     this.#setState({ kind: "performing" });
     try {
       const { result, commits } = await this.#source.performEncoded(requestOf(this.form, this.#texts));
-      const resultPage = settleReading(readResultPage(this.#source, this.form, result));
+      const resultPage = settleReading(readBlobPage(result));
       this.#setState({ kind: "performed", result, commits, resultPage });
     } catch (error) {
       this.#setState({ kind: "failed", error });
     }
   }
 
-  readObjectsOf(schema: Link<SchemaObject>): Promise<LinkPage> {
+  readObjectsOf(schema: SchemaObject): Promise<LinkPage> {
     return this.#source.objectsOf(schema, 0, shownLinkLimit);
   }
 

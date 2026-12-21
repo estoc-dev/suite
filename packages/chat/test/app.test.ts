@@ -98,7 +98,7 @@ describe("a client of the chat app", () => {
       "Given Cards",
       "Chat Messages",
     ]);
-    expect((await page.actions()).map(({ request }) => request.link)).toEqual(
+    expect((await page.actions()).map(({ requestSchema }) => requestSchema.link)).toEqual(
       [
         createIdentity,
         fetchMailboxOffer,
@@ -121,8 +121,14 @@ describe("two pages of the chat app that each opened a mailbox at one carrier an
     await makeCardAt(origin, alicePage, "Alice");
     await makeCardAt(origin, bobPage, "Bob");
     const [alice, bob] = [await writtenCardAt(alicePage), await writtenCardAt(bobPage)];
-    const aliceAtBob = await recordCardInFile(await alicePage.bundleFileOf(alice.card.link), bobPage);
-    const bobAtAlice = await recordCardInFile(await bobPage.bundleFileOf(bob.card.link), alicePage);
+    const aliceAtBob = await recordCardInFile(
+      await alicePage.bundleFileOf(await alicePage.readObject(alice.card.link)),
+      bobPage,
+    );
+    const bobAtAlice = await recordCardInFile(
+      await bobPage.bundleFileOf(await bobPage.readObject(bob.card.link)),
+      alicePage,
+    );
     expect([aliceAtBob.name, bobAtAlice.name]).toEqual(["Alice", "Bob"]);
     const [a, b] = [alice.identifier, bob.identifier];
     expect([aliceAtBob.identifier.link, bobAtAlice.identifier.link]).toEqual([a, b]);
@@ -150,7 +156,10 @@ describe("two pages of the chat app that each opened a mailbox at one carrier, o
     await makeCardAt(origin, alicePage, "Alice");
     await makeCardAt(origin, bobPage, "Bob");
     const [alice, bob] = [await writtenCardAt(alicePage), await writtenCardAt(bobPage)];
-    const aliceAtBob = await recordCardInFile(await alicePage.bundleFileOf(alice.card.link), bobPage);
+    const aliceAtBob = await recordCardInFile(
+      await alicePage.bundleFileOf(await alicePage.readObject(alice.card.link)),
+      bobPage,
+    );
     const [a, b] = [alice.identifier, bob.identifier];
 
     const given = await bobPage.perform(writeMessage, { actor: bob.actor, to: aliceAtBob.identifier, body: bob.card });

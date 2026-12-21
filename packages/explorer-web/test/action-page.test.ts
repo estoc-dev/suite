@@ -1,7 +1,7 @@
 import { Blob, DataObject, encodeObject, LinkValue } from "@estoc/object";
 import { array, boolean, integer, link, optional, schema, set, string } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
-import { fieldsTaking, readActionForms, readResultPage, requestOf } from "../src/action-page.ts";
+import { fieldsTaking, readActionForms, requestOf } from "../src/action-page.ts";
 import { entrySchema, type GivenAction, sourceOf, sourceWithActions } from "./fixtures.ts";
 
 const greetingSchema = schema("Greeting", { text: string(), to: link() });
@@ -141,19 +141,5 @@ describe("the request of a form", () => {
       requestSchema: schema("Count", { isLoud: optional(boolean()), all: array(link()) }),
     };
     expect(await dataOf(optionalCount, {})).toEqual({ all: [] });
-  });
-});
-
-describe("the page of a result", () => {
-  const result = encodeObject(greetingSchema, { text: "hello!", to: new LinkValue(entry.link) });
-
-  it("is read from the bytes of the reply and the result schema of the form, with no read of the source", async () => {
-    const get = async () => {
-      throw new Error("the channel is closed");
-    };
-    expect(await readResultPage({ get }, await formOf(greet), result)).toMatchObject({
-      inspection: result,
-      reading: undefined,
-    });
   });
 });

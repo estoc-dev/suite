@@ -6,7 +6,7 @@ export class Growth {
   readonly #waits = new GrowthWaits();
 
   constructor(channel: Channel) {
-    const growthAnswer = answerTo(growthCall, async ({ revision }) => {
+    const growthAnswer = answerTo(growthCall, async ({ data: { revision } }) => {
       this.#waits.tell(revision);
       return {};
     });

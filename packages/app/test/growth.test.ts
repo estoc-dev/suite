@@ -1,6 +1,6 @@
 import { setImmediate } from "node:timers/promises";
 import { answerCalls, answerTo, Caller } from "@estoc/channel";
-import { DataObject, LinkValue, readObject, TaggedObject } from "@estoc/object";
+import { DataObject, LinkValue, TaggedObject } from "@estoc/object";
 import { committedBlobSchema } from "@estoc/query";
 import { describe, expect, it } from "vitest";
 import { growthCall } from "../src/calls.ts";
@@ -15,6 +15,7 @@ import {
   note,
   noteSchema,
   queryableOfNote,
+  readStoreObject,
   tellTime,
   writeThenFail,
 } from "./fixtures.ts";
@@ -24,7 +25,7 @@ function toldGrowth(): { growth: Growth; tell(revision: number): Promise<unknown
   const caller = new Caller(far);
   return {
     growth: new Growth(near),
-    tell: (revision) => caller.call(growthCall, () => ({ revision })),
+    tell: (revision) => caller.call(growthCall, { revision }),
     close: () => far.close(),
   };
 }
@@ -91,7 +92,7 @@ function revisionsToldBy(runtime: Runtime): readonly number[] {
   const [pageEnd, runtimeEnd] = channelEnds();
   const revisions: number[] = [];
   answerCalls(pageEnd, [
-    answerTo(growthCall, async ({ revision }) => {
+    answerTo(growthCall, async ({ data: { revision } }) => {
       revisions.push(revision);
       return {};
     }),
@@ -122,7 +123,7 @@ describe("a runtime", () => {
     expect(newest.rows.map((row) => new DataObject(new TaggedObject(row), committedBlobSchema).data)).toMatchObject([
       { blob: result.data.annotation, revision: grownRevision },
     ]);
-    expect((await readObject(reader.client, result.data.annotation.link, noteSchema)).data.text).toBe("seen");
+    expect((await readStoreObject(reader.client, result.data.annotation.link, noteSchema)).data.text).toBe("seen");
   });
 
   it("tells a page the revision of the store once an action wrote and then failed", async () => {
@@ -131,7 +132,7 @@ describe("a runtime", () => {
     const growthPastNone = growth.revisionPast(0);
     await expect(client.perform(writeThenFail, {})).rejects.toThrow("the action failed after it wrote");
     expect(await growthPastNone).toBe(await revisionOf(client));
-    expect(await client.get(lateNote.link)).toMatchObject({ bytes: lateNote.bytes });
+    expect((await client.readBlob(lateNote.link)).bytes).toEqual(lateNote.bytes);
   });
 
   it("tells a page as it joins and as an action writes, and not as one that wrote nothing answers", async () => {

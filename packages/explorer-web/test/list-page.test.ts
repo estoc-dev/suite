@@ -1,37 +1,25 @@
-import { AbsentBlob, Blob, LinkValue } from "@estoc/object";
-import { schema } from "@estoc/schema";
+import { Blob, LinkValue } from "@estoc/object";
 import { describe, expect, it } from "vitest";
-import { readListPage, readRowSchema } from "../src/list-page.ts";
-import { ascendingBy, entriesOf, entrySchema, type GivenList, listOf, sourceOf } from "./fixtures.ts";
+import { readListPage } from "../src/list-page.ts";
+import { ascendingBy, entriesOf, type GivenList, listOf, sourceOf } from "./fixtures.ts";
 
 async function pageOf(list: GivenList, from?: number, revision?: number) {
-  const source = sourceOf(list);
-  const { columns, rows, ...rest } = await readListPage(
-    source,
-    list.description,
-    await readRowSchema(source, list.rowSchema.link),
-    from,
-    revision,
-  );
+  const { columns, rows, ...rest } = await readListPage(sourceOf(list), list.description, from, revision);
   return { counts: rows.map((row) => row[columns.findIndex(({ name }) => name === "count")]), ...rest };
 }
 
 const countsFrom = (first: number, last: number) =>
   Array.from({ length: Math.abs(last - first) + 1 }, (_, index) => first + Math.sign(last - first) * index);
 
-describe("the row schema of a list", () => {
-  it("names a column for each field of the schema, in the order the schema holds them", async () => {
-    const { columns } = await readRowSchema(sourceOf(listOf("Entries", [])), entrySchema.link);
+describe("a page of a list that is sorted by no field", () => {
+  it("holds a column for each field of the row schema, in the order the schema holds them", async () => {
+    const list = listOf("Entries", []);
+    const { columns } = await readListPage(sourceOf(list), list.description, undefined);
     expect(columns).toEqual([
       { name: "to", field: { type: "link", optional: true } },
       { name: "name", field: { type: "string" } },
       { name: "count", field: { type: "integer" } },
     ]);
-  });
-
-  it("is not read where the source gives no blob for it", async () => {
-    const absent = schema("Absent", {}).link;
-    await expect(readRowSchema(sourceOf(), absent)).rejects.toThrow(new AbsentBlob(absent));
   });
 });
 
@@ -42,9 +30,7 @@ describe("a row of a page", () => {
       { name: "alone", count: 1 },
       { name: "linked", count: 2, to: new LinkValue(target) },
     ]);
-    const source = sourceOf(list);
-    const rowSchema = await readRowSchema(source, entrySchema.link);
-    const { rows } = await readListPage(source, list.description, rowSchema, undefined);
+    const { rows } = await readListPage(sourceOf(list), list.description, undefined);
     expect(rows).toEqual([
       [undefined, "alone", 1],
       [new LinkValue(target), "linked", 2],
@@ -67,9 +53,7 @@ describe("a page of a list", () => {
 
   it("holds the columns of the fields it is sorted by first, and after them the others", async () => {
     const list = listOf("Entries", entriesOf(1), ascendingBy("count", "name"));
-    const source = sourceOf(list);
-    const rowSchema = await readRowSchema(source, entrySchema.link);
-    const { columns, rows } = await readListPage(source, list.description, rowSchema, undefined);
+    const { columns, rows } = await readListPage(sourceOf(list), list.description, undefined);
     expect(columns.map(({ name }) => name)).toEqual(["count", "name", "to"]);
     expect(rows).toEqual([[0, "entry 0", undefined]]);
   });

@@ -12,7 +12,7 @@ serveFrameChannels(window, [
     "halves",
     (channel) =>
       answerCalls(channel, [
-        answerTo(halfCall, async ({ dividend }) => {
+        answerTo(halfCall, async ({ data: { dividend } }) => {
           dividendsReceived.push(dividend);
           return { half: dividend / 2 };
         }),
@@ -22,7 +22,7 @@ serveFrameChannels(window, [
     "waits",
     (channel) =>
       answerCalls(channel, [
-        answerTo(halfCall, ({ dividend }) => {
+        answerTo(halfCall, ({ data: { dividend } }) => {
           dividendsReceived.push(dividend);
           return Promise.withResolvers<{ half: number }>().promise;
         }),

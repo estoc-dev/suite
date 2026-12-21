@@ -19,9 +19,9 @@ globalThis.openSandboxedFrame = () => {
 globalThis.removeSandboxedFrame = () => servingFrame.remove();
 
 const callNamed = (name: string, dividend: number) =>
-  new Caller(servingFrame.channelNamed(name)).call(halfCall, () => ({ dividend }));
+  new Caller(servingFrame.channelNamed(name)).call(halfCall, { dividend });
 
-globalThis.halveInFrame = async (dividend) => (await callNamed("halves", dividend)).result.half;
+globalThis.halveInFrame = async (dividend) => (await callNamed("halves", dividend)).data.half;
 
 globalThis.waitInFrame = (dividend) => {
   globalThis.waitingCallOutcome = callNamed("waits", dividend).then(

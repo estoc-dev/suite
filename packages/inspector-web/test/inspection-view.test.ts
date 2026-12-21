@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { inspectLink } from "@estoc/inspector";
-import { Blob, Closure, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { inspectBlob } from "@estoc/inspector";
+import { AbsentBlob, Blob, Closure, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { inspectionView } from "../src/inspection-view.ts";
@@ -12,7 +12,10 @@ const albumSchema = schema("Album", { cover: link() });
 const album = encodeObject(albumSchema, { cover: new LinkValue(photo.link) });
 const closure = new Closure(album, [photo, ...albumSchema.blobs]);
 
-const viewOf = async (link: Link<unknown>) => inspectionView(await inspectLink(link, closure), linkView);
+const viewOf = async (link: Link<unknown>) => {
+  const blob = closure.get(link);
+  return inspectionView(blob === undefined ? new AbsentBlob(link) : await inspectBlob(blob), linkView);
+};
 
 const textsOf = (view: HTMLElement, selector: string) =>
   Array.from(view.querySelectorAll(selector), (node) => node.textContent);
@@ -34,13 +37,13 @@ describe("the view of an inspection", () => {
   it("shows bytes that are text as that text", async () => {
     const text = "a line\nand another";
     const blob = new Blob(new TextEncoder().encode(text));
-    const view = inspectionView(await inspectLink(blob.link, new Map([[blob.link, blob]])), linkView);
+    const view = inspectionView(await inspectBlob(blob), linkView);
     expect(textsOf(view, ".dump")).toEqual([text]);
   });
 
   it("says why a blob that starts as an object is not one, and shows its size and bytes", async () => {
     const cutShort = new Blob(album.bytes.slice(0, 6));
-    const view = inspectionView(await inspectLink(cutShort.link, new Map([[cutShort.link, cutShort]])), linkView);
+    const view = inspectionView(await inspectBlob(cutShort), linkView);
     expect(textsOf(view, "dd")).toEqual([cutShort.link, "6 bytes"]);
     expect(textsOf(view, ".problem")).toEqual([
       "Starts as an object of the Estoc Object Format, and is not one: the bytes are not a CBOR sequence.",

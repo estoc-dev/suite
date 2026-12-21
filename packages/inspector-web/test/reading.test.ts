@@ -11,7 +11,7 @@ import {
   TaggedObject,
 } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { readClosureBlobs } from "../../identity/test/fixtures.ts";
 import { bodyReading } from "../src/body-reading.ts";
 import { readingOf } from "../src/reading.ts";
@@ -25,8 +25,18 @@ const readingAt = (blob: Blob, others: readonly Blob[] = []) => {
   return readingOf(new TaggedObject(object, new Closure(object, others)), readings);
 };
 
-/** why: a closure read of a reader holds each object as one that reads from that reader, so a blob is told by its bytes. */
-const matchBlobs = (blobs: readonly Blob[]) => blobs.map(({ link, bytes }) => expect.objectContaining({ link, bytes }));
+/** why: the links are compared in any order, as the order a closure is walked in says nothing of what is reached. */
+async function expectFramedBody(blob: Blob, others: readonly Blob[]): Promise<void> {
+  const reading = await readingAt(blob, others);
+  assert(reading?.kind === "read");
+  expect(reading.as).toBe(bodyReading);
+  const framedBody = reading.value;
+  assert.instanceOf(framedBody, TaggedObject);
+  expect(framedBody.link).toBe(blob.link);
+  expect([...(await Closure.readFrom(framedBody)).blobs.keys()].sort()).toEqual(
+    [blob, ...others].map(({ link }) => link).sort(),
+  );
+}
 
 const body = encodeMarkdownBody("## Identity\n");
 
@@ -39,11 +49,7 @@ const signature = await signatures.sign(body, agent, signedIdentity);
 
 describe("the reading of an object", () => {
   it("is the closure of a Markdown body, for its frame to read", async () => {
-    expect(await readingAt(body, markdownBodySchema.blobs)).toEqual({
-      kind: "read",
-      as: bodyReading,
-      value: { link: body.link, blobs: matchBlobs([body, ...markdownBodySchema.blobs]) },
-    });
+    await expectFramedBody(body, markdownBodySchema.blobs);
   });
 
   it("is nothing for an object of a schema of the same title that has another field", async () => {
@@ -54,11 +60,7 @@ describe("the reading of an object", () => {
 
   it("leaves a body whose data does not fit its schema for its frame to read, with its closure", async () => {
     const misfit = new Blob(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
-    expect(await readingAt(misfit, markdownBodySchema.blobs)).toEqual({
-      kind: "read",
-      as: bodyReading,
-      value: { link: misfit.link, blobs: matchBlobs([misfit, ...markdownBodySchema.blobs]) },
-    });
+    await expectFramedBody(misfit, markdownBodySchema.blobs);
   });
 
   it.each(schemes)(

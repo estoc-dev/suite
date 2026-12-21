@@ -1,18 +1,15 @@
 import { bodies } from "@estoc/blog";
-import { type Blob, Closure, type Link } from "@estoc/object";
+import { Closure, type TaggedObject } from "@estoc/object";
 import type { ReadingAs } from "./reading.ts";
 import { SandboxFrameView } from "./sandbox-frame-view.tsx";
 
-export const bodyReading: ReadingAs<{ readonly link: Link<unknown>; readonly blobs: readonly Blob[] }> = {
+export const bodyReading: ReadingAs<TaggedObject> = {
   name: "the body of a post",
   implementations: bodies,
-  read: async (body) => ({
-    link: body.link,
-    blobs: Array.from((await Closure.readFrom(body)).blobs.values()),
-  }),
-  viewOf: ({ link, blobs }) => {
+  read: async (body) => (await Closure.readFrom(body)).root,
+  viewOf: (body) => {
     // why: the frame is opened once the view is committed, so what it is asked is passed on to a promise made here.
     const { promise: isRead, resolve } = Promise.withResolvers<void>();
-    return { view: <SandboxFrameView body={link} blobs={blobs} onShow={resolve} />, isRead };
+    return { view: <SandboxFrameView body={body} onShow={resolve} />, isRead };
   },
 };

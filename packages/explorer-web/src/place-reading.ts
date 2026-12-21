@@ -4,7 +4,7 @@ import { type ActionForm, type ActionSource, entryOf, fieldsTaking, type TakingF
 import { type ActionSession, ActionSessions } from "./action-sessions.ts";
 import { type BlobPage, readBlobPage } from "./blob-page.ts";
 import { type LinkSetPage, type LinkSource, readLinkSetPage, shownLinkLimit } from "./link-page.ts";
-import { type ListPage, readListPage, readRowSchema, type Source } from "./list-page.ts";
+import { type ListPage, readListPage, type Source } from "./list-page.ts";
 import type { HistoryEntryID, LinksPlace, Place } from "./place.ts";
 import { settleReading } from "./settle-reading.ts";
 
@@ -46,13 +46,14 @@ export function findShownList(
 // why: what links to a blob and the actions that take it are held as results, so a failure to read them leaves the
 // blob on the page.
 export async function readBlob(
-  source: Pick<PlaceSource, "get" | "sourcesOf">,
+  source: Pick<PlaceSource, "readBlob" | "sourcesOf">,
   sessions: ActionSessions,
   link: Link<unknown>,
 ): Promise<BlobReading> {
+  const blob = await source.readBlob(link);
   const [page, sources] = await Promise.all([
-    readBlobPage(source, link),
-    settleReading(source.sourcesOf(link, 0, shownLinkLimit)),
+    readBlobPage(blob),
+    settleReading(source.sourcesOf(blob, 0, shownLinkLimit)),
   ]);
   const { inspection } = page;
   if (!(inspection instanceof DataObject)) return { link, page, sources };
@@ -68,7 +69,7 @@ async function readAction(session: ActionSession): Promise<ActionReading> {
       const entry = entryOf(field);
       if (target === undefined || entry === undefined || entry === "text") return [];
       return [
-        settleReading(session.readObjectsOf(target.link)).then((objects): [string, Candidates] => [
+        settleReading(session.readObjectsOf(target)).then((objects): [string, Candidates] => [
           name,
           { target, objects },
         ]),
@@ -104,12 +105,7 @@ export class PlaceReader {
       if (lists.status === "rejected") throw lists.reason;
       const list = findShownList(lists.value, place);
       if (list === undefined) return { kind: "unlisted" };
-      const rowSchema = await readRowSchema(this.#source, list.rows.link);
-      return {
-        kind: "list",
-        list,
-        page: await readListPage(this.#source, list, rowSchema, place?.from, place?.revision),
-      };
+      return { kind: "list", list, page: await readListPage(this.#source, list, place?.from, place?.revision) };
     }
     if ("blob" in place) return { kind: "blob", blob: await readBlob(this.#source, this.#sessions, place.blob) };
     if ("actions" in place) return { kind: "actions", forms: (await this.#sessions.all()).map(({ form }) => form) };

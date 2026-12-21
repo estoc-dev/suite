@@ -2090,6 +2090,22 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       expect(leftLinks).toEqual(leftLinks.toSorted());
     });
 
+    it("are read a page at a time as the rows they link to, whose links are read as well where no store holds any of them", async () => {
+      const { snapshot, queryable } = await recordedStore();
+      const joinedRows = destinations.rowsJoinedWhere(recordedParcels, (sides) => [sides.same("to", "to")]);
+      const joinedInOrder = joinedRows.orderedBy(ascending("left"), ascending("right"));
+      const all = await rowsInOrderOf(queryable.readsAt(snapshot), joinedInOrder);
+      const page = await rowsInOrderOf(queryable.readsAt(snapshot), joinedInOrder.rowsWithin("index", 1, 3));
+      expect(linksOf(page)).toEqual(linksOf(all.slice(1, 3)));
+      for (const { link, data } of page) {
+        expect(await snapshot.get(link)).toBeUndefined();
+        expect(await snapshot.get(data.left.link)).toBeUndefined();
+        const left = new DataObject(await readObject(data.left), destinations.rowSchema);
+        const right = new DataObject(await readObject(data.right), parcel);
+        expect(left.data.to.link).toBe(right.data.to.link);
+      }
+    });
+
     it("are not read as the rows they link to where they are a union of two orders, and nothing is read before that is told", async () => {
       const { snapshot, queryable } = await recordedStore();
       const rowsRead: unknown[] = [];

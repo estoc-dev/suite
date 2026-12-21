@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { encodeObject } from "@estoc/object";
-import { ascending, FunctionTable, heldBlobs, rowsInOrderOf } from "@estoc/query";
+import { ascending, FunctionTable, heldBlobs, rowsInIndexOrder, rowsInOrderOf } from "@estoc/query";
 import { integer, schema } from "@estoc/schema";
-import { BlobsBackend, Store } from "@estoc/store";
+import { BlobsBackend, type Snapshot, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { TableQueryable } from "../../src/index.ts";
@@ -71,19 +71,22 @@ describe("a table kept in a file", () => {
     const folder = await makeFolder();
     const first = openIn(folder);
     await write(first.store, 2, 1);
-    const rows = await rowsInOrderOf(first.queryable.readsAt(await first.store.snapshot()), entriesInOrder);
+    const linksInOrder = async (from: TableQueryable, snapshot: Snapshot) =>
+      rowsInIndexOrder(await from.readsAt(snapshot).rowsOf(entriesInOrder)).map(({ data }) => data.row.link);
+    expect(await linksInOrder(first.queryable, await first.store.snapshot())).toEqual([
+      entryAt(1).link,
+      entryAt(2).link,
+    ]);
     first.blobs.close();
 
     const { store, queryable } = openUntilFinishedIn(folder);
     const blobsRead = vi.spyOn(store, "get");
     const snapshot = await store.snapshot();
-    expect(await rowsInOrderOf(queryable.readsAt(snapshot), entriesInOrder)).toEqual(rows);
+    expect(await linksInOrder(queryable, snapshot)).toEqual([entryAt(1).link, entryAt(2).link]);
     expect(blobsRead).not.toHaveBeenCalled();
 
     const later = await store.snapshotAt(await write(store, 0));
-    expect((await rowsInOrderOf(queryable.readsAt(later), entriesInOrder)).map(({ data }) => data.at)).toEqual([
-      0, 1, 2,
-    ]);
+    expect(await linksInOrder(queryable, later)).toEqual([entryAt(0).link, entryAt(1).link, entryAt(2).link]);
     expect(blobsRead.mock.calls).toEqual([[entryAt(0).link]]);
   });
 

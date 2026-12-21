@@ -40,7 +40,7 @@ describe("the chat messages of a store", () => {
     const { alice, bob, a, b } = await aliceAndBob();
     const { result } = await perform(alice.tasks, writeTextMessage, textRequestOf(alice, bob, "hi Bob"));
     expect(await chatMessagesIn(alice)).toEqual([[a, b, "hi Bob", false]]);
-    await perform(alice.tasks, sendMessage, result.data, alice.environment);
+    await perform(alice.tasks, sendMessage.boundTo(alice.environment), result.data);
     expect(await chatMessagesIn(alice)).toEqual([[a, b, "hi Bob", true]]);
     const rows = await new QueryableSnapshot(alice.queryable, await alice.queryable.store.snapshot()).rowsOf(
       chatMessages,

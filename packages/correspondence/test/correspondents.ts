@@ -81,7 +81,7 @@ export const writeRequestOf = (from: Correspondent, to: Correspondent, body: Tag
 
 export async function writeAndSend(from: Correspondent, to: Correspondent, body: TaggedObject) {
   const { result } = await perform(from.tasks, writeMessage, writeRequestOf(from, to, body));
-  await perform(from.tasks, sendMessage, result.data, from.environment);
+  await perform(from.tasks, sendMessage.boundTo(from.environment), result.data);
   return result.data;
 }
 

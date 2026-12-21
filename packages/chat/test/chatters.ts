@@ -24,7 +24,7 @@ export const textRequestOf = (from: Correspondent, to: Correspondent, text: stri
 
 export async function sayText(from: Correspondent, to: Correspondent, text: string): Promise<void> {
   const { result } = await perform(from.tasks, writeTextMessage, textRequestOf(from, to, text));
-  await perform(from.tasks, sendMessage, result.data, from.environment);
+  await perform(from.tasks, sendMessage.boundTo(from.environment), result.data);
 }
 
 export type ListedChatMessage = [from: Link<unknown>, to: Link<unknown>, text: string, hasOutbound: boolean];

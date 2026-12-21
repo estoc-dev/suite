@@ -29,7 +29,7 @@ async function write(from: Correspondent, to: Correspondent, text = "hello") {
 }
 
 const send = (from: Correspondent, written: Awaited<ReturnType<typeof write>>, environment = from.environment) =>
-  perform(from.tasks, sendMessage, written, environment);
+  perform(from.tasks, sendMessage.boundTo(environment), written);
 
 async function take(message: Link<unknown>, from: Correspondent, at: Correspondent): Promise<void> {
   await at.tasks.run(new ReceiveBundleTask(await (await from.queryable.store.snapshot()).readObject(message)));

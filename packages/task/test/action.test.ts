@@ -336,7 +336,7 @@ describe("an action performed in the tasks of a store", () => {
     ]);
   });
 
-  it("is given the environment it is performed with", async () => {
+  it("is given the environment it is bound to", async () => {
     const stampCard = actionOver(
       addCard.requestSchema,
       addCard.resultSchema,
@@ -344,7 +344,9 @@ describe("an action performed in the tasks of a store", () => {
         tasks.run(taskAddingCard(nameOf(name))),
     );
     const tasks = tasksOver(newQueryable());
-    const { commits } = await perform(tasks, stampCard, { name: "ace" }, { nameOf: (name) => `${name} of spades` });
+    const { commits } = await perform(tasks, stampCard.boundTo({ nameOf: (name) => `${name} of spades` }), {
+      name: "ace",
+    });
     expect(commits).toEqual([card("ace of spades").link]);
     // @ts-expect-error: the action is given what names a card.
     await expect(perform(tasks, stampCard, { name: "ace" })).rejects.toThrow(TypeError);
@@ -447,6 +449,10 @@ describe("an action taking objects of one schema in a field of its request", () 
     dealOfTop.taking("rest", cardSchema);
     expect(dealOfTop.targetSchemas).toEqual({ top: cardSchema });
     expect(dealOfAnything.targetSchemas).toEqual({});
+  });
+
+  it("are the same once it is bound to an environment", () => {
+    expect(deal.boundTo({}).targetSchemas).toEqual(deal.targetSchemas);
   });
 
   it("is run with a request that links in those fields to objects of the schema, and in another field to anything", async () => {

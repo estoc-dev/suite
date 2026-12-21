@@ -12,19 +12,11 @@ export interface ListedAction<Q extends SchemaObject = SchemaObject, R extends S
   perform(tasks: Tasks, request: ValueMap): Promise<ActionOutcome<R>>;
 }
 
-export function listedAction<Q extends SchemaObject, R extends SchemaObject>(action: Action<Q, R>): ListedAction<Q, R>;
-export function listedAction<Q extends SchemaObject, R extends SchemaObject, E extends object>(
-  action: Action<Q, R, E>,
-  environment: E,
-): ListedAction<Q, R>;
-export function listedAction<Q extends SchemaObject, R extends SchemaObject>(
-  action: Action<Q, R>,
-  environment: object = {},
-): ListedAction<Q, R> {
+export function listedAction<Q extends SchemaObject, R extends SchemaObject>(action: Action<Q, R>): ListedAction<Q, R> {
   return {
     requestSchema: action.requestSchema,
     resultSchema: action.resultSchema,
     targetSchemas: action.targetSchemas,
-    perform: (tasks, request) => perform(tasks, action, action.requestSchema.validate(request), environment),
+    perform: (tasks, request) => perform(tasks, action, action.requestSchema.validate(request)),
   };
 }

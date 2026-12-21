@@ -100,8 +100,8 @@ describe("a client of a runtime that is given actions", () => {
     );
   });
 
-  it("performs an action in the environment it was listed with", async () => {
-    const client = clientOf(emptyQueryable(), appListing([], [listedAction(tellTime, { clock: () => 9_000 })]));
+  it("performs an action in the environment it is bound to", async () => {
+    const client = clientOf(emptyQueryable(), appListing([], [listedAction(tellTime.boundTo({ clock: () => 9_000 }))]));
     const { result, commits } = await client.performEncoded(encodeObject(tellTime.requestSchema, {}));
     expect(new DataObject(result, tellTime.resultSchema).data).toEqual({ at: 9_000 });
     expect(commits).toEqual([]);

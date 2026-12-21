@@ -136,7 +136,7 @@ describe("a runtime", () => {
   });
 
   it("tells a page as it joins and as an action writes, and not as one that wrote nothing answers", async () => {
-    const actions = [listedAction(tellTime, { clock: () => 9_000 }), listedAction(annotate)];
+    const actions = [listedAction(tellTime.boundTo({ clock: () => 9_000 })), listedAction(annotate)];
     const runtime = new Runtime(await queryableOfNote(), appListing([], actions));
     const { client } = pageOf(runtime);
     const readRevision = await revisionOf(client);

@@ -52,6 +52,15 @@ export class Action<Q extends SchemaObject, R extends SchemaObject, E extends ob
   taking<K extends keyof DataOf<Q>>(field: K, schema: NonNullable<TargetSchemas<Q>[K]>): Action<Q, R, E> {
     return new Action(this.requestSchema, this.resultSchema, this.#run, { ...this.targetSchemas, [field]: schema });
   }
+
+  boundTo(environment: E): Action<Q, R> {
+    return new Action<Q, R>(
+      this.requestSchema,
+      this.resultSchema,
+      (request, tasks) => this.#run(request, tasks, environment),
+      this.targetSchemas,
+    );
+  }
 }
 
 export function actionOver<Q extends SchemaObject, R extends SchemaObject, E extends object = object>(
@@ -62,22 +71,10 @@ export function actionOver<Q extends SchemaObject, R extends SchemaObject, E ext
   return new Action(requestSchema, resultSchema, run);
 }
 
-export function perform<Q extends SchemaObject, R extends SchemaObject>(
-  tasks: Tasks,
-  action: Action<Q, R>,
-  request: DataOf<Q>,
-): Promise<ActionOutcome<R>>;
-export function perform<Q extends SchemaObject, R extends SchemaObject, E extends object>(
-  tasks: Tasks,
-  action: Action<Q, R, E>,
-  request: DataOf<Q>,
-  environment: E,
-): Promise<ActionOutcome<R>>;
 export async function perform<Q extends SchemaObject, R extends SchemaObject>(
   tasks: Tasks,
   action: Action<Q, R>,
   request: DataOf<Q>,
-  environment: object = {},
 ): Promise<ActionOutcome<R>> {
   // why: the type of a request admits what its schema refuses, such as a field the schema does not name.
   const validRequest = action.requestSchema.validate(request);
@@ -91,7 +88,7 @@ export async function perform<Q extends SchemaObject, R extends SchemaObject>(
   let data: DataOf<R>;
   let commits: readonly Link<unknown>[];
   try {
-    data = await runOf(action)(validRequest, notingTasks, environment);
+    data = await runOf(action)(validRequest, notingTasks, {});
   } finally {
     notingTasks.close();
     // why: an action that throws waits as one that answers does, so once either is given back, no

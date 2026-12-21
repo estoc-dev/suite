@@ -12,6 +12,7 @@ import {
   Reference,
   schemaRoot,
   setOf,
+  TaggedObject,
   type ValueMap,
 } from "@estoc/object";
 import { array, boolean, bytes, integer, link, optional, schema, set, string } from "@estoc/schema";
@@ -101,6 +102,16 @@ const post = encodeObject(postSchema, {
   publishedOn: "2026-10-20",
   body: Reference.fromBlob(body),
 });
+const postWithMisfitBody = encodeObject(postSchema, {
+  title: "A post whose body does not fit its schema",
+  publishedOn: "2026-10-21",
+  body: Reference.fromBlob(new Closure(new TaggedObject(misfitBody, new Map()), [markdownBodySchema, schemaRoot]).root),
+});
+const postWithNoteBody = encodeObject(postSchema, {
+  title: "A post whose body is a note, which the page does not read",
+  publishedOn: "2026-10-22",
+  body: Reference.fromBlob(note),
+});
 
 const { publish, signatures } = loadIdentity([ed25519]);
 const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
@@ -116,6 +127,11 @@ const unverifiedSignature = encodeObject(signatures.schema, {
 const files: { readonly [name: string]: Uint8Array } = {
   "note.eof": encodeBundle(note.link, [note, reply, photo, noteSchema, schemaRoot]),
   "post.eof": encodeBundle(post.link, [post, body, postSchema, schemaRoot, markdownBodySchema, schemaRoot]),
+  "post-body-misfit.eof": encodeBundle(
+    postWithMisfitBody.link,
+    (await Closure.readFrom(postWithMisfitBody)).blobs.values(),
+  ),
+  "post-body-note.eof": encodeBundle(postWithNoteBody.link, (await Closure.readFrom(postWithNoteBody)).blobs.values()),
   "body-misfit.eof": encodeBundle(misfitBody.link, [misfitBody, markdownBodySchema, schemaRoot]),
   "signature.eof": encodeBundle(signature.link, (await Closure.readFrom(signature.object)).blobs.values()),
   "signature-unverified.eof": encodeBundle(

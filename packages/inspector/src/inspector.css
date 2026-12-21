@@ -187,3 +187,17 @@ td .address {
   padding-top: 0;
   border-top: 0;
 }
+
+.post {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-width: var(--measure);
+  padding: var(--inset-card);
+  overflow-wrap: anywhere;
+}
+
+.post > .title {
+  font-size: var(--text-section);
+  line-height: var(--leading-heading);
+}

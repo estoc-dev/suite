@@ -1,4 +1,4 @@
-import { encodeMarkdownBody, markdownBodySchema } from "@estoc/blog";
+import { encodeMarkdownBody, markdownBodySchema, postSchema } from "@estoc/blog";
 import { ed25519, eip191, loadIdentity, SoftwareSigner, signatureSchema, solanaOffchain } from "@estoc/identity";
 import {
   Blob,
@@ -15,6 +15,7 @@ import { schema, string } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
 import { readClosureBlobs } from "../../identity/test/fixtures.ts";
 import { bodyRenderer } from "../src/body-renderer.tsx";
+import { postRenderer } from "../src/post-renderer.tsx";
 import { readRendering } from "../src/rendering.ts";
 import { signatureRenderer } from "../src/signature-renderer.tsx";
 import { objectWithBlobs } from "./fixtures.ts";
@@ -81,6 +82,22 @@ describe("the reading of a blob", () => {
       kind: "unread",
       renderer: bodyRenderer,
       error: new Error('the data does not fit its schema: ["text"]: not a string'),
+    });
+  });
+
+  it("is a post with its data, and its body read in place", async () => {
+    const data = { title: "Identity", publishedOn: "2026-10-20", body: Reference.fromBlob(body) };
+    const post = encodeObject(postSchema, data);
+    expect(await readingOf(post, postSchema, body, markdownBodySchema, schemaRoot)).toMatchObject({
+      kind: "read",
+      renderer: postRenderer,
+      value: {
+        post: { title: "Identity", publishedOn: "2026-10-20" },
+        body: {
+          link: body.link,
+          rendering: { status: "fulfilled", value: { reading: { kind: "read", renderer: bodyRenderer } } },
+        },
+      },
     });
   });
 

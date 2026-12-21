@@ -1,6 +1,16 @@
-import { encodeMarkdownBody } from "@estoc/blog";
+import { encodeMarkdownBody, markdownBodySchema, type PostData, postSchema } from "@estoc/blog";
 import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
-import { AbsentBlob, type Blob, Closure, encodeObject, TaggedObject } from "@estoc/object";
+import {
+  AbsentBlob,
+  Blob,
+  Closure,
+  encodeObject,
+  ObjectValue,
+  objectFormat,
+  Reference,
+  schemaRoot,
+  TaggedObject,
+} from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
@@ -11,7 +21,7 @@ import { ReadingListener, ReadingView } from "../src/reading-view.tsx";
 import type { Reading, Renderer } from "../src/renderer.ts";
 import { readRendering } from "../src/rendering.ts";
 import { signatureRenderer } from "../src/signature-renderer.tsx";
-import { inspectorPage } from "./fixtures.ts";
+import { inspectorPage, objectWithBlobs } from "./fixtures.ts";
 
 const { publish, signatures } = loadIdentity([ed25519]);
 const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
@@ -142,6 +152,54 @@ describe("the view of a reading", () => {
     const view = viewOf({ kind: "unread", renderer: signatureRenderer, error });
     expect(textsOf(view, "p")).toEqual(["Not read by this page as a signature", error.message]);
     expect(view.querySelector(".problem")).not.toBeNull();
+  });
+});
+
+describe("the view of a post", () => {
+  const readPost = (data: Partial<PostData>) =>
+    readReading(
+      encodeObject(postSchema, {
+        title: "Identity",
+        publishedOn: "2026-10-20",
+        body: Reference.fromBlob(body),
+        ...data,
+      }),
+    );
+
+  it("shows its title, its day and its description above its body", async () => {
+    const view = viewOf(await readPost({ description: "What a name is." }));
+    expect(textsOf(view, ".band, .post p")).toEqual([
+      "Read by this page as a post",
+      "Identity",
+      "2026-10-20",
+      "What a name is.",
+      "Being read by this page as the body of a post",
+    ]);
+    expect(view.querySelectorAll(".reading > .reading iframe")).toHaveLength(1);
+  });
+
+  it("shows its title and its day still, and leads to its body, where no renderer takes that", async () => {
+    const view = viewOf(await readPost({ body: Reference.fromBlob(note) }));
+    expect(textsOf(view, "p")).toEqual([
+      "Read by this page as a post",
+      "Identity",
+      "2026-10-20",
+      "Not read by this page",
+      note.link,
+    ]);
+  });
+
+  it("shows its title and its day still, and says why its body is not read, where that does not fit its schema", async () => {
+    const misfit = new Blob(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
+    const misfitBody = objectWithBlobs(new TaggedObject(misfit, new Map()), markdownBodySchema, schemaRoot);
+    const view = viewOf(await readPost({ body: Reference.fromBlob(misfitBody) }));
+    expect(textsOf(view, "p")).toEqual([
+      "Read by this page as a post",
+      "Identity",
+      "2026-10-20",
+      "Not read by this page as the body of a post",
+      'the data does not fit its schema: ["text"]: not a string',
+    ]);
   });
 });
 

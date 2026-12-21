@@ -4,7 +4,7 @@ import { objectFormat, readFields } from "./object-format.ts";
 import { describeProblems, type Problem } from "./problem.ts";
 import type { DataOf, Schema, SchemaObject } from "./schema.ts";
 import { HeldBlobs, readerOfObject, refusalOfObjectBytes, TaggedObject } from "./tagged-object.ts";
-import { collectReaders, ObjectValue, type ValueMap } from "./value.ts";
+import { collectReaders, ObjectValue, type Reference, type ValueMap } from "./value.ts";
 import { UnreadableData } from "./value-encoding.ts";
 
 /**
@@ -89,33 +89,14 @@ export function encodeObject<S extends SchemaObject>(schema: S, data: NoInfer<Da
   return new DataObject(new TaggedObject(blob, new HeldBlobs([schema], collectReaders(data))), schema);
 }
 
-async function readLinkedObject(source: TaggedObject, link: Link<unknown>): Promise<TaggedObject> {
-  const object = checkObject(await source.readLinkedBlob(link));
-  if (object instanceof MalformedObject) throw new Error(`${link} is not an object: ${object.reason}`);
+export async function readObject(reference: Reference<unknown>): Promise<TaggedObject> {
+  const object = checkObject(await reference.read());
+  if (object instanceof MalformedObject) throw new Error(`${reference.link} is not an object: ${object.reason}`);
   return object;
 }
 
-export function readObject(source: TaggedObject, link: Link<unknown>): Promise<TaggedObject>;
-export function readObject<S extends SchemaObject>(
-  source: TaggedObject,
-  link: Link<unknown>,
-  schema: S,
-): Promise<DataObject<S>>;
-export async function readObject(
-  source: TaggedObject,
-  link: Link<unknown>,
-  schema?: SchemaObject,
-): Promise<TaggedObject> {
-  const object = await readLinkedObject(source, link);
-  return schema === undefined ? object : new DataObject(object, schema);
-}
-
-export async function readObjectNaming<S extends SchemaObject>(
-  source: TaggedObject,
-  link: Link<unknown>,
-  schema: S,
-): Promise<DataObject<S> | undefined> {
-  const object = checkObject(await source.readLinkedBlob(link));
+export function objectNaming<S extends SchemaObject>(blob: Blob, schema: S): DataObject<S> | undefined {
+  const object = checkObject(blob);
   return object instanceof TaggedObject && object.type === schema.link ? new DataObject(object, schema) : undefined;
 }
 
@@ -123,12 +104,4 @@ export function objectFitting<S extends SchemaObject>(blob: Blob, schema: S): Da
   const object = checkObject(blob);
   const checkedObject = object instanceof TaggedObject ? schema.checkObject(object) : undefined;
   return checkedObject instanceof DataObject ? checkedObject : undefined;
-}
-
-export async function readObjectFitting<S extends SchemaObject>(
-  source: TaggedObject,
-  link: Link<unknown>,
-  schema: S,
-): Promise<DataObject<S> | undefined> {
-  return objectFitting(await source.readLinkedBlob(link), schema);
 }

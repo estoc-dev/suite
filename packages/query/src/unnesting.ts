@@ -44,7 +44,7 @@ class RowsUnnestedAt<S extends SchemaObject = SchemaObject> extends CollectionDe
 
   static async read(object: RowsUnnestedAt["object"]): Promise<Rows<UnnestedRowSchema>> {
     const { data } = object;
-    return new Rows(new RowsUnnestedAt(await rowsAt(object, data.rows.link), data.field), unnestedRowSchema());
+    return new Rows(new RowsUnnestedAt(await rowsAt(data.rows), data.field), unnestedRowSchema());
   }
 
   readonly of = "rowsUnnestedAt";

@@ -7,10 +7,9 @@ import {
   encodeObject,
   type Link,
   Reference,
-  readBlob,
   readObject,
   SchemaObject,
-  TaggedObject,
+  type TaggedObject,
 } from "@estoc/object";
 import type { ActionOutcome } from "@estoc/task";
 import {
@@ -55,8 +54,8 @@ export interface ActionDescription {
   readonly targets: readonly { readonly field: string; readonly schema: SchemaObject }[];
 }
 
-const readSchema = async (source: TaggedObject, { link }: Reference<SchemaObject>): Promise<SchemaObject> =>
-  new SchemaObject(await readObject(source, link));
+const readSchema = async (reference: Reference<SchemaObject>): Promise<SchemaObject> =>
+  new SchemaObject(await readObject(reference));
 
 const linkPageOf = ({ links, ...rest }: LinkPageData): LinkPage => ({
   ...rest,
@@ -93,7 +92,7 @@ export class Client {
   }
 
   async readObject(link: Link<unknown>): Promise<TaggedObject> {
-    return new TaggedObject(await readBlob(this.#storeBlobs, link), this.#storeBlobs);
+    return readObject(new Reference(link, this.#storeBlobs));
   }
 
   async bundleFileOf(root: TaggedObject): Promise<Uint8Array> {
@@ -103,14 +102,14 @@ export class Client {
   async lists(): Promise<ListDescription[]> {
     const result = await this.#caller.call(listsCall, {});
     return Promise.all(
-      result.data.lists.map(async ({ link }) => {
-        const list = await readObject(result, link, listSchema);
+      result.data.lists.map(async (reference) => {
+        const list = new DataObject(await readObject(reference), listSchema);
         const order = list.data.order.map(
-          async (field) => (await readObject(list, field.link, orderingFieldSchema)).data,
+          async (field) => new DataObject(await readObject(field), orderingFieldSchema).data,
         );
         return {
           name: list.data.name,
-          rowSchema: await readSchema(list, list.data.rows),
+          rowSchema: await readSchema(list.data.rows),
           order: await Promise.all(order),
         };
       }),
@@ -125,7 +124,7 @@ export class Client {
       ...(revision !== undefined && { revision }),
     });
     const { rows, ...rest } = result.data;
-    return { ...rest, rows: await Promise.all(rows.map(({ link }) => readObject(result, link))) };
+    return { ...rest, rows: await Promise.all(rows.map((row) => readObject(row))) };
   }
 
   async rowsOf<F extends SchemaObject>(
@@ -155,15 +154,15 @@ export class Client {
   async actions(): Promise<ActionDescription[]> {
     const result = await this.#caller.call(actionsCall, {});
     return Promise.all(
-      result.data.actions.map(async ({ link }) => {
-        const action = await readObject(result, link, actionSchema);
-        const targets = action.data.targets.map(async (targetLink) => {
-          const target = await readObject(action, targetLink.link, actionTargetSchema);
-          return { field: target.data.field, schema: await readSchema(target, target.data.schema) };
+      result.data.actions.map(async (reference) => {
+        const action = new DataObject(await readObject(reference), actionSchema);
+        const targets = action.data.targets.map(async (targetReference) => {
+          const target = new DataObject(await readObject(targetReference), actionTargetSchema);
+          return { field: target.data.field, schema: await readSchema(target.data.schema) };
         });
         return {
-          requestSchema: await readSchema(action, action.data.request),
-          resultSchema: await readSchema(action, action.data.result),
+          requestSchema: await readSchema(action.data.request),
+          resultSchema: await readSchema(action.data.result),
           targets: await Promise.all(targets),
         };
       }),
@@ -173,7 +172,7 @@ export class Client {
   async performEncoded(request: DataObject): Promise<{ result: TaggedObject; commits: Link<unknown>[] }> {
     const result = await this.#caller.call(performCall, { request: Reference.fromBlob(request) });
     return {
-      result: await readObject(result, result.data.result.link),
+      result: await readObject(result.data.result),
       commits: result.data.commits.map(({ link }) => link),
     };
   }

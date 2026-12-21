@@ -1,7 +1,7 @@
 import { listedAction, Trigger, type TriggerHost } from "@estoc/app";
 import { heldMailboxKeys, type mailboxKeySchema, readMailboxKey, receive } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { type DataObject, type Link, type Reference, readObjectNaming } from "@estoc/object";
+import { type DataObject, type Link, objectNaming, type Reference } from "@estoc/object";
 
 import { takeCiphertexts } from "./take-ciphertexts.ts";
 
@@ -41,7 +41,7 @@ async function keepReceivingAt(
     try {
       const reading = await host.reading();
       const { mailbox, opener } = await readMailboxKey(mailboxKey.link, reading);
-      const transport = await readObjectNaming(mailbox, mailbox.data.transport.link, httpTransport.schema);
+      const transport = objectNaming(await mailbox.data.transport.read(), httpTransport.schema);
       if (transport === undefined) return;
       await takeCiphertexts(new URL(transport.data.url), opener, receiveCiphertext, signal);
     } catch {

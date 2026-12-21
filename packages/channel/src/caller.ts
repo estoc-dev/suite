@@ -1,4 +1,4 @@
-import { type DataObject, type DataOf, encodeObject, Reference, readObject, type SchemaObject } from "@estoc/object";
+import { DataObject, type DataOf, encodeObject, Reference, readObject, type SchemaObject } from "@estoc/object";
 import { type CallKind, callSchema, replySchema } from "./call.ts";
 import type { Channel } from "./channel.ts";
 import { decodeMessage, encodeMessage, noSharedBlobs, type SharedBlobs } from "./message.ts";
@@ -72,6 +72,6 @@ export class Caller {
     const { result, error } = reply.data;
     if (error !== undefined) throw new Error(error);
     if (result === undefined) throw new Error("the reply holds neither a result nor an error");
-    return readObject(reply, result.link, kind.result);
+    return new DataObject(await readObject(result), kind.result);
   }
 }

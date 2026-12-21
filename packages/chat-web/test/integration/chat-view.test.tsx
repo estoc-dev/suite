@@ -124,7 +124,7 @@ async function showStarted(page: Page, carrierOrigin: string, name: string): Pro
 async function writtenCardAt({ client }: Page) {
   const [writtenCard] = (await client.rowsOf(writtenCardsList, 0)).rows;
   assert.exists(writtenCard);
-  const card = await readObject(writtenCard, writtenCard.data.card.link);
+  const card = await readObject(writtenCard.data.card);
   return { ...writtenCard.data, file: await client.bundleFileOf(card) };
 }
 

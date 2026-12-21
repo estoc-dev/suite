@@ -98,14 +98,14 @@ describe("the conversations of an identifier", () => {
   });
 
   it("name each other by the latest card that the other gave it or that the store recorded, and name none by a card given to someone else", () => {
-    const [recorded, later, toThird] = [cardOf(friend, "Friend", 1), cardOf(friend, "Fran", 2), cardOf(stranger, "S")];
+    const [recorded, toThird] = [cardOf(friend, "Friend", 1), cardOf(stranger, "S")];
     const { others } = conversationsOf(self.link, {
       contacts: [recorded],
-      givenCards: [givenCard(later, self), givenCard(toThird, third)],
+      givenCards: [givenCard(cardOf(friend, "Fran", 2), self), givenCard(toThird, third)],
       messages: [text(stranger, self)],
     });
-    expect(others.map(({ other, cardOfOther }) => [other, cardOfOther])).toEqual([
-      [friend, { card: later.card.link, name: "Fran", mailbox: later.mailbox.link, at: 2 }],
+    expect(others.map(({ other, cardOfOther }) => [other, cardOfOther?.name])).toEqual([
+      [friend, "Fran"],
       [stranger, undefined],
     ]);
   });

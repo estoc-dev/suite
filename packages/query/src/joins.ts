@@ -5,7 +5,6 @@ import {
   type Reference,
   type SchemaObject,
   type SetValue,
-  type TaggedObject,
   typeNameOf,
 } from "@estoc/object";
 import { link, type OptionalField, optional, type SetField, type StringItem, schema, set, string } from "@estoc/schema";
@@ -67,7 +66,7 @@ class RowsJoinedAt<S extends SchemaObject = SchemaObject> extends RowsJoined<typ
 
   static async read(object: RowsJoinedAt["object"]) {
     const { data } = object;
-    return rowsJoinedAt(await rowsAt(object, data.left.link), data.field, await collectionAt(object, data.right.link));
+    return rowsJoinedAt(await rowsAt(data.left), data.field, await collectionAt(data.right));
   }
 
   readonly of = "rowsJoinedAt";
@@ -126,7 +125,7 @@ class RowsJoinedAtLinksOf<S extends SchemaObject = SchemaObject> extends RowsRea
 
   static async read(object: RowsJoinedAtLinksOf["object"]) {
     const { data } = object;
-    return rowsJoinedAtLinksOf(await rowsAt(object, data.left.link), data.field);
+    return rowsJoinedAtLinksOf(await rowsAt(data.left), data.field);
   }
 
   readonly of = "rowsJoinedAtLinksOf";
@@ -152,7 +151,7 @@ class RowsJoinedAtClosureOf<S extends SchemaObject = SchemaObject> extends RowsR
 
   static async read(object: RowsJoinedAtClosureOf["object"]) {
     const { data } = object;
-    return rowsJoinedAtClosureOf(await rowsAt(object, data.left.link), data.field);
+    return rowsJoinedAtClosureOf(await rowsAt(data.left), data.field);
   }
 
   readonly of = "rowsJoinedAtClosureOf";
@@ -241,11 +240,7 @@ class RowsJoinedWhere<
 
   static async read(object: RowsJoinedWhere["object"]) {
     const { data } = object;
-    return rowsJoinedWhere(
-      await rowsAt(object, data.left.link),
-      await rowsAt(object, data.right.link),
-      await sameFieldsAt(object, data.same),
-    );
+    return rowsJoinedWhere(await rowsAt(data.left), await rowsAt(data.right), await sameFieldsAt(data.same));
   }
 
   readonly of = "rowsJoinedWhere";
@@ -265,11 +260,7 @@ class RowsLeftJoinedWhere<
 
   static async read(object: RowsLeftJoinedWhere["object"]) {
     const { data } = object;
-    return rowsLeftJoinedWhere(
-      await rowsAt(object, data.left.link),
-      await rowsAt(object, data.right.link),
-      await sameFieldsAt(object, data.same),
-    );
+    return rowsLeftJoinedWhere(await rowsAt(data.left), await rowsAt(data.right), await sameFieldsAt(data.same));
   }
 
   readonly of = "rowsLeftJoinedWhere";
@@ -283,8 +274,8 @@ class RowsLeftJoinedWhere<
 
 export { RowsJoinedAt, RowsJoinedAtClosureOf, RowsJoinedAtLinksOf, RowsJoinedWhere, RowsLeftJoinedWhere };
 
-const sameFieldsAt = (object: TaggedObject, same: readonly Reference<unknown>[]): Promise<SameFields[]> =>
-  valuesAt(same, (link) => objectAt(object, link, sameFieldsSchema));
+const sameFieldsAt = (same: readonly Reference<unknown>[]): Promise<SameFields[]> =>
+  valuesAt(same, (reference) => objectAt(reference, sameFieldsSchema));
 
 export const rowsJoinedAt = <S extends SchemaObject, R extends Blobs>(
   left: Rows<S>,

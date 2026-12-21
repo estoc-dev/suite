@@ -14,7 +14,7 @@ describe("a post", () => {
       body: Reference.fromBlob(body),
     });
 
-    expect((await bodies.read(await readObject(post, post.data.body.link))).html).toBe(
+    expect((await bodies.read(await readObject(post.data.body))).html).toBe(
       "<p>Most of our online identities depend on platforms.</p>\n",
     );
   });

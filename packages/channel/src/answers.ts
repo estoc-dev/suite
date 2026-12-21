@@ -90,7 +90,7 @@ export function answerCalls(
     answersBySchema.set(parametersSchema, answer);
   }
   return answerEach(channel, sharedBlobs, async (call) => {
-    const parameters = await readObject(call, call.data.parameters.link);
+    const parameters = await readObject(call.data.parameters);
     const answer = answersBySchema.get(parameters.type);
     if (answer === undefined) throw new Error(`no call takes parameters written to ${parameters.type}`);
     return answer.writeResult(parameters);

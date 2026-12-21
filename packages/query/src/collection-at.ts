@@ -8,7 +8,6 @@ import {
   SchemaObject,
   schemaRoot,
   TaggedObject,
-  tryDecodeObject,
 } from "@estoc/object";
 
 import { type Blobs, type Rows, requireRows } from "./collection.ts";
@@ -91,53 +90,53 @@ export function readCollection(query: TaggedObject): Promise<Blobs> {
   return implementationsOfCollections().read(query);
 }
 
-export async function collectionAt(query: TaggedObject, link: Link<unknown>): Promise<Blobs> {
-  return readCollection(await readObject(query, link));
+export async function collectionAt(reference: Reference<unknown>): Promise<Blobs> {
+  return readCollection(await readObject(reference));
 }
 
-/** why: one link is read after another and not all at once, so no read is left running once one is refused. */
+/** why: one reference is read after another and not all at once, so no read is left running once one is refused. */
 export async function valuesAt<T>(
-  links: readonly Reference<unknown>[],
-  valueAt: (link: Link<unknown>) => Promise<T>,
+  references: readonly Reference<unknown>[],
+  valueAt: (reference: Reference<unknown>) => Promise<T>,
 ): Promise<T[]> {
   const values: T[] = [];
-  for (const { link } of links) values.push(await valueAt(link));
+  for (const reference of references) values.push(await valueAt(reference));
   return values;
 }
 
-export async function rowsAt(query: TaggedObject, link: Link<unknown>): Promise<Rows<SchemaObject>> {
-  const collection = await collectionAt(query, link);
+export async function rowsAt(reference: Reference<unknown>): Promise<Rows<SchemaObject>> {
+  const collection = await collectionAt(reference);
   requireRows(collection);
   return collection;
 }
 
-export async function groupingAt(query: TaggedObject, link: Link<unknown>): Promise<Grouping> {
-  return RowsGroupedBy.read(await objectAt(query, link, RowsGroupedBy.schema));
+export async function groupingAt(reference: Reference<unknown>): Promise<Grouping> {
+  return RowsGroupedBy.read(await objectAt(reference, RowsGroupedBy.schema));
 }
 
-export async function functionAt(query: TaggedObject, link: Link<unknown>): Promise<MemberFunction> {
-  return implementationsOfFunctions().read(await readObject(query, link));
+export async function functionAt(reference: Reference<unknown>): Promise<MemberFunction> {
+  return implementationsOfFunctions().read(await readObject(reference));
 }
 
-export async function schemaAt(query: TaggedObject, link: Link<unknown>): Promise<SchemaObject> {
-  const object = tryDecodeObject(await query.readLinkedBlob(link));
-  if (object?.type !== schemaRoot.link) throw refusalOf(link, "schema of rows");
+export async function schemaAt(reference: Reference<unknown>): Promise<SchemaObject> {
+  const object = await reference.read();
+  if (!(object instanceof TaggedObject) || object.type !== schemaRoot.link)
+    throw refusalOf(reference.link, "schema of rows");
   return new SchemaObject(object);
 }
 
 export async function variantAt<S extends SchemasByName>(
-  query: TaggedObject,
-  link: Link<unknown>,
+  reference: Reference<unknown>,
   schemas: S,
 ): Promise<VariantOf<S>> {
-  const object = await query.readLinkedBlob(link);
+  const object = await reference.read();
   const schemaEntry =
     object instanceof TaggedObject
       ? Object.entries(schemas).find(([, schema]) => schema.link === object.type)
       : undefined;
   if (!(object instanceof TaggedObject) || schemaEntry === undefined)
     throw refusalOf(
-      link,
+      reference.link,
       `object of ${Object.values(schemas)
         .map(({ title }) => title)
         .join(", ")}`,
@@ -148,9 +147,8 @@ export async function variantAt<S extends SchemasByName>(
 }
 
 export async function objectAt<S extends SchemaObject>(
-  query: TaggedObject,
-  link: Link<unknown>,
+  reference: Reference<unknown>,
   schema: S,
 ): Promise<DataObject<S>> {
-  return (await variantAt(query, link, { schema })).object;
+  return (await variantAt(reference, { schema })).object;
 }

@@ -22,9 +22,8 @@ export {
   MalformedObject,
   MisfitObject,
   objectFitting,
+  objectNaming,
   readObject,
-  readObjectFitting,
-  readObjectNaming,
 } from "./object.ts";
 export { objectFormat } from "./object-format.ts";
 export type { Problem } from "./problem.ts";

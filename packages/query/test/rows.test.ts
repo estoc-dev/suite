@@ -62,7 +62,6 @@ import {
   readCollection,
   requireRows,
   rowsInIndexOrder,
-  rowsOrderedAs,
   type TakenFields,
   type UnnestedRowSchema,
   unnestedRowSchema,
@@ -1179,14 +1178,6 @@ describe("rows read that hold an index", () => {
     const read = [orderedRowOf(2, third), orderedRowOf(0, first), orderedRowOf(1, second)];
     expect(rowsInIndexOrder(read).map(({ data }) => data.index)).toEqual([0, 1, 2]);
     expect(read.map(({ data }) => data.index)).toEqual([2, 0, 1]);
-  });
-
-  it("are replaced by the rows they link to, in the order of the indexes, which need not start at zero", () => {
-    const orderedRows = [orderedRowOf(21, first), orderedRowOf(20, third)];
-    expect(rowsOrderedAs(orderedRows, [first, second, third])).toEqual([third, first]);
-    expect(() => rowsOrderedAs([orderedRowOf(5, second)], [first])).toThrow(
-      `the row at the index 5 is ${second.link}, which is not read`,
-    );
   });
 });
 

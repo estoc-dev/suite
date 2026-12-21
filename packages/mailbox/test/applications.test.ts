@@ -8,7 +8,7 @@ import {
   SoftwareSigner,
   solanaOffchain,
 } from "@estoc/identity";
-import { type DataObject, encodeObject, Reference, readObject, type SchemaObject } from "@estoc/object";
+import { DataObject, encodeObject, Reference, readObject, type SchemaObject } from "@estoc/object";
 import { link, optional, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
 import { type Mailbox, MailboxKey, readMailbox } from "../src/index.ts";
@@ -30,7 +30,7 @@ async function readSigned<F extends SchemaObject>(bundle: Bundle, schema: F) {
   return {
     signature,
     identity: signature.signedIdentity.identity,
-    object: await readObject(signature.object.data.object, schema),
+    object: new DataObject(await readObject(signature.object.data.object), schema),
   };
 }
 

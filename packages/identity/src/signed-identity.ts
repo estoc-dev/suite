@@ -54,11 +54,11 @@ export class SignedIdentities {
   }
 
   async verify(object: DataObject<typeof signedIdentitySchema>): Promise<SignedIdentity> {
-    const identity = await readObject(object.data.identity, this.#identities.schema);
+    const identity = new DataObject(await readObject(object.data.identity), this.#identities.schema);
     const prior =
       identity.data.prior === undefined
         ? undefined
-        : await this.verify(await readObject(identity.data.prior, this.schema));
+        : await this.verify(new DataObject(await readObject(identity.data.prior), this.schema));
     return new SignedIdentity(object, await this.#identities.read(identity, prior));
   }
 

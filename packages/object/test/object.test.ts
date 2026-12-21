@@ -155,7 +155,7 @@ describe("what a blob decodes to", () => {
     });
     expect(tryDecodeObject(blob)?.type).toBe(login.link);
     expect(new DataObject(readingNothing(blob), login).data).toEqual(data);
-    expect((await readObject(pointing.data.to, login)).data).toEqual(data);
+    expect(new DataObject(await readObject(pointing.data.to), login).data).toEqual(data);
   });
 
   test("a blob whose data does not fit its schema is refused each time it is read", () => {
@@ -446,12 +446,12 @@ describe("what a reference reads", () => {
     const outerOfReader = (...blobs: Blob[]) => new DataObject(new TaggedObject(outer, readerOf(...blobs)), pointer);
     const holdingInner = outerOfReader(inner).data.to;
     const holdingLinked = outerOfReader(left, right).data.to;
-    await expect((await readObject(holdingInner, pair)).data.a.read()).rejects.toThrow(AbsentBlob);
-    await expect(readObject(holdingLinked, pair)).rejects.toThrow(AbsentBlob);
+    await expect(new DataObject(await readObject(holdingInner), pair).data.a.read()).rejects.toThrow(AbsentBlob);
+    await expect(readObject(holdingLinked)).rejects.toThrow(AbsentBlob);
     const [member, ...rest] = setOf([holdingInner, holdingLinked]);
     assert.exists(member);
     expect(rest).toEqual([]);
-    const { a, b } = (await readObject(member, pair)).data;
+    const { a, b } = new DataObject(await readObject(member), pair).data;
     expect(await a.read()).toBe(left);
     expect(await b.read()).toBe(right);
   });

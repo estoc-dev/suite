@@ -104,8 +104,10 @@ export class Client {
     const result = await this.#caller.call(listsCall, {});
     return Promise.all(
       result.data.lists.map(async (reference) => {
-        const list = await readObject(reference, listSchema);
-        const order = list.data.order.map(async (field) => (await readObject(field, orderingFieldSchema)).data);
+        const list = new DataObject(await readObject(reference), listSchema);
+        const order = list.data.order.map(
+          async (field) => new DataObject(await readObject(field), orderingFieldSchema).data,
+        );
         return {
           name: list.data.name,
           rowSchema: await readSchema(list.data.rows),
@@ -154,9 +156,9 @@ export class Client {
     const result = await this.#caller.call(actionsCall, {});
     return Promise.all(
       result.data.actions.map(async (reference) => {
-        const action = await readObject(reference, actionSchema);
+        const action = new DataObject(await readObject(reference), actionSchema);
         const targets = action.data.targets.map(async (targetReference) => {
-          const target = await readObject(targetReference, actionTargetSchema);
+          const target = new DataObject(await readObject(targetReference), actionTargetSchema);
           return { field: target.data.field, schema: await readSchema(target.data.schema) };
         });
         return {

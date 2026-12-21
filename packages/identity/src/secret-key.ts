@@ -58,7 +58,7 @@ export class SecretKeys {
     return new SecretKey(
       secretKey,
       await this.#keys.read(await readObject(secretKey.data.key)),
-      await readObject(secretKey.data.secret, secretSchema),
+      new DataObject(await readObject(secretKey.data.secret), secretSchema),
     );
   }
 }

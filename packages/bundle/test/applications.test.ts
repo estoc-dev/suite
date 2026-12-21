@@ -38,8 +38,8 @@ function cardOf(root: TaggedObject): Card {
 async function readCard(bundle: Bundle) {
   const cardRead = cardOf(bundle.root);
   return {
-    mailbox: (await readObject(cardRead.mailbox, mailbox)).data,
-    name: (await readObject(cardRead.name, name)).data.name,
+    mailbox: new DataObject(await readObject(cardRead.mailbox), mailbox).data,
+    name: new DataObject(await readObject(cardRead.name), name).data.name,
   };
 }
 

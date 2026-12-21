@@ -1,4 +1,4 @@
-import { type DataObject, type Link, readObject } from "@estoc/object";
+import { DataObject, type Link, readObject } from "@estoc/object";
 import { recordedStatements } from "@estoc/query";
 import { link, schema, secretSchema } from "@estoc/schema";
 import type { Reading } from "@estoc/task";
@@ -24,8 +24,8 @@ export async function readMailboxKey(
   reading: Reading,
 ): Promise<{ readonly mailbox: DataObject<typeof mailboxSchema>; readonly opener: MailboxKey }> {
   for (const { data } of await reading.snapshot.rowsOf(heldMailboxKeys.rowsWhere("key", key))) {
-    const mailbox = await readObject(data.mailbox, mailboxSchema);
-    const secret = await readObject(data.secret, secretSchema);
+    const mailbox = new DataObject(await readObject(data.mailbox), mailboxSchema);
+    const secret = new DataObject(await readObject(data.secret), secretSchema);
     const opener = await MailboxKey.fromSecretKey(secret.data.bytes);
     if (!opener.hasPublicKey(mailbox.data.key)) throw new Error(`${mailbox.link} names another key than ${key} holds`);
     return { mailbox, opener };

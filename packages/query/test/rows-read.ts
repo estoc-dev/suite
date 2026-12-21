@@ -2741,7 +2741,9 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     it("reads that row as the query gives it", async () => {
       const { reads } = await readsOfParcel();
       const linkRows = await reads.rowsOf(committedBlobs.linkRows());
-      const linked = await Promise.all(linkRows.map((row) => readObject(row.data.link, committedBlobSchema)));
+      const linked = await Promise.all(
+        linkRows.map(async (row) => new DataObject(await readObject(row.data.link), committedBlobSchema)),
+      );
       const dataByLink = (rows: readonly DataObject[]) => new Map(rows.map(({ link, data }) => [link, data]));
       expect(linked).not.toHaveLength(0);
       expect(dataByLink(linked)).toEqual(dataByLink(await reads.rowsOf(committedBlobs)));
@@ -2750,7 +2752,9 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     it("reads that row where the rows are read in order", async () => {
       const { reads } = await readsOfParcel();
       const linkRows = await rowsInOrderOf(reads, committedBlobs.linkRows().orderedBy(ascending("link")));
-      const linked = await Promise.all(linkRows.map((row) => readObject(row.data.link, committedBlobSchema)));
+      const linked = await Promise.all(
+        linkRows.map(async (row) => new DataObject(await readObject(row.data.link), committedBlobSchema)),
+      );
       expect(linked).not.toHaveLength(0);
       expect(linksOf(linked)).toEqual(linkRows.map(({ data }) => data.link.link));
     });
@@ -2760,8 +2764,8 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       const rows = await reads.rowsOf(committedBlobs.linkRows().linkRows());
       const blobsLedTo = await Promise.all(
         rows.map(async (row) => {
-          const linkRow = await readObject(row.data.link, linkSchema());
-          const committed = await readObject(linkRow.data.link, committedBlobSchema);
+          const linkRow = new DataObject(await readObject(row.data.link), linkSchema());
+          const committed = new DataObject(await readObject(linkRow.data.link), committedBlobSchema);
           return committed.readLinkedBlob(committed.data.blob.link);
         }),
       );
@@ -2802,7 +2806,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
         const rows = await reads.rowsOf(rowsLinkingTo(target.link));
         expect(rows).not.toHaveLength(0);
         for (const row of rows) {
-          const linked = await readObject(row.data.link, committedBlobSchema);
+          const linked = new DataObject(await readObject(row.data.link), committedBlobSchema);
           expect(linked.data).toEqual(committed.find(({ link }) => link === linked.link)?.data);
           const { blobs } = await Closure.readFrom(row);
           expect([...blobs.keys()]).toEqual(expect.arrayContaining([linked.link, linked.data.blob.link]));
@@ -2817,8 +2821,10 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       expect(rows).not.toHaveLength(0);
       for (const row of rows) {
         assert.exists(row.data.right);
-        const right = await readObject(row.data.right, linkSchema());
-        expect(right.data.link.link).toBe((await readObject(row.data.left, committedBlobSchema)).data.blob.link);
+        const right = new DataObject(await readObject(row.data.right), linkSchema());
+        expect(right.data.link.link).toBe(
+          new DataObject(await readObject(row.data.left), committedBlobSchema).data.blob.link,
+        );
         expect((await Closure.readFrom(row)).blobs.has(right.link)).toBe(true);
       }
     });
@@ -2835,7 +2841,9 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       const page = encodeObject(schema("Page", { rows: array(link()) }), {
         rows: rows.map((row) => Reference.fromBlob(row)),
       });
-      const rowsRead = await Promise.all(page.data.rows.map((row) => readObject(row, unmatched.rowSchema)));
+      const rowsRead = await Promise.all(
+        page.data.rows.map(async (row) => new DataObject(await readObject(row), unmatched.rowSchema)),
+      );
       expect(rowsRead.map(({ data }) => data)).toEqual(rows.map(({ data }) => data));
       expect([...(await Closure.readFrom(page)).blobs.keys()]).toEqual(
         expect.arrayContaining(rows.flatMap((row) => [row.link, row.data.left.link])),

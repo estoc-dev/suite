@@ -89,12 +89,10 @@ export function encodeObject<S extends SchemaObject>(schema: S, data: NoInfer<Da
   return new DataObject(new TaggedObject(blob, new HeldBlobs([schema], collectReaders(data))), schema);
 }
 
-export function readObject(reference: Reference<unknown>): Promise<TaggedObject>;
-export function readObject<S extends SchemaObject>(reference: Reference<unknown>, schema: S): Promise<DataObject<S>>;
-export async function readObject(reference: Reference<unknown>, schema?: SchemaObject): Promise<TaggedObject> {
+export async function readObject(reference: Reference<unknown>): Promise<TaggedObject> {
   const object = checkObject(await reference.read());
   if (object instanceof MalformedObject) throw new Error(`${reference.link} is not an object: ${object.reason}`);
-  return schema === undefined ? object : new DataObject(object, schema);
+  return object;
 }
 
 export async function readObjectNaming<S extends SchemaObject>(

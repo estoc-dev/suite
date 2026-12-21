@@ -45,9 +45,14 @@ function openAddress(text: string): void {
   if (bundleUrl !== undefined) go(loads.fetchFile(bundleUrl), link);
 }
 
+let drawnPageCount = 0;
+
 function draw(page: Page): void {
+  drawnPageCount += 1;
+  // why: a key of its own, as React would keep elements of the page before it, with the focus and the scroll they had.
+  const view = <PageView key={drawnPageCount} page={page} actions={actions} frameScript={frameScript} />;
   // why: committed at once, as React would commit it after the scroll, which would then be that of the page before it.
-  flushSync(() => root.render(<PageView page={page} actions={actions} frameScript={frameScript} />));
+  flushSync(() => root.render(view));
   window.scrollTo(0, 0);
 }
 

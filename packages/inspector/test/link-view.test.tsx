@@ -42,14 +42,11 @@ describe("a click on the view of a link", () => {
     expect(followedLinks).toEqual([link]);
   });
 
-  it.each(["ctrlKey", "metaKey", "shiftKey", "altKey"])(
-    "is left to the browser where %s has it open the address elsewhere",
-    (key) => {
-      const { page, followedLinks } = pageThatFollows();
-      expect(clickOn(page, { [key]: true }).defaultPrevented).toBe(false);
-      expect(followedLinks).toEqual([]);
-    },
-  );
+  it.each(["ctrlKey", "metaKey", "shiftKey", "altKey"])("is left to the browser when it has %s", (key) => {
+    const { page, followedLinks } = pageThatFollows();
+    expect(clickOn(page, { [key]: true }).defaultPrevented).toBe(false);
+    expect(followedLinks).toEqual([]);
+  });
 
   it("is left to the browser by a page that follows no link itself", () => {
     expect(clickOn(inspectorPage).defaultPrevented).toBe(false);

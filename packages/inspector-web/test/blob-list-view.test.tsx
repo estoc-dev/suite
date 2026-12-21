@@ -48,7 +48,7 @@ async function viewOf(blobs: readonly Blob[], shownLink = album.link) {
 }
 
 describe("the view of a blob list", () => {
-  it("has a blob an item, with what it reads as and its size", async () => {
+  it("shows one item per blob, with its inspection and size", async () => {
     const view = await viewOf([album, photo, writtenToPhoto, misfit, cutShort, albumSchema, schemaRoot]);
     const sizeOf = ({ bytes }: Blob) => `${bytes.length} bytes`;
     expect(textsOf(view, "li")).toEqual([

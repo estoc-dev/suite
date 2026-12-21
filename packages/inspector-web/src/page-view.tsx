@@ -148,9 +148,7 @@ function FileView({ file: { closure, blobs, link, rendering } }: { file: ShownFi
   return (
     <main>
       <h1>{link === closure.root.link ? "Root" : rendering === undefined ? "Outside the closure" : "Blob"}</h1>
-      {/* why: keyed by the link, so another blob is shown from the start of its fields, where React would keep the
-      element that the one before was scrolled in. */}
-      <section key={link} className="card">
+      <section className="card">
         {rendering === undefined ? <OutsideLinkView link={link} /> : <RenderingView rendering={rendering} />}
       </section>
       <h2>

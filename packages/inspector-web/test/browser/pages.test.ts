@@ -19,6 +19,7 @@ import { integer, link, schema } from "@estoc/schema";
 import { type Browser, chromium, type Frame, type Page } from "playwright";
 import { build, preview } from "vite";
 import { assert, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
+import { fragmentOf } from "../../src/address.ts";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -121,6 +122,32 @@ describe("the page in a browser", () => {
     await followLink(page, albumSchema.link);
     await expect.poll(() => fileAndHeadingOf(page)).toEqual(["album.eof", "Blob"]);
     expect(await scrollOfFields()).toBe(0);
+  });
+
+  it.each([
+    ["another blob", body.link, markdownBodySchema.link],
+    ["the blob shown", post.link, postSchema.link],
+  ])("has the Tab key start from its top once %s is opened from the list", async (_, openedLink, schemaLink) => {
+    const page = await openPage();
+    await chooseFile(page, "post.eof", postBytes);
+    const readFocus = () =>
+      page.evaluate(() => {
+        const part = document.activeElement?.closest("header, .head, .fields, .blobs");
+        return [part?.className || part?.localName, document.activeElement?.getAttribute("href")];
+      });
+
+    await page.locator(".blobs").getByRole("link", { name: openedLink }).first().press("Enter");
+    await expect.poll(readFocus).toEqual([undefined, null]);
+    const focuses: unknown[] = [];
+    for (let count = 0; count < 3; count += 1) {
+      await page.keyboard.press("Tab");
+      focuses.push(await readFocus());
+    }
+    expect(focuses).toEqual([
+      ["header", "#"],
+      ["header", null],
+      ["head", fragmentOf({ link: schemaLink })],
+    ]);
   });
 
   it("shows a blob gone back to in the file it was of, though another file was chosen after it", async () => {

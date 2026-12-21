@@ -12,7 +12,7 @@ export class MembersOf extends CollectionDerivation<typeof MembersOf.schema> {
 
   static async read(object: MembersOf["object"]): Promise<Blobs> {
     const { data } = object;
-    return (await functionAt(object, data.function.link)).membersOf(await collectionAt(object, data.collection.link));
+    return (await functionAt(data.function)).membersOf(await collectionAt(data.collection));
   }
 
   readonly of = "membersOf";

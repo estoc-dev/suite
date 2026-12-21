@@ -81,7 +81,7 @@ export class Mailbox extends Model<typeof mailboxSchema> {
  * no route to, so it too is turned back as gone.
  */
 export async function readMailbox(object: DataObject<typeof mailboxSchema>, { transports }: Options): Promise<Mailbox> {
-  const decodedTransport = decodeTransport(await readObject(object, object.data.transport.link), transports);
+  const decodedTransport = decodeTransport(await readObject(object.data.transport), transports);
   if (decodedTransport.transport === undefined)
     throw new UndeliveredMessage("gone", `no transport given takes ${decodedTransport.type}`);
   return new Mailbox(

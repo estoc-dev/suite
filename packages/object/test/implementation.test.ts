@@ -32,7 +32,7 @@ const plainText: Implementation<Text, typeof plain> = {
 const quotedText: Implementation<Text, typeof quote> = {
   schema: quote,
   async read(object) {
-    const quoted = await texts.read(await readObject(object, object.data.quotes.link));
+    const quoted = await texts.read(await readObject(object.data.quotes));
     return { link: object.link, text: `"${quoted.text}"` };
   },
 };

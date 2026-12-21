@@ -67,9 +67,9 @@ class RowsTaking<S extends SchemaObject = SchemaObject> extends CollectionDeriva
 
   static async read(object: RowsTaking["object"]): Promise<Rows<SchemaObject>> {
     const { data } = object;
-    const rowSchema = await schemaAt(object, data.rowSchema.link);
-    const taken = await valuesAt(data.taken, (link) => variantAt(object, link, takenFieldSchemas));
-    return new Rows(new RowsTaking(await rowsAt(object, data.rows.link), rowSchema, taken), rowSchema);
+    const rowSchema = await schemaAt(data.rowSchema);
+    const taken = await valuesAt(data.taken, (reference) => variantAt(reference, takenFieldSchemas));
+    return new Rows(new RowsTaking(await rowsAt(data.rows), rowSchema, taken), rowSchema);
   }
 
   readonly of = "rowsTaking";
@@ -154,7 +154,7 @@ class MembersLinkedAt<S extends SchemaObject = SchemaObject> extends CollectionD
 
   static async read(object: MembersLinkedAt["object"]): Promise<Blobs> {
     const { data } = object;
-    return membersLinkedAt(await rowsAt(object, data.rows.link), data.field);
+    return membersLinkedAt(await rowsAt(data.rows), data.field);
   }
 
   readonly of = "membersLinkedAt";

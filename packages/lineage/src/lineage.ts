@@ -63,8 +63,5 @@ export async function readLineage(object: TaggedObject): Promise<Lineage> {
   const head = new DataObject(object, lineageNodeSchema);
   const { previous } = head.data;
   // why: a node names the one before it by its hash, so the nodes do not loop back.
-  return new Lineage(
-    head,
-    previous === undefined ? undefined : await readLineage(await readObject(head, previous.link)),
-  );
+  return new Lineage(head, previous === undefined ? undefined : await readLineage(await readObject(previous)));
 }

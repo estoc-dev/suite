@@ -43,8 +43,8 @@ class RowsOrderedBy<S extends SchemaObject = SchemaObject> extends CollectionDer
     const { data } = object;
     return new Rows(
       new RowsOrderedBy(
-        await rowsAt(object, data.rows.link),
-        await valuesAt(data.by, (link) => variantAt(object, link, directedFieldSchemas)),
+        await rowsAt(data.rows),
+        await valuesAt(data.by, (reference) => variantAt(reference, directedFieldSchemas)),
       ),
       orderedRowSchema(),
     );

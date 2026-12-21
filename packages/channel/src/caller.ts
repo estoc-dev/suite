@@ -72,6 +72,6 @@ export class Caller {
     const { result, error } = reply.data;
     if (error !== undefined) throw new Error(error);
     if (result === undefined) throw new Error("the reply holds neither a result nor an error");
-    return readObject(reply, result.link, kind.result);
+    return readObject(result, kind.result);
   }
 }

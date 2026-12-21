@@ -21,7 +21,7 @@ export function serveBodies(window: Window, bodies: Implementations<Body>): void
       (channel) =>
         answerCalls(channel, [
           answerTo(showCall, async (parameters) => {
-            const body = await readObject(parameters, parameters.data.body.link);
+            const body = await readObject(parameters.data.body);
             document.body.innerHTML = (await bodies.read(body)).html;
             // why: the page is told the height of the body before it is told that the body is shown, so the frame
             // is as tall as the body by then. It is not left to the observer, which a browser may hold back while

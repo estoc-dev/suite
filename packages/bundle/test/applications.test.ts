@@ -18,17 +18,17 @@ const contact = schema("Contact", { displayName: link(), inbox: link() });
 const mailbox = schema("Mailbox", { url: string() });
 const name = schema("Name", { name: string() });
 
-type Card = { readonly mailbox: Link<unknown>; readonly name: Link<unknown> };
+type Card = { readonly mailbox: Reference<unknown>; readonly name: Reference<unknown> };
 
 function cardOf(root: TaggedObject): Card {
   switch (root.type) {
     case card.link: {
       const { data } = new DataObject(root, card);
-      return { mailbox: data.mailbox.link, name: data.name.link };
+      return { mailbox: data.mailbox, name: data.name };
     }
     case contact.link: {
       const { data } = new DataObject(root, contact);
-      return { mailbox: data.inbox.link, name: data.displayName.link };
+      return { mailbox: data.inbox, name: data.displayName };
     }
     default:
       throw new Error("the root is not a card");
@@ -36,10 +36,10 @@ function cardOf(root: TaggedObject): Card {
 }
 
 async function readCard(bundle: Bundle) {
-  const cardLinks = cardOf(bundle.root);
+  const cardRead = cardOf(bundle.root);
   return {
-    mailbox: (await readObject(bundle.root, cardLinks.mailbox, mailbox)).data,
-    name: (await readObject(bundle.root, cardLinks.name, name)).data.name,
+    mailbox: (await readObject(cardRead.mailbox, mailbox)).data,
+    name: (await readObject(cardRead.name, name)).data.name,
   };
 }
 

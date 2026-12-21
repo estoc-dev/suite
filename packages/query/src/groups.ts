@@ -46,7 +46,7 @@ class RowsGroupedBy<S extends SchemaObject = SchemaObject> extends Derivation<ty
 
   static async read(object: RowsGroupedBy["object"]): Promise<Grouping> {
     const { data } = object;
-    return new Grouping(new RowsGroupedBy(await rowsAt(object, data.rows.link), data.field));
+    return new Grouping(new RowsGroupedBy(await rowsAt(data.rows), data.field));
   }
 
   readonly of = "rowsGroupedBy";
@@ -72,7 +72,7 @@ class RowsOfGroup<S extends SchemaObject = SchemaObject> extends KeptRows<typeof
 
   static async read(object: RowsOfGroup["object"]): Promise<Rows<SchemaObject>> {
     const { data } = object;
-    return rowsKeptBy(new RowsOfGroup(await groupingAt(object, data.grouping.link)));
+    return rowsKeptBy(new RowsOfGroup(await groupingAt(data.grouping)));
   }
 
   readonly of = "rowsOfGroup";
@@ -93,8 +93,8 @@ class RowsOfEachGroup<S extends SchemaObject = SchemaObject> extends CollectionD
 
   static async read(object: RowsOfEachGroup["object"]): Promise<Blobs> {
     const { data } = object;
-    const membersGiven = await collectionAt(object, data.membersGiven.link);
-    const grouping = await groupingAt(object, data.grouping.link);
+    const membersGiven = await collectionAt(data.membersGiven);
+    const grouping = await groupingAt(data.grouping);
     return collectionLike(membersGiven, new RowsOfEachGroup(grouping, membersGiven));
   }
 

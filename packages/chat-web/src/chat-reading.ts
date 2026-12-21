@@ -30,7 +30,7 @@ export async function readChat(source: Pick<Client, "rowsOf" | "bundleFileOf">):
         ? undefined
         : {
             ...writtenCard.data,
-            file: await source.bundleFileOf(await readObject(writtenCard, writtenCard.data.card.link)),
+            file: await source.bundleFileOf(await readObject(writtenCard.data.card)),
           },
     contacts: contacts.rows.map(({ data }) => data),
     givenCards: givenCards.rows.map(({ data }) => data),

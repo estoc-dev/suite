@@ -30,13 +30,7 @@ class RowsWhere<S extends SchemaObject = SchemaObject> extends KeptRows<typeof R
 
   static async read(object: RowsWhere["object"]): Promise<Rows<SchemaObject>> {
     const { data } = object;
-    return rowsKeptBy(
-      new RowsWhere(
-        await rowsAt(object, data.rows.link),
-        data.field,
-        await variantAt(object, data.value.link, valueSchemas),
-      ),
-    );
+    return rowsKeptBy(new RowsWhere(await rowsAt(data.rows), data.field, await variantAt(data.value, valueSchemas)));
   }
 
   readonly of = "rowsWhere";
@@ -68,7 +62,7 @@ class RowsUnion extends CollectionDerivation<typeof RowsUnion.schema> {
 
   static async read(object: RowsUnion["object"]): Promise<Blobs> {
     const { data } = object;
-    return collectionPutTogether(await valuesAt(data.rows, (link) => collectionAt(object, link)));
+    return collectionPutTogether(await valuesAt(data.rows, collectionAt));
   }
 
   readonly of = "rowsUnion";
@@ -135,7 +129,7 @@ class RowsWithin<S extends SchemaObject = SchemaObject> extends KeptRows<typeof 
 
   static async read(object: RowsWithin["object"]): Promise<Rows<SchemaObject>> {
     const { data } = object;
-    return rowsKeptBy(new RowsWithin(await rowsAt(object, data.rows.link), data.field, data.start, data.end));
+    return rowsKeptBy(new RowsWithin(await rowsAt(data.rows), data.field, data.start, data.end));
   }
 
   readonly of = "rowsWithin";
@@ -175,7 +169,7 @@ class RowsAtMost<S extends SchemaObject = SchemaObject> extends KeptRows<typeof 
 
   static async read(object: RowsAtMost["object"]): Promise<Rows<SchemaObject>> {
     const { data } = object;
-    return rowsKeptBy(new RowsAtMost(await rowsAt(object, data.rows.link), data.field, data.boundField));
+    return rowsKeptBy(new RowsAtMost(await rowsAt(data.rows), data.field, data.boundField));
   }
 
   readonly of = "rowsAtMost";
@@ -202,7 +196,7 @@ class RowsLacking<S extends SchemaObject = SchemaObject> extends KeptRows<typeof
 
   static async read(object: RowsLacking["object"]): Promise<Rows<SchemaObject>> {
     const { data } = object;
-    return rowsKeptBy(new RowsLacking(await rowsAt(object, data.rows.link), data.field));
+    return rowsKeptBy(new RowsLacking(await rowsAt(data.rows), data.field));
   }
 
   readonly of = "rowsLacking";

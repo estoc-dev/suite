@@ -61,7 +61,7 @@ describe("a named function", () => {
     const pointer = schema("Pointer", { to: link() });
     const pointing = encodeObject(pointer, { to: Reference.fromBlob(note) });
     const texts = new NamedFunction(crypto.randomUUID(), "texts", text, async function* (object) {
-      yield (await readObject(object, new DataObject(object, pointer).data.to.link, text)).data;
+      yield (await readObject(new DataObject(object, pointer).data.to, text)).data;
     });
     const rows = await rowsOf(texts.rowsOfClosure(await Closure.readFrom(pointing)));
     expect(rows.map(({ data }) => data)).toEqual([{ text: "note" }]);
@@ -71,7 +71,7 @@ describe("a named function", () => {
     const pointer = schema("Pointer", { to: link() });
     const pointing = new TaggedObject(encodeObject(pointer, { to: Reference.fromBlob(note) }), new Map());
     const texts = new NamedFunction(crypto.randomUUID(), "texts", text, async function* (object) {
-      yield (await readObject(object, new DataObject(object, pointer).data.to.link, text)).data;
+      yield (await readObject(new DataObject(object, pointer).data.to, text)).data;
     });
     const closure = new Closure(pointing, [note, text, pointer, schemaRoot]);
     expect((await rowsOf(texts.rowsOfClosure(closure))).map(({ data }) => data)).toEqual([{ text: "note" }]);

@@ -82,7 +82,7 @@ export class Signatures {
   }
 
   async verify(signature: DataObject<typeof signatureSchema>): Promise<Signature> {
-    const signedIdentity = await readObject(signature, signature.data.signedIdentity.link);
+    const signedIdentity = await readObject(signature.data.signedIdentity);
     return new Signature(signature, await this.#signedIdentities.read(signedIdentity));
   }
 

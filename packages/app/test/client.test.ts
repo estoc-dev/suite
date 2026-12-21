@@ -149,7 +149,7 @@ describe("a client of a runtime", () => {
     const queryable = await queryableOfNote();
     const committed = await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(committedBlobs);
     const { rows } = await clientOf(queryable, appListing([list])).rowsOf(list, 0, 10);
-    const linked = await Promise.all(rows.map((row) => readObject(row, row.data.link.link, committedBlobSchema)));
+    const linked = await Promise.all(rows.map((row) => readObject(row.data.link, committedBlobSchema)));
     const dataByLink = (objects: readonly DataObject[]) => new Map(objects.map(({ link, data }) => [link, data]));
     expect(linked).toHaveLength(noteBlobs.length);
     expect(dataByLink(linked)).toEqual(dataByLink(committed));
@@ -174,8 +174,8 @@ describe("a client of a runtime", () => {
     for (const row of matchedPage.rows) {
       const { left, right } = row.data;
       assert.exists(right);
-      const linkRow = await readObject(row, right.link, heldLinks.rowSchema);
-      expect(linkRow.data.link.link).toBe((await readObject(row, left.link, committedBlobSchema)).data.blob.link);
+      const linkRow = await readObject(right, heldLinks.rowSchema);
+      expect(linkRow.data.link.link).toBe((await readObject(left, committedBlobSchema)).data.blob.link);
     }
     const unmatchedPage = await client.rowsOf(unmatched, 0, 10);
     expect(unmatchedPage.rows.map(({ data }) => data.right)).toEqual(noteBlobs.map(() => undefined));

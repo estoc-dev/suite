@@ -57,8 +57,8 @@ export class SecretKeys {
     const secretKey = new DataObject(object, this.schema);
     return new SecretKey(
       secretKey,
-      await this.#keys.read(await readObject(secretKey, secretKey.data.key.link)),
-      await readObject(secretKey, secretKey.data.secret.link, secretSchema),
+      await this.#keys.read(await readObject(secretKey.data.key)),
+      await readObject(secretKey.data.secret, secretSchema),
     );
   }
 }

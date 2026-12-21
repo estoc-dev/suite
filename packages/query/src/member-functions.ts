@@ -60,7 +60,7 @@ class RowOfSchema<T extends SchemaObject = SchemaObject> extends DeclaredFunctio
 
   static async read(object: RowOfSchema["object"]): Promise<RowOfSchema> {
     const { data } = object;
-    return new RowOfSchema(await schemaAt(object, data.rowSchema.link));
+    return new RowOfSchema(await schemaAt(data.rowSchema));
   }
 
   readonly of = "rowOfSchema";

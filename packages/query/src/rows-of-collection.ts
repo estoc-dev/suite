@@ -33,11 +33,8 @@ class RowsOfFunction extends RowsOfCollection<typeof RowsOfFunction.schema> {
 
   static async read(object: RowsOfFunction["object"]): Promise<Rows<SchemaObject>> {
     const { data } = object;
-    const rowSchema = await schemaAt(object, data.rowSchema.link);
-    return new Rows(
-      new RowsOfFunction(await collectionAt(object, data.collection.link), data.name, rowSchema),
-      rowSchema,
-    );
+    const rowSchema = await schemaAt(data.rowSchema);
+    return new Rows(new RowsOfFunction(await collectionAt(data.collection), data.name, rowSchema), rowSchema);
   }
 
   readonly of = "rowsOfFunction";
@@ -69,7 +66,7 @@ class LinkRows extends RowsOfCollection<typeof LinkRows.schema> {
 
   static async read(object: LinkRows["object"]): Promise<Rows<LinkRowSchema>> {
     const { data } = object;
-    return new Rows(new LinkRows(await collectionAt(object, data.collection.link)), linkSchema());
+    return new Rows(new LinkRows(await collectionAt(data.collection)), linkSchema());
   }
 
   readonly of = "linkRows";

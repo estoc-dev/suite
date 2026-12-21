@@ -35,6 +35,6 @@ export class WalletKeys {
 
   async read(object: TaggedObject): Promise<WalletKey> {
     const walletKey = new DataObject(object, this.schema);
-    return new WalletKey(walletKey, await this.#keys.read(await readObject(walletKey, walletKey.data.key.link)));
+    return new WalletKey(walletKey, await this.#keys.read(await readObject(walletKey.data.key)));
   }
 }

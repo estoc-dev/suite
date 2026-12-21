@@ -25,8 +25,8 @@ export type UnnestedRowSchema<S extends SchemaObject = SchemaObject, T = unknown
 }>;
 
 /**
- * - why: what `item` links to is told by the types alone, as the query holds the rows unnested and no collection
- *   of what their items link to.
+ * - why: the type of what `item` links to is given apart, as no collection holds the fields of that beside
+ *   the link for `collectionLinkedAt` to tell.
  * - why: an unnested row holds the index of its item as well, so two items of an array that hold the same are
  *   two rows.
  */

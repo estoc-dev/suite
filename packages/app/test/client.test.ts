@@ -22,6 +22,7 @@ import {
   ascending,
   committedBlobSchema,
   committedBlobs,
+  heldBlobs,
   heldObjectSchema,
   NamedFunction,
   type Queryable,
@@ -156,8 +157,9 @@ describe("a client of a runtime", () => {
 
   it("reads the rows of a page that are left joined, the row on the right where one holds the same and none where none does", async () => {
     const links = committedBlobs.linkRows();
+    const heldLinks = heldBlobs.linkRows();
     const matched = listOf(
-      links.rowsOf(links.rowSchema).rowsLeftJoinedWhere(links, (sides) => [sides.same("link", "link")]),
+      committedBlobs.rowsLeftJoinedWhere(heldLinks, (sides) => [sides.same("blob", "link")]),
       "Matched",
       [ascending("left")],
     );
@@ -172,11 +174,8 @@ describe("a client of a runtime", () => {
     for (const row of matchedPage.rows) {
       const { left, right } = row.data;
       assert.exists(right);
-      expect(right.link).toBe(left.link);
-      const linkRow = await readObject(row, right.link, links.rowSchema);
-      expect((await readObject(linkRow, linkRow.data.link.link, committedBlobSchema)).link).toBe(
-        linkRow.data.link.link,
-      );
+      const linkRow = await readObject(row, right.link, heldLinks.rowSchema);
+      expect(linkRow.data.link.link).toBe((await readObject(row, left.link, committedBlobSchema)).data.blob.link);
     }
     const unmatchedPage = await client.rowsOf(unmatched, 0, 10);
     expect(unmatchedPage.rows.map(({ data }) => data.right)).toEqual(noteBlobs.map(() => undefined));

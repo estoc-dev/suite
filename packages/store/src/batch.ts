@@ -62,8 +62,8 @@ async function readUnheldBlobsOf(root: TaggedObject, isHeld: HeldLinks): Promise
 }
 
 /**
- * why: each root reads what is unheld of its own closure, and nothing of what another root reads, so the
- * roots are taken or refused whatever their order.
+ * why: the roots share no set of blobs reached, so that each gives what is unheld of its own closure, and a
+ * root that cannot is not passed for a blob that another root gives.
  */
 export async function readUnheldBlobs(roots: Iterable<TaggedObject>, isHeld: HeldLinks): Promise<Blob[]> {
   const unheldBlobs = new Map<Link<unknown>, Blob>();

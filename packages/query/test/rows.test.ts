@@ -1888,16 +1888,19 @@ describe("the collections that give the rows linked to under a field", () => {
     query.collectionsGivingRowsLinkedAt(field).map((rows) => rows.query.object.link);
   const linksOf = (...collections: readonly RowsOfAnyFields[]) => collections.map(({ query }) => query.object.link);
 
-  it("are the rows a link row is given of, also where those are told as objects, and none where they are blobs held", () => {
+  it("are the rows that a link row is given of, also where those are told as objects", () => {
     expect(givingAt(links, "link")).toEqual(linksOf(destinations));
     expect(givingAt(destinations.objects().linkRows(), "link")).toEqual(linksOf(destinations));
+  });
+
+  it("are none for the link rows of `heldBlobs`, a row that the store holds and a row of `committedBlobs`", () => {
     expect(givingAt(heldBlobs.linkRows(), "link")).toEqual([]);
     expect(givingAt(parcels, "to")).toEqual([]);
     expect(givingAt(committedBlobs, "blob")).toEqual([]);
   });
 
   it("are, of rows that are those of others, the ones that give what those link to", () => {
-    const [here] = [encodeObject(destination, { to: new LinkValue(schemaRoot) })];
+    const here = encodeObject(destination, { to: new LinkValue(schemaRoot) });
     expect(givingAt(links.rowsWhere("link", here.link), "link")).toEqual(linksOf(destinations));
     expect(givingAt(links.rowsOf(links.rowSchema), "link")).toEqual(linksOf(destinations));
     expect(givingAt(orderedLinks.collectionLinkedAt("row"), "link")).toEqual(linksOf(destinations));

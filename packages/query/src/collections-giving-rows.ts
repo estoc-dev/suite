@@ -13,7 +13,6 @@ export const collectionsGivingRowsLinkedBy = (rows: Rows<SchemaObject>): Rows<Sc
     Object.keys(rows.rowSchema.fields).flatMap((field) => rows.query.collectionsGivingRowsLinkedAt(field)),
   );
 
-/** why: a row in the closure of another is linked to by a row that one of these gives, whatever the path to it. */
 export function collectionsGivingClosuresOf(collections: readonly Rows<SchemaObject>[]): Rows<SchemaObject>[] {
   const reached = new Map<Link<unknown>, Rows<SchemaObject>>();
   const pending = [...collections];

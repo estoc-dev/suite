@@ -144,8 +144,8 @@ function takenFieldOf([rowField, told]: TakenFieldTold): TakenField {
 }
 
 /**
- * why: the rows linked to are told without what they link to in turn, since what reads them holds their
- * fields beside the link alone.
+ * why: `collectionLinkedAt` tells no collection for a field of the rows linked to, since what reads them
+ * holds their fields beside the link, and none of what they link to in turn.
  */
 class MembersLinkedAt<S extends SchemaObject = SchemaObject> extends CollectionDerivation<
   typeof MembersLinkedAt.schema

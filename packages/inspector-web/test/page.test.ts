@@ -173,7 +173,7 @@ describe("the page of a file", () => {
 
   it("is the incompleteness of its file, though a file opened before holds what it leaves out", async () => {
     expect(await readPage(loads.readFile(signatureFile))).toMatchObject({
-      rendering: { reading: { kind: "read", value: { link: signature.link } } },
+      rendering: { reading: { kind: "read", value: { signature: { link: signature.link } } } },
     });
     const alone = new File([encodeBundle(signature.link, [signature.object])], "signature-alone.eof");
     expect(await readPage(loads.readFile(alone))).toMatchObject({

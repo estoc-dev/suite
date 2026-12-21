@@ -1,67 +1,87 @@
 import { encodeMarkdownBody } from "@estoc/blog";
 import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
+import { AbsentBlob, type Blob, Closure, encodeObject, TaggedObject } from "@estoc/object";
+import { schema, string } from "@estoc/schema";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
-import { bodyReading } from "../src/body-reading.tsx";
+import { bodyRenderer } from "../src/body-renderer.tsx";
 import { InspectorPageContext } from "../src/inspector-page.ts";
-import { type Reading, type ReadingAs, readingOf } from "../src/reading.ts";
 import { ReadingListener, ReadingView } from "../src/reading-view.tsx";
-import { signatureReading } from "../src/signature-reading.tsx";
+import type { Reading, Renderer } from "../src/renderer.ts";
+import { readRendering } from "../src/rendering.ts";
+import { signatureRenderer } from "../src/signature-renderer.tsx";
 import { inspectorPage } from "./fixtures.ts";
 
 const { publish, signatures } = loadIdentity([ed25519]);
 const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
 const signedIdentity = await publish(root, { at: 0 });
 const body = encodeMarkdownBody("a *word*");
-const framedReading = await readingOf(body, [bodyReading]);
-assert(framedReading?.kind === "read");
 const signature = await signatures.sign(body, root, signedIdentity);
+const note = encodeObject(schema("Note", { text: string() }), { text: "a note" });
+const noteSignature = await signatures.sign(note, root, signedIdentity);
+
+async function readReading(blob: Blob): Promise<Reading> {
+  const { reading } = await readRendering(blob);
+  assert.exists(reading);
+  return reading;
+}
+
+async function readSignatureWithoutBody(): Promise<Reading> {
+  const blobs = new Map((await Closure.readFrom(signature.object)).blobs);
+  blobs.delete(body.link);
+  return readReading(new TaggedObject(signature.object, blobs));
+}
 
 function renderReading(
   reading: Reading,
   listenToReading: (isRead: Promise<void>) => () => void = () => () => {},
-): { view: HTMLElement; reactRoot: Root } {
+): { view: HTMLElement; reactRoot: Root; show(reading: Reading): void } {
   const view = document.createElement("div");
   document.body.append(view);
   const reactRoot = createRoot(view);
-  flushSync(() =>
-    reactRoot.render(
-      <InspectorPageContext value={inspectorPage}>
-        <ReadingListener value={listenToReading}>
-          <ReadingView reading={reading} />
-        </ReadingListener>
-      </InspectorPageContext>,
-    ),
-  );
+  const show = (shownReading: Reading) =>
+    flushSync(() =>
+      reactRoot.render(
+        <InspectorPageContext value={inspectorPage}>
+          <ReadingListener value={listenToReading}>
+            <ReadingView reading={shownReading} />
+          </ReadingListener>
+        </InspectorPageContext>,
+      ),
+    );
+  show(reading);
   onTestFinished(() => {
     reactRoot.unmount();
     view.remove();
   });
-  return { view, reactRoot };
+  return { view, reactRoot, show };
 }
 
 const viewOf = (reading: Reading) => renderReading(reading).view;
 
-const framedReadingAs = (isRead: Promise<void>): ReadingAs<unknown> => ({
-  name: "a framed value",
-  implementations: bodyReading.implementations,
-  read: async () => undefined,
-  viewOf: () => ({ view: <div className="shown" />, isRead }),
-});
+const framedReadingUntil = (isRead: Promise<void>): Reading => {
+  const renderer: Renderer<unknown> = {
+    name: "a framed value",
+    schema: bodyRenderer.schema,
+    read: async () => undefined,
+    viewOf: () => ({ view: <div className="shown" />, isRead }),
+  };
+  return { kind: "read", id: 0, renderer, value: undefined };
+};
 
 const textsOf = (view: HTMLElement, selector: string) =>
   Array.from(view.querySelectorAll(selector), (node) => node.textContent);
 
 describe("the view of a reading", () => {
-  it("says what the page reads the object as, above what it reads", () => {
-    const view = viewOf({ kind: "read", as: signatureReading, value: signature });
-    expect(textsOf(view, ".band")).toEqual(["Read by this page as a signature"]);
+  it("says what the page reads the object as, above what it reads", async () => {
+    const view = viewOf(await readReading(noteSignature.object));
+    expect(textsOf(view, ":scope > .reading > .band")).toEqual(["Read by this page as a signature"]);
     expect(textsOf(view, "dt")).toEqual(["Identifier", "Key", "Object"]);
   });
 
-  it("puts a body in a frame, and not its markup in the page, and says it is being read till the frame answers", () => {
-    const view = viewOf(framedReading);
+  it("puts a body in a frame, and not its markup in the page, and says it is being read till the frame answers", async () => {
+    const view = viewOf(await readReading(body));
     expect(textsOf(view, ".band")).toEqual(["Being read by this page as the body of a post"]);
     expect(view.querySelectorAll("iframe")).toHaveLength(1);
     expect(view.querySelector("em")).toBeNull();
@@ -69,7 +89,7 @@ describe("the view of a reading", () => {
 
   it("says the page has read what it left to a frame once the frame has, above what the frame shows", async () => {
     const { promise: isRead, resolve } = Promise.withResolvers<void>();
-    const view = viewOf({ kind: "read", as: framedReadingAs(isRead), value: undefined });
+    const view = viewOf(framedReadingUntil(isRead));
     expect(textsOf(view, ".band")).toEqual(["Being read by this page as a framed value"]);
     resolve();
     await vi.waitFor(() => expect(textsOf(view, ".band")).toEqual(["Read by this page as a framed value"]));
@@ -78,7 +98,7 @@ describe("the view of a reading", () => {
 
   it("says why, in place of what the frame shows, where a frame could not read what the page left to it", async () => {
     const { promise: isRead, reject } = Promise.withResolvers<void>();
-    const view = viewOf({ kind: "read", as: framedReadingAs(isRead), value: undefined });
+    const view = viewOf(framedReadingUntil(isRead));
     const error = new Error("the data does not fit its schema");
     reject(error);
     await vi.waitFor(() =>
@@ -87,7 +107,7 @@ describe("the view of a reading", () => {
     expect(view.querySelector(".shown")).toBeNull();
   });
 
-  it("tells what holds it of a reading that it leaves to a frame from its commit till it is taken out, and of none that it reads itself", () => {
+  it("tells what holds it of a reading that it leaves to a frame from its commit till it is taken out, and of none that it reads itself", async () => {
     const isRead = new Promise<void>(() => {});
     const readings = new Set<Promise<void>>();
     const listenToReading = (reading: Promise<void>) => {
@@ -96,11 +116,8 @@ describe("the view of a reading", () => {
         readings.delete(reading);
       };
     };
-    const { reactRoot } = renderReading(
-      { kind: "read", as: framedReadingAs(isRead), value: undefined },
-      listenToReading,
-    );
-    renderReading({ kind: "read", as: signatureReading, value: signature }, listenToReading);
+    const { reactRoot } = renderReading(framedReadingUntil(isRead), listenToReading);
+    renderReading(await readReading(noteSignature.object), listenToReading);
     expect(readings.size).toBe(1);
     expect(readings.has(isRead)).toBe(true);
     reactRoot.unmount();
@@ -109,7 +126,7 @@ describe("the view of a reading", () => {
 
   it("fails the reading that it left to the frame of a body as it is taken out", async () => {
     let isRead: Promise<void> | undefined;
-    const { view, reactRoot } = renderReading(framedReading, (reading) => {
+    const { view, reactRoot } = renderReading(await readReading(body), (reading) => {
       isRead = reading;
       return () => {};
     });
@@ -122,8 +139,71 @@ describe("the view of a reading", () => {
 
   it("says why the page could not read the object", () => {
     const error = new Error(`the signature does not verify for ${body.link}`);
-    const view = viewOf({ kind: "unread", as: signatureReading, error });
+    const view = viewOf({ kind: "unread", renderer: signatureRenderer, error });
     expect(textsOf(view, "p")).toEqual(["Not read by this page as a signature", error.message]);
     expect(view.querySelector(".problem")).not.toBeNull();
+  });
+});
+
+describe("the view of what a reading embeds", () => {
+  it("is the reading of it, in that of the object that embeds it", async () => {
+    const view = viewOf(await readReading(signature.object));
+    expect(textsOf(view, ":scope > .reading > .band")).toEqual(["Read by this page as a signature"]);
+    expect(textsOf(view, ".reading > .reading > .band")).toEqual(["Being read by this page as the body of a post"]);
+    expect(view.querySelectorAll(".reading > .reading iframe")).toHaveLength(1);
+  });
+
+  it("leads to it where no renderer takes it", async () => {
+    const view = viewOf(await readReading(noteSignature.object));
+    expect(textsOf(view, ".reading > .reading p")).toEqual(["Not read by this page", note.link]);
+    expect(view.querySelector(".reading > .reading a")?.getAttribute("href")).toBe(`#${note.link}`);
+  });
+
+  it("leads to it and says why where it could not be read, and leaves the reading of the object that embeds it", async () => {
+    const view = viewOf(await readSignatureWithoutBody());
+    expect(textsOf(view, ":scope > .reading > .band")).toEqual(["Read by this page as a signature"]);
+    expect(textsOf(view, ".reading > .reading p")).toEqual([
+      "Not read by this page",
+      body.link,
+      new AbsentBlob(body.link).message,
+    ]);
+  });
+
+  it("tells what holds the view of a reading that it leaves to a frame", async () => {
+    const readings: Promise<void>[] = [];
+    renderReading(await readReading(signature.object), (reading) => {
+      readings.push(reading);
+      return () => {};
+    });
+    expect(readings).toHaveLength(1);
+  });
+
+  it("is of the last reading shown, where the object that embeds it is read more than once", async () => {
+    const readings = new Set<Promise<void>>();
+    const { view, show } = renderReading(await readSignatureWithoutBody(), (reading) => {
+      readings.add(reading);
+      return () => {
+        readings.delete(reading);
+      };
+    });
+    const countsOf = () => ({
+      problems: view.querySelectorAll(".problem").length,
+      frames: view.querySelectorAll("iframe").length,
+      readings: readings.size,
+    });
+    expect(countsOf()).toEqual({ problems: 1, frames: 0, readings: 0 });
+    show(await readReading(signature.object));
+    expect(countsOf()).toEqual({ problems: 0, frames: 1, readings: 1 });
+    show(await readSignatureWithoutBody());
+    expect(countsOf()).toEqual({ problems: 1, frames: 0, readings: 0 });
+  });
+
+  it("keeps its frame where the same reading is shown again", async () => {
+    const reading = await readReading(signature.object);
+    const { view, show } = renderReading(reading);
+    const frame = view.querySelector("iframe");
+    assert.exists(frame);
+    show(reading);
+    expect(view.querySelector("iframe")).toBe(frame);
   });
 });

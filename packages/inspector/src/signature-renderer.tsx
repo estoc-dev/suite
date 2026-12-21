@@ -1,12 +1,17 @@
 import { identityKit, type Signature } from "@estoc/identity";
-import { Implementations } from "@estoc/object";
+import { EmbeddingView } from "./embedding-view.tsx";
 import { useInspectorPage } from "./inspector-page.ts";
 import { LinkView } from "./link-view.tsx";
-import type { ReadingAs } from "./reading.ts";
+import type { Embedding, Renderer } from "./renderer.ts";
 
-const signatures = new Implementations([identityKit.signatures.implementation]);
+const { signatures } = identityKit;
 
-function SignatureView({ signature: { signedIdentity, key, signedObject } }: { signature: Signature }) {
+interface SignatureReading {
+  readonly signature: Signature;
+  readonly object: Embedding;
+}
+
+function SignatureView({ signature: { signedIdentity, key }, object }: SignatureReading) {
   const { blobSourceName } = useInspectorPage();
   return (
     <>
@@ -21,20 +26,24 @@ function SignatureView({ signature: { signedIdentity, key, signedObject } }: { s
         </dd>
         <dt>Object</dt>
         <dd>
-          <LinkView link={signedObject} />
+          <LinkView link={object.link} />
         </dd>
       </dl>
       <p className="note">
         Honored by the identity version it carries and those that version follows alone. The page looks at no others to
         verify it, a later one in {blobSourceName} among them.
       </p>
+      <EmbeddingView embedding={object} />
     </>
   );
 }
 
-export const signatureReading: ReadingAs<Signature> = {
+export const signatureRenderer: Renderer<SignatureReading, typeof signatures.schema> = {
   name: "a signature",
-  implementations: signatures,
-  read: (object) => signatures.read(object),
-  viewOf: (signature) => ({ view: <SignatureView signature={signature} /> }),
+  schema: signatures.schema,
+  read: async (object, embed) => ({
+    signature: await signatures.verify(object),
+    object: await embed(object.data.object),
+  }),
+  viewOf: (reading) => ({ view: <SignatureView {...reading} /> }),
 };

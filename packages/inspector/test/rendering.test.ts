@@ -14,9 +14,9 @@ import {
 import { schema, string } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
 import { readClosureBlobs } from "../../identity/test/fixtures.ts";
-import { bodyReading } from "../src/body-reading.tsx";
+import { bodyRenderer } from "../src/body-renderer.tsx";
 import { readRendering } from "../src/rendering.ts";
-import { signatureReading } from "../src/signature-reading.tsx";
+import { signatureRenderer } from "../src/signature-renderer.tsx";
 import { objectWithBlobs } from "./fixtures.ts";
 
 const readingOf = async (object: TaggedObject, ...blobs: readonly Blob[]) =>
@@ -35,7 +35,7 @@ async function expectFramedBody(object: TaggedObject): Promise<void> {
   };
   const { reading } = await readRendering(new TaggedObject(object, source));
   assert(reading?.kind === "read");
-  expect(reading.as).toBe(bodyReading);
+  expect(reading.renderer).toBe(bodyRenderer);
   const framedBody = reading.value;
   assert.instanceOf(framedBody, TaggedObject);
   expect(framedBody.link).toBe(object.link);
@@ -75,13 +75,17 @@ describe("the reading of a blob", () => {
     expect(await readingOf(object, lookalike, schemaRoot)).toBeUndefined();
   });
 
-  it("is left to its frame with its closure, for a body whose data does not fit its schema", async () => {
+  it("is that a body does not fit its schema, where its data does not, and is left to no frame", async () => {
     const misfit = new Blob(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
-    await expectFramedBody(new TaggedObject(misfit, new Map()));
+    expect(await readingOf(new TaggedObject(misfit, new Map()), markdownBodySchema, schemaRoot)).toEqual({
+      kind: "unread",
+      renderer: bodyRenderer,
+      error: new Error('the data does not fit its schema: ["text"]: not a string'),
+    });
   });
 
   it.each(schemes)(
-    "is the signature with who signed, by which key and over which object, where a $name key signed it",
+    "is the signature with who signed, by which key, and the object read in place, where a $name key signed it",
     async (scheme) => {
       const root = SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(1));
       const agent = SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(2));
@@ -89,12 +93,17 @@ describe("the reading of a blob", () => {
       const signature = await signatures.sign(body, agent, signedIdentity);
       expect(await readingOf(signature.object, ...(await readClosureBlobs(signature.object)))).toMatchObject({
         kind: "read",
-        as: signatureReading,
+        renderer: signatureRenderer,
         value: {
-          link: signature.link,
-          signedIdentity: { identity: { identifier: keys.encode(root.publicKey).link } },
-          key: { link: keys.encode(agent.publicKey).link },
-          signedObject: body.link,
+          signature: {
+            link: signature.link,
+            signedIdentity: { identity: { identifier: keys.encode(root.publicKey).link } },
+            key: { link: keys.encode(agent.publicKey).link },
+          },
+          object: {
+            link: body.link,
+            rendering: { status: "fulfilled", value: { reading: { kind: "read", renderer: bodyRenderer } } },
+          },
         },
       });
     },
@@ -107,8 +116,8 @@ describe("the reading of a blob", () => {
     const { reading } = await readRendering(new TaggedObject(signature.object, reader));
     expect(reading).toMatchObject({
       kind: "read",
-      as: signatureReading,
-      value: { link: signature.link },
+      renderer: signatureRenderer,
+      value: { signature: { link: signature.link } },
     });
   });
 
@@ -121,7 +130,7 @@ describe("the reading of a blob", () => {
     });
     expect(await readingOf(altered, ...(await readClosureBlobs(signature.object)))).toEqual({
       kind: "unread",
-      as: signatureReading,
+      renderer: signatureRenderer,
       error: new Error(`the signature does not verify for ${body.link}`),
     });
   });

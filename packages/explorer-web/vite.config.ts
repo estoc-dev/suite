@@ -1,5 +1,4 @@
-import { fileURLToPath } from "node:url";
-import { sandboxFrameScript } from "@estoc/sandbox-frame/vite";
+import { inspectorFrameScript } from "@estoc/inspector/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
@@ -7,7 +6,7 @@ const runtimeOrigin = "http://127.0.0.1:4750";
 const port = 4751;
 
 export default defineConfig({
-  plugins: [react(), sandboxFrameScript(fileURLToPath(new URL("./src/frame.ts", import.meta.url)))],
+  plugins: [react(), inspectorFrameScript()],
   build: {
     rolldownOptions: { input: ["index.html", "socket.html"] },
   },

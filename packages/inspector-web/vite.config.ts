@@ -1,9 +1,8 @@
-import { fileURLToPath } from "node:url";
-import { sandboxFrameScript } from "@estoc/sandbox-frame/vite";
+import { inspectorFrameScript } from "@estoc/inspector/vite";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  plugins: [sandboxFrameScript(fileURLToPath(new URL("./src/frame.ts", import.meta.url)))],
+  plugins: [inspectorFrameScript()],
   test: {
     include: ["test/**/*.test.ts"],
   },

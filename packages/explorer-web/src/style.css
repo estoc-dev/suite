@@ -1,4 +1,5 @@
 @import "@estoc/palette/palette.css";
+@import "@estoc/inspector/inspector.css";
 
 :root {
   --header-height: 56px;
@@ -14,15 +15,8 @@ body {
   margin: 0;
 }
 
-h1,
-p,
-dl,
-dd,
-ul {
-  margin: 0;
-}
-
 h1 {
+  margin: 0;
   font-size: var(--text-title);
   font-weight: 600;
   line-height: var(--leading-heading);
@@ -35,54 +29,11 @@ h2 {
   line-height: var(--leading-heading);
 }
 
-.mono {
-  font-family: var(--font-mono);
-  font-size: var(--text-mono);
-  overflow-wrap: anywhere;
-}
-
-.muted,
-.note {
-  color: var(--ink-soft);
-}
-
-.note,
-.problem {
-  font-size: var(--text-small);
-}
-
-.data-links {
-  padding: 0;
-  margin-top: var(--space-2);
-  list-style: none;
-}
-
-.problem,
 .failure {
   color: var(--alarm);
-}
-
-.failure {
   padding: var(--space-4) var(--inset-page);
   background: var(--surface);
   border-bottom: 1px solid var(--line);
-}
-
-/* why: two names that differ in their spaces alone are shown as two. */
-th,
-.name,
-.key,
-.string {
-  white-space: pre-wrap;
-}
-
-.bytes {
-  color: var(--ink-soft);
-}
-
-.link {
-  color: var(--accent);
-  text-underline-offset: 0.15em;
 }
 
 .places .link {
@@ -91,12 +42,6 @@ th,
 
 .places .link:hover {
   text-decoration: underline;
-}
-
-.link:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: var(--radius-control);
 }
 
 header {
@@ -144,141 +89,9 @@ main {
   padding: var(--inset-page);
 }
 
-.card {
-  overflow-x: auto;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-}
-
-/* why: a wide table of fields scrolls alone, so the text and the buttons beside it in its card stay in place. */
-.fields {
-  overflow-x: auto;
-}
-
-.card > .note,
-.dump {
-  padding: var(--inset-card);
-}
-
-.head {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: var(--space-3) var(--space-6);
-  padding: var(--inset-card);
-}
-
-.head dt {
-  color: var(--ink-soft);
-}
-
-.title {
-  font-weight: 600;
-}
-
-.head + .note,
-.dump {
-  border-top: 1px solid var(--line);
-}
-
-.dump {
-  background: var(--ground);
-}
-
-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-th,
-.band {
-  padding: var(--inset-row);
-  border-bottom: 1px solid var(--line);
-  background: var(--ground);
-  color: var(--ink-soft);
-  font-size: var(--text-label);
-  font-weight: 500;
-  text-align: left;
-}
-
-td {
-  padding: var(--inset-row);
-  border-bottom: 1px solid var(--line);
-  vertical-align: top;
-  white-space: nowrap;
-}
-
-tr:last-child td {
-  border-bottom: 0;
-}
-
 [data-type="integer"] {
   text-align: right;
   font-variant-numeric: tabular-nums;
-}
-
-td .address {
-  display: block;
-  max-width: 24ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.items {
-  padding: 0;
-  list-style: none;
-}
-
-.fields th,
-.band {
-  border-top: 1px solid var(--line);
-}
-
-.fields td:nth-child(2) {
-  min-width: 240px;
-  white-space: normal;
-}
-
-.name {
-  font-weight: 600;
-  overflow-wrap: normal;
-}
-
-.slot {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.part {
-  padding-left: var(--space-4);
-  border-left: 2px solid var(--line);
-}
-
-.line {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-4);
-}
-
-.line > :last-child {
-  min-width: 0;
-}
-
-.key {
-  flex-shrink: 0;
-  max-width: 50%;
-  color: var(--ink-soft);
-}
-
-.reading > .note,
-.reading > .problem {
-  padding: var(--inset-card);
-}
-
-.reading > .head + .note {
-  padding-top: 0;
-  border-top: 0;
 }
 
 .turns {
@@ -375,7 +188,6 @@ button:disabled {
   padding: var(--inset-card);
 }
 
-.card > .problem,
 .card > .remaining {
   padding: var(--inset-card);
 }

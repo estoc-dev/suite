@@ -1,4 +1,5 @@
 import type { ListDescription } from "@estoc/app";
+import { InspectorPageContext, messageOf, ReadingListener } from "@estoc/inspector";
 import {
   Fragment,
   type ReactNode,
@@ -15,13 +16,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { ActionView } from "./action-view.tsx";
 import { ActionsView } from "./actions-view.tsx";
 import { BlobView } from "./blob-view.tsx";
+import { composeInspectorPage } from "./inspector-page.ts";
 import { LinksView } from "./links-view.tsx";
 import { ListView } from "./list-view.tsx";
 import { actionsPlace, fragmentOf, type HistoryEntryID, type Place, placeIn, schemasPlace } from "./place.ts";
 import { findShownList, PlaceReader, type PlaceSource, type ShownPlace } from "./place-reading.ts";
-import { ReadingListener } from "./reading-view.tsx";
-import { FrameScript } from "./sandbox-frame-view.tsx";
-import { messageOf } from "./text.ts";
 
 const failureView = (error: unknown): ReactNode => (
   <p className="problem" role="alert">
@@ -224,9 +223,9 @@ export function showApp(container: Element, source: PlaceSource, frameScript: st
   const root = createRoot(container);
   flushSync(() =>
     root.render(
-      <FrameScript value={frameScript}>
+      <InspectorPageContext value={composeInspectorPage(frameScript)}>
         <App source={source} />
-      </FrameScript>,
+      </InspectorPageContext>,
     ),
   );
   return root;

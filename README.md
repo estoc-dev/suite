@@ -65,7 +65,7 @@ Schemas are specified in [docs/schema.md](docs/schema.md).
   receives a bundle from elsewhere and tells when it came.
 - `@estoc/inspector`: what a link reads as by what the blob says of
   itself, with no schema in hand: its fields, the schema it names and the
-  links in its data.
+  links in its data; with the views in React that show it on a page.
 - `@estoc/inspector-web`: a page that opens a bundle and shows what the
   inspector reads of its blobs, from the root along the links.
 - `@estoc/channel`: a channel that carries whole messages between two

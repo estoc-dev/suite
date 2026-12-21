@@ -1,8 +1,7 @@
 import type { ListDescription } from "@estoc/app";
+import { quantityOf, ValueView } from "@estoc/inspector";
 import type { ListPage } from "./list-page.ts";
 import { fragmentOf, type ListPlace } from "./place.ts";
-import { quantityOf } from "./text.ts";
-import { valueView } from "./value-view.tsx";
 
 function orderTold({ order }: ListDescription): string {
   const fields = order.map(({ field, isDescending }) => (isDescending ? `${field} (descending)` : field));
@@ -36,7 +35,7 @@ export function ListView({ list, page }: { list: ListDescription; page: ListPage
                 <tr key={rowIndex}>
                   {page.columns.map((column, index) => (
                     <td key={column.name} data-type={column.field.type}>
-                      {valueView(row[index], column.field)}
+                      <ValueView value={row[index]} type={column.field} />
                     </td>
                   ))}
                 </tr>

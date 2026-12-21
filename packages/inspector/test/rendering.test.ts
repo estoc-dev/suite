@@ -14,36 +14,34 @@ import {
 import { schema, string } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
 import { readClosureBlobs } from "../../identity/test/fixtures.ts";
-import { readBlobPage } from "../src/blob-page.ts";
 import { bodyReading } from "../src/body-reading.tsx";
+import { readRendering } from "../src/rendering.ts";
 import { signatureReading } from "../src/signature-reading.tsx";
-import { readerOf, readStoreBlob } from "./fixtures.ts";
+import { objectWithBlobs } from "./fixtures.ts";
 
-const pageAt = async (blob: Blob, others: readonly Blob[] = []) =>
-  readBlobPage(await readStoreBlob(readerOf(blob, ...others), blob.link));
-
-const readingAt = async (blob: Blob, others: readonly Blob[] = []) => (await pageAt(blob, others)).reading;
+const readingOf = async (object: TaggedObject, ...blobs: readonly Blob[]) =>
+  (await readRendering(objectWithBlobs(object, ...blobs))).reading;
 
 const body = encodeMarkdownBody("## Identity\n");
 
-async function expectFramedBody(blob: Blob, others: readonly Blob[]): Promise<void> {
-  const bodyBlobs = readerOf(blob, ...others);
+async function expectFramedBody(object: TaggedObject): Promise<void> {
+  const blobs = new Closure(object, [markdownBodySchema, schemaRoot]);
   let isClosed = false;
   const source: Reader = {
     get(link) {
       if (isClosed) throw new Error("the source is closed");
-      return bodyBlobs.get(link);
+      return blobs.get(link);
     },
   };
-  const { reading } = await readBlobPage(await readStoreBlob(source, blob.link));
+  const { reading } = await readRendering(new TaggedObject(object, source));
   assert(reading?.kind === "read");
   expect(reading.as).toBe(bodyReading);
   const framedBody = reading.value;
   assert.instanceOf(framedBody, TaggedObject);
-  expect(framedBody.link).toBe(blob.link);
+  expect(framedBody.link).toBe(object.link);
   isClosed = true;
   expect(new Set((await Closure.readFrom(framedBody)).blobs.keys())).toEqual(
-    new Set([blob, ...others].map(({ link }) => link)),
+    new Set([object, markdownBodySchema, schemaRoot].map(({ link }) => link)),
   );
 }
 
@@ -54,32 +52,32 @@ const agent = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2));
 const signedIdentity = await publish(root, { agents: [agent.publicKey], at: 1763078400000 });
 const signature = await signatures.sign(body, agent, signedIdentity);
 
-describe("the page of a blob", () => {
+describe("the rendering of a blob", () => {
   it("holds the blob, read as an object where it is one", async () => {
-    const { inspection } = await pageAt(body, [markdownBodySchema, schemaRoot]);
+    const { inspection } = await readRendering(objectWithBlobs(body, markdownBodySchema, schemaRoot));
     expect(inspection).toMatchObject({ link: body.link, data: body.data });
   });
 
   it("holds no reading for bytes that are not an object", async () => {
     const blob = new Blob(Uint8Array.of(0, 10, 255));
-    expect(await readBlobPage(blob)).toEqual({ inspection: blob, reading: undefined });
+    expect(await readRendering(blob)).toEqual({ inspection: blob, reading: undefined });
   });
 });
 
 describe("the reading of a blob", () => {
   it("is a Markdown body left to its frame, which reads its closure with no further read of the source", async () => {
-    await expectFramedBody(body, [markdownBodySchema, schemaRoot]);
+    await expectFramedBody(body);
   });
 
   it("is none for an object of a schema of the same title that has another field", async () => {
     const lookalike = schema("Markdown Body", { text: string(), more: string() });
     const object = encodeObject(lookalike, { text: "## Identity\n", more: "" });
-    expect(await readingAt(object, [lookalike, schemaRoot])).toBeUndefined();
+    expect(await readingOf(object, lookalike, schemaRoot)).toBeUndefined();
   });
 
   it("is left to its frame with its closure, for a body whose data does not fit its schema", async () => {
     const misfit = new Blob(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
-    await expectFramedBody(misfit, [markdownBodySchema, schemaRoot]);
+    await expectFramedBody(new TaggedObject(misfit, new Map()));
   });
 
   it.each(schemes)(
@@ -89,7 +87,7 @@ describe("the reading of a blob", () => {
       const agent = SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(2));
       const signedIdentity = await publish(root, { agents: [agent.publicKey], at: 1763078400000 });
       const signature = await signatures.sign(body, agent, signedIdentity);
-      expect(await readingAt(signature.object, await readClosureBlobs(signature.object))).toMatchObject({
+      expect(await readingOf(signature.object, ...(await readClosureBlobs(signature.object)))).toMatchObject({
         kind: "read",
         as: signatureReading,
         value: {
@@ -104,12 +102,10 @@ describe("the reading of a blob", () => {
 
   it("is the signature where the reader gives a later identity version that does not list its key", async () => {
     const later = await publish(root, { prior: signedIdentity, at: 1763164800000 });
-    expect(
-      await readingAt(signature.object, [
-        ...(await readClosureBlobs(signature.object)),
-        ...(await readClosureBlobs(later.object)),
-      ]),
-    ).toMatchObject({
+    const blobs = [...(await readClosureBlobs(signature.object)), ...(await readClosureBlobs(later.object))];
+    const reader = new Map(blobs.map((blob) => [blob.link, blob]));
+    const { reading } = await readRendering(new TaggedObject(signature.object, reader));
+    expect(reading).toMatchObject({
       kind: "read",
       as: signatureReading,
       value: { link: signature.link },
@@ -123,7 +119,7 @@ describe("the reading of a blob", () => {
       object: Reference.fromBlob(body),
       signature: bytes,
     });
-    expect(await readingAt(altered, await readClosureBlobs(signature.object))).toEqual({
+    expect(await readingOf(altered, ...(await readClosureBlobs(signature.object)))).toEqual({
       kind: "unread",
       as: signatureReading,
       error: new Error(`the signature does not verify for ${body.link}`),

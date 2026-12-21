@@ -4,15 +4,18 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
 import { bodyReading } from "../src/body-reading.tsx";
-import type { Reading, ReadingAs } from "../src/reading.ts";
+import { InspectorPageContext } from "../src/inspector-page.ts";
+import { type Reading, type ReadingAs, readingOf } from "../src/reading.ts";
 import { ReadingListener, ReadingView } from "../src/reading-view.tsx";
-import { FrameScript } from "../src/sandbox-frame-view.tsx";
 import { signatureReading } from "../src/signature-reading.tsx";
+import { inspectorPage } from "./fixtures.ts";
 
 const { publish, signatures } = loadIdentity([ed25519]);
 const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
 const signedIdentity = await publish(root, { at: 0 });
 const body = encodeMarkdownBody("a *word*");
+const framedReading = await readingOf(body, [bodyReading]);
+assert(framedReading?.kind === "read");
 const signature = await signatures.sign(body, root, signedIdentity);
 
 function renderReading(
@@ -24,11 +27,11 @@ function renderReading(
   const reactRoot = createRoot(view);
   flushSync(() =>
     reactRoot.render(
-      <FrameScript value="">
+      <InspectorPageContext value={inspectorPage}>
         <ReadingListener value={listenToReading}>
           <ReadingView reading={reading} />
         </ReadingListener>
-      </FrameScript>,
+      </InspectorPageContext>,
     ),
   );
   onTestFinished(() => {
@@ -58,7 +61,7 @@ describe("the view of a reading", () => {
   });
 
   it("puts a body in a frame, and not its markup in the page, and says it is being read till the frame answers", () => {
-    const view = viewOf({ kind: "read", as: bodyReading, value: { link: body.link, blobs: [body] } });
+    const view = viewOf(framedReading);
     expect(textsOf(view, ".band")).toEqual(["Being read by this page as the body of a post"]);
     expect(view.querySelectorAll("iframe")).toHaveLength(1);
     expect(view.querySelector("em")).toBeNull();
@@ -106,15 +109,14 @@ describe("the view of a reading", () => {
 
   it("fails the reading that it left to the frame of a body as it is taken out", async () => {
     let isRead: Promise<void> | undefined;
-    const { reactRoot } = renderReading(
-      { kind: "read", as: bodyReading, value: { link: body.link, blobs: [body] } },
-      (reading) => {
-        isRead = reading;
-        return () => {};
-      },
-    );
+    const { view, reactRoot } = renderReading(framedReading, (reading) => {
+      isRead = reading;
+      return () => {};
+    });
     assert.exists(isRead);
+    expect(view.querySelectorAll("iframe")).toHaveLength(1);
     reactRoot.unmount();
+    expect(view.querySelectorAll("iframe")).toHaveLength(0);
     await expect(isRead).rejects.toThrow();
   });
 

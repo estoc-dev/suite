@@ -153,7 +153,7 @@ describe("the session of an action", () => {
     expect(["words", "note"].map((field) => session.textOf(field))).toEqual(["goodbye", "set since"]);
   });
 
-  it("reads the page of its result of the result alone, which holds the schema it is written to", async () => {
+  it("reads the schema of its result through the object that the action returned", async () => {
     const session = await sessionOf(greet);
     session.setText("words", "hello");
     session.setText("to", entry.link);
@@ -161,7 +161,7 @@ describe("the session of an action", () => {
     const { state } = session;
     assert(state?.kind === "performed");
     const result = encodeObject(greetingSchema, { text: "hello!", to: Reference.fromBlob(entry) });
-    expect(await state.resultPage).toMatchObject({
+    expect(await state.resultRendering).toMatchObject({
       status: "fulfilled",
       value: { inspection: { link: result.link, data: result.data, schema: { link: greetingSchema.link } } },
     });

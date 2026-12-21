@@ -2,7 +2,7 @@ import { type Client, type Growth, receiveBundleFile } from "@estoc/app";
 import { type ChatMessageData, writeTextMessage } from "@estoc/chat";
 import { type RecordedContactData, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
 import type { signatureSchema } from "@estoc/identity";
-import { type DataObject, type Link, LinkValue } from "@estoc/object";
+import type { DataObject, Link, LinkValue } from "@estoc/object";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cardFileIn, cardFragmentOf } from "./card-link.ts";
 import { type ChatReading, readChat, type WrittenCard } from "./chat-reading.ts";
@@ -227,13 +227,15 @@ function ConversationView({
   // biome-ignore lint/correctness/useExhaustiveDependencies: the list goes to its last message as it comes to show another conversation or another message, and stays where it was scrolled to otherwise.
   useLayoutEffect(() => {
     if (list.current !== null) list.current.scrollTop = list.current.scrollHeight;
-  }, [conversation.other, conversation.messages.length]);
+  }, [conversation.other.link, conversation.messages.length]);
   const ownUnsentCards = conversation.ownGivenCards.filter(({ outboundBundle }) => outboundBundle === undefined);
   return (
     <section className="conversation">
-      <header className="foot" title={conversation.other}>
-        <h2>{conversation.cardOfOther?.name ?? shortNameOf(conversation.other)}</h2>
-        {conversation.cardOfOther !== undefined && <span className="muted">{shortNameOf(conversation.other)}</span>}
+      <header className="foot" title={conversation.other.link}>
+        <h2>{conversation.cardOfOther?.name ?? shortNameOf(conversation.other.link)}</h2>
+        {conversation.cardOfOther !== undefined && (
+          <span className="muted">{shortNameOf(conversation.other.link)}</span>
+        )}
       </header>
       <ol ref={list} className="messages">
         {conversation.messages.map((message) => (
@@ -288,20 +290,20 @@ function Peers({
       {children}
       <ul>
         {conversations.map((conversation) => (
-          <li key={conversation.other}>
+          <li key={conversation.other.link}>
             <button
               type="button"
               className="peer"
-              title={conversation.other}
-              aria-current={conversation.other === shownOther ? "true" : undefined}
-              onClick={() => onPick(conversation.other)}
+              title={conversation.other.link}
+              aria-current={conversation.other.link === shownOther ? "true" : undefined}
+              onClick={() => onPick(conversation.other.link)}
             >
               {conversation.cardOfOther === undefined ? (
-                shortNameOf(conversation.other)
+                shortNameOf(conversation.other.link)
               ) : (
                 <>
                   <span className="name">{conversation.cardOfOther.name}</span>
-                  <span className="muted">{shortNameOf(conversation.other)}</span>
+                  <span className="muted">{shortNameOf(conversation.other.link)}</span>
                 </>
               )}
             </button>
@@ -331,7 +333,7 @@ function StartedChat({
   const conversations = conversationsOf(self, reading);
   const listedConversations = [...conversations.contacts, ...conversations.others];
   const [pickedOther, setPickedOther] = useState<Link<unknown>>();
-  const shownConversation = listedConversations.find(({ other }) => other === pickedOther);
+  const shownConversation = listedConversations.find(({ other }) => other.link === pickedOther);
   const sends = useSends((message) => source.perform(sendMessage, { message }));
 
   async function giveOwnCardTo(to: RecordedContactData["identifier"]) {
@@ -339,8 +341,8 @@ function StartedChat({
     return (await source.perform(writeMessage, request)).result.data.message;
   }
 
-  async function write(to: Link<unknown>, text: string): Promise<void> {
-    const request = { actor: writtenCard.signedIdentity, to: new LinkValue(to), text };
+  async function write(to: LinkValue<unknown>, text: string): Promise<void> {
+    const request = { actor: writtenCard.signedIdentity, to, text };
     const { message } = (await source.perform(writeTextMessage, request)).result.data;
     void sends.start(message);
   }
@@ -364,7 +366,7 @@ function StartedChat({
         <Peers
           label="Contacts"
           conversations={conversations.contacts}
-          shownOther={shownConversation?.other}
+          shownOther={shownConversation?.other.link}
           onPick={setPickedOther}
         >
           {conversations.contacts.length === 0 && (
@@ -375,7 +377,7 @@ function StartedChat({
           <Peers
             label="Others"
             conversations={conversations.others}
-            shownOther={shownConversation?.other}
+            shownOther={shownConversation?.other.link}
             onPick={setPickedOther}
           />
         )}
@@ -388,8 +390,8 @@ function StartedChat({
             .filter(({ cardOfOther }) => cardOfOther !== undefined)
             .map((conversation) => (
               <MessageForm
-                key={conversation.other}
-                isShown={conversation.other === shownConversation.other}
+                key={conversation.other.link}
+                isShown={conversation.other.link === shownConversation.other.link}
                 onWrite={(text) => write(conversation.other, text)}
               />
             ))}

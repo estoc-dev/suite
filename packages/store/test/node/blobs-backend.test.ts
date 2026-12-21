@@ -89,7 +89,7 @@ describe("a store whose backend has its blobs in a file", () => {
     const path = await makeTemporaryPath();
     const store = new Store(openBlobs(path));
     const note = encodeObject(anything, { text: "hello" });
-    await store.commit({ roots: [note.link], blobs: [note, ...anything.blobs] });
+    await store.commit({ roots: [note] });
     const file = new DatabaseSync(path);
     onTestFinished(() => file.close());
     file.prepare("UPDATE blobs SET bytes = ? WHERE link = ?").run(new TextEncoder().encode("changed"), note.link);
@@ -103,9 +103,11 @@ describe("a store with nothing made to query it", () => {
     const backend = new BlobsBackend(nodeDatabase(path));
     const store = new Store(backend);
     const note = encodeObject(anything, { text: "hello" });
-    await store.commit({ roots: [note.link], blobs: [note, ...anything.blobs] });
+    await store.commit({ roots: [note] });
     expect(await store.get(note.link)).toMatchObject({ bytes: note.bytes });
-    expect([...(await Closure.readFrom(store, note.link)).blobs.keys()]).toContain(anything.link);
+    expect([...(await Closure.readFrom(await (await store.snapshot()).readObject(note.link))).blobs.keys()]).toContain(
+      anything.link,
+    );
     backend.close();
     expect(await readdir(dirname(path))).toEqual(["store.db"]);
   });

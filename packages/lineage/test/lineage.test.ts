@@ -1,4 +1,15 @@
-import { type Blob, Closure, encodeObject, type Link, LinkValue, readObject, type TaggedObject } from "@estoc/object";
+import {
+  BareLink,
+  Blob,
+  Closure,
+  encodeObject,
+  type Link,
+  LinkValue,
+  ObjectValue,
+  objectFormat,
+  schemaRoot,
+  TaggedObject,
+} from "@estoc/object";
 import { link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { Lineage, type LineageNodeObject, lineageNodeSchema, readLineage } from "../src/index.ts";
@@ -25,8 +36,8 @@ describe("a lineage", () => {
   it("is refused when its head is written to another schema of the same fields", () => {
     const trunk = Lineage.startingWith(first);
     const head = encodeObject(nodeSchemaTitled("Draft Node"), {
-      previous: new LinkValue(trunk.link),
-      item: new LinkValue(second.link),
+      previous: new LinkValue(trunk.object),
+      item: new LinkValue(second),
     });
     // @ts-expect-error: an object of Draft Node is not one of Lineage Node.
     expect(() => new Lineage(head, trunk)).toThrow(`is written to ${head.type}, not to ${lineageNodeSchema.link}`);
@@ -46,7 +57,7 @@ describe("a lineage", () => {
   it("reads as its closure its nodes, the closure of its schema and the closures of its items", async () => {
     const lineage = Lineage.startingWith(first).appending(second).appending(second);
     expect(new Set(linksOf(await readClosureBlobs(lineage.object)))).toEqual(
-      new Set(linksOf([...lineage.nodes, ...lineageNodeSchema.blobs, first, second, ...note.blobs])),
+      new Set(linksOf([...lineage.nodes, lineageNodeSchema, schemaRoot, first, second, note, schemaRoot])),
     );
   });
 });
@@ -57,7 +68,7 @@ describe("a lineage started with an item", () => {
     expect(lineage.nodes).toEqual([lineage.object]);
     expect(lineage.first).toBe(lineage.object);
     expect(lineage.previous).toBeUndefined();
-    expect(lineage.object.data).toEqual({ item: new LinkValue(first.link) });
+    expect(lineage.object.data).toEqual({ item: new LinkValue(first) });
     expect(lineage.items).toEqual([first.link]);
   });
 
@@ -76,8 +87,8 @@ describe("appending an item", () => {
     expect(linksOf(extendedLineage.nodes)).toEqual([initialLineage.link, extendedLineage.link]);
     expect(extendedLineage.first).toBe(initialLineage.first);
     expect(extendedLineage.object.data).toEqual({
-      previous: new LinkValue(initialLineage.link),
-      item: new LinkValue(second.link),
+      previous: new LinkValue(initialLineage.object),
+      item: new LinkValue(second),
     });
     expect(extendedLineage.items).toEqual([first.link, second.link]);
   });
@@ -108,8 +119,7 @@ describe("appending an item", () => {
 describe("reading a lineage", () => {
   it("gives back the nodes and items of one built by appending, from its closure", async () => {
     const builtLineage = Lineage.startingWith(first).appending(second).appending(third);
-    const closure = await Closure.readFrom(builtLineage.object);
-    const loadedLineage = await readLineage(await readObject(closure, builtLineage.link));
+    const loadedLineage = await readLineage((await Closure.readFrom(builtLineage.object)).root);
     expect(loadedLineage.previous?.link).toBe(builtLineage.previous?.link);
     expect(linksOf(loadedLineage.nodes)).toEqual(linksOf(builtLineage.nodes));
     expect(loadedLineage.first.link).toBe(builtLineage.first.link);
@@ -121,19 +131,22 @@ describe("reading a lineage", () => {
     const lineage = middle.appending(third);
     const blobs = byLink(await readClosureBlobs(lineage.object));
     blobs.delete(middle.link);
-    await expect(readLineage(await readObject(blobs, lineage.link))).rejects.toThrow(
+    await expect(readLineage(new TaggedObject(new Blob(lineage.object.bytes), blobs))).rejects.toThrow(
       `no blob is given for ${middle.link}`,
     );
   });
 
   it("refuses a lineage whose previous names an object of another schema", async () => {
-    const head = encodeObject(lineageNodeSchema, {
-      // biome-ignore lint/nursery/noUnsafeTypeAssertion: a lineage written elsewhere can name under previous an object of another schema.
-      previous: new LinkValue(first.link as Link<never>),
-      item: new LinkValue(second.link),
-    });
-    const blobs = byLink([head, ...lineageNodeSchema.blobs, first, note]);
-    await expect(readLineage(await readObject(blobs, head.link))).rejects.toThrow(
+    const head = new Blob(
+      objectFormat.encode(
+        new ObjectValue(lineageNodeSchema.link, {
+          previous: new BareLink(first.link),
+          item: new BareLink(second.link),
+        }),
+      ),
+    );
+    const blobs = byLink([lineageNodeSchema, schemaRoot, first, note]);
+    await expect(readLineage(new TaggedObject(head, blobs))).rejects.toThrow(
       `the object is written to ${note.link}, not to ${lineageNodeSchema.link}`,
     );
   });

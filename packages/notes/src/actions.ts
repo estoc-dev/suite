@@ -8,13 +8,13 @@ import { type NoteObject, type NoteVersionObject, noteSchema } from "./schema.ts
 export const writeNote = actionOver(
   schema("Write Note", { text: string() }),
   schema("Written Note", { note: link<NoteObject>() }),
-  async ({ text }, tasks) => ({ note: new LinkValue((await tasks.run(new RecordNoteTask(text))).link) }),
+  async ({ text }, tasks) => ({ note: new LinkValue(await tasks.run(new RecordNoteTask(text))) }),
 );
 
 export const reviseNote = actionOver(
   schema("Revise Note", { note: link<NoteObject>(), text: string() }),
   schema("Revised Note", { version: link<NoteVersionObject>() }),
   async ({ note, text }, tasks) => ({
-    version: new LinkValue((await tasks.run(new RecordNoteVersionTask(note.link, text))).link),
+    version: new LinkValue(await tasks.run(new RecordNoteVersionTask(note.link, text))),
   }),
 ).taking("note", noteSchema);

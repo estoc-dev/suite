@@ -1,6 +1,5 @@
 import { Client, Runtime } from "@estoc/app";
 import { portChannel } from "@estoc/channel";
-import { LinkValue } from "@estoc/object";
 import { FunctionTable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -48,7 +47,7 @@ describe("a client of the notes app", () => {
     expect(rowCount).toBe(2);
     expect(rows.map(({ data }) => [data.note, data.text])).toEqual([
       [eggs, "eggs"],
-      [new LinkValue(milk.link), "milk, bread"],
+      [milk, "milk, bread"],
     ]);
   });
 });

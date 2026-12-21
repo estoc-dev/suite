@@ -4,12 +4,10 @@ import {
   DataObject,
   digestOf,
   encodeObject,
-  HeldBlobs,
   LinkValue,
   ObjectValue,
   objectFormat,
   type Reader,
-  readObject,
   TaggedObject,
   type ValueMap,
 } from "@estoc/object";
@@ -34,11 +32,18 @@ import {
   solanaOffchain,
 } from "../src/index.ts";
 import { Signature } from "../src/signature.ts";
-import { byLink as blobsByLink, readClosureBlobs, readFromClosureOf, schemes, sortedLinksOf } from "./fixtures.ts";
+import {
+  byLink as blobsByLink,
+  objectReading,
+  readClosureBlobs,
+  readFromClosureOf,
+  schemes,
+  sortedLinksOf,
+} from "./fixtures.ts";
 
 const { identities, keys, signatures, publish } = identityKit;
-const verifySignature = async (blob: Blob, blobs: Reader = new Map()) =>
-  signatures.verify(new DataObject(new TaggedObject(blob, blobs), signatureSchema));
+const verifySignature = async (blob: Blob, blobs: Reader | Promise<Reader> = new Map()) =>
+  signatures.verify(new DataObject(new TaggedObject(blob, await blobs), signatureSchema));
 
 const signer = (scheme: CurveScheme, fill = 1) => SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 const key = (scheme: CurveScheme, fill = 1) => signer(scheme, fill).publicKey;
@@ -47,7 +52,8 @@ const encodeSignatureBytes = (signingKey: PublicKey, schemeSignature: Uint8Array
 const encodeSignature = (data: ValueMap) => new Blob(objectFormat.encode(new ObjectValue(signatureSchema.link, data)));
 const rewriteSignature = (signature: Signature, change: ValueMap) =>
   encodeSignature({ ...signature.object.data, ...change });
-const byLink = (...identities: SignedIdentity[]) => new HeldBlobs(identities.map(({ object }) => object));
+const byLink = async (...identities: SignedIdentity[]) =>
+  blobsByLink((await Promise.all(identities.map(({ object }) => readClosureBlobs(object)))).flat());
 const identityOf = (signature: Signature) => byLink(signature.signedIdentity);
 const sign = async (object: Blob, by: Signer) => signatures.sign(object, by, await publish(by, { at: 0 }));
 
@@ -79,7 +85,7 @@ describe("a signature", () => {
     const signature = await sign(hello, signer(ed25519));
     for (const other of [await publish(signer(ed25519, 2)), await publish(signer(solanaOffchain))]) {
       await expect(
-        verifySignature(rewriteSignature(signature, { signedIdentity: new LinkValue(other.link) }), byLink(other)),
+        verifySignature(rewriteSignature(signature, { signedIdentity: new LinkValue(other.object) }), byLink(other)),
       ).rejects.toThrow(/does not verify/);
     }
   });
@@ -87,7 +93,7 @@ describe("a signature", () => {
   it("is refused when it names another object", async () => {
     const signature = await sign(hello, signer(eip191));
     await expect(
-      verifySignature(rewriteSignature(signature, { object: new LinkValue(goodbye.link) }), identityOf(signature)),
+      verifySignature(rewriteSignature(signature, { object: new LinkValue(goodbye) }), identityOf(signature)),
     ).rejects.toThrow();
   });
 
@@ -97,7 +103,7 @@ describe("a signature", () => {
     const other = await publish(root, { at: 1 });
     const object = encodeObject(signatureSchema, {
       ...signature.object.data,
-      signedIdentity: new LinkValue(other.link),
+      signedIdentity: new LinkValue(other.object),
     });
     expect(() => new Signature(object, signature.signedIdentity)).toThrow(/does not link to/);
   });
@@ -123,8 +129,8 @@ describe("a signature", () => {
 
   it("over a note reads back from its object and the closure of its signed identity, with no blob of the note", async () => {
     const signature = await sign(hello, signer(eip191));
-    const blobs = [signature.object, ...(await readClosureBlobs(signature.signedIdentity.object))];
-    expect(await signatures.read(await readObject(blobsByLink(blobs), signature.link))).toEqual(signature);
+    const blobs = [signature.object, ...(await readClosureBlobs(signature.signedIdentity.object))] as const;
+    expect(await signatures.read(objectReading(...blobs))).toEqual(signature);
   });
 
   it("is refused without the blobs of its identity", async () => {
@@ -145,7 +151,7 @@ describe("a signature", () => {
     ],
     [
       "its identity in place of its signed identity",
-      (f) => ({ ...f, signedIdentity: new LinkValue(identities.encode(signer(ed25519).publicKey, { at: 0 }).link) }),
+      (f) => ({ ...f, signedIdentity: new LinkValue(identities.encode(signer(ed25519).publicKey, { at: 0 }).object) }),
     ],
   ])("is refused with %s", async (_, change) => {
     const signature = await sign(hello, signer(ed25519));
@@ -182,9 +188,9 @@ describe("a signature", () => {
       expect(new DataObject(signature.object, signatureSchema).link).toBe(signature.link);
     }
     const signature = await sign(hello, signer(ed25519));
-    const unverified = rewriteSignature(signature, { object: new LinkValue(goodbye.link) });
-    expect(new DataObject(new TaggedObject(unverified), signatureSchema).data).toMatchObject({
-      object: new LinkValue(goodbye.link),
+    const unverified = rewriteSignature(signature, { object: new LinkValue(goodbye) });
+    expect(new DataObject(new TaggedObject(unverified, new Map()), signatureSchema).data).toMatchObject({
+      object: new LinkValue(goodbye),
     });
     await expect(verifySignature(unverified, identityOf(signature))).rejects.toThrow(/does not verify/);
   });
@@ -252,7 +258,7 @@ describe("a signature by an agent", () => {
     const signature = await signatures.sign(hello, agent, signedIdentity);
     const other = await publish(signer(ed25519, 2), { agents: [agent.publicKey] });
     await expect(
-      verifySignature(rewriteSignature(signature, { signedIdentity: new LinkValue(other.link) }), byLink(other)),
+      verifySignature(rewriteSignature(signature, { signedIdentity: new LinkValue(other.object) }), byLink(other)),
     ).rejects.toThrow(/does not verify/);
   });
 });
@@ -276,7 +282,7 @@ describe("what a signature signs", () => {
     const signature = await signatures.sign(hello, agent, signedIdentity);
     expect((await verifySignature(signature.object, identityOf(signature))).link).toBe(signature.link);
     await expect(
-      verifySignature(rewriteSignature(signature, { signedIdentity: new LinkValue(other.link) }), byLink(other)),
+      verifySignature(rewriteSignature(signature, { signedIdentity: new LinkValue(other.object) }), byLink(other)),
     ).rejects.toThrow(/does not verify/);
   });
 
@@ -293,7 +299,7 @@ describe("what a signature signs", () => {
     const signedIdentity = await publish(signer(ed25519));
     const signature = await signatures.sign(hello, signer(ed25519), signedIdentity);
     const recast = rewriteSignature(signature, {
-      object: new LinkValue(signedIdentity.identity.link),
+      object: new LinkValue(signedIdentity.identity.object),
       signature: encodeSignatureBytes(signedIdentity.identity.root, signedIdentity.signature),
     });
     await expect(verifySignature(recast, byLink(signedIdentity))).rejects.toThrow(/does not verify/);
@@ -301,8 +307,8 @@ describe("what a signature signs", () => {
 });
 
 describe("the implementation of the signature schema", () => {
-  const read = async (blob: Blob, blobs: Reader = new Map()) =>
-    signatures.implementation.read(new DataObject(new TaggedObject(blob, blobs), signatureSchema));
+  const read = async (blob: Blob, blobs: Reader | Promise<Reader> = new Map()) =>
+    signatures.implementation.read(new DataObject(new TaggedObject(blob, await blobs), signatureSchema));
 
   it("reads a signature as verifying it does", async () => {
     const signature = await sign(hello, signer(ed25519));
@@ -320,7 +326,7 @@ describe("the implementation of the signature schema", () => {
 
   it("refuses a signature that does not verify", async () => {
     const signature = await sign(hello, signer(ed25519));
-    const unverified = rewriteSignature(signature, { object: new LinkValue(goodbye.link) });
+    const unverified = rewriteSignature(signature, { object: new LinkValue(goodbye) });
     await expect(read(unverified, identityOf(signature))).rejects.toThrow(/does not verify/);
   });
 

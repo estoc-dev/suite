@@ -1,6 +1,6 @@
 import type { Link, SchemaObject, ValueMap } from "@estoc/object";
 import type { Blobs, FunctionTable, Rows } from "@estoc/query";
-import { blobsAtRevision, type SqliteStore } from "@estoc/store";
+import { blobsAtRevision, type Snapshot, type SqliteStore } from "@estoc/store";
 import {
   attachDerivedDatabase,
   readLink,
@@ -13,7 +13,7 @@ import {
   sql,
 } from "@estoc/store/sqlite";
 import { columnNameOf } from "./columns.ts";
-import type { FilledTable, PutBlob } from "./filled-tables.ts";
+import type { FilledTable } from "./filled-tables.ts";
 import { type NodeTable, type StatementReading, tableOf } from "./node-tables.ts";
 import { dataOf, defineLinkFunctionOn } from "./row-link.ts";
 import { type RevisionRange, Statement } from "./statement.ts";
@@ -63,19 +63,22 @@ export class TablesBackend {
     ]);
   }
 
-  async rowsOf(rows: Rows<SchemaObject>, revision: number): Promise<Row[]> {
-    const keptRows = await this.#read(rows, revision, sql`*`);
+  /** must: `snapshot` is of the store that this was made on. */
+  async rowsOf(rows: Rows<SchemaObject>, snapshot: Snapshot): Promise<Row[]> {
+    const keptRows = await this.#read(rows, snapshot, sql`*`);
     return keptRows.map((row) => readRow(rows.rowSchema, row));
   }
 
-  async rowCountOf(rows: Blobs, revision: number): Promise<number> {
-    const [countRow] = await this.#read(rows, revision, sql`count(*) AS rowCount`);
+  /** must: `snapshot` is of the store that this was made on. */
+  async rowCountOf(rows: Blobs, snapshot: Snapshot): Promise<number> {
+    const [countRow] = await this.#read(rows, snapshot, sql`count(*) AS rowCount`);
     return readNumber(countRow?.rowCount);
   }
 
-  async #read(rows: Blobs, revision: number, columns: Sql): Promise<Record<string, SqliteValue>[]> {
+  async #read(rows: Blobs, snapshot: Snapshot, columns: Sql): Promise<Record<string, SqliteValue>[]> {
+    const { revision } = snapshot;
     const statement = new Statement(rows, { after: 0, upTo: revision }, this.#functions, () => undefined);
-    for (const table of statement.tables) await this.#fill(table, revision);
+    for (const table of statement.tables) await this.#fill(table, snapshot);
     return this.#runInTransaction(this.#sqlReading(statement.rowsDependenciesFirst, rows, revision, columns));
   }
 
@@ -84,12 +87,15 @@ export class TablesBackend {
    * the table meanwhile. A row is kept once however often it is given, and the revision only grows, so two
    * that fill the same table leave it whole.
    */
-  async #fill(table: FilledTable, revision: number): Promise<void> {
+  async #fill(table: FilledTable, snapshot: Snapshot): Promise<void> {
+    const { revision } = snapshot;
     const filledRevision = this.#revisionFilledOf(table.definition);
     if (filledRevision !== undefined && filledRevision >= revision) return;
     const sqlKeepingEach: Sql[][] = [];
-    for (const blob of this.#blobsPutBetween(filledRevision ?? 0, revision))
-      sqlKeepingEach.push(await table.sqlKeepingRowsOf(blob, this.#store));
+    for (const { link, firstRevision } of this.#blobsPutBetween(filledRevision ?? 0, revision))
+      sqlKeepingEach.push(
+        await table.sqlKeepingRowsOf({ blob: await snapshot.readBlob(link), revision: firstRevision }),
+      );
     this.#runInTransaction([table.sqlMaking, ...sqlKeepingEach.flat(), sqlNotingFilled(table.definition, revision)]);
   }
 
@@ -135,11 +141,14 @@ export class TablesBackend {
     return revisionRow && readNumber(revisionRow.revision);
   }
 
-  #blobsPutBetween(earlierRevision: number, revision: number): PutBlob[] {
+  #blobsPutBetween(
+    earlierRevision: number,
+    revision: number,
+  ): { readonly link: Link<unknown>; readonly firstRevision: number }[] {
     const blobs = this.#run(sql`SELECT * FROM (${blobsAtRevision(revision)}) WHERE revision > ${earlierRevision}`);
     return blobs.map((blob) => ({
       link: readLink(blob.link),
-      revision: readNumber(blob.revision),
+      firstRevision: readNumber(blob.revision),
     }));
   }
 

@@ -1,14 +1,15 @@
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
 import {
+  BareLink,
   Blob,
   isLink,
   type Link,
-  LinkValue,
   linksIn,
   memberOf,
   ObjectValue,
   objectFormat,
+  TaggedObject,
   type Value,
   type ValueMap,
 } from "../src/index.ts";
@@ -26,7 +27,8 @@ const objectHex = (fields: string, typeHex = linkHex(type)) => `${objectHead}${t
 const objectHexHolding = (value: string) => objectHex(`a16176${value}`);
 
 const decodeHex = (hex: string) => objectFormat.decode(hexToBytes(hex));
-const fieldsOfHex = (hex: string) => readFields(decodeHex(hex));
+const fieldsOfBytes = (bytes: Uint8Array) => readFields(new TaggedObject(objectFormat.decode(bytes), new Map()));
+const fieldsOfHex = (hex: string) => fieldsOfBytes(hexToBytes(hex));
 const encodeFields = (data: ValueMap) => objectFormat.encode(new ObjectValue(type, data));
 
 const valuesWritten: [string, Value, string][] = [
@@ -52,7 +54,7 @@ const valuesWritten: [string, Value, string][] = [
   ["false", false, "f4"],
   ["an array", [1, "a", [true]], "8301616181f5"],
   ["a map, its keys in the order of their bytes", { b: 1, aa: 3, a: 2 }, "a361610261620162616103"],
-  ["a link", new LinkValue(a), linkHex(a)],
+  ["a link", new BareLink(a), linkHex(a)],
   ["a hash that is bytes", hexToBytes(a.slice("sha256:".length)), `5820${a.slice("sha256:".length)}`],
 ];
 
@@ -103,7 +105,7 @@ describe("an object", () => {
 
   it("keeps a member named __proto__ as a member", () => {
     const source = JSON.parse('{"__proto__":{"__proto__":1}}');
-    const fields = readFields(objectFormat.decode(encodeFields(source)));
+    const fields = fieldsOfBytes(encodeFields(source));
     expect(Object.hasOwn(fields, "__proto__")).toBe(true);
     expect(Object.entries(fields)).toEqual([["__proto__", JSON.parse('{"__proto__":1}')]]);
   });
@@ -137,11 +139,6 @@ describe("the fields of an object", () => {
     expect(fieldsOfHex(objectHexHolding("01"))).toEqual({ v: 1 });
     expect(fieldsOfHex(objectHex("a2616101616201"))).toEqual({ a: 1, b: 1 });
     expect(fieldsOfHex(objectHex("a0"))).toEqual({});
-  });
-
-  it("are the same map each time a decoded object is read for them", () => {
-    const object = decodeHex(objectHex("a0"));
-    expect(readFields(object)).toBe(readFields(object));
   });
 });
 
@@ -250,17 +247,17 @@ describe("encoding", () => {
   it.each([1, 64, 100, 5000])("gives plain bytes, not a Node Buffer, around %i bytes", (length) => {
     const bytes = encodeFields({ v: new Uint8Array(length) });
     expect(Buffer.isBuffer(bytes)).toBe(false);
-    expect(readFields(objectFormat.decode(bytes))).toEqual({ v: new Uint8Array(length) });
+    expect(fieldsOfBytes(bytes)).toEqual({ v: new Uint8Array(length) });
   });
 
   it("refuses a field that nests too deep to be read, and writes one less deep", () => {
-    const nested = (levels: number): Value => (levels === 0 ? new LinkValue(a) : [nested(levels - 1)]);
+    const nested = (levels: number): Value => (levels === 0 ? new BareLink(a) : [nested(levels - 1)]);
     expect(objectFormat.decode(encodeFields({ v: nested(100) })).links).toEqual([type, a]);
     expect(() => encodeFields({ v: nested(1000) })).toThrow("nests too deep to be read");
   });
 
   it("refuses a link that is not one", () => {
-    expect(() => new LinkValue("sha256:ABC")).toThrow();
+    expect(() => new BareLink("sha256:ABC")).toThrow();
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: a caller outside TypeScript can give text that is no link.
     expect(() => objectFormat.encode(new ObjectValue("note" as Link<unknown>, {}))).toThrow();
   });
@@ -269,8 +266,8 @@ describe("encoding", () => {
 describe("the links in an object", () => {
   it("are the ones under the tag of a link, at every depth an object is read at, its type first", () => {
     const value = new ObjectValue(type, {
-      list: [new LinkValue(a), { nested: [new LinkValue(b)] }],
-      again: new LinkValue(b),
+      list: [new BareLink(a), { nested: [new BareLink(b)] }],
+      again: new BareLink(b),
     });
     expect(objectFormat.decode(objectFormat.encode(value)).links).toEqual([type, a, b, b]);
   });
@@ -329,7 +326,7 @@ describe("the links in an object", () => {
 
 describe("the links in the data of an object", () => {
   it("are those in the object less its type", () => {
-    expect([...linksIn({ list: [new LinkValue(a), { nested: [new LinkValue(b)] }] })]).toEqual([a, b]);
+    expect([...linksIn({ list: [new BareLink(a), { nested: [new BareLink(b)] }] })]).toEqual([a, b]);
   });
 });
 

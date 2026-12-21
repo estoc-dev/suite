@@ -11,6 +11,6 @@ export const receive = actionOver(
     // why: an inbox is found by its key and opens what it is given, so the post needs no transport.
     const inbox = await new Post(tasks, { transports: [] }).inbox(mailboxKey.link);
     const delivery = await inbox.receive(ciphertext);
-    return delivery === undefined ? {} : { inbound: new LinkValue(delivery.link) };
+    return delivery === undefined ? {} : { inbound: new LinkValue(delivery.object) };
   },
 ).taking("mailboxKey", mailboxKeySchema);

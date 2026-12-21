@@ -1,6 +1,6 @@
 import { signatureSchema } from "@estoc/identity";
 import { type Options, outboundSchema, UndeliveredMessage } from "@estoc/mailbox";
-import { type Link, LinkValue, readObject } from "@estoc/object";
+import { DataObject, type Link, LinkValue } from "@estoc/object";
 import { perform, ReceiveBundleTask } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
@@ -25,7 +25,7 @@ async function aliceWithContactBob(correspondents = new Correspondents()) {
 
 async function write(from: Correspondent, to: Correspondent, text = "hello") {
   const body = await writeNote(from, text);
-  return (await perform(from.tasks, writeMessage, writeRequestOf(from, to, body.link))).result.data;
+  return (await perform(from.tasks, writeMessage, writeRequestOf(from, to, body))).result.data;
 }
 
 const send = (from: Correspondent, written: Awaited<ReturnType<typeof write>>, environment = from.environment) =>
@@ -44,7 +44,9 @@ describe("Send Message", () => {
     expect(delivery?.bundle).toBe(written.message.link);
     const [listed] = await messagesIn(bob.queryable);
     assert.exists(listed);
-    expect((await readObject(bob.queryable.store, listed.body, noteSchema)).data.text).toBe("hi Bob");
+    expect(
+      new DataObject(await (await bob.queryable.store.snapshot()).readObject(listed.body), noteSchema).data.text,
+    ).toBe("hi Bob");
   });
 
   it("gives the Outbound that the store records of the message and of the mailbox", async () => {
@@ -52,9 +54,11 @@ describe("Send Message", () => {
     const written = await write(alice, bob);
     const { outbound } = (await send(alice, written)).result.data;
     expect(await recordedStatementsIn(alice.queryable)).toContain(outbound.link);
-    expect((await readObject(alice.queryable.store, outbound.link, outboundSchema)).data).toMatchObject({
+    expect(
+      new DataObject(await (await alice.queryable.store.snapshot()).readObject(outbound.link), outboundSchema).data,
+    ).toMatchObject({
       bundle: written.message,
-      mailbox: new LinkValue(bob.inbox.mailbox),
+      mailbox: new LinkValue(bob.mailbox),
     });
   });
 
@@ -114,7 +118,7 @@ describe("Send Message", () => {
 
   it("fails for a Signature that is not of a Message, and sends nothing", async () => {
     const { alice, bob } = await aliceWithContactBob();
-    await expect(send(alice, { message: new LinkValue(alice.card) })).rejects.toThrow(alice.card);
+    await expect(send(alice, { message: new LinkValue(alice.card) })).rejects.toThrow(alice.card.link);
     expect(bob.queue.take()).toEqual([]);
   });
 });
@@ -122,7 +126,8 @@ describe("Send Message", () => {
 describe("the mailbox that Send Message sends to", () => {
   const mailboxSentTo = async (from: Correspondent, to: Correspondent, written?: Awaited<ReturnType<typeof write>>) => {
     const { outbound } = (await send(from, written ?? (await write(from, to)))).result.data;
-    return (await readObject(from.queryable.store, outbound.link, outboundSchema)).data.mailbox.link;
+    return new DataObject(await (await from.queryable.store.snapshot()).readObject(outbound.link), outboundSchema).data
+      .mailbox.link;
   };
 
   async function bobWhoGaveAliceACard(correspondents = new Correspondents()) {

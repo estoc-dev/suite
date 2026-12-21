@@ -1,4 +1,4 @@
-import { Closure, encodeObject, LinkValue, readObject } from "@estoc/object";
+import { Closure, DataObject, encodeObject, LinkValue } from "@estoc/object";
 import { ascending, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
@@ -28,7 +28,7 @@ async function prepareSender() {
   const queue = network.queue();
   const mailbox = queue.mailbox(bob.publicKey);
   await tasksAt(queryable).run(new ReceiveBundleTask(mailbox));
-  await queryable.store.commit({ roots: [hello.link], blobs: [hello, ...note.blobs] });
+  await queryable.store.commit({ roots: [hello] });
   const environment = { transports: [network.transport] };
   return { queryable, tasks: new Tasks(queryable, () => 1000), queue, mailbox, environment };
 }
@@ -36,17 +36,20 @@ async function prepareSender() {
 describe("Send", () => {
   it("sends the closure of the root to the mailbox, and gives the Outbound of it at the time of its task", async () => {
     const { queryable, tasks, queue, mailbox, environment } = await prepareSender();
-    const request = { root: new LinkValue(hello.link), mailbox: new LinkValue(mailbox.link) };
+    const request = { root: new LinkValue(hello), mailbox: new LinkValue(mailbox) };
 
     const { result } = await perform(tasks, send, request, environment);
-    expect((await readObject(queryable.store, result.data.outbound.link, outboundSchema)).data).toEqual({
-      bundle: new LinkValue(hello.link),
-      mailbox: new LinkValue(mailbox.link),
+    expect(
+      new DataObject(await (await queryable.store.snapshot()).readObject(result.data.outbound.link), outboundSchema)
+        .data,
+    ).toEqual({
+      bundle: new LinkValue(hello),
+      mailbox: new LinkValue(mailbox),
       at: 1000,
     });
     const bundle = await bob.open(queue.takeOne());
     expect(bundle.link).toBe(hello.link);
-    const { blobs } = await Closure.readFrom(queryable.store, hello.link);
+    const { blobs } = await Closure.readFrom(await (await queryable.store.snapshot()).readObject(hello.link));
     expect(new Set(Array.from(bundle.blobs(), ({ link }) => link))).toEqual(new Set(blobs.keys()));
   });
 
@@ -57,7 +60,7 @@ describe("Send", () => {
     const { result, commits } = await perform(
       tasks,
       send,
-      { root: new LinkValue(hello.link), mailbox: new LinkValue(mailbox.link) },
+      { root: new LinkValue(hello), mailbox: new LinkValue(mailbox) },
       environment,
     );
     expect(commits).toEqual([result.data.outbound.link]);
@@ -69,12 +72,7 @@ describe("Send", () => {
     queue.turnBack("gone");
     const recordedBefore = await recordedIn(queryable);
 
-    const sending = perform(
-      tasks,
-      send,
-      { root: new LinkValue(hello.link), mailbox: new LinkValue(mailbox.link) },
-      environment,
-    );
+    const sending = perform(tasks, send, { root: new LinkValue(hello), mailbox: new LinkValue(mailbox) }, environment);
     await expect(sending).rejects.toThrow(UndeliveredMessage);
     await expect(sending).rejects.toMatchObject({ kind: "gone" });
     expect(await recordedIn(queryable)).toEqual(recordedBefore);
@@ -89,8 +87,8 @@ describe("Send", () => {
     const recordedBefore = await recordedIn(queryable);
 
     const request = send.requestSchema.validate({
-      root: new LinkValue(hello.link),
-      mailbox: new LinkValue(hello.link),
+      root: new LinkValue(hello),
+      mailbox: new LinkValue(hello),
     });
     await expect(perform(tasks, send, request, environment)).rejects.toThrow(mailboxSchema.link);
     expect(queue.take()).toEqual([]);
@@ -110,7 +108,7 @@ describe("the recorded Outbounds of a store", () => {
 
   it("list the root, the mailbox and the time of each Outbound that the store recorded", async () => {
     const { queryable, tasks, mailbox, environment } = await prepareSender();
-    const request = { root: new LinkValue(hello.link), mailbox: new LinkValue(mailbox.link) };
+    const request = { root: new LinkValue(hello), mailbox: new LinkValue(mailbox) };
     expect(await outboundsIn(queryable)).toEqual([]);
 
     await perform(tasks, send, request, environment);
@@ -125,7 +123,7 @@ describe("the recorded Outbounds of a store", () => {
 
   it("list one Outbound of two sends of a root to a mailbox at the same time", async () => {
     const { queryable, tasks, queue, mailbox, environment } = await prepareSender();
-    const request = { root: new LinkValue(hello.link), mailbox: new LinkValue(mailbox.link) };
+    const request = { root: new LinkValue(hello), mailbox: new LinkValue(mailbox) };
     await perform(tasks, send, request, environment);
     await perform(tasks, send, request, environment);
     expect(queue.take()).toHaveLength(2);
@@ -134,21 +132,24 @@ describe("the recorded Outbounds of a store", () => {
 
   it("list nothing of an Outbound that another store recorded and then sent", async () => {
     const { tasks, queue, mailbox, environment } = await prepareSender();
-    const request = { root: new LinkValue(hello.link), mailbox: new LinkValue(mailbox.link) };
+    const request = { root: new LinkValue(hello), mailbox: new LinkValue(mailbox) };
     const { outbound } = (await perform(tasks, send, request, environment)).result.data;
     queue.take();
     await perform(tasks, send, { root: outbound, mailbox: request.mailbox }, environment);
 
     const receiver = new TableQueryable(new Store(new BlobsBackend(nodeDatabase())));
     await tasksAt(receiver).run(new ReceiveBundleTask((await bob.open(queue.takeOne())).root));
-    expect((await readObject(receiver.store, outbound.link, outboundSchema)).data.bundle.link).toBe(hello.link);
+    expect(
+      new DataObject(await (await receiver.store.snapshot()).readObject(outbound.link), outboundSchema).data.bundle
+        .link,
+    ).toBe(hello.link);
     expect(await outboundsIn(receiver)).toEqual([]);
   });
 
   it("list nothing of a send that the mailbox turned back", async () => {
     const { queryable, tasks, queue, mailbox, environment } = await prepareSender();
     queue.turnBack("gone");
-    const request = { root: new LinkValue(hello.link), mailbox: new LinkValue(mailbox.link) };
+    const request = { root: new LinkValue(hello), mailbox: new LinkValue(mailbox) };
     await expect(perform(tasks, send, request, environment)).rejects.toThrow(UndeliveredMessage);
     expect(await outboundsIn(queryable)).toEqual([]);
   });

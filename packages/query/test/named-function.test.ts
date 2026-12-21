@@ -1,6 +1,6 @@
-import { Blob, Closure, DataObject, encodeObject, HeldBlobs, LinkValue, readObject, TaggedObject } from "@estoc/object";
+import { Blob, Closure, DataObject, encodeObject, LinkValue, readObject, type TaggedObject } from "@estoc/object";
 import { integer, link, schema, string } from "@estoc/schema";
-import { assert, describe, expect, expectTypeOf, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import { FunctionTable, type heldBlobs, NamedFunction } from "../src/index.ts";
 
 const text = schema("Text", { text: string() });
@@ -14,8 +14,7 @@ type PublicMembersOf<T> = Pick<T, keyof T>;
 
 const note = encodeObject(text, { text: "note" });
 
-const closureOfNote = () =>
-  Closure.readFrom(new Map([note, ...text.blobs].map((blob) => [blob.link, blob])), note.link);
+const closureOfNote = () => Closure.readFrom(note);
 
 async function rowsOf<T>(rows: AsyncIterable<T>): Promise<T[]> {
   const given: T[] = [];
@@ -49,45 +48,24 @@ describe("a named function", () => {
     expect(rows.map(({ schema, data }) => [schema.link, data])).toEqual([[size.link, { size: note.bytes.length }]]);
   });
 
-  it("is given the root as an object that reads what it links to, and nothing outside its closure", async () => {
+  it("is given the root as an object that reads what it links to", async () => {
     const pointer = schema("Pointer", { to: link() });
     const pointing = encodeObject(pointer, { to: new LinkValue(note) });
-    const outside = new Blob(new TextEncoder().encode("outside"));
-    const reader = new Map([pointing, note, outside, ...pointer.blobs, ...text.blobs].map((blob) => [blob.link, blob]));
     const texts = new NamedFunction(crypto.randomUUID(), "texts", text, async function* (object) {
-      expect(await new HeldBlobs([object]).get(outside.link)).toBeUndefined();
       yield (await readObject(object, new DataObject(object, pointer).data.to.link, text)).data;
     });
-    const rows = await rowsOf(texts.rowsOfClosure(await Closure.readFrom(reader, pointing.link)));
+    const rows = await rowsOf(texts.rowsOfClosure(await Closure.readFrom(pointing)));
     expect(rows.map(({ data }) => data)).toEqual([{ text: "note" }]);
-  });
-
-  it("is given a root whose linked objects, however they are read of it, read nothing outside its closure", async () => {
-    const pointer = schema("Pointer", { to: link() });
-    const pointing = encodeObject(pointer, { to: new LinkValue(note) });
-    const outside = new Blob(new TextEncoder().encode("outside"));
-    const reader = new Map([pointing, note, outside, ...pointer.blobs, ...text.blobs].map((blob) => [blob.link, blob]));
-    const texts = new NamedFunction(crypto.randomUUID(), "texts", text, async function* (object) {
-      const noteLink = new DataObject(object, pointer).data.to.link;
-      const readings = [await new HeldBlobs([object]).get(noteLink), await readObject(object, noteLink)];
-      for (const linked of readings) {
-        assert.instanceOf(linked, TaggedObject);
-        expect(await new HeldBlobs([linked]).get(outside.link)).toBeUndefined();
-        yield new DataObject(linked, text).data;
-      }
-    });
-    const rows = await rowsOf(texts.rowsOfClosure(await Closure.readFrom(reader, pointing.link)));
-    expect(rows.map(({ data }) => data)).toEqual([{ text: "note" }, { text: "note" }]);
   });
 
   it("throws on an object where a row it gives links outside its closure", async () => {
     const pointer = schema("Pointer", { to: link() });
-    const elsewhere = new Blob(new TextEncoder().encode("elsewhere")).link;
+    const elsewhere = new Blob(new TextEncoder().encode("elsewhere"));
     const pointing = new NamedFunction(crypto.randomUUID(), "pointing", pointer, () => [
       { to: new LinkValue(elsewhere) },
     ]);
     await expect(rowsOf(pointing.rowsOfClosure(await closureOfNote()))).rejects.toThrow(
-      `a row of ${note.link} links to ${elsewhere}, which is not in its closure`,
+      `a row of ${note.link} links to ${elsewhere.link}, which is not in its closure`,
     );
   });
 });

@@ -1,7 +1,8 @@
 import { Closure } from "./closure.ts";
 import type { Link } from "./link.ts";
-import { DataObject, type TaggedObject } from "./object.ts";
+import { DataObject } from "./object.ts";
 import type { SchemaObject } from "./schema.ts";
+import type { TaggedObject } from "./tagged-object.ts";
 
 /**
  * - must: `imageOf` reads its closure alone, and gives one closure the same image each time.

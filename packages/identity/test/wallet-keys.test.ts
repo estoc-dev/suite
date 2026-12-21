@@ -21,7 +21,7 @@ describe("a Wallet Key", () => {
   it.each(schemes)("in $name reads back from its closure with its key", async (scheme) => {
     const walletKey = walletKeys.encode(key(scheme));
     const read = await walletKeys.read(await readFromClosureOf(walletKey.object));
-    expect(read.object.data).toEqual({ key: new LinkValue(keys.encode(key(scheme)).link) });
+    expect(read.object.data).toEqual({ key: new LinkValue(keys.encode(key(scheme)).object) });
     expect(read.key.link).toBe(walletKey.key.link);
     expect(isSameKey(read.key, key(scheme))).toBe(true);
   });
@@ -38,7 +38,7 @@ describe("a Wallet Key", () => {
   );
 
   it("is refused when its object does not link to the key it is given", () => {
-    const object = encodeObject(walletKeySchema, { key: new LinkValue(keys.encode(key(ed25519)).link) });
+    const object = encodeObject(walletKeySchema, { key: new LinkValue(keys.encode(key(ed25519)).object) });
     expect(() => new WalletKey(object, keys.encode(key(ed25519, 2)))).toThrow(/does not link to .* as its key/);
   });
 

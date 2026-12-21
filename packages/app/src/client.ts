@@ -3,6 +3,7 @@ import {
   Blob,
   DataObject,
   type DataOf,
+  decodedObjectOf,
   digestOf,
   encodeObject,
   type Link,
@@ -11,7 +12,6 @@ import {
   readObject,
   SchemaObject,
   TaggedObject,
-  taggedObjectOf,
 } from "@estoc/object";
 import type { ActionOutcome } from "@estoc/task";
 import {
@@ -91,12 +91,12 @@ export class Client {
 
   async readBlob(link: Link<unknown>): Promise<Blob> {
     const blob = await readBlob(this.#storeBlobs, link);
-    const object = taggedObjectOf(blob);
+    const object = decodedObjectOf(blob);
     return object === undefined ? blob : new TaggedObject(object, this.#storeBlobs);
   }
 
   async readObject(link: Link<unknown>): Promise<TaggedObject> {
-    return readObject(this.#storeBlobs, link);
+    return new TaggedObject(await readBlob(this.#storeBlobs, link), this.#storeBlobs);
   }
 
   async bundleFileOf(root: TaggedObject): Promise<Uint8Array> {

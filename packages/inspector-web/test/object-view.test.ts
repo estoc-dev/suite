@@ -8,12 +8,11 @@ import {
   objectFormat,
   SchemaObject,
   schemaRoot,
-  TaggedObject,
   type ValueMap,
 } from "@estoc/object";
 import { array, schema, string, unixMilliseconds } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
-import { objectWithBlobs } from "../../inspector/test/fixtures.ts";
+import { objectReading } from "../../identity/test/fixtures.ts";
 import { h } from "../src/dom.ts";
 import { bundleLinkView } from "../src/link-view.ts";
 import { objectView } from "../src/object-view.ts";
@@ -25,9 +24,9 @@ async function viewOf(
   data: ValueMap,
   readingPart?: HTMLElement,
 ): Promise<HTMLElement> {
-  const object = new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(objectSchema.link, data))));
-  const blobs = objectSchema instanceof SchemaObject ? objectSchema.blobs : [objectSchema];
-  return objectView(await inspectObject(objectWithBlobs(object, ...blobs)), linkView, readingPart);
+  const object = new Blob(objectFormat.encode(new ObjectValue(objectSchema.link, data)));
+  const blobs = objectSchema instanceof SchemaObject ? [objectSchema, schemaRoot] : [objectSchema];
+  return objectView(await inspectObject(objectReading(object, ...blobs)), linkView, readingPart);
 }
 
 const textsOf = (view: HTMLElement, selector: string) =>
@@ -91,14 +90,12 @@ describe("the view of an object", () => {
     const caption = new Blob(new TextEncoder().encode("a caption"));
     const linkHex = (link: Link<unknown>) => `da656f66215820${Buffer.from(digestOf(link)).toString("hex")}`;
     const album = schema("Album", { title: string() });
-    const object = new TaggedObject(
-      new Blob(
-        Uint8Array.from(
-          Buffer.from(`da656f663f82${linkHex(album.link)}83${linkHex(photo.link)}01${linkHex(caption.link)}`, "hex"),
-        ),
+    const object = new Blob(
+      Uint8Array.from(
+        Buffer.from(`da656f663f82${linkHex(album.link)}83${linkHex(photo.link)}01${linkHex(caption.link)}`, "hex"),
       ),
     );
-    const held = objectWithBlobs(object, photo, caption, ...album.blobs);
+    const held = objectReading(object, photo, caption, album, schemaRoot);
 
     it("links to what the data links to, in its order, where its data is not a map", async () => {
       const view = objectView(await inspectObject(held), linkView);
@@ -117,8 +114,8 @@ describe("the view of an object", () => {
     it("says under its schema where the value is that no field holds, and still links to what the data links to", async () => {
       const titleHex = Buffer.from("title").toString("hex");
       const bytes = Buffer.from(`da656f663f82${linkHex(album.link)}a165${titleHex}82${linkHex(photo.link)}f6`, "hex");
-      const listing = new TaggedObject(new Blob(Uint8Array.from(bytes)));
-      const view = objectView(await inspectObject(objectWithBlobs(listing, photo, ...album.blobs)), linkView);
+      const listing = objectReading(new Blob(Uint8Array.from(bytes)), photo, album, schemaRoot);
+      const view = objectView(await inspectObject(listing), linkView);
       expect(textsOf(view, ".head .problem")).toEqual([
         'The data does not fit it: ["title","1"]: not a value of the fields of an object.',
       ]);

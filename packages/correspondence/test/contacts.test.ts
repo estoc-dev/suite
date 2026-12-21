@@ -1,5 +1,5 @@
 import type { Signature, signatureSchema } from "@estoc/identity";
-import { type DataObject, encodeObject, type Link, LinkValue, type TaggedObject } from "@estoc/object";
+import { DataObject, encodeObject, LinkValue, type TaggedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { perform } from "@estoc/task";
@@ -34,7 +34,7 @@ const [homeCard, workCard, carolCard] = [
 const signedBy = (card: TaggedObject, by = aliceKey, signedIdentity = alice) =>
   signatures.sign(card, by.signer, signedIdentity);
 
-const record = (card: Link<DataObject<typeof signatureSchema>>, queryable: Queryable) =>
+const record = (card: DataObject<typeof signatureSchema>, queryable: Queryable) =>
   perform(tasksOver(queryable), recordCard, { card: new LinkValue(card) });
 
 describe("the contacts of a store", () => {
@@ -43,12 +43,16 @@ describe("the contacts of a store", () => {
   it("list the signer, the name and the mailbox of a card that another store made and this one recorded", async () => {
     const [aliceQueryable, bobQueryable] = [await queryableHolding(alice, home), newQueryable()];
     await recordSecretKey(aliceQueryable.store, aliceKey);
-    const request = { actor: new LinkValue(alice.link), name: "Alice", mailbox: new LinkValue(home.link) };
-    const card = (await perform(tasksOver(aliceQueryable), makeCard, request)).result.data.card.link;
-    await receive(await (await aliceQueryable.store.snapshot()).readObject(card), bobQueryable);
+    const request = { actor: new LinkValue(alice.object), name: "Alice", mailbox: new LinkValue(home) };
+    const written = (await perform(tasksOver(aliceQueryable), makeCard, request)).result.data.card;
+    const card = new DataObject(
+      await (await aliceQueryable.store.snapshot()).readObject(written.link),
+      signatures.schema,
+    );
+    await receive(card, bobQueryable);
     await record(card, bobQueryable);
     expect(await contactsIn(bobQueryable)).toEqual([
-      { identifier, card, name: "Alice", mailbox: home.link, at: 1_000 },
+      { identifier, card: card.link, name: "Alice", mailbox: home.link, at: 1_000 },
     ]);
   });
 
@@ -59,8 +63,8 @@ describe("the contacts of a store", () => {
   it("list a row of each card recorded of one identifier", async () => {
     const [atHome, atWork] = [await signedBy(homeCard), await signedBy(workCard)];
     const queryable = await queryableHolding(atHome, atWork);
-    await record(atHome.link, queryable);
-    await record(atWork.link, queryable);
+    await record(atHome.object, queryable);
+    await record(atWork.object, queryable);
     expect(await contactsIn(queryable)).toEqual([
       { identifier, card: atHome.link, name: "Alice", mailbox: home.link, at: 0 },
       { identifier, card: atWork.link, name: "Alice at work", mailbox: work.link, at: 0 },
@@ -70,8 +74,8 @@ describe("the contacts of a store", () => {
   it("list a row of each card where two keys of one identity signed the same Card, each found by its link", async () => {
     const [byRoot, byLaptop] = [await signedBy(homeCard), await signedBy(homeCard, laptop)];
     const queryable = await queryableHolding(byRoot, byLaptop);
-    await record(byRoot.link, queryable);
-    await record(byLaptop.link, queryable);
+    await record(byRoot.object, queryable);
+    await record(byLaptop.object, queryable);
     expect(await contactsIn(queryable)).toHaveLength(2);
     for (const { link } of [byRoot, byLaptop])
       expect(await contactsIn(queryable, contacts.rowsWhere("card", link))).toEqual([
@@ -82,8 +86,8 @@ describe("the contacts of a store", () => {
   it("give the contacts recorded of an identifier, asked by it", async () => {
     const [ofAlice, ofCarol] = [await signedBy(homeCard), await signedBy(carolCard, carolKey, carol)];
     const queryable = await queryableHolding(ofAlice, ofCarol);
-    await record(ofAlice.link, queryable);
-    await record(ofCarol.link, queryable);
+    await record(ofAlice.object, queryable);
+    await record(ofCarol.object, queryable);
     const rows = contacts.rowsWhere("identifier", carol.identity.identifier);
     expect(await contactsIn(queryable, rows)).toEqual([
       { identifier: carol.identity.identifier, card: ofCarol.link, name: "Carol", mailbox: carolHome.link, at: 0 },
@@ -94,7 +98,7 @@ describe("the contacts of a store", () => {
     const note = encodeObject(schema("Note", { text: string() }), { text: "hello" });
     const signature = await signatures.sign(note, aliceKey.signer, alice);
     const queryable = await queryableHolding(signature);
-    await record(signature.link, queryable);
+    await record(signature.object, queryable);
     expect(await contactsIn(queryable)).toEqual([]);
   });
 
@@ -106,7 +110,7 @@ describe("the contacts of a store", () => {
       signature: overWorkCard.signature,
     });
     const queryable = await queryableHolding(retargeted);
-    await record(retargeted.link, queryable);
+    await record(retargeted, queryable);
     expect(await contactsIn(queryable)).toEqual([]);
   });
 
@@ -114,15 +118,15 @@ describe("the contacts of a store", () => {
     const misfit = encodeObject(cardSchema, {
       name: "Alice",
       // biome-ignore lint/nursery/noUnsafeTypeAssertion: a card written elsewhere can link under mailbox to an object of another schema.
-      mailbox: new LinkValue(alice.link as Link<never>),
+      mailbox: new LinkValue(alice.object) as LinkValue<never>,
       at: 0,
     });
     const [misfitCard, card] = [await signedBy(misfit), await signedBy(homeCard)];
     const queryable = newQueryable();
     await receive(misfitCard, queryable);
     await receive(card, queryable);
-    await record(misfitCard.link, queryable);
-    await record(card.link, queryable);
+    await record(misfitCard.object, queryable);
+    await record(card.object, queryable);
     expect(await contactsIn(queryable)).toEqual([
       { identifier, card: card.link, name: "Alice", mailbox: home.link, at: 0 },
     ]);
@@ -138,7 +142,7 @@ describe("the contacts of a store", () => {
     it.each(bundlesOf)("list the card that came %s before that identity version", async (_, bundleOf) => {
       const [queryable, card, laterAlice] = [newQueryable(), await signedBy(homeCard, laptop), await withoutLaptop];
       await receive(bundleOf(card), queryable, 1_000);
-      await record(card.link, queryable);
+      await record(card.object, queryable);
       await receive(laterAlice, queryable, 2_000);
       expect(await contactsIn(queryable)).toEqual([
         { identifier, card: card.link, name: "Alice", mailbox: home.link, at: 0 },
@@ -149,7 +153,7 @@ describe("the contacts of a store", () => {
       const [queryable, card, laterAlice] = [newQueryable(), await signedBy(homeCard, laptop), await withoutLaptop];
       await receive(laterAlice, queryable, 1_000);
       await receive(bundleOf(card), queryable, 2_000);
-      await record(card.link, queryable);
+      await record(card.object, queryable);
       expect(await contactsIn(queryable)).toEqual([]);
     });
 
@@ -157,10 +161,10 @@ describe("the contacts of a store", () => {
       const [byRoot, byLaptop] = [await signedBy(homeCard), await signedBy(homeCard, laptop)];
       const queryable = newQueryable();
       await receive(byRoot, queryable, 1_000);
-      await record(byRoot.link, queryable);
+      await record(byRoot.object, queryable);
       await receive(await withoutLaptop, queryable, 2_000);
       await receive(byLaptop, queryable, 3_000);
-      await record(byLaptop.link, queryable);
+      await record(byLaptop.object, queryable);
       expect(await contactsIn(queryable)).toEqual([
         { identifier, card: byRoot.link, name: "Alice", mailbox: home.link, at: 0 },
       ]);

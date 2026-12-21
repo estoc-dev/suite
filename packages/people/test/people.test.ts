@@ -1,5 +1,5 @@
 import { ed25519, identityKit, type SignedIdentity, SoftwareSigner } from "@estoc/identity";
-import { Blob, Closure, encodeObject, LinkValue, readObject, schemaRoot, taggedObjectOf } from "@estoc/object";
+import { Blob, Closure, decodedObjectOf, encodeObject, LinkValue, schemaRoot, TaggedObject } from "@estoc/object";
 import { ascending, FunctionTable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
@@ -26,7 +26,7 @@ describe("the index of the people of a store", () => {
     const first = await publish(alice, { at: 1_000 });
     const second = await publish(alice, { prior: first, at: 2_000 });
     const forged = encodeObject(signedIdentities.schema, {
-      identity: new LinkValue(second.identity.link),
+      identity: new LinkValue(second.identity.object),
       signature: new Uint8Array(64),
     });
     const queryable = new TableQueryable(
@@ -167,7 +167,7 @@ describe("an identity version received from elsewhere", () => {
     new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
   const blobsWithoutSchemasOf = async ({ object }: SignedIdentity) => {
     const blobs = [...(await Closure.readFrom(object)).blobs.values()].map(({ bytes }) => new Blob(bytes));
-    const isSchema = (blob: Blob) => blob.link === schemaRoot.link || taggedObjectOf(blob)?.type === schemaRoot.link;
+    const isSchema = (blob: Blob) => blob.link === schemaRoot.link || decodedObjectOf(blob)?.type === schemaRoot.link;
     return new Map(blobs.filter((blob) => !isSchema(blob)).map((blob) => [blob.link, blob]));
   };
 
@@ -187,7 +187,9 @@ describe("an identity version received from elsewhere", () => {
     const later = await publish(root, { prior: first, at: 2_000 });
     const queryable = emptyQueryable();
     await tasksAt(queryable, 5).run(new ReceiveIdentityVersionTask(first));
-    const received = await signedIdentities.read(await readObject(await blobsWithoutSchemasOf(later), later.link));
+    const received = await signedIdentities.read(
+      new TaggedObject(new Blob(later.object.bytes), await blobsWithoutSchemasOf(later)),
+    );
     await tasksAt(queryable, 6).run(new ReceiveIdentityVersionTask(received));
 
     const person = await peopleIn(await readingOf(queryable)).personIdentifiedBy(first.identity.identifier);
@@ -197,7 +199,9 @@ describe("an identity version received from elsewhere", () => {
   it("is not kept where it links to a blob that neither it nor the store holds", async () => {
     const later = await publish(root, { prior: await publish(root, { at: 1_000 }), at: 2_000 });
     const queryable = emptyQueryable();
-    const received = await signedIdentities.read(await readObject(await blobsWithoutSchemasOf(later), later.link));
+    const received = await signedIdentities.read(
+      new TaggedObject(new Blob(later.object.bytes), await blobsWithoutSchemasOf(later)),
+    );
     await expect(tasksAt(queryable, 5).run(new ReceiveIdentityVersionTask(received))).rejects.toThrow(RefusedBatch);
     expect(await queryable.store.get(later.link)).toBeUndefined();
     expect(await versionsHeldIn(queryable, later)).toEqual([]);

@@ -1,13 +1,6 @@
-import type { SignedIdentity, signatureSchema } from "@estoc/identity";
-import { type Inbox, type Options, Post } from "@estoc/mailbox";
-import {
-  type DataObject,
-  encodeObject,
-  type Link,
-  LinkValue,
-  readObjectNaming,
-  type TaggedObject,
-} from "@estoc/object";
+import { type SignedIdentity, signatureSchema } from "@estoc/identity";
+import { type Inbox, mailboxSchema, type Options, Post } from "@estoc/mailbox";
+import { DataObject, encodeObject, type Link, LinkValue, objectFitting, type TaggedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { perform, ReceiveBundleTask, Tasks } from "@estoc/task";
@@ -17,13 +10,17 @@ import { messagesIn, newQueryable, publish, recordSecretKey, secretKey } from ".
 
 export const noteSchema = schema("Note", { text: string() });
 
+export const readHeldObject = async ({ store }: Queryable, link: Link<unknown>): Promise<TaggedObject> =>
+  (await store.snapshot()).readObject(link);
+
 export interface Correspondent {
   readonly queryable: Queryable;
   readonly tasks: Tasks;
   readonly signedIdentity: SignedIdentity;
   readonly inbox: Inbox;
   readonly queue: Queue;
-  readonly card: Link<DataObject<typeof signatureSchema>>;
+  readonly mailbox: DataObject<typeof mailboxSchema>;
+  readonly card: DataObject<typeof signatureSchema>;
   readonly environment: Options;
 }
 
@@ -52,46 +49,44 @@ export class Correspondents {
   }
 
   async makeCardFor(
-    { queryable, tasks, signedIdentity, environment }: Omit<Correspondent, "inbox" | "queue" | "card">,
+    { queryable, tasks, signedIdentity, environment }: Omit<Correspondent, "inbox" | "queue" | "mailbox" | "card">,
     name: string,
   ): Promise<Correspondent> {
     const queue = this.network.queue();
     const inbox = await new Post(tasks, environment).openInbox(() => queue.transport);
-    const request = {
-      actor: new LinkValue(signedIdentity.link),
-      name,
-      mailbox: new LinkValue(inbox.mailbox),
-    };
-    const card = (await perform(tasks, makeCard, request)).result.data.card.link;
-    return { queryable, tasks, signedIdentity, inbox, queue, card, environment };
+    const mailbox = new DataObject(await readHeldObject(queryable, inbox.mailbox), mailboxSchema);
+    const request = { actor: new LinkValue(signedIdentity.object), name, mailbox: new LinkValue(mailbox) };
+    const written = (await perform(tasks, makeCard, request)).result.data.card;
+    const card = new DataObject(await readHeldObject(queryable, written.link), signatureSchema);
+    return { queryable, tasks, signedIdentity, inbox, queue, mailbox, card, environment };
   }
 }
 
-export async function recordCardOf({ queryable, card }: Correspondent, at: Correspondent): Promise<void> {
-  await at.tasks.run(new ReceiveBundleTask(await (await queryable.store.snapshot()).readObject(card)));
+export async function recordCardOf({ card }: Correspondent, at: Correspondent): Promise<void> {
+  await at.tasks.run(new ReceiveBundleTask(card));
   await perform(at.tasks, recordCard, { card: new LinkValue(card) });
 }
 
 export async function writeNote({ queryable }: Correspondent, text: string) {
   const note = encodeObject(noteSchema, { text });
-  await queryable.store.commit({ roots: [note.link], blobs: [note, ...noteSchema.blobs] });
+  await queryable.store.commit({ roots: [note] });
   return note;
 }
 
-export const writeRequestOf = (from: Correspondent, to: Correspondent, body: Link<TaggedObject>) => ({
-  actor: new LinkValue(from.signedIdentity.link),
-  to: new LinkValue(to.signedIdentity.identity.identifier),
+export const writeRequestOf = (from: Correspondent, to: Correspondent, body: TaggedObject) => ({
+  actor: new LinkValue(from.signedIdentity.object),
+  to: new LinkValue(to.signedIdentity.identity.root.object),
   body: new LinkValue(body),
 });
 
-export async function writeAndSend(from: Correspondent, to: Correspondent, body: Link<TaggedObject>) {
+export async function writeAndSend(from: Correspondent, to: Correspondent, body: TaggedObject) {
   const { result } = await perform(from.tasks, writeMessage, writeRequestOf(from, to, body));
   await perform(from.tasks, sendMessage, result.data, from.environment);
   return result.data;
 }
 
 export async function say(from: Correspondent, to: Correspondent, text: string): Promise<void> {
-  await writeAndSend(from, to, (await writeNote(from, text)).link);
+  await writeAndSend(from, to, await writeNote(from, text));
 }
 
 export const giveCardOf = (from: Correspondent, to: Correspondent) => writeAndSend(from, to, from.card);
@@ -105,7 +100,7 @@ type Line = [from: Link<unknown>, to: Link<unknown>, text: string];
 export async function linesIn({ queryable }: Correspondent): Promise<Line[]> {
   const lines: Line[] = [];
   for (const { from, to, body } of await messagesIn(queryable)) {
-    const note = await readObjectNaming(queryable.store, body, noteSchema);
+    const note = await objectFitting(await (await queryable.store.snapshot()).readObject(body), noteSchema);
     if (note !== undefined) lines.push([from, to, note.data.text]);
   }
   return lines;

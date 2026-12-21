@@ -1,4 +1,4 @@
-import { Blob, encodeObject, SchemaObject, TaggedObject, type ValueMap } from "@estoc/object";
+import { Blob, ObjectValue, objectFormat, SchemaObject, type ValueMap } from "@estoc/object";
 import { type Blobs, requireRows } from "@estoc/query";
 import {
   joined,
@@ -24,11 +24,12 @@ export function dataOf(rowSchema: SchemaObject, keptFields: Record<string, Sqlit
 const linkFunctionName = "link_of_object";
 
 function linkOfObject([schemaBytes, ...fieldValues]: readonly SqliteValue[]): SqliteValue {
-  const rowSchema = new SchemaObject(new TaggedObject(new Blob(readBytes(schemaBytes))));
+  const rowSchema = new SchemaObject(new Blob(readBytes(schemaBytes)));
   const keptFields = Object.fromEntries(
     fieldNamesOf(rowSchema).map((fieldName, at) => [columnNameOf(fieldName), fieldValues[at] ?? null]),
   );
-  return encodeObject(rowSchema, rowSchema.validate(dataOf(rowSchema, keptFields))).link;
+  // why: the link is that of the bytes, which are written of the links kept and read no blob.
+  return new Blob(objectFormat.encode(new ObjectValue(rowSchema.link, dataOf(rowSchema, keptFields)))).link;
 }
 
 export const defineLinkFunctionOn = (connection: SqliteConnection): void =>

@@ -40,8 +40,7 @@ const texts = new Implementations([plainText, quotedText]);
 
 const hello = encodeObject(plain, { text: "hello" });
 const echo = encodeObject(quote, { quotes: new LinkValue(hello) });
-const echoOfLink = encodeObject(quote, { quotes: new LinkValue(hello.link) });
-const blobs = (...objects: DataObject[]) => new Map(objects.map((object) => [object.link, object]));
+const blobs = (...held: Blob[]) => new Map(held.map((blob) => [blob.link, blob]));
 
 describe("implementations", () => {
   it("read each object with the implementation of the schema it names", async () => {
@@ -50,7 +49,7 @@ describe("implementations", () => {
   });
 
   it("read the quoted text from the same reader as the quote", async () => {
-    const read = await readObject(blobs(hello, echoOfLink), echoOfLink.link);
+    const read = new TaggedObject(new Blob(echo.bytes), blobs(hello, plain, quote));
     await expect(texts.read(read)).resolves.toEqual({ link: echo.link, text: '"hello"' });
   });
 
@@ -78,11 +77,11 @@ describe("implementations", () => {
 
   it("refuse an object whose data does not fit its schema", async () => {
     const blob = new Blob(objectFormat.encode(new ObjectValue(plain.link, { body: "hello" })));
-    await expect(texts.read(new TaggedObject(blob))).rejects.toThrow("the data does not fit its schema");
+    await expect(texts.read(new TaggedObject(blob, new Map()))).rejects.toThrow("the data does not fit its schema");
   });
 
   it("report the missing link when the quoted text is absent", async () => {
-    const reading = texts.read(echoOfLink);
+    const reading = texts.read(new TaggedObject(new Blob(echo.bytes), blobs(plain, quote)));
     await expect(reading).rejects.toBeInstanceOf(AbsentBlob);
     await expect(reading).rejects.toMatchObject({ link: hello.link });
   });

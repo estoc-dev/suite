@@ -1,6 +1,6 @@
 import { messageSchema, sendMessage } from "@estoc/correspondence";
 import { signedIdentitySchema } from "@estoc/identity";
-import { Closure, readObject } from "@estoc/object";
+import { DataObject } from "@estoc/object";
 import { perform } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { recordCardOf } from "../../correspondence/test/correspondents.ts";
@@ -19,11 +19,19 @@ describe("Write Text Message", () => {
   it("gives a Signature by the actor over a Message to the identifier it is asked for whose body is a Text of the text", async () => {
     const { alice, bob } = await aliceWithContactBob();
     const { result } = await perform(alice.tasks, writeTextMessage, textRequestOf(alice, bob, "hi Bob"));
-    const signature = await signatures.read(await readObject(alice.queryable.store, result.data.message.link));
+    const signature = await signatures.read(
+      await (await alice.queryable.store.snapshot()).readObject(result.data.message.link),
+    );
     expect(signature.signedIdentity.link).toBe(alice.signedIdentity.link);
-    const message = await readObject(alice.queryable.store, signature.signedObject, messageSchema);
+    const message = new DataObject(
+      await (await alice.queryable.store.snapshot()).readObject(signature.signedObject),
+      messageSchema,
+    );
     expect(message.data.to.link).toBe(identifierOf(bob));
-    expect((await readObject(alice.queryable.store, message.data.body.link, textSchema)).data).toEqual({
+    expect(
+      new DataObject(await (await alice.queryable.store.snapshot()).readObject(message.data.body.link), textSchema)
+        .data,
+    ).toEqual({
       text: "hi Bob",
     });
   });
@@ -42,9 +50,16 @@ describe("Write Text Message", () => {
     await perform(alice.tasks, sendMessage, result.data, alice.environment);
     const delivery = await bob.inbox.receive(bob.queue.takeOne());
     expect(delivery?.bundle).toBe(result.data.message.link);
-    const signature = await signatures.read(await readObject(bob.queryable.store, result.data.message.link));
-    const { body } = (await readObject(bob.queryable.store, signature.signedObject, messageSchema)).data;
-    expect((await readObject(bob.queryable.store, body.link, textSchema)).data.text).toBe("hi Bob");
+    const signature = await signatures.read(
+      await (await bob.queryable.store.snapshot()).readObject(result.data.message.link),
+    );
+    const { body } = new DataObject(
+      await (await bob.queryable.store.snapshot()).readObject(signature.signedObject),
+      messageSchema,
+    ).data;
+    expect(
+      new DataObject(await (await bob.queryable.store.snapshot()).readObject(body.link), textSchema).data.text,
+    ).toBe("hi Bob");
   });
 
   it("says that its actor takes a Signed Identity, and says no schema for whom it is to", () => {
@@ -54,8 +69,7 @@ describe("Write Text Message", () => {
   it("fails for one whose card the store holds, and neither recorded nor took in a message, and writes nothing", async () => {
     const correspondents = chatters();
     const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
-    const closure = await Closure.readFrom(bob.queryable.store, bob.card);
-    await alice.queryable.store.commit({ roots: [bob.card], blobs: closure.blobs.values() });
+    await alice.queryable.store.commit({ roots: [bob.card] });
     const revision = await revisionOf(alice.queryable);
     const writing = perform(alice.tasks, writeTextMessage, textRequestOf(alice, bob, "hi Bob"));
     await expect(writing).rejects.toThrow(identifierOf(bob));

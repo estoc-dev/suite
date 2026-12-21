@@ -1,5 +1,5 @@
 import { type CurveScheme, identityKit, type SignedIdentity, SoftwareSigner } from "@estoc/identity";
-import type { Link } from "@estoc/object";
+import { type Blob, Closure, type Link, TaggedObject } from "@estoc/object";
 import { FunctionTable, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -33,6 +33,12 @@ export async function versionsHeldIn(queryable: Queryable, { identity }: SignedI
   for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(ofIdentifier))
     held.push(data.signedIdentity.link);
   return held.sort();
+}
+
+export async function objectLinkingTo(blob: Blob, ...linked: readonly TaggedObject[]): Promise<TaggedObject> {
+  const blobs = new Map<Link<unknown>, Blob>();
+  for (const object of linked) for (const [link, held] of (await Closure.readFrom(object)).blobs) blobs.set(link, held);
+  return new TaggedObject(blob, blobs);
 }
 
 export const sortedLinksOf = (held: readonly { readonly link: Link<unknown> }[]) => held.map(({ link }) => link).sort();

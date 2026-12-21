@@ -7,9 +7,10 @@ import {
   type SchemaDocument,
 } from "./document.ts";
 import { Blob, type Link } from "./link.ts";
-import { DataObject, fieldsWrittenTo, HeldBlobs, type MisfitObject, misfitOf, TaggedObject } from "./object.ts";
+import { DataObject, fieldsWrittenTo, type MisfitObject, misfitOf } from "./object.ts";
 import { objectFormat } from "./object-format.ts";
 import { describeProblems, type Problem } from "./problem.ts";
+import { HeldBlobs, TaggedObject } from "./tagged-object.ts";
 import { ObjectValue, type ValueMap } from "./value.ts";
 
 class SchemaRoot extends Blob {
@@ -37,18 +38,14 @@ export class SchemaObject<D extends SchemaDocument = SchemaDocument> extends Tag
   readonly title: D["title"];
   readonly fields: D["fields"];
 
-  constructor(object: TaggedObject) {
-    // why: a document holds no link, so a schema links to the schema root alone, which is at hand whatever
-    // the object was read from.
+  // why: a document holds no link, so a schema links to the schema root alone, which is at hand whatever
+  // the bytes were read from.
+  constructor(object: Blob) {
     super(object, new HeldBlobs([schemaRoot]));
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: the document that the bytes hold is what `D` labels.
     const { title, fields } = schemaRoot.validate(fieldsWrittenTo(schemaRoot, this)) as D;
     this.title = title;
     this.fields = fields;
-  }
-
-  get blobs(): readonly Blob[] {
-    return [this, schemaRoot];
   }
 
   checkObject(object: TaggedObject): DataObject<this> | MisfitObject {
@@ -79,5 +76,5 @@ type NamedFields<F> = { readonly [N in keyof F as N extends number ? `${N}` : N]
 export function encodeSchema<const D extends SchemaDocument>(
   document: D,
 ): SchemaObject<{ readonly title: D["title"]; readonly fields: NamedFields<D["fields"]> }> {
-  return new SchemaObject(new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schemaRoot.link, document)))));
+  return new SchemaObject(new Blob(objectFormat.encode(new ObjectValue(schemaRoot.link, document))));
 }

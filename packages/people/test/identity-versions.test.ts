@@ -1,5 +1,6 @@
 import { ed25519, eip191, type SignedIdentity } from "@estoc/identity";
 import {
+  BareLink,
   Blob,
   digestOf,
   type Link,
@@ -23,12 +24,12 @@ import {
   identityVersionsOver,
 } from "../src/identity-versions.ts";
 import { type People, peopleFunctions } from "../src/index.ts";
-import { key, keys, peopleHavingSeen, publish, signedIdentities, signer } from "./fixtures.ts";
+import { key, keys, objectLinkingTo, peopleHavingSeen, publish, signedIdentities, signer } from "./fixtures.ts";
 
 const writtenSigned = (data: ValueMap) =>
   new Blob(objectFormat.encode(new ObjectValue(signedIdentities.schema.link, data)));
 const unsignedOf = (identity: Link<unknown>) =>
-  writtenSigned({ identity: new LinkValue(identity), signature: new Uint8Array() });
+  writtenSigned({ identity: new BareLink(identity), signature: new Uint8Array() });
 
 describe("the identity version of a signed identity", () => {
   const root = signer(ed25519);
@@ -41,10 +42,10 @@ describe("the identity version of a signed identity", () => {
     async (_, signIdentity) => {
       const signedIdentity = await signIdentity();
       expect(identityVersionOf(signedIdentity)).toEqual({
-        identifier: new LinkValue(signedIdentity.identity.identifier),
+        identifier: new LinkValue(signedIdentity.identity.root.object),
         at: 1_000,
-        signedIdentity: new LinkValue(signedIdentity.link),
-        identity: new LinkValue(signedIdentity.identity.link),
+        signedIdentity: new LinkValue(signedIdentity.object),
+        identity: new LinkValue(signedIdentity.identity.object),
       });
     },
   );
@@ -57,12 +58,9 @@ async function readingOf(queryable: Queryable, rows: Rows<typeof identityVersion
   return data;
 }
 
-async function queryableHolding(
-  roots: readonly (Link<unknown> | TaggedObject)[],
-  blobs: readonly Blob[] = [],
-): Promise<Queryable> {
+async function queryableHolding(roots: readonly TaggedObject[]): Promise<Queryable> {
   const queryable = new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
-  await queryable.store.commit({ roots, blobs: [...blobs, ...signedIdentities.schema.blobs] });
+  await queryable.store.commit({ roots });
   return queryable;
 }
 
@@ -94,24 +92,28 @@ describe("the index of identity versions", () => {
   it("gives no row of a Signed Identity that another key signed", async () => {
     const { identity } = await publish(root, { at: 1_000 });
     const forgedBlob = writtenSigned({
-      identity: new LinkValue(identity.link),
+      identity: new LinkValue(identity.object),
       signature: await signer(ed25519, 9).sign(digestOf(identity.link)),
     });
-    const queryable = await queryableHolding([forgedBlob.link, identity.object], [forgedBlob]);
+    const queryable = await queryableHolding([
+      await objectLinkingTo(forgedBlob, signedIdentities.schema, identity.object),
+    ]);
     expect(await readingOf(queryable, identityVersions)).toEqual([]);
   });
 
   it("gives no row of a Signed Identity that names what is not an identity", async () => {
     const rootKey = keys.encode(root.publicKey);
     const signedIdentityBlob = unsignedOf(rootKey.link);
-    const queryable = await queryableHolding([signedIdentityBlob.link, rootKey.object], [signedIdentityBlob]);
+    const queryable = await queryableHolding([
+      await objectLinkingTo(signedIdentityBlob, signedIdentities.schema, rootKey.object),
+    ]);
     expect(await readingOf(queryable, identityVersions)).toEqual([]);
   });
 
   it("gives no row of an object that names the schema of a Signed Identity and does not fit it", async () => {
     const { identity } = await publish(root, { at: 1_000 });
-    const misfit = writtenSigned({ identity: new LinkValue(identity.link) });
-    const queryable = await queryableHolding([misfit.link, identity.object], [misfit]);
+    const misfit = writtenSigned({ identity: new LinkValue(identity.object) });
+    const queryable = await queryableHolding([await objectLinkingTo(misfit, signedIdentities.schema, identity.object)]);
     expect(await readingOf(queryable, identityVersions)).toEqual([]);
   });
 

@@ -1,12 +1,12 @@
 import {
   type Blob,
+  checkObject,
   type DataObject,
   encodeObject,
   LinkValue,
   objectFitting,
   type SchemaObject,
-  type TaggedObject,
-  taggedObjectOf,
+  TaggedObject,
 } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { type Blobs, membersTold, Objects, Rows } from "./collection.ts";
@@ -26,8 +26,11 @@ abstract class DeclaredFunction<O extends SchemaObject = SchemaObject> {
   abstract readonly of: string;
   abstract readonly object: DataObject<O>;
 
-  /** why: given the bytes of the member and no reader, so what it gives is settled by the link of the member. */
-  abstract membersGivenOf(member: Blob): readonly TaggedObject[];
+  /**
+   * why: given the member and nothing else to read of. An object reads its closure alone, so what is given of a
+   * member is settled by the link of the member.
+   */
+  abstract membersGivenOf(member: Blob): Promise<readonly TaggedObject[]>;
 
   abstract membersOf(collection: Blobs): Blobs;
 }
@@ -42,9 +45,9 @@ class ObjectOfBlob extends DeclaredFunction<typeof ObjectOfBlob.schema> {
   readonly of = "objectOfBlob";
   readonly object = encodeObject(ObjectOfBlob.schema, {});
 
-  membersGivenOf(member: Blob): readonly TaggedObject[] {
-    const object = taggedObjectOf(member);
-    return object === undefined ? [] : [object];
+  async membersGivenOf(member: Blob): Promise<readonly TaggedObject[]> {
+    const object = checkObject(member);
+    return object instanceof TaggedObject ? [object] : [];
   }
 
   membersOf(collection: Blobs): Objects {
@@ -70,7 +73,7 @@ class RowOfSchema<T extends SchemaObject = SchemaObject> extends DeclaredFunctio
     this.object = encodeObject(RowOfSchema.schema, { rowSchema: linkTo(rowSchema) });
   }
 
-  membersGivenOf(member: Blob): readonly TaggedObject[] {
+  async membersGivenOf(member: Blob): Promise<readonly TaggedObject[]> {
     const row = objectFitting(member, this.rowSchema);
     return row === undefined ? [] : [row];
   }
@@ -92,10 +95,11 @@ class HeldObjectOfObject extends DeclaredFunction<typeof HeldObjectOfObject.sche
   readonly of = "heldObjectOfObject";
   readonly object = encodeObject(HeldObjectOfObject.schema, {});
 
-  membersGivenOf(member: Blob): readonly TaggedObject[] {
-    const object = taggedObjectOf(member);
-    if (object === undefined) return [];
-    return [encodeObject(heldObjectSchema, { schema: new LinkValue(object.type), object: new LinkValue(object.link) })];
+  async membersGivenOf(member: Blob): Promise<readonly TaggedObject[]> {
+    const object = checkObject(member);
+    if (!(object instanceof TaggedObject)) return [];
+    const schemaBlob = await object.readLinkedBlob(object.type);
+    return [encodeObject(heldObjectSchema, { schema: new LinkValue(schemaBlob), object: new LinkValue(object) })];
   }
 
   membersOf(collection: Blobs): Rows<typeof heldObjectSchema> {

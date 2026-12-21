@@ -1,12 +1,10 @@
 import {
-  type DataObject,
+  DataObject,
   type DataOf,
   encodeObject,
   type Link,
   LinkValue,
-  readObject,
   type SchemaObject,
-  TaggedObject,
   type Value,
 } from "@estoc/object";
 import { type Reading, settledOutcomeOf, type Task, type Tasks } from "./task.ts";
@@ -87,7 +85,7 @@ export async function perform<Q extends SchemaObject, R extends SchemaObject>(
   const reading = await tasks.reading();
   for (const [field, schema] of Object.entries(targetSchemas)) {
     if (schema === undefined) continue;
-    for (const link of linksAt(validRequest[field])) await readObject(reading, link, schema);
+    for (const link of linksAt(validRequest[field])) new DataObject(await reading.readObject(link), schema);
   }
   const notingTasks = new NotingTasks(tasks);
   let data: DataOf<R>;
@@ -135,9 +133,7 @@ class NotingTasks implements Tasks {
         // why: read once, since an iterable may give its links only the first time.
         const roots = [...(outcome.batch.roots ?? [])];
         const statements = [...(outcome.batch.statements ?? [])];
-        proposedLinks = [...roots, ...statements].map((target) =>
-          target instanceof TaggedObject ? target.link : target,
-        );
+        proposedLinks = [...roots, ...statements].map(({ link }) => link);
         return { output: outcome.output, batch: { ...outcome.batch, roots, statements } };
       },
     });

@@ -1,8 +1,8 @@
-import { Blob, DataObject, encodeObject, LinkValue } from "@estoc/object";
+import { BareLink, Blob, DataObject, encodeObject, LinkValue, schemaRoot } from "@estoc/object";
 import { array, boolean, integer, link, optional, schema, set, string } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
-import { fieldsTaking, readActionForms, requestOf } from "../src/action-page.ts";
-import { entrySchema, type GivenAction, sourceOf, sourceWithActions } from "./fixtures.ts";
+import { fieldsTaking, readActionForms, readRequestOf } from "../src/action-page.ts";
+import { entrySchema, type GivenAction, sourceHolding, sourceOf, sourceWithActions } from "./fixtures.ts";
 
 const greetingSchema = schema("Greeting", { text: string(), to: link() });
 
@@ -25,7 +25,9 @@ const count: GivenAction = {
 };
 
 const entry = encodeObject(entrySchema, { name: "alone", count: 7 });
-const other = new Blob(Uint8Array.of(1)).link;
+const otherBlob = new Blob(Uint8Array.of(1));
+const other = otherBlob.link;
+const sourceOfLinked = sourceHolding(sourceOf(), entry, entrySchema, schemaRoot, otherBlob);
 
 const formsOf = (...actions: readonly GivenAction[]) => readActionForms(sourceWithActions(sourceOf(), ...actions));
 
@@ -86,7 +88,7 @@ describe("the fields that take objects written to a schema", () => {
 describe("the request of a form", () => {
   const dataOf = async (action: GivenAction, texts: Record<string, string>) => {
     const form = await formOf(action);
-    return new DataObject(requestOf(form, typed(texts)), form.request).data;
+    return new DataObject(await readRequestOf(form, typed(texts), sourceOfLinked), form.request).data;
   };
 
   it("holds a string as it was typed, a link without the space around it, and each link of an array", async () => {
@@ -94,15 +96,15 @@ describe("the request of a form", () => {
       await dataOf(greet, { words: " good day ", to: ` ${entry.link}\n`, others: `${other}\n  ${entry.link} ` }),
     ).toEqual({
       words: " good day ",
-      to: new LinkValue(entry.link),
-      others: [new LinkValue(other), new LinkValue(entry.link)],
+      to: new LinkValue(entry),
+      others: [new LinkValue(otherBlob), new LinkValue(entry)],
     });
   });
 
   it("leaves out an optional field that nothing is typed for, and holds no link where none is", async () => {
     expect(await dataOf(greet, { words: "", to: entry.link, note: " ", others: "\n" })).toEqual({
       words: "",
-      to: new LinkValue(entry.link),
+      to: new LinkValue(entry),
       others: [],
     });
   });
@@ -113,14 +115,15 @@ describe("the request of a form", () => {
     assert.exists(first);
     assert.exists(second);
     expect(await dataOf(gather, { all: `${second} ${first}\n${second}` })).toEqual({
-      all: [new LinkValue(first), new LinkValue(second)],
+      all: [new BareLink(first), new BareLink(second)],
     });
   });
 
   it("holds a field named __proto__ as any other", async () => {
     const remember = { ...count, requestSchema: schema("Remember", { ["__proto__"]: optional(string()) }) };
     const form = await formOf(remember);
-    const { data } = new DataObject(requestOf(form, new Map([["__proto__", "memo"]])), form.request);
+    const request = await readRequestOf(form, new Map([["__proto__", "memo"]]), sourceOfLinked);
+    const { data } = new DataObject(request, form.request);
     expect(Object.entries(data)).toEqual([["__proto__", "memo"]]);
   });
 

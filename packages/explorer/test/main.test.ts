@@ -11,17 +11,7 @@ import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { createIdentity, generateKey, heldKeys } from "@estoc/keyring";
 import { MailboxKey, mailboxSchema, outboundSchema, Post, send } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import {
-  blobsOf,
-  Closure,
-  DataObject,
-  encodeObject,
-  type Link,
-  LinkValue,
-  readObject,
-  readObjectNaming,
-  TaggedObject,
-} from "@estoc/object";
+import { Closure, DataObject, encodeObject, type Link, LinkValue, objectFitting, TaggedObject } from "@estoc/object";
 import { identityVersions } from "@estoc/people";
 import {
   ascending,
@@ -42,7 +32,7 @@ import { startCarrier } from "../../carrier/test/fixtures.ts";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
 import { explorerApp } from "../src/app.ts";
 import { recordedSignatures } from "../src/recorded-signatures.ts";
-import { makeTemporaryFolder, note, noteBlobs, noteSchema } from "./fixtures.ts";
+import { makeTemporaryFolder, note, noteSchema } from "./fixtures.ts";
 
 const main = fileURLToPath(new URL("../src/main.ts", import.meta.url));
 const sample = fileURLToPath(new URL("../src/sample.ts", import.meta.url));
@@ -107,7 +97,7 @@ async function writeSignedNote(database: string) {
   try {
     const store = new Store(backend);
     await store.commit({ statements: [agentKey.object] });
-    await store.commit({ roots: [note.link], blobs: noteBlobs });
+    await store.commit({ roots: [note] });
     await store.commit(writtenObjectsOf([note], 2));
     await store.commit({ roots: [signature.object] });
     await store.commit(writtenObjectsOf([signature.object], 3));
@@ -125,7 +115,8 @@ async function openInboxAt(origin: string, database: string) {
     const { mailboxOffer } = (await perform(tasks, fetchMailboxOffer, { origin })).result.data;
     const { link } = (await perform(tasks, openInbox, { offer: mailboxOffer })).result.data.mailbox;
     // why: the mailbox is read of its closure, which is in hand once the store is closed.
-    return await readObject(await Closure.readFrom(queryable.store, link), link, mailboxSchema);
+    const closure = await Closure.readFrom(await (await queryable.store.snapshot()).readObject(link));
+    return new DataObject(new TaggedObject(closure.root, closure), mailboxSchema);
   } finally {
     backend.close();
   }
@@ -142,9 +133,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     await once(socket, "open");
     const page = await new Client(socketChannel(socket)).page("Blobs", 0, 3);
     expect(page).toMatchObject({ start: 0, rowCount: blobs.length });
-    expect(page.rows.map((row) => new DataObject(new TaggedObject(row), committedBlobSchema).data.blob.link)).toEqual(
-      blobs.slice(0, 3),
-    );
+    expect(page.rows.map((row) => new DataObject(row, committedBlobSchema).data.blob.link)).toEqual(blobs.slice(0, 3));
     socket.terminate();
     expect(await runtime.stop()).toBe(0);
   });
@@ -172,27 +161,23 @@ describe("main.ts", { timeout: 20_000 }, () => {
       ["Recorded Signatures", ["object", "signature"]],
     ]);
     const { rows } = await client.page("Held Keys", 0, 10);
-    expect(rows.map((row) => new DataObject(new TaggedObject(row), heldKeys.rowSchema).data)).toEqual([
-      { key: new LinkValue(agentKey.key.link), secretKey: new LinkValue(agentKey.link) },
+    expect(rows.map((row) => new DataObject(row, heldKeys.rowSchema).data)).toEqual([
+      { key: new LinkValue(agentKey.key.object), secretKey: new LinkValue(agentKey.object) },
     ]);
     expect(await client.page("Held Mailbox Keys", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     expect(await client.page("Recorded Outbounds", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     expect(await client.page("Recorded Identity Versions", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     const recorded = await client.page("Recorded Signatures", 0, 10);
-    expect(
-      recorded.rows.map(
-        (row) => new DataObject(new TaggedObject(row), recordedSignatures.rowSchema).data.signature.link,
-      ),
-    ).toEqual([signature.link]);
+    expect(recorded.rows.map((row) => new DataObject(row, recordedSignatures.rowSchema).data.signature.link)).toEqual([
+      signature.link,
+    ]);
     const arrivals = await client.page("Earliest Arrivals", 0, 100);
-    expect(
-      arrivals.rows.map((row) => new DataObject(new TaggedObject(row), earliestArrivals.rowSchema).data.object.link),
-    ).toEqual(expect.arrayContaining([note.link, noteSchema.link, signature.link, signedIdentity.link]));
+    expect(arrivals.rows.map((row) => new DataObject(row, earliestArrivals.rowSchema).data.object.link)).toEqual(
+      expect.arrayContaining([note.link, noteSchema.link, signature.link, signedIdentity.link]),
+    );
     const versions = await client.page("Identity Versions", 0, 10);
     expect(
-      versions.rows.map(
-        (row) => new DataObject(new TaggedObject(row), identityVersions.rowSchema).data.signedIdentity.link,
-      ),
+      versions.rows.map((row) => new DataObject(row, identityVersions.rowSchema).data.signedIdentity.link),
     ).toEqual([signedIdentity.link]);
   });
 
@@ -210,9 +195,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const { result, commits } = await client.perform(generateKey, { scheme: ed25519.name });
     const { key } = result.data;
     const heldKeyRows = (await client.page("Held Keys", 0, 10)).rows;
-    expect(heldKeyRows.map((row) => new DataObject(new TaggedObject(row), heldKeys.rowSchema).data.key.link)).toEqual([
-      key.link,
-    ]);
+    expect(heldKeyRows.map((row) => new DataObject(row, heldKeys.rowSchema).data.key.link)).toEqual([key.link]);
     socket.terminate();
     expect(await runtime.stop()).toBe(0);
     expect(commits).toHaveLength(1);
@@ -229,19 +212,18 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const { port } = address;
     const transport = encodeObject(httpTransport.schema, { url: `http://127.0.0.1:${port}/` });
     const { publicKey } = await MailboxKey.fromSecretKey(crypto.getRandomValues(new Uint8Array(32)));
-    const mailbox = encodeObject(mailboxSchema, { key: publicKey, transport: new LinkValue(transport.link) });
+    const mailbox = encodeObject(mailboxSchema, { key: publicKey, transport: new LinkValue(transport) });
     const note = encodeObject(noteSchema, { text: "sent as it stops" });
     const backend = new BlobsBackend(nodeDatabase(database));
     await new Store(backend).commit({
-      roots: [mailbox.link, note.link],
-      blobs: [...blobsOf(mailbox), ...blobsOf(transport), ...blobsOf(note)],
+      roots: [mailbox, note],
     });
     backend.close();
 
     const runtime = await start([database, pages]);
     const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
     await once(socket, "open");
-    const request = { mailbox: new LinkValue(mailbox.link), root: new LinkValue(note.link) };
+    const request = { mailbox: new LinkValue(mailbox), root: new LinkValue(note) };
     const pendingResponse = new Promise<ServerResponse>((resolve) =>
       mailboxServer.once("request", (_, outgoing) => resolve(outgoing)),
     );
@@ -260,7 +242,10 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const queryable = new TableQueryable(new Store(reopened));
     const outbounds: unknown[] = [];
     for (const statement of await recordedStatementsIn(queryable)) {
-      const outbound = await readObjectNaming(queryable.store, statement, outboundSchema);
+      const outbound = await objectFitting(
+        await (await queryable.store.snapshot()).readObject(statement),
+        outboundSchema,
+      );
       if (outbound !== undefined) outbounds.push(outbound.data);
     }
     expect(outbounds).toMatchObject([{ bundle: { link: note.link } }]);

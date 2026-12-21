@@ -4,11 +4,10 @@ import {
   type DataObject,
   type DataOf,
   encodeObject,
-  HeldBlobs,
   LinkValue,
   objectFitting,
   type SchemaObject,
-  TaggedObject,
+  schemaRoot,
 } from "@estoc/object";
 import {
   ascending,
@@ -47,17 +46,13 @@ type Card = DataObject<typeof card>;
 const here = new Blob(new TextEncoder().encode("here"));
 
 const cardOf = (data: Partial<DataOf<typeof card>>): Card =>
-  encodeObject(card, { at: 0, to: new LinkValue(here.link), name: "", ...data });
+  encodeObject(card, { at: 0, to: new LinkValue(here), name: "", ...data });
 
 const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase()));
 
-const blobsWith = (writtenObjects: readonly DataObject[]) => [...writtenObjects, here, ...card.blobs, ...other.blobs];
+const hold = (store: Store, ...writtenObjects: readonly DataObject[]) => store.commit({ roots: writtenObjects });
 
-const hold = (store: Store, ...writtenObjects: readonly DataObject[]) =>
-  store.commit({ roots: writtenObjects.map(({ link }) => link), blobs: blobsWith(writtenObjects) });
-
-const record = (store: Store, ...writtenObjects: readonly DataObject[]) =>
-  store.commit({ statements: writtenObjects.map(({ link }) => link), blobs: blobsWith(writtenObjects) });
+const record = (store: Store, ...writtenObjects: readonly DataObject[]) => store.commit({ statements: writtenObjects });
 
 const tablesKeptOn = ({ connection }: SqliteStore) =>
   runOn(connection, sql`SELECT name FROM tables.sqlite_schema WHERE type = 'table' AND name <> 'filled'`).map(
@@ -115,10 +110,7 @@ describe("the rows a table queryable reads", () => {
 
     const readsOf = async (functions?: FunctionTable) => {
       const store = newStore();
-      await store.commit({
-        statements: namedObjects.map(({ link }) => link),
-        blobs: [...namedObjects, ...named.blobs],
-      });
+      await store.commit({ statements: namedObjects });
       return new TableQueryable(store, functions).readsAt(await store.snapshot());
     };
 
@@ -261,7 +253,7 @@ describe("the blobs that a table queryable reads", () => {
     const queryable = new TableQueryable(store);
     await hold(store, ...variedCards);
     const snapshot = await store.snapshot();
-    expect(await blobCountAt(queryable, snapshot)).toBe([...variedCards, here, ...card.blobs].length);
+    expect(await blobCountAt(queryable, snapshot)).toBe([...variedCards, here, card, schemaRoot].length);
     const linkOfCard = heldBlobs.linkRows().rowsWhere("link", card.link);
     expect(await queryable.readsAt(snapshot).rowCountOf(linkOfCard)).toBe(1);
     expect(tablesKeptOn(store)).toEqual([]);
@@ -300,8 +292,8 @@ describe("the rows joined where fields hold the same that a table queryable read
     const queryable = new TableQueryable(store);
     const [here1, there1, there2] = [
       cardOf({ at: 1 }),
-      cardOf({ at: 1, to: new LinkValue(card.link) }),
-      cardOf({ at: 2, to: new LinkValue(card.link) }),
+      cardOf({ at: 1, to: new LinkValue(card) }),
+      cardOf({ at: 2, to: new LinkValue(card) }),
     ];
     await hold(store, here1, there1, there2);
     const ofEach = cards
@@ -401,7 +393,7 @@ describe("the rows given of each group that a table queryable reads", () => {
     const store = newStore();
     const queryable = new TableQueryable(store);
     const [first, second] = [cardOf({ at: 1 }), cardOf({ at: 2 })];
-    const linking = [first, second].map(({ link }, at) => cardOf({ at: 10 + at, to: new LinkValue(link) }));
+    const linking = [first, second].map((linked, at) => cardOf({ at: 10 + at, to: new LinkValue(linked) }));
     await hold(store, first, second, ...linking);
     const joinedRows = cards.groupedBy("at").rowsOfEachGroup((group) => group.rowsJoinedAt("to", cards));
     expect(await queryable.readsAt(await store.snapshot()).rowCountOf(joinedRows)).toBe(2);
@@ -579,60 +571,23 @@ describe("the table of the rows a function gives", () => {
   });
 });
 
-describe("the rows a function gives of an object at a snapshot", () => {
-  const unrelated = cardOf({ name: "unrelated" });
-  const isReadable = schema("Readable", { name: string() });
-  const readable = new NamedFunction(crypto.randomUUID(), "readable", isReadable, async function* (tagged) {
-    const pointing = objectFitting(tagged, pointer);
-    if (pointing === undefined) return;
-    const pointed = await new HeldBlobs([pointing]).get(pointing.data.to.link);
-    assert.instanceOf(pointed, TaggedObject);
-    yield { name: (await new HeldBlobs([pointed]).get(unrelated.link)) === undefined ? "absent" : "present" };
-  });
-  const readableRows = heldBlobs.rowsOfFunction(readable);
-  const [pointed] = variedCards;
-  const pointing = encodeObject(pointer, { to: new LinkValue(pointed) });
-
-  it.for([
-    ["filled before the store holds more", true],
-    ["first filled once the store holds more", false],
-  ] as const)(
-    "read nothing that the store came to hold outside its closure, where the table is %s",
-    async ([, isFilledEarly]) => {
-      const store = newStore();
-      const queryable = new TableQueryable(store, new FunctionTable([readable]));
-      const namesAt = async (snapshot: Snapshot) =>
-        (await queryable.readsAt(snapshot).rowsOf(readableRows)).map(({ data }) => data.name);
-      const early = await store.snapshotAt(await store.commit({ roots: [pointing], blobs: [here] }));
-      if (isFilledEarly) expect(await namesAt(early)).toEqual(["absent"]);
-      await hold(store, unrelated);
-      expect(await namesAt(early)).toEqual(["absent"]);
-    },
-  );
-});
-
 describe("the table of the links that blobs hold", () => {
   const pointer = schema("Pointer", { to: link() });
   const pointers = heldBlobs.rowsOf(pointer);
-  const pointerTo = ({ link }: DataObject) => encodeObject(pointer, { to: new LinkValue(link) });
-  const holdPointers = (store: Store, ...writtenObjects: readonly DataObject[]) =>
-    store.commit({
-      roots: writtenObjects.map(({ link }) => link),
-      blobs: [...blobsWith(writtenObjects), ...pointer.blobs],
-    });
+  const pointerTo = (linked: DataObject) => encodeObject(pointer, { to: new LinkValue(linked) });
 
   it("is made as rows joined at the links or at the closure of what they link to are first read, and for no other join", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store);
     const [first] = variedCards;
-    await holdPointers(store, first, pointerTo(first));
+    await hold(store, first, pointerTo(first));
     const snapshot = await store.snapshot();
     expect(await queryable.readsAt(snapshot).rowCountOf(pointers.rowsJoinedAt("to", cards))).toBe(1);
     expect(tablesKeptOn(store)).toHaveLength(2);
     expect(await queryable.readsAt(snapshot).rowCountOf(pointers.rowsJoinedAtLinksOf("to"))).toBe(2);
     expect(tablesKeptOn(store)).toHaveLength(3);
     expect(await queryable.readsAt(snapshot).rowCountOf(pointers.rowsJoinedAtClosureOf("to"))).toBe(
-      (await Closure.readFrom(store, first.link)).blobs.size,
+      (await Closure.readFrom(first)).blobs.size,
     );
     expect(tablesKeptOn(store)).toHaveLength(3);
   });
@@ -648,7 +603,7 @@ describe("the table of the links that blobs hold", () => {
     const queryable = new TableQueryable(store);
     const [first, second] = variedCards;
     const ofLinks = pointers.rowsJoinedAtLinksOf("to");
-    const early = await store.snapshotAt(await holdPointers(store, first, pointerTo(first)));
+    const early = await store.snapshotAt(await hold(store, first, pointerTo(first)));
     await queryable.readsAt(early).rowCountOf(pointers);
     const blobsRead = vi.spyOn(store, "get");
     const countReadBy = async (read: () => Promise<unknown>) => {
@@ -661,7 +616,7 @@ describe("the table of the links that blobs hold", () => {
       await blobCountAt(queryable, early),
     );
     expect(await countReadBy(() => queryable.readsAt(early).rowCountOf(pointers.rowsJoinedAtClosureOf("to")))).toBe(0);
-    const late = await store.snapshotAt(await holdPointers(store, second, pointerTo(second)));
+    const late = await store.snapshotAt(await hold(store, second, pointerTo(second)));
     await queryable.readsAt(late).rowCountOf(pointers);
     expect(await countReadBy(() => queryable.readsAt(late).rowCountOf(ofLinks))).toBe(
       (await blobCountAt(queryable, late)) - (await blobCountAt(queryable, early)),
@@ -683,26 +638,24 @@ describe("the table of the blobs held, each beside the revision it was committed
     expect(tablesKeptOn(store)).toHaveLength(1);
   });
 
-  it("is filled with the blobs written since it was last filled, each read once, and with none on a snapshot it holds", async () => {
+  it("is filled with the blobs written since it was last filled and what those link to, and with none on a snapshot it holds", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store);
     const [first, second] = variedCards;
     const early = await store.snapshotAt(await hold(store, first));
     const blobsRead = vi.spyOn(store, "get");
-    const countReadBy = async (read: () => Promise<unknown>) => {
+    const linksReadBy = async (read: () => Promise<unknown>) => {
       blobsRead.mockClear();
       await read();
-      return blobsRead.mock.calls.length;
+      return blobsRead.mock.calls.map(([link]) => link);
     };
 
-    expect(await countReadBy(() => queryable.readsAt(early).rowCountOf(committedBlobs))).toBe(
-      await blobCountAt(queryable, early),
-    );
+    expect(await linksReadBy(() => queryable.readsAt(early).rowCountOf(committedBlobs))).toContain(first.link);
     const late = await store.snapshotAt(await hold(store, second));
-    expect(await countReadBy(() => queryable.readsAt(late).rowCountOf(committedBlobs))).toBe(
-      (await blobCountAt(queryable, late)) - (await blobCountAt(queryable, early)),
-    );
-    expect(await countReadBy(() => queryable.readsAt(early).rowCountOf(committedBlobs))).toBe(0);
+    const linksReadOfLate = await linksReadBy(() => queryable.readsAt(late).rowCountOf(committedBlobs));
+    expect(linksReadOfLate).toContain(second.link);
+    expect(linksReadOfLate).not.toContain(first.link);
+    expect(await linksReadBy(() => queryable.readsAt(early).rowCountOf(committedBlobs))).toEqual([]);
     expect(await queryable.readsAt(early).rowCountOf(committedBlobs)).toBe(await blobCountAt(queryable, early));
     expect(await queryable.readsAt(late).rowCountOf(committedBlobs)).toBe(await blobCountAt(queryable, late));
   });

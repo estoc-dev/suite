@@ -46,9 +46,9 @@ const note = encodeObject(noteSchema, {
   at: 1763078400000,
   isDraft: false,
   key: Uint8Array.from({ length: 32 }, (_, index) => index * 7),
-  replies: [new LinkValue(reply.link)],
+  replies: [new LinkValue(reply)],
   tags: setOf(["second", "first", "third"]),
-  photo: new LinkValue(photo.link),
+  photo: new LinkValue(photo),
 });
 const cutReply = new Blob(reply.bytes.slice(0, -1));
 const noteWithCutReply = encodeObject(noteSchema, {
@@ -56,12 +56,12 @@ const noteWithCutReply = encodeObject(noteSchema, {
   at: 1763078400002,
   isDraft: false,
   key: Uint8Array.of(),
-  replies: [new LinkValue(cutReply.link)],
+  replies: [new LinkValue(cutReply)],
   tags: setOf([]),
 });
 const misfit = encodeUncheckedObject(noteSchema.link, {
   text: 7,
-  replies: [new LinkValue(reply.link), "a reply", [new LinkValue(reply.link)]],
+  replies: [new LinkValue(reply), "a reply", [new LinkValue(reply)]],
   tags: ["second", "first", "first"],
   title: "Hello",
 });
@@ -114,20 +114,20 @@ const unverifiedSignature = encodeObject(signatures.schema, {
 });
 
 const files: { readonly [name: string]: Uint8Array } = {
-  "note.eof": encodeBundle(note.link, [note, reply, photo, ...noteSchema.blobs]),
-  "post.eof": encodeBundle(post.link, [post, body, ...postSchema.blobs, ...markdownBodySchema.blobs]),
-  "body-misfit.eof": encodeBundle(misfitBody.link, [misfitBody, ...markdownBodySchema.blobs]),
+  "note.eof": encodeBundle(note.link, [note, reply, photo, noteSchema, schemaRoot]),
+  "post.eof": encodeBundle(post.link, [post, body, postSchema, schemaRoot, markdownBodySchema, schemaRoot]),
+  "body-misfit.eof": encodeBundle(misfitBody.link, [misfitBody, markdownBodySchema, schemaRoot]),
   "signature.eof": encodeBundle(signature.link, (await Closure.readFrom(signature.object)).blobs.values()),
   "signature-unverified.eof": encodeBundle(
     unverifiedSignature.link,
     (await Closure.readFrom(unverifiedSignature)).blobs.values(),
   ),
-  "misfit.eof": encodeBundle(misfit.link, [misfit, reply, ...noteSchema.blobs]),
-  "misfit-path-names.eof": encodeBundle(misfitWithPathNames.link, [misfitWithPathNames, ...pathSchema.blobs]),
-  "malformed.eof": encodeBundle(noteWithCutReply.link, [noteWithCutReply, cutReply, ...noteSchema.blobs]),
-  "incomplete.eof": encodeBundle(note.link, [note, reply, ...noteSchema.blobs]),
-  "schema-refused.eof": encodeBundle(writtenToNote.link, [writtenToNote, note, reply, photo, ...noteSchema.blobs]),
-  "note-schema.eof": encodeBundle(noteSchema.link, noteSchema.blobs),
+  "misfit.eof": encodeBundle(misfit.link, [misfit, reply, noteSchema, schemaRoot]),
+  "misfit-path-names.eof": encodeBundle(misfitWithPathNames.link, [misfitWithPathNames, pathSchema, schemaRoot]),
+  "malformed.eof": encodeBundle(noteWithCutReply.link, [noteWithCutReply, cutReply, noteSchema, schemaRoot]),
+  "incomplete.eof": encodeBundle(note.link, [note, reply, noteSchema, schemaRoot]),
+  "schema-refused.eof": encodeBundle(writtenToNote.link, [writtenToNote, note, reply, photo, noteSchema, schemaRoot]),
+  "note-schema.eof": encodeBundle(noteSchema.link, [noteSchema, schemaRoot]),
   "misfit-schema.eof": encodeBundle(misfitSchema.link, [misfitSchema, schemaRoot]),
   "not-a-bundle.eof": photo.bytes,
   "blob-twice.eof": Uint8Array.from([

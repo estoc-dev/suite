@@ -1,8 +1,9 @@
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { Blob, digestOf, type Link, LinkValue, ObjectValue, objectFormat, type TaggedObject } from "@estoc/object";
+import { Blob, digestOf, LinkValue, ObjectValue, objectFormat, type TaggedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
+import { objectLinkingTo } from "../../people/test/fixtures.ts";
 import { recordedIdentityVersions } from "../src/recorded-identity-versions.ts";
 import { dataIn, memoryQueryable } from "./fixtures.ts";
 
@@ -11,11 +12,10 @@ const signer = (fill: number) => SoftwareSigner.fromSecretKey(ed25519, new Uint8
 
 async function queryableRecording(
   recordedObjects: readonly Blob[],
-  roots: readonly (Link<unknown> | TaggedObject)[] = [],
-  blobs: readonly Blob[] = [],
+  roots: readonly TaggedObject[] = [],
 ): Promise<Queryable> {
   const queryable = memoryQueryable();
-  await queryable.store.commit({ roots, blobs: [...blobs, ...signedIdentities.schema.blobs] });
+  await queryable.store.commit({ roots });
   await queryable.store.commit(writtenObjectsOf(recordedObjects, 1));
   return queryable;
 }
@@ -27,8 +27,8 @@ describe("the recorded identity versions", () => {
     const queryable = await queryableRecording([recordedVersion.object], [unrecordedVersion.object]);
     expect(await dataIn(queryable, recordedIdentityVersions)).toEqual([
       {
-        identifier: new LinkValue(recordedVersion.identity.identifier),
-        signedIdentity: new LinkValue(recordedVersion.link),
+        identifier: new LinkValue(recordedVersion.identity.root.object),
+        signedIdentity: new LinkValue(recordedVersion.object),
       },
     ]);
   });
@@ -41,15 +41,19 @@ describe("the recorded identity versions", () => {
 
   it("hold none of a Signed Identity written that another key signed", async () => {
     const { identity } = await publish(signer(64), { at: 1_000 });
-    const forgedBlob = new Blob(
-      objectFormat.encode(
-        new ObjectValue(signedIdentities.schema.link, {
-          identity: new LinkValue(identity.link),
-          signature: await signer(65).sign(digestOf(identity.link)),
-        }),
+    const forged = await objectLinkingTo(
+      new Blob(
+        objectFormat.encode(
+          new ObjectValue(signedIdentities.schema.link, {
+            identity: new LinkValue(identity.object),
+            signature: await signer(65).sign(digestOf(identity.link)),
+          }),
+        ),
       ),
+      signedIdentities.schema,
+      identity.object,
     );
-    const queryable = await queryableRecording([forgedBlob], [forgedBlob.link, identity.object], [forgedBlob]);
+    const queryable = await queryableRecording([forged]);
     expect(await dataIn(queryable, recordedIdentityVersions)).toEqual([]);
   });
 });

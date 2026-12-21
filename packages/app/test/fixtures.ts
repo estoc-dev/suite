@@ -11,7 +11,7 @@ import { type App, Client, type List, type ListedAction, Runtime, storeLists, ty
 
 export const noteSchema = schema("Note", { text: string(), image: optional(link()) });
 export const image = new Blob(new TextEncoder().encode("not an object"));
-export const note = encodeObject(noteSchema, { text: "with an image", image: new LinkValue(image.link) });
+export const note = encodeObject(noteSchema, { text: "with an image", image: new LinkValue(image) });
 
 export const noteBlobs: readonly Blob[] = [schemaRoot, noteSchema, image, note];
 
@@ -19,7 +19,7 @@ export const emptyQueryable = () => new TableQueryable(new Store(new BlobsBacken
 
 export async function queryableOfNote(backend = new BlobsBackend(nodeDatabase())): Promise<Queryable> {
   const queryable = new TableQueryable(new Store(backend));
-  await queryable.store.commit({ roots: [note.link], blobs: noteBlobs });
+  await queryable.store.commit({ roots: [note] });
   return queryable;
 }
 
@@ -52,16 +52,16 @@ export const annotate = actionOver(
   schema("Annotate", { note: link<DataObject<typeof noteSchema>>(), text: string() }),
   annotatedSchema,
   async ({ note: annotated, text }, tasks) => {
-    const annotation = encodeObject(noteSchema, { text, image: new LinkValue(annotated.link) });
-    await tasks.run(taskProposing({ roots: [annotation.link], blobs: [annotation] }));
-    return { annotation: new LinkValue(annotation.link) };
+    const annotation = encodeObject(noteSchema, { text, image: annotated });
+    await tasks.run(taskProposing({ roots: [annotation] }));
+    return { annotation: new LinkValue(annotation) };
   },
 ).taking("note", noteSchema);
 
 export const lateNote = encodeObject(noteSchema, { text: "written before it failed" });
 
 export const writeThenFail = actionOver(schema("Write Then Fail", {}), schema("Nothing", {}), async (_, tasks) => {
-  await tasks.run(taskProposing({ roots: [lateNote.link], blobs: [lateNote, ...noteSchema.blobs] }));
+  await tasks.run(taskProposing({ roots: [lateNote] }));
   throw new Error("the action failed after it wrote");
 });
 

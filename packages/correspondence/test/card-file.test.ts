@@ -27,13 +27,13 @@ describe("two stores whose pages each take in the bundle file of the card of the
     const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
     const [alicePage, bobPage] = [clientOf(alice.queryable, app), clientOf(bob.queryable, app)];
 
-    await recordCardInFile(await alicePage.bundleFileOf(await alicePage.readObject(alice.card)), bobPage);
-    await recordCardInFile(await bobPage.bundleFileOf(await bobPage.readObject(bob.card)), alicePage);
+    await recordCardInFile(await alicePage.bundleFileOf(await alicePage.readObject(alice.card.link)), bobPage);
+    await recordCardInFile(await bobPage.bundleFileOf(await bobPage.readObject(bob.card.link)), alicePage);
 
     expect(await contactsIn(bob.queryable)).toEqual([
       {
         identifier: alice.signedIdentity.identity.identifier,
-        card: alice.card,
+        card: alice.card.link,
         name: "Alice",
         mailbox: alice.inbox.mailbox,
         at: expect.any(Number),
@@ -42,7 +42,7 @@ describe("two stores whose pages each take in the bundle file of the card of the
     expect(await contactsIn(alice.queryable)).toEqual([
       {
         identifier: bob.signedIdentity.identity.identifier,
-        card: bob.card,
+        card: bob.card.link,
         name: "Bob",
         mailbox: bob.inbox.mailbox,
         at: expect.any(Number),

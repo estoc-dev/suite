@@ -9,7 +9,7 @@ import { socketChannel } from "@estoc/websocket";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket } from "ws";
 import { serve } from "../src/node.ts";
-import { makeTemporaryFolder, note, noteBlobs } from "./fixtures.ts";
+import { makeTemporaryFolder, note } from "./fixtures.ts";
 
 async function startServer() {
   const folder = await makeTemporaryFolder();
@@ -21,7 +21,7 @@ async function startServer() {
   await writeFile(join(pages, "assets", "font.woff2"), "a font");
   await writeFile(join(folder, "beside.txt"), "beside the pages");
   const queryable = new TableQueryable(new Store(new BlobsBackend(nodeDatabase())));
-  await queryable.store.commit({ roots: [note.link], blobs: noteBlobs });
+  await queryable.store.commit({ roots: [note] });
   const server = await serve(new Runtime(queryable, { lists: [], actions: [], triggers: [], functions: [] }), pages, 0);
   onTestFinished(() => server.close());
   return server;

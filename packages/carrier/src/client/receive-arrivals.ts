@@ -1,7 +1,7 @@
 import { listedAction, Trigger, type TriggerHost } from "@estoc/app";
 import { heldMailboxKeys, type mailboxKeySchema, readMailboxKey, receive } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { type DataObject, type Link, LinkValue, readObjectNaming } from "@estoc/object";
+import { type DataObject, type Link, type LinkValue, readObjectNaming } from "@estoc/object";
 
 import { takeCiphertexts } from "./take-ciphertexts.ts";
 
@@ -32,17 +32,16 @@ function delayUnlessAborted(signal: AbortSignal): Promise<void> {
  *   bundle leaves out to reach the store.
  */
 async function keepReceivingAt(
-  mailboxKey: Link<DataObject<typeof mailboxKeySchema>>,
+  mailboxKey: LinkValue<DataObject<typeof mailboxKeySchema>>,
   host: Host,
   signal: AbortSignal,
 ): Promise<void> {
-  const receiveCiphertext = (ciphertext: Uint8Array) =>
-    host.perform({ mailboxKey: new LinkValue(mailboxKey), ciphertext });
+  const receiveCiphertext = (ciphertext: Uint8Array) => host.perform({ mailboxKey, ciphertext });
   while (!signal.aborted) {
     try {
       const reading = await host.reading();
-      const { mailbox, opener } = await readMailboxKey(mailboxKey, reading);
-      const transport = await readObjectNaming(reading, mailbox.data.transport.link, httpTransport.schema);
+      const { mailbox, opener } = await readMailboxKey(mailboxKey.link, reading);
+      const transport = await readObjectNaming(mailbox, mailbox.data.transport.link, httpTransport.schema);
       if (transport === undefined) return;
       await takeCiphertexts(new URL(transport.data.url), opener, receiveCiphertext, signal);
     } catch {
@@ -63,7 +62,7 @@ export const receiveArrivals = new Trigger(listedAction(receive), async (host, s
       const reading = await host.reading();
       for (const { data } of await reading.snapshot.rowsOf(heldMailboxKeys)) {
         if (receivers.has(data.key.link)) continue;
-        receivers.set(data.key.link, keepReceivingAt(data.key.link, host, signal));
+        receivers.set(data.key.link, keepReceivingAt(data.key, host, signal));
       }
       await host.revisionPast(reading.snapshot.revision);
       continue;

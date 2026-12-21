@@ -32,7 +32,7 @@ describe("a page of a worker that serves a runtime", () => {
     const readRevision = (await blobs).revision;
     expect(await growth.revisionPast(-1)).toBe(readRevision);
 
-    await client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
+    await client.perform(annotate, { note: new LinkValue(note), text: "seen" });
     expect(await growth.revisionPast(readRevision)).toBe(readRevision + 1);
   });
 

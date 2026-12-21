@@ -169,7 +169,7 @@ describe("two pages of the chat app that each opened a mailbox at one carrier, o
     await expect.poll(() => givenCardsAt(alicePage)).toEqual([[b, a, bob.card.link, "Bob", false]]);
     expect((await alicePage.rowsOf(contactsList, 0)).rows).toEqual([]);
 
-    await sayText(alicePage, alice.actor, new LinkValue(b), "hi Bob");
+    await sayText(alicePage, alice.actor, new LinkValue(await alicePage.readBlob(b)), "hi Bob");
     await expect.poll(() => chatMessagesAt(bobPage)).toEqual([[a, b, "hi Bob", false]]);
     await sayText(bobPage, bob.actor, aliceAtBob.identifier, "hi Alice");
     await expect

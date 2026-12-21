@@ -1,5 +1,5 @@
 import { sortCoreDeterministic } from "cbor2/sorts";
-import { mergeHeldBlobs, type Value } from "./value.ts";
+import { mergeReaders, type Value } from "./value.ts";
 import { encodeValue } from "./value-encoding.ts";
 
 declare const marksSet: unique symbol;
@@ -31,7 +31,7 @@ export function setOf<T extends Value>(items: Iterable<T>): SetValue<T> {
     const last = uniqueItems.at(-1);
     if (last === undefined || sortCoreDeterministic(last, encodedItem) !== 0) uniqueItems.push(encodedItem);
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: the item merged is a link value of the same link where the two are, and the first of them otherwise.
-    else last[0] = mergeHeldBlobs(last[0], encodedItem[0]) as T;
+    else last[0] = mergeReaders(last[0], encodedItem[0]) as T;
   }
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: the items are in strictly increasing encoded order here, which is what the mark tells.
   return uniqueItems.map(([item]) => item) as readonly T[] as SetValue<T>;

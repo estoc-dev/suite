@@ -5,7 +5,7 @@ import {
   encodeObject,
   linksIn,
   type SchemaObject,
-  TaggedObject,
+  type TaggedObject,
 } from "@estoc/object";
 
 /** must: pick the name at random where the function is written, as `crypto.randomUUID()` gives one. */
@@ -41,8 +41,7 @@ export class NamedFunction<S extends SchemaObject> {
   async *rowsOfClosure(closure: Closure<TaggedObject>): AsyncIterable<DataObject<S>> {
     // why: called apart from `this`, so the function is given the object and no receiver.
     const rowsOf = this.#rowsOf;
-    // why: the root may read more than its closure, as one read of a store reads all that the store holds.
-    for await (const row of rowsOf(new TaggedObject(closure.root, closure))) {
+    for await (const row of rowsOf(closure.root)) {
       const object = encodeObject(this.rows, row);
       for (const linked of linksIn(object.data))
         if (!closure.blobs.has(linked))

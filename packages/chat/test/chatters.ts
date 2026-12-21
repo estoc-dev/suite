@@ -17,8 +17,8 @@ export const chatters = (): Correspondents => new Correspondents({}, emptyQuerya
 export const identifierOf = ({ signedIdentity }: Correspondent): Link<unknown> => signedIdentity.identity.identifier;
 
 export const textRequestOf = (from: Correspondent, to: Correspondent, text: string) => ({
-  actor: new LinkValue(from.signedIdentity.link),
-  to: new LinkValue(identifierOf(to)),
+  actor: new LinkValue(from.signedIdentity.object),
+  to: new LinkValue(to.signedIdentity.identity.root.object),
   text,
 });
 

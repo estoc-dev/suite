@@ -1,13 +1,5 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import {
-  Closure,
-  type DataObject,
-  type DataOf,
-  encodeObject,
-  type Link,
-  objectFitting,
-  readObject,
-} from "@estoc/object";
+import { Closure, DataObject, type DataOf, encodeObject, type Link, objectFitting, TaggedObject } from "@estoc/object";
 import {
   ascending,
   FunctionTable,
@@ -22,7 +14,7 @@ import { BlobsBackend, recordSchema, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { inboundSchema, type Reading, ReceiveBundleTask, Tasks } from "@estoc/task";
-import { assert, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { heldLinksIn } from "../../query/test/links-read.ts";
 import { type Inbox, mailboxSchema, outboundSchema, Post } from "../src/index.ts";
 import { type Faults, MemoryNetwork, type Queue } from "./memory-network.ts";
@@ -80,7 +72,12 @@ interface Person {
 }
 
 async function handOver(from: Person, to: Person, root: Link<unknown>) {
-  const bundle = decodeBundle(encodeBundle(root, (await Closure.readFrom(from.queryable.store, root)).blobs.values()));
+  const bundle = decodeBundle(
+    encodeBundle(
+      root,
+      (await Closure.readFrom(await (await from.queryable.store.snapshot()).readObject(root))).blobs.values(),
+    ),
+  );
   await to.tasks.run(new ReceiveBundleTask(bundle.root));
 }
 
@@ -106,7 +103,7 @@ async function chat(faults: Faults = {}) {
   const atBob = await mailboxFor(bob, alice);
 
   const outboxOf = async ({ queryable, post }: Person, to: Mailbox) =>
-    post.outbox(await readObject(queryable.store, to, mailboxSchema));
+    post.outbox(new DataObject(await (await queryable.store.snapshot()).readObject(to), mailboxSchema));
   const say = async (person: Person, to: Mailbox, text: string) => {
     const object = encodeObject(line, { text });
     await (await outboxOf(person, to)).send(object);
@@ -119,7 +116,7 @@ async function chat(faults: Faults = {}) {
   const show = async (mine: Mailbox, theirs: Mailbox, reading: Reading) =>
     Promise.all(
       (await conversation(reading, mine, theirs)).map(async ({ direction, bundle }) => {
-        const { data } = await readObject(reading, bundle.link, line);
+        const { data } = new DataObject(await reading.readObject(bundle.link), line);
         return [direction, data.text];
       }),
     );
@@ -138,7 +135,7 @@ async function chat(faults: Faults = {}) {
       show: async (reading?: Reading) => show(atAlice.mailbox, atBob.mailbox, reading ?? (await alice.tasks.reading())),
       recorded: (direction: Direction) => recorded(alice, direction),
       resend: async (root: Link<unknown>) =>
-        (await outboxOf(alice, atBob.mailbox)).send(await readObject(alice.queryable.store, root)),
+        (await outboxOf(alice, atBob.mailbox)).send(await (await alice.queryable.store.snapshot()).readObject(root)),
       queryable: alice.queryable,
       conversation: (reading: Reading) => conversation(reading, atAlice.mailbox, atBob.mailbox),
     },
@@ -238,12 +235,11 @@ describe("a conversation", () => {
     const statements = records.map(({ data }) => data.object.link).sort();
     const written = new Set<Link<unknown>>([...statements, ...records.map(({ link }) => link)]);
     const heldLinks = (await heldLinksIn(alice.queryable)).filter((link) => !written.has(link));
-    const blobsToCopy = await Promise.all(heldLinks.map((link) => alice.queryable.store.get(link)));
-    await copy.store.commit({ roots: heldLinks, blobs: blobsToCopy.filter((blob) => blob !== undefined) });
+    const held = await alice.queryable.store.snapshot();
+    const blobsToCopy = await Promise.all(heldLinks.map((link) => held.readBlob(link)));
+    await copy.store.commit({ roots: blobsToCopy.filter((blob) => blob instanceof TaggedObject) });
     for (const statement of [...statements, ...statements].reverse()) {
-      const blob = await alice.queryable.store.get(statement);
-      assert.exists(blob);
-      await copy.store.commit({ statements: [statement], blobs: [blob] });
+      await copy.store.commit({ statements: [await held.readObject(statement)] });
     }
     const copied = await new Tasks(copy, () => 0).reading();
     expect(await alice.conversation(copied)).toEqual(await alice.conversation(await alice.reading()));

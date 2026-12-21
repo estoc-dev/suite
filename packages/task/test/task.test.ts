@@ -1,4 +1,4 @@
-import { type Blob, encodeObject, LinkValue, readObject } from "@estoc/object";
+import { Blob, DataObject, encodeObject, LinkValue, TaggedObject } from "@estoc/object";
 import { ascending, type Queryable } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, joinedBatch, RefusedBatch, Store } from "@estoc/store";
@@ -17,13 +17,13 @@ const listedNotes = rowsOverObjects(
   recordedWrittenObjects.blobsLinkedAt("object"),
   noteSchema,
   listedSchema,
-  ({ link, data }) => [{ text: data.text, note: new LinkValue(link) }],
+  (note) => [{ text: note.data.text, note: new LinkValue(note) }],
 );
 
 async function textsOfNotesListedIn(reading: Reading): Promise<string[]> {
   const texts: string[] = [];
   for (const { data } of await reading.snapshot.rowsInOrderOf(listedNotes.orderedBy(ascending("text")))) {
-    texts.push((await readObject(reading, data.note.link, noteSchema)).data.text);
+    texts.push(new DataObject(await reading.readObject(data.note.link), noteSchema).data.text);
   }
   return texts;
 }
@@ -36,23 +36,21 @@ const tickingClock = (start: number) => {
 };
 
 const note = (text: string) => encodeObject(noteSchema, { text });
+const noteReadingNothing = (text: string) => new TaggedObject(new Blob(note(text).bytes), new Map());
 
 const taskWritingNote = (text: string): Task<ReturnType<typeof note>> => ({
   async outcomeAt({ at }) {
     const writtenNote = note(text);
     return {
       output: writtenNote,
-      batch: joinedBatch(
-        { roots: [writtenNote.link], blobs: [writtenNote, ...noteSchema.blobs] },
-        writtenObjectsOf([writtenNote], at),
-      ),
+      batch: joinedBatch({ roots: [writtenNote] }, writtenObjectsOf([writtenNote], at)),
     };
   },
 });
 
 async function record(queryable: Queryable, text: string, at: number): Promise<void> {
   const writtenNote = note(text);
-  await queryable.store.commit({ roots: [writtenNote.link], blobs: [writtenNote, ...noteSchema.blobs] });
+  await queryable.store.commit({ roots: [writtenNote] });
   await queryable.store.commit(writtenObjectsOf([writtenNote], at));
 }
 
@@ -76,9 +74,9 @@ describe("a reading", () => {
   it("gives by link the blobs the store held when it began, and none that the store came to hold since", async () => {
     const queryable = newQueryable();
     const [soup, salad] = [note("soup"), note("salad")];
-    await queryable.store.commit({ roots: [soup.link], blobs: [soup, ...noteSchema.blobs] });
+    await queryable.store.commit({ roots: [soup] });
     const reading = await new Tasks(queryable, tickingClock(1000)).reading();
-    await queryable.store.commit({ roots: [salad.link], blobs: [salad] });
+    await queryable.store.commit({ roots: [salad] });
     expect(await reading.get(soup.link)).toMatchObject({ bytes: soup.bytes });
     expect(await reading.get(salad.link)).toBeUndefined();
     expect(await queryable.store.get(salad.link)).toMatchObject({ bytes: salad.bytes });
@@ -152,7 +150,7 @@ describe("a task", () => {
     const toldRevisions: number[] = [];
     const tasks = new Tasks(newQueryable(), tickingClock(1000), (revision) => toldRevisions.push(revision));
     const run = tasks.run({
-      outcomeAt: async () => ({ output: "soup", batch: { roots: [note("soup").link], blobs: [] } }),
+      outcomeAt: async () => ({ output: "soup", batch: { roots: [noteReadingNothing("soup")] } }),
     });
     await expect(run).rejects.toThrow(RefusedBatch);
     expect(toldRevisions).toEqual([]);
@@ -187,7 +185,7 @@ describe("a task", () => {
   it("fails as the store refuses its batch, which leaves the store as it was", async () => {
     const queryable = newQueryable();
     const run = new Tasks(queryable, tickingClock(1000)).run({
-      outcomeAt: async () => ({ output: "soup", batch: { roots: [note("soup").link], blobs: [] } }),
+      outcomeAt: async () => ({ output: "soup", batch: { roots: [noteReadingNothing("soup")] } }),
     });
     await expect(run).rejects.toThrow(RefusedBatch);
     expect(await heldLinksIn(queryable)).toEqual([]);

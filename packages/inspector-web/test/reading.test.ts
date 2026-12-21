@@ -8,6 +8,7 @@ import {
   LinkValue,
   ObjectValue,
   objectFormat,
+  schemaRoot,
   TaggedObject,
 } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
@@ -20,10 +21,8 @@ import { signatureReading } from "../src/signature-reading.ts";
 
 const readerOf = (blobs: readonly Blob[]) => new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
 
-const readingAt = (blob: Blob, others: readonly Blob[] = []) => {
-  const object = new TaggedObject(blob);
-  return readingOf(new TaggedObject(object, new Closure(object, others)), readings);
-};
+const readingAt = (blob: Blob, others: readonly Blob[] = []) =>
+  readingOf(new TaggedObject(blob, readerOf(others)), readings);
 
 async function expectFramedBody(blob: Blob, others: readonly Blob[]): Promise<void> {
   const reading = await readingAt(blob, others);
@@ -48,18 +47,18 @@ const signature = await signatures.sign(body, agent, signedIdentity);
 
 describe("the reading of an object", () => {
   it("is the closure of a Markdown body, for its frame to read", async () => {
-    await expectFramedBody(body, markdownBodySchema.blobs);
+    await expectFramedBody(body, [markdownBodySchema, schemaRoot]);
   });
 
   it("is nothing for an object of a schema of the same title that has another field", async () => {
     const lookalike = schema("Markdown Body", { text: string(), more: string() });
     const object = encodeObject(lookalike, { text: "## Identity\n", more: "" });
-    expect(await readingAt(object, lookalike.blobs)).toBeUndefined();
+    expect(await readingAt(object, [lookalike, schemaRoot])).toBeUndefined();
   });
 
   it("leaves a body whose data does not fit its schema for its frame to read, with its closure", async () => {
     const misfit = new Blob(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
-    await expectFramedBody(misfit, markdownBodySchema.blobs);
+    await expectFramedBody(misfit, [markdownBodySchema, schemaRoot]);
   });
 
   it.each(schemes)(
@@ -95,8 +94,8 @@ describe("the reading of an object", () => {
   it("is that the signature does not verify, for one whose bytes are altered", async () => {
     const bytes = signature.signature.map((byte, index) => (index === 1 ? byte ^ 1 : byte));
     const altered = encodeObject(signatureSchema, {
-      signedIdentity: new LinkValue(signedIdentity.link),
-      object: new LinkValue(signature.signedObject),
+      signedIdentity: new LinkValue(signedIdentity.object),
+      object: new LinkValue(body),
       signature: bytes,
     });
     expect(await readingAt(altered, await readClosureBlobs(signature.object))).toEqual({

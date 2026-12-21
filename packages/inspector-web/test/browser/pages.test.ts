@@ -5,7 +5,16 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { encodeMarkdownBody, markdownBodySchema, postSchema } from "@estoc/blog";
 import { encodeBundle } from "@estoc/bundle";
-import { Blob, blobsOf, encodeObject, type Link, LinkValue, ObjectValue, objectFormat } from "@estoc/object";
+import {
+  Blob,
+  Closure,
+  encodeObject,
+  type Link,
+  LinkValue,
+  ObjectValue,
+  objectFormat,
+  schemaRoot,
+} from "@estoc/object";
 import { integer, link, schema } from "@estoc/schema";
 import { type Browser, chromium, type Frame, type Page } from "playwright";
 import { build, preview } from "vite";
@@ -14,20 +23,20 @@ import { assert, beforeAll, describe, expect, it, onTestFinished, vi } from "vit
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
 const photo = new Blob(Uint8Array.of(0, 10, 255));
-const album = encodeObject(schema("Album", { cover: link() }), { cover: new LinkValue(photo.link) });
-const albumBytes = encodeBundle(album.link, blobsOf(album, [photo]));
+const album = encodeObject(schema("Album", { cover: link() }), { cover: new LinkValue(photo) });
+const albumBytes = encodeBundle(album.link, (await Closure.readFrom(album)).blobs.values());
 const emptyAlbum = encodeObject(schema("Album", {}), {});
-const emptyAlbumBytes = encodeBundle(emptyAlbum.link, blobsOf(emptyAlbum));
+const emptyAlbumBytes = encodeBundle(emptyAlbum.link, (await Closure.readFrom(emptyAlbum)).blobs.values());
 const body = encodeMarkdownBody("## Identity\n\nA *word*, and [a link](https://example.com/).\n");
-const post = encodeObject(postSchema, { title: "Identity", publishedOn: "2026-10-20", body: new LinkValue(body.link) });
-const postBytes = encodeBundle(post.link, blobsOf(post, blobsOf(body)));
+const post = encodeObject(postSchema, { title: "Identity", publishedOn: "2026-10-20", body: new LinkValue(body) });
+const postBytes = encodeBundle(post.link, (await Closure.readFrom(post)).blobs.values());
 const misfitBody = new Blob(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
-const misfitBodyBytes = encodeBundle(misfitBody.link, [misfitBody, ...markdownBodySchema.blobs]);
+const misfitBodyBytes = encodeBundle(misfitBody.link, [misfitBody, markdownBodySchema, schemaRoot]);
 const invoiceSchema = schema("Invoice", { "Net total": integer() });
 const misnamedInvoice = new Blob(
   objectFormat.encode(new ObjectValue(invoiceSchema.link, { "Net  total": 7, more: { "Net  total": 7 } })),
 );
-const misnamedInvoiceBytes = encodeBundle(misnamedInvoice.link, [misnamedInvoice, ...invoiceSchema.blobs]);
+const misnamedInvoiceBytes = encodeBundle(misnamedInvoice.link, [misnamedInvoice, invoiceSchema, schemaRoot]);
 
 let builtPages: string;
 let browser: Browser;

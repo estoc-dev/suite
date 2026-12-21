@@ -1,5 +1,5 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { Blob, type DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { Blob, type DataObject, encodeObject, type Link, LinkValue, schemaRoot } from "@estoc/object";
 import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import { link, optional, schema, secretSchema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
@@ -18,15 +18,18 @@ const note = (text: string) => encodeObject(noteSchema, { text });
 const letter = (text: string, from: DataObject, enclosedNote?: DataObject) =>
   encodeObject(letterSchema, {
     text,
-    from: new LinkValue(from.link),
-    ...(enclosedNote === undefined ? {} : { enclosedNote: new LinkValue(enclosedNote.link) }),
+    from: new LinkValue(from),
+    ...(enclosedNote === undefined ? {} : { enclosedNote: new LinkValue(enclosedNote) }),
   });
 
 const blobsWith = (...blobs: readonly Blob[]) => [
   ...blobs,
-  ...cardSchema.blobs,
-  ...noteSchema.blobs,
-  ...letterSchema.blobs,
+  cardSchema,
+  schemaRoot,
+  noteSchema,
+  schemaRoot,
+  letterSchema,
+  schemaRoot,
 ];
 
 const snapshotOf = async (queryable: Queryable) => new QueryableSnapshot(queryable, await queryable.store.snapshot());
@@ -47,8 +50,8 @@ function sides() {
       const bundle = decodeBundle(encodeBundle(root.link, [root, ...blobsWith(...others)]));
       await tasksAt(queryable, at).run(new ReceiveBundleTask(bundle.root));
     },
-    async record(at: number, root: DataObject, ...others: readonly DataObject[]) {
-      await queryable.store.commit({ roots: [root.link], blobs: blobsWith(root, ...others) });
+    async record(at: number, root: DataObject) {
+      await queryable.store.commit({ roots: [root] });
       await queryable.store.commit(writtenObjectsOf([root], at));
     },
   };
@@ -68,7 +71,7 @@ describe("when something came to a user's devices, by the records of a store", (
     const { record, snapshot } = sides();
     const ada = card("Ada");
     const hello = letter("hello", ada);
-    await record(7, hello, ada);
+    await record(7, hello);
 
     expect(await timesIn(await snapshot(), hello.link)).toEqual([7]);
   });
@@ -77,7 +80,7 @@ describe("when something came to a user's devices, by the records of a store", (
     const { receive, record, snapshot } = sides();
     const [ada, ben, enclosedNote] = [card("Ada"), card("Ben"), note("see you soon")];
     await receive(5, letter("hello", ada, enclosedNote), ada, enclosedNote);
-    await record(7, letter("hi", ben), ben);
+    await record(7, letter("hi", ben));
 
     const snapshotOfBoth = await snapshot();
     expect(await timesIn(snapshotOfBoth, ada.link)).toEqual([5]);
@@ -90,8 +93,8 @@ describe("when something came to a user's devices, by the records of a store", (
     const { queryable, record, snapshot } = sides();
     const ada = card("Ada");
     const secret = encodeObject(secretSchema, { bytes: Uint8Array.of(7) });
-    await queryable.store.commit({ roots: [secret.link], blobs: [secret, ...secretSchema.blobs] });
-    await record(7, letter("the key is enclosed", ada, secret), ada);
+    await queryable.store.commit({ roots: [secret] });
+    await record(7, letter("the key is enclosed", ada, secret));
 
     expect(await timesIn(await snapshot(), ada.link)).toEqual([7]);
   });
@@ -101,7 +104,7 @@ describe("when something came to a user's devices, by the records of a store", (
     const ada = card("Ada");
     const hello = letter("hello", ada);
     await receive(9, hello, ada);
-    await record(4, letter("an earlier draft", ada), ada);
+    await record(4, letter("an earlier draft", ada));
     await receive(6, hello, ada);
 
     const snapshotOfAll = await snapshot();
@@ -115,10 +118,10 @@ describe("when something came to a user's devices, by the records of a store", (
     const image = new Blob(new TextEncoder().encode("an image"));
     const hello = encodeObject(letterSchema, {
       text: "hello",
-      from: new LinkValue(ada.link),
-      enclosedNote: new LinkValue(image.link),
+      from: new LinkValue(ada),
+      enclosedNote: new LinkValue(image),
     });
-    await queryable.store.commit({ roots: [hello.link], blobs: [image, ...blobsWith(hello, ada)] });
+    await queryable.store.commit({ roots: [hello] });
     await queryable.store.commit(writtenObjectsOf([hello], 7));
 
     expect(await timesIn(await snapshot(), image.link)).toEqual([7]);
@@ -127,7 +130,9 @@ describe("when something came to a user's devices, by the records of a store", (
   it("is when it was recorded, for a blob recorded that is not an object", async () => {
     const { queryable, snapshot } = sides();
     const image = new Blob(new TextEncoder().encode("an image"));
-    await queryable.store.commit({ roots: [image.link], blobs: [image] });
+    await queryable.store.commit({
+      roots: [encodeObject(letterSchema, { text: "an image", from: new LinkValue(image) })],
+    });
     const snapshotOfHeld = await snapshot();
     await queryable.store.commit(writtenObjectsOf([image], 3));
 
@@ -141,10 +146,9 @@ describe("when something came to a user's devices, by the records of a store", (
     const image = new Blob(new TextEncoder().encode("an image"));
     const hello = encodeObject(letterSchema, {
       text: "hello",
-      from: new LinkValue(ada.link),
-      enclosedNote: new LinkValue(image.link),
+      from: new LinkValue(ada),
+      enclosedNote: new LinkValue(image),
     });
-    await queryable.store.commit({ roots: [image.link], blobs: [image] });
     await queryable.store.commit(writtenObjectsOf([image], 3));
     await receive(7, hello, ada, image);
     await queryable.store.commit(writtenObjectsOf([image], 9));
@@ -158,7 +162,7 @@ describe("when something came to a user's devices, by the records of a store", (
   it("is nothing for what the store holds with no record of it", async () => {
     const { queryable, snapshot } = sides();
     const ada = card("Ada");
-    await queryable.store.commit({ roots: [ada.link], blobs: blobsWith(ada) });
+    await queryable.store.commit({ roots: [ada] });
 
     expect(await timesIn(await snapshot(), ada.link)).toEqual([]);
   });
@@ -173,7 +177,7 @@ describe("when something came to a user's devices, by the records of a store", (
     })(memoryDatabase());
     const queryable = new TableQueryable(new Store(backend));
     const ada = card("Ada");
-    await queryable.store.commit({ roots: [ada.link], blobs: blobsWith(ada) });
+    await queryable.store.commit({ roots: [ada] });
     await queryable.store.commit(writtenObjectsOf([ada], 7));
     const snapshotBefore = await snapshotOf(queryable);
     isRevisionGiven = false;

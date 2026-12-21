@@ -1,14 +1,5 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import {
-  Closure,
-  type DataObject,
-  encodeObject,
-  type Link,
-  LinkValue,
-  readObject,
-  readObjectNaming,
-  type SchemaObject,
-} from "@estoc/object";
+import { type Blob, Closure, DataObject, encodeObject, LinkValue, type SchemaObject, schemaRoot } from "@estoc/object";
 import { ascending, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
@@ -24,39 +15,40 @@ const replySchema = schema("Reply", { text: string(), inReplyTo: link() });
 const receivedSchema = schema("Received", { bundle: link() });
 const contactSchema = schema("Contact", { name: string() });
 
-const schemas = [noteSchema, replySchema, receivedSchema, contactSchema].flatMap(({ blobs }) => blobs);
+const schemas = [noteSchema, replySchema, contactSchema, schemaRoot];
 const newQueryable = () => new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
 
 async function recordsOf<F extends SchemaObject>(queryable: Queryable, schema: F): Promise<DataObject<F>[]> {
   const statements: DataObject<F>[] = [];
   for (const link of await recordedStatementsIn(queryable)) {
-    const statement = await readObjectNaming(queryable.store, link, schema);
-    if (statement !== undefined) statements.push(statement);
+    const statement = await (await queryable.store.snapshot()).readObject(link);
+    if (statement.type === schema.link) statements.push(new DataObject(statement, schema));
   }
   return statements;
 }
 
 async function receive(queryable: Queryable, file: Uint8Array) {
   const bundle = decodeBundle(file);
-  await queryable.store.commit({ roots: [bundle.link], blobs: [...schemas, ...bundle.blobs()] });
-  const receivedStatement = encodeObject(receivedSchema, { bundle: new LinkValue(bundle.link) });
+  await queryable.store.commit({ roots: [bundle.root] });
+  const receivedStatement = encodeObject(receivedSchema, { bundle: new LinkValue(bundle.root) });
   await queryable.store.commit({
-    statements: [receivedStatement.link],
-    blobs: [receivedStatement, ...receivedSchema.blobs],
+    statements: [receivedStatement],
   });
   return receivedStatement;
 }
 
-const replyTo = (object: { readonly link: Link<unknown> }, text: string) =>
-  encodeObject(replySchema, { text, inReplyTo: new LinkValue(object.link) });
+const replyTo = (object: Blob, text: string) => encodeObject(replySchema, { text, inReplyTo: new LinkValue(object) });
 
 describe("a reply", () => {
   it("travels as a bundle of its closure, and is read where it arrives through the record written on receiving it", async () => {
     const aliceQueryable = newQueryable();
     const note = encodeObject(noteSchema, { text: "hello" });
     const reply = replyTo(note, "hello yourself");
-    await aliceQueryable.store.commit({ roots: [reply.link], blobs: [note, reply, ...schemas] });
-    const file = encodeBundle(reply.link, (await Closure.readFrom(aliceQueryable.store, reply.link)).blobs.values());
+    await aliceQueryable.store.commit({ roots: [reply] });
+    const file = encodeBundle(
+      reply.link,
+      (await Closure.readFrom(await (await aliceQueryable.store.snapshot()).readObject(reply.link))).blobs.values(),
+    );
 
     const bob = newQueryable();
     const receivedStatement = await receive(bob, file);
@@ -65,9 +57,15 @@ describe("a reply", () => {
     assert.exists(readStatement);
     expect(readStatement.link).toBe(receivedStatement.link);
     expect(others).toEqual([]);
-    const readReply = await readObject(bob.store, readStatement.data.bundle.link, replySchema);
+    const readReply = new DataObject(
+      await (await bob.store.snapshot()).readObject(readStatement.data.bundle.link),
+      replySchema,
+    );
     expect(readReply.data.text).toBe("hello yourself");
-    expect((await readObject(bob.store, readReply.data.inReplyTo.link, noteSchema)).data.text).toBe("hello");
+    expect(
+      new DataObject(await (await bob.store.snapshot()).readObject(readReply.data.inReplyTo.link), noteSchema).data
+        .text,
+    ).toBe("hello");
   });
 });
 
@@ -76,7 +74,7 @@ describe("a bundle that leaves out a blob in its objects' closures", () => {
     const bob = newQueryable();
     const note = encodeObject(noteSchema, { text: "hi Bob" });
     const reply = replyTo(note, "and hi again");
-    const file = encodeBundle(reply.link, [reply]);
+    const file = encodeBundle(reply.link, [reply, ...schemas]);
     await expect(receive(bob, file)).rejects.toThrow(`${reply.link} links to ${note.link}`);
     expect(await bob.store.get(reply.link)).toBeUndefined();
     expect(await recordsOf(bob, receivedSchema)).toEqual([]);
@@ -89,7 +87,7 @@ describe("an object slipped into a bundle", () => {
     const note = encodeObject(noteSchema, { text: "hi Bob" });
     const reply = replyTo(note, "and hi again");
     const slippedContact = encodeObject(contactSchema, { name: "Mallory, a friend of Bob's" });
-    await receive(bob, encodeBundle(reply.link, [reply, note, slippedContact]));
+    await receive(bob, encodeBundle(reply.link, [reply, note, slippedContact, ...schemas]));
     expect(await bob.store.get(note.link)).toMatchObject({ bytes: note.bytes });
     expect(await bob.store.get(slippedContact.link)).toBeUndefined();
   });
@@ -103,16 +101,16 @@ describe("an object slipped into a bundle", () => {
     );
     const bob = newQueryable();
     const contact = encodeObject(contactSchema, { name: "Alice" });
-    await bob.store.commit({ roots: [contact.link], blobs: [contact, ...schemas] });
+    await bob.store.commit({ roots: [contact] });
     await bob.store.commit(writtenObjectsOf([contact], Date.now()));
 
     const slippedContact = encodeObject(contactSchema, { name: "Mallory, a friend of Bob's" });
     const reply = replyTo(slippedContact, "a friend of yours");
-    await receive(bob, encodeBundle(reply.link, [reply, slippedContact]));
+    await receive(bob, encodeBundle(reply.link, [reply, slippedContact, ...schemas]));
 
-    expect((await readObject(bob.store, slippedContact.link, contactSchema)).data.name).toBe(
-      "Mallory, a friend of Bob's",
-    );
+    expect(
+      new DataObject(await (await bob.store.snapshot()).readObject(slippedContact.link), contactSchema).data.name,
+    ).toBe("Mallory, a friend of Bob's");
     const names: string[] = [];
     for (const { data } of await new QueryableSnapshot(bob, await bob.store.snapshot()).rowsInOrderOf(
       writtenContacts.orderedBy(ascending("name")),

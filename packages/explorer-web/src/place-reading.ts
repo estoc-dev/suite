@@ -1,5 +1,5 @@
 import type { LinkPage, ListDescription } from "@estoc/app";
-import { AbsentBlob, type Blob, DataObject, type Link, type SchemaObject } from "@estoc/object";
+import { AbsentBlob, type Blob, DataObject, type Link, type SchemaObject, schemaRoot } from "@estoc/object";
 import { type ActionForm, type ActionSource, entryOf, fieldsTaking, type TakingField } from "./action-page.ts";
 import { type ActionSession, ActionSessions } from "./action-sessions.ts";
 import { type BlobPage, readBlobPage } from "./blob-page.ts";
@@ -80,7 +80,7 @@ async function readAction(session: ActionSession): Promise<ActionReading> {
 }
 
 async function readDescribedBlob(schemas: Promise<readonly SchemaObject[]>, link: Link<unknown>): Promise<Blob> {
-  const blob = (await schemas).flatMap(({ blobs }) => blobs).find((candidate) => candidate.link === link);
+  const blob = (await schemas).flatMap((schema) => [schema, schemaRoot]).find((candidate) => candidate.link === link);
   if (blob === undefined) throw new AbsentBlob(link);
   return blob;
 }

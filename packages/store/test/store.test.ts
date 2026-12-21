@@ -1,19 +1,22 @@
 import {
   AbsentBlob,
+  BareLink,
   Blob,
   Closure,
   type DataOf,
   digestOf,
   encodeObject,
-  HeldBlobs,
   type Link,
   LinkValue,
+  ObjectValue,
+  objectFormat,
   schemaRoot,
   TaggedObject,
+  type ValueMap,
 } from "@estoc/object";
 import { array, link, optional, schema, string } from "@estoc/schema";
 import { assert, describe, expect, expectTypeOf, it } from "vitest";
-import { type Batch, BlobsBackend, RefusedBatch, Store } from "../src/index.ts";
+import { BlobsBackend, RefusedBatch, Store } from "../src/index.ts";
 import { memoryDatabase } from "./databases.ts";
 
 const anything = schema("Anything", {
@@ -24,21 +27,25 @@ const anything = schema("Anything", {
   received: optional(link()),
   attachments: array(link()),
 });
-const unnamedSchemas = [schema("Card", { name: string() }), schema("Tag", { text: string() })];
 const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
 type Anything = DataOf<typeof anything>;
 const object = (data: Omit<Anything, "attachments"> & Partial<Pick<Anything, "attachments">>) =>
   encodeObject(anything, { attachments: [], ...data });
+const readerOf = (...blobs: Blob[]) => new Map(blobs.map((blob) => [blob.link, blob] as const));
+/** why: written of links alone and read of the blobs given, so that an object links to what it does not read. */
+const objectReading = (data: ValueMap, ...blobs: Blob[]) =>
+  new TaggedObject(
+    new Blob(objectFormat.encode(new ObjectValue(anything.link, { attachments: [], ...data }))),
+    readerOf(...blobs),
+  );
 
 const linkHex = (target: Link<unknown>) => `da656f66215820${Buffer.from(digestOf(target)).toString("hex")}`;
 const blobOfHex = (hex: string) => new Blob(Uint8Array.from(Buffer.from(hex, "hex")));
 
-const batchOf = (objects: readonly Blob[], blobs: Iterable<Blob> = []): Batch => ({
-  roots: objects.map(({ link }) => link),
-  blobs: [...objects, ...blobs],
-});
-
 const newStore = (backend = new BlobsBackend(memoryDatabase())) => new Store(backend);
+const linksOfClosureAt = async (store: Store, link: Link<unknown>) => [
+  ...(await Closure.readFrom(await (await store.snapshot()).readObject(link))).blobs.keys(),
+];
 
 const backendGiving = (under: Link<unknown>, other: Link<unknown>): BlobsBackend =>
   new (class extends BlobsBackend {
@@ -51,7 +58,7 @@ describe("a store", () => {
   it("gives a blob back by its link, and nothing for a link it does not hold", async () => {
     const store = newStore();
     const image = utf8("not an object");
-    await store.commit(batchOf([object({ image: new LinkValue(image.link) })], [image, ...anything.blobs]));
+    await store.commit({ roots: [object({ image: new LinkValue(image) })] });
     expect(await store.get(image.link)).toEqual(image);
     expect(await store.get(utf8("never written").link)).toBeUndefined();
   });
@@ -59,63 +66,35 @@ describe("a store", () => {
   it("refuses to give a blob when its backend gives other bytes under the link", async () => {
     const [keptObject, other] = [object({ text: "kept" }), object({ text: "other" })];
     const store = newStore(backendGiving(keptObject.link, other.link));
-    await store.commit(batchOf([keptObject, other], anything.blobs));
+    await store.commit({ roots: [keptObject, other] });
     await expect(store.get(keptObject.link)).rejects.toThrow(`the blob given for ${keptObject.link} is another blob`);
   });
 
-  it("keeps only the roots of a batch and the blobs they link to directly or indirectly", async () => {
+  it("keeps the roots of a batch and the blobs they link to directly or indirectly, and no other blob that a root reads", async () => {
     const store = newStore();
     const image = utf8("an image");
     const stray = utf8("led to by nothing written");
-    const incomplete = object({ image: new LinkValue(utf8("held nowhere").link) });
-    const note = object({ text: "hello", image: new LinkValue(image.link) });
-    await store.commit(batchOf([note], [image, stray, incomplete, ...anything.blobs, ...unnamedSchemas]));
-    expect(await store.get(note.link)).toMatchObject({ bytes: note.bytes });
-    expect(await store.get(image.link)).toEqual(image);
-    for (const link of [stray.link, incomplete.link, ...unnamedSchemas.map(({ link }) => link)])
-      expect(await store.get(link)).toBeUndefined();
-    await store.commit({ roots: [], blobs: [image, stray] });
+    const inner = object({ image: new LinkValue(image) });
+    const outer = objectReading({ inner: new BareLink(inner.link) }, inner, image, stray, anything, schemaRoot);
+    await store.commit({ roots: [outer] });
+    expect((await linksOfClosureAt(store, outer.link)).sort()).toEqual(
+      [outer.link, inner.link, image.link, anything.link, schemaRoot.link].sort(),
+    );
     expect(await store.get(stray.link)).toBeUndefined();
   });
 
-  it("takes a root that is not an object", async () => {
+  it("refuses a batch in which an object links to a blob that neither it reads nor the store holds, and keeps none of it", async () => {
     const store = newStore();
-    const image = utf8("an image");
-    await store.commit({ roots: [image.link], blobs: [image] });
-    expect(await store.get(image.link)).toEqual(image);
-  });
-
-  it("takes a root that it holds already, which the batch need not give", async () => {
-    const store = newStore();
-    const note = object({ text: "hello" });
-    await store.commit(batchOf([note], anything.blobs));
-    const reply = object({ inner: new LinkValue(note.link) });
-    await store.commit({ roots: [note.link, reply.link], blobs: [reply] });
-    expect(await store.get(reply.link)).toMatchObject({ bytes: reply.bytes });
-  });
-
-  it("refuses a root that neither the batch nor it holds, and keeps none of the batch", async () => {
-    const store = newStore();
-    const [note, other] = [object({ text: "hello" }), object({ text: "not given" })];
-    const batch = { roots: [note.link, other.link], blobs: [note, ...anything.blobs] };
-    await expect(store.commit(batch)).rejects.toThrow(
-      `neither the batch nor the store holds ${other.link}, which the batch is to keep`,
-    );
-    expect((await store.snapshot()).revision).toBe(0);
-  });
-
-  it("refuses a batch in which a blob links to one that neither the batch nor the store holds, and keeps none of it", async () => {
-    const store = newStore();
-    const image = utf8("an image");
-    const note = object({ text: "hello", image: new LinkValue(image.link) });
-    const carriedObject = object({ text: "carried" });
-    await expect(store.commit(batchOf([note], [carriedObject, ...anything.blobs]))).rejects.toThrow(
+    const image = utf8("held nowhere");
+    const note = objectReading({ image: new BareLink(image.link) }, anything, schemaRoot);
+    const refusal = store.commit({ roots: [object({ text: "kept with it" }), note] });
+    await expect(refusal).rejects.toThrow(RefusedBatch);
+    await expect(refusal).rejects.toThrow(
       `${note.link} links to ${image.link}, which neither the batch nor the store holds`,
     );
-    const unheldSchema = schema("Unheld", { text: string() });
-    const writtenObject = encodeObject(unheldSchema, { text: "hello" });
-    await expect(store.commit(batchOf([writtenObject]))).rejects.toThrow(
-      `${writtenObject.link} links to ${unheldSchema.link}`,
+    const noteWithoutSchema = objectReading({ text: "hello" });
+    await expect(store.commit({ roots: [noteWithoutSchema] })).rejects.toThrow(
+      `${noteWithoutSchema.link} links to ${anything.link}`,
     );
     expect((await store.snapshot()).revision).toBe(0);
   });
@@ -128,22 +107,21 @@ describe("a store", () => {
     it("refuses a batch without what it links to where it reads as an object, and keeps that in its closure", async () => {
       const store = newStore();
       const deep = nested(253);
-      const pointer = object({ inner: new LinkValue(deep.link) });
-      await expect(store.commit(batchOf([pointer], [deep, ...anything.blobs]))).rejects.toThrow(
-        `${deep.link} links to ${image.link}`,
-      );
-      await store.commit(batchOf([pointer], [deep, image, ...anything.blobs]));
-      for (let read = 0; read < 2; read++)
-        expect([...(await Closure.readFrom(store, pointer.link)).blobs.keys()]).toContain(image.link);
+      const pointerTo = (...blobs: Blob[]) =>
+        object({ inner: new LinkValue(new TaggedObject(deep, readerOf(...blobs, anything, schemaRoot))) });
+      await expect(store.commit({ roots: [pointerTo()] })).rejects.toThrow(`${deep.link} links to ${image.link}`);
+      const pointer = pointerTo(image);
+      await store.commit({ roots: [pointer] });
+      for (let read = 0; read < 2; read++) expect(await linksOfClosureAt(store, pointer.link)).toContain(image.link);
     });
 
     it("keeps it as bytes, without what it links to, where it nests too deep to read as an object, each time it is read", async () => {
       const store = newStore();
       const deep = nested(10_000);
-      const pointer = object({ inner: new LinkValue(deep.link) });
-      await store.commit(batchOf([pointer], [deep, ...anything.blobs]));
+      const pointer = object({ inner: new LinkValue(deep) });
+      await store.commit({ roots: [pointer] });
       for (let read = 0; read < 2; read++) {
-        const closure = [...(await Closure.readFrom(store, pointer.link)).blobs.keys()];
+        const closure = await linksOfClosureAt(store, pointer.link);
         expect(closure).toContain(deep.link);
         expect(closure).not.toContain(image.link);
       }
@@ -153,21 +131,16 @@ describe("a store", () => {
   it("adds no blob to a batch without statements: it refuses one that leaves out the schema root, and takes one that gives it", async () => {
     const store = newStore();
     const note = object({ text: "hello" });
-    await expect(store.commit(batchOf([note], [anything]))).rejects.toThrow(
+    await expect(store.commit({ roots: [new TaggedObject(note, readerOf(anything))] })).rejects.toThrow(
       `${anything.link} links to ${schemaRoot.link}, which neither the batch nor the store holds`,
     );
     expect((await store.snapshot()).revision).toBe(0);
-    await store.commit(batchOf([note], [anything, schemaRoot]));
+    await store.commit({ roots: [new TaggedObject(note, readerOf(anything, schemaRoot))] });
     expect((await store.snapshot()).revision).toBe(1);
   });
 
-  it("refuses a batch for what it is with a RefusedBatch, and passes on a backend's own failure as it is", async () => {
-    const image = utf8("an image");
-    const note = object({ text: "hello", image: new LinkValue(image.link) });
-    const store = newStore();
-    await expect(store.commit(batchOf([note], anything.blobs))).rejects.toThrow(RefusedBatch);
-    await expect(store.commit({ roots: [note.link], blobs: [] })).rejects.toThrow(RefusedBatch);
-
+  it("passes on a backend's own failure as it is", async () => {
+    const note = object({ text: "hello", image: new LinkValue(utf8("an image")) });
     const diskError = new Error("the disk is gone");
     const failingStore = newStore(
       new (class extends BlobsBackend {
@@ -176,48 +149,24 @@ describe("a store", () => {
         override put = () => Promise.reject(diskError);
       })(memoryDatabase()),
     );
-    await expect(failingStore.commit(batchOf([note], anything.blobs))).rejects.toBe(diskError);
-    await expect(failingStore.commit(batchOf([note], [image, ...anything.blobs]))).rejects.toBe(diskError);
-  });
-
-  it("takes a batch whose blobs link to blobs it holds from an earlier write", async () => {
-    const store = newStore();
-    const image = utf8("an image");
-    const first = object({ text: "first", image: new LinkValue(image.link) });
-    await store.commit(batchOf([first], [image, ...anything.blobs]));
-    const second = object({ text: "second", image: new LinkValue(image.link) });
-    await store.commit(batchOf([second]));
-    expect(await store.get(second.link)).toMatchObject({ bytes: second.bytes });
+    await expect(failingStore.commit({ roots: [note] })).rejects.toBe(diskError);
   });
 
   it("gives the revision it is at once a batch is put, the same one where it held all the blobs", async () => {
     const store = newStore();
     const first = object({ text: "first" });
-    const revision = await store.commit(batchOf([first], anything.blobs));
+    const revision = await store.commit({ roots: [first] });
     expect(revision).toBe((await store.snapshot()).revision);
-    expect(await store.commit(batchOf([object({ text: "second" })]))).toBe(revision + 1);
-    expect(await store.commit(batchOf([first], anything.blobs))).toBe(revision + 1);
+    expect(await store.commit({ roots: [object({ text: "second" })] })).toBe(revision + 1);
+    expect(await store.commit({ roots: [first] })).toBe(revision + 1);
   });
 
   it("takes a string that is a link as a whole as a string, and does not ask for the blob it names", async () => {
     const store = newStore();
     const commitment = object({ hash: utf8("a secret").link });
-    await store.commit(batchOf([commitment], anything.blobs));
-    expect([...(await Closure.readFrom(store, commitment.link)).blobs.keys()].sort()).toEqual(
+    await store.commit({ roots: [commitment] });
+    expect((await linksOfClosureAt(store, commitment.link)).sort()).toEqual(
       [commitment.link, anything.link, schemaRoot.link].sort(),
-    );
-  });
-});
-
-describe("a store given a batch of objects", () => {
-  it("keeps what an object links to directly or indirectly, where the batch gives no blobs", async () => {
-    const store = newStore();
-    const image = utf8("an image");
-    const inner = object({ image: new LinkValue(image) });
-    const outer = object({ inner: new LinkValue(inner) });
-    await store.commit({ roots: [outer] });
-    expect([...(await Closure.readFrom(store, outer.link)).blobs.keys()].sort()).toEqual(
-      [outer.link, inner.link, image.link, anything.link, schemaRoot.link].sort(),
     );
   });
 
@@ -231,7 +180,7 @@ describe("a store given a batch of objects", () => {
       },
     });
     const reply = object({ inner: new LinkValue(unread) });
-    await store.commit({ roots: [reply] });
+    await store.commit({ roots: [unread, reply] });
     expect(await store.get(reply.link)).toMatchObject({ bytes: reply.bytes });
   });
 
@@ -239,45 +188,9 @@ describe("a store given a batch of objects", () => {
     const store = newStore();
     const held = object({ text: "held" });
     await store.commit({ roots: [held] });
-    const reply = object({ inner: new LinkValue(held.link) });
+    const reply = objectReading({ inner: new BareLink(held.link) });
     await store.commit({ roots: [reply] });
     expect(await store.get(reply.link)).toMatchObject({ bytes: reply.bytes });
-  });
-
-  it.each([
-    ["first", (objectWithImage: TaggedObject, objectWithLink: TaggedObject) => [objectWithImage, objectWithLink]],
-    ["last", (objectWithImage: TaggedObject, objectWithLink: TaggedObject) => [objectWithLink, objectWithImage]],
-  ])(
-    "keeps a blob that one object links to without reading it, where the object that reads it comes %s",
-    async (_, rootsOf) => {
-      const store = newStore();
-      const image = utf8("an image");
-      const objectWithImage = object({ text: "with the image", image: new LinkValue(image) });
-      const objectWithLink = object({ text: "with the link", image: new LinkValue(image.link) });
-      await store.commit({ roots: rootsOf(objectWithImage, objectWithLink) });
-      expect(await store.get(objectWithLink.link)).toMatchObject({ bytes: objectWithLink.bytes });
-      expect(await store.get(image.link)).toEqual(image);
-    },
-  );
-
-  it("looks among the blobs of the batch for what an object links to without reading it", async () => {
-    const store = newStore();
-    const image = utf8("an image");
-    const note = object({ image: new LinkValue(image.link) });
-    await store.commit({ roots: [note], blobs: [image] });
-    expect(await store.get(image.link)).toEqual(image);
-  });
-
-  it("refuses an object that links to a blob that neither the batch nor it holds, and keeps none of the batch", async () => {
-    const store = newStore();
-    const image = utf8("held nowhere");
-    const note = object({ image: new LinkValue(image.link) });
-    const refusal = store.commit({ roots: [object({ text: "kept with it" }), note] });
-    await expect(refusal).rejects.toThrow(RefusedBatch);
-    await expect(refusal).rejects.toThrow(
-      `${note.link} links to ${image.link}, which neither the batch nor the store holds`,
-    );
-    expect((await store.snapshot()).revision).toBe(0);
   });
 });
 
@@ -293,9 +206,9 @@ describe("a snapshot of a store", () => {
   it("gives the blobs the store held as it was taken, and none written since", async () => {
     const store = newStore();
     const [early, late] = [object({ text: "early" }), object({ text: "late" })];
-    const earlyRevision = await store.commit(batchOf([early], anything.blobs));
+    const earlyRevision = await store.commit({ roots: [early] });
     const snapshot = await store.snapshot();
-    await store.commit(batchOf([late]));
+    await store.commit({ roots: [late] });
     expect(snapshot.revision).toBe(earlyRevision);
     expect(await snapshot.get(early.link)).toMatchObject({ bytes: early.bytes });
     expect(await snapshot.get(late.link)).toBeUndefined();
@@ -305,8 +218,8 @@ describe("a snapshot of a store", () => {
   it("is of the blobs written up to the revision it is taken at, and of none at 0", async () => {
     const store = newStore();
     const [early, late] = [object({ text: "early" }), object({ text: "late" })];
-    const earlyRevision = await store.commit(batchOf([early], anything.blobs));
-    await store.commit(batchOf([late]));
+    const earlyRevision = await store.commit({ roots: [early] });
+    await store.commit({ roots: [late] });
     const earlier = await store.snapshotAt(earlyRevision);
     expect(await earlier.get(early.link)).toMatchObject({ bytes: early.bytes });
     expect(await earlier.get(late.link)).toBeUndefined();
@@ -319,7 +232,7 @@ describe("a snapshot of a store", () => {
 
   it("is refused at a revision past that of the store", async () => {
     const store = newStore();
-    const revision = await store.commit(batchOf([object({ text: "held" })], anything.blobs));
+    const revision = await store.commit({ roots: [object({ text: "held" })] });
     await expect(store.snapshotAt(revision + 1)).rejects.toThrow(
       `the store is at revision ${revision}, and has no revision ${revision + 1}`,
     );
@@ -361,10 +274,38 @@ describe("an object read of a snapshot", () => {
   it("is refused at a blob that is not an object", async () => {
     const store = newStore();
     const image = utf8("an image");
-    await store.commit(batchOf([image]));
+    await store.commit({ roots: [object({ image: new LinkValue(image) })] });
     const snapshot = await store.snapshot();
     expect(await snapshot.get(image.link)).toEqual(image);
     await expect(snapshot.readObject(image.link)).rejects.toThrow();
+  });
+});
+
+describe("a blob read of a snapshot", () => {
+  it("is an object that reads what it links to of the snapshot, where its bytes are an object", async () => {
+    const store = newStore();
+    const image = utf8("an image");
+    const note = object({ image: new LinkValue(image) });
+    await store.commit({ roots: [note] });
+    const readNote = await (await store.snapshot()).readBlob(note.link);
+    assert.instanceOf(readNote, TaggedObject);
+    expect(await readNote.readLinkedBlob(image.link)).toEqual(image);
+  });
+
+  it("is the blob as the store gives it, where its bytes are no object", async () => {
+    const store = newStore();
+    const image = utf8("an image");
+    await store.commit({ roots: [object({ image: new LinkValue(image) })] });
+    const readImage = await (await store.snapshot()).readBlob(image.link);
+    expect(readImage).toEqual(image);
+    expect(readImage).not.toBeInstanceOf(TaggedObject);
+  });
+
+  it("is refused at a link the snapshot does not hold, by an error that has the link", async () => {
+    const { link } = object({ text: "absent" });
+    const reading = (await newStore().snapshot()).readBlob(link);
+    await expect(reading).rejects.toBeInstanceOf(AbsentBlob);
+    await expect(reading).rejects.toMatchObject({ link });
   });
 });
 
@@ -376,12 +317,15 @@ describe("an object received at a snapshot", () => {
     const store = newStore();
     await store.commit({ roots: [held] });
     const attachment = utf8("an attachment");
-    const reply = object({ inner: new LinkValue(held.link), attachments: [new LinkValue(attachment.link)] });
     const stray = utf8("led to by nothing received");
-    const given = new TaggedObject(reply, new HeldBlobs([attachment, stray]));
+    const given = objectReading(
+      { inner: new BareLink(held.link), attachments: [new BareLink(attachment.link)] },
+      attachment,
+      stray,
+    );
     const received = await (await store.snapshot()).readReceivedObject(given);
     expect([...(await Closure.readFrom(received)).blobs.keys()].sort()).toEqual(
-      [reply.link, attachment.link, held.link, image.link, anything.link, schemaRoot.link].sort(),
+      [given.link, attachment.link, held.link, image.link, anything.link, schemaRoot.link].sort(),
     );
   });
 
@@ -389,7 +333,7 @@ describe("an object received at a snapshot", () => {
     const store = newStore();
     const snapshot = await store.snapshot();
     await store.commit({ roots: [held] });
-    const reply = object({ inner: new LinkValue(held.link) });
+    const reply = objectReading({ inner: new BareLink(held.link) }, anything, schemaRoot);
     const refusal = snapshot.readReceivedObject(reply);
     await expect(refusal).rejects.toThrow(RefusedBatch);
     await expect(refusal).rejects.toThrow(
@@ -400,19 +344,19 @@ describe("an object received at a snapshot", () => {
   it("reads what it links to of the snapshot where it is given with nothing", async () => {
     const store = newStore();
     await store.commit({ roots: [held] });
-    const received = await (await store.snapshot()).readReceivedObject(new TaggedObject(held, new HeldBlobs()));
+    const received = await (await store.snapshot()).readReceivedObject(new TaggedObject(held, readerOf()));
     expect(await received.readLinkedBlob(image.link)).toEqual(image);
   });
 });
 
-describe("the closure of an object", () => {
+describe("the closure of an object read of a store", () => {
   it("holds the object, the blobs it links to and theirs in turn, its schema and the schema root among them", async () => {
     const store = newStore();
     const image = utf8("an image");
-    const inner = object({ image: new LinkValue(image.link) });
-    const outer = object({ inner: new LinkValue(inner.link) });
-    await store.commit(batchOf([outer], [inner, image, ...anything.blobs]));
-    const { blobs } = await Closure.readFrom(store, outer.link);
+    const inner = object({ image: new LinkValue(image) });
+    const outer = object({ inner: new LinkValue(inner) });
+    await store.commit({ roots: [outer] });
+    const { blobs } = await Closure.readFrom(await (await store.snapshot()).readObject(outer.link));
     expect([...blobs.keys()].sort()).toEqual(
       [outer.link, inner.link, image.link, anything.link, schemaRoot.link].sort(),
     );
@@ -426,12 +370,11 @@ describe("the closure of an object", () => {
       utf8(`see ${target.link}`),
       blobOfHex(linkHex(target.link)),
       blobOfHex(`81${linkHex(target.link)}`),
-      new Blob(Uint8Array.of(...object({ received: new LinkValue(target.link) }).bytes, 0)),
+      new Blob(Uint8Array.of(...object({ received: new LinkValue(target) }).bytes, 0)),
     ];
-    const outer = object({ attachments: blobs.map((blob) => new LinkValue(blob.link)) });
-    await store.commit(batchOf([outer], [...blobs, target, ...anything.blobs]));
-    const closure = await Closure.readFrom(store, outer.link);
-    expect([...closure.blobs.keys()].sort()).toEqual(
+    const outer = object({ attachments: blobs.map((blob) => new LinkValue(blob)) });
+    await store.commit({ roots: [outer] });
+    expect((await linksOfClosureAt(store, outer.link)).sort()).toEqual(
       [outer.link, ...blobs.map((blob) => blob.link), anything.link, schemaRoot.link].sort(),
     );
     expect(await store.get(target.link)).toBeUndefined();
@@ -439,29 +382,17 @@ describe("the closure of an object", () => {
 
   it("is refused when the backend gives other bytes under a link in it", async () => {
     const [inner, other] = [object({ text: "inner" }), object({ text: "other" })];
-    const outer = object({ inner: new LinkValue(inner.link) });
+    const outer = object({ inner: new LinkValue(inner) });
     const store = newStore(backendGiving(inner.link, other.link));
-    await store.commit(batchOf([outer, other], [inner, ...anything.blobs]));
-    await expect(Closure.readFrom(store, outer.link)).rejects.toThrow(`the blob given for ${inner.link}`);
+    await store.commit({ roots: [outer, other] });
+    await expect(linksOfClosureAt(store, outer.link)).rejects.toThrow(`the blob given for ${inner.link}`);
   });
 
   it("is refused when the backend no longer gives a blob in it", async () => {
     const [inner, absent] = [object({ text: "inner" }), object({ text: "absent" })];
-    const outer = object({ inner: new LinkValue(inner.link) });
+    const outer = object({ inner: new LinkValue(inner) });
     const store = newStore(backendGiving(inner.link, absent.link));
-    await store.commit(batchOf([outer], [inner, ...anything.blobs]));
-    await expect(Closure.readFrom(store, outer.link)).rejects.toThrow(new AbsentBlob(inner.link).message);
-  });
-
-  it("is refused for a link the store does not hold", async () => {
-    const { link } = object({ text: "absent" });
-    await expect(Closure.readFrom(newStore(), link)).rejects.toThrow(new AbsentBlob(link).message);
-  });
-
-  it("is refused for a blob the store holds that is not an object", async () => {
-    const store = newStore();
-    const image = utf8("an image");
-    await store.commit(batchOf([image]));
-    await expect(Closure.readFrom(store, image.link)).rejects.toThrow(`${image.link} is not an object`);
+    await store.commit({ roots: [outer] });
+    await expect(linksOfClosureAt(store, outer.link)).rejects.toThrow(new AbsentBlob(inner.link).message);
   });
 });

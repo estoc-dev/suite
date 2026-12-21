@@ -1,13 +1,5 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import {
-  AbsentBlob,
-  type Blob,
-  DataObject,
-  type Link,
-  type Reader,
-  type SchemaObject,
-  TaggedObject,
-} from "@estoc/object";
+import { type Blob, DataObject, type Link, type Reader, type SchemaObject, TaggedObject } from "@estoc/object";
 
 /**
  * - must: `isKnownToHold` is true of a link only where the other end reads the blob there, and the closure of an
@@ -20,27 +12,13 @@ export interface SharedBlobs extends Reader {
 
 export const noSharedBlobs: SharedBlobs = { get: () => undefined, isKnownToHold: () => false };
 
-async function linkedBlobAt(object: TaggedObject, link: Link<unknown>): Promise<Blob | undefined> {
-  try {
-    return await object.readLinkedBlob(link);
-  } catch (error) {
-    if (error instanceof AbsentBlob) return undefined;
-    throw error;
-  }
-}
-
-/**
- * why: a link that the object holds no blob for, as one written of a link alone, is left to the other end,
- * which reads it of what it holds.
- */
 async function readUnsharedBlobs(root: TaggedObject, sharedBlobs: SharedBlobs): Promise<Blob[]> {
   const blobs = new Map<Link<unknown>, Blob>([[root.link, root]]);
   const pendingObjects = [root];
   for (let object = pendingObjects.pop(); object !== undefined; object = pendingObjects.pop()) {
     for (const link of object.links) {
       if (blobs.has(link) || (await sharedBlobs.isKnownToHold(link))) continue;
-      const blob = await linkedBlobAt(object, link);
-      if (blob === undefined) continue;
+      const blob = await object.readLinkedBlob(link);
       blobs.set(link, blob);
       if (blob instanceof TaggedObject) pendingObjects.push(blob);
     }

@@ -21,6 +21,6 @@ export const writeMessage = actionOver(
     const reading = await tasks.reading();
     const signingActor = await actorFor(actor.link, reading);
     const message = await tasks.run(new WriteMessageTask(signingActor, to.link, await reading.readObject(body.link)));
-    return { message: new LinkValue(message.link) };
+    return { message: new LinkValue(message.object) };
   },
 ).taking("actor", signedIdentitySchema);

@@ -1,6 +1,15 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { type Blob, Closure, DataObject, encodeObject, type Link, LinkValue, readObject } from "@estoc/object";
+import {
+  BareLink,
+  type Blob,
+  Closure,
+  DataObject,
+  encodeObject,
+  type Link,
+  LinkValue,
+  schemaRoot,
+} from "@estoc/object";
 import { type Queryable, QueryableSnapshot, recordedStatements } from "@estoc/query";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch, recordSchema, Store } from "@estoc/store";
@@ -64,7 +73,7 @@ async function openReceiver(network: MemoryNetwork, backend = new BlobsBackend(n
 }
 
 async function sendTo(network: MemoryNetwork, queryable: Queryable, mailbox: Link<DataObject<typeof mailboxSchema>>) {
-  const object = await readObject(queryable.store, mailbox, mailboxSchema);
+  const object = new DataObject(await (await queryable.store.snapshot()).readObject(mailbox), mailboxSchema);
   await (await readMailbox(object, { transports: [network.transport] })).send(signature.object);
 }
 
@@ -78,9 +87,11 @@ describe("an outbox", () => {
     const delivery = await outbox.send(signature.object);
     expect(delivery).toMatchObject({ direction: "outbound", bundle: signature.link, mailbox: mailbox.link, at: 1001 });
     expect(await recordedIn(queryable)).toEqual([delivery.link]);
-    expect((await readObject(queryable.store, delivery.link, outboundSchema)).data).toEqual({
-      bundle: new LinkValue(signature.link),
-      mailbox: new LinkValue(mailbox.link),
+    expect(
+      new DataObject(await (await queryable.store.snapshot()).readObject(delivery.link), outboundSchema).data,
+    ).toEqual({
+      bundle: new LinkValue(signature.object),
+      mailbox: new LinkValue(mailbox),
       at: 1001,
     });
 
@@ -98,9 +109,9 @@ describe("an outbox", () => {
 
     await (await post.outbox(mailbox)).send(signature.object);
     for (const sent of [signature.object, mailbox])
-      expect(new Set((await Closure.readFrom(queryable.store, sent.link)).blobs.keys())).toEqual(
-        new Set((await Closure.readFrom(sent)).blobs.keys()),
-      );
+      expect(
+        new Set((await Closure.readFrom(await (await queryable.store.snapshot()).readObject(sent.link))).blobs.keys()),
+      ).toEqual(new Set((await Closure.readFrom(sent)).blobs.keys()));
   });
 
   it("sends a bundle that came in at another mailbox as it came, though someone else wrote it", async () => {
@@ -112,7 +123,7 @@ describe("an outbox", () => {
     const carol = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(3));
     const queue = network.queue();
     const outbox = await atBob.post.outbox(queue.mailbox(carol.publicKey));
-    await outbox.send(await readObject(atBob.queryable.store, signature.link));
+    await outbox.send(await (await atBob.queryable.store.snapshot()).readObject(signature.link));
     const bundle = await carol.open(queue.takeOne());
     expect(bundle.link).toBe(signature.link);
     expect((await signatures.read(bundle.root)).signedObject).toBe(hello.link);
@@ -151,7 +162,9 @@ describe("an outbox", () => {
     expect((await bob.open(queue.takeOne())).link).toBe(signature.link);
     expect(await recordedIn(queryable)).toEqual([delivery.link]);
     expect(new Set((await Closure.readFrom(delivery.object)).blobs.keys())).toEqual(
-      new Set((await Closure.readFrom(queryable.store, delivery.link)).blobs.keys()),
+      new Set(
+        (await Closure.readFrom(await (await queryable.store.snapshot()).readObject(delivery.link))).blobs.keys(),
+      ),
     );
   });
 
@@ -174,7 +187,7 @@ describe("an outbox", () => {
     const { queryable, post, queue, mailbox } = await prepareSender(network, backend);
     await queryable.store.commit({ roots: [signature.object] });
     const outbox = await post.outbox(mailbox);
-    const heldSignature = await readObject(queryable.store, signature.link);
+    const heldSignature = await (await queryable.store.snapshot()).readObject(signature.link);
     const before = await recordedIn(queryable);
 
     lostLink = hello.link;
@@ -218,13 +231,13 @@ describe("an inbox", () => {
     const { queryable, queue, inbox } = await openReceiver(network);
     expect(await recordedIn(queryable)).toEqual([inbox.key, inbox.mailbox].sort());
 
-    const { data } = await readObject(queryable.store, inbox.key, mailboxKeySchema);
+    const { data } = new DataObject(await (await queryable.store.snapshot()).readObject(inbox.key), mailboxKeySchema);
     expect(data.mailbox.link).toBe(inbox.mailbox);
-    const mailbox = await readObject(queryable.store, inbox.mailbox, mailboxSchema);
+    const mailbox = new DataObject(await (await queryable.store.snapshot()).readObject(inbox.mailbox), mailboxSchema);
     const key = await MailboxKey.fromSecretKey(
-      (await readObject(queryable.store, data.secret.link, secretSchema)).data.bytes,
+      new DataObject(await (await queryable.store.snapshot()).readObject(data.secret.link), secretSchema).data.bytes,
     );
-    expect(mailbox.data).toEqual({ key: key.publicKey, transport: new LinkValue(queue.transport.link) });
+    expect(mailbox.data).toEqual({ key: key.publicKey, transport: new LinkValue(queue.transport) });
     expect(await queryable.store.get(queue.transport.link)).toMatchObject({ bytes: queue.transport.bytes });
   });
 
@@ -280,7 +293,9 @@ describe("an inbox", () => {
     expect(await recordedIn(queryable)).toEqual(
       [inbox.key, inbox.mailbox, ...deliveries.map(({ link }) => link)].sort(),
     );
-    expect((await signatures.read(await readObject(queryable.store, signature.link))).signedObject).toBe(hello.link);
+    expect(
+      (await signatures.read(await (await queryable.store.snapshot()).readObject(signature.link))).signedObject,
+    ).toBe(hello.link);
   });
 
   it("records what it keeps with an Inbound whose via is its mailbox", async () => {
@@ -290,10 +305,12 @@ describe("an inbox", () => {
 
     const delivery = await inbox.receive(queue.takeOne());
     assert.exists(delivery);
-    expect((await readObject(queryable.store, delivery.link, inboundSchema)).data).toEqual({
-      bundle: new LinkValue(signature.link),
+    expect(
+      new DataObject(await (await queryable.store.snapshot()).readObject(delivery.link), inboundSchema).data,
+    ).toEqual({
+      bundle: new LinkValue(signature.object),
       at: 1001,
-      via: new LinkValue(inbox.mailbox),
+      via: new BareLink(inbox.mailbox),
     });
   });
 
@@ -318,7 +335,8 @@ describe("an inbox", () => {
   it("keeps nothing of a bundle that leaves out a blob in its root's closure that the store does not hold", async () => {
     const network = new MemoryNetwork();
     const { queryable, inbox } = await openReceiver(network);
-    const { key } = (await readObject(queryable.store, inbox.mailbox, mailboxSchema)).data;
+    const { key } = new DataObject(await (await queryable.store.snapshot()).readObject(inbox.mailbox), mailboxSchema)
+      .data;
     const sentBlobs = signatureBlobs.filter(({ link }) => link !== hello.link);
 
     expect(await inbox.receive(await sealBytes(key, encodeBundle(signature.link, sentBlobs)))).toBeUndefined();
@@ -346,9 +364,9 @@ describe("an inbox", () => {
 
     const inbox = await post.openInbox(() => transport);
     expect((await post.inbox(inbox.key)).mailbox).toBe(inbox.mailbox);
-    expect([...(await Closure.readFrom(queryable.store, inbox.mailbox)).blobs.keys()]).toEqual(
-      expect.arrayContaining([written.link, ...httpTransport.schema.blobs.map(({ link }) => link)]),
-    );
+    expect([
+      ...(await Closure.readFrom(await (await queryable.store.snapshot()).readObject(inbox.mailbox))).blobs.keys(),
+    ]).toEqual(expect.arrayContaining([written.link, httpTransport.schema.link, schemaRoot.link]));
   });
 
   it("is refused by the compiler where the transport it is given is a blob, which may hold no object", () => {
@@ -370,10 +388,12 @@ describe("an inbox", () => {
     const { queryable, post, inbox } = await openReceiver(network);
     const secret = encodeObject(secretSchema, { bytes: new Uint8Array(32) });
     const wrong = encodeObject(mailboxKeySchema, {
-      mailbox: new LinkValue(inbox.mailbox),
-      secret: new LinkValue(secret.link),
+      mailbox: new LinkValue(
+        new DataObject(await (await queryable.store.snapshot()).readObject(inbox.mailbox), mailboxSchema),
+      ),
+      secret: new LinkValue(secret),
     });
-    await queryable.store.commit({ statements: [wrong.link], blobs: [wrong, secret] });
+    await queryable.store.commit({ statements: [wrong] });
     await expect(post.inbox(wrong.link)).rejects.toThrow(`${inbox.mailbox} names another key than ${wrong.link} holds`);
   });
 
@@ -383,13 +403,12 @@ describe("an inbox", () => {
     const secret = encodeObject(secretSchema, { bytes: new Uint8Array(32).fill(2) });
     const mailbox = queue.mailbox(bob.publicKey);
     const sentKey = encodeObject(mailboxKeySchema, {
-      mailbox: new LinkValue(mailbox.link),
-      secret: new LinkValue(secret.link),
+      mailbox: new LinkValue(mailbox),
+      secret: new LinkValue(secret),
     });
     await handOver({ queryable }, mailbox);
     await queryable.store.commit({
-      roots: [sentKey.link],
-      blobs: [sentKey, secret, ...mailboxKeySchema.blobs],
+      roots: [sentKey],
     });
     await expect(post.inbox(sentKey.link)).rejects.toThrow(
       `${sentKey.link} is not a Mailbox Key among the records of the store`,

@@ -1,6 +1,7 @@
 import type { Link } from "./link.ts";
-import { DataObject, type TaggedObject } from "./object.ts";
+import { DataObject } from "./object.ts";
 import type { SchemaObject } from "./schema.ts";
+import type { TaggedObject } from "./tagged-object.ts";
 
 export interface Implementation<T, S extends SchemaObject = SchemaObject> {
   readonly schema: S;

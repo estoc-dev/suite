@@ -174,7 +174,7 @@ describe("a decoded object", () => {
     expect(tryDecodeObject(blob)).toBeUndefined();
   });
 
-  it("is read from data that is not a map, and links to what that data links to, though no schema reads it", () => {
+  it("is read from data that is not a map, though no schema reads it", () => {
     const blob = new Blob(hexToBytes(`da656f663f82da656f66215820${login.link.slice("sha256:".length)}f93c00`));
     const object = readingNothing(blob);
     expect(new DecodedObject(blob).links).toEqual([login.link]);

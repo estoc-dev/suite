@@ -5,7 +5,7 @@ import { integer, link, optional, schema, string } from "@estoc/schema";
 import { type Batch, BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
-import { actionOver, type Task } from "@estoc/task";
+import { actionOver, type Task, unboundActionOver } from "@estoc/task";
 import { onTestFinished } from "vitest";
 import { type App, Client, type List, type ListedAction, Runtime, storeLists, type Trigger } from "../src/index.ts";
 
@@ -65,7 +65,7 @@ export const writeThenFail = actionOver(schema("Write Then Fail", {}), schema("N
   throw new Error("the action failed after it wrote");
 });
 
-export const tellTime = actionOver(
+export const tellTime = unboundActionOver(
   schema("Tell Time", {}),
   schema("Time", { at: integer() }),
   (_, __, { clock }: { readonly clock: () => number }) => ({ at: clock() }),

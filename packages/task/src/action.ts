@@ -14,7 +14,12 @@ export interface ActionOutcome<R extends SchemaObject> {
   readonly commits: readonly Link<unknown>[];
 }
 
-type Run<Q extends SchemaObject, R extends SchemaObject, E extends object> = (
+type Run<Q extends SchemaObject, R extends SchemaObject> = (
+  request: DataOf<Q>,
+  tasks: Tasks,
+) => DataOf<R> | Promise<DataOf<R>>;
+
+type RunInEnvironment<Q extends SchemaObject, R extends SchemaObject, E extends object> = (
   request: DataOf<Q>,
   tasks: Tasks,
   environment: E,
@@ -29,32 +34,53 @@ type TargetSchemas<Q extends SchemaObject> = {
     : never;
 };
 
-// why: `perform` reads what an action runs, which nothing outside this package can.
-let runOf: <Q extends SchemaObject, R extends SchemaObject, E extends object>(action: Action<Q, R, E>) => Run<Q, R, E>;
+// why: exposing what an action runs would let a caller skip the check of its targets and the record of its commits.
+let runOf: <Q extends SchemaObject, R extends SchemaObject>(action: Action<Q, R>) => Run<Q, R>;
 
-export class Action<Q extends SchemaObject, R extends SchemaObject, E extends object = object> {
+export class Action<Q extends SchemaObject, R extends SchemaObject> {
   readonly requestSchema: Q;
   readonly resultSchema: R;
   readonly targetSchemas: TargetSchemas<Q>;
-  readonly #run: Run<Q, R, E>;
+  readonly #run: Run<Q, R>;
 
   static {
     runOf = (action) => action.#run;
   }
 
-  constructor(requestSchema: Q, resultSchema: R, run: Run<Q, R, E>, targetSchemas: TargetSchemas<Q> = {}) {
+  constructor(requestSchema: Q, resultSchema: R, run: Run<Q, R>, targetSchemas: TargetSchemas<Q> = {}) {
     this.requestSchema = requestSchema;
     this.resultSchema = resultSchema;
     this.#run = run;
     this.targetSchemas = targetSchemas;
   }
 
-  taking<K extends keyof DataOf<Q>>(field: K, schema: NonNullable<TargetSchemas<Q>[K]>): Action<Q, R, E> {
+  taking<K extends keyof DataOf<Q>>(field: K, schema: NonNullable<TargetSchemas<Q>[K]>): Action<Q, R> {
     return new Action(this.requestSchema, this.resultSchema, this.#run, { ...this.targetSchemas, [field]: schema });
+  }
+}
+
+export class UnboundAction<Q extends SchemaObject, R extends SchemaObject, E extends object> {
+  readonly requestSchema: Q;
+  readonly resultSchema: R;
+  readonly targetSchemas: TargetSchemas<Q>;
+  readonly #run: RunInEnvironment<Q, R, E>;
+
+  constructor(requestSchema: Q, resultSchema: R, run: RunInEnvironment<Q, R, E>, targetSchemas: TargetSchemas<Q> = {}) {
+    this.requestSchema = requestSchema;
+    this.resultSchema = resultSchema;
+    this.#run = run;
+    this.targetSchemas = targetSchemas;
+  }
+
+  taking<K extends keyof DataOf<Q>>(field: K, schema: NonNullable<TargetSchemas<Q>[K]>): UnboundAction<Q, R, E> {
+    return new UnboundAction(this.requestSchema, this.resultSchema, this.#run, {
+      ...this.targetSchemas,
+      [field]: schema,
+    });
   }
 
   boundTo(environment: E): Action<Q, R> {
-    return new Action<Q, R>(
+    return new Action(
       this.requestSchema,
       this.resultSchema,
       (request, tasks) => this.#run(request, tasks, environment),
@@ -63,12 +89,20 @@ export class Action<Q extends SchemaObject, R extends SchemaObject, E extends ob
   }
 }
 
-export function actionOver<Q extends SchemaObject, R extends SchemaObject, E extends object = object>(
+export function actionOver<Q extends SchemaObject, R extends SchemaObject>(
+  requestSchema: Q,
+  resultSchema: R,
+  run: (request: DataOf<Q>, tasks: Tasks) => NoInfer<DataOf<R>> | Promise<NoInfer<DataOf<R>>>,
+): Action<Q, R> {
+  return new Action(requestSchema, resultSchema, run);
+}
+
+export function unboundActionOver<Q extends SchemaObject, R extends SchemaObject, E extends object>(
   requestSchema: Q,
   resultSchema: R,
   run: (request: DataOf<Q>, tasks: Tasks, environment: E) => NoInfer<DataOf<R>> | Promise<NoInfer<DataOf<R>>>,
-): Action<Q, R, E> {
-  return new Action(requestSchema, resultSchema, run);
+): UnboundAction<Q, R, E> {
+  return new UnboundAction(requestSchema, resultSchema, run);
 }
 
 export async function perform<Q extends SchemaObject, R extends SchemaObject>(
@@ -88,7 +122,7 @@ export async function perform<Q extends SchemaObject, R extends SchemaObject>(
   let data: DataOf<R>;
   let commits: readonly Link<unknown>[];
   try {
-    data = await runOf(action)(validRequest, notingTasks, {});
+    data = await runOf(action)(validRequest, notingTasks);
   } finally {
     notingTasks.close();
     // why: an action that throws waits as one that answers does, so once either is given back, no

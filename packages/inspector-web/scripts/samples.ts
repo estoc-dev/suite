@@ -12,12 +12,11 @@ import {
   Reference,
   schemaRoot,
   setOf,
+  TaggedObject,
   type ValueMap,
 } from "@estoc/object";
 import { array, boolean, bytes, integer, link, optional, schema, set, string } from "@estoc/schema";
 
-// why: the files to open in the page by hand are written beside the package and kept out of git, as
-// this script writes them again.
 const directory = new URL("../samples/", import.meta.url);
 
 const noteSchema = schema("Note", {
@@ -101,6 +100,16 @@ const post = encodeObject(postSchema, {
   publishedOn: "2026-10-20",
   body: Reference.fromBlob(body),
 });
+const postWithMisfitBody = encodeObject(postSchema, {
+  title: "A post whose body does not fit its schema",
+  publishedOn: "2026-10-21",
+  body: Reference.fromBlob(new Closure(new TaggedObject(misfitBody, new Map()), [markdownBodySchema, schemaRoot]).root),
+});
+const postWithNoteBody = encodeObject(postSchema, {
+  title: "A post whose body is a note, which the page does not read",
+  publishedOn: "2026-10-22",
+  body: Reference.fromBlob(note),
+});
 
 const { publish, signatures } = loadIdentity([ed25519]);
 const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
@@ -113,15 +122,17 @@ const unverifiedSignature = encodeObject(signatures.schema, {
   signature: signature.signature.map((byte, index) => (index === 1 ? byte ^ 1 : byte)),
 });
 
+const encodeClosure = async (root: TaggedObject) =>
+  encodeBundle(root.link, (await Closure.readFrom(root)).blobs.values());
+
 const files: { readonly [name: string]: Uint8Array } = {
   "note.eof": encodeBundle(note.link, [note, reply, photo, noteSchema, schemaRoot]),
-  "post.eof": encodeBundle(post.link, [post, body, postSchema, schemaRoot, markdownBodySchema, schemaRoot]),
+  "post.eof": await encodeClosure(post),
+  "post-body-misfit.eof": await encodeClosure(postWithMisfitBody),
+  "post-body-note.eof": await encodeClosure(postWithNoteBody),
   "body-misfit.eof": encodeBundle(misfitBody.link, [misfitBody, markdownBodySchema, schemaRoot]),
-  "signature.eof": encodeBundle(signature.link, (await Closure.readFrom(signature.object)).blobs.values()),
-  "signature-unverified.eof": encodeBundle(
-    unverifiedSignature.link,
-    (await Closure.readFrom(unverifiedSignature)).blobs.values(),
-  ),
+  "signature.eof": await encodeClosure(signature.object),
+  "signature-unverified.eof": await encodeClosure(unverifiedSignature),
   "misfit.eof": encodeBundle(misfit.link, [misfit, reply, noteSchema, schemaRoot]),
   "misfit-path-names.eof": encodeBundle(misfitWithPathNames.link, [misfitWithPathNames, pathSchema, schemaRoot]),
   "malformed.eof": encodeBundle(noteWithCutReply.link, [noteWithCutReply, cutReply, noteSchema, schemaRoot]),

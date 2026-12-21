@@ -17,7 +17,7 @@ import {
   schemaRoot,
 } from "@estoc/object";
 import { integer, link, schema } from "@estoc/schema";
-import { type Browser, chromium, type Frame, type Page } from "playwright";
+import { type Browser, chromium, type Frame, type Locator, type Page } from "playwright";
 import { build, preview } from "vite";
 import { assert, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { fragmentOf } from "../../src/address.ts";
@@ -31,11 +31,12 @@ const albumBytes = encodeBundle(album.link, (await Closure.readFrom(album)).blob
 const emptyAlbum = encodeObject(schema("Album", {}), {});
 const emptyAlbumBytes = encodeBundle(emptyAlbum.link, (await Closure.readFrom(emptyAlbum)).blobs.values());
 const body = encodeMarkdownBody("## Identity\n\nA *word*, and [a link](https://example.com/).\n");
+const bodyBytes = encodeBundle(body.link, (await Closure.readFrom(body)).blobs.values());
 const post = encodeObject(postSchema, { title: "Identity", publishedOn: "2026-10-20", body: Reference.fromBlob(body) });
 const postBytes = encodeBundle(post.link, (await Closure.readFrom(post)).blobs.values());
 const { publish, signatures } = loadIdentity([ed25519]);
 const signer = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
-const signature = await signatures.sign(body, signer, await publish(signer, { at: 0 }));
+const signature = await signatures.sign(post, signer, await publish(signer, { at: 0 }));
 const signatureBytes = encodeBundle(signature.link, (await Closure.readFrom(signature.object)).blobs.values());
 const misfitBody = new Blob(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
 const misfitBodyBytes = encodeBundle(misfitBody.link, [misfitBody, markdownBodySchema, schemaRoot]);
@@ -253,9 +254,8 @@ async function findCenter(page: Page, selector: string) {
 describe("a body in the page in a browser", () => {
   it("is shown in a frame of no origin, with links of the color of the page in each scheme, as tall as the body, and not in the page", async () => {
     const page = await openPage();
-    await chooseFile(page, "post.eof", postBytes);
     const bandTexts = recordBandTexts(page, readBand);
-    await followLink(page, body.link);
+    await chooseFile(page, "body.eof", bodyBytes);
     expect(await bandTexts).toEqual(["Being read by this page as the body of a post", readBand]);
     const frame = await findBodyFrame(page);
     await expect.poll(() => frame.evaluate(() => document.body.innerHTML)).toContain("<em>word</em>");
@@ -301,12 +301,18 @@ describe("a body in the page in a browser", () => {
     expect(await page.locator("iframe").count()).toBe(0);
   });
 
-  it("is shown in a frame under who signed it, at a signature of it", async () => {
+  it("is shown in a frame inside the post that a signature embeds", async () => {
     const page = await openPage();
     await chooseFile(page, "signature.eof", signatureBytes);
-    await expect
-      .poll(() => page.locator(".reading .band").allTextContents())
-      .toEqual(["Read by this page as a signature", readBand]);
+    const signatureReading = page.locator(":not(.reading) > .reading");
+    const postReading = signatureReading.locator(":scope > .reading");
+    const bodyReading = postReading.locator(":scope > .reading");
+    const readBands = (reading: Locator) => reading.locator(":scope > .band").allTextContents();
+    await expect.poll(() => readBands(bodyReading)).toEqual([readBand]);
+    expect(await readBands(signatureReading)).toEqual(["Read by this page as a signature"]);
+    expect(await readBands(postReading)).toEqual(["Read by this page as a post"]);
+    expect(await postReading.locator(":scope > .post > .title").allTextContents()).toEqual(["Identity"]);
+    expect(await bodyReading.locator("iframe").count()).toBe(1);
     const frame = await findBodyFrame(page);
     expect(await frame.evaluate(() => document.body.innerHTML)).toContain("<em>word</em>");
   });

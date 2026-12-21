@@ -1,6 +1,6 @@
 import { encodeMarkdownBody, postSchema } from "@estoc/blog";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { Blob, encodeObject, Reference } from "@estoc/object";
+import { Blob, type DataObject, encodeObject, Reference } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, joinedBatch, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -24,7 +24,7 @@ if (database === undefined || rest.length > 0) {
   }
 }
 
-async function writePost(store: Store, day: number, text: string): Promise<void> {
+async function writePost(store: Store, day: number, text: string): Promise<DataObject> {
   const at = firstDay + day * DAY;
   const body = encodeMarkdownBody(text);
   const post = encodeObject(postSchema, {
@@ -33,11 +33,12 @@ async function writePost(store: Store, day: number, text: string): Promise<void>
     body: Reference.fromBlob(body),
   });
   await store.commit(joinedBatch({ roots: [post] }, writtenObjectsOf([post], at)));
+  return post;
 }
 
 async function writeSample(store: Store): Promise<void> {
   for (let day = 0; day < 120; day++) await writePost(store, day, `Written on day ${day + 1}.\n\n- one\n- two`);
-  await writePost(
+  const longPost = await writePost(
     store,
     120,
     Array.from({ length: 40 }, (_, at) => `Paragraph ${at + 1} of a post longer than a page.`).join("\n\n"),
@@ -58,7 +59,7 @@ async function writeSample(store: Store): Promise<void> {
   await store.commit({ statements: [agentKey.object] });
   const agent = agentKey.signer;
   const signedIdentity = await publish(root, { agents: [agent.publicKey], at: firstDay });
-  const signature = await signatures.sign(photo, agent, signedIdentity);
+  const signature = await signatures.sign(longPost, agent, signedIdentity);
   await store.commit(
     joinedBatch({ roots: [signature.object] }, writtenObjectsOf([signature.object], firstDay + 122 * DAY)),
   );

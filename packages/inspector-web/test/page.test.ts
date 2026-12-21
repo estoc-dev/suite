@@ -167,8 +167,8 @@ describe("the page of a file", () => {
   });
 
   it("has no more than the fields of an object of a schema the page does not read", async () => {
-    const page = await readPage(loads.readFile(postFile));
-    expect(page).toMatchObject({ link: post.link, rendering: { reading: undefined } });
+    const page = await readPage(loads.readFile(albumFile));
+    expect(page).toMatchObject({ link: album.link, rendering: { reading: undefined } });
   });
 
   it("is the incompleteness of its file, though a file opened before holds what it leaves out", async () => {

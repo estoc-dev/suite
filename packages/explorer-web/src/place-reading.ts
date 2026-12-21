@@ -79,6 +79,12 @@ async function readAction(session: ActionSession): Promise<ActionReading> {
   return { session, candidatesByField: new Map(candidates) };
 }
 
+async function readDescribedBlob(schemas: Promise<readonly SchemaObject[]>, link: Link<unknown>): Promise<Blob> {
+  const blob = (await schemas).flatMap(({ blobs }) => blobs).find((described) => described.link === link);
+  if (blob === undefined) throw new AbsentBlob(link);
+  return blob;
+}
+
 /** why: a runtime gives the same lists for as long as it runs, so the page reads them once. */
 export class PlaceReader {
   readonly lists: Promise<PromiseSettledResult<readonly ListDescription[]>>;
@@ -125,31 +131,35 @@ export class PlaceReader {
 
   /**
    * why: a runtime describes its lists and actions with schemas that its store need not hold, and the page links
-   * to each of them by its link, so a blob that the store does not hold is read of those schemas.
+   * to each of them by its link, so a blob is read of whichever of the store and those schemas holds it. A failure
+   * to read one of them is told only where none of the others holds the blob.
    */
   async #readBlob(link: Link<unknown>): Promise<Blob> {
-    try {
-      return await this.#source.readBlob(link);
-    } catch (error) {
-      if (!(error instanceof AbsentBlob)) throw error;
-      const describedBlobs = (await this.#describedSchemas()).flatMap(({ blobs }) => blobs);
-      const blob = describedBlobs.find((described) => described.link === link);
-      if (blob === undefined) throw error;
-      return blob;
+    const readings = await Promise.allSettled([
+      this.#source.readBlob(link),
+      readDescribedBlob(this.#listSchemas(), link),
+      readDescribedBlob(this.#actionSchemas(), link),
+    ]);
+    const reasons: unknown[] = [];
+    for (const reading of readings) {
+      if (reading.status === "fulfilled") return reading.value;
+      reasons.push(reading.reason);
     }
+    throw reasons.find((reason) => !(reason instanceof AbsentBlob)) ?? reasons[0];
   }
 
-  async #describedSchemas(): Promise<SchemaObject[]> {
+  async #listSchemas(): Promise<SchemaObject[]> {
     const lists = await this.lists;
     if (lists.status === "rejected") throw lists.reason;
+    return lists.value.map(({ rowSchema }) => rowSchema);
+  }
+
+  async #actionSchemas(): Promise<SchemaObject[]> {
     const sessions = await this.#sessions.all();
-    return [
-      ...lists.value.map(({ rowSchema }) => rowSchema),
-      ...sessions.flatMap(({ form: { request, result, fields } }) => [
-        request,
-        result,
-        ...fields.flatMap(({ target }) => target ?? []),
-      ]),
-    ];
+    return sessions.flatMap(({ form: { request, result, fields } }) => [
+      request,
+      result,
+      ...fields.flatMap(({ target }) => target ?? []),
+    ]);
   }
 }

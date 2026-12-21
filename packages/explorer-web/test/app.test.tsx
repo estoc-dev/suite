@@ -437,6 +437,16 @@ describe("the page", () => {
     expect(textsOf(root, "main [role=alert]")).toEqual([`no blob is given for ${absent}`]);
   });
 
+  it("shows the schema that the rows of a list are written to where the actions are not read", async () => {
+    location.hash = `#${entrySchema.link}`;
+    const root = show({
+      ...sourceOf(listOf("Entries", entriesOf(1))),
+      actions: () => Promise.reject(new Error("database is locked")),
+    });
+    await vi.waitFor(() => expect(textsOf(root, "tbody tr")[0]).toBe('title"Entry"'));
+    expect(textsOf(root, "main [role=alert]")).toEqual([]);
+  });
+
   it("shows nothing where a row leaves out a field, whatever every object inherits under its name", async () => {
     const vehicleSchema = schema("Vehicle", { name: string(), constructor: optional(string()) });
     const vehicles: ValueMap[] = [{ name: "One" }, { name: "Two", constructor: "Factory" }];
@@ -593,6 +603,17 @@ describe("the page of an action", () => {
     await open(`#objects=${encodeURIComponent(greetingSchema.link)}`);
     expect(textsOf(root, "h1")).toEqual(["Objects"]);
     expect(textsOf(root, "section .note")).toEqual(["The page has no objects."]);
+  });
+
+  it("leads to the schema of what the action gives after the source closes, and shows why what links to it was not read", async () => {
+    location.hash = placeOf(greet);
+    const { source, close } = closing(sourceWithActions(sourceOf(), greet, tick));
+    const root = show(source);
+    await vi.waitFor(() => expect(textsOf(root, "h1")).toEqual(["Greet"]));
+    close();
+    await open(`#${greetingSchema.link}`);
+    expect(textsOf(root, "tbody tr")[0]).toBe('title"Greeting"');
+    expect(textsOf(root, "section:last-of-type .problem")).toEqual(["the channel is closed"]);
   });
 
   it("has the runtime perform the action on what was typed, shows the result and the commits, and leads to the object the result links to", async () => {

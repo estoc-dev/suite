@@ -45,13 +45,13 @@ describe("a client of a runtime", () => {
     const client = clientOf(await queryableOfNote());
     const writtenSchema = schema("Written On The Page", { text: string() });
     const writtenObject = encodeObject(writtenSchema, { text: "the store does not hold it" });
-    const stored = new LinkValue(await client.readObject(note.link));
-    const written = new LinkValue(writtenObject);
-    const pairSchema = schema("Pair", { stored: link(), written: link() });
+    const storeNote = new LinkValue(await client.readObject(note.link));
+    const pageNote = new LinkValue(writtenObject);
+    const pairSchema = schema("Pair", { storeNote: link(), pageNote: link() });
 
     for (const data of [
-      { stored, written },
-      { written, stored },
+      { storeNote, pageNote },
+      { pageNote, storeNote },
     ]) {
       const pair = encodeObject(pairSchema, data);
       const bundle = decodeBundle(await client.bundleFileOf(pair));

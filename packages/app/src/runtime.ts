@@ -135,7 +135,7 @@ export class Runtime {
       if (actionsByRequestSchema.has(link)) throw new Error(`two actions take a request written to ${link}`);
       actionsByRequestSchema.set(link, action);
     }
-    // why: a page reads a blob of the store by a call, so a reply attaches none of them.
+    // why: a page reads a blob of the store by a call, so a blob of the store is one that both ends hold.
     this.#storeBlobs = {
       get: (link) => store.get(link),
       isKnownToHold: async (link) => (await store.get(link)) !== undefined,

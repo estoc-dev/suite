@@ -26,12 +26,12 @@ const readingAt = async (blob: Blob, others: readonly Blob[] = []) => (await pag
 const body = encodeMarkdownBody("## Identity\n");
 
 async function expectFramedBody(blob: Blob, others: readonly Blob[]): Promise<void> {
-  const held = readerOf(blob, ...others);
+  const bodyBlobs = readerOf(blob, ...others);
   let isClosed = false;
   const source: Reader = {
     get(link) {
       if (isClosed) throw new Error("the source is closed");
-      return held.get(link);
+      return bodyBlobs.get(link);
     },
   };
   const { reading } = await readBlobPage(await readStoreBlob(source, blob.link));

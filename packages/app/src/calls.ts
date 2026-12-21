@@ -4,8 +4,8 @@ import { array, boolean, bytes, integer, link, optional, schema, set, string } f
 /**
  * - why: the blob is asked for by its digest and not by a link, as the parameters would then link to the blob,
  *   and what asks for it does not hold it.
- * - why: a store that holds no blob for the digest answers with no bytes and does not fail the call, as an object
- *   read of the store asks what else it reads from for a blob that the store does not hold.
+ * - why: a store that holds no blob for the digest answers with no bytes and does not fail the call, as
+ *   `HeldBlobs` asks its next reader for a blob only where the one before it gives none.
  */
 export const blobCall = {
   parameters: schema("Blob Parameters", { digest: bytes() }),

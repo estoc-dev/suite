@@ -1,5 +1,5 @@
 import { type Channel, portChannel } from "@estoc/channel";
-import { Blob, DataObject, encodeObject, type Link, LinkValue, type SchemaObject, schemaRoot } from "@estoc/object";
+import { Blob, DataObject, encodeObject, type Link, Reference, type SchemaObject, schemaRoot } from "@estoc/object";
 import { FunctionTable, type NamedFunction, type Queryable } from "@estoc/query";
 import { integer, link, optional, schema, string } from "@estoc/schema";
 import { type Batch, BlobsBackend, Store } from "@estoc/store";
@@ -11,7 +11,7 @@ import { type App, Client, type List, type ListedAction, Runtime, storeLists, ty
 
 export const noteSchema = schema("Note", { text: string(), image: optional(link()) });
 export const image = new Blob(new TextEncoder().encode("not an object"));
-export const note = encodeObject(noteSchema, { text: "with an image", image: new LinkValue(image) });
+export const note = encodeObject(noteSchema, { text: "with an image", image: new Reference(image) });
 
 export const noteBlobs: readonly Blob[] = [schemaRoot, noteSchema, image, note];
 
@@ -54,7 +54,7 @@ export const annotate = actionOver(
   async ({ note: annotated, text }, tasks) => {
     const annotation = encodeObject(noteSchema, { text, image: annotated });
     await tasks.run(taskProposing({ roots: [annotation] }));
-    return { annotation: new LinkValue(annotation) };
+    return { annotation: new Reference(annotation) };
   },
 ).taking("note", noteSchema);
 

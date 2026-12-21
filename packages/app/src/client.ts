@@ -6,12 +6,11 @@ import {
   digestOf,
   encodeObject,
   type Link,
-  LinkValue,
+  Reference,
   readBlob,
   readObject,
   SchemaObject,
   TaggedObject,
-  tryDecodeObject,
 } from "@estoc/object";
 import type { ActionOutcome } from "@estoc/task";
 import {
@@ -56,7 +55,7 @@ export interface ActionDescription {
   readonly targets: readonly { readonly field: string; readonly schema: SchemaObject }[];
 }
 
-const readSchema = async (source: TaggedObject, { link }: LinkValue<SchemaObject>): Promise<SchemaObject> =>
+const readSchema = async (source: TaggedObject, { link }: Reference<SchemaObject>): Promise<SchemaObject> =>
   new SchemaObject(await readObject(source, link));
 
 const linkPageOf = ({ links, ...rest }: LinkPageData): LinkPage => ({
@@ -90,9 +89,7 @@ export class Client {
   }
 
   async readBlob(link: Link<unknown>): Promise<Blob> {
-    const blob = await readBlob(this.#storeBlobs, link);
-    const object = tryDecodeObject(blob);
-    return object === undefined ? blob : new TaggedObject(object, this.#storeBlobs);
+    return new Reference(link, this.#storeBlobs).read();
   }
 
   async readObject(link: Link<unknown>): Promise<TaggedObject> {
@@ -100,7 +97,7 @@ export class Client {
   }
 
   async bundleFileOf(root: TaggedObject): Promise<Uint8Array> {
-    return (await this.#caller.call(bundleFileCall, { root: new LinkValue(root) })).data.file;
+    return (await this.#caller.call(bundleFileCall, { root: new Reference(root) })).data.file;
   }
 
   async lists(): Promise<ListDescription[]> {
@@ -143,7 +140,7 @@ export class Client {
 
   async objectsOf(schema: SchemaObject, start: number, limit: number, revision?: number): Promise<LinkPage> {
     const span = spanOf(start, limit, revision);
-    return linkPageOf((await this.#caller.call(objectsCall, { schema: new LinkValue(schema), ...span })).data);
+    return linkPageOf((await this.#caller.call(objectsCall, { schema: new Reference(schema), ...span })).data);
   }
 
   async schemas(start: number, limit: number, revision?: number): Promise<LinkPage> {
@@ -152,7 +149,7 @@ export class Client {
 
   async sourcesOf(target: Blob, start: number, limit: number, revision?: number): Promise<LinkPage> {
     const span = spanOf(start, limit, revision);
-    return linkPageOf((await this.#caller.call(sourcesCall, { target: new LinkValue(target), ...span })).data);
+    return linkPageOf((await this.#caller.call(sourcesCall, { target: new Reference(target), ...span })).data);
   }
 
   async actions(): Promise<ActionDescription[]> {
@@ -174,7 +171,7 @@ export class Client {
   }
 
   async performEncoded(request: DataObject): Promise<{ result: TaggedObject; commits: Link<unknown>[] }> {
-    const result = await this.#caller.call(performCall, { request: new LinkValue(request) });
+    const result = await this.#caller.call(performCall, { request: new Reference(request) });
     return {
       result: await readObject(result, result.data.result.link),
       commits: result.data.commits.map(({ link }) => link),

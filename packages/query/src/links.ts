@@ -1,6 +1,6 @@
-import { type Blob, LinkValue, type SetValue, setOf } from "@estoc/object";
+import { type Blob, Reference, type SetValue, setOf } from "@estoc/object";
 
-export const linkTo = (blob: Blob): LinkValue<unknown> => new LinkValue(blob);
+export const linkTo = (blob: Blob): Reference<unknown> => new Reference(blob);
 
 /**
  * - why: the items are given in the order and without the repeats of the set of their links, which is what their
@@ -11,7 +11,7 @@ export const linkTo = (blob: Blob): LinkValue<unknown> => new LinkValue(blob);
 export function linkSetOf<T>(
   items: readonly T[],
   blobOf: (item: T) => Blob,
-): { readonly links: SetValue<LinkValue<unknown>>; readonly items: T[] } {
+): { readonly links: SetValue<Reference<unknown>>; readonly items: T[] } {
   const byLink = new Map(items.map((item) => [blobOf(item).link, item]));
   const links = setOf(items.map((item) => linkTo(blobOf(item))));
   return { links, items: links.flatMap(({ link }) => byLink.get(link) ?? []) };

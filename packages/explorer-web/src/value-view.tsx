@@ -1,5 +1,5 @@
 import { meaningOf } from "@estoc/inspector";
-import { type Field, isValueList, isValueMap, itemsOf, type Link, LinkValue, type Value } from "@estoc/object";
+import { type Field, isValueList, isValueMap, itemsOf, type Link, Reference, type Value } from "@estoc/object";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import type { ReactNode } from "react";
 import { fragmentOf } from "./place.ts";
@@ -14,7 +14,7 @@ export const linkView = (link: Link<unknown>): ReactNode => (
 export function valueView(value: Value | undefined, type?: Field): ReactNode {
   if (value === undefined) return undefined;
   if (typeof value === "string") return value;
-  if (value instanceof LinkValue)
+  if (value instanceof Reference)
     return (
       <span className="address" title={value.link}>
         {linkView(value.link)}

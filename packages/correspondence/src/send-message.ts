@@ -1,6 +1,6 @@
 import { signatureSchema } from "@estoc/identity";
 import { mailboxSchema, type Options, Post } from "@estoc/mailbox";
-import { DataObject, LinkValue } from "@estoc/object";
+import { DataObject, Reference } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { actionOver } from "@estoc/task";
 import { readLatestCardGivenBy } from "./latest-card.ts";
@@ -23,7 +23,7 @@ export const sendMessage = actionOver(
         new DataObject(await reading.readObject(mailbox), mailboxSchema),
       );
       const outbound = await outbox.send(await reading.readObject(message.link));
-      return { outbound: new LinkValue(outbound.object) };
+      return { outbound: new Reference(outbound.object) };
     }
     throw new Error(`${message.link} is not a message that the store lists`);
   },

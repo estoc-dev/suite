@@ -5,10 +5,10 @@ import {
   type GivenCardData,
   latestCardGivenBy,
 } from "@estoc/correspondence";
-import type { Link, LinkValue } from "@estoc/object";
+import type { Link, Reference } from "@estoc/object";
 
 export interface Conversation {
-  readonly other: LinkValue<unknown>;
+  readonly other: Reference<unknown>;
   readonly cardOfOther: CardOfCorrespondent | undefined;
   readonly ownGivenCards: readonly GivenCardData[];
   readonly messages: readonly ChatMessageData[];
@@ -33,11 +33,11 @@ export function conversationsOf(
   self: Link<unknown>,
   { contacts, givenCards, messages }: Correspondence,
 ): Conversations {
-  const otherOf = ({ from, to }: Pick<ChatMessageData, "from" | "to">): LinkValue<unknown> | undefined => {
+  const otherOf = ({ from, to }: Pick<ChatMessageData, "from" | "to">): Reference<unknown> | undefined => {
     if (from.link === self) return to;
     return to.link === self ? from : undefined;
   };
-  const others = new Map<Link<unknown>, LinkValue<unknown>>();
+  const others = new Map<Link<unknown>, Reference<unknown>>();
   for (const { identifier } of contacts) others.set(identifier.link, identifier);
   for (const row of [...givenCards, ...messages]) {
     const other = otherOf(row);

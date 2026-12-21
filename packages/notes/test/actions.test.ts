@@ -1,4 +1,4 @@
-import { DataObject, encodeObject, LinkValue } from "@estoc/object";
+import { DataObject, encodeObject, Reference } from "@estoc/object";
 import { perform } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
@@ -11,7 +11,7 @@ describe("Write Note", () => {
     const { result, commits } = await perform(tasksAt(queryable, 1000), writeNote, { text: "milk" });
     const note = new DataObject(await (await queryable.store.snapshot()).readObject(result.data.note.link), noteSchema);
     expect(note.data.at).toBe(1000);
-    const version = encodeObject(noteVersionSchema, { note: new LinkValue(note), text: "milk", at: 1000 });
+    const version = encodeObject(noteVersionSchema, { note: new Reference(note), text: "milk", at: 1000 });
     expect(commits).toEqual([note.link, version.link]);
     expect(await recordedStatementsIn(queryable)).toEqual(commits.toSorted());
   });
@@ -26,13 +26,13 @@ describe("Revise Note", () => {
   it("records a Note Version of the note that holds the text, at the time of its task, and nothing else", async () => {
     const queryable = newQueryable();
     const note = await write(queryable, "milk", 1000);
-    const request = { note: new LinkValue(note), text: "milk, eggs" };
+    const request = { note: new Reference(note), text: "milk, eggs" };
     const { result, commits } = await perform(tasksAt(queryable, 2000), reviseNote, request);
     const version = new DataObject(
       await (await queryable.store.snapshot()).readObject(result.data.version.link),
       noteVersionSchema,
     );
-    expect(version.data).toEqual({ note: new LinkValue(note), text: "milk, eggs", at: 2000 });
+    expect(version.data).toEqual({ note: new Reference(note), text: "milk, eggs", at: 2000 });
     expect(commits).toEqual([version.link]);
     expect(await recordedStatementsIn(queryable)).toHaveLength(3);
   });
@@ -40,13 +40,13 @@ describe("Revise Note", () => {
   it("fails for a link to what is no Note, and records nothing", async () => {
     const queryable = newQueryable();
     const version = encodeObject(noteVersionSchema, {
-      note: new LinkValue(await write(queryable, "milk", 1000)),
+      note: new Reference(await write(queryable, "milk", 1000)),
       text: "milk",
       at: 1000,
     });
     const records = await recordedStatementsIn(queryable);
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: a caller outside TypeScript can name a version where a note is asked for.
-    const request = { note: new LinkValue(version) as LinkValue<never>, text: "eggs" };
+    const request = { note: new Reference(version) as Reference<never>, text: "eggs" };
     await expect(perform(tasksAt(queryable, 2000), reviseNote, request)).rejects.toThrow();
     expect(await recordedStatementsIn(queryable)).toEqual(records);
   });

@@ -38,10 +38,10 @@ export {
   isInteger,
   isValueList,
   isValueMap,
-  LinkValue,
   linksIn,
   memberOf,
   ObjectValue,
+  Reference,
   type Value,
   type ValueMap,
 } from "./value.ts";

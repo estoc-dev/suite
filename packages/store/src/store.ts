@@ -1,4 +1,4 @@
-import { type Blob, blobAt, type Link, readBlob, TaggedObject, tryDecodeObject } from "@estoc/object";
+import { type Blob, blobAt, type Link, Reference, readBlob, TaggedObject } from "@estoc/object";
 import { type Batch, joinedReader, readBlobsToPut, readUnheldBlobs } from "./batch.ts";
 import type { BlobsBackend } from "./blobs-backend.ts";
 import type { SqliteConnection } from "./sqlite.ts";
@@ -64,9 +64,7 @@ class StoreSnapshot implements Snapshot {
 
   /** why: an object is given as one that reads the snapshot, which holds the closure of each object in it. */
   async readBlob(link: Link<unknown>): Promise<Blob> {
-    const blob = await readBlob(this, link);
-    const object = tryDecodeObject(blob);
-    return object === undefined ? blob : new TaggedObject(object, this);
+    return new Reference(link, this).read();
   }
 
   async readObject(link: Link<unknown>): Promise<TaggedObject> {

@@ -1,7 +1,7 @@
 import { listedAction, Trigger, type TriggerHost } from "@estoc/app";
 import { heldMailboxKeys, type mailboxKeySchema, readMailboxKey, receive } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { type DataObject, type Link, type LinkValue, readObjectNaming } from "@estoc/object";
+import { type DataObject, type Link, type Reference, readObjectNaming } from "@estoc/object";
 
 import { takeCiphertexts } from "./take-ciphertexts.ts";
 
@@ -32,7 +32,7 @@ function delayUnlessAborted(signal: AbortSignal): Promise<void> {
  *   bundle leaves out to reach the store.
  */
 async function keepReceivingAt(
-  mailboxKey: LinkValue<DataObject<typeof mailboxKeySchema>>,
+  mailboxKey: Reference<DataObject<typeof mailboxKeySchema>>,
   host: Host,
   signal: AbortSignal,
 ): Promise<void> {

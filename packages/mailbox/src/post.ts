@@ -1,5 +1,5 @@
 import type { Bundle } from "@estoc/bundle";
-import { DataObject, encodeObject, type Link, LinkValue, type TaggedObject } from "@estoc/object";
+import { DataObject, encodeObject, type Link, Reference, type TaggedObject } from "@estoc/object";
 import { secretSchema } from "@estoc/schema";
 import { RefusedBatch } from "@estoc/store";
 import type { Tasks } from "@estoc/task";
@@ -43,12 +43,12 @@ export class Post {
     const transport = decodedTransport.object;
     const mailbox = encodeObject(mailboxSchema, {
       key: key.publicKey,
-      transport: new LinkValue(transport),
+      transport: new Reference(transport),
     });
     const secret = encodeObject(secretSchema, { bytes: secretKey });
     const object = encodeObject(mailboxKeySchema, {
-      mailbox: new LinkValue(mailbox),
-      secret: new LinkValue(secret),
+      mailbox: new Reference(mailbox),
+      secret: new Reference(secret),
     });
     await this.#tasks.run(new RecordMailboxKeyTask(object, mailbox));
     return this.#inbox(mailbox, object.link, key);

@@ -1,5 +1,5 @@
 import { ServingWorker } from "@estoc/channel";
-import { LinkValue } from "@estoc/object";
+import { Reference } from "@estoc/object";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { Client, callsChannel, Growth, growthChannel, listedAction, Runtime } from "../src/index.ts";
 import { serveRuntimeChannels } from "../src/worker-channels.ts";
@@ -32,7 +32,7 @@ describe("a page of a worker that serves a runtime", () => {
     const readRevision = (await blobs).revision;
     expect(await growth.revisionPast(-1)).toBe(readRevision);
 
-    await client.perform(annotate, { note: new LinkValue(note), text: "seen" });
+    await client.perform(annotate, { note: new Reference(note), text: "seen" });
     expect(await growth.revisionPast(readRevision)).toBe(readRevision + 1);
   });
 

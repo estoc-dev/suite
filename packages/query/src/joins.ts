@@ -2,7 +2,7 @@ import {
   type DataObject,
   encodeObject,
   type LinkItem,
-  type LinkValue,
+  type Reference,
   type SchemaObject,
   type SetValue,
   type TaggedObject,
@@ -208,7 +208,7 @@ abstract class RowsJoinedBySame<
   T extends SchemaObject,
 > extends RowsJoined<O, S, Rows<T>> {
   readonly same: readonly SameFields[];
-  readonly #linksToSame: SetValue<LinkValue<unknown>>;
+  readonly #linksToSame: SetValue<Reference<unknown>>;
 
   constructor(left: Rows<S>, right: Rows<T>, same: readonly SameFields[]) {
     const { links, items: sameOnce } = linkSetOf(same, (sameFields) => sameFields);
@@ -283,7 +283,7 @@ class RowsLeftJoinedWhere<
 
 export { RowsJoinedAt, RowsJoinedAtClosureOf, RowsJoinedAtLinksOf, RowsJoinedWhere, RowsLeftJoinedWhere };
 
-const sameFieldsAt = (object: TaggedObject, same: readonly LinkValue<unknown>[]): Promise<SameFields[]> =>
+const sameFieldsAt = (object: TaggedObject, same: readonly Reference<unknown>[]): Promise<SameFields[]> =>
   valuesAt(same, (link) => objectAt(object, link, sameFieldsSchema));
 
 export const rowsJoinedAt = <S extends SchemaObject, R extends Blobs>(

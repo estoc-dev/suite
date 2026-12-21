@@ -1,6 +1,6 @@
 import { type SignedIdentity, signatureSchema } from "@estoc/identity";
 import { type Inbox, mailboxSchema, type Options, Post } from "@estoc/mailbox";
-import { DataObject, encodeObject, type Link, LinkValue, objectFitting, type TaggedObject } from "@estoc/object";
+import { DataObject, encodeObject, type Link, objectFitting, Reference, type TaggedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { perform, ReceiveBundleTask, Tasks } from "@estoc/task";
@@ -55,7 +55,7 @@ export class Correspondents {
     const queue = this.network.queue();
     const inbox = await new Post(tasks, environment).openInbox(() => queue.transport);
     const mailbox = new DataObject(await readHeldObject(queryable, inbox.mailbox), mailboxSchema);
-    const request = { actor: new LinkValue(signedIdentity.object), name, mailbox: new LinkValue(mailbox) };
+    const request = { actor: new Reference(signedIdentity.object), name, mailbox: new Reference(mailbox) };
     const written = (await perform(tasks, makeCard, request)).result.data.card;
     const card = new DataObject(await readHeldObject(queryable, written.link), signatureSchema);
     return { queryable, tasks, signedIdentity, inbox, queue, mailbox, card, environment };
@@ -64,7 +64,7 @@ export class Correspondents {
 
 export async function recordCardOf({ card }: Correspondent, at: Correspondent): Promise<void> {
   await at.tasks.run(new ReceiveBundleTask(card));
-  await perform(at.tasks, recordCard, { card: new LinkValue(card) });
+  await perform(at.tasks, recordCard, { card: new Reference(card) });
 }
 
 export async function writeNote({ queryable }: Correspondent, text: string) {
@@ -74,9 +74,9 @@ export async function writeNote({ queryable }: Correspondent, text: string) {
 }
 
 export const writeRequestOf = (from: Correspondent, to: Correspondent, body: TaggedObject) => ({
-  actor: new LinkValue(from.signedIdentity.object),
-  to: new LinkValue(to.signedIdentity.identity.root.object),
-  body: new LinkValue(body),
+  actor: new Reference(from.signedIdentity.object),
+  to: new Reference(to.signedIdentity.identity.root.object),
+  body: new Reference(body),
 });
 
 export async function writeAndSend(from: Correspondent, to: Correspondent, body: TaggedObject) {

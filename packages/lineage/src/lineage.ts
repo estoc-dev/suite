@@ -3,8 +3,8 @@ import {
   DataObject,
   encodeObject,
   type Link,
-  LinkValue,
   Model,
+  Reference,
   readObject,
   type TaggedObject,
 } from "@estoc/object";
@@ -36,7 +36,7 @@ export class Lineage extends Model<typeof lineageNodeSchema> {
   }
 
   static startingWith(item: Blob): Lineage {
-    return new Lineage(encodeObject(lineageNodeSchema, { item: new LinkValue(item) }), undefined);
+    return new Lineage(encodeObject(lineageNodeSchema, { item: new Reference(item) }), undefined);
   }
 
   get first(): LineageNodeObject {
@@ -53,7 +53,7 @@ export class Lineage extends Model<typeof lineageNodeSchema> {
 
   appending(item: Blob): Lineage {
     return new Lineage(
-      encodeObject(lineageNodeSchema, { previous: new LinkValue(this.object), item: new LinkValue(item) }),
+      encodeObject(lineageNodeSchema, { previous: new Reference(this.object), item: new Reference(item) }),
       this,
     );
   }

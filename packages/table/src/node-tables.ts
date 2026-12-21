@@ -1,4 +1,4 @@
-import { encodeObject, type Link, type LinkItem, LinkValue, type SchemaObject } from "@estoc/object";
+import { encodeObject, type Link, type LinkItem, Reference, type SchemaObject } from "@estoc/object";
 import { type Blobs, type Grouping, isGrouping, type RowsOfEachGroup } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
 import { joined, quoted, type Sql, sql } from "@estoc/store/sqlite";
@@ -26,7 +26,7 @@ export abstract class NodeTable {
   protected readonly name: Sql;
 
   constructor(definitionSchema: NodeRowsSchema, rows: Blobs) {
-    this.definition = encodeObject(definitionSchema, { rows: new LinkValue<unknown>(rows.query.object) }).link;
+    this.definition = encodeObject(definitionSchema, { rows: new Reference<unknown>(rows.query.object) }).link;
     this.rows = rows;
     this.name = tableUnder(this.definition);
   }

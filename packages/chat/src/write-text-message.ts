@@ -1,7 +1,7 @@
 import { writeMessage } from "@estoc/correspondence";
 import { signedIdentitySchema } from "@estoc/identity";
 import { actorFor } from "@estoc/keyring";
-import { type DataObject, LinkValue } from "@estoc/object";
+import { type DataObject, Reference } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { actionOver } from "@estoc/task";
 import { WriteTextMessageTask } from "./write-text-message-task.ts";
@@ -20,6 +20,6 @@ export const writeTextMessage = actionOver(
   async ({ actor, to, text }, tasks) => {
     const signingActor = await actorFor(actor.link, await tasks.reading());
     const message = await tasks.run(new WriteTextMessageTask(signingActor, to.link, text));
-    return { message: new LinkValue(message.object) };
+    return { message: new Reference(message.object) };
   },
 ).taking("actor", signedIdentitySchema);

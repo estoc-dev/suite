@@ -4,7 +4,7 @@ import { linkTag } from "./decoded-object.ts";
 import { digestOf, linkOf } from "./link.ts";
 import { describeProblems, type Problem } from "./problem.ts";
 import type { Reader } from "./reader.ts";
-import { BareLink, hasLoneSurrogate, isInteger, isMap, UntypedLinkValue, type Value, type ValueMap } from "./value.ts";
+import { BareLink, hasLoneSurrogate, isInteger, isMap, Reference, type Value, type ValueMap } from "./value.ts";
 
 function integerOf(value: number | bigint): number {
   if (typeof value !== "number" || !isInteger(value))
@@ -60,7 +60,7 @@ function dataValueOf(value: CborValue, linkedBlobs: Reader, path: Problem["path"
 function singleValueOf(value: CborValue, linkedBlobs: Reader): Value {
   if (typeof value === "boolean" || typeof value === "string" || value instanceof Uint8Array) return value;
   if (typeof value === "number" || typeof value === "bigint") return integerOf(value);
-  if (value instanceof Tag && value.tag === linkTag) return new UntypedLinkValue(linkOf(value.contents), [linkedBlobs]);
+  if (value instanceof Tag && value.tag === linkTag) return new Reference(linkOf(value.contents), linkedBlobs);
   if (value instanceof Tag) throw new Error("the fields of an object hold no tag but that of a link");
   throw new Error("not a value of the fields of an object");
 }

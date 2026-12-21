@@ -1,4 +1,4 @@
-import { type DataObject, type DataOf, encodeObject, LinkValue, readObject, type SchemaObject } from "@estoc/object";
+import { type DataObject, type DataOf, encodeObject, Reference, readObject, type SchemaObject } from "@estoc/object";
 import { type CallKind, callSchema, replySchema } from "./call.ts";
 import type { Channel } from "./channel.ts";
 import { decodeMessage, encodeMessage, noSharedBlobs, type SharedBlobs } from "./message.ts";
@@ -52,7 +52,7 @@ export class Caller {
     if (waitingCalls === undefined) throw new Error("the channel is closed");
     this.#lastId += 1;
     const id = this.#lastId;
-    const call = encodeObject(callSchema, { id, parameters: new LinkValue(encodeObject(kind.parameters, parameters)) });
+    const call = encodeObject(callSchema, { id, parameters: new Reference(encodeObject(kind.parameters, parameters)) });
     const message = encodeMessage(call, this.#sharedBlobs);
     // why: the call waits from here on and not once its message is written, so that one whose channel closes
     // while the blobs it attaches are read fails as one that was sent does.

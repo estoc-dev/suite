@@ -1,5 +1,5 @@
 import { identityKit, type signatureSchema, type signedIdentitySchema } from "@estoc/identity";
-import { type DataObject, type DataOf, LinkValue, objectFitting, type SchemaObject } from "@estoc/object";
+import { type DataObject, type DataOf, objectFitting, Reference, type SchemaObject } from "@estoc/object";
 import { type Blobs, heldBlobs, NamedFunction, type Rows } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
 
@@ -32,11 +32,11 @@ export const verifiedSignaturesOfObject = new NamedFunction(
     if (signatureObject === undefined) return;
     const signature = await signatures.verify(signatureObject);
     yield {
-      identifier: new LinkValue(signature.signedIdentity.identity.root.object),
-      signedIdentity: new LinkValue(signature.signedIdentity.object),
-      signature: new LinkValue(signature.object),
-      object: new LinkValue(await signature.object.readLinkedBlob(signature.signedObject)),
-      key: new LinkValue(signature.key.object),
+      identifier: new Reference(signature.signedIdentity.identity.root.object),
+      signedIdentity: new Reference(signature.signedIdentity.object),
+      signature: new Reference(signature.object),
+      object: signature.object.data.object,
+      key: new Reference(signature.key.object),
     };
   },
 );

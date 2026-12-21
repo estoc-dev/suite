@@ -4,8 +4,8 @@ import {
   DataObject,
   encodeObject,
   type Link,
-  LinkValue,
   memberOf,
+  Reference,
   type SchemaObject,
   TaggedObject,
   tryDecodeObject,
@@ -143,7 +143,7 @@ const rowsOfFunctionSchema = schema("Rows Of Function", { name: string(), rows: 
 export function tableOfFunction(namedFunction: NamedFunction<SchemaObject>): FilledTable {
   const definition = encodeObject(rowsOfFunctionSchema, {
     name: namedFunction.name,
-    rows: new LinkValue(namedFunction.rows),
+    rows: new Reference(namedFunction.rows),
   }).link;
   return tableOfMembersGivenOfEachBlob(definition, namedFunction.rows, async (blob) =>
     blob instanceof TaggedObject ? rowsGivenOf(namedFunction, await Closure.readFrom(blob)) : [],

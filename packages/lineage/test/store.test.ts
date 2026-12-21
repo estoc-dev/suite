@@ -4,7 +4,7 @@ import {
   encodeObject,
   type Implementation,
   type Link,
-  LinkValue,
+  Reference,
   type SchemaObject,
 } from "@estoc/object";
 import { ascending, FunctionTable, NamedFunction, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
@@ -32,7 +32,7 @@ const headsOfEachLineage = (label: string, keysOf: (lineage: Lineage) => Promise
   new NamedFunction(crypto.randomUUID(), label, headSchema, async function* (object): AsyncGenerator<Head> {
     if (object.type !== lineageNodeSchema.link) return;
     const lineage = await readLineage(object);
-    for (const key of await keysOf(lineage)) yield { key: new LinkValue(key), head: new LinkValue(lineage.object) };
+    for (const key of await keysOf(lineage)) yield { key: new Reference(key), head: new Reference(lineage.object) };
   });
 
 const headsOfEachSeries = headsOfEachLineage("heads of series", async ({ first }) => [first]);

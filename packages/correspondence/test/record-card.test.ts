@@ -1,4 +1,4 @@
-import { DataObject, LinkValue } from "@estoc/object";
+import { DataObject, Reference } from "@estoc/object";
 import { perform } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
@@ -10,7 +10,7 @@ const alice = await publish(signer, { at: 0 });
 const mailbox = mailboxNamed("alice");
 const card = cardOf("Alice", mailbox);
 const signature = await signatures.sign(card, signer, alice);
-const request = { card: new LinkValue(signature.object) };
+const request = { card: new Reference(signature.object) };
 
 describe("Record Card", () => {
   it("records a Contact of the Signature of the card, and commits nothing else", async () => {
@@ -39,7 +39,7 @@ describe("Record Card", () => {
   it("fails for a link to an object that is not a Signature, and records nothing", async () => {
     const queryable = await queryableHolding(alice, card);
     // @ts-expect-error the link of a request is to a Signature, and this one is to a Card
-    await expect(perform(tasksOver(queryable), recordCard, { card: new LinkValue(card) })).rejects.toThrow();
+    await expect(perform(tasksOver(queryable), recordCard, { card: new Reference(card) })).rejects.toThrow();
     expect(await recordedStatementsIn(queryable)).toEqual([]);
   });
 });

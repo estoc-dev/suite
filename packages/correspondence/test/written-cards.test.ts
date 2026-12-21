@@ -1,4 +1,4 @@
-import { LinkValue } from "@estoc/object";
+import { Reference } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { perform } from "@estoc/task";
 import { describe, expect, it } from "vitest";
@@ -29,9 +29,9 @@ async function aliceQueryable(signedIdentity = alice): Promise<Queryable> {
 const makeCardIn = async (queryable: Queryable, name: string, mailbox = home, at = 1_000) =>
   (
     await perform(tasksOver(queryable, at), makeCard, {
-      actor: new LinkValue(alice.object),
+      actor: new Reference(alice.object),
       name,
-      mailbox: new LinkValue(mailbox),
+      mailbox: new Reference(mailbox),
     })
   ).result.data.card.link;
 
@@ -71,9 +71,9 @@ describe("the written cards of a store", () => {
     await recordSecretKey(queryable.store, deviceKey);
     const { card } = (
       await perform(tasksOver(queryable), makeCard, {
-        actor: new LinkValue(withDevice.object),
+        actor: new Reference(withDevice.object),
         name: "Alice",
-        mailbox: new LinkValue(home),
+        mailbox: new Reference(home),
       })
     ).result.data;
     await receive(await publish(rootKey.signer, { prior: withDevice, at: 1_500 }), queryable, 2_000);

@@ -4,7 +4,7 @@ import type {
   FieldValues,
   FieldValuesOf,
   Link,
-  LinkValue,
+  Reference,
   SchemaObject,
   SetValue,
   TaggedObject,
@@ -22,11 +22,11 @@ import type { ComparedValue } from "./value-objects.ts";
 export { Blobs, type ClassOf, type MemberOf, Objects, Rows };
 
 /** why: links are compared as addresses, so a field that holds a link is compared with the link of any blob. */
-export type ValueComparedWith<T> = T extends LinkValue<unknown> ? Link<unknown> : Extract<T, ComparedValue>;
+export type ValueComparedWith<T> = T extends Reference<unknown> ? Link<unknown> : Extract<T, ComparedValue>;
 
-export type LinkedField<F extends FieldValues> = FieldGiving<F, LinkValue<unknown>>;
+export type LinkedField<F extends FieldValues> = FieldGiving<F, Reference<unknown>>;
 
-export type MemberLinkedBy<T> = T extends LinkValue<infer M extends Blob> ? M : never;
+export type MemberLinkedBy<T> = T extends Reference<infer M extends Blob> ? M : never;
 
 export type FieldGiving<F extends FieldValues, T> = {
   [M in keyof F & string]: [F[M]] extends [T] ? M : never;
@@ -43,7 +43,7 @@ export type FieldTaking<G extends FieldValues, T> = {
  *   the field is given to one that may be left out alone.
  */
 export type FieldGivingAt<F extends FieldValues, K extends keyof F, T> =
-  NonNullable<F[K]> extends LinkValue<DataObject<infer L extends SchemaObject>>
+  NonNullable<F[K]> extends Reference<DataObject<infer L extends SchemaObject>>
     ? {
         [M in keyof FieldValuesOf<L> & string]: [FieldValuesOf<L>[M] | Extract<F[K], undefined>] extends [T]
           ? M
@@ -62,7 +62,7 @@ export type FieldJoinedWith<G extends FieldValues, T> = [ValueComparedWith<T>] e
         : never;
     }[keyof G & string];
 
-type ItemOrdered<T> = T extends LinkValue<unknown> ? LinkValue<unknown> : T;
+type ItemOrdered<T> = T extends Reference<unknown> ? Reference<unknown> : T;
 
 /**
  * why: links are compared as addresses, so a link, or an array or a set of links, is compared with one
@@ -145,7 +145,7 @@ export type TakenFieldFitting<S extends SchemaObject, T extends SchemaObject> =
         ];
       }[keyof FieldValuesOf<S> & string];
     }[keyof FieldValuesOf<T> & string]
-  | readonly [FieldTaking<FieldValuesOf<T>, LinkValue<DataObject<S>>>, { readonly take: "link" }];
+  | readonly [FieldTaking<FieldValuesOf<T>, Reference<DataObject<S>>>, { readonly take: "link" }];
 
 /**
  * why: each field is told what it takes in a call of its own and not under a key of one object, since
@@ -168,7 +168,7 @@ export class TakenFields<S extends SchemaObject, T extends SchemaObject> {
     return [rowField, { take: "fieldAt", link, name: field }];
   }
 
-  link<N extends FieldTaking<FieldValuesOf<T>, LinkValue<DataObject<S>>>>(
+  link<N extends FieldTaking<FieldValuesOf<T>, Reference<DataObject<S>>>>(
     rowField: N,
   ): readonly [N, { readonly take: "link" }] {
     return [rowField, { take: "link" }];

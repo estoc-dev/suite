@@ -1,4 +1,4 @@
-import { encodeObject, LinkValue, readObject } from "@estoc/object";
+import { encodeObject, Reference, readObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { bodies, encodeMarkdownBody, markdownBodySchema, postSchema } from "../src/index.ts";
@@ -11,7 +11,7 @@ describe("a post", () => {
     const post = encodeObject(postSchema, {
       title: "Imagining the internet from offline",
       publishedOn: "2026-10-20",
-      body: new LinkValue(body),
+      body: new Reference(body),
     });
 
     expect((await bodies.read(await readObject(post, post.data.body.link))).html).toBe(

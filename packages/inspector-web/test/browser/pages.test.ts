@@ -10,9 +10,9 @@ import {
   Closure,
   encodeObject,
   type Link,
-  LinkValue,
   ObjectValue,
   objectFormat,
+  Reference,
   schemaRoot,
 } from "@estoc/object";
 import { integer, link, schema } from "@estoc/schema";
@@ -23,12 +23,12 @@ import { assert, beforeAll, describe, expect, it, onTestFinished, vi } from "vit
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
 const photo = new Blob(Uint8Array.of(0, 10, 255));
-const album = encodeObject(schema("Album", { cover: link() }), { cover: new LinkValue(photo) });
+const album = encodeObject(schema("Album", { cover: link() }), { cover: new Reference(photo) });
 const albumBytes = encodeBundle(album.link, (await Closure.readFrom(album)).blobs.values());
 const emptyAlbum = encodeObject(schema("Album", {}), {});
 const emptyAlbumBytes = encodeBundle(emptyAlbum.link, (await Closure.readFrom(emptyAlbum)).blobs.values());
 const body = encodeMarkdownBody("## Identity\n\nA *word*, and [a link](https://example.com/).\n");
-const post = encodeObject(postSchema, { title: "Identity", publishedOn: "2026-10-20", body: new LinkValue(body) });
+const post = encodeObject(postSchema, { title: "Identity", publishedOn: "2026-10-20", body: new Reference(body) });
 const postBytes = encodeBundle(post.link, (await Closure.readFrom(post)).blobs.values());
 const misfitBody = new Blob(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
 const misfitBodyBytes = encodeBundle(misfitBody.link, [misfitBody, markdownBodySchema, schemaRoot]);

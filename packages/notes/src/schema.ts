@@ -1,4 +1,4 @@
-import { type DataObject, encodeObject, LinkValue } from "@estoc/object";
+import { type DataObject, encodeObject, Reference } from "@estoc/object";
 import { bytes, link, schema, string, type UnixMilliseconds, unixMilliseconds } from "@estoc/schema";
 
 /** must: a writer draws `nonce` at random for each note, as it tells apart two written at one `at`. */
@@ -15,5 +15,5 @@ export const noteVersionSchema = schema("Note Version", {
 export type NoteVersionObject = DataObject<typeof noteVersionSchema>;
 
 export function noteVersionOf(note: NoteObject, text: string, at: UnixMilliseconds): NoteVersionObject {
-  return encodeObject(noteVersionSchema, { note: new LinkValue(note), text, at });
+  return encodeObject(noteVersionSchema, { note: new Reference(note), text, at });
 }

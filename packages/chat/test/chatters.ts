@@ -1,5 +1,5 @@
 import { sendMessage } from "@estoc/correspondence";
-import { type Link, LinkValue } from "@estoc/object";
+import { type Link, Reference } from "@estoc/object";
 import { ascending, FunctionTable, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -17,8 +17,8 @@ export const chatters = (): Correspondents => new Correspondents({}, emptyQuerya
 export const identifierOf = ({ signedIdentity }: Correspondent): Link<unknown> => signedIdentity.identity.identifier;
 
 export const textRequestOf = (from: Correspondent, to: Correspondent, text: string) => ({
-  actor: new LinkValue(from.signedIdentity.object),
-  to: new LinkValue(to.signedIdentity.identity.root.object),
+  actor: new Reference(from.signedIdentity.object),
+  to: new Reference(to.signedIdentity.identity.root.object),
   text,
 });
 

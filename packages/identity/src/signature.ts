@@ -6,8 +6,8 @@ import {
   encodeObject,
   type Implementation,
   type Link,
-  LinkValue,
   Model,
+  Reference,
   readObject,
   type TaggedObject,
 } from "@estoc/object";
@@ -94,8 +94,8 @@ export class Signatures {
     const key = signedIdentity.identity.signers.find((listed) => isSameKey(listed, signer.publicKey));
     if (key === undefined) throw new Error(`the signer's key does not sign for ${signedIdentity.identity.link}`);
     const data = {
-      signedIdentity: new LinkValue(signedIdentity.object),
-      object: new LinkValue(object),
+      signedIdentity: new Reference(signedIdentity.object),
+      object: new Reference(object),
       signature: concatBytes(
         digestOf(key.link),
         await signer.sign(digestOf(object.link), digestOf(signedIdentity.link)),

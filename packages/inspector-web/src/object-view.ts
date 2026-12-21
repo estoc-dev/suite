@@ -8,7 +8,7 @@ import {
   schemaOf,
   UncheckedObject,
 } from "@estoc/inspector";
-import { isValueMap, type Link, LinkValue, MisfitObject, typeNameOf, type Value } from "@estoc/object";
+import { isValueMap, type Link, MisfitObject, Reference, typeNameOf, type Value } from "@estoc/object";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { type Child, h, mono, muted } from "./dom.ts";
 import type { LinkView } from "./link-view.ts";
@@ -20,7 +20,7 @@ const quantityOf = (count: number, one: string, many: string) => `${count} ${cou
 function valueView(value: Value, partCount: number, linkView: LinkView): HTMLElement {
   if (typeof value === "string") return mono(JSON.stringify(value), "string");
   if (value instanceof Uint8Array) return h("span", null, muted(`${sizeOf(value)} `), mono(bytesToHex(value), "bytes"));
-  if (value instanceof LinkValue) return linkView(value.link);
+  if (value instanceof Reference) return linkView(value.link);
   if (Array.isArray(value)) return muted(`array · ${quantityOf(partCount, "item", "items")}`);
   if (isValueMap(value)) return muted(`map · ${quantityOf(partCount, "member", "members")}`);
   return mono(String(value));

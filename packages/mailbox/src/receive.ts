@@ -1,4 +1,4 @@
-import { type DataObject, LinkValue } from "@estoc/object";
+import { type DataObject, Reference } from "@estoc/object";
 import { bytes, link, optional, schema } from "@estoc/schema";
 import { actionOver } from "@estoc/task";
 import { Post } from "./post.ts";
@@ -11,6 +11,6 @@ export const receive = actionOver(
     // why: an inbox is found by its key and opens what it is given, so the post needs no transport.
     const inbox = await new Post(tasks, { transports: [] }).inbox(mailboxKey.link);
     const delivery = await inbox.receive(ciphertext);
-    return delivery === undefined ? {} : { inbound: new LinkValue(delivery.object) };
+    return delivery === undefined ? {} : { inbound: new Reference(delivery.object) };
   },
 ).taking("mailboxKey", mailboxKeySchema);

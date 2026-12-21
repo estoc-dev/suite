@@ -1,5 +1,5 @@
 import { identityKit, type Signature, type SignedIdentity } from "@estoc/identity";
-import { type DataOf, type Link, LinkValue, objectFitting } from "@estoc/object";
+import { type DataOf, type Link, objectFitting, Reference } from "@estoc/object";
 import { type Blobs, descending, heldBlobs, NamedFunction, type Rows } from "@estoc/query";
 import { link, schema, unixMilliseconds } from "@estoc/schema";
 import type { Reading } from "@estoc/task";
@@ -55,10 +55,10 @@ export const currentIdentityVersions: Rows<typeof identityVersionSchema> = ident
 
 export function identityVersionOf({ identity, object }: SignedIdentity): IdentityVersionData {
   return {
-    identifier: new LinkValue(identity.root.object),
+    identifier: new Reference(identity.root.object),
     at: identity.at,
-    signedIdentity: new LinkValue(object),
-    identity: new LinkValue(identity.object),
+    signedIdentity: new Reference(object),
+    identity: new Reference(identity.object),
   };
 }
 

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { inspectBlob } from "@estoc/inspector";
-import { AbsentBlob, Blob, Closure, encodeObject, type Link, LinkValue, schemaRoot } from "@estoc/object";
+import { AbsentBlob, Blob, Closure, encodeObject, type Link, Reference, schemaRoot } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { inspectionView } from "../src/inspection-view.ts";
@@ -9,7 +9,7 @@ import { bundleLinkView } from "../src/link-view.ts";
 const linkView = bundleLinkView(undefined, () => {});
 const photo = new Blob(Uint8Array.of(0, 10, 255));
 const albumSchema = schema("Album", { cover: link() });
-const album = encodeObject(albumSchema, { cover: new LinkValue(photo) });
+const album = encodeObject(albumSchema, { cover: new Reference(photo) });
 const closure = new Closure(album, [photo, albumSchema, schemaRoot]);
 
 const viewOf = async (link: Link<unknown>) => {

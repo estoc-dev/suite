@@ -1,6 +1,6 @@
 import { encodeMarkdownBody, markdownBodySchema } from "@estoc/blog";
 import { ed25519, loadIdentity, SoftwareSigner, signatureSchema } from "@estoc/identity";
-import { Blob, encodeObject, type Link, LinkValue, schemaRoot, setOf, type ValueMap } from "@estoc/object";
+import { Blob, encodeObject, type Link, Reference, schemaRoot, setOf, type ValueMap } from "@estoc/object";
 import { array, boolean, bytes, integer, link, optional, schema, set, string, unixMilliseconds } from "@estoc/schema";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { readClosureBlobs } from "../../identity/test/fixtures.ts";
@@ -264,7 +264,7 @@ describe("the page", () => {
     const root = show(
       sourceOf(
         listOf("Values", [values], [], valuesSchema),
-        listOf("Entries", [{ name: "linked", count: 1, to: new LinkValue(targetBlob) }]),
+        listOf("Entries", [{ name: "linked", count: 1, to: new Reference(targetBlob) }]),
       ),
     );
     await vi.waitFor(() => expect(cellsOf(root)).toEqual([["<b>text</b>", "true", "2 bytes 01ff", "onetwo", "12"]]));
@@ -651,7 +651,7 @@ describe("the page of an action", () => {
     type(root, "words", "good day");
     type(root, "to", entry.link);
     perform(root);
-    const result = encodeObject(greetingSchema, { text: "good day!", to: new LinkValue(entry) });
+    const result = encodeObject(greetingSchema, { text: "good day!", to: new Reference(entry) });
     await vi.waitFor(() => expect(textsOf(root, "section .head dd")[0]).toBe(result.link));
     expect(textsOf(root, "h2")).toEqual(["Result", "Commits"]);
     expect(textsOf(root, "section tbody tr")).toEqual([`to${entry.link}link`, 'text"good day!"string']);

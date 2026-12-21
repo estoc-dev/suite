@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import { buffer } from "node:stream/consumers";
-import { encodeObject, LinkValue } from "@estoc/object";
+import { encodeObject, Reference } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -56,7 +56,7 @@ const key = bob.publicKey;
 const note = schema("Note", { text: string() });
 const hello = encodeObject(note, { text: "hello, Bob" });
 const mailboxWithUrl = (url: string) =>
-  encodeObject(mailboxSchema, { key, transport: new LinkValue(encodeObject(http.schema, { url })) });
+  encodeObject(mailboxSchema, { key, transport: new Reference(encodeObject(http.schema, { url })) });
 const mailboxTo = (url: string) => readMailbox(mailboxWithUrl(url), options);
 const take = () => requests.splice(0);
 const mockFetch = () => vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 202 }));

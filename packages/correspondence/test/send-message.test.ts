@@ -1,6 +1,6 @@
 import { signatureSchema } from "@estoc/identity";
 import { type Options, outboundSchema, UndeliveredMessage } from "@estoc/mailbox";
-import { DataObject, type Link, LinkValue } from "@estoc/object";
+import { DataObject, type Link, Reference } from "@estoc/object";
 import { perform, ReceiveBundleTask } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
@@ -58,7 +58,7 @@ describe("Send Message", () => {
       new DataObject(await (await alice.queryable.store.snapshot()).readObject(outbound.link), outboundSchema).data,
     ).toMatchObject({
       bundle: written.message,
-      mailbox: new LinkValue(bob.mailbox),
+      mailbox: new Reference(bob.mailbox),
     });
   });
 
@@ -118,7 +118,7 @@ describe("Send Message", () => {
 
   it("fails for a Signature that is not of a Message, and sends nothing", async () => {
     const { alice, bob } = await aliceWithContactBob();
-    await expect(send(alice, { message: new LinkValue(alice.card) })).rejects.toThrow(alice.card.link);
+    await expect(send(alice, { message: new Reference(alice.card) })).rejects.toThrow(alice.card.link);
     expect(bob.queue.take()).toEqual([]);
   });
 });

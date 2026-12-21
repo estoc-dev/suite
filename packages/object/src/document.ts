@@ -6,8 +6,8 @@ import {
   isInteger,
   isValueList,
   isValueMap,
-  LinkValue,
   memberOf,
+  Reference,
   type Value,
   type ValueMap,
 } from "./value.ts";
@@ -60,7 +60,7 @@ type ValueOfItem<I> = I extends { readonly type: infer K }
   ? K extends keyof ValuesOfItems
     ? ValuesOfItems[K]
     : K extends "link"
-      ? LinkValue<I extends { readonly [target]: infer T } ? T : unknown>
+      ? Reference<I extends { readonly [target]: infer T } ? T : unknown>
       : never
   : never;
 
@@ -135,7 +135,7 @@ export const rootText = "Estoc Schema";
 const messageOf: { readonly [T in Field["type"]]: (value: Value) => string | undefined } = {
   array: (value) => (Array.isArray(value) ? undefined : "not an array"),
   set: (value) => (Array.isArray(value) ? undefined : "not a set"),
-  link: (value) => (value instanceof LinkValue ? undefined : "not a link"),
+  link: (value) => (value instanceof Reference ? undefined : "not a link"),
   bytes: (value) => (value instanceof Uint8Array ? undefined : "not bytes"),
   integer: (value) =>
     isInteger(value)

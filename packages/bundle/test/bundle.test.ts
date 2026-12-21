@@ -1,4 +1,4 @@
-import { AbsentBlob, Blob, DataObject, encodeObject, LinkValue, TaggedObject } from "@estoc/object";
+import { AbsentBlob, Blob, DataObject, encodeObject, Reference, TaggedObject } from "@estoc/object";
 import { array, link, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
 import { decodeBundle, encodeBundle } from "../src/index.ts";
@@ -10,7 +10,7 @@ const hello = encodeObject(note, { text: "hello" });
 const alice = encodeObject(card, { name: "Alice" });
 const image = new Blob(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
 const root = encodeObject(links, {
-  links: [new LinkValue(alice), new LinkValue(hello), new LinkValue(image)],
+  links: [new Reference(alice), new Reference(hello), new Reference(image)],
 });
 
 describe("a bundle", () => {

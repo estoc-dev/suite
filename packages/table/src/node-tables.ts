@@ -31,7 +31,8 @@ export abstract class NodeTable {
     this.name = tableUnder(this.definition);
   }
 
-  abstract sqlUpdating(statementReading: StatementReading, filledRevision: number | undefined): Iterable<Sql>;
+  abstract sqlCreating(statementReading: StatementReading): Iterable<Sql>;
+  abstract sqlUpdating(statementReading: StatementReading, filledRevision: number): Iterable<Sql>;
 
   protected get sqlRows(): Sql {
     return sql`SELECT * FROM ${this.name}`;
@@ -48,9 +49,12 @@ export class RebuiltTable extends NodeTable {
     super(rebuiltRowsSchema, rows);
   }
 
+  sqlCreating(statementReading: StatementReading): Iterable<Sql> {
+    return [sql`CREATE TABLE ${this.name} AS ${statementReading(this.rows, 0).sqlReading(sql`*`)}`];
+  }
+
   sqlUpdating(statementReading: StatementReading): Iterable<Sql> {
-    const sqlRows = statementReading(this.rows, 0).sqlReading(sql`*`);
-    return [sql`DROP TABLE IF EXISTS ${this.name}`, sql`CREATE TABLE ${this.name} AS ${sqlRows}`];
+    return [sql`DROP TABLE ${this.name}`, ...this.sqlCreating(statementReading)];
   }
 }
 
@@ -59,16 +63,21 @@ class GrowingTable extends NodeTable {
     super(growingRowsSchema, rows);
   }
 
-  sqlUpdating(statementReading: StatementReading, filledRevision: number | undefined): Iterable<Sql> {
-    const sqlNewRows = statementReading(this.rows, filledRevision ?? 0).sqlReading(sql`*`);
-    if (filledRevision !== undefined) return [sql`INSERT OR IGNORE INTO ${this.name} ${sqlNewRows}`];
+  sqlCreating(statementReading: StatementReading): Iterable<Sql> {
     const indexName = sql`tables.${quoted(`${this.definition} links`)}`;
     return [
-      sql`CREATE TABLE ${this.name} AS ${sqlNewRows}`,
+      sql`CREATE TABLE ${this.name} AS ${statementReading(this.rows, 0).sqlReading(sql`*`)}`,
       sql`CREATE UNIQUE INDEX ${indexName} ON ${quoted(this.definition)} (${columnOf()})`,
     ];
   }
+
+  sqlUpdating(statementReading: StatementReading, filledRevision: number): Iterable<Sql> {
+    const sqlNewRows = statementReading(this.rows, filledRevision).sqlReading(sql`*`);
+    return [sql`INSERT OR IGNORE INTO ${this.name} ${sqlNewRows}`];
+  }
 }
+
+const keptKey = quoted("group");
 
 /**
  * why: a row is kept once for each group that gives it, beside the key of the group, so that the rows of a group
@@ -82,22 +91,16 @@ class RegroupedTable extends NodeTable {
     this.#query = query;
   }
 
-  sqlUpdating(statementReading: StatementReading, filledRevision: number | undefined): Iterable<Sql> {
-    const { grouping, membersGiven } = this.#query;
-    const { rows: rowsGrouped, field } = grouping.query;
-    const keptKey = quoted("group");
-    const sqlRowsGiven = (sqlRowsInPlaceOf?: (rows: Blobs) => Sql | undefined): Sql => {
-      const statement = statementReading(this.rows, 0, sqlRowsInPlaceOf);
-      const columns = [...this.#columns, sql`${statement.keyColumnOf(grouping)} AS ${keptKey}`];
-      return statement.sqlReading(joined(columns, ", "), membersGiven);
-    };
-    if (filledRevision === undefined) {
-      const indexName = sql`tables.${quoted(`${this.definition} groups`)}`;
-      return [
-        sql`CREATE TABLE ${this.name} AS ${sqlRowsGiven()}`,
-        sql`CREATE INDEX ${indexName} ON ${quoted(this.definition)} (${keptKey})`,
-      ];
-    }
+  sqlCreating(statementReading: StatementReading): Iterable<Sql> {
+    const indexName = sql`tables.${quoted(`${this.definition} groups`)}`;
+    return [
+      sql`CREATE TABLE ${this.name} AS ${this.#sqlRowsGivenIn(statementReading(this.rows, 0))}`,
+      sql`CREATE INDEX ${indexName} ON ${quoted(this.definition)} (${keptKey})`,
+    ];
+  }
+
+  sqlUpdating(statementReading: StatementReading, filledRevision: number): Iterable<Sql> {
+    const { rows: rowsGrouped, field } = this.#query.grouping.query;
     const key = columnOf(field);
     const sqlKeysOfNewRows = statementReading(rowsGrouped, filledRevision).sqlReading(key);
     const sqlRowsGrouped = statementReading(rowsGrouped, 0).sqlReading(sql`*`);
@@ -106,8 +109,14 @@ class RegroupedTable extends NodeTable {
       query.object.link === rowsGrouped.query.object.link ? sqlRowsOfGroupsChanged : undefined;
     return [
       sql`DELETE FROM ${this.name} WHERE ${keptKey} IN (${sqlKeysOfNewRows})`,
-      sql`INSERT INTO ${this.name} ${sqlRowsGiven(sqlRowsInPlaceOf)}`,
+      sql`INSERT INTO ${this.name} ${this.#sqlRowsGivenIn(statementReading(this.rows, 0, sqlRowsInPlaceOf))}`,
     ];
+  }
+
+  #sqlRowsGivenIn(statement: Statement): Sql {
+    const { grouping, membersGiven } = this.#query;
+    const columns = [...this.#columns, sql`${statement.keyColumnOf(grouping)} AS ${keptKey}`];
+    return statement.sqlReading(joined(columns, ", "), membersGiven);
   }
 
   protected override get sqlRows(): Sql {

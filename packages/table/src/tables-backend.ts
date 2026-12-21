@@ -112,7 +112,9 @@ export class TablesBackend {
     if (filledRevision !== undefined && filledRevision >= revision) return;
     const statementReading: StatementReading = (rowsRead, blobsAfter, sqlRowsInPlaceOf) =>
       this.#statementReadingTables(rowsRead, { after: blobsAfter, upTo: revision }, sqlRowsInPlaceOf);
-    yield* table.sqlUpdating(statementReading, filledRevision);
+    yield* filledRevision === undefined
+      ? table.sqlCreating(statementReading)
+      : table.sqlUpdating(statementReading, filledRevision);
     yield sqlNotingFilled(table.definition, revision);
   }
 

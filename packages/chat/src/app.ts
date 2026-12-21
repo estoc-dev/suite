@@ -52,7 +52,7 @@ export const chatApp: App = {
     listedAction(recordCard),
     listedAction(writeMessage),
     listedAction(writeTextMessage),
-    listedAction(sendMessage, environment),
+    listedAction(sendMessage.boundTo(environment)),
   ],
   triggers: [receiveArrivals],
   functions: peopleFunctions,

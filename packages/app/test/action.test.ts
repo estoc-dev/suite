@@ -1,6 +1,16 @@
 import { ed25519, identityKit } from "@estoc/identity";
 import { generateKey } from "@estoc/keyring";
-import { Blob, DataObject, encodeObject, ObjectValue, objectFormat, Reference, type SchemaObject } from "@estoc/object";
+import {
+  Blob,
+  DataObject,
+  encodeObject,
+  ObjectValue,
+  objectFormat,
+  Reference,
+  type SchemaObject,
+  schemaRoot,
+  TaggedObject,
+} from "@estoc/object";
 import { assert, describe, expect, it } from "vitest";
 import { listedAction, Runtime, recordedStatementSchema } from "../src/index.ts";
 import {
@@ -100,8 +110,8 @@ describe("a client of a runtime that is given actions", () => {
     );
   });
 
-  it("performs an action in the environment it was listed with", async () => {
-    const client = clientOf(emptyQueryable(), appListing([], [listedAction(tellTime, { clock: () => 9_000 })]));
+  it("performs an action in the environment it is bound to", async () => {
+    const client = clientOf(emptyQueryable(), appListing([], [listedAction(tellTime.boundTo({ clock: () => 9_000 }))]));
     const { result, commits } = await client.performEncoded(encodeObject(tellTime.requestSchema, {}));
     expect(new DataObject(result, tellTime.resultSchema).data).toEqual({ at: 9_000 });
     expect(commits).toEqual([]);
@@ -126,9 +136,11 @@ describe("a client of a runtime that is given actions", () => {
 
   it("is refused a request whose data its schema refuses, and nothing is recorded", async () => {
     const client = clientOf(emptyQueryable(), appListing([], [listedAction(generateKey)]));
-    const request = new Blob(objectFormat.encode(new ObjectValue(generateKey.requestSchema.link, { scheme: 25519 })));
-    // biome-ignore lint/nursery/noUnsafeTypeAssertion: a caller outside TypeScript can send a blob that is no object of the action's schema.
-    await expect(client.performEncoded(request as DataObject)).rejects.toThrow();
+    const { requestSchema } = generateKey;
+    const blob = new Blob(objectFormat.encode(new ObjectValue(requestSchema.link, { scheme: 25519 })));
+    const request = new TaggedObject(blob, new Map([requestSchema, schemaRoot].map((held) => [held.link, held])));
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: a caller outside TypeScript can send data that the action's schema refuses.
+    await expect(client.performEncoded(request as DataObject)).rejects.toThrow('["scheme"]: not a string');
     expect((await client.page("Records", 0, 10)).rowCount).toBe(0);
   });
 

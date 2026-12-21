@@ -57,8 +57,8 @@ export function startsWithTag(bytes: Uint8Array, tag: number): boolean {
   }
 }
 
-export function bytesReadFor(tag: Tag): Uint8Array {
-  const bytes = getEncoded(tag);
-  if (bytes === undefined) throw new Error("the tag is not read from bytes");
+export function bytesReadFor(item: CborValue): Uint8Array {
+  const bytes = getEncoded(item);
+  if (bytes === undefined) throw new Error("the item is not a tag, an array or a map read from bytes");
   return bytes;
 }

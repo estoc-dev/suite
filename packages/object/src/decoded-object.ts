@@ -1,5 +1,5 @@
 import { Tag } from "cbor2";
-import { bytesReadFor, CborMap, CborSequence, type CborValue, startsWithTag } from "./cbor.ts";
+import { CborMap, CborSequence, type CborValue, startsWithTag } from "./cbor.ts";
 import { Blob, type Link, linkOf } from "./link.ts";
 
 // why: "eof?" in ASCII, so that the bytes of every object this package writes start with the name of the format.
@@ -36,18 +36,6 @@ function parseTypeAndData({ contents }: Tag): { type: Link<unknown>; data: CborV
   return { type: linkOf(contents[0].contents), data: contents[1] };
 }
 
-interface ParsedObject {
-  readonly bytes: Uint8Array;
-  readonly type: Link<unknown>;
-  readonly links: readonly Link<unknown>[];
-  readonly data: CborValue;
-}
-
-function parseObject(item: CborValue): ParsedObject {
-  const tag = parseObjectTag(item);
-  return { bytes: bytesReadFor(tag), ...parseTypeAndData(tag), links: [...parseLinks(tag)] };
-}
-
 /** why: not exported from this package, so that the data of an object is read as fields by its schema alone. */
 export let dataOfObject: (object: DecodedObject) => CborValue;
 
@@ -64,16 +52,13 @@ export class DecodedObject extends Blob {
   readonly links: readonly Link<unknown>[];
   readonly #data: CborValue;
 
-  /** must: a CBOR item given here is one that `CborSequence` read, so that each map in it is a `CborMap`. */
-  constructor(source: Blob | CborValue) {
-    const parsedObject: ParsedObject =
-      source instanceof DecodedObject
-        ? { bytes: source.bytes, type: source.type, links: source.links, data: source.#data }
-        : parseObject(source instanceof Blob ? new CborSequence(source.bytes).onlyItem : source);
-    super(parsedObject.bytes);
-    this.type = parsedObject.type;
-    this.links = parsedObject.links;
-    this.#data = parsedObject.data;
+  constructor({ bytes }: Blob) {
+    super(bytes);
+    const tag = parseObjectTag(new CborSequence(bytes).onlyItem);
+    const { type, data } = parseTypeAndData(tag);
+    this.type = type;
+    this.links = [...parseLinks(tag)];
+    this.#data = data;
   }
 
   static {

@@ -2,7 +2,6 @@ import { hexToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   Blob,
-  CborSequence,
   Closure,
   DataObject,
   DecodedObject,
@@ -345,16 +344,5 @@ describe("an object checked against a schema", () => {
       data: { title: "Float" },
       problems: [{ path: ["fields", "v", "type"], message: expect.stringContaining("not one of") }],
     });
-  });
-});
-
-describe("an object of a schema", () => {
-  it("holds the fields of a tagged object made of an item read of a CBOR sequence", () => {
-    const data = { audience: "a", nonce: "read of an item" };
-    const object = new TaggedObject(
-      new DecodedObject(new CborSequence(objectFormat.encode(new ObjectValue(login.link, data))).onlyItem),
-      new Map(),
-    );
-    expect(new DataObject(object, login).data).toEqual(data);
   });
 });

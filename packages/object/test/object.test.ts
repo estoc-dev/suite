@@ -5,7 +5,6 @@ import {
   AbsentBlob,
   type BareLink,
   Blob,
-  CborSequence,
   Closure,
   checkObject,
   DataObject,
@@ -175,7 +174,7 @@ describe("a decoded object", () => {
     expect(tryDecodeObject(blob)).toBeUndefined();
   });
 
-  it("is read from data that is not a map, and links to what that data links to, though no schema reads it", () => {
+  it("is read from data that is not a map, though no schema reads it", () => {
     const blob = new Blob(hexToBytes(`da656f663f82da656f66215820${login.link.slice("sha256:".length)}f93c00`));
     const object = readingNothing(blob);
     expect(new DecodedObject(blob).links).toEqual([login.link]);
@@ -501,21 +500,6 @@ describe("the tag of an object", () => {
       expect(hasObjectTag(blob)).toBe(false);
     },
   );
-});
-
-describe("a decoded object read from an item of a CBOR sequence", () => {
-  const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
-  const photo = new Blob(Uint8Array.of(0x89, 0x50, 0x4e, 0x47));
-  const writtenPointer = encodeObject(pointer, { to: Reference.fromBlob(photo) });
-
-  it("links to what its data links to, reads as fields by its schema, and has a closure that holds them", async () => {
-    const decodedObject = new DecodedObject(new CborSequence(writtenPointer.bytes).onlyItem);
-    expect(decodedObject.links).toEqual([pointer.link, photo.link]);
-    expect(decodedObject.link).toBe(writtenPointer.link);
-    const object = new TaggedObject(decodedObject, readerOf(photo, pointer, schemaRoot));
-    expect(new DataObject(object, pointer).data.to.link).toBe(photo.link);
-    expect([...(await Closure.readFrom(object)).blobs.keys()]).toContain(photo.link);
-  });
 });
 
 describe("the object that names a schema", () => {

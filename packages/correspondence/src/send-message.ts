@@ -2,7 +2,7 @@ import { signatureSchema } from "@estoc/identity";
 import { mailboxSchema, type Options, Post } from "@estoc/mailbox";
 import { DataObject, Reference, readObject } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
-import { actionOver } from "@estoc/task";
+import { unboundActionOver } from "@estoc/task";
 import { readLatestCardGivenBy } from "./latest-card.ts";
 import { messages } from "./messages.ts";
 
@@ -12,7 +12,7 @@ import { messages } from "./messages.ts";
  *   then on, so a message that is sent again goes where the next one written would.
  * - must: the function table of the queryable holds the `peopleFunctions` of `@estoc/people`.
  */
-export const sendMessage = actionOver(
+export const sendMessage = unboundActionOver(
   schema("Send Message", { message: link<DataObject<typeof signatureSchema>>() }),
   schema("Sent Message", { outbound: link<DataObject>() }),
   async ({ message }, tasks, environment: Options) => {

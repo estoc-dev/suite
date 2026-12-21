@@ -8,7 +8,15 @@ import { assert, describe, expect, it, test } from "vitest";
 import { functionsMade } from "../../query/test/functions.ts";
 import { heldLinksIn, recordedStatementsIn } from "../../query/test/links-read.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { actionOver, perform, type Task, Tasks, writtenObjectSchema, writtenObjectsOf } from "../src/index.ts";
+import {
+  actionOver,
+  perform,
+  type Task,
+  Tasks,
+  unboundActionOver,
+  writtenObjectSchema,
+  writtenObjectsOf,
+} from "../src/index.ts";
 
 const cardSchema = schema("Card", { name: string() });
 const card = (name: string) => encodeObject(cardSchema, { name });
@@ -336,18 +344,18 @@ describe("an action performed in the tasks of a store", () => {
     ]);
   });
 
-  it("is given the environment it is performed with", async () => {
-    const stampCard = actionOver(
+  it("is given the environment it is bound to", async () => {
+    const stampCard = unboundActionOver(
       addCard.requestSchema,
       addCard.resultSchema,
       ({ name }, tasks, { nameOf }: { readonly nameOf: (name: string) => string }) =>
         tasks.run(taskAddingCard(nameOf(name))),
     );
     const tasks = tasksOver(newQueryable());
-    const { commits } = await perform(tasks, stampCard, { name: "ace" }, { nameOf: (name) => `${name} of spades` });
+    const { commits } = await perform(tasks, stampCard.boundTo({ nameOf: (name) => `${name} of spades` }), {
+      name: "ace",
+    });
     expect(commits).toEqual([card("ace of spades").link]);
-    // @ts-expect-error: the action is given what names a card.
-    await expect(perform(tasks, stampCard, { name: "ace" })).rejects.toThrow(TypeError);
   });
 
   it("fails as it throws, and leaves in the store what it committed before", async () => {
@@ -420,6 +428,14 @@ const dealOfAnything = actionOver(
   },
 );
 const deal = dealOfAnything.taking("top", cardSchema).taking("rest", cardSchema);
+const dealAt = unboundActionOver(
+  deal.requestSchema,
+  deal.resultSchema,
+  async ({ top, rest }, tasks, { at }: { readonly at: number }) => {
+    await tasks.run(taskRecordingWrittenObject(top.link, at));
+    return { size: 1 + rest.length };
+  },
+).taking("top", cardSchema);
 
 const jokerSchema = schema("Joker", { name: string() });
 const joker = encodeObject(jokerSchema, { name: "joker" });
@@ -447,6 +463,20 @@ describe("an action taking objects of one schema in a field of its request", () 
     dealOfTop.taking("rest", cardSchema);
     expect(dealOfTop.targetSchemas).toEqual({ top: cardSchema });
     expect(dealOfAnything.targetSchemas).toEqual({});
+  });
+
+  it("keeps its target schemas when bound to an environment", () => {
+    expect(dealAt.targetSchemas).toEqual({ top: cardSchema });
+    expect(dealAt.boundTo({ at: 1 }).targetSchemas).toEqual(dealAt.targetSchemas);
+  });
+
+  it("is run in the environment of each binding when it is bound to two", async () => {
+    const tasks = tasksOver(await queryableOfCards());
+    const request = dealAt.requestSchema.validate({ top: linkTo(card("ace")), rest: [], to: linkTo(card("ace")) });
+    const earlyDeal = dealAt.boundTo({ at: 1 });
+    const lateDeal = dealAt.boundTo({ at: 2 });
+    expect((await perform(tasks, earlyDeal, request)).commits).toEqual([writtenAt(card("ace"), 1).link]);
+    expect((await perform(tasks, lateDeal, request)).commits).toEqual([writtenAt(card("ace"), 2).link]);
   });
 
   it("is run with a request that links in those fields to objects of the schema, and in another field to anything", async () => {
@@ -497,6 +527,17 @@ describe("an action taking objects of one schema in a field of its request", () 
     deal.taking("top", writtenObjectSchema);
     // @ts-expect-error: the link of `to` is typed to anything, so no one schema is said for it.
     deal.taking("to", cardSchema);
+  });
+
+  test("an action that needs an environment is bound to one, once, before it is performed", () => {
+    const tasks = tasksOver(newQueryable());
+    const request = dealAt.requestSchema.validate({ top: linkTo(card("ace")), rest: [], to: linkTo(card("ace")) });
+    // @ts-expect-error: `dealAt` is not bound to an environment.
+    () => perform(tasks, dealAt, request);
+    // @ts-expect-error: what `boundTo` gives has no `boundTo`.
+    () => dealAt.boundTo({ at: 1 }).boundTo({ at: 2 });
+    // @ts-expect-error: what `boundTo` gives is no action to be bound.
+    (): typeof dealAt => dealAt.boundTo({ at: 1 });
   });
 
   test("`taking` is given no field that the request does not have", () => {

@@ -1,4 +1,11 @@
-export { type Action, type ActionOutcome, actionOver, perform } from "./action.ts";
+export {
+  type Action,
+  type ActionOutcome,
+  actionOver,
+  perform,
+  type UnboundAction,
+  unboundActionOver,
+} from "./action.ts";
 export {
   arrivalSchema,
   earliestArrivals,

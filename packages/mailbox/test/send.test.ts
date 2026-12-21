@@ -38,7 +38,7 @@ describe("Send", () => {
     const { queryable, tasks, queue, mailbox, environment } = await prepareSender();
     const request = { root: Reference.fromBlob(hello), mailbox: Reference.fromBlob(mailbox) };
 
-    const { result } = await perform(tasks, send, request, environment);
+    const { result } = await perform(tasks, send.boundTo(environment), request);
     expect(
       new DataObject(await (await queryable.store.snapshot()).readObject(result.data.outbound.link), outboundSchema)
         .data,
@@ -57,12 +57,10 @@ describe("Send", () => {
     const { queryable, tasks, mailbox, environment } = await prepareSender();
     const recordedBefore = await recordedIn(queryable);
 
-    const { result, commits } = await perform(
-      tasks,
-      send,
-      { root: Reference.fromBlob(hello), mailbox: Reference.fromBlob(mailbox) },
-      environment,
-    );
+    const { result, commits } = await perform(tasks, send.boundTo(environment), {
+      root: Reference.fromBlob(hello),
+      mailbox: Reference.fromBlob(mailbox),
+    });
     expect(commits).toEqual([result.data.outbound.link]);
     expect(await recordedIn(queryable)).toEqual([...recordedBefore, ...commits].sort());
   });
@@ -72,12 +70,10 @@ describe("Send", () => {
     queue.turnBack("gone");
     const recordedBefore = await recordedIn(queryable);
 
-    const sending = perform(
-      tasks,
-      send,
-      { root: Reference.fromBlob(hello), mailbox: Reference.fromBlob(mailbox) },
-      environment,
-    );
+    const sending = perform(tasks, send.boundTo(environment), {
+      root: Reference.fromBlob(hello),
+      mailbox: Reference.fromBlob(mailbox),
+    });
     await expect(sending).rejects.toThrow(UndeliveredMessage);
     await expect(sending).rejects.toMatchObject({ kind: "gone" });
     expect(await recordedIn(queryable)).toEqual(recordedBefore);
@@ -95,7 +91,7 @@ describe("Send", () => {
       root: Reference.fromBlob(hello),
       mailbox: Reference.fromBlob(hello),
     });
-    await expect(perform(tasks, send, request, environment)).rejects.toThrow(mailboxSchema.link);
+    await expect(perform(tasks, send.boundTo(environment), request)).rejects.toThrow(mailboxSchema.link);
     expect(queue.take()).toEqual([]);
     expect(await recordedIn(queryable)).toEqual(recordedBefore);
   });
@@ -116,10 +112,10 @@ describe("the recorded Outbounds of a store", () => {
     const request = { root: Reference.fromBlob(hello), mailbox: Reference.fromBlob(mailbox) };
     expect(await outboundsIn(queryable)).toEqual([]);
 
-    await perform(tasks, send, request, environment);
+    await perform(tasks, send.boundTo(environment), request);
     expect(await outboundsIn(queryable)).toEqual([[hello.link, mailbox.link, 1000]]);
 
-    await perform(new Tasks(queryable, () => 2000), send, request, environment);
+    await perform(new Tasks(queryable, () => 2000), send.boundTo(environment), request);
     expect(await outboundsIn(queryable)).toEqual([
       [hello.link, mailbox.link, 1000],
       [hello.link, mailbox.link, 2000],
@@ -129,8 +125,8 @@ describe("the recorded Outbounds of a store", () => {
   it("list one Outbound of two sends of a root to a mailbox at the same time", async () => {
     const { queryable, tasks, queue, mailbox, environment } = await prepareSender();
     const request = { root: Reference.fromBlob(hello), mailbox: Reference.fromBlob(mailbox) };
-    await perform(tasks, send, request, environment);
-    await perform(tasks, send, request, environment);
+    await perform(tasks, send.boundTo(environment), request);
+    await perform(tasks, send.boundTo(environment), request);
     expect(queue.take()).toHaveLength(2);
     expect(await outboundsIn(queryable)).toEqual([[hello.link, mailbox.link, 1000]]);
   });
@@ -138,9 +134,9 @@ describe("the recorded Outbounds of a store", () => {
   it("list nothing of an Outbound that another store recorded and then sent", async () => {
     const { tasks, queue, mailbox, environment } = await prepareSender();
     const request = { root: Reference.fromBlob(hello), mailbox: Reference.fromBlob(mailbox) };
-    const { outbound } = (await perform(tasks, send, request, environment)).result.data;
+    const { outbound } = (await perform(tasks, send.boundTo(environment), request)).result.data;
     queue.take();
-    await perform(tasks, send, { root: outbound, mailbox: request.mailbox }, environment);
+    await perform(tasks, send.boundTo(environment), { root: outbound, mailbox: request.mailbox });
 
     const receiver = new TableQueryable(new Store(new BlobsBackend(nodeDatabase())));
     await tasksAt(receiver).run(new ReceiveBundleTask((await bob.open(queue.takeOne())).root));
@@ -155,7 +151,7 @@ describe("the recorded Outbounds of a store", () => {
     const { queryable, tasks, queue, mailbox, environment } = await prepareSender();
     queue.turnBack("gone");
     const request = { root: Reference.fromBlob(hello), mailbox: Reference.fromBlob(mailbox) };
-    await expect(perform(tasks, send, request, environment)).rejects.toThrow(UndeliveredMessage);
+    await expect(perform(tasks, send.boundTo(environment), request)).rejects.toThrow(UndeliveredMessage);
     expect(await outboundsIn(queryable)).toEqual([]);
   });
 });

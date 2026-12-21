@@ -1,4 +1,13 @@
-import { Blob, CborSequence, type CborValue, DecodedObject, type Link, TaggedObject } from "@estoc/object";
+import {
+  Blob,
+  bytesReadFor,
+  CborSequence,
+  type CborValue,
+  DecodedObject,
+  type Link,
+  objectFormat,
+  TaggedObject,
+} from "@estoc/object";
 import { encode } from "cbor2";
 
 /** must: a reader validates an object before relying on its fields and verifies a signature before relying on its signer. */
@@ -69,7 +78,7 @@ export function encodeBundle(root: Link<unknown>, blobs: Iterable<Blob>): Uint8A
 function parseRoot(items: readonly CborValue[]): DecodedObject {
   if (items.length === 0) throw new Error("the root of a bundle is an object, and the file holds none");
   try {
-    return new DecodedObject(items[0]);
+    return objectFormat.decode(bytesReadFor(items[0]));
   } catch (cause) {
     throw new Error("the root of a bundle is an object", { cause });
   }

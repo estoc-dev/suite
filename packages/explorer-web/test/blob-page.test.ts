@@ -8,6 +8,7 @@ import {
   ObjectValue,
   objectFormat,
   type Reader,
+  schemaRoot,
   TaggedObject,
 } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
@@ -55,7 +56,7 @@ const signature = await signatures.sign(body, agent, signedIdentity);
 
 describe("the page of a blob", () => {
   it("holds the blob, read as an object where it is one", async () => {
-    const { inspection } = await pageAt(body, markdownBodySchema.blobs);
+    const { inspection } = await pageAt(body, [markdownBodySchema, schemaRoot]);
     expect(inspection).toMatchObject({ link: body.link, data: body.data });
   });
 
@@ -67,18 +68,18 @@ describe("the page of a blob", () => {
 
 describe("the reading of a blob", () => {
   it("is a Markdown body left to its frame, which reads its closure with no further read of the source", async () => {
-    await expectFramedBody(body, markdownBodySchema.blobs);
+    await expectFramedBody(body, [markdownBodySchema, schemaRoot]);
   });
 
   it("is none for an object of a schema of the same title that has another field", async () => {
     const lookalike = schema("Markdown Body", { text: string(), more: string() });
     const object = encodeObject(lookalike, { text: "## Identity\n", more: "" });
-    expect(await readingAt(object, lookalike.blobs)).toBeUndefined();
+    expect(await readingAt(object, [lookalike, schemaRoot])).toBeUndefined();
   });
 
   it("is left to its frame with its closure, for a body whose data does not fit its schema", async () => {
     const misfit = new Blob(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
-    await expectFramedBody(misfit, markdownBodySchema.blobs);
+    await expectFramedBody(misfit, [markdownBodySchema, schemaRoot]);
   });
 
   it.each(schemes)(
@@ -118,8 +119,8 @@ describe("the reading of a blob", () => {
   it("is that the signature does not verify, for one whose bytes are altered", async () => {
     const bytes = signature.signature.map((byte, index) => (index === 1 ? byte ^ 1 : byte));
     const altered = encodeObject(signatureSchema, {
-      signedIdentity: new LinkValue(signedIdentity.link),
-      object: new LinkValue(signature.signedObject),
+      signedIdentity: new LinkValue(signedIdentity.object),
+      object: new LinkValue(body),
       signature: bytes,
     });
     expect(await readingAt(altered, await readClosureBlobs(signature.object))).toEqual({

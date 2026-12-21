@@ -1,9 +1,11 @@
 import { hexToBytes } from "@noble/hashes/utils.js";
-import { describe, expect, expectTypeOf, it, vi } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   Blob,
   CborSequence,
+  Closure,
   DataObject,
+  DecodedObject,
   encodeObject,
   encodeSchema,
   itemsOf,
@@ -25,11 +27,11 @@ const loginDocument = documentHolding("Login", "audience", "nonce");
 const login = encodeSchema(loginDocument);
 const other = schemaTaking("title");
 const objectOfDocument = (data: ValueMap) =>
-  new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schemaRoot.link, data))));
+  new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schemaRoot.link, data))), new Map());
 
 describe("a schema object", () => {
   it("reads back what encodeSchema wrote, an object of its document whose type links to the schema root", () => {
-    const read = new SchemaObject(new TaggedObject(new Blob(login.bytes)));
+    const read = new SchemaObject(new Blob(login.bytes));
     expect(read).toEqual(login);
     expect(read.link).toBe(login.link);
     expect({ title: read.title, fields: read.fields }).toEqual(loginDocument);
@@ -62,12 +64,12 @@ describe("a schema object", () => {
       /is written to/,
     ],
   ])("is not read of %s", (_, blob, reason) => {
-    expect(() => new SchemaObject(new TaggedObject(blob))).toThrow(reason);
+    expect(() => new SchemaObject(blob)).toThrow(reason);
   });
 
-  it("links to the schema root alone, so its closure is the two of them", () => {
+  it("links to the schema root alone, so its closure is the two of them", async () => {
     expect(login.links).toEqual([schemaRoot.link]);
-    expect(login.blobs).toEqual([login, schemaRoot]);
+    expect([...(await Closure.readFrom(login)).blobs.keys()]).toEqual([login.link, schemaRoot.link]);
   });
 
   it("is encoded in 83 bytes for a title and one string field", () => {
@@ -95,7 +97,7 @@ describe("a schema object", () => {
 describe("the schema root", () => {
   it("is a text, and no object", () => {
     expect(new TextDecoder("utf-8", { fatal: true }).decode(schemaRoot.bytes)).toBe("Estoc Schema");
-    expect(() => new TaggedObject(schemaRoot)).toThrow();
+    expect(() => new DecodedObject(schemaRoot)).toThrow();
   });
 
   it("is the schema of schemas", () => {
@@ -131,7 +133,7 @@ describe("the document of a schema object", () => {
     ["with a field that is a type by name", note({ text: "string" }), ['["fields","text"]: not a map']],
     [
       "with a field that is a link, which no place in a document takes",
-      note({ text: new LinkValue(login.link) }),
+      note({ text: new LinkValue(login) }),
       ['["fields","text"]: not a map'],
     ],
     ["with a field of no type", note({ text: {} }), ['["fields","text"]: holds no type']],
@@ -268,7 +270,7 @@ describe("the name of a type", () => {
 
 describe("an object checked against a schema", () => {
   const taggedObjectHolding = (schema: Schema, data: ValueMap) =>
-    new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schema.link, data))));
+    new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schema.link, data))), new Map());
 
   it("is a data object of the schema where its data fits", () => {
     const data = { audience: "https://app.estoc.dev", nonce: "6f1c" };
@@ -301,6 +303,7 @@ describe("an object checked against a schema", () => {
   it("is a misfit without data where its data is not a map of fields", () => {
     const listing = new TaggedObject(
       new Blob(hexToBytes(`da656f663f82da656f66215820${login.link.slice("sha256:".length)}80`)),
+      new Map(),
     );
     expect(login.checkObject(listing)).toMatchObject({
       data: undefined,
@@ -317,6 +320,7 @@ describe("an object checked against a schema", () => {
   ])("is a misfit without data where a value in it is %s, with the path to that value", (_, hex, message) => {
     const tagged = new TaggedObject(
       new Blob(hexToBytes(`da656f663f82da656f66215820${login.link.slice("sha256:".length)}a1656e6f6e63658200${hex}`)),
+      new Map(),
     );
     const problems = [{ path: ["nonce", "1"], message }];
     expect(login.checkObject(tagged)).toEqual(new MisfitObject(tagged, login, undefined, problems));
@@ -345,12 +349,12 @@ describe("an object checked against a schema", () => {
 });
 
 describe("an object of a schema", () => {
-  it("is read from the tagged object, without decoding its bytes again", () => {
+  it("holds the fields of a tagged object made of an item read of a CBOR sequence", () => {
     const data = { audience: "a", nonce: "read of an item" };
-    const object = new TaggedObject(new CborSequence(objectFormat.encode(new ObjectValue(login.link, data))).onlyItem);
-    const decode = vi.spyOn(objectFormat, "decode");
+    const object = new TaggedObject(
+      new DecodedObject(new CborSequence(objectFormat.encode(new ObjectValue(login.link, data))).onlyItem),
+      new Map(),
+    );
     expect(new DataObject(object, login).data).toEqual(data);
-    expect(decode).not.toHaveBeenCalled();
-    vi.restoreAllMocks();
   });
 });

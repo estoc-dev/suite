@@ -2,11 +2,12 @@ import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import {
   Blob,
   Closure,
-  type DataObject,
+  DataObject,
   type DataOf,
   encodeObject,
   LinkValue,
-  type TaggedObject,
+  schemaRoot,
+  TaggedObject,
   type ValueMap,
 } from "@estoc/object";
 import { ascending, QueryableSnapshot, recordedStatements } from "@estoc/query";
@@ -29,7 +30,7 @@ const anything = schema("Anything", {
 });
 const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
 const object = (data: DataOf<typeof anything>) => encodeObject(anything, data);
-const bundleOf = (root: DataObject, blobs: Iterable<Blob> = [...anything.blobs]) =>
+const bundleOf = (root: DataObject, blobs: Iterable<Blob> = [anything, schemaRoot]) =>
   decodeBundle(encodeBundle(root.link, [root, ...blobs])).root;
 
 function sides() {
@@ -42,7 +43,7 @@ function sides() {
 }
 
 describe("inboundSchema", () => {
-  const blob = new LinkValue(utf8("a blob").link);
+  const blob = new LinkValue(utf8("a blob"));
 
   it.each<[string, ValueMap]>([
     ["without via", { bundle: blob, at: 0 }],
@@ -75,9 +76,9 @@ describe("ReceiveBundleTask", () => {
   it("keeps a bundle in the store, and records that it came in at the time of the task", async () => {
     const { queryable, receive } = sides();
     const image = utf8("an image");
-    const note = object({ image: new LinkValue(image.link) });
-    const inbound = await receive(bundleOf(note, [image, ...anything.blobs]), 1000);
-    expect(inbound.data).toEqual({ bundle: new LinkValue(note.link), at: 1000 });
+    const note = object({ image: new LinkValue(image) });
+    const inbound = await receive(bundleOf(note, [image, anything, schemaRoot]), 1000);
+    expect(inbound.data).toEqual({ bundle: new LinkValue(note), at: 1000 });
     expect(await queryable.store.get(note.link)).toMatchObject({ bytes: note.bytes });
     expect(await queryable.store.get(image.link)).toEqual(image);
     expect(await recordedStatementsIn(queryable)).toEqual([inbound.link]);
@@ -86,9 +87,9 @@ describe("ReceiveBundleTask", () => {
 
   it("drops the blobs of a bundle outside its root's closure, whatever they link to", async () => {
     const { queryable, receive } = sides();
-    const stray = object({ image: new LinkValue(utf8("not in the bundle").link) });
+    const stray = object({ image: new LinkValue(utf8("not in the bundle")) });
     const note = object({ text: "hello" });
-    await receive(bundleOf(note, [stray, ...anything.blobs]), 1000);
+    await receive(bundleOf(note, [stray, anything, schemaRoot]), 1000);
     expect(await queryable.store.get(note.link)).toMatchObject({ bytes: note.bytes });
     expect(await queryable.store.get(stray.link)).toBeUndefined();
   });
@@ -99,7 +100,7 @@ describe("ReceiveBundleTask", () => {
     const mailbox = encodeObject(channel, { name: "a mailbox" });
     const note = object({ text: "hello" });
     const inbound = await receive(bundleOf(note), 1000, mailbox);
-    expect(inbound.data).toEqual({ bundle: new LinkValue(note.link), at: 1000, via: new LinkValue(mailbox.link) });
+    expect(inbound.data).toEqual({ bundle: new LinkValue(note), at: 1000, via: new LinkValue(mailbox) });
     expect(await recordedStatementsIn(queryable)).toEqual([inbound.link]);
     expect(await queryable.store.get(mailbox.link)).toMatchObject({ bytes: mailbox.bytes });
     expect(await queryable.store.get(channel.link)).toMatchObject({ bytes: channel.bytes });
@@ -125,8 +126,8 @@ describe("ReceiveBundleTask", () => {
   it("takes a bundle that leaves out blobs the store holds", async () => {
     const { queryable, receive } = sides();
     const heldNote = object({ text: "held" });
-    await queryable.store.commit({ roots: [heldNote.link], blobs: [heldNote, ...anything.blobs] });
-    const reply = object({ to: new LinkValue(heldNote.link) });
+    await queryable.store.commit({ roots: [heldNote] });
+    const reply = object({ to: new LinkValue(heldNote) });
     await receive(bundleOf(reply, []), 1000);
     expect(await queryable.store.get(reply.link)).toMatchObject({ bytes: reply.bytes });
   });
@@ -134,7 +135,7 @@ describe("ReceiveBundleTask", () => {
   it("refuses a bundle that leaves out a blob of its root's closure that neither the store nor the rest of the batch holds", async () => {
     const { queryable, receive } = sides();
     const missing = utf8("not in the bundle");
-    const note = object({ image: new LinkValue(missing.link) });
+    const note = object({ image: new LinkValue(missing) });
     await expect(receive(bundleOf(note), 1000)).rejects.toThrow(RefusedBatch);
     expect(await recordedStatementsIn(queryable)).toEqual([]);
     expect(await queryable.store.get(note.link)).toBeUndefined();
@@ -152,16 +153,23 @@ describe("ReceiveBundleTask", () => {
     const { queryable } = sides();
     const heldNote = object({ text: "held", image: new LinkValue(utf8("an image")) });
     await queryable.store.commit({ roots: [heldNote] });
-    const reply = object({ to: new LinkValue(heldNote.link) });
+    const reply = object({ to: new LinkValue(heldNote) });
     const { output, batch } = await new ReceiveBundleTask(bundleOf(reply, [])).outcomeAt(
       await readingOf(queryable, 1000),
     );
     const links = [...(await Closure.readFrom(output)).blobs.keys()].sort();
     expect(links).toEqual(
-      expect.arrayContaining([reply.link, ...(await Closure.readFrom(queryable.store, heldNote.link)).blobs.keys()]),
+      expect.arrayContaining([
+        reply.link,
+        ...(await Closure.readFrom(await (await queryable.store.snapshot()).readObject(heldNote.link))).blobs.keys(),
+      ]),
     );
     await queryable.store.commit(batch ?? {});
-    expect([...(await Closure.readFrom(queryable.store, output.link)).blobs.keys()].sort()).toEqual(links);
+    expect(
+      [
+        ...(await Closure.readFrom(await (await queryable.store.snapshot()).readObject(output.link))).blobs.keys(),
+      ].sort(),
+    ).toEqual(links);
   });
 
   it("refuses a bundle whose root reaches a Record that the store does not hold, and takes the same bundle once it holds the Record", async () => {
@@ -179,9 +187,13 @@ describe("ReceiveBundleTask", () => {
 
   it("keeps neither the bundle nor a record of it when the channel links to a blob that nothing holds", async () => {
     const { queryable, receive } = sides();
-    const mailbox = object({ name: "a mailbox", icon: new LinkValue(utf8("not held").link) });
+    const mailbox = object({ name: "a mailbox", icon: new LinkValue(utf8("not held")) });
+    const mailboxReadingNoIcon = new DataObject(
+      new TaggedObject(new Blob(mailbox.bytes), new Map([anything, schemaRoot].map((blob) => [blob.link, blob]))),
+      anything,
+    );
     const note = object({ text: "hello" });
-    await expect(receive(bundleOf(note), 1000, mailbox)).rejects.toThrow(RefusedBatch);
+    await expect(receive(bundleOf(note), 1000, mailboxReadingNoIcon)).rejects.toThrow(RefusedBatch);
     expect(await queryable.store.get(note.link)).toBeUndefined();
     expect(await recordedStatementsIn(queryable)).toEqual([]);
   });
@@ -207,12 +219,12 @@ describe("what ReceiveBundleTask records", () => {
   it("are the only Inbound an index reads: one that someone sends is a blob of the store", async () => {
     const { queryable, receive } = sides();
     const note = object({ text: "hello" });
-    const sentInbound = encodeObject(inboundSchema, { bundle: new LinkValue(note.link), at: 0 });
-    await receive(bundleOf(sentInbound, [note, ...anything.blobs, ...inboundSchema.blobs]), 1000);
+    const sentInbound = encodeObject(inboundSchema, { bundle: new LinkValue(note), at: 0 });
+    await receive(bundleOf(sentInbound, [note, anything, schemaRoot, inboundSchema, schemaRoot]), 1000);
     expect(await queryable.store.get(sentInbound.link)).toMatchObject({ bytes: sentInbound.bytes });
     const rows = await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(
       cameIn.orderedBy(ascending("bundle"), ascending("at")),
     );
-    expect(rows.map(({ data }) => data)).toEqual([{ bundle: new LinkValue(sentInbound.link), at: 1000 }]);
+    expect(rows.map(({ data }) => data)).toEqual([{ bundle: new LinkValue(sentInbound), at: 1000 }]);
   });
 });

@@ -29,9 +29,9 @@ async function aliceQueryable(signedIdentity = alice): Promise<Queryable> {
 const makeCardIn = async (queryable: Queryable, name: string, mailbox = home, at = 1_000) =>
   (
     await perform(tasksOver(queryable, at), makeCard, {
-      actor: new LinkValue(alice.link),
+      actor: new LinkValue(alice.object),
       name,
-      mailbox: new LinkValue(mailbox.link),
+      mailbox: new LinkValue(mailbox),
     })
   ).result.data.card.link;
 
@@ -71,9 +71,9 @@ describe("the written cards of a store", () => {
     await recordSecretKey(queryable.store, deviceKey);
     const { card } = (
       await perform(tasksOver(queryable), makeCard, {
-        actor: new LinkValue(withDevice.link),
+        actor: new LinkValue(withDevice.object),
         name: "Alice",
-        mailbox: new LinkValue(home.link),
+        mailbox: new LinkValue(home),
       })
     ).result.data;
     await receive(await publish(rootKey.signer, { prior: withDevice, at: 1_500 }), queryable, 2_000);
@@ -112,8 +112,8 @@ describe("two stores that each made a card and recorded the card of the other", 
       [alice, bob],
       [bob, alice],
     ] as const) {
-      expect((await writtenCardsIn(own.queryable)).map(({ card }) => card)).toEqual([own.card]);
-      expect((await contactsIn(own.queryable)).map(({ card }) => card)).toEqual([other.card]);
+      expect((await writtenCardsIn(own.queryable)).map(({ card }) => card)).toEqual([own.card.link]);
+      expect((await contactsIn(own.queryable)).map(({ card }) => card)).toEqual([other.card.link]);
     }
   });
 
@@ -122,6 +122,6 @@ describe("two stores that each made a card and recorded the card of the other", 
     const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
     await recordCardOf(bob, alice);
     await say(alice, bob, "hello");
-    expect((await writtenCardsIn(alice.queryable)).map(({ card }) => card)).toEqual([alice.card]);
+    expect((await writtenCardsIn(alice.queryable)).map(({ card }) => card)).toEqual([alice.card.link]);
   });
 });

@@ -2,6 +2,8 @@ import { inspect } from "node:util";
 import { describe, expect, it, test } from "vitest";
 import { problemsOfData } from "../src/document.ts";
 import {
+  Blob,
+  digestOf,
   encodeSchema,
   type Field,
   type Item,
@@ -21,8 +23,9 @@ const setHolding = (items: Item): Field => ({ type: "set", items });
 
 const problemsOfHeld = ({ fields }: SchemaObject, data: ValueMap) => Array.from(problemsOfData(data, fields));
 
-const blob = new LinkValue(`sha256:${"0f".repeat(32)}` as const);
-const digest = new Uint8Array(32).fill(0x0f);
+const linkTo = (byte: number) => new LinkValue(new Blob(Uint8Array.of(byte)));
+const [blob, later] = linkTo(1).link < linkTo(2).link ? [linkTo(1), linkTo(2)] : [linkTo(2), linkTo(1)];
+const digest = digestOf(blob.link);
 const named = (value: Value) => [inspect(value, { breakLength: Number.POSITIVE_INFINITY }), value] as const;
 
 describe.each<[string, Field, readonly Value[], readonly Value[]]>([
@@ -66,8 +69,6 @@ describe.each([
 });
 
 describe("a set", () => {
-  const later = new LinkValue(`sha256:${"a0".repeat(32)}` as const);
-
   it.each<[string, Item, readonly Value[]]>([
     ["integers from zero up, and then those below zero from -1 down", integer, [0, 1, 23, 24, 300, -1, -24, -25, -300]],
     ["strings by the length of their UTF-8, and then by its bytes", string, ["Al", "Bob", "Zoë", "Alice", "alice"]],
@@ -136,7 +137,7 @@ describe("a set", () => {
 
   it("holds each of two bytes that are equal once, though they are two arrays", () => {
     expect(setOf([Uint8Array.of(1), Uint8Array.of(1)])).toEqual([Uint8Array.of(1)]);
-    expect(setOf([blob, new LinkValue(blob.link)])).toEqual([blob]);
+    expect(setOf([linkTo(1), linkTo(1)])).toHaveLength(1);
   });
 });
 

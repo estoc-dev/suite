@@ -12,6 +12,12 @@ import { link, type OptionalField, optional, type SetField, type StringItem, sch
 import { type Blobs, type MemberOf, Rows } from "./collection.ts";
 import { collectionAt, objectAt, rowsAt, valuesAt } from "./collection-at.ts";
 import { CollectionDerivation } from "./collection-derivation.ts";
+import {
+  collectionsGivingClosuresOf,
+  collectionsGivingMembersOf,
+  collectionsGivingRowsLinkedBy,
+  collectionsOnce,
+} from "./collections-giving-rows.ts";
 import { linkSetOf, linkTo } from "./links.ts";
 import { fieldOf, requireLinkAt } from "./row-fields.ts";
 import { comparedTypes } from "./value-objects.ts";
@@ -48,6 +54,11 @@ abstract class RowsJoined<
   collectionLinkedAt(field: string): Rows<S> | R | undefined {
     if (field === "left") return this.left;
     return field === "right" ? this.right : undefined;
+  }
+
+  collectionsGivingRowsLinkedAt(field: string): readonly Rows<SchemaObject>[] {
+    if (field === "left") return [this.left];
+    return field === "right" ? collectionsGivingMembersOf(this.right) : [];
   }
 }
 
@@ -98,6 +109,13 @@ abstract class RowsReached<O extends RowsReachedSchema, S extends SchemaObject> 
   collectionLinkedAt(field: string): Rows<S> | undefined {
     return field === "left" ? this.left : undefined;
   }
+
+  collectionsGivingRowsLinkedAt(field: string): readonly Rows<SchemaObject>[] {
+    if (field === "left") return [this.left];
+    return field === "right" ? this.collectionsGivingRowsReached : [];
+  }
+
+  protected abstract get collectionsGivingRowsReached(): readonly Rows<SchemaObject>[];
 }
 
 class RowsJoinedAtLinksOf<S extends SchemaObject = SchemaObject> extends RowsReached<
@@ -118,6 +136,12 @@ class RowsJoinedAtLinksOf<S extends SchemaObject = SchemaObject> extends RowsRea
     super(left, field);
     this.object = encodeObject(RowsJoinedAtLinksOf.schema, { left: linkTo(left.query.object), field });
   }
+
+  protected get collectionsGivingRowsReached(): readonly Rows<SchemaObject>[] {
+    return collectionsOnce(
+      this.left.query.collectionsGivingRowsLinkedAt(this.field).flatMap(collectionsGivingRowsLinkedBy),
+    );
+  }
 }
 
 class RowsJoinedAtClosureOf<S extends SchemaObject = SchemaObject> extends RowsReached<
@@ -137,6 +161,10 @@ class RowsJoinedAtClosureOf<S extends SchemaObject = SchemaObject> extends RowsR
   constructor(left: Rows<S>, field: string) {
     super(left, field);
     this.object = encodeObject(RowsJoinedAtClosureOf.schema, { left: linkTo(left.query.object), field });
+  }
+
+  protected get collectionsGivingRowsReached(): readonly Rows<SchemaObject>[] {
+    return collectionsGivingClosuresOf(this.left.query.collectionsGivingRowsLinkedAt(this.field));
   }
 }
 

@@ -1,6 +1,6 @@
 import type { LinkPage } from "@estoc/app";
 import type { Link, SchemaObject, TaggedObject } from "@estoc/object";
-import { type ActionForm, type ActionSource, readActionForms, requestOf } from "./action-page.ts";
+import { type ActionForm, type ActionSource, readActionForms, readRequestOf } from "./action-page.ts";
 import { type BlobPage, readBlobPage } from "./blob-page.ts";
 import { shownLinkLimit } from "./link-page.ts";
 import type { ActionPlace, HistoryEntryID } from "./place.ts";
@@ -23,7 +23,7 @@ export type ActionState =
 export class ActionSession {
   readonly form: ActionForm;
   readonly #source: ActionSource;
-  readonly #texts = new Map<string, string>();
+  #texts: ReadonlyMap<string, string> = new Map();
   #state: ActionState | undefined;
   readonly #listeners = new Set<() => void>();
 
@@ -46,14 +46,17 @@ export class ActionSession {
   }
 
   setText(field: string, text: string): void {
-    this.#texts.set(field, text);
+    this.#texts = new Map(this.#texts).set(field, text);
     this.#notify();
   }
 
   async perform(): Promise<void> {
+    const texts = this.#texts;
     this.#setState({ kind: "performing" });
     try {
-      const { result, commits } = await this.#source.performEncoded(requestOf(this.form, this.#texts));
+      const { result, commits } = await this.#source.performEncoded(
+        await readRequestOf(this.form, texts, this.#source),
+      );
       const resultPage = settleReading(readBlobPage(result));
       this.#setState({ kind: "performed", result, commits, resultPage });
     } catch (error) {

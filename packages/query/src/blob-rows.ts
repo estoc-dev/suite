@@ -5,7 +5,7 @@ import {
   type LinkItem,
   LinkValue,
   type SchemaObject,
-  taggedObjectOf,
+  TaggedObject,
 } from "@estoc/object";
 import { integer, link, optional, schema } from "@estoc/schema";
 
@@ -31,12 +31,15 @@ export const committedBlobSchema = schema("Committed Blob", {
   schema: optional(link()),
 });
 
-export function committedBlobOf(blob: Blob, firstRevision: number): DataObject<typeof committedBlobSchema> {
-  const type = taggedObjectOf(blob)?.type;
+export async function committedBlobOf(
+  blob: Blob,
+  firstRevision: number,
+): Promise<DataObject<typeof committedBlobSchema>> {
+  const schemaBlob = blob instanceof TaggedObject ? await blob.readLinkedBlob(blob.type) : undefined;
   return encodeObject(committedBlobSchema, {
-    blob: new LinkValue(blob.link),
+    blob: new LinkValue(blob),
     revision: firstRevision,
     size: blob.bytes.length,
-    ...(type === undefined ? {} : { schema: new LinkValue(type) }),
+    ...(schemaBlob === undefined ? {} : { schema: new LinkValue(schemaBlob) }),
   });
 }

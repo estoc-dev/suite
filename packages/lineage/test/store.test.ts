@@ -1,10 +1,10 @@
 import {
+  type Blob,
   type DataOf,
   encodeObject,
   type Implementation,
   type Link,
   LinkValue,
-  readObject,
   type SchemaObject,
 } from "@estoc/object";
 import { ascending, FunctionTable, NamedFunction, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
@@ -28,16 +28,16 @@ type HeadIndex = Rows<typeof headSchema>;
 
 const writtenObjects = recordedWrittenObjects.blobsLinkedAt("object");
 
-const headsOfEachLineage = (label: string, headsOf: (lineage: Lineage) => Iterable<Head>) =>
-  new NamedFunction(crypto.randomUUID(), label, headSchema, async function* (object) {
-    if (object.type === lineageNodeSchema.link) yield* headsOf(await readLineage(object));
+const headsOfEachLineage = (label: string, keysOf: (lineage: Lineage) => Promise<readonly Blob[]>) =>
+  new NamedFunction(crypto.randomUUID(), label, headSchema, async function* (object): AsyncGenerator<Head> {
+    if (object.type !== lineageNodeSchema.link) return;
+    const lineage = await readLineage(object);
+    for (const key of await keysOf(lineage)) yield { key: new LinkValue(key), head: new LinkValue(lineage.object) };
   });
 
-const headsOfEachSeries = headsOfEachLineage("heads of series", ({ first, link }) => [
-  { key: new LinkValue(first.link), head: new LinkValue(link) },
-]);
-const headsOfEachItem = headsOfEachLineage("heads of items", ({ items, link }) =>
-  items.map((item) => ({ key: new LinkValue(item), head: new LinkValue(link) })),
+const headsOfEachSeries = headsOfEachLineage("heads of series", async ({ first }) => [first]);
+const headsOfEachItem = headsOfEachLineage("heads of items", ({ nodes }) =>
+  Promise.all(nodes.map((node) => node.readLinkedBlob(node.data.item.link))),
 );
 const headsOfSeries: HeadIndex = writtenObjects.rowsOfFunction(headsOfEachSeries);
 const headsOfItems: HeadIndex = writtenObjects.rowsOfFunction(headsOfEachItem);
@@ -72,7 +72,7 @@ describe("a lineage written to a store", () => {
     const queryable = newQueryable();
     const lineage = Lineage.startingWith(first).appending(second);
     await recordHeads(queryable, lineage);
-    const loadedLineage = await readLineage(await readObject(queryable.store, lineage.link));
+    const loadedLineage = await readLineage(await (await queryable.store.snapshot()).readObject(lineage.link));
     expect(loadedLineage.first.link).toBe(lineage.first.link);
     expect(loadedLineage.items).toEqual([first.link, second.link]);
   });

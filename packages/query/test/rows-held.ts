@@ -6,7 +6,7 @@ import { heldBlobs, type OrderingField, type Queryable, rowsInOrderOf } from "..
 const encoder = new TextEncoder();
 const [here, there] = [new Blob(encoder.encode("here")), new Blob(encoder.encode("there"))];
 
-export const [toHere, toThere] = [new LinkValue(here.link), new LinkValue(there.link)];
+export const [toHere, toThere] = [new LinkValue(here), new LinkValue(there)];
 
 export async function heldRowsInOrder<S extends SchemaObject, N extends keyof DataOf<S> & string>(
   queryableOn: (store: SqliteStore) => Queryable,
@@ -16,10 +16,7 @@ export async function heldRowsInOrder<S extends SchemaObject, N extends keyof Da
 ): Promise<DataObject<S>[]> {
   const store = new Store(new BlobsBackend(memoryDatabase()));
   const objects = written.map((data) => encodeObject(rowSchema, data));
-  await store.commit({
-    roots: objects.map(({ link }) => link),
-    blobs: [...objects, here, there, ...rowSchema.blobs],
-  });
+  await store.commit({ roots: objects });
   return rowsInOrderOf(
     queryableOn(store).readsAt(await store.snapshot()),
     heldBlobs.rowsOf(rowSchema).orderedBy(...by),

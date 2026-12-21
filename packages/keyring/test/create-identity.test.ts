@@ -1,5 +1,5 @@
 import { curveScheme, ed25519, ed25519Curve, eip191, identityKit, solanaOffchain } from "@estoc/identity";
-import { encodeObject, readObject, readObjectNaming } from "@estoc/object";
+import { encodeObject, objectFitting } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { FunctionTable, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
@@ -28,7 +28,7 @@ describe("Create Identity", () => {
       const queryable = newQueryable();
       const { result } = await perform(tasksOver(queryable), createIdentity, { scheme: scheme.name });
       const { identity } = await signedIdentities.read(
-        await readObject(queryable.store, result.data.signedIdentity.link),
+        await (await queryable.store.snapshot()).readObject(result.data.signedIdentity.link),
       );
       expect(identity.root.scheme).toBe(scheme);
       expect(identity.prior).toBeUndefined();
@@ -41,7 +41,7 @@ describe("Create Identity", () => {
     const queryable = newQueryable();
     const { result } = await perform(tasksOver(queryable), createIdentity, { scheme: ed25519.name });
     const { link, identity } = await signedIdentities.read(
-      await readObject(queryable.store, result.data.signedIdentity.link),
+      await (await queryable.store.snapshot()).readObject(result.data.signedIdentity.link),
     );
 
     const reading = await tasksOver(queryable).reading();
@@ -70,7 +70,7 @@ describe("Create Identity", () => {
     const { result, commits } = await perform(tasks, createIdentity, { scheme: ed25519.name });
     expect(revisions).toHaveLength(1);
     const { link, identity } = await signedIdentities.read(
-      await readObject(queryable.store, result.data.signedIdentity.link),
+      await (await queryable.store.snapshot()).readObject(result.data.signedIdentity.link),
     );
     const [first, ...statements] = commits;
     expect(first).toBe(link);
@@ -80,10 +80,16 @@ describe("Create Identity", () => {
     const [secretKey, written] = statements;
     assert.exists(secretKey);
     assert.exists(written);
-    const secretKeyObject = await readObjectNaming(queryable.store, secretKey, secretKeys.schema);
+    const secretKeyObject = await objectFitting(
+      await (await queryable.store.snapshot()).readObject(secretKey),
+      secretKeys.schema,
+    );
     assert.exists(secretKeyObject);
     expect(secretKeyObject.data.key.link).toBe(identity.root.link);
-    const writtenObject = await readObjectNaming(queryable.store, written, writtenObjectSchema);
+    const writtenObject = await objectFitting(
+      await (await queryable.store.snapshot()).readObject(written),
+      writtenObjectSchema,
+    );
     assert.exists(writtenObject);
     expect(writtenObject.data.object.link).toBe(link);
   });

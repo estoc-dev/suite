@@ -9,7 +9,7 @@ import { chatApp, writtenCardsList } from "@estoc/chat/app";
 import { makeCard } from "@estoc/correspondence";
 import { mailboxSchema } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { type DataObject, type Link, readObject } from "@estoc/object";
+import { DataObject, type Link } from "@estoc/object";
 import { FunctionTable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -183,10 +183,14 @@ async function cardsOfOneIdentity(pagesOrigin: string, names: readonly [earlier:
   const { mailbox } = (await client.perform(openInbox, { offer: mailboxOffer })).result.data;
   const later = (await client.perform(makeCard, { actor, name: names[1], mailbox })).result.data;
   const cardAt = async (card: Link<unknown>, mailbox: Link<DataObject<typeof mailboxSchema>>) => {
-    const { transport } = (await readObject(queryable.store, mailbox, mailboxSchema)).data;
+    const { transport } = new DataObject(await (await queryable.store.snapshot()).readObject(mailbox), mailboxSchema)
+      .data;
     return {
       link: pagesOrigin + cardFragmentOf(await client.bundleFileOf(await client.readObject(card))),
-      mailboxAddress: (await readObject(queryable.store, transport.link, httpTransport.schema)).data.url,
+      mailboxAddress: new DataObject(
+        await (await queryable.store.snapshot()).readObject(transport.link),
+        httpTransport.schema,
+      ).data.url,
     };
   };
   return [

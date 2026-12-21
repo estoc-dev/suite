@@ -25,7 +25,7 @@ describe("a page of a list that is sorted by no field", () => {
 
 describe("a row of a page", () => {
   it("holds a value for each column, and none where the row leaves the field out", async () => {
-    const target = new Blob(new Uint8Array([1])).link;
+    const target = new Blob(new Uint8Array([1]));
     const list = listOf("Entries", [
       { name: "alone", count: 1 },
       { name: "linked", count: 2, to: new LinkValue(target) },

@@ -1,4 +1,4 @@
-import { Blob, blobsOf, encodeObject, LinkValue } from "@estoc/object";
+import { Blob, encodeObject, LinkValue, schemaRoot } from "@estoc/object";
 import { link, optional, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it, vi } from "vitest";
 import type { ActionSource } from "../src/action-page.ts";
@@ -36,7 +36,7 @@ async function sessionOver(source: ActionSource) {
 }
 
 const sessionOf = (action: GivenAction) =>
-  sessionOver(sourceHolding(sourceWithActions(sourceOf(), action), ...blobsOf(entry)));
+  sessionOver(sourceHolding(sourceWithActions(sourceOf(), action), entry, entrySchema, schemaRoot));
 
 describe("the sessions of the actions", () => {
   it("hold a session with the form of each action, in the order of the runtime", async () => {
@@ -130,18 +130,37 @@ describe("the session of an action", () => {
     session.setText("words", "hello");
     session.setText("to", entry.link);
     await session.perform();
-    const { bytes } = encodeObject(greetingSchema, { text: "hello!", to: new LinkValue(entry.link) });
+    const { bytes } = encodeObject(greetingSchema, { text: "hello!", to: new LinkValue(entry) });
     expect(session.state).toMatchObject({ kind: "performed", result: new Blob(bytes), commits });
   });
 
+  it("has the runtime perform the action on the texts set when it was asked to, and keeps those set since", async () => {
+    const requests: unknown[] = [];
+    const session = await sessionOf({
+      ...greet,
+      perform: async (request) => {
+        requests.push(request);
+        return greet.perform(request);
+      },
+    });
+    session.setText("words", "hello");
+    session.setText("to", entry.link);
+    const completion = session.perform();
+    session.setText("words", "goodbye");
+    session.setText("note", "set since");
+    await completion;
+    expect(requests).toEqual([{ words: "hello", to: expect.objectContaining({ link: entry.link }) }]);
+    expect(["words", "note"].map((field) => session.textOf(field))).toEqual(["goodbye", "set since"]);
+  });
+
   it("reads the page of its result of the result alone, which holds the schema it is written to", async () => {
-    const session = await sessionOver(sourceWithActions(sourceOf(), greet));
+    const session = await sessionOf(greet);
     session.setText("words", "hello");
     session.setText("to", entry.link);
     await session.perform();
     const { state } = session;
     assert(state?.kind === "performed");
-    const result = encodeObject(greetingSchema, { text: "hello!", to: new LinkValue(entry.link) });
+    const result = encodeObject(greetingSchema, { text: "hello!", to: new LinkValue(entry) });
     expect(await state.resultPage).toMatchObject({
       status: "fulfilled",
       value: { inspection: { link: result.link, data: result.data, schema: { link: greetingSchema.link } } },

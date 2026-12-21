@@ -1,6 +1,6 @@
 import { encodeBundle } from "@estoc/bundle";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { encodeObject, LinkValue, readObject } from "@estoc/object";
+import { BareLink, DataObject, encodeObject, LinkValue } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -26,7 +26,7 @@ async function openReceiver(network = new MemoryNetwork()) {
   const tasks = new Tasks(queryable, () => ++latestTime);
   const queue = network.queue();
   const inbox = await new Post(tasks, { transports: [network.transport] }).openInbox(() => queue.transport);
-  const mailbox = await readObject(queryable.store, inbox.mailbox, mailboxSchema);
+  const mailbox = new DataObject(await (await queryable.store.snapshot()).readObject(inbox.mailbox), mailboxSchema);
   const sendToIt = async () => {
     await (await readMailbox(mailbox, { transports: [network.transport] })).send(signature.object);
     return queue.takeOne();
@@ -36,7 +36,9 @@ async function openReceiver(network = new MemoryNetwork()) {
     queryable,
     tasks,
     inbox,
-    mailboxKey: new LinkValue(inbox.key),
+    mailboxKey: new LinkValue(
+      new DataObject(await (await queryable.store.snapshot()).readObject(inbox.key), mailboxKeySchema),
+    ),
     sendToIt,
     sealToIt: (bundle: Uint8Array) => sealBytes(mailbox.data.key, bundle),
     latestTime: () => latestTime,
@@ -50,10 +52,12 @@ describe("Receive", () => {
 
     const { result } = await perform(tasks, receive, { mailboxKey, ciphertext });
     assert.exists(result.data.inbound);
-    expect((await readObject(queryable.store, result.data.inbound.link, inboundSchema)).data).toEqual({
-      bundle: new LinkValue(signature.link),
+    expect(
+      new DataObject(await (await queryable.store.snapshot()).readObject(result.data.inbound.link), inboundSchema).data,
+    ).toEqual({
+      bundle: new LinkValue(signature.object),
       at: latestTime(),
-      via: new LinkValue(inbox.mailbox),
+      via: new BareLink(inbox.mailbox),
     });
     expect(await queryable.store.get(hello.link)).toMatchObject({ bytes: hello.bytes });
   });
@@ -98,7 +102,8 @@ describe("Receive", () => {
     const ciphertext = await sendToIt();
     const recordedBefore = await recordedIn(queryable);
 
-    const request = receive.requestSchema.validate({ mailboxKey: new LinkValue(inbox.mailbox), ciphertext });
+    const mailbox = await (await queryable.store.snapshot()).readObject(inbox.mailbox);
+    const request = receive.requestSchema.validate({ mailboxKey: new LinkValue(mailbox), ciphertext });
     await expect(perform(tasks, receive, request)).rejects.toThrow(mailboxKeySchema.link);
     expect(await recordedIn(queryable)).toEqual(recordedBefore);
   });

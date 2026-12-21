@@ -5,10 +5,10 @@ import {
   type GivenCardData,
   latestCardGivenBy,
 } from "@estoc/correspondence";
-import type { Link } from "@estoc/object";
+import type { Link, LinkValue } from "@estoc/object";
 
 export interface Conversation {
-  readonly other: Link<unknown>;
+  readonly other: LinkValue<unknown>;
   readonly cardOfOther: CardOfCorrespondent | undefined;
   readonly ownGivenCards: readonly GivenCardData[];
   readonly messages: readonly ChatMessageData[];
@@ -33,28 +33,29 @@ export function conversationsOf(
   self: Link<unknown>,
   { contacts, givenCards, messages }: Correspondence,
 ): Conversations {
-  const otherOf = ({ from, to }: Pick<ChatMessageData, "from" | "to">): Link<unknown> | undefined => {
-    if (from.link === self) return to.link;
-    return to.link === self ? from.link : undefined;
+  const otherOf = ({ from, to }: Pick<ChatMessageData, "from" | "to">): LinkValue<unknown> | undefined => {
+    if (from.link === self) return to;
+    return to.link === self ? from : undefined;
   };
-  const others = new Set(contacts.map(({ identifier }) => identifier.link));
+  const others = new Map<Link<unknown>, LinkValue<unknown>>();
+  for (const { identifier } of contacts) others.set(identifier.link, identifier);
   for (const row of [...givenCards, ...messages]) {
     const other = otherOf(row);
-    if (other !== undefined) others.add(other);
+    if (other !== undefined && !others.has(other.link)) others.set(other.link, other);
   }
   const conversations = Array.from(
-    others,
+    others.values(),
     (other): Conversation => ({
       other,
-      cardOfOther: latestCardGivenBy(other, self, { contacts, givenCards }),
-      ownGivenCards: givenCards.filter(({ from, to }) => from.link === self && to.link === other),
-      messages: messages.filter((message) => otherOf(message) === other),
+      cardOfOther: latestCardGivenBy(other.link, self, { contacts, givenCards }),
+      ownGivenCards: givenCards.filter(({ from, to }) => from.link === self && to.link === other.link),
+      messages: messages.filter((message) => otherOf(message)?.link === other.link),
     }),
   ).sort(
     (one, other) =>
       Number(one.cardOfOther === undefined) - Number(other.cardOfOther === undefined) ||
       order(one.cardOfOther?.name ?? "", other.cardOfOther?.name ?? "") ||
-      order(one.other, other.other),
+      order(one.other.link, other.other.link),
   );
   const isWrittenTo = ({ ownGivenCards, messages }: Conversation): boolean =>
     ownGivenCards.length > 0 || messages.some(({ from }) => from.link === self);

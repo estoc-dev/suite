@@ -2,7 +2,7 @@ import { getEventListeners, once } from "node:events";
 import { connect, createServer } from "node:net";
 import { MailboxKey, mailboxSchema, Post, readMailboxKey } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { encodeObject, readObject } from "@estoc/object";
+import { DataObject, encodeObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { Tasks } from "@estoc/task";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -137,7 +137,7 @@ describe("a mailbox that a carrier opened", () => {
     });
     const note = encodeObject(schema("Note", { text: string() }), { text: "hello, Alice" });
     const outbox = await new Post(new Tasks(memoryQueryable(), Date.now), options).outbox(
-      await readObject(queryable.store, inbox.mailbox, mailboxSchema),
+      new DataObject(await (await queryable.store.snapshot()).readObject(inbox.mailbox), mailboxSchema),
     );
     await outbox.send(note);
     const { opener } = await readMailboxKey(inbox.key, await tasks.reading());

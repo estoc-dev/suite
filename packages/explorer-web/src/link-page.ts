@@ -1,5 +1,5 @@
 import type { Client } from "@estoc/app";
-import { type Link, SchemaObject, TaggedObject } from "@estoc/object";
+import { type Link, SchemaObject } from "@estoc/object";
 import { pageSize } from "./list-page.ts";
 import type { LinkSet } from "./place.ts";
 
@@ -23,12 +23,7 @@ export async function readLinkSetPage(
   revision?: number,
 ): Promise<LinkSetPage> {
   const page = await ("objectsOf" in set
-    ? source.objectsOf(
-        new SchemaObject(new TaggedObject(await source.readBlob(set.objectsOf))),
-        from ?? 0,
-        pageSize,
-        revision,
-      )
+    ? source.objectsOf(new SchemaObject(await source.readBlob(set.objectsOf)), from ?? 0, pageSize, revision)
     : "sourcesOf" in set
       ? source.sourcesOf(await source.readBlob(set.sourcesOf), from ?? 0, pageSize, revision)
       : source.schemas(from ?? 0, pageSize, revision));

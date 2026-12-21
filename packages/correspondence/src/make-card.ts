@@ -16,7 +16,7 @@ export const makeCard = actionOver(
   async ({ actor, name, mailbox }, tasks) => {
     const signingActor = await actorFor(actor.link, await tasks.reading());
     const card = await tasks.run(new MakeCardTask(signingActor, name, mailbox.link));
-    return { card: new LinkValue(card.link) };
+    return { card: new LinkValue(card.object) };
   },
 )
   .taking("actor", signedIdentitySchema)

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { encodeBundle } from "@estoc/bundle";
-import { Blob, blobsOf, encodeObject, LinkValue, schemaRoot } from "@estoc/object";
+import { Blob, Closure, encodeObject, LinkValue, schemaRoot } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
 import { fragmentOf } from "../src/address.ts";
@@ -13,8 +13,8 @@ import { type PageActions, pageView } from "../src/page-view.ts";
 const photoBytes = Uint8Array.of(0, 10, 255);
 const photo = new Blob(photoBytes);
 const albumSchema = schema("Album", { cover: link() });
-const album = encodeObject(albumSchema, { cover: new LinkValue(photo.link) });
-const albumFile = new File([encodeBundle(album.link, blobsOf(album, [photo]))], "album.eof");
+const album = encodeObject(albumSchema, { cover: new LinkValue(photo) });
+const albumFile = new File([encodeBundle(album.link, (await Closure.readFrom(album)).blobs.values())], "album.eof");
 const albumUrl = "https://example.com/album.eof";
 const stray = new Blob(Uint8Array.of(1));
 const loads = new Loads();
@@ -105,7 +105,7 @@ describe("the view of a page", () => {
   });
 
   it("names a file that does not hold the closure of its root, with a blob it leaves out", async () => {
-    const file = new File([encodeBundle(album.link, [album, ...albumSchema.blobs])], "album.eof");
+    const file = new File([encodeBundle(album.link, [album, albumSchema, schemaRoot])], "album.eof");
     const view = viewOf(await readPage(loads.readFile(file)));
     expect(textsOf(view, "[role=alert] p:first-child")).toEqual([
       `album.eof does not hold the closure of its root: no blob is given for ${photo.link}.`,
@@ -118,7 +118,10 @@ describe("the view of a page", () => {
   ])(
     "names a link outside the closure as such, above the blobs of the closure, where the file %s its blob",
     async (_, strays) => {
-      const file = new File([encodeBundle(album.link, [...blobsOf(album, [photo]), ...strays])], "album.eof");
+      const file = new File(
+        [encodeBundle(album.link, [...(await Closure.readFrom(album)).blobs.values(), ...strays])],
+        "album.eof",
+      );
       const view = viewOf(await readPage(loads.readFile(file), stray.link));
       expect(textsOf(view, "h1")).toEqual(["Outside the closure"]);
       expect(textsOf(view, "main > .card .note")).toEqual([

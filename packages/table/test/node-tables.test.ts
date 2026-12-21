@@ -22,26 +22,16 @@ const notes = heldBlobs.rowsOf(note);
 type Note = DataObject<typeof note>;
 
 const thread = schema("Thread", {});
-const [one, other] = [new LinkValue<unknown>(note.link), new LinkValue<unknown>(thread.link)] as const;
+const [one, other] = [new LinkValue<unknown>(note), new LinkValue<unknown>(thread)] as const;
 const noteIn = (thread: LinkValue<unknown>, at: number): Note => encodeObject(note, { thread, at });
 
 const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase()));
 
 const hold = async (store: Store, ...writtenNotes: readonly Note[]): Promise<Snapshot> =>
-  store.snapshotAt(
-    await store.commit({
-      roots: writtenNotes.map(({ link }) => link),
-      blobs: [...writtenNotes, ...note.blobs, ...thread.blobs],
-    }),
-  );
+  store.snapshotAt(await store.commit({ roots: writtenNotes }));
 
 const record = async (store: Store, ...statedNotes: readonly Note[]): Promise<Snapshot> =>
-  store.snapshotAt(
-    await store.commit({
-      statements: statedNotes.map(({ link }) => link),
-      blobs: [...statedNotes, ...note.blobs, ...thread.blobs],
-    }),
-  );
+  store.snapshotAt(await store.commit({ statements: statedNotes }));
 
 const latestNoteOf = (group: Rows<typeof note>) =>
   group
@@ -119,13 +109,13 @@ describe("the rows read at a snapshot", () => {
       latestAmongThreads.blobsLinkedAt("row").rowsOf(note),
     ];
     const first = noteIn(one, 1);
-    const inFirst = noteIn(new LinkValue(first.link), 3);
+    const inFirst = noteIn(new LinkValue(first), 3);
     const commits = [
       (store: Store) => hold(store, first),
       (store: Store) => hold(store, noteIn(one, 3), noteIn(other, 2)),
       (store: Store) => hold(store, noteIn(other, 5), noteIn(one, 2), inFirst),
       (store: Store) => record(store, first),
-      (store: Store) => hold(store, noteIn(new LinkValue(inFirst.link), 1)),
+      (store: Store) => hold(store, noteIn(new LinkValue(inFirst), 1)),
     ];
 
     async function rowsReadEachTime() {

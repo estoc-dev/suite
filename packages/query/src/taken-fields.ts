@@ -3,6 +3,7 @@ import { link, schema, set, string } from "@estoc/schema";
 import { Blobs, collectionLike, Rows, requireRows } from "./collection.ts";
 import { rowsAt, schemaAt, type VariantOf, valuesAt, variantAt } from "./collection-at.ts";
 import { CollectionDerivation } from "./collection-derivation.ts";
+import { collectionsOnce } from "./collections-giving-rows.ts";
 import { linkSetOf, linkTo } from "./links.ts";
 import { fieldOf, requireFieldIn, requireLinkAt } from "./row-fields.ts";
 
@@ -96,6 +97,27 @@ class RowsTaking<S extends SchemaObject = SchemaObject> extends CollectionDeriva
     if (takenField?.of === "link") return this.rows;
     return takenField?.of === "field" ? this.rows.query.collectionLinkedAt(takenField.object.data.name) : undefined;
   }
+
+  collectionsGivingRowsLinkedAt(field: string): readonly Rows<SchemaObject>[] {
+    const { query } = this.rows;
+    const takenField = this.taken.find(({ object }) => object.data.rowField === field);
+    switch (takenField?.of) {
+      case undefined:
+        return [];
+      case "link":
+        return [this.rows];
+      case "field":
+        return query.collectionsGivingRowsLinkedAt(takenField.object.data.name);
+      case "fieldAt": {
+        const { link: linkField, name } = takenField.object.data;
+        return collectionsOnce(
+          query
+            .collectionsGivingRowsLinkedAt(linkField)
+            .flatMap((linked) => linked.query.collectionsGivingRowsLinkedAt(name)),
+        );
+      }
+    }
+  }
 }
 
 export { RowsTaking };
@@ -122,8 +144,8 @@ function takenFieldOf([rowField, told]: TakenFieldTold): TakenField {
 }
 
 /**
- * why: the rows linked to are told without what they link to in turn, since what reads them holds their
- * fields beside the link alone.
+ * why: `collectionLinkedAt` tells no collection for a field of the rows linked to, since what reads them
+ * holds their fields beside the link, and none of what they link to in turn.
  */
 class MembersLinkedAt<S extends SchemaObject = SchemaObject> extends CollectionDerivation<
   typeof MembersLinkedAt.schema
@@ -150,6 +172,16 @@ class MembersLinkedAt<S extends SchemaObject = SchemaObject> extends CollectionD
 
   collectionLinkedAt(_field: string): undefined {
     return undefined;
+  }
+
+  collectionsGivingRowsLinkedAt(field: string): readonly Rows<SchemaObject>[] {
+    return collectionsOnce(
+      this.collectionsGivingMembers.flatMap(({ query }) => query.collectionsGivingRowsLinkedAt(field)),
+    );
+  }
+
+  override get collectionsGivingMembers(): readonly Rows<SchemaObject>[] {
+    return this.rows.query.collectionsGivingRowsLinkedAt(this.field);
   }
 }
 

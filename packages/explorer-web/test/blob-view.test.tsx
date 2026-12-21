@@ -11,7 +11,6 @@ import {
   objectFormat,
   SchemaObject,
   schemaRoot,
-  TaggedObject,
   type ValueMap,
 } from "@estoc/object";
 import { array, bytes, link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
@@ -46,16 +45,16 @@ async function viewOver(
 
 const viewAt = (link: Link<unknown>, ...blobs: readonly Blob[]) => viewOver(sourceHolding(sourceOf(), ...blobs), link);
 
-const closureView = (closure: Closure<TaggedObject>) => viewAt(closure.root.link, ...closure.blobs.values());
+const closureView = (closure: Closure) => viewAt(closure.root.link, ...closure.blobs.values());
 
 function viewOf(
   objectSchema: SchemaObject | typeof schemaRoot,
   data: ValueMap,
   ...others: readonly Blob[]
 ): Promise<HTMLElement> {
-  const object = new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(objectSchema.link, data))));
-  const blobs = objectSchema instanceof SchemaObject ? objectSchema.blobs : [objectSchema];
-  return closureView(new Closure(object, [...blobs, ...others]));
+  const blobs = objectSchema instanceof SchemaObject ? [objectSchema, schemaRoot] : [objectSchema];
+  const object = new Blob(objectFormat.encode(new ObjectValue(objectSchema.link, data)));
+  return viewAt(object.link, object, ...blobs, ...others);
 }
 
 const textsOf = (view: HTMLElement, selector: string) =>
@@ -96,12 +95,7 @@ describe("the view of a blob", () => {
   it("leads from an object to the schema it names and to each link in its data", async () => {
     const albumSchema = schema("Album", { cover: link(), more: array(link()) });
     const other = new Blob(Uint8Array.of(1));
-    const view = await viewOf(
-      albumSchema,
-      { cover: new LinkValue(photo.link), more: [new LinkValue(other.link)] },
-      photo,
-      other,
-    );
+    const view = await viewOf(albumSchema, { cover: new LinkValue(photo), more: [new LinkValue(other)] }, photo, other);
     expect(hrefsOf(view, "a")).toEqual([`#${albumSchema.link}`, `#${other.link}`, `#${photo.link}`]);
   });
 
@@ -133,7 +127,7 @@ describe("the view of a blob", () => {
   });
 
   it("shows a schema under the text of the schema root, with no types, and that it fits", async () => {
-    const view = await closureView(new Closure(noteSchema, noteSchema.blobs));
+    const view = await closureView(new Closure(noteSchema, [noteSchema, schemaRoot]));
     expect(textsOf(view, ".head dd")[2]).toBe(`Estoc Schema ${schemaRoot.link}The data fits it.`);
     expect(textsOf(view, "th")).toEqual(["Field", "Value"]);
     expect(textsOf(view, ".problem")).toEqual([]);
@@ -181,7 +175,7 @@ describe("the view of a blob", () => {
   it("shows no type where what the object names as its schema is not one", async () => {
     const note = new Blob(objectFormat.encode(new ObjectValue(noteSchema.link, { text: "a note", tags: [] })));
     const toNote = new Blob(objectFormat.encode(new ObjectValue(note.link, { text: "a note" })));
-    const refused = await closureView(new Closure(new TaggedObject(toNote), [note, ...noteSchema.blobs]));
+    const refused = await viewAt(toNote.link, toNote, note, noteSchema, schemaRoot);
     expect(textsOf(refused, ".head .problem")).toEqual([expect.stringMatching(/^Not a schema of Estoc Schema: /)]);
     expect(textsOf(refused, "section:first-of-type > .note")).toEqual(["The data is not read as fields."]);
   });
@@ -190,24 +184,22 @@ describe("the view of a blob", () => {
     const caption = new Blob(new TextEncoder().encode("a caption"));
     const linkHex = (link: Link<unknown>) => `da656f66215820${Buffer.from(digestOf(link)).toString("hex")}`;
     const album = schema("Album", { title: string() });
-    const object = new TaggedObject(
-      new Blob(
-        Uint8Array.from(
-          Buffer.from(`da656f663f82${linkHex(album.link)}83${linkHex(photo.link)}01${linkHex(caption.link)}`, "hex"),
-        ),
+    const object = new Blob(
+      Uint8Array.from(
+        Buffer.from(`da656f663f82${linkHex(album.link)}83${linkHex(photo.link)}01${linkHex(caption.link)}`, "hex"),
       ),
     );
-    const closure = new Closure(object, [photo, caption, ...album.blobs]);
+    const viewOfObject = () => viewAt(object.link, object, photo, caption, album, schemaRoot);
 
     it("links to what the data links to, in its order, where its data is not a map", async () => {
-      const view = await closureView(closure);
+      const view = await viewOfObject();
       expect(textsOf(view, "section:first-of-type > .note")).toEqual(["The data is not read as fields."]);
       expect(textsOf(view, ".data-links a")).toEqual([photo.link, caption.link]);
       expect(view.querySelector(".fields")).toBeNull();
     });
 
     it("says why under its schema, where its data is not a map", async () => {
-      const view = await closureView(closure);
+      const view = await viewOfObject();
       expect(textsOf(view, ".head .problem")).toEqual([
         "The data does not fit it: the data of an object read by a schema is a map of its fields.",
       ]);
@@ -226,7 +218,7 @@ describe("the view of a blob", () => {
 
   it("puts the body the page reads the object as in a frame above its fields, and not its markup in the page", async () => {
     const body = encodeMarkdownBody("a *word* and <b>markup</b>");
-    const view = await closureView(new Closure(body, markdownBodySchema.blobs));
+    const view = await closureView(new Closure(body, [markdownBodySchema, schemaRoot]));
     expect(textsOf(view, ".reading .band")).toEqual(["Being read by this page as the body of a post"]);
     expect(view.querySelectorAll(".reading iframe")).toHaveLength(1);
     expect(view.querySelector("em")).toBeNull();
@@ -236,12 +228,12 @@ describe("the view of a blob", () => {
   it("says above its fields why the page could not read the object", async () => {
     const view = await viewOf(
       signatureSchema,
-      { signedIdentity: new LinkValue(photo.link), object: new LinkValue(photo.link), signature: new Uint8Array(64) },
+      { signedIdentity: new LinkValue(photo), object: new LinkValue(photo), signature: new Uint8Array(64) },
       photo,
     );
     expect(textsOf(view, ".reading p")).toEqual([
       "Not read by this page as a signature",
-      "the bytes are not a CBOR sequence",
+      `${photo.link} is not an object: the bytes are not a CBOR sequence`,
     ]);
     expect(hrefsOf(view, "tbody a")).toEqual([`#${photo.link}`, `#${photo.link}`]);
     expect(partsOf(view)).toEqual(["head", "reading", "fields"]);
@@ -329,7 +321,7 @@ describe("the actions that take an object, under its view", () => {
     perform: async () => ({ result: {}, commits: [] }),
   };
   const holding = (...actions: readonly GivenAction[]) =>
-    sourceWithActions(sourceHolding(sourceOf(), note, ...noteSchema.blobs), ...actions);
+    sourceWithActions(sourceHolding(sourceOf(), note, noteSchema, schemaRoot), ...actions);
   const placeOf = (action: GivenAction, field: string) =>
     `#action=${encodeURIComponent(action.requestSchema.link)}&field=${field}&link=${encodeURIComponent(note.link)}`;
 

@@ -33,3 +33,8 @@ export function isLink(value: unknown): value is Link<unknown> {
 export function digestOf(link: Link<unknown>): Uint8Array {
   return hexToBytes(link.slice("sha256:".length));
 }
+
+export function linkOf(digest: unknown): Link<unknown> {
+  if (!(digest instanceof Uint8Array) || digest.length !== 32) throw new Error("a link is the 32 bytes of a SHA-256");
+  return `sha256:${bytesToHex(digest)}` as const;
+}

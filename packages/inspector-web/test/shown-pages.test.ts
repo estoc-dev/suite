@@ -1,6 +1,6 @@
 import { createServer, type ServerResponse } from "node:http";
 import { encodeBundle } from "@estoc/bundle";
-import { Blob, blobsOf, encodeObject, LinkValue } from "@estoc/object";
+import { Blob, Closure, encodeObject, LinkValue } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { afterAll, describe, expect, it } from "vitest";
 import { Loads } from "../src/loads.ts";
@@ -9,11 +9,11 @@ import { ShownPages } from "../src/shown-pages.ts";
 
 const photo = new Blob(Uint8Array.of(0, 10, 255));
 const albumSchema = schema("Album", { cover: link() });
-const album = encodeObject(albumSchema, { cover: new LinkValue(photo.link) });
-const albumBytes = encodeBundle(album.link, blobsOf(album, [photo]));
+const album = encodeObject(albumSchema, { cover: new LinkValue(photo) });
+const albumBytes = encodeBundle(album.link, (await Closure.readFrom(album)).blobs.values());
 const albumFile = new File([albumBytes], "album.eof");
 const emptyAlbum = encodeObject(schema("Album", {}), {});
-const emptyAlbumBytes = encodeBundle(emptyAlbum.link, blobsOf(emptyAlbum));
+const emptyAlbumBytes = encodeBundle(emptyAlbum.link, (await Closure.readFrom(emptyAlbum)).blobs.values());
 const emptyAlbumFile = new File([emptyAlbumBytes], "empty.eof");
 
 function heldFile(name: string): { readonly file: Pick<File, "name" | "arrayBuffer">; readonly give: () => void } {

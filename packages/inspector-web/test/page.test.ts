@@ -13,13 +13,13 @@ import { fetchFile, type Page, readFile, readPage } from "../src/page.ts";
 const photoBytes = Uint8Array.of(0, 10, 255);
 const photo = new Blob(photoBytes);
 const albumSchema = schema("Album", { cover: link() });
-const album = encodeObject(albumSchema, { cover: new LinkValue(photo.link) });
-const albumFile = new File([encodeBundle(album.link, [album, photo, ...albumSchema.blobs])], "album.eof");
+const album = encodeObject(albumSchema, { cover: new LinkValue(photo) });
+const albumFile = new File([encodeBundle(album.link, [album, photo, albumSchema, schemaRoot])], "album.eof");
 
 const body = encodeMarkdownBody("## Identity\n");
-const post = encodeObject(postSchema, { title: "Identity", publishedOn: "2026-10-20", body: new LinkValue(body.link) });
+const post = encodeObject(postSchema, { title: "Identity", publishedOn: "2026-10-20", body: new LinkValue(body) });
 const postFile = new File(
-  [encodeBundle(post.link, [post, body, ...postSchema.blobs, ...markdownBodySchema.blobs])],
+  [encodeBundle(post.link, [post, body, postSchema, schemaRoot, markdownBodySchema, schemaRoot])],
   "post.eof",
 );
 
@@ -58,7 +58,7 @@ describe("reading a file", () => {
   });
 
   it("names the link of a missing blob in an incomplete bundle", async () => {
-    const file = await readFile(new File([encodeBundle(album.link, [album, ...albumSchema.blobs])], "album.eof"));
+    const file = await readFile(new File([encodeBundle(album.link, [album, albumSchema, schemaRoot])], "album.eof"));
     expect(file).toEqual({ kind: "incomplete", name: "album.eof", error: new AbsentBlob(photo.link) });
   });
 
@@ -151,14 +151,14 @@ describe("the page of a file", () => {
     const framedBody = page.reading.value;
     assert.instanceOf(framedBody, TaggedObject);
     expect(new Set((await Closure.readFrom(framedBody)).blobs.keys())).toEqual(
-      new Set([body, ...markdownBodySchema.blobs].map(({ link }) => link)),
+      new Set([body, markdownBodySchema, schemaRoot].map(({ link }) => link)),
     );
   });
 
   it("has no reading of a body the file carries outside the closure of its root, at the link of that body", async () => {
     const formerBody = encodeMarkdownBody("## A first edition\n");
     const file = new File(
-      [encodeBundle(post.link, [post, body, formerBody, ...postSchema.blobs, ...markdownBodySchema.blobs])],
+      [encodeBundle(post.link, [post, body, formerBody, postSchema, schemaRoot, markdownBodySchema, schemaRoot])],
       "post.eof",
     );
     const page = await readPage(loads.readFile(file), formerBody.link);

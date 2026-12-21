@@ -96,11 +96,11 @@ describe("the signatures honored as of when each came, among verified ones", () 
     const queryable = await queryableHolding([first, 1], [signature, 5], [second, 9]);
     expect(await rowsIn(queryable, signaturesHonoredAsOfArrival)).toEqual([
       {
-        identifier: new LinkValue(first.identity.identifier),
-        signedIdentity: new LinkValue(first.link),
-        signature: new LinkValue(signature.link),
-        object: new LinkValue(hello.link),
-        key: new LinkValue(signature.key.link),
+        identifier: new LinkValue(first.identity.root.object),
+        signedIdentity: new LinkValue(first.object),
+        signature: new LinkValue(signature.object),
+        object: new LinkValue(hello),
+        key: new LinkValue(signature.key.object),
       },
     ]);
     expect(await signaturesIn(queryable, honoredSignaturesAmong(verifiedSignaturesOver(heldBlobs)))).toEqual([]);

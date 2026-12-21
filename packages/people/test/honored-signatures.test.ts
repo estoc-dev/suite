@@ -80,11 +80,11 @@ describe("the honored signatures among verified ones", () => {
     const signature = await signatures.sign(hello, laptop, first);
     expect(await rowsIn(await queryableHolding(second, signature))).toEqual([
       {
-        identifier: new LinkValue(first.identity.identifier),
-        signedIdentity: new LinkValue(first.link),
-        signature: new LinkValue(signature.link),
-        object: new LinkValue(hello.link),
-        key: new LinkValue(signature.key.link),
+        identifier: new LinkValue(first.identity.root.object),
+        signedIdentity: new LinkValue(first.object),
+        signature: new LinkValue(signature.object),
+        object: new LinkValue(hello),
+        key: new LinkValue(signature.key.object),
       },
     ]);
   });

@@ -1,4 +1,4 @@
-import { blobsOf, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -13,17 +13,17 @@ export const tasksAt = (queryable: Queryable, at: number) => new Tasks(queryable
 export const noteAt = (at: number): NoteObject => encodeObject(noteSchema, { at, nonce: new Uint8Array(16) });
 
 export async function record(queryable: Queryable, note: NoteObject): Promise<void> {
-  await queryable.store.commit({ statements: [note.link], blobs: blobsOf(note) });
+  await queryable.store.commit({ statements: [note] });
 }
 
-export async function write(queryable: Queryable, text: string, at: number): Promise<Link<NoteObject>> {
+export async function write(queryable: Queryable, text: string, at: number): Promise<NoteObject> {
   const { result } = await perform(tasksAt(queryable, at), writeNote, { text });
-  return result.data.note.link;
+  return new DataObject(await (await queryable.store.snapshot()).readObject(result.data.note.link), noteSchema);
 }
 
 export async function revise(
   queryable: Queryable,
-  note: Link<NoteObject>,
+  note: NoteObject,
   text: string,
   at: number,
 ): Promise<Link<NoteVersionObject>> {

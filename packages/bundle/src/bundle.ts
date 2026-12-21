@@ -1,4 +1,4 @@
-import { Blob, CborSequence, type CborValue, type Link, TaggedObject } from "@estoc/object";
+import { Blob, CborSequence, type CborValue, DecodedObject, type Link, TaggedObject } from "@estoc/object";
 import { encode } from "cbor2";
 
 /** must: a reader validates an object before relying on its fields and verifies a signature before relying on its signer. */
@@ -27,7 +27,7 @@ export class Bundle {
 
 function checkRoot(root: Blob): void {
   try {
-    new TaggedObject(root);
+    new DecodedObject(root);
   } catch (cause) {
     throw new Error("the root of a bundle is an object", { cause });
   }
@@ -66,10 +66,10 @@ export function encodeBundle(root: Link<unknown>, blobs: Iterable<Blob>): Uint8A
   return joined([rootBlob.bytes, ...otherBlobs]);
 }
 
-function parseRoot(items: readonly CborValue[]): TaggedObject {
+function parseRoot(items: readonly CborValue[]): DecodedObject {
   if (items.length === 0) throw new Error("the root of a bundle is an object, and the file holds none");
   try {
-    return new TaggedObject(items[0]);
+    return new DecodedObject(items[0]);
   } catch (cause) {
     throw new Error("the root of a bundle is an object", { cause });
   }
@@ -80,7 +80,7 @@ function parseBlob(item: CborValue): Blob {
   return new Blob(item);
 }
 
-function indexBlobs(root: TaggedObject, others: readonly Blob[]): ReadonlyMap<Link<unknown>, Blob> {
+function indexBlobs(root: DecodedObject, others: readonly Blob[]): ReadonlyMap<Link<unknown>, Blob> {
   const blobs = new Map<Link<unknown>, Blob>([[root.link, root]]);
   for (const blob of others) {
     if (blobs.has(blob.link)) throw new Error(`the file holds the blob ${blob.link} twice`);

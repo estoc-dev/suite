@@ -1,6 +1,6 @@
-import { Closure } from "./closure.ts";
+import type { Closure } from "./closure.ts";
 import type { Link } from "./link.ts";
-import { DataObject, type TaggedObject } from "./object.ts";
+import { DataObject } from "./object.ts";
 import type { SchemaObject } from "./schema.ts";
 
 /**
@@ -11,19 +11,19 @@ import type { SchemaObject } from "./schema.ts";
 export class Morphism<S extends SchemaObject, T extends SchemaObject> {
   readonly source: S;
   readonly target: T;
-  readonly #imageOf: (closure: Closure<DataObject<S>>) => Closure<DataObject<T>>;
+  readonly #imageOf: (root: DataObject<S>, closure: Closure) => Closure;
 
-  constructor(source: S, target: T, imageOf: (closure: Closure<DataObject<S>>) => Closure<DataObject<NoInfer<T>>>) {
+  constructor(source: S, target: T, imageOf: (root: DataObject<S>, closure: Closure) => Closure) {
     this.source = source;
     this.target = target;
     this.#imageOf = imageOf;
   }
 
-  mapClosure(closure: Closure<DataObject<S>>): Closure<DataObject<T>> {
+  mapClosure(closure: Closure): Closure {
     const { root } = closure;
     if (root.type !== this.source.link)
       throw new Error(`${root.link} is written to ${root.type}, not to ${this.source.link}`);
-    const image = this.#imageOf(closure);
+    const image = this.#imageOf(new DataObject(root, this.source), closure);
     if (image.root.type !== this.target.link)
       throw new Error(`the image of ${root.link} is written to ${image.root.type}, not to ${this.target.link}`);
     return image;
@@ -35,15 +35,13 @@ export class Morphism<S extends SchemaObject, T extends SchemaObject> {
   ): Morphism<S, U> {
     if (next.source.link !== this.target.link)
       throw new Error(`a morphism from ${next.source.link} cannot follow one to ${this.target.link}`);
-    return new Morphism(this.source, next.target, (closure) => next.mapClosure(this.mapClosure(closure)));
+    return new Morphism(this.source, next.target, (_, closure) => next.mapClosure(this.mapClosure(closure)));
   }
 }
 
 export class Morphisms<T extends SchemaObject> {
   readonly target: T;
-  // why: a function rather than the morphism, since morphisms from different schemas share no type; `adding` has
-  // the source, and reads the root with it.
-  readonly #imagesBySource = new Map<Link<unknown>, (closure: Closure<TaggedObject>) => Closure<DataObject<T>>>();
+  readonly #morphismsBySource = new Map<Link<unknown>, Pick<Morphism<SchemaObject, T>, "mapClosure">>();
 
   constructor(target: T) {
     this.target = target;
@@ -55,21 +53,18 @@ export class Morphisms<T extends SchemaObject> {
       throw new Error(`the morphism from ${source.link} maps to ${morphism.target.link}, not to ${this.target.link}`);
     if (source.link === this.target.link)
       throw new Error(`${source.link} is the target, and the closure of its object is given as it is`);
-    if (this.#imagesBySource.has(source.link)) throw new Error(`${source.link} is given two morphisms`);
+    if (this.#morphismsBySource.has(source.link)) throw new Error(`${source.link} is given two morphisms`);
     const added = new Morphisms(this.target);
-    for (const [link, imageOf] of this.#imagesBySource) added.#imagesBySource.set(link, imageOf);
-    added.#imagesBySource.set(source.link, (closure) =>
-      morphism.mapClosure(new Closure(new DataObject(closure.root, source), closure.blobs.values())),
-    );
+    for (const [link, each] of this.#morphismsBySource) added.#morphismsBySource.set(link, each);
+    added.#morphismsBySource.set(source.link, morphism);
     return added;
   }
 
-  mapClosure(closure: Closure<TaggedObject>): Closure<DataObject<T>> {
-    const { type } = closure.root;
-    if (type === this.target.link)
-      return new Closure(new DataObject(closure.root, this.target), closure.blobs.values());
-    const imageOf = this.#imagesBySource.get(type);
-    if (imageOf === undefined) throw new Error(`${type} is not a schema mapped here`);
-    return imageOf(closure);
+  mapClosure(closure: Closure): Closure {
+    const { root } = closure;
+    if (root.type === this.target.link) return closure;
+    const morphism = this.#morphismsBySource.get(root.type);
+    if (morphism === undefined) throw new Error(`${root.type} is not a schema mapped here`);
+    return morphism.mapClosure(closure);
   }
 }

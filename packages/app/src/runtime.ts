@@ -198,7 +198,9 @@ export class Runtime {
           tasks,
           new DataObject(requestObject, action.requestSchema).data,
         );
-        return { result: new LinkValue(result), commits: commits.map((link) => new LinkValue(link)) };
+        const held = await store.snapshot();
+        const committedBlobs = await Promise.all(commits.map((link) => held.readBlob(link)));
+        return { result: new LinkValue(result), commits: committedBlobs.map((blob) => new LinkValue(blob)) };
       }),
     ];
   }

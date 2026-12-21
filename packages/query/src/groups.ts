@@ -1,8 +1,9 @@
 import { type DataObject, encodeObject, type SchemaObject, typeNameOf } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
-import { type Blobs, type ClassOf, collectionLike, type Rows } from "./collection.ts";
+import { type Blobs, type ClassOf, collectionLike, Rows } from "./collection.ts";
 import { collectionAt, groupingAt, rowsAt } from "./collection-at.ts";
 import { CollectionDerivation, KeptRows } from "./collection-derivation.ts";
+import { collectionsGivingMembersOf } from "./collections-giving-rows.ts";
 import { Derivation, groupsReadByAny } from "./derivation.ts";
 import { rowsKeptBy } from "./kept-rows.ts";
 import { linkTo } from "./links.ts";
@@ -118,6 +119,24 @@ class RowsOfEachGroup<S extends SchemaObject = SchemaObject> extends CollectionD
 
   collectionLinkedAt(_field: string): undefined {
     return undefined;
+  }
+
+  collectionsGivingRowsLinkedAt(field: string): readonly Rows<SchemaObject>[] {
+    return this.#collectionsOfEachGroup(this.membersGiven.query.collectionsGivingRowsLinkedAt(field));
+  }
+
+  override get collectionsGivingMembers(): readonly Rows<SchemaObject>[] {
+    return this.#collectionsOfEachGroup(collectionsGivingMembersOf(this.membersGiven));
+  }
+
+  /** why: rows of a group are read where each group is at hand, so a collection that reads the group gives them of each. */
+  #collectionsOfEachGroup(collections: readonly Rows<SchemaObject>[]): Rows<SchemaObject>[] {
+    const { link } = this.grouping.query.object;
+    return collections.map((rows) =>
+      rows.query.groupsRead.some(({ query }) => query.object.link === link)
+        ? new Rows(new RowsOfEachGroup(this.grouping, rows), rows.rowSchema)
+        : rows,
+    );
   }
 }
 

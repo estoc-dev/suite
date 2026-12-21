@@ -32,11 +32,11 @@ export const verifiedSignaturesOfObject = new NamedFunction(
     if (signatureObject === undefined) return;
     const signature = await signatures.verify(signatureObject);
     yield {
-      identifier: new LinkValue(signature.signedIdentity.identity.identifier),
-      signedIdentity: new LinkValue(signature.signedIdentity.link),
-      signature: new LinkValue(signature.link),
-      object: new LinkValue(signature.signedObject),
-      key: new LinkValue(signature.key.link),
+      identifier: new LinkValue(signature.signedIdentity.identity.root.object),
+      signedIdentity: new LinkValue(signature.signedIdentity.object),
+      signature: new LinkValue(signature.object),
+      object: new LinkValue(await signature.object.readLinkedBlob(signature.signedObject)),
+      key: new LinkValue(signature.key.object),
     };
   },
 );

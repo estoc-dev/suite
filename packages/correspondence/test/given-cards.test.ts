@@ -31,7 +31,15 @@ describe("the given cards of a store", () => {
     const { message } = await giveCardOf(bob, alice);
     await receiveWhatWaits(alice);
     const [{ at } = { at: undefined }] = await writtenCardsIn(bob.queryable);
-    const row = { from: b, to: a, message: message.link, card: bob.card, name: "Bob", mailbox: bob.inbox.mailbox, at };
+    const row = {
+      from: b,
+      to: a,
+      message: message.link,
+      card: bob.card.link,
+      name: "Bob",
+      mailbox: bob.inbox.mailbox,
+      at,
+    };
     expect(await givenCardsIn(bob.queryable)).toEqual([{ ...row, outboundBundle: message.link }]);
     expect(await givenCardsIn(alice.queryable)).toEqual([{ ...row, outboundBundle: undefined }]);
   });
@@ -82,8 +90,8 @@ describe("the given cards of a store", () => {
     expect(rows).toHaveLength(2);
     expect(rows).toEqual(
       expect.arrayContaining([
-        [a, toAlice.message.link, bob.card, toAlice.message.link],
-        [c, toCarol.message.link, bob.card, undefined],
+        [a, toAlice.message.link, bob.card.link, toAlice.message.link],
+        [c, toCarol.message.link, bob.card.link, undefined],
       ]),
     );
   });

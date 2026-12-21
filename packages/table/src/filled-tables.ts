@@ -1,15 +1,14 @@
 import {
+  type Blob,
   Closure,
   DataObject,
   encodeObject,
   type Link,
   LinkValue,
   memberOf,
-  type Reader,
-  readBlob,
   type SchemaObject,
-  type TaggedObject,
-  taggedObjectOf,
+  TaggedObject,
+  tryDecodeObject,
 } from "@estoc/object";
 import {
   type Blobs,
@@ -24,8 +23,9 @@ import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, fieldNamesOf, rowSchemaOf } from "./columns.ts";
 import { fieldValueOf } from "./field-value.ts";
 
+/** must: `blob` is read of a snapshot that holds it, so that an object among them reads its closure. */
 export interface PutBlob {
-  readonly link: Link<unknown>;
+  readonly blob: Blob;
   readonly revision: number;
 }
 
@@ -33,7 +33,7 @@ export interface FilledTable {
   readonly definition: Link<unknown>;
   readonly name: Sql;
   readonly sqlMaking: Sql;
-  sqlKeepingRowsOf(blob: PutBlob, reader: Reader): Promise<Sql[]>;
+  sqlKeepingRowsOf(blob: PutBlob): Promise<Sql[]>;
 }
 
 export const tableUnder = (definition: Link<unknown>): Sql => sql`tables.${quoted(definition)}`;
@@ -72,8 +72,8 @@ export const committedBlobsTable: FilledTable = {
       ${columnOf()} TEXT PRIMARY KEY
       ${columnsOf(committedBlobSchema)}
     ) WITHOUT ROWID`,
-  async sqlKeepingRowsOf({ link: blob, revision }, reader) {
-    const row = committedBlobOf(await readBlob(reader, blob), revision);
+  async sqlKeepingRowsOf({ blob, revision }) {
+    const row = await committedBlobOf(blob, revision);
     return [
       sql`
         INSERT OR IGNORE INTO ${committedBlobsName} (${columnOf()} ${columnsOf(committedBlobSchema)})
@@ -82,7 +82,7 @@ export const committedBlobsTable: FilledTable = {
   },
 };
 
-type MembersGivenOfBlob = (blob: Link<unknown>, reader: Reader) => Promise<readonly TaggedObject[]>;
+type MembersGivenOfBlob = (blob: Blob) => Promise<readonly TaggedObject[]>;
 
 function tableOfMembersGivenOfEachBlob(
   definition: Link<unknown>,
@@ -105,20 +105,20 @@ function tableOfMembersGivenOfEachBlob(
         ${columnsOf(rowSchema)},
         PRIMARY KEY (input, ${columnOf()})
       ) WITHOUT ROWID`,
-    async sqlKeepingRowsOf({ link: blob }, reader) {
-      const members = await membersGivenOf(blob, reader);
+    async sqlKeepingRowsOf({ blob }) {
+      const members = await membersGivenOf(blob);
       return members.map(
         (member) => sql`
           INSERT OR IGNORE INTO ${name} (input, ${columnOf()} ${columnsOf(rowSchema)})
-          VALUES (${blob}, ${member.link} ${valuesOf(rowSchema, member)})`,
+          VALUES (${blob.link}, ${member.link} ${valuesOf(rowSchema, member)})`,
       );
     },
   };
 }
 
 export const tableOfMembersGiven = (memberFunction: MemberFunction, membersGiven: Blobs): FilledTable =>
-  tableOfMembersGivenOfEachBlob(memberFunction.object.link, rowSchemaOf(membersGiven), async (blob, reader) =>
-    memberFunction.membersGivenOf(await readBlob(reader, blob)),
+  tableOfMembersGivenOfEachBlob(memberFunction.object.link, rowSchemaOf(membersGiven), (blob) =>
+    memberFunction.membersGivenOf(blob),
   );
 
 /**
@@ -127,7 +127,7 @@ export const tableOfMembersGiven = (memberFunction: MemberFunction, membersGiven
  */
 async function rowsGivenOf<F extends SchemaObject>(
   namedFunction: NamedFunction<F>,
-  closure: Closure<TaggedObject>,
+  closure: Closure,
 ): Promise<DataObject<F>[]> {
   const rows: DataObject<F>[] = [];
   try {
@@ -143,12 +143,11 @@ const rowsOfFunctionSchema = schema("Rows Of Function", { name: string(), rows: 
 export function tableOfFunction(namedFunction: NamedFunction<SchemaObject>): FilledTable {
   const definition = encodeObject(rowsOfFunctionSchema, {
     name: namedFunction.name,
-    rows: new LinkValue(namedFunction.rows.link),
+    rows: new LinkValue(namedFunction.rows),
   }).link;
-  return tableOfMembersGivenOfEachBlob(definition, namedFunction.rows, async (blob, reader) => {
-    if (taggedObjectOf(await readBlob(reader, blob)) === undefined) return [];
-    return rowsGivenOf(namedFunction, await Closure.readFrom(reader, blob));
-  });
+  return tableOfMembersGivenOfEachBlob(definition, namedFunction.rows, async (blob) =>
+    blob instanceof TaggedObject ? rowsGivenOf(namedFunction, await Closure.readFrom(blob)) : [],
+  );
 }
 
 const linksOfObjectsName = verbatim("tables.links");
@@ -164,8 +163,8 @@ export const linksOfObjectsTable: FilledTable = {
       link TEXT NOT NULL,
       PRIMARY KEY (object, link)
     ) WITHOUT ROWID`,
-  async sqlKeepingRowsOf({ link: blob }, reader) {
-    const links = taggedObjectOf(await readBlob(reader, blob))?.links ?? [];
-    return links.map((heldLink) => sql`INSERT OR IGNORE INTO ${linksOfObjectsName} VALUES (${blob}, ${heldLink})`);
+  async sqlKeepingRowsOf({ blob }) {
+    const links = tryDecodeObject(blob)?.links ?? [];
+    return links.map((heldLink) => sql`INSERT OR IGNORE INTO ${linksOfObjectsName} VALUES (${blob.link}, ${heldLink})`);
   },
 };

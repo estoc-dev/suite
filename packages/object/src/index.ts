@@ -1,5 +1,6 @@
 export { CborSequence, type CborValue } from "./cbor.ts";
 export { Closure } from "./closure.ts";
+export { DecodedObject, hasObjectTag, tryDecodeObject } from "./decoded-object.ts";
 export {
   type Field,
   type FieldValues,
@@ -11,34 +12,28 @@ export {
   typeNameOf,
 } from "./document.ts";
 export { type Implementation, Implementations } from "./implementation.ts";
-export { Blob, digestOf, isLink, type Link } from "./link.ts";
+export { Blob, digestOf, isLink, type Link, linkOf } from "./link.ts";
 export { Model } from "./model.ts";
 export { Morphism, Morphisms } from "./morphism.ts";
 export {
-  AbsentBlob,
-  blobAt,
-  blobsOf,
   checkObject,
   DataObject,
   encodeObject,
-  HeldBlobs,
-  hasObjectTag,
   MalformedObject,
   MisfitObject,
   objectFitting,
-  type Reader,
-  readBlob,
   readObject,
   readObjectFitting,
   readObjectNaming,
-  TaggedObject,
-  taggedObjectOf,
 } from "./object.ts";
 export { objectFormat } from "./object-format.ts";
 export type { Problem } from "./problem.ts";
+export { AbsentBlob, blobAt, type Reader, readBlob } from "./reader.ts";
 export { type DataOf, encodeSchema, type FieldValuesOf, type Schema, SchemaObject, schemaRoot } from "./schema.ts";
 export { encodedOrderOf, type SetValue, setOf } from "./set.ts";
+export { TaggedObject } from "./tagged-object.ts";
 export {
+  BareLink,
   hasLoneSurrogate,
   isInteger,
   isValueList,
@@ -50,4 +45,3 @@ export {
   type Value,
   type ValueMap,
 } from "./value.ts";
-export { linkOf } from "./value-encoding.ts";

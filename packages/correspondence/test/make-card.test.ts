@@ -1,4 +1,4 @@
-import { LinkValue, readObject, readObjectNaming } from "@estoc/object";
+import { DataObject, LinkValue, objectFitting } from "@estoc/object";
 import { QueryableSnapshot } from "@estoc/query";
 import { earliestArrivals, perform, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
@@ -19,7 +19,7 @@ import {
 const aliceKey = secretKey(1);
 const alice = await publish(aliceKey.signer, { at: 0 });
 const mailbox = mailboxNamed("alice");
-const request = { actor: new LinkValue(alice.link), name: "Alice", mailbox: new LinkValue(mailbox.link) };
+const request = { actor: new LinkValue(alice.object), name: "Alice", mailbox: new LinkValue(mailbox) };
 
 async function aliceQueryable(...held: readonly HeldObject[]) {
   const queryable = await queryableHolding(alice, ...held);
@@ -31,9 +31,11 @@ describe("Make Card", () => {
   it("gives a Signature by the actor over a Card of the name and the mailbox it is asked for, at the time of the reading", async () => {
     const queryable = await aliceQueryable(mailbox);
     const { result } = await perform(tasksOver(queryable, 2_000), makeCard, request);
-    const signature = await signatures.read(await readObject(queryable.store, result.data.card.link));
+    const signature = await signatures.read(await (await queryable.store.snapshot()).readObject(result.data.card.link));
     expect(signature.signedIdentity.link).toBe(alice.link);
-    expect((await readObject(queryable.store, signature.signedObject, cardSchema)).data).toEqual({
+    expect(
+      new DataObject(await (await queryable.store.snapshot()).readObject(signature.signedObject), cardSchema).data,
+    ).toEqual({
       name: "Alice",
       mailbox: request.mailbox,
       at: 2_000,
@@ -44,9 +46,10 @@ describe("Make Card", () => {
     const laterAlice = await publish(aliceKey.signer, { prior: alice, at: 500 });
     const queryable = await aliceQueryable(laterAlice, mailbox);
     const { result } = await perform(tasksOver(queryable), makeCard, request);
-    expect((await signatures.read(await readObject(queryable.store, result.data.card.link))).signedIdentity.link).toBe(
-      laterAlice.link,
-    );
+    expect(
+      (await signatures.read(await (await queryable.store.snapshot()).readObject(result.data.card.link))).signedIdentity
+        .link,
+    ).toBe(laterAlice.link);
   });
 
   it("commits the Signature and a Written Object of it at the time of the reading, and nothing else", async () => {
@@ -59,7 +62,10 @@ describe("Make Card", () => {
     expect(await recordedStatementsIn(queryable)).toEqual(expect.arrayContaining([...recordedBefore, ...statements]));
     const [statement] = statements;
     assert.exists(statement);
-    const writtenObject = await readObjectNaming(queryable.store, statement, writtenObjectSchema);
+    const writtenObject = await objectFitting(
+      await (await queryable.store.snapshot()).readObject(statement),
+      writtenObjectSchema,
+    );
     expect(writtenObject?.data).toEqual({ object: result.data.card, at: 2_000 });
   });
 
@@ -74,8 +80,8 @@ describe("Make Card", () => {
   });
 
   it.each([
-    ["actor", { ...request, actor: new LinkValue(mailbox.link) }],
-    ["mailbox", { ...request, mailbox: new LinkValue(alice.link) }],
+    ["actor", { ...request, actor: new LinkValue(mailbox) }],
+    ["mailbox", { ...request, mailbox: new LinkValue(alice.object) }],
   ])("fails for a link under %s to an object of another schema, and writes nothing", async (_, misfit) => {
     const queryable = await aliceQueryable(mailbox);
     const revision = await revisionOf(queryable);

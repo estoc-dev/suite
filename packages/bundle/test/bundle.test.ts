@@ -10,7 +10,7 @@ const hello = encodeObject(note, { text: "hello" });
 const alice = encodeObject(card, { name: "Alice" });
 const image = new Blob(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
 const root = encodeObject(links, {
-  links: [new LinkValue(alice.link), new LinkValue(hello.link), new LinkValue(image.link)],
+  links: [new LinkValue(alice), new LinkValue(hello), new LinkValue(image)],
 });
 
 describe("a bundle", () => {
@@ -34,7 +34,7 @@ describe("a bundle", () => {
     const bundle = decodeBundle(encodeBundle(root.link, [root, hello]));
     const blob = bundle.get(hello.link);
     assert.exists(blob);
-    const object = new TaggedObject(blob);
+    const object = new TaggedObject(blob, bundle);
     expect(new DataObject(object, note).data).toEqual(hello.data);
     expect(() => new DataObject(object, links)).toThrow(`not to ${links.link}`);
   });

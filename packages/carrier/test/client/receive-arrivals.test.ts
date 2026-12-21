@@ -1,9 +1,9 @@
 import { type App, Client, listedAction, Runtime } from "@estoc/app";
 import { type Channel, portChannel } from "@estoc/channel";
-import { mailboxSchema, Post, type Transport } from "@estoc/mailbox";
+import { heldMailboxKeys, mailboxSchema, Post, type Transport } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { type Blob, type DataObject, encodeObject, type Link, readObject, readObjectNaming } from "@estoc/object";
-import type { Queryable } from "@estoc/query";
+import { type Blob, DataObject, encodeObject, type Link, objectFitting } from "@estoc/object";
+import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -94,13 +94,18 @@ async function receiverAt(origin: string, backend = new BlobsBackend(nodeDatabas
 }
 
 async function urlOf(queryable: Queryable, mailbox: Link<DataObject<typeof mailboxSchema>>): Promise<URL> {
-  const { transport } = (await readObject(queryable.store, mailbox, mailboxSchema)).data;
-  return new URL((await readObject(queryable.store, transport.link, httpTransport.schema)).data.url);
+  const { transport } = new DataObject(await (await queryable.store.snapshot()).readObject(mailbox), mailboxSchema)
+    .data;
+  return new URL(
+    new DataObject(await (await queryable.store.snapshot()).readObject(transport.link), httpTransport.schema).data.url,
+  );
 }
 
 async function sendNote(queryable: Queryable, mailbox: Link<DataObject<typeof mailboxSchema>>, sentNote = note) {
   const post = new Post(new Tasks(memoryQueryable(), Date.now), { transports: [httpTransport] });
-  await (await post.outbox(await readObject(queryable.store, mailbox, mailboxSchema))).send(sentNote);
+  await (
+    await post.outbox(new DataObject(await (await queryable.store.snapshot()).readObject(mailbox), mailboxSchema))
+  ).send(sentNote);
 }
 
 async function waitingCountAt(
@@ -114,7 +119,7 @@ async function waitingCountAt(
 async function inboundCountOf(queryable: Queryable, bundle: Link<unknown>): Promise<number> {
   let count = 0;
   for (const statement of await recordedStatementsIn(queryable)) {
-    const inbound = await readObjectNaming(queryable.store, statement, inboundSchema);
+    const inbound = await objectFitting(await (await queryable.store.snapshot()).readObject(statement), inboundSchema);
     if (inbound?.data.bundle.link === bundle) count += 1;
   }
   return count;
@@ -240,6 +245,8 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
     const { origin, mailboxes } = await startCarrier();
     const { queryable, openInbox, runTriggers } = await receiverAt(origin, backend);
     const [first, second] = [await openInbox(), await openInbox()];
+    // why: a table reads each blob that it is filled with, so the Mailbox Keys are read before the reads fail.
+    await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(heldMailboxKeys);
     unreadableMailbox = second;
     runTriggers();
 

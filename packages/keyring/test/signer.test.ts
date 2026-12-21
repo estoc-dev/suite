@@ -13,7 +13,7 @@ import {
   solanaOffchain,
   verify,
 } from "@estoc/identity";
-import { type Link, readObject } from "@estoc/object";
+import { DataObject, type Link } from "@estoc/object";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
@@ -51,7 +51,7 @@ describe("GenerateKeyTask", () => {
     const [statement, ...others] = statements;
     assert.exists(statement);
     expect(others).toEqual([]);
-    const { data } = await readObject(queryable.store, statement, secretKeys.schema);
+    const { data } = new DataObject(await (await queryable.store.snapshot()).readObject(statement), secretKeys.schema);
     expect(data.key.link).toBe(key.link);
     expect(await queryable.store.get(data.secret.link)).toBeDefined();
   });

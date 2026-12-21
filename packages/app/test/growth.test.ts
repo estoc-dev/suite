@@ -1,6 +1,6 @@
 import { setImmediate } from "node:timers/promises";
 import { answerCalls, answerTo, Caller } from "@estoc/channel";
-import { DataObject, LinkValue, TaggedObject } from "@estoc/object";
+import { DataObject, LinkValue } from "@estoc/object";
 import { committedBlobSchema } from "@estoc/query";
 import { describe, expect, it } from "vitest";
 import { growthCall } from "../src/calls.ts";
@@ -115,12 +115,12 @@ describe("a runtime", () => {
     const readRevision = await revisionOf(reader.client);
     const growth = reader.growth.revisionPast(readRevision);
 
-    const { result } = await writer.client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
+    const { result } = await writer.client.perform(annotate, { note: new LinkValue(note), text: "seen" });
     const grownRevision = await growth;
     expect(grownRevision).toBe(readRevision + 1);
     expect(await writer.growth.revisionPast(readRevision)).toBe(grownRevision);
     const newest = await reader.client.page("Blobs", 0, 1, grownRevision);
-    expect(newest.rows.map((row) => new DataObject(new TaggedObject(row), committedBlobSchema).data)).toMatchObject([
+    expect(newest.rows.map((row) => new DataObject(row, committedBlobSchema).data)).toMatchObject([
       { blob: result.data.annotation, revision: grownRevision },
     ]);
     expect((await readStoreObject(reader.client, result.data.annotation.link, noteSchema)).data.text).toBe("seen");
@@ -142,7 +142,7 @@ describe("a runtime", () => {
     const readRevision = await revisionOf(client);
     const toldRevisions = revisionsToldBy(runtime);
     await client.perform(tellTime, {});
-    await client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
+    await client.perform(annotate, { note: new LinkValue(note), text: "seen" });
     await expect.poll(() => toldRevisions).toEqual([readRevision, readRevision + 1]);
   });
 
@@ -157,7 +157,7 @@ describe("a runtime", () => {
 
     const { client, growth } = pageOf(runtime);
     const readRevision = await growth.revisionPast(0);
-    await client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
+    await client.perform(annotate, { note: new LinkValue(note), text: "seen" });
     expect(await growth.revisionPast(readRevision)).toBe(readRevision + 1);
   });
 
@@ -171,7 +171,7 @@ describe("a runtime", () => {
     await isDoneTelling;
 
     const page = pageOf(runtime);
-    await page.client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
+    await page.client.perform(annotate, { note: new LinkValue(note), text: "seen" });
     expect(await page.growth.revisionPast(readRevision)).toBe(readRevision + 1);
   });
 });

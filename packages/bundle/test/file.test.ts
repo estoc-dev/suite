@@ -1,4 +1,4 @@
-import { Blob, digestOf, type Link, LinkValue, ObjectValue, objectFormat, TaggedObject } from "@estoc/object";
+import { BareLink, Blob, digestOf, type Link, ObjectValue, objectFormat, TaggedObject } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { decodeBundle, encodeBundle } from "../src/index.ts";
 
@@ -13,9 +13,10 @@ const image = new Blob(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a,
 const root = new TaggedObject(
   new Blob(
     objectFormat.encode(
-      new ObjectValue(anything.link, { links: [new LinkValue(hello.link), new LinkValue(image.link)] }),
+      new ObjectValue(anything.link, { links: [new BareLink(hello.link), new BareLink(image.link)] }),
     ),
   ),
+  new Map(),
 );
 const rootLink = root.link;
 const text = new Blob(new TextEncoder().encode('{"text":"hello"}'));
@@ -154,7 +155,10 @@ describe("the file of a bundle", () => {
     ["an integer in a longer head", (link: string) => `821801${link}`],
     ["an integer equal to 2^53", (link: string) => `821b0020000000000000${link}`],
   ])("reads back a root whose data is %s, as it is written, with its blobs", (_, dataHex) => {
-    const writtenRoot = new TaggedObject(new Blob(bytesOf(objectHexHolding(dataHex(linkHexOf(image.link))))));
+    const writtenRoot = new TaggedObject(
+      new Blob(bytesOf(objectHexHolding(dataHex(linkHexOf(image.link))))),
+      new Map(),
+    );
     expect(writtenRoot.links).toEqual([anything.link, image.link]);
     const bundle = decodeBundle(encodeBundle(writtenRoot.link, [writtenRoot, image]));
     expect(bundle.root).toEqual(writtenRoot);

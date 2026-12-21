@@ -10,7 +10,7 @@ import {
   type SchemaObject,
   schemaRoot,
   TaggedObject,
-  taggedObjectOf,
+  tryDecodeObject,
   type ValueMap,
 } from "@estoc/object";
 import { integer, link, optional, schema, string } from "@estoc/schema";
@@ -30,7 +30,7 @@ export function readerOf(...blobs: readonly Blob[]): Reader {
 /** why: a blob that is an object reads its closure of the reader, as one that a client reads of the store does. */
 export async function readStoreBlob(reader: Reader, link: Link<unknown>): Promise<Blob> {
   const blob = await readBlob(reader, link);
-  const object = taggedObjectOf(blob);
+  const object = tryDecodeObject(blob);
   return object === undefined ? blob : new TaggedObject(object, reader);
 }
 
@@ -165,7 +165,7 @@ export function sourceWithActions<S extends Pick<ActionSource, "objectsOf"> & Bl
       const action = actions.find(({ requestSchema }) => requestSchema.link === request.type);
       if (action === undefined) throw new Error("no action takes that request");
       const { result, commits } = await action.perform(new DataObject(request, action.requestSchema).data);
-      const resultSchemaBlobs = readerOf(...action.resultSchema.blobs);
+      const resultSchemaBlobs = readerOf(action.resultSchema, schemaRoot);
       const replyBlobs: Reader = {
         get: async (link) => (await resultSchemaBlobs.get(link)) ?? blobIfHeld(source, link),
       };

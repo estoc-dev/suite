@@ -6,7 +6,7 @@ import {
   LinkValue,
   ObjectValue,
   objectFormat,
-  readObject,
+  schemaRoot,
   type ValueMap,
 } from "@estoc/object";
 import { secretSchema } from "@estoc/schema";
@@ -27,22 +27,22 @@ import {
   verify,
 } from "../src/index.ts";
 import { SecretKey } from "../src/secret-key.ts";
-import { byLink, readClosureBlobs, readFromClosureOf, schemes, sortedLinksOf } from "./fixtures.ts";
+import { objectReading, readClosureBlobs, readFromClosureOf, schemes, sortedLinksOf } from "./fixtures.ts";
 
 const { keys, secretKeys } = identityKit;
 const secret = new Uint8Array(32).fill(1);
 const digest = new Uint8Array(32).fill(7);
 const encodeBlob = (schema: Link<unknown>, data: ValueMap) =>
   new Blob(objectFormat.encode(new ObjectValue(schema, data)));
-const heldSecret = encodeBlob(secretSchema.link, { bytes: secret });
-const secretBlobs = [heldSecret, ...secretSchema.blobs];
+const heldSecret = encodeObject(secretSchema, { bytes: secret });
+const secretBlobs = [heldSecret, secretSchema, schemaRoot];
 
 const otherSecret = new Uint8Array(32).fill(2);
 const keyOf = (secretKey: Uint8Array) => keys.encode(SoftwareSigner.fromSecretKey(ed25519, secretKey).publicKey);
 const secretOf = (secretKey: Uint8Array) => encodeObject(secretSchema, { bytes: secretKey });
 const unpairedObject = encodeObject(secretKeys.schema, {
-  key: new LinkValue(keyOf(secret).link),
-  secret: new LinkValue(secretOf(otherSecret).link),
+  key: new LinkValue(keyOf(secret).object),
+  secret: new LinkValue(secretOf(otherSecret)),
 });
 
 const plain: Scheme = { name: "plain", publicKeyLength: 32, verify: () => false };
@@ -67,8 +67,8 @@ describe("a Secret Key", () => {
     const secretKey = secretKeys.encode(scheme, secret);
     const read = await secretKeys.read(await readFromClosureOf(secretKey.object));
     expect(read.object.data).toEqual({
-      key: new LinkValue(secretKey.key.link),
-      secret: new LinkValue(heldSecret.link),
+      key: new LinkValue(secretKey.key.object),
+      secret: new LinkValue(heldSecret),
     });
     expect(read.key.link).toBe(keys.encode(SoftwareSigner.fromSecretKey(scheme, secret).publicKey).link);
     expect(isSameKey(read.signer.publicKey, read.key)).toBe(true);
@@ -107,13 +107,11 @@ describe("a Secret Key", () => {
   it("is refused when its secret is not that of its key", async () => {
     const other = keyOf(otherSecret);
     const blob = encodeBlob(secretKeys.schema.link, {
-      key: new LinkValue(other.link),
-      secret: new LinkValue(heldSecret.link),
+      key: new LinkValue(other.object),
+      secret: new LinkValue(heldSecret),
     });
     await expect(
-      secretKeys.read(
-        await readObject(byLink([blob, ...secretBlobs, ...(await readClosureBlobs(other.object))]), blob.link),
-      ),
+      secretKeys.read(objectReading(blob, ...secretBlobs, ...(await readClosureBlobs(other.object)))),
     ).rejects.toThrow(/is not that of/);
   });
 
@@ -131,13 +129,11 @@ describe("a Secret Key", () => {
       const kit = loadIdentity([...schemes, scheme]);
       const key = kit.keys.encode({ scheme, bytes: new Uint8Array(scheme.publicKeyLength).fill(3) });
       const blob = encodeBlob(kit.secretKeys.schema.link, {
-        key: new LinkValue(key.link),
-        secret: new LinkValue(heldSecret.link),
+        key: new LinkValue(key.object),
+        secret: new LinkValue(heldSecret),
       });
       await expect(
-        kit.secretKeys.read(
-          await readObject(byLink([blob, ...secretBlobs, ...(await readClosureBlobs(key.object))]), blob.link),
-        ),
+        kit.secretKeys.read(objectReading(blob, ...secretBlobs, ...(await readClosureBlobs(key.object)))),
       ).rejects.toThrow(/not one a curve signs in/);
     },
   );

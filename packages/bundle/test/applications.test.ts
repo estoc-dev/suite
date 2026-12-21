@@ -38,8 +38,8 @@ function cardOf(root: TaggedObject): Card {
 async function readCard(bundle: Bundle) {
   const cardLinks = cardOf(bundle.root);
   return {
-    mailbox: (await readObject(bundle, cardLinks.mailbox, mailbox)).data,
-    name: (await readObject(bundle, cardLinks.name, name)).data.name,
+    mailbox: (await readObject(bundle.root, cardLinks.mailbox, mailbox)).data,
+    name: (await readObject(bundle.root, cardLinks.name, name)).data.name,
   };
 }
 
@@ -49,14 +49,14 @@ describe("a card", () => {
   const alicesCard = { mailbox: { url: "https://mail.example/alice" }, name: "Alice" };
 
   it("reads as the mailbox and the name it links to", async () => {
-    const root = encodeObject(card, { mailbox: new LinkValue(inbox.link), name: new LinkValue(nameObject.link) });
+    const root = encodeObject(card, { mailbox: new LinkValue(inbox), name: new LinkValue(nameObject) });
     expect(await readCard(handOver(root.link, [root, inbox, nameObject]))).toEqual(alicesCard);
   });
 
   it("written by another application to its own schema reads as the same card", async () => {
     const root = encodeObject(contact, {
-      displayName: new LinkValue(nameObject.link),
-      inbox: new LinkValue(inbox.link),
+      displayName: new LinkValue(nameObject),
+      inbox: new LinkValue(inbox),
     });
     expect(await readCard(handOver(root.link, [root, inbox, nameObject]))).toEqual(alicesCard);
   });

@@ -1,6 +1,6 @@
 import type { SignedIdentity } from "@estoc/identity";
 import { outboundSchema, send, UndeliveredMessage } from "@estoc/mailbox";
-import { encodeObject, LinkValue, readObject, type TaggedObject } from "@estoc/object";
+import { DataObject, encodeObject, LinkValue, type TaggedObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { perform } from "@estoc/task";
 import { describe, expect, it } from "vitest";
@@ -121,12 +121,12 @@ describe("the messages of a store, as to whether it records an Outbound of each"
 
   async function write(from: Correspondent, to: Correspondent, text = "hello") {
     const body = await writeNote(from, text);
-    return (await perform(from.tasks, writeMessage, writeRequestOf(from, to, body.link))).result.data.message;
+    return (await perform(from.tasks, writeMessage, writeRequestOf(from, to, body))).result.data.message;
   }
 
   const sendRequestOf = <T>(message: LinkValue<T>, to: Correspondent) => ({
     root: message,
-    mailbox: new LinkValue(to.inbox.mailbox),
+    mailbox: new LinkValue(to.mailbox),
   });
 
   it("list a message that the store wrote as with none until the store sends it, and one that came in as with none", async () => {
@@ -147,7 +147,10 @@ describe("the messages of a store, as to whether it records an Outbound of each"
     await perform(alice.tasks, send, sendRequestOf(outbound, bob), alice.environment);
     await receiveWhatWaits(bob);
 
-    expect((await readObject(bob.queryable.store, outbound.link, outboundSchema)).data.bundle).toEqual(message);
+    expect(
+      new DataObject(await (await bob.queryable.store.snapshot()).readObject(outbound.link), outboundSchema).data
+        .bundle,
+    ).toEqual(message);
     expect(await messagesWithOutboundIn(bob.queryable)).toEqual([[message.link, undefined]]);
     expect(await messagesWithOutboundIn(alice.queryable)).toEqual([[message.link, message.link]]);
   });

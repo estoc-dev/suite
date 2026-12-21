@@ -70,6 +70,10 @@ class RowsOrderedBy<S extends SchemaObject = SchemaObject> extends CollectionDer
     return field === "row" ? this.rows : undefined;
   }
 
+  collectionsGivingRowsLinkedAt(field: string): readonly Rows<SchemaObject>[] {
+    return field === "row" ? [this.rows] : [];
+  }
+
   override get ordering(): RowsOrderedBy<S> {
     return this;
   }

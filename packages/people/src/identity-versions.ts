@@ -53,12 +53,12 @@ export const currentIdentityVersions: Rows<typeof identityVersionSchema> = ident
       .collectionLinkedAt("row"),
   );
 
-export function identityVersionOf({ identity, link }: SignedIdentity): IdentityVersionData {
+export function identityVersionOf({ identity, object }: SignedIdentity): IdentityVersionData {
   return {
-    identifier: new LinkValue(identity.identifier),
+    identifier: new LinkValue(identity.root.object),
     at: identity.at,
-    signedIdentity: new LinkValue(link),
-    identity: new LinkValue(identity.link),
+    signedIdentity: new LinkValue(object),
+    identity: new LinkValue(identity.object),
   };
 }
 

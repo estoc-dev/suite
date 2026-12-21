@@ -22,11 +22,11 @@ const noteSchema = schema("Note", {
   at: optional(integer()),
 });
 const photoBlob = new Blob(new TextEncoder().encode("a photo"));
-const photo = new LinkValue(photoBlob.link);
+const photo = new LinkValue(photoBlob);
 
 async function inspectionOf(data: ValueMap, schemaLink: Link<unknown> = noteSchema.link, ...others: readonly Blob[]) {
-  const object = new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schemaLink, data))));
-  return inspectObject(objectWithBlobs(object, photoBlob, ...noteSchema.blobs, ...others));
+  const object = new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schemaLink, data))), new Map());
+  return inspectObject(objectWithBlobs(object, photoBlob, noteSchema, schemaRoot, ...others));
 }
 
 async function tableOf(...given: Parameters<typeof inspectionOf>) {
@@ -110,7 +110,12 @@ describe("the rows of an object", () => {
     "give the meaning of a value whose field has a format, and of each item of %s whose items have one",
     async (_, holding) => {
       const logSchema = schema("Log", { at: unixMilliseconds(), seen: holding(unixMilliseconds()), count: integer() });
-      const { rows } = await tableOf({ at: 1763078400000, seen: [0, 1], count: 2 }, logSchema.link, ...logSchema.blobs);
+      const { rows } = await tableOf(
+        { at: 1763078400000, seen: [0, 1], count: 2 },
+        logSchema.link,
+        logSchema,
+        schemaRoot,
+      );
       expect(rows.map((row) => row.slot)).toEqual([
         slot(1763078400000, [], [], "2025-11-14T00:00:00.000Z"),
         slot(
@@ -128,7 +133,7 @@ describe("the rows of an object", () => {
 
   it("hold at the items of a set the problems of their order, beside an item of another type", async () => {
     const tagged = schema("Tagged", { tags: set(string()) });
-    const { rows } = await tableOf({ tags: ["b", "a", "a", 7] }, tagged.link, ...tagged.blobs);
+    const { rows } = await tableOf({ tags: ["b", "a", "a", 7] }, tagged.link, tagged, schemaRoot);
     expect(rows.flatMap((row) => row.slot.parts.map(({ slot }) => slot.problems))).toEqual([
       [],
       ["held after an item that its bytes come before"],
@@ -139,7 +144,7 @@ describe("the rows of an object", () => {
 
   it("hold at an item of a set the problem of its order", async () => {
     const tagged = schema("Tagged", { tags: set(string()) });
-    const { rows } = await tableOf({ tags: ["b", "a", "a"] }, tagged.link, ...tagged.blobs);
+    const { rows } = await tableOf({ tags: ["b", "a", "a"] }, tagged.link, tagged, schemaRoot);
     expect(rows.map((row) => row.slot)).toEqual([
       slot(
         ["b", "a", "a"],
@@ -166,7 +171,8 @@ describe("the rows of an object", () => {
     const { rows } = await tableOf(
       { a: ["valid nested text"], "a/0": 7, label: "valid field text", "label: detail": 8 },
       named.link,
-      ...named.blobs,
+      named,
+      schemaRoot,
     );
     expect(Object.fromEntries(rows.map(({ name, slot }) => [name, slot]))).toEqual({
       a: slot(["valid nested text"], [], [{ key: "0", slot: slot("valid nested text") }]),
@@ -179,7 +185,7 @@ describe("the rows of an object", () => {
   it("are typed where the schema has fields, also where it has none of those that the data holds", async () => {
     const nothing = schema("Nothing", {});
     expect(await tableOf({ text: "a note", replies: [] })).toMatchObject({ isTyped: true });
-    expect(await tableOf({ text: "a note" }, nothing.link, ...nothing.blobs)).toMatchObject({ isTyped: true });
+    expect(await tableOf({ text: "a note" }, nothing.link, nothing, schemaRoot)).toMatchObject({ isTyped: true });
   });
 
   it("are not typed for a schema, and hold each problem of it at the part of a field that it is of", async () => {
@@ -252,7 +258,7 @@ describe("an object whose data is not read as fields", () => {
   });
 
   it("has no table when its data is not a map", async () => {
-    const listing = new TaggedObject(new Blob(Uint8Array.from(Buffer.from(objectBytesHex("80"), "hex"))));
-    expect(fieldTableOf(await inspectObject(objectWithBlobs(listing, ...noteSchema.blobs)))).toBeUndefined();
+    const listing = new TaggedObject(new Blob(Uint8Array.from(Buffer.from(objectBytesHex("80"), "hex"))), new Map());
+    expect(fieldTableOf(await inspectObject(objectWithBlobs(listing, noteSchema, schemaRoot)))).toBeUndefined();
   });
 });

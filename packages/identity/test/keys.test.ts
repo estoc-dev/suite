@@ -1,4 +1,4 @@
-import { Blob, Closure, ObjectValue, objectFormat, readObject, schemaRoot, type ValueMap } from "@estoc/object";
+import { Blob, Closure, ObjectValue, objectFormat, schemaRoot, type ValueMap } from "@estoc/object";
 import { bytes, schema } from "@estoc/schema";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
@@ -11,10 +11,10 @@ import {
   SoftwareSigner,
   solanaOffchain,
 } from "../src/index.ts";
-import { schemes, sortedLinksOf } from "./fixtures.ts";
+import { objectReading, readFromClosureOf, schemes, sortedLinksOf } from "./fixtures.ts";
 
 const { keys } = identityKit;
-const readKey = async (blob: Blob) => keys.read(await readObject(new Map([[blob.link, blob]]), blob.link));
+const readKey = async (blob: Blob) => keys.read(objectReading(blob));
 
 const secretKey = new Uint8Array(32).fill(1);
 const publicKeyOf = (scheme: CurveScheme) => SoftwareSigner.fromSecretKey(scheme, secretKey).publicKey.bytes;
@@ -42,7 +42,7 @@ describe("a key", () => {
       const key = keys.encode(SoftwareSigner.fromSecretKey(scheme, secretKey).publicKey);
       const closure = await Closure.readFrom(key.object);
       expect(sortedLinksOf(closure.blobs.values())).toEqual([key.link, key.object.type, schemaRoot.link].sort());
-      expect(await keys.read(await readObject(closure, key.link))).toEqual(key);
+      expect(await keys.read(await readFromClosureOf(key.object))).toEqual(key);
     },
   );
 

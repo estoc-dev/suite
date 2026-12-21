@@ -1,6 +1,15 @@
 // @vitest-environment happy-dom
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { Blob, Closure, encodeObject, LinkValue, ObjectValue, objectFormat, schemaRoot } from "@estoc/object";
+import {
+  Blob,
+  Closure,
+  encodeObject,
+  LinkValue,
+  ObjectValue,
+  objectFormat,
+  schemaRoot,
+  TaggedObject,
+} from "@estoc/object";
 import { array, link, schema } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { listBlobs } from "../src/blob-list.ts";
@@ -10,12 +19,18 @@ import { bundleLinkView } from "../src/link-view.ts";
 const linkView = bundleLinkView(undefined, () => {});
 const photo = new Blob(Uint8Array.of(0, 10, 255));
 const albumSchema = schema("Album", { cover: link(), pages: array(link()) });
-const misfit = new Blob(objectFormat.encode(new ObjectValue(albumSchema.link, { cover: 7 })));
+const misfit = new TaggedObject(
+  new Blob(objectFormat.encode(new ObjectValue(albumSchema.link, { cover: 7 }))),
+  new Map([albumSchema, schemaRoot].map((blob) => [blob.link, blob])),
+);
 const cutShort = new Blob(misfit.bytes.slice(0, -1));
-const writtenToPhoto = new Blob(objectFormat.encode(new ObjectValue(photo.link, {})));
+const writtenToPhoto = new TaggedObject(
+  new Blob(objectFormat.encode(new ObjectValue(photo.link, {}))),
+  new Map([[photo.link, photo]]),
+);
 const album = encodeObject(albumSchema, {
-  cover: new LinkValue(photo.link),
-  pages: [writtenToPhoto, misfit, cutShort].map(({ link }) => new LinkValue(link)),
+  cover: new LinkValue(photo),
+  pages: [writtenToPhoto, misfit, cutShort].map((blob) => new LinkValue(blob)),
 });
 
 const textsOf = (view: HTMLElement, selector: string) =>
@@ -28,7 +43,7 @@ async function viewOf(blobs: readonly Blob[], shownLink = album.link) {
 
 describe("the view of a blob list", () => {
   it("has a blob an item, with what it reads as and its size", async () => {
-    const view = await viewOf([album, photo, writtenToPhoto, misfit, cutShort, ...albumSchema.blobs]);
+    const view = await viewOf([album, photo, writtenToPhoto, misfit, cutShort, albumSchema, schemaRoot]);
     const sizeOf = ({ bytes }: Blob) => `${bytes.length} bytes`;
     expect(textsOf(view, "li")).toEqual([
       `${album.link}rootshown` + `Album ${albumSchema.link}${sizeOf(album)}`,
@@ -43,7 +58,7 @@ describe("the view of a blob list", () => {
   });
 
   it("marks as shown, in words and as current, the blob of the link given, and no other", async () => {
-    const view = await viewOf([album, photo, writtenToPhoto, misfit, cutShort, ...albumSchema.blobs], photo.link);
+    const view = await viewOf([album, photo, writtenToPhoto, misfit, cutShort, albumSchema, schemaRoot], photo.link);
     expect(Array.from(view.querySelectorAll("li"), (item) => item.getAttribute("aria-current"))).toEqual([
       null,
       null,

@@ -58,7 +58,7 @@ describe("a mailbox", () => {
 
   it("is refused when its object holds another key than it is given", async () => {
     const { transport } = network.queue();
-    const object = encodeObject(mailboxSchema, { key: bob.publicKey, transport: new LinkValue(transport.link) });
+    const object = encodeObject(mailboxSchema, { key: bob.publicKey, transport: new LinkValue(transport) });
     const other = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(3));
     const key = await MailboxPublicKey.decode(other.publicKey);
     expect(() => new Mailbox(object, key, transport, network.transport)).toThrow(
@@ -68,7 +68,7 @@ describe("a mailbox", () => {
 
   it("is refused when its object does not link to the transport object it is given", async () => {
     const { transport } = network.queue();
-    const object = encodeObject(mailboxSchema, { key: bob.publicKey, transport: new LinkValue(transport.link) });
+    const object = encodeObject(mailboxSchema, { key: bob.publicKey, transport: new LinkValue(transport) });
     const key = await MailboxPublicKey.decode(bob.publicKey);
     const other = network.queue().transport;
     expect(() => new Mailbox(object, key, other, network.transport)).toThrow(

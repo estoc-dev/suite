@@ -1,4 +1,4 @@
-import { LinkValue, readObject } from "@estoc/object";
+import { DataObject, LinkValue } from "@estoc/object";
 import { perform } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
@@ -10,13 +10,15 @@ const alice = await publish(signer, { at: 0 });
 const mailbox = mailboxNamed("alice");
 const card = cardOf("Alice", mailbox);
 const signature = await signatures.sign(card, signer, alice);
-const request = { card: new LinkValue(signature.link) };
+const request = { card: new LinkValue(signature.object) };
 
 describe("Record Card", () => {
   it("records a Contact of the Signature of the card, and commits nothing else", async () => {
     const queryable = await queryableHolding(signature);
     const { result, commits } = await perform(tasksOver(queryable), recordCard, request);
-    expect((await readObject(queryable.store, result.data.contact.link, contactSchema)).data).toEqual(request);
+    expect(
+      new DataObject(await (await queryable.store.snapshot()).readObject(result.data.contact.link), contactSchema).data,
+    ).toEqual(request);
     expect(commits).toEqual([result.data.contact.link]);
     expect(await recordedStatementsIn(queryable)).toEqual(commits);
   });
@@ -37,7 +39,7 @@ describe("Record Card", () => {
   it("fails for a link to an object that is not a Signature, and records nothing", async () => {
     const queryable = await queryableHolding(alice, card);
     // @ts-expect-error the link of a request is to a Signature, and this one is to a Card
-    await expect(perform(tasksOver(queryable), recordCard, { card: new LinkValue(card.link) })).rejects.toThrow();
+    await expect(perform(tasksOver(queryable), recordCard, { card: new LinkValue(card) })).rejects.toThrow();
     expect(await recordedStatementsIn(queryable)).toEqual([]);
   });
 });

@@ -1,4 +1,4 @@
-import { blobsOf, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { encodeObject, type Link, LinkValue } from "@estoc/object";
 import { ascending, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { describe, expect, it } from "vitest";
 import {
@@ -29,8 +29,8 @@ describe("the notes of a store", () => {
     const queryable = newQueryable();
     const note = await write(queryable, "milk", 1000);
     const heldNote = noteAt(5);
-    await queryable.store.commit({ roots: [heldNote.link], blobs: blobsOf(heldNote) });
-    expect((await (await snapshotOf(queryable)).rowsOf(notes)).map(({ link }) => link)).toEqual([note]);
+    await queryable.store.commit({ roots: [heldNote] });
+    expect((await (await snapshotOf(queryable)).rowsOf(notes)).map(({ link }) => link)).toEqual([note.link]);
   });
 });
 
@@ -40,7 +40,7 @@ describe("the versions of a note", () => {
     const note = await write(queryable, "milk", 1000);
     await write(queryable, "call Bob", 1500);
     await revise(queryable, note, "milk, eggs", 2000);
-    const versions = noteVersions.rowsWhere("note", note);
+    const versions = noteVersions.rowsWhere("note", note.link);
     const texts: string[] = [];
     for (const { data } of await (await snapshotOf(queryable)).rowsInOrderOf(versions.orderedBy(ascending("at"))))
       texts.push(data.text);
@@ -67,7 +67,7 @@ describe("the current notes", () => {
     const note = await write(queryable, "milk", 1000);
     const latest = await revise(queryable, note, "milk, eggs", 3000);
     await revise(queryable, note, "milk, flour", 2000);
-    const current = await currentVersionOf(await snapshotOf(queryable), note);
+    const current = await currentVersionOf(await snapshotOf(queryable), note.link);
     expect(current?.link).toBe(latest);
     expect(await currentVersions(queryable)).toEqual([latest]);
   });
@@ -80,7 +80,7 @@ describe("the current notes", () => {
     ]) {
       const queryable = newQueryable();
       await record(queryable, note);
-      for (const text of texts) await revise(queryable, note.link, text, 2000);
+      for (const text of texts) await revise(queryable, note, text, 2000);
       expect((await currentVersionOf(await snapshotOf(queryable), note.link))?.data.text).toBe("milk, eggs");
       expect(await currentVersions(queryable)).toHaveLength(1);
     }
@@ -92,8 +92,8 @@ describe("the current notes", () => {
     const second = await write(queryable, "milk", 1000);
     await revise(queryable, second, "milk, eggs", 2000);
     const current = await snapshotOf(queryable);
-    expect((await currentVersionOf(current, first))?.data.text).toBe("milk");
-    expect((await currentVersionOf(current, second))?.data.text).toBe("milk, eggs");
+    expect((await currentVersionOf(current, first.link))?.data.text).toBe("milk");
+    expect((await currentVersionOf(current, second.link))?.data.text).toBe("milk, eggs");
     expect(await currentVersions(queryable)).toHaveLength(2);
   });
 
@@ -108,7 +108,7 @@ describe("the current notes", () => {
     const note = await write(queryable, "milk", 1000);
     const earlier = await snapshotOf(queryable);
     await revise(queryable, note, "milk, eggs", 2000);
-    expect((await currentVersionOf(earlier, note))?.data.text).toBe("milk");
-    expect((await currentVersionOf(await snapshotOf(queryable), note))?.data.text).toBe("milk, eggs");
+    expect((await currentVersionOf(earlier, note.link))?.data.text).toBe("milk");
+    expect((await currentVersionOf(await snapshotOf(queryable), note.link))?.data.text).toBe("milk, eggs");
   });
 });

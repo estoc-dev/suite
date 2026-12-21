@@ -1,26 +1,12 @@
-import { Caller } from "@estoc/channel";
 import { ed25519, identityKit } from "@estoc/identity";
 import { generateKey } from "@estoc/keyring";
-import {
-  AbsentBlob,
-  Blob,
-  DataObject,
-  encodeObject,
-  LinkValue,
-  ObjectValue,
-  objectFormat,
-  readObject,
-  type SchemaObject,
-  TaggedObject,
-} from "@estoc/object";
+import { Blob, DataObject, encodeObject, LinkValue, ObjectValue, objectFormat, type SchemaObject } from "@estoc/object";
 import { assert, describe, expect, it } from "vitest";
-import { performCall } from "../src/calls.ts";
 import { listedAction, Runtime, recordedStatementSchema } from "../src/index.ts";
 import {
   annotate,
   annotatedSchema,
   appListing,
-  channelEnds,
   clientOf,
   emptyQueryable,
   image,
@@ -73,35 +59,35 @@ describe("a client of a runtime that is given actions", () => {
     const request = encodeObject(generateKey.requestSchema, { scheme: ed25519.name });
 
     const { result, commits } = await client.performEncoded(request);
-    const { key } = new DataObject(new TaggedObject(result), generateKey.resultSchema).data;
+    const { key } = new DataObject(result, generateKey.resultSchema).data;
     expect(commits).toHaveLength(1);
     const [secretKey] = commits;
     assert.exists(secretKey);
     expect((await readStoreObject(client, secretKey, secretKeys.schema)).data.key.link).toBe(key.link);
     const records = await client.page("Records", 0, 10);
-    expect(
-      records.rows.map((row) => new DataObject(new TaggedObject(row), recordedStatementSchema).data.statement.link),
-    ).toEqual(commits);
+    expect(records.rows.map((row) => new DataObject(row, recordedStatementSchema).data.statement.link)).toEqual(
+      commits,
+    );
     expect(await queryable.store.get(request.link)).toBeUndefined();
     expect(await queryable.store.get(result.link)).toBeUndefined();
   });
 
   it("performs an action on the objects that the links of its request are to", async () => {
     const client = clientOf(await queryableOfNote(), appListing([], [listedAction(annotate)]));
-    const request = encodeObject(annotate.requestSchema, { note: new LinkValue(note.link), text: "seen" });
+    const request = encodeObject(annotate.requestSchema, { note: new LinkValue(note), text: "seen" });
 
     const { result, commits } = await client.performEncoded(request);
-    const { annotation } = new DataObject(new TaggedObject(result), annotatedSchema).data;
+    const { annotation } = new DataObject(result, annotatedSchema).data;
     expect(commits).toEqual([annotation.link]);
     expect((await readStoreObject(client, annotation.link, noteSchema)).data).toEqual({
       text: "seen",
-      image: new LinkValue(note.link),
+      image: new LinkValue(note),
     });
   });
 
   it("performs the action it is given on a request of that action, and reads its result as an object", async () => {
     const client = clientOf(await queryableOfNote(), appListing([], [listedAction(annotate)]));
-    const { result, commits } = await client.perform(annotate, { note: new LinkValue(note.link), text: "seen" });
+    const { result, commits } = await client.perform(annotate, { note: new LinkValue(note), text: "seen" });
     expect(result.schema.link).toBe(annotatedSchema.link);
     expect(commits).toEqual([result.data.annotation.link]);
     expect((await readStoreObject(client, result.data.annotation.link, noteSchema)).data.text).toBe("seen");
@@ -117,7 +103,7 @@ describe("a client of a runtime that is given actions", () => {
   it("performs an action in the environment it was listed with", async () => {
     const client = clientOf(emptyQueryable(), appListing([], [listedAction(tellTime, { clock: () => 9_000 })]));
     const { result, commits } = await client.performEncoded(encodeObject(tellTime.requestSchema, {}));
-    expect(new DataObject(new TaggedObject(result), tellTime.resultSchema).data).toEqual({ at: 9_000 });
+    expect(new DataObject(result, tellTime.resultSchema).data).toEqual({ at: 9_000 });
     expect(commits).toEqual([]);
   });
 
@@ -133,7 +119,7 @@ describe("a client of a runtime that is given actions", () => {
     const client = clientOf(queryable, appListing([], [listedAction(annotate)]));
     // why: a page writes a request with no types in hand, so a link of it can be to anything.
     const requestSchema: SchemaObject = annotate.requestSchema;
-    const request = encodeObject(requestSchema, { note: new LinkValue<unknown>(noteSchema.link), text: "seen" });
+    const request = encodeObject(requestSchema, { note: new LinkValue<unknown>(noteSchema), text: "seen" });
     await expect(client.performEncoded(request)).rejects.toThrow(`not to ${noteSchema.link}`);
     expect((await client.page("Blobs", 0, 10)).revision).toBe(1);
   });
@@ -151,25 +137,6 @@ describe("a client of a runtime that is given actions", () => {
     await expect(client.performEncoded(note)).rejects.toThrow(
       `no action takes a request written to ${noteSchema.link}`,
     );
-  });
-
-  it("has a request performed that it links to by a link alone where the store holds it, and is refused one that the store does not hold", async () => {
-    const queryable = await queryableOfNote();
-    const request = encodeObject(annotate.requestSchema, { note: new LinkValue(note.link), text: "seen" });
-    const [near, far] = channelEnds();
-    new Runtime(queryable, appListing([], [listedAction(annotate)])).serve(far);
-    const caller = new Caller(near);
-    const { revision } = await queryable.store.snapshot();
-    await expect(caller.call(performCall, { request: new LinkValue(request.link) })).rejects.toThrow(
-      new AbsentBlob(request.link).message,
-    );
-    expect((await queryable.store.snapshot()).revision).toBe(revision);
-
-    await queryable.store.commit({ roots: [request] });
-    const { data } = await caller.call(performCall, { request: new LinkValue(request.link) });
-    const [annotation] = data.commits;
-    assert.exists(annotation);
-    expect((await readObject(queryable.store, annotation.link, noteSchema)).data.text).toBe("seen");
   });
 
   it("is refused a request that is not an object, and is answered after it", async () => {

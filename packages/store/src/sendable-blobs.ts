@@ -1,4 +1,4 @@
-import { type Blob, taggedObjectOf } from "@estoc/object";
+import { type Blob, tryDecodeObject } from "@estoc/object";
 import { secretSchema } from "@estoc/schema";
 import { recordSchema } from "./record.ts";
 
@@ -11,7 +11,7 @@ import { recordSchema } from "./record.ts";
  */
 export function* sendableBlobs<B extends Blob>(blobs: Iterable<B>): Generator<B> {
   for (const blob of blobs) {
-    const type = taggedObjectOf(blob)?.type;
+    const type = tryDecodeObject(blob)?.type;
     if (type === secretSchema.link) throw new Error(`${blob.link} is a Secret, which is not sent`);
     if (type === recordSchema.link) throw new Error(`${blob.link} is a Record, which is not sent`);
     yield blob;

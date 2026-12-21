@@ -1,5 +1,13 @@
-import { type DataObject, encodeObject, type SchemaObject } from "@estoc/object";
-import { FunctionTable, type Queryable, type Rows, type SnapshotReads } from "@estoc/query";
+import {
+  Blob,
+  DataObject,
+  ObjectValue,
+  objectFormat,
+  type Reader,
+  type SchemaObject,
+  TaggedObject,
+} from "@estoc/object";
+import { FunctionTable, LinkedRows, type Queryable, type Rows, type SnapshotReads } from "@estoc/query";
 import type { Snapshot, SqliteStore, Store } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
 import { TablesBackend } from "./tables-backend.ts";
@@ -31,20 +39,21 @@ export class TableQueryable implements Queryable {
   readsAt(snapshot: Snapshot): SnapshotReads {
     if (!snapshot.isOf(this.store))
       throw new Error("the snapshot is of another store than the one this queryable reads");
-    const { revision } = snapshot;
     return {
-      rowsOf: (rows) => this.#rowsAtRevision(revision, rows),
-      rowCountOf: (rows) => this.#backend.rowCountOf(rows, revision),
+      rowsOf: (rows) => this.#rowsAt(snapshot, rows),
+      rowCountOf: (rows) => this.#backend.rowCountOf(rows, snapshot),
     };
   }
 
-  async #rowsAtRevision<F extends SchemaObject>(revision: number, rowsRead: Rows<F>): Promise<DataObject<F>[]> {
+  async #rowsAt<F extends SchemaObject>(snapshot: Snapshot, rowsRead: Rows<F>): Promise<DataObject<F>[]> {
     const { rowSchema } = rowsRead;
-    const rows = await this.#backend.rowsOf(rowsRead, revision);
+    const linkedRows = new LinkedRows(rowsRead, (rows) => this.#rowsAt(snapshot, rows));
+    const linkedBlobs: Reader = { get: async (link) => (await snapshot.get(link)) ?? linkedRows.get(link) };
+    const rows = await this.#backend.rowsOf(rowsRead, snapshot);
     return rows.map(({ source, data }) => {
-      const row = encodeObject(rowSchema, rowSchema.validate(data));
-      if (row.link !== source) throw new Error(`the row kept under ${source} is another object`);
-      return row;
+      const blob = new Blob(objectFormat.encode(new ObjectValue(rowSchema.link, data)));
+      if (blob.link !== source) throw new Error(`the row kept under ${source} is another object`);
+      return new DataObject(new TaggedObject(blob, linkedBlobs), rowSchema);
     });
   }
 }

@@ -43,11 +43,7 @@ function openUntilFinishedIn(folder: string) {
   return connection;
 }
 
-const write = (store: Store, ...ats: readonly number[]) =>
-  store.commit({
-    roots: ats.map((at) => entryAt(at).link),
-    blobs: [...ats.map(entryAt), ...entry.blobs],
-  });
+const write = (store: Store, ...ats: readonly number[]) => store.commit({ roots: ats.map(entryAt) });
 
 /** why: on another thread, as what waits for the write holds the one it is on. */
 async function startWritingElsewhere(folder: string): Promise<void> {

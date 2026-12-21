@@ -9,6 +9,6 @@ export const generateKey = actionOver(
   schema("Generated Key", { key: link() }),
   async ({ scheme }, tasks) => {
     const key = await tasks.run(new GenerateKeyTask(curveSchemeNamed(scheme)));
-    return { key: new LinkValue(key.link) };
+    return { key: new LinkValue(key.object) };
   },
 );

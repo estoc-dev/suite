@@ -1,4 +1,4 @@
-import { type DataObject, encodeObject, LinkValue, type SchemaObject } from "@estoc/object";
+import { type DataObject, encodeObject, Reference, type SchemaObject } from "@estoc/object";
 import { ascending, committedBlobs, descending, heldBlobs, type Rows, recordedStatements } from "@estoc/query";
 import { integer, link, schema } from "@estoc/schema";
 import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
@@ -22,8 +22,8 @@ const notes = heldBlobs.rowsOf(note);
 type Note = DataObject<typeof note>;
 
 const thread = schema("Thread", {});
-const [one, other] = [new LinkValue<unknown>(note), new LinkValue<unknown>(thread)] as const;
-const noteIn = (thread: LinkValue<unknown>, at: number): Note => encodeObject(note, { thread, at });
+const [one, other] = [new Reference<unknown>(note), new Reference<unknown>(thread)] as const;
+const noteIn = (thread: Reference<unknown>, at: number): Note => encodeObject(note, { thread, at });
 
 const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase()));
 
@@ -109,13 +109,13 @@ describe("the rows read at a snapshot", () => {
       latestAmongThreads.blobsLinkedAt("row").rowsOf(note),
     ];
     const first = noteIn(one, 1);
-    const inFirst = noteIn(new LinkValue(first), 3);
+    const inFirst = noteIn(new Reference(first), 3);
     const commits = [
       (store: Store) => hold(store, first),
       (store: Store) => hold(store, noteIn(one, 3), noteIn(other, 2)),
       (store: Store) => hold(store, noteIn(other, 5), noteIn(one, 2), inFirst),
       (store: Store) => record(store, first),
-      (store: Store) => hold(store, noteIn(new LinkValue(inFirst), 1)),
+      (store: Store) => hold(store, noteIn(new Reference(inFirst), 1)),
     ];
 
     async function rowsReadEachTime() {

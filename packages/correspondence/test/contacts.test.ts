@@ -1,5 +1,5 @@
 import type { Signature, signatureSchema } from "@estoc/identity";
-import { DataObject, encodeObject, LinkValue, type TaggedObject } from "@estoc/object";
+import { DataObject, encodeObject, Reference, type TaggedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { perform } from "@estoc/task";
@@ -35,7 +35,7 @@ const signedBy = (card: TaggedObject, by = aliceKey, signedIdentity = alice) =>
   signatures.sign(card, by.signer, signedIdentity);
 
 const record = (card: DataObject<typeof signatureSchema>, queryable: Queryable) =>
-  perform(tasksOver(queryable), recordCard, { card: new LinkValue(card) });
+  perform(tasksOver(queryable), recordCard, { card: new Reference(card) });
 
 describe("the contacts of a store", () => {
   const { identifier } = alice.identity;
@@ -43,7 +43,7 @@ describe("the contacts of a store", () => {
   it("list the signer, the name and the mailbox of a card that another store made and this one recorded", async () => {
     const [aliceQueryable, bobQueryable] = [await queryableHolding(alice, home), newQueryable()];
     await recordSecretKey(aliceQueryable.store, aliceKey);
-    const request = { actor: new LinkValue(alice.object), name: "Alice", mailbox: new LinkValue(home) };
+    const request = { actor: new Reference(alice.object), name: "Alice", mailbox: new Reference(home) };
     const written = (await perform(tasksOver(aliceQueryable), makeCard, request)).result.data.card;
     const card = new DataObject(
       await (await aliceQueryable.store.snapshot()).readObject(written.link),
@@ -105,8 +105,8 @@ describe("the contacts of a store", () => {
   it("list no recorded Signature over a Card that does not verify", async () => {
     const overWorkCard = await signatures.sign(workCard, aliceKey.signer, alice);
     const retargeted = encodeObject(signatures.schema, {
-      signedIdentity: new LinkValue(alice.object),
-      object: new LinkValue(homeCard),
+      signedIdentity: new Reference(alice.object),
+      object: new Reference(homeCard),
       signature: overWorkCard.signature,
     });
     const queryable = await queryableHolding(retargeted);
@@ -118,7 +118,7 @@ describe("the contacts of a store", () => {
     const misfit = encodeObject(cardSchema, {
       name: "Alice",
       // biome-ignore lint/nursery/noUnsafeTypeAssertion: a card written elsewhere can link under mailbox to an object of another schema.
-      mailbox: new LinkValue(alice.object) as LinkValue<never>,
+      mailbox: new Reference(alice.object) as Reference<never>,
       at: 0,
     });
     const [misfitCard, card] = [await signedBy(misfit), await signedBy(homeCard)];

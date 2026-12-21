@@ -1,5 +1,5 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { Blob, Closure, DataObject, encodeObject, LinkValue, schemaRoot, TaggedObject } from "@estoc/object";
+import { Blob, Closure, DataObject, encodeObject, Reference, schemaRoot, TaggedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { inboundSchema, perform, Tasks } from "@estoc/task";
@@ -45,8 +45,8 @@ describe("a client of a runtime", () => {
     const client = clientOf(await queryableOfNote());
     const writtenSchema = schema("Written On The Page", { text: string() });
     const writtenObject = encodeObject(writtenSchema, { text: "the store does not hold it" });
-    const storeNote = new LinkValue(await client.readObject(note.link));
-    const pageNote = new LinkValue(writtenObject);
+    const storeNote = new Reference(await client.readObject(note.link));
+    const pageNote = new Reference(writtenObject);
     const pairSchema = schema("Pair", { storeNote: link(), pageNote: link() });
 
     for (const data of [
@@ -73,7 +73,7 @@ describe("a client of a runtime", () => {
 
   it("is refused the bundle file of a root whose closure holds a Secret, which it reads as a blob", async () => {
     const secret = encodeObject(secretSchema, { bytes: new Uint8Array(32).fill(1) });
-    const keeper = encodeObject(noteSchema, { text: "links to a secret", image: new LinkValue(secret) });
+    const keeper = encodeObject(noteSchema, { text: "links to a secret", image: new Reference(secret) });
     const queryable = emptyQueryable();
     await queryable.store.commit({ roots: [keeper] });
 
@@ -96,7 +96,7 @@ describe("Receive Bundle File", () => {
       await (await queryable.store.snapshot()).readObject(result.data.inbound.link),
       inboundSchema,
     );
-    expect(inbound.data).toEqual({ bundle: new LinkValue(note), at: 7_000 });
+    expect(inbound.data).toEqual({ bundle: new Reference(note), at: 7_000 });
     expect(commits).toEqual([note.link, inbound.link]);
     expect(await recordedStatementsIn(queryable)).toEqual([inbound.link]);
     expect(

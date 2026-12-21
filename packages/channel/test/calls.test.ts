@@ -8,9 +8,9 @@ import {
   type DataOf,
   encodeObject,
   type Link,
-  LinkValue,
   ObjectValue,
   objectFormat,
+  Reference,
   readObject,
   type SchemaObject,
   schemaRoot,
@@ -38,7 +38,7 @@ const reversalCall = {
 const reverseBlob = ({ bytes }: Blob) => new Blob(bytes.toReversed());
 
 const reversalAnswer = answerTo(reversalCall, async (parameters) => ({
-  reversedBlob: new LinkValue(reverseBlob(await parameters.readLinkedBlob(parameters.data.blob.link))),
+  reversedBlob: new Reference(reverseBlob(await parameters.readLinkedBlob(parameters.data.blob.link))),
 }));
 
 const pairSchema = schema("Pair", { left: integer(), right: integer() });
@@ -106,7 +106,7 @@ describe("a caller", () => {
     const [near, far] = channelEnds();
     answerCalls(far, [reversalAnswer]);
     const blob = new Blob(Uint8Array.of(1, 2, 3));
-    const result = await new Caller(near).call(reversalCall, { blob: new LinkValue(blob) });
+    const result = await new Caller(near).call(reversalCall, { blob: new Reference(blob) });
     expect(await result.readLinkedBlob(result.data.reversedBlob.link)).toEqual(new Blob(Uint8Array.of(3, 2, 1)));
   });
 
@@ -120,7 +120,7 @@ describe("a caller", () => {
       }),
     ]);
     const pair = encodeObject(pairSchema, { left: 1, right: 2 });
-    await new Caller(near).call(sumCall, { pair: new LinkValue(pair) });
+    await new Caller(near).call(sumCall, { pair: new Reference(pair) });
     const { blobs } = await closures.promise;
     expect([...blobs.keys()].sort()).toEqual(
       [
@@ -128,7 +128,7 @@ describe("a caller", () => {
         pairSchema,
         schemaRoot,
         sumCall.parameters,
-        encodeObject(sumCall.parameters, { pair: new LinkValue(pair) }),
+        encodeObject(sumCall.parameters, { pair: new Reference(pair) }),
       ]
         .map(({ link }) => link)
         .sort(),
@@ -386,7 +386,7 @@ describe("the ends of a channel that are given the blobs that both hold", () => 
     result: schema("Echo Result", { object: link<DataObject>() }),
   };
   const echoAnswer = answerTo(echoCall, async (parameters) => ({
-    object: new LinkValue(await readObject(parameters, parameters.data.object.link, pairSchema)),
+    object: new Reference(await readObject(parameters, parameters.data.object.link, pairSchema)),
   }));
 
   it("attach neither a blob that the other is known to hold nor what it links to, and read them of those blobs", async () => {
@@ -396,7 +396,7 @@ describe("the ends of a channel that are given the blobs that both hold", () => 
     const sentReplies: Uint8Array[] = [];
     answerCalls(channelNoting(far, sentReplies), [echoAnswer], sharedBlobs);
     const caller = new Caller(channelNoting(near, sentCalls), sharedBlobs);
-    const result = await caller.call(echoCall, { object: new LinkValue(pair) });
+    const result = await caller.call(echoCall, { object: new Reference(pair) });
     expect((await readObject(result, result.data.object.link, pairSchema)).data).toEqual(pair.data);
     const pairLinks = [pair, pairSchema, schemaRoot].map(({ link }) => link);
     expect(attachedLinks(sentCalls[0], pairLinks)).toEqual([]);
@@ -411,7 +411,7 @@ describe("the ends of a channel that are given the blobs that both hold", () => 
       get: (link) => (link === pair.link ? pair : undefined),
       isKnownToHold: () => false,
     });
-    expect((await caller.call(sumCall, { pair: new LinkValue(pair) })).data).toEqual({ sum: 3 });
+    expect((await caller.call(sumCall, { pair: new Reference(pair) })).data).toEqual({ sum: 3 });
     expect(attachedLinks(sentCalls[0], [pair.link])).toEqual([pair.link]);
   });
 

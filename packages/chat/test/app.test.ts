@@ -4,7 +4,7 @@ import { portChannel } from "@estoc/channel";
 import { makeCard, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
 import { ed25519, type signatureSchema, type signedIdentitySchema } from "@estoc/identity";
 import { createIdentity } from "@estoc/keyring";
-import { type DataObject, type Link, LinkValue } from "@estoc/object";
+import { type DataObject, type Link, Reference } from "@estoc/object";
 import { FunctionTable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -37,8 +37,8 @@ function pageOfChat(): Client {
   return new Client(channel);
 }
 
-type Actor = LinkValue<DataObject<typeof signedIdentitySchema>>;
-type Card = LinkValue<DataObject<typeof signatureSchema>>;
+type Actor = Reference<DataObject<typeof signedIdentitySchema>>;
+type Card = Reference<DataObject<typeof signatureSchema>>;
 
 async function makeCardAt(origin: string, page: Client, name: string): Promise<void> {
   const actor = (await page.perform(createIdentity, { scheme: ed25519.name })).result.data.signedIdentity;
@@ -59,7 +59,7 @@ async function writtenCardAt(page: Client): Promise<{ actor: Actor; identifier: 
 async function recordCardInFile(file: Uint8Array, page: Client) {
   const { result } = await page.perform(receiveBundleFile, { file });
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: `recordCard` reads the root as a card of `signatureSchema`, and refuses one of another schema.
-  await page.perform(recordCard, { card: result.data.root as LinkValue<DataObject<typeof signatureSchema>> });
+  await page.perform(recordCard, { card: result.data.root as Reference<DataObject<typeof signatureSchema>> });
   const { rows } = await page.rowsOf(contactsList, 0);
   const [contact, ...others] = rows;
   assert.exists(contact);
@@ -67,7 +67,7 @@ async function recordCardInFile(file: Uint8Array, page: Client) {
   return contact.data;
 }
 
-async function sayText(page: Client, actor: Actor, to: LinkValue<unknown>, text: string): Promise<void> {
+async function sayText(page: Client, actor: Actor, to: Reference<unknown>, text: string): Promise<void> {
   const { message } = (await page.perform(writeTextMessage, { actor, to, text })).result.data;
   await page.perform(sendMessage, { message });
 }
@@ -169,7 +169,7 @@ describe("two pages of the chat app that each opened a mailbox at one carrier, o
     await expect.poll(() => givenCardsAt(alicePage)).toEqual([[b, a, bob.card.link, "Bob", false]]);
     expect((await alicePage.rowsOf(contactsList, 0)).rows).toEqual([]);
 
-    await sayText(alicePage, alice.actor, new LinkValue(await alicePage.readBlob(b)), "hi Bob");
+    await sayText(alicePage, alice.actor, new Reference(await alicePage.readBlob(b)), "hi Bob");
     await expect.poll(() => chatMessagesAt(bobPage)).toEqual([[a, b, "hi Bob", false]]);
     await sayText(bobPage, bob.actor, aliceAtBob.identifier, "hi Alice");
     await expect

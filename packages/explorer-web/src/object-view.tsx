@@ -8,7 +8,7 @@ import {
   schemaOf,
   UncheckedObject,
 } from "@estoc/inspector";
-import { type Link, LinkValue, MisfitObject, typeNameOf, type Value } from "@estoc/object";
+import { type Link, MisfitObject, Reference, typeNameOf, type Value } from "@estoc/object";
 import { Fragment, type ReactNode } from "react";
 import type { Reading } from "./reading.ts";
 import { ReadingView } from "./reading-view.tsx";
@@ -19,7 +19,7 @@ import { linkView, valueView } from "./value-view.tsx";
 // map holds is shown under it.
 function heldView(value: Value, partCount: number): ReactNode {
   if (typeof value === "string") return <span className="mono string">{JSON.stringify(value)}</span>;
-  if (value instanceof LinkValue) return linkView(value.link);
+  if (value instanceof Reference) return linkView(value.link);
   if (Array.isArray(value)) return <span className="muted">array · {quantityOf(partCount, "item", "items")}</span>;
   return valueView(value);
 }

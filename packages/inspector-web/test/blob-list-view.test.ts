@@ -4,9 +4,9 @@ import {
   Blob,
   Closure,
   encodeObject,
-  LinkValue,
   ObjectValue,
   objectFormat,
+  Reference,
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
@@ -29,8 +29,8 @@ const writtenToPhoto = new TaggedObject(
   new Map([[photo.link, photo]]),
 );
 const album = encodeObject(albumSchema, {
-  cover: new LinkValue(photo),
-  pages: [writtenToPhoto, misfit, cutShort].map((blob) => new LinkValue(blob)),
+  cover: new Reference(photo),
+  pages: [writtenToPhoto, misfit, cutShort].map((blob) => new Reference(blob)),
 });
 
 const textsOf = (view: HTMLElement, selector: string) =>

@@ -1,6 +1,6 @@
 import { encodeMarkdownBody, postSchema } from "@estoc/blog";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { Blob, encodeObject, LinkValue } from "@estoc/object";
+import { Blob, encodeObject, Reference } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, joinedBatch, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -30,7 +30,7 @@ async function writePost(store: Store, day: number, text: string): Promise<void>
   const post = encodeObject(postSchema, {
     title: `Post ${day + 1}`,
     publishedOn: new Date(at).toISOString().slice(0, 10),
-    body: new LinkValue(body),
+    body: new Reference(body),
   });
   await store.commit(joinedBatch({ roots: [post] }, writtenObjectsOf([post], at)));
 }
@@ -47,7 +47,7 @@ async function writeSample(store: Store): Promise<void> {
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="3"/></svg>',
     ),
   );
-  const photo = encodeObject(photoSchema, { caption: "A circle", image: new LinkValue(image) });
+  const photo = encodeObject(photoSchema, { caption: "A circle", image: new Reference(image) });
   await store.commit(joinedBatch({ roots: [photo] }, writtenObjectsOf([photo], firstDay + 121 * DAY)));
 
   const { publish, secretKeys, signatures } = identityKit;

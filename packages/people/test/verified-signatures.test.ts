@@ -1,5 +1,5 @@
 import { ed25519, type Signature } from "@estoc/identity";
-import { Blob, encodeObject, LinkValue, ObjectValue, objectFormat, schemaRoot, TaggedObject } from "@estoc/object";
+import { Blob, encodeObject, ObjectValue, objectFormat, Reference, schemaRoot, TaggedObject } from "@estoc/object";
 import { FunctionTable, heldBlobs, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
@@ -36,11 +36,11 @@ async function signatureBy(fill: number, object: Blob): Promise<Signature> {
 }
 
 const rowOf = ({ object, signedIdentity, key }: Signature, signedObject: Blob): VerifiedSignatureData => ({
-  identifier: new LinkValue(signedIdentity.identity.root.object),
-  signedIdentity: new LinkValue(signedIdentity.object),
-  signature: new LinkValue(object),
-  object: new LinkValue(signedObject),
-  key: new LinkValue(key.object),
+  identifier: new Reference(signedIdentity.identity.root.object),
+  signedIdentity: new Reference(signedIdentity.object),
+  signature: new Reference(object),
+  object: new Reference(signedObject),
+  key: new Reference(key.object),
 });
 
 async function queryableHolding(roots: readonly TaggedObject[]): Promise<Queryable> {
@@ -51,8 +51,8 @@ async function queryableHolding(roots: readonly TaggedObject[]): Promise<Queryab
 
 const retargeted = ({ signedIdentity, signature }: Signature, object: Blob) =>
   encodeObject(signatures.schema, {
-    signedIdentity: new LinkValue(signedIdentity.object),
-    object: new LinkValue(object),
+    signedIdentity: new Reference(signedIdentity.object),
+    object: new Reference(object),
     signature,
   });
 

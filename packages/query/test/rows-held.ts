@@ -1,4 +1,4 @@
-import { Blob, type DataObject, type DataOf, encodeObject, LinkValue, type SchemaObject } from "@estoc/object";
+import { Blob, type DataObject, type DataOf, encodeObject, Reference, type SchemaObject } from "@estoc/object";
 import { BlobsBackend, type SqliteStore, Store } from "@estoc/store";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { heldBlobs, type OrderingField, type Queryable, rowsInOrderOf } from "../src/index.ts";
@@ -6,7 +6,7 @@ import { heldBlobs, type OrderingField, type Queryable, rowsInOrderOf } from "..
 const encoder = new TextEncoder();
 const [here, there] = [new Blob(encoder.encode("here")), new Blob(encoder.encode("there"))];
 
-export const [toHere, toThere] = [new LinkValue(here), new LinkValue(there)];
+export const [toHere, toThere] = [new Reference(here), new Reference(there)];
 
 export async function heldRowsInOrder<S extends SchemaObject, N extends keyof DataOf<S> & string>(
   queryableOn: (store: SqliteStore) => Queryable,

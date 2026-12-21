@@ -4,8 +4,8 @@ import {
   type DataObject,
   type DataOf,
   encodeObject,
-  LinkValue,
   objectFitting,
+  Reference,
   type SchemaObject,
   schemaRoot,
 } from "@estoc/object";
@@ -46,7 +46,7 @@ type Card = DataObject<typeof card>;
 const here = new Blob(new TextEncoder().encode("here"));
 
 const cardOf = (data: Partial<DataOf<typeof card>>): Card =>
-  encodeObject(card, { at: 0, to: new LinkValue(here), name: "", ...data });
+  encodeObject(card, { at: 0, to: new Reference(here), name: "", ...data });
 
 const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase()));
 
@@ -292,8 +292,8 @@ describe("the rows joined where fields hold the same that a table queryable read
     const queryable = new TableQueryable(store);
     const [here1, there1, there2] = [
       cardOf({ at: 1 }),
-      cardOf({ at: 1, to: new LinkValue(card) }),
-      cardOf({ at: 2, to: new LinkValue(card) }),
+      cardOf({ at: 1, to: new Reference(card) }),
+      cardOf({ at: 2, to: new Reference(card) }),
     ];
     await hold(store, here1, there1, there2);
     const ofEach = cards
@@ -393,7 +393,7 @@ describe("the rows given of each group that a table queryable reads", () => {
     const store = newStore();
     const queryable = new TableQueryable(store);
     const [first, second] = [cardOf({ at: 1 }), cardOf({ at: 2 })];
-    const linking = [first, second].map((linked, at) => cardOf({ at: 10 + at, to: new LinkValue(linked) }));
+    const linking = [first, second].map((linked, at) => cardOf({ at: 10 + at, to: new Reference(linked) }));
     await hold(store, first, second, ...linking);
     const joinedRows = cards.groupedBy("at").rowsOfEachGroup((group) => group.rowsJoinedAt("to", cards));
     expect(await queryable.readsAt(await store.snapshot()).rowCountOf(joinedRows)).toBe(2);
@@ -574,7 +574,7 @@ describe("the table of the rows a function gives", () => {
 describe("the table of the links that blobs hold", () => {
   const pointer = schema("Pointer", { to: link() });
   const pointers = heldBlobs.rowsOf(pointer);
-  const pointerTo = (linked: DataObject) => encodeObject(pointer, { to: new LinkValue(linked) });
+  const pointerTo = (linked: DataObject) => encodeObject(pointer, { to: new Reference(linked) });
 
   it("is made as rows joined at the links or at the closure of what they link to are first read, and for no other join", async () => {
     const store = newStore();

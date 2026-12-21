@@ -5,8 +5,8 @@ import {
   type FieldValuesOf,
   itemsOf,
   type LinkItem,
-  type LinkValue,
   memberOf,
+  type Reference,
   type SchemaObject,
 } from "@estoc/object";
 import { type IntegerItem, integer, link, schema, string } from "@estoc/schema";
@@ -72,7 +72,7 @@ class RowsUnnestedAt<S extends SchemaObject = SchemaObject> extends CollectionDe
 
 export { RowsUnnestedAt };
 
-export type LinkedByItemsAt<F extends FieldValues, N extends keyof F> = F[N] extends readonly LinkValue<infer T>[]
+export type LinkedByItemsAt<F extends FieldValues, N extends keyof F> = F[N] extends readonly Reference<infer T>[]
   ? T
   : unknown;
 

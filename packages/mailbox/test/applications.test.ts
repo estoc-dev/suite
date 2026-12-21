@@ -8,7 +8,7 @@ import {
   SoftwareSigner,
   solanaOffchain,
 } from "@estoc/identity";
-import { type DataObject, encodeObject, LinkValue, readObject, type SchemaObject } from "@estoc/object";
+import { type DataObject, encodeObject, Reference, readObject, type SchemaObject } from "@estoc/object";
 import { link, optional, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
 import { type Mailbox, MailboxKey, readMailbox } from "../src/index.ts";
@@ -85,7 +85,7 @@ describe("a chat line", () => {
   });
 
   it("written to Bob shows at Carol's that it is not for her", async () => {
-    const line = encodeObject(chat, { to: new LinkValue(keys.encode(bob.publicKey).object), text: "lunch at noon?" });
+    const line = encodeObject(chat, { to: new Reference(keys.encode(bob.publicKey).object), text: "lunch at noon?" });
     const { receivedBundle, passedBundle } = await passOn(line);
     expect((await readChat(receivedBundle, identities.encode(bob.publicKey, { at: 0 }))).forReader).toBe(true);
     expect((await readChat(passedBundle, identities.encode(carol.publicKey, { at: 0 }))).forReader).toBe(false);
@@ -104,7 +104,7 @@ describe("a one-time invitation", () => {
     const { link } = inviter.mailbox;
     const answer = async (guest: SoftwareSigner) => {
       const mailbox = await readMailbox(inviter.mailbox, { transports: [network.transport] });
-      await sendSigned(mailbox, encodeObject(join, { invitation: new LinkValue(inviter.mailbox) }), guest);
+      await sendSigned(mailbox, encodeObject(join, { invitation: new Reference(inviter.mailbox) }), guest);
     };
     let isUsed = false;
     const letIn = async () => {
@@ -131,8 +131,8 @@ describe("a one-time invitation", () => {
 });
 
 type Sale = {
-  readonly buyer: LinkValue<unknown>;
-  readonly seller: LinkValue<unknown>;
+  readonly buyer: Reference<unknown>;
+  readonly seller: Reference<unknown>;
   readonly goods: string;
   readonly price: string;
 };
@@ -152,7 +152,7 @@ async function salesInForce(receivedBundles: readonly Bundle[]): Promise<Sale[]>
     record.identities.push(identity);
     signers.set(object.link, record);
   }
-  const signedBy = (identities: Identity[]) => (party: LinkValue<unknown>) =>
+  const signedBy = (identities: Identity[]) => (party: Reference<unknown>) =>
     identities.some((identity) => identity.identifier === party.link);
   return [...signers.values()]
     .filter(({ terms, identities }) => [terms.buyer, terms.seller].every(signedBy(identities)))
@@ -163,8 +163,8 @@ describe("a sale sent to a registry", () => {
   const buyer = signer(eip191, 6);
   const seller = signer(solanaOffchain, 7);
   const terms = encodeObject(sale, {
-    buyer: new LinkValue(keys.encode(buyer.publicKey).object),
-    seller: new LinkValue(keys.encode(seller.publicKey).object),
+    buyer: new Reference(keys.encode(buyer.publicKey).object),
+    seller: new Reference(keys.encode(seller.publicKey).object),
     goods: "one bicycle",
     price: "120.00 CAD",
   });

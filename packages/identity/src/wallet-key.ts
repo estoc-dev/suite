@@ -1,4 +1,4 @@
-import { DataObject, encodeObject, LinkValue, Model, readObject, type TaggedObject } from "@estoc/object";
+import { DataObject, encodeObject, Model, Reference, readObject, type TaggedObject } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import type { PublicKey } from "./key/interface.ts";
 import type { Key, Keys } from "./key/keys.ts";
@@ -30,7 +30,7 @@ export class WalletKeys {
 
   encode(publicKey: PublicKey): WalletKey {
     const key = this.#keys.encode(publicKey);
-    return new WalletKey(encodeObject(this.schema, { key: new LinkValue(key.object) }), key);
+    return new WalletKey(encodeObject(this.schema, { key: new Reference(key.object) }), key);
   }
 
   async read(object: TaggedObject): Promise<WalletKey> {

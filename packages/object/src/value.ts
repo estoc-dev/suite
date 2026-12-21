@@ -1,12 +1,12 @@
 import { tryDecodeObject } from "./decoded-object.ts";
-import { Blob, isLink, type Link } from "./link.ts";
+import { type Blob, isLink, type Link } from "./link.ts";
 import type { Reader } from "./reader.ts";
-import { HeldBlobs, refusalOfObjectBytes, TaggedObject } from "./tagged-object.ts";
+import { HeldBlobs, readTaggedBlob, refusalOfObjectBytes, TaggedObject } from "./tagged-object.ts";
 
 /**
  * - why: CBOR marks a link with a tag, so in memory it is a value of its own, and a string or bytes
  *   are what they are whatever they hold.
- * - why: apart from `LinkValue`, as bytes are written of a link alone, and what writes an object of a schema
+ * - why: apart from `Reference`, as bytes are written of a link alone, and what writes an object of a schema
  *   is given the blob that each link leads to.
  */
 export class BareLink {
@@ -18,38 +18,34 @@ export class BareLink {
   }
 }
 
-let readersOf: (value: UntypedLinkValue) => readonly Reader[];
+let readerOf: (reference: Reference<unknown>) => Reader;
 
-export class UntypedLinkValue extends BareLink {
-  readonly #readers: readonly Reader[];
+export class Reference<T> extends BareLink {
+  declare readonly link: Link<T>;
+  readonly #reader: Reader;
 
-  constructor(...source: [blob: Blob] | [link: Link<unknown>, readers: readonly Reader[]]) {
-    const [target, readers] = source;
-    if (target instanceof Blob) {
+  constructor(...source: [target: Blob & { readonly link: Link<T> }] | [link: Link<T>, reader: Reader]) {
+    if (source.length === 1) {
+      const [target] = source;
       if (!(target instanceof TaggedObject) && tryDecodeObject(target) !== undefined)
         throw refusalOfObjectBytes(target);
       super(target.link);
-      this.#readers = [new HeldBlobs([target])];
+      this.#reader = new HeldBlobs([target]);
     } else {
-      super(target);
-      this.#readers = readers ?? [];
+      const [link, reader] = source;
+      super(link);
+      this.#reader = reader;
     }
   }
 
+  read(): Promise<Blob> {
+    return readTaggedBlob(this.#reader, this.link);
+  }
+
   static {
-    readersOf = (value) => value.#readers;
+    readerOf = (reference) => reference.#reader;
   }
 }
-
-/**
- * why: `T` is kept out of the class, which TypeScript would resolve when it checks that data
- * holding the link is data of the format: two schemas whose objects link to each other would then
- * refer to themselves.
- */
-export type LinkValue<T> = UntypedLinkValue & { readonly link: Link<T> };
-
-// biome-ignore lint/nursery/noUnsafeTypeAssertion: the class takes no type parameter, so its constructor is given the one of `LinkValue<T>`, and only the blob that the link leads to.
-export const LinkValue = UntypedLinkValue as new <T>(blob: Blob & { readonly link: Link<T> }) => LinkValue<T>;
 
 export class ObjectValue {
   readonly type: Link<unknown>;
@@ -112,7 +108,7 @@ export function* linksIn(value: Value): Generator<Link<unknown>> {
 
 /** why: not exported from this package, so that what an object links to is read of the object. */
 export function* collectReaders(value: Value): Generator<Reader> {
-  for (const link of collectLinks(value)) if (link instanceof UntypedLinkValue) yield* readersOf(link);
+  for (const link of collectLinks(value)) if (link instanceof Reference) yield readerOf(link);
 }
 
 /**
@@ -121,7 +117,7 @@ export function* collectReaders(value: Value): Generator<Reader> {
  * array or map.
  */
 export function mergeReaders(item: Value, sameItem: Value): Value {
-  return item instanceof UntypedLinkValue && sameItem instanceof UntypedLinkValue
-    ? new UntypedLinkValue(item.link, [...readersOf(item), ...readersOf(sameItem)])
+  return item instanceof Reference && sameItem instanceof Reference
+    ? new Reference(item.link, new HeldBlobs([], [readerOf(item), readerOf(sameItem)]))
     : item;
 }

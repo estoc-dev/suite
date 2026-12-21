@@ -1,5 +1,5 @@
 import { signatureSchema } from "@estoc/identity";
-import { Blob, encodeObject, LinkValue, ObjectValue, objectFormat, schemaRoot, TaggedObject } from "@estoc/object";
+import { Blob, encodeObject, ObjectValue, objectFormat, Reference, schemaRoot, TaggedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { writtenObjectsOf } from "@estoc/task";
@@ -11,8 +11,8 @@ const noteSchema = schema("Note", { text: string() });
 const note = encodeObject(noteSchema, { text: "signed" });
 const signer = encodeObject(noteSchema, { text: "signer" });
 const signature = encodeObject(signatureSchema, {
-  signedIdentity: new LinkValue(signer),
-  object: new LinkValue(note),
+  signedIdentity: new Reference(signer),
+  object: new Reference(note),
   signature: new Uint8Array(64),
 });
 async function queryableHolding(): Promise<Queryable> {
@@ -27,7 +27,7 @@ describe("the recorded signatures", () => {
     await queryable.store.commit(writtenObjectsOf([signature], 1));
     await queryable.store.commit(writtenObjectsOf([signature], 2));
     expect(await dataIn(queryable, recordedSignatures)).toEqual([
-      { object: new LinkValue(note), signature: new LinkValue(signature) },
+      { object: new Reference(note), signature: new Reference(signature) },
     ]);
   });
 

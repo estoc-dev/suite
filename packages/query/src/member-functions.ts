@@ -3,8 +3,8 @@ import {
   checkObject,
   type DataObject,
   encodeObject,
-  LinkValue,
   objectFitting,
+  Reference,
   type SchemaObject,
   TaggedObject,
 } from "@estoc/object";
@@ -99,7 +99,7 @@ class HeldObjectOfObject extends DeclaredFunction<typeof HeldObjectOfObject.sche
     const object = checkObject(member);
     if (!(object instanceof TaggedObject)) return [];
     const schemaBlob = await object.readLinkedBlob(object.type);
-    return [encodeObject(heldObjectSchema, { schema: new LinkValue(schemaBlob), object: new LinkValue(object) })];
+    return [encodeObject(heldObjectSchema, { schema: new Reference(schemaBlob), object: new Reference(object) })];
   }
 
   membersOf(collection: Blobs): Rows<typeof heldObjectSchema> {

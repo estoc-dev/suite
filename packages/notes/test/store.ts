@@ -1,4 +1,4 @@
-import { DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
+import { DataObject, encodeObject, type Link, Reference } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -27,6 +27,6 @@ export async function revise(
   text: string,
   at: number,
 ): Promise<Link<NoteVersionObject>> {
-  const { result } = await perform(tasksAt(queryable, at), reviseNote, { note: new LinkValue(note), text });
+  const { result } = await perform(tasksAt(queryable, at), reviseNote, { note: new Reference(note), text });
   return result.data.version.link;
 }

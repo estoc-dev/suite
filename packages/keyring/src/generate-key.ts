@@ -1,4 +1,4 @@
-import { LinkValue } from "@estoc/object";
+import { Reference } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { actionOver } from "@estoc/task";
 import { curveSchemeNamed } from "./curve-scheme.ts";
@@ -9,6 +9,6 @@ export const generateKey = actionOver(
   schema("Generated Key", { key: link() }),
   async ({ scheme }, tasks) => {
     const key = await tasks.run(new GenerateKeyTask(curveSchemeNamed(scheme)));
-    return { key: new LinkValue(key.object) };
+    return { key: new Reference(key.object) };
   },
 );

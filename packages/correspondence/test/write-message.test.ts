@@ -1,5 +1,5 @@
 import { signedIdentitySchema } from "@estoc/identity";
-import { Blob, DataObject, LinkValue, objectFitting, type TaggedObject } from "@estoc/object";
+import { Blob, DataObject, objectFitting, Reference, type TaggedObject } from "@estoc/object";
 import { perform, writtenObjectSchema, writtenObjectsOf } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
@@ -77,7 +77,7 @@ describe("Write Message", () => {
     const request = {
       ...writeRequestOf(alice, bob, alice.card),
       // biome-ignore lint/nursery/noUnsafeTypeAssertion: a request written elsewhere can link under body to a blob that is no object.
-      body: new LinkValue(bytes) as LinkValue<TaggedObject>,
+      body: new Reference(bytes) as Reference<TaggedObject>,
     };
     await expect(writeFrom(alice, request)).rejects.toThrow();
     expect(await messagesIn(alice.queryable)).toEqual([]);
@@ -121,7 +121,7 @@ describe("Write Message", () => {
     const { alice, bob, body } = await aliceWithContactBob();
     await alice.queryable.store.commit({ roots: [bob.signedIdentity.object] });
     const revision = await revisionOf(alice.queryable);
-    const request = { ...writeRequestOf(alice, bob, body), actor: new LinkValue(bob.signedIdentity.object) };
+    const request = { ...writeRequestOf(alice, bob, body), actor: new Reference(bob.signedIdentity.object) };
     await expect(writeFrom(alice, request)).rejects.toThrow(bob.signedIdentity.link);
     expect(await revisionOf(alice.queryable)).toBe(revision);
   });

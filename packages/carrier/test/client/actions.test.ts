@@ -1,7 +1,7 @@
 import { encodeBundle } from "@estoc/bundle";
 import { mailboxKeySchema, mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { DataObject, type Link, type LinkValue, schemaRoot } from "@estoc/object";
+import { DataObject, type Link, type Reference, schemaRoot } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { RefusedBatch } from "@estoc/store";
 import { inboundSchema, perform, Tasks, writtenObjectSchema } from "@estoc/task";
@@ -24,7 +24,7 @@ async function clientAtCarrier() {
 }
 
 async function openInboxAndReadUrl(
-  offer: LinkValue<DataObject<typeof mailboxOfferSchema>>,
+  offer: Reference<DataObject<typeof mailboxOfferSchema>>,
   queryable: Queryable,
 ): Promise<URL> {
   const { mailbox } = (await perform(tasksOf(queryable), openInbox, { offer })).result.data;

@@ -10,10 +10,10 @@ import {
   type FieldValuesOf,
   type Link,
   type LinkItem,
-  LinkValue,
   ObjectValue,
   objectFormat,
   type Reader,
+  Reference,
   SchemaObject,
   schemaRoot,
   setOf,
@@ -101,7 +101,7 @@ const moment = schema("Moment", { at: integer() });
 
 type RowsOfAnyFields = { readonly query: CollectionQuery };
 
-const linkTo = ({ query }: RowsOfAnyFields | Grouping) => new LinkValue<unknown>(query.object);
+const linkTo = ({ query }: RowsOfAnyFields | Grouping) => new Reference<unknown>(query.object);
 
 type ObjectDeclaring<K extends CollectionQuery["of"]> = Extract<CollectionQuery, { readonly of: K }>["object"];
 
@@ -377,7 +377,7 @@ describe("the rows a function gives of each member", () => {
       data: {
         collection: linkTo(destinationBlobs),
         name: destinationOfObject.name,
-        rowSchema: new LinkValue(destination),
+        rowSchema: new Reference(destination),
       },
     });
   });
@@ -427,8 +427,8 @@ describe("rows joined at a link to others", () => {
   it("are of a schema that, given no types, holds on the right a link to anything, which the compiler checks", () => {
     const left = encodeObject(moment, { at: 1 });
     const reached = encodeObject(joinedRowSchema(), {
-      left: new LinkValue(left),
-      right: new LinkValue(schemaRoot),
+      left: new Reference(left),
+      right: new Reference(schemaRoot),
     });
     // @ts-expect-error the schema tells not that the right links to an object.
     const objectReached: Link<DataObject> = reached.data.right.link;
@@ -1173,7 +1173,7 @@ describe("rows read that hold an index", () => {
   const momentAt = (at: number) => encodeObject(moment, { at });
   const [first, second, third] = [momentAt(1), momentAt(2), momentAt(3)];
   const orderedRowOf = (index: number, row: DataObject<typeof moment>) =>
-    encodeObject(orderedRowSchema(), { index, row: new LinkValue(row) });
+    encodeObject(orderedRowSchema(), { index, row: new Reference(row) });
 
   it("are put in the order of their indexes, and the rows read are left as they came", () => {
     const read = [orderedRowOf(2, third), orderedRowOf(0, first), orderedRowOf(1, second)];
@@ -1593,13 +1593,13 @@ describe("rows declared", () => {
       readCollection(new TaggedObject(new Blob(blob.bytes), await readerOf(...others)));
     const linkOfBlob = ({ link }: Blob) => new BareLink(link);
 
-    const aParcel = encodeObject(parcel, { at: 1, to: new LinkValue(parcel), note: "", stops: [] });
+    const aParcel = encodeObject(parcel, { at: 1, to: new Reference(parcel), note: "", stops: [] });
     const late = parcels.rowsWhere("note", "late");
     const { query: lightRows } = light;
     const { query: lateRows } = late;
     assert(lightRows.of === "rowsWhere" && lateRows.of === "rowsWhere");
     const [two, lateNote] = [lightRows.value.object, lateRows.value.object];
-    const toTwo = new LinkValue<unknown>(two);
+    const toTwo = new Reference<unknown>(two);
     const joinedByAt = receipts.rowsJoinedWhere(parcels, sameAt);
     const ofEachGroup = parcels.groupedBy("to").rowsOfEachGroup((group) => group);
 
@@ -1673,13 +1673,13 @@ describe("rows declared", () => {
       const refusalOf = ({ link }: { readonly link: Link<unknown> }, told: string) =>
         `a query is declared with a link to ${link}, which leads to no ${told}`;
       const unreadType = ({ type }: TaggedObject) => `${type} is not a schema read here`;
-      const where = (rows: LinkValue<unknown>, value: LinkValue<unknown>) =>
+      const where = (rows: Reference<unknown>, value: Reference<unknown>) =>
         writtenAs(light, { rows, field: "weight", value });
       const sameFields = joinedByAt.query.of === "rowsJoinedWhere" ? joinedByAt.query.same[0] : undefined;
       assert.exists(sameFields);
       const values = "object of Link Digest, String, Integer, Boolean";
 
-      await expect(declaredBy(where(new LinkValue(aParcel), toTwo), aParcel, parcel, schemaRoot, two)).rejects.toThrow(
+      await expect(declaredBy(where(new Reference(aParcel), toTwo), aParcel, parcel, schemaRoot, two)).rejects.toThrow(
         unreadType(aParcel),
       );
       await expect(declaredBy(where(toTwo, toTwo), two)).rejects.toThrow(unreadType(two));
@@ -1687,29 +1687,29 @@ describe("rows declared", () => {
         declaredBy(where(linkTo(parcels), linkTo(heldBlobs)), ...collectQueryObjects(parcels)),
       ).rejects.toThrow(refusalOf(heldBlobs.query.object, values));
       await expect(
-        declaredBy(where(linkTo(parcels), new LinkValue(sameFields)), ...collectQueryObjects(parcels), sameFields),
+        declaredBy(where(linkTo(parcels), new Reference(sameFields)), ...collectQueryObjects(parcels), sameFields),
       ).rejects.toThrow(refusalOf(sameFields, values));
 
       const givenBy = (memberFunction: BareLink) =>
         writtenAs(parcels, { collection: linkTo(heldBlobs), function: memberFunction });
       await expect(
-        declaredBy(givenBy(new LinkValue(aParcel)), ...collectQueryObjects(heldBlobs), aParcel),
+        declaredBy(givenBy(new Reference(aParcel)), ...collectQueryObjects(heldBlobs), aParcel),
       ).rejects.toThrow(unreadType(aParcel));
       await expect(declaredBy(givenBy(linkTo(heldBlobs)), ...collectQueryObjects(heldBlobs))).rejects.toThrow(
         unreadType(heldBlobs.query.object),
       );
 
-      const ofSchema = (rowSchema: LinkValue<unknown>) => {
+      const ofSchema = (rowSchema: Reference<unknown>) => {
         const rowOfSchema = functionWrittenAs(parcels, { rowSchema });
         return [givenBy(linkOfBlob(rowOfSchema)), rowOfSchema, ...collectQueryObjects(heldBlobs)] as const;
       };
-      await expect(declaredBy(...ofSchema(new LinkValue(aParcel)), aParcel)).rejects.toThrow(
+      await expect(declaredBy(...ofSchema(new Reference(aParcel)), aParcel)).rejects.toThrow(
         refusalOf(aParcel, "schema of rows"),
       );
-      await expect(declaredBy(...ofSchema(new LinkValue(schemaRoot)), schemaRoot)).rejects.toThrow(
+      await expect(declaredBy(...ofSchema(new Reference(schemaRoot)), schemaRoot)).rejects.toThrow(
         refusalOf(schemaRoot, "schema of rows"),
       );
-      await expect(declaredBy(...ofSchema(new LinkValue(parcel)))).rejects.toThrow(
+      await expect(declaredBy(...ofSchema(new Reference(parcel)))).rejects.toThrow(
         `no blob is given for ${parcel.link}`,
       );
 
@@ -1722,10 +1722,10 @@ describe("rows declared", () => {
     });
 
     it("are refused as those declared here are, by the fields of the rows they read and by what they are told", async () => {
-      const noLinks = setOf<LinkValue<unknown>>([]);
+      const noLinks = setOf<Reference<unknown>>([]);
       const where = (field: string, value: DataObject) =>
         declaredBy(
-          writtenAs(light, { rows: linkTo(parcels), field, value: new LinkValue(value) }),
+          writtenAs(light, { rows: linkTo(parcels), field, value: new Reference(value) }),
           ...collectQueryObjects(parcels),
           value,
         );
@@ -1759,7 +1759,7 @@ describe("rows declared", () => {
       const heldObjectRows = heldObjects.objectRows();
       const ofBlobs = writtenAs(heldObjectRows, {
         collection: linkTo(heldBlobs),
-        function: new LinkValue<unknown>(functionOf(heldObjectRows).object),
+        function: new Reference<unknown>(functionOf(heldObjectRows).object),
       });
       await expect(declaredBy(ofBlobs, ...collectQueryObjects(heldObjectRows))).rejects.toThrow(
         "rows of Held Object are given of objects, and these are blobs",
@@ -1778,7 +1778,7 @@ describe("rows declared", () => {
       const comparedWith = (digest: Uint8Array) => {
         const value = encodeObject(linkDigest, { digest });
         return declaredBy(
-          writtenAs(toParcel, { rows: linkTo(parcels), field: "to", value: new LinkValue(value) }),
+          writtenAs(toParcel, { rows: linkTo(parcels), field: "to", value: new Reference(value) }),
           ...collectQueryObjects(parcels),
           value,
         );
@@ -1900,7 +1900,7 @@ describe("the collections that give the rows linked to under a field", () => {
   });
 
   it("are, of rows that are those of others, the ones that give what those link to", () => {
-    const here = encodeObject(destination, { to: new LinkValue(schemaRoot) });
+    const here = encodeObject(destination, { to: new Reference(schemaRoot) });
     expect(givingAt(links.rowsWhere("link", here.link), "link")).toEqual(linksOf(destinations));
     expect(givingAt(links.rowsOf(links.rowSchema), "link")).toEqual(linksOf(destinations));
     expect(givingAt(orderedLinks.collectionLinkedAt("row"), "link")).toEqual(linksOf(destinations));

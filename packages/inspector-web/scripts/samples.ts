@@ -7,9 +7,9 @@ import {
   Closure,
   encodeObject,
   type Link,
-  LinkValue,
   ObjectValue,
   objectFormat,
+  Reference,
   schemaRoot,
   setOf,
   type ValueMap,
@@ -46,9 +46,9 @@ const note = encodeObject(noteSchema, {
   at: 1763078400000,
   isDraft: false,
   key: Uint8Array.from({ length: 32 }, (_, index) => index * 7),
-  replies: [new LinkValue(reply)],
+  replies: [new Reference(reply)],
   tags: setOf(["second", "first", "third"]),
-  photo: new LinkValue(photo),
+  photo: new Reference(photo),
 });
 const cutReply = new Blob(reply.bytes.slice(0, -1));
 const noteWithCutReply = encodeObject(noteSchema, {
@@ -56,12 +56,12 @@ const noteWithCutReply = encodeObject(noteSchema, {
   at: 1763078400002,
   isDraft: false,
   key: Uint8Array.of(),
-  replies: [new LinkValue(cutReply)],
+  replies: [new Reference(cutReply)],
   tags: setOf([]),
 });
 const misfit = encodeUncheckedObject(noteSchema.link, {
   text: 7,
-  replies: [new LinkValue(reply), "a reply", [new LinkValue(reply)]],
+  replies: [new Reference(reply), "a reply", [new Reference(reply)]],
   tags: ["second", "first", "first"],
   title: "Hello",
 });
@@ -99,7 +99,7 @@ const post = encodeObject(postSchema, {
   title: "A post",
   description: "What a post links to.",
   publishedOn: "2026-10-20",
-  body: new LinkValue(body),
+  body: new Reference(body),
 });
 
 const { publish, signatures } = loadIdentity([ed25519]);
@@ -108,8 +108,8 @@ const agent = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2));
 const signedIdentity = await publish(root, { agents: [agent.publicKey], at: 1763078400000 });
 const signature = await signatures.sign(post, agent, signedIdentity);
 const unverifiedSignature = encodeObject(signatures.schema, {
-  signedIdentity: new LinkValue(signedIdentity.object),
-  object: new LinkValue(post),
+  signedIdentity: new Reference(signedIdentity.object),
+  object: new Reference(post),
   signature: signature.signature.map((byte, index) => (index === 1 ? byte ^ 1 : byte)),
 });
 

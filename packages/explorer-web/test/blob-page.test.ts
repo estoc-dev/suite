@@ -4,10 +4,10 @@ import {
   Blob,
   Closure,
   encodeObject,
-  LinkValue,
   ObjectValue,
   objectFormat,
   type Reader,
+  Reference,
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
@@ -119,8 +119,8 @@ describe("the reading of a blob", () => {
   it("is that the signature does not verify, for one whose bytes are altered", async () => {
     const bytes = signature.signature.map((byte, index) => (index === 1 ? byte ^ 1 : byte));
     const altered = encodeObject(signatureSchema, {
-      signedIdentity: new LinkValue(signedIdentity.object),
-      object: new LinkValue(body),
+      signedIdentity: new Reference(signedIdentity.object),
+      object: new Reference(body),
       signature: bytes,
     });
     expect(await readingAt(altered, await readClosureBlobs(signature.object))).toEqual({

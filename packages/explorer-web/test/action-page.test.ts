@@ -1,4 +1,4 @@
-import { BareLink, Blob, DataObject, encodeObject, LinkValue, schemaRoot } from "@estoc/object";
+import { BareLink, Blob, DataObject, encodeObject, Reference, schemaRoot } from "@estoc/object";
 import { array, boolean, integer, link, optional, schema, set, string } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
 import { fieldsTaking, readActionForms, readRequestOf } from "../src/action-page.ts";
@@ -96,15 +96,15 @@ describe("the request of a form", () => {
       await dataOf(greet, { words: " good day ", to: ` ${entry.link}\n`, others: `${other}\n  ${entry.link} ` }),
     ).toEqual({
       words: " good day ",
-      to: new LinkValue(entry),
-      others: [new LinkValue(otherBlob), new LinkValue(entry)],
+      to: new Reference(entry),
+      others: [new Reference(otherBlob), new Reference(entry)],
     });
   });
 
   it("leaves out an optional field that nothing is typed for, and holds no link where none is", async () => {
     expect(await dataOf(greet, { words: "", to: entry.link, note: " ", others: "\n" })).toEqual({
       words: "",
-      to: new LinkValue(entry),
+      to: new Reference(entry),
       others: [],
     });
   });

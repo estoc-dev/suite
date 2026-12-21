@@ -1,6 +1,6 @@
 import { ed25519, identityKit } from "@estoc/identity";
 import { generateKey } from "@estoc/keyring";
-import { Blob, DataObject, encodeObject, LinkValue, ObjectValue, objectFormat, type SchemaObject } from "@estoc/object";
+import { Blob, DataObject, encodeObject, ObjectValue, objectFormat, Reference, type SchemaObject } from "@estoc/object";
 import { assert, describe, expect, it } from "vitest";
 import { listedAction, Runtime, recordedStatementSchema } from "../src/index.ts";
 import {
@@ -74,20 +74,20 @@ describe("a client of a runtime that is given actions", () => {
 
   it("performs an action on the objects that the links of its request are to", async () => {
     const client = clientOf(await queryableOfNote(), appListing([], [listedAction(annotate)]));
-    const request = encodeObject(annotate.requestSchema, { note: new LinkValue(note), text: "seen" });
+    const request = encodeObject(annotate.requestSchema, { note: new Reference(note), text: "seen" });
 
     const { result, commits } = await client.performEncoded(request);
     const { annotation } = new DataObject(result, annotatedSchema).data;
     expect(commits).toEqual([annotation.link]);
     expect((await readStoreObject(client, annotation.link, noteSchema)).data).toEqual({
       text: "seen",
-      image: new LinkValue(note),
+      image: new Reference(note),
     });
   });
 
   it("performs the action it is given on a request of that action, and reads its result as an object", async () => {
     const client = clientOf(await queryableOfNote(), appListing([], [listedAction(annotate)]));
-    const { result, commits } = await client.perform(annotate, { note: new LinkValue(note), text: "seen" });
+    const { result, commits } = await client.perform(annotate, { note: new Reference(note), text: "seen" });
     expect(result.schema.link).toBe(annotatedSchema.link);
     expect(commits).toEqual([result.data.annotation.link]);
     expect((await readStoreObject(client, result.data.annotation.link, noteSchema)).data.text).toBe("seen");
@@ -119,7 +119,7 @@ describe("a client of a runtime that is given actions", () => {
     const client = clientOf(queryable, appListing([], [listedAction(annotate)]));
     // why: a page writes a request with no types in hand, so a link of it can be to anything.
     const requestSchema: SchemaObject = annotate.requestSchema;
-    const request = encodeObject(requestSchema, { note: new LinkValue<unknown>(noteSchema), text: "seen" });
+    const request = encodeObject(requestSchema, { note: new Reference<unknown>(noteSchema), text: "seen" });
     await expect(client.performEncoded(request)).rejects.toThrow(`not to ${noteSchema.link}`);
     expect((await client.page("Blobs", 0, 10)).revision).toBe(1);
   });

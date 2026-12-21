@@ -4,8 +4,8 @@ import {
   digestOf,
   encodeObject,
   type Implementation,
-  LinkValue,
   Model,
+  Reference,
   readObject,
   type TaggedObject,
 } from "@estoc/object";
@@ -69,7 +69,7 @@ export class SignedIdentities {
   async sign(root: Signer, content?: IdentityContent): Promise<SignedIdentity> {
     const identity = this.#identities.encode(root.publicKey, content);
     const signature = await root.sign(digestOf(identity.link));
-    const data = { identity: new LinkValue(identity.object), signature };
+    const data = { identity: new Reference(identity.object), signature };
     return new SignedIdentity(encodeObject(this.schema, data), identity);
   }
 }

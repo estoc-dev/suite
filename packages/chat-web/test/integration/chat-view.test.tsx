@@ -6,7 +6,7 @@ import { writeTextMessage } from "@estoc/chat";
 import { chatMessagesList, givenCardsList, writtenCardsList } from "@estoc/chat/app";
 import { makeCard, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
 import type { signatureSchema } from "@estoc/identity";
-import { type DataObject, type LinkValue, readObject } from "@estoc/object";
+import { type DataObject, type Reference, readObject } from "@estoc/object";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, assert, describe, expect, it, onTestFinished } from "vitest";
@@ -132,7 +132,7 @@ async function recordCardOf(other: Page, { client }: Page) {
   const { file } = await writtenCardAt(other);
   const { root } = (await client.perform(receiveBundleFile, { file })).result.data;
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: `recordCard` reads the root as a card of `signatureSchema`, and refuses one of another schema.
-  await client.perform(recordCard, { card: root as LinkValue<DataObject<typeof signatureSchema>> });
+  await client.perform(recordCard, { card: root as Reference<DataObject<typeof signatureSchema>> });
   return root;
 }
 

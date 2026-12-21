@@ -1,6 +1,6 @@
 import type { SignedIdentity } from "@estoc/identity";
 import { outboundSchema, send, UndeliveredMessage } from "@estoc/mailbox";
-import { DataObject, encodeObject, LinkValue, type TaggedObject } from "@estoc/object";
+import { DataObject, encodeObject, Reference, type TaggedObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { perform } from "@estoc/task";
 import { describe, expect, it } from "vitest";
@@ -35,7 +35,7 @@ const noteSchema = schema("Note", { text: string() });
 const noteOf = (text: string) => encodeObject(noteSchema, { text });
 
 const messageOf = (to: SignedIdentity, body: TaggedObject, at: number) =>
-  encodeObject(messageSchema, { to: new LinkValue(to.identity.root.object), body: new LinkValue(body), at });
+  encodeObject(messageSchema, { to: new Reference(to.identity.root.object), body: new Reference(body), at });
 
 const signedBy = (object: TaggedObject, by = aliceKey, signedIdentity = alice) =>
   signatures.sign(object, by.signer, signedIdentity);
@@ -84,8 +84,8 @@ describe("the messages of a store", () => {
   it("list no Signature over a Message that does not verify, beside one that does", async () => {
     const [overHello, signed] = [await signatures.sign(hello, aliceKey.signer, alice), await signedBy(toBob, laptop)];
     const retargeted = encodeObject(signatures.schema, {
-      signedIdentity: new LinkValue(alice.object),
-      object: new LinkValue(toBob),
+      signedIdentity: new Reference(alice.object),
+      object: new Reference(toBob),
       signature: overHello.signature,
     });
     const queryable = await queryableHolding(retargeted, signed);
@@ -124,9 +124,9 @@ describe("the messages of a store, as to whether it records an Outbound of each"
     return (await perform(from.tasks, writeMessage, writeRequestOf(from, to, body))).result.data.message;
   }
 
-  const sendRequestOf = <T>(message: LinkValue<T>, to: Correspondent) => ({
+  const sendRequestOf = <T>(message: Reference<T>, to: Correspondent) => ({
     root: message,
-    mailbox: new LinkValue(to.mailbox),
+    mailbox: new Reference(to.mailbox),
   });
 
   it("list a message that the store wrote as with none until the store sends it, and one that came in as with none", async () => {

@@ -8,9 +8,9 @@ import {
   type Implementation,
   Implementations,
   type Link,
-  LinkValue,
   ObjectValue,
   objectFormat,
+  Reference,
   readObject,
   TaggedObject,
 } from "../src/index.ts";
@@ -39,7 +39,7 @@ const quotedText: Implementation<Text, typeof quote> = {
 const texts = new Implementations([plainText, quotedText]);
 
 const hello = encodeObject(plain, { text: "hello" });
-const echo = encodeObject(quote, { quotes: new LinkValue(hello) });
+const echo = encodeObject(quote, { quotes: new Reference(hello) });
 const blobs = (...held: Blob[]) => new Map(held.map((blob) => [blob.link, blob]));
 
 describe("implementations", () => {

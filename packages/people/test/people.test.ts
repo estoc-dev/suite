@@ -1,5 +1,5 @@
 import { ed25519, identityKit, type SignedIdentity, SoftwareSigner } from "@estoc/identity";
-import { Blob, Closure, encodeObject, LinkValue, schemaRoot, TaggedObject, tryDecodeObject } from "@estoc/object";
+import { Blob, Closure, encodeObject, Reference, schemaRoot, TaggedObject, tryDecodeObject } from "@estoc/object";
 import { ascending, FunctionTable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
@@ -26,7 +26,7 @@ describe("the index of the people of a store", () => {
     const first = await publish(alice, { at: 1_000 });
     const second = await publish(alice, { prior: first, at: 2_000 });
     const forged = encodeObject(signedIdentities.schema, {
-      identity: new LinkValue(second.identity.object),
+      identity: new Reference(second.identity.object),
       signature: new Uint8Array(64),
     });
     const queryable = new TableQueryable(

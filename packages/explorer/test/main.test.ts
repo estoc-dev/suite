@@ -11,7 +11,7 @@ import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { createIdentity, generateKey, heldKeys } from "@estoc/keyring";
 import { MailboxKey, mailboxSchema, outboundSchema, Post, send } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { Closure, DataObject, encodeObject, type Link, LinkValue, objectFitting } from "@estoc/object";
+import { Closure, DataObject, encodeObject, type Link, objectFitting, Reference } from "@estoc/object";
 import { identityVersions } from "@estoc/people";
 import {
   ascending,
@@ -162,7 +162,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     ]);
     const { rows } = await client.page("Held Keys", 0, 10);
     expect(rows.map((row) => new DataObject(row, heldKeys.rowSchema).data)).toEqual([
-      { key: new LinkValue(agentKey.key.object), secretKey: new LinkValue(agentKey.object) },
+      { key: new Reference(agentKey.key.object), secretKey: new Reference(agentKey.object) },
     ]);
     expect(await client.page("Held Mailbox Keys", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     expect(await client.page("Recorded Outbounds", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
@@ -212,7 +212,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const { port } = address;
     const transport = encodeObject(httpTransport.schema, { url: `http://127.0.0.1:${port}/` });
     const { publicKey } = await MailboxKey.fromSecretKey(crypto.getRandomValues(new Uint8Array(32)));
-    const mailbox = encodeObject(mailboxSchema, { key: publicKey, transport: new LinkValue(transport) });
+    const mailbox = encodeObject(mailboxSchema, { key: publicKey, transport: new Reference(transport) });
     const note = encodeObject(noteSchema, { text: "sent as it stops" });
     const backend = new BlobsBackend(nodeDatabase(database));
     await new Store(backend).commit({
@@ -223,7 +223,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const runtime = await start([database, pages]);
     const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
     await once(socket, "open");
-    const request = { mailbox: new LinkValue(mailbox), root: new LinkValue(note) };
+    const request = { mailbox: new Reference(mailbox), root: new Reference(note) };
     const pendingResponse = new Promise<ServerResponse>((resolve) =>
       mailboxServer.once("request", (_, outgoing) => resolve(outgoing)),
     );

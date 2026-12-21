@@ -1,5 +1,5 @@
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { Blob, digestOf, LinkValue, ObjectValue, objectFormat, type TaggedObject } from "@estoc/object";
+import { Blob, digestOf, ObjectValue, objectFormat, Reference, type TaggedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
@@ -27,8 +27,8 @@ describe("the recorded identity versions", () => {
     const queryable = await queryableRecording([recordedVersion.object], [unrecordedVersion.object]);
     expect(await dataIn(queryable, recordedIdentityVersions)).toEqual([
       {
-        identifier: new LinkValue(recordedVersion.identity.root.object),
-        signedIdentity: new LinkValue(recordedVersion.object),
+        identifier: new Reference(recordedVersion.identity.root.object),
+        signedIdentity: new Reference(recordedVersion.object),
       },
     ]);
   });
@@ -45,7 +45,7 @@ describe("the recorded identity versions", () => {
       new Blob(
         objectFormat.encode(
           new ObjectValue(signedIdentities.schema.link, {
-            identity: new LinkValue(identity.object),
+            identity: new Reference(identity.object),
             signature: await signer(65).sign(digestOf(identity.link)),
           }),
         ),

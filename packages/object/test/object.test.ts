@@ -15,16 +15,17 @@ import {
   hasObjectTag,
   type Link,
   type LinkItem,
-  LinkValue,
   MalformedObject,
   ObjectValue,
   objectFitting,
   objectFormat,
+  Reference,
   readObject,
   readObjectFitting,
   readObjectNaming,
   SchemaObject,
   schemaRoot,
+  setOf,
   TaggedObject,
   tryDecodeObject,
   type ValueMap,
@@ -71,7 +72,7 @@ describe("an object", () => {
       {
         array: ["two", "one"],
         set: [1, 2],
-        link: new LinkValue(login),
+        link: new Reference(login),
         bytes: Uint8Array.of(1),
         integer: 3,
         string: "hello",
@@ -82,7 +83,7 @@ describe("an object", () => {
     [
       "a field of any name, as it keeps none for its schema",
       namedSchema,
-      { $schema: "note", schema: new LinkValue(login) },
+      { $schema: "note", schema: new Reference(login) },
     ],
   ])("holding %s reads back with the same link", (_, schema, data) => {
     const object = encodeObject(schema, data);
@@ -131,9 +132,9 @@ describe("an object", () => {
       readonly fields: { readonly login: LinkItem<SchemaObject> };
     }> = new SchemaObject(encodeSchema({ title: "Receipt", fields: { login: { type: "link" } } }));
     const anything = new Blob(Uint8Array.of(1));
-    encodeObject(receipt, { login: new LinkValue(login) });
+    encodeObject(receipt, { login: new Reference(login) });
     // @ts-expect-error: the link of `login` is typed to a schema.
-    encodeObject(receipt, { login: new LinkValue(anything) });
+    encodeObject(receipt, { login: new Reference(anything) });
   });
 
   it("is refused when read with a schema other than its own, even one its data fits", () => {
@@ -150,7 +151,7 @@ describe("what a blob decodes to", () => {
     const data = { ...greeting, nonce: "read three ways" };
     const blob = bytesOfObject(login, data);
     const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
-    const pointing = encodeObject(pointer, { to: new LinkValue(new TaggedObject(blob, readerOf(login, schemaRoot))) });
+    const pointing = encodeObject(pointer, { to: new Reference(new TaggedObject(blob, readerOf(login, schemaRoot))) });
     expect(tryDecodeObject(blob)?.type).toBe(login.link);
     expect(new DataObject(readingNothing(blob), login).data).toEqual(data);
     expect((await readObject(pointing, blob.link, login)).data).toEqual(data);
@@ -183,7 +184,7 @@ describe("a decoded object", () => {
   });
 
   it("has as its links its type and then each link in its data", () => {
-    const object = encodeObject(namedSchema, { $schema: "named", schema: new LinkValue(login) });
+    const object = encodeObject(namedSchema, { $schema: "named", schema: new Reference(login) });
     expect(new DecodedObject(new Blob(object.bytes)).links).toEqual([namedSchema.link, login.link]);
   });
 
@@ -218,38 +219,38 @@ describe("a tagged object", () => {
   });
 });
 
-describe("a link made of a blob", () => {
+describe("a reference made of a blob", () => {
   const object = encodeObject(login, greeting);
 
-  it("is the link of the blob", () => {
-    expect(new LinkValue(object).link).toBe(object.link);
+  it("has the link of the blob", () => {
+    expect(new Reference(object).link).toBe(object.link);
   });
 
-  it("is, to the compiler, a link to what the link of the blob is to", () => {
+  it("is, to the compiler, a reference to what the link of the blob is to", () => {
     const photo = new Blob(Uint8Array.of(1));
-    expectTypeOf(new LinkValue(object)).toEqualTypeOf<LinkValue<typeof object>>();
-    expectTypeOf(new LinkValue(photo)).toEqualTypeOf<LinkValue<unknown>>();
+    expectTypeOf(new Reference(object)).toEqualTypeOf<Reference<typeof object>>();
+    expectTypeOf(new Reference(photo)).toEqualTypeOf<Reference<unknown>>();
   });
 
   it("is refused of bytes that are an object and read nothing of what it links to", () => {
-    expect(() => new LinkValue(new Blob(object.bytes))).toThrow(`${object.link} is an object, and is given as bytes`);
-    expect(() => new LinkValue(new DecodedObject(new Blob(object.bytes)))).toThrow(
+    expect(() => new Reference(new Blob(object.bytes))).toThrow(`${object.link} is an object, and is given as bytes`);
+    expect(() => new Reference(new DecodedObject(new Blob(object.bytes)))).toThrow(
       `${object.link} is an object, and is given as bytes`,
     );
   });
 
   it.each(malformed)("is made of a blob %s", (_, blob) => {
-    expect(new LinkValue(blob).link).toBe(blob.link);
+    expect(new Reference(blob).link).toBe(blob.link);
   });
 });
 
-describe("a link value", () => {
+describe("a reference", () => {
   it("requires more than its public members to satisfy the compiler", () => {
-    expectTypeOf<Pick<LinkValue<unknown>, keyof LinkValue<unknown>>>().not.toExtend<LinkValue<unknown>>();
+    expectTypeOf<Pick<Reference<unknown>, keyof Reference<unknown>>>().not.toExtend<Reference<unknown>>();
   });
 
   it("is not, to the compiler, what a link alone is", () => {
-    expectTypeOf<BareLink>().not.toExtend<LinkValue<unknown>>();
+    expectTypeOf<BareLink>().not.toExtend<Reference<unknown>>();
   });
 });
 
@@ -257,8 +258,8 @@ describe("what an object links to", () => {
   const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
   const pair = encodeSchema({ title: "Pair", fields: { a: { type: "link" }, b: { type: "link" } } });
   const photo = new Blob(Uint8Array.of(0x89, 0x50, 0x4e, 0x47));
-  const inner = encodeObject(pointer, { to: new LinkValue(photo) });
-  const outer = encodeObject(pointer, { to: new LinkValue(inner) });
+  const inner = encodeObject(pointer, { to: new Reference(photo) });
+  const outer = encodeObject(pointer, { to: new Reference(inner) });
   const plainBlobsOf = (...blobs: Blob[]) => readerOf(...blobs.map((blob) => new Blob(blob.bytes)));
   const readings: readonly [
     string,
@@ -293,8 +294,8 @@ describe("what an object links to", () => {
   });
 
   it.each([
-    ["first", { a: new LinkValue(inner), b: new LinkValue(readingNothing(inner)) }],
-    ["last", { b: new LinkValue(readingNothing(inner)), a: new LinkValue(inner) }],
+    ["first", { a: new Reference(inner), b: new Reference(readingNothing(inner)) }],
+    ["last", { b: new Reference(readingNothing(inner)), a: new Reference(inner) }],
   ])(
     "is read through a blob that two fields link to, where the field written %s holds what the blob links to",
     async (_, data) => {
@@ -306,10 +307,10 @@ describe("what an object links to", () => {
 
   it("is read through two objects of one link that each read one of the two blobs they link to", async () => {
     const [left, right] = [new Blob(Uint8Array.of(1)), new Blob(Uint8Array.of(2))];
-    const holdingBoth = encodeObject(pair, { a: new LinkValue(left), b: new LinkValue(right) });
+    const holdingBoth = encodeObject(pair, { a: new Reference(left), b: new Reference(right) });
     const holdingLeft = new TaggedObject(holdingBoth, readerOf(left));
     const holdingRight = new TaggedObject(holdingBoth, readerOf(right));
-    const both = encodeObject(pair, { a: new LinkValue(holdingLeft), b: new LinkValue(holdingRight) });
+    const both = encodeObject(pair, { a: new Reference(holdingLeft), b: new Reference(holdingRight) });
     const read = await both.readLinkedBlob(holdingBoth.link);
     assert.instanceOf(read, TaggedObject);
     expect(await read.readLinkedBlob(left.link)).toBe(left);
@@ -327,7 +328,7 @@ describe("what an object links to", () => {
   });
 
   it("is absent past an object that reads nothing, where nothing else held gives it", async () => {
-    const innerRead = await encodeObject(pointer, { to: new LinkValue(readingNothing(inner)) }).readLinkedBlob(
+    const innerRead = await encodeObject(pointer, { to: new Reference(readingNothing(inner)) }).readLinkedBlob(
       inner.link,
     );
     assert.instanceOf(innerRead, TaggedObject);
@@ -393,11 +394,64 @@ describe("what an object links to", () => {
   });
 });
 
+describe("what a reference reads", () => {
+  const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
+  const pair = encodeSchema({ title: "Pair", fields: { a: { type: "link" }, b: { type: "link" } } });
+  const [left, right] = [new Blob(Uint8Array.of(1)), new Blob(Uint8Array.of(2))];
+  const inner = encodeObject(pair, { a: new Reference(left), b: new Reference(right) });
+  const outer = encodeObject(pointer, { to: new Reference(inner) });
+
+  it("is the blob it is made of", async () => {
+    expect(await new Reference(left).read()).toBe(left);
+  });
+
+  it("is the object it is made of, as one that reads what it links to", async () => {
+    const innerRead = await new Reference(inner).read();
+    assert.instanceOf(innerRead, TaggedObject);
+    expect(innerRead.link).toBe(inner.link);
+    expect(await innerRead.readLinkedBlob(left.link)).toBe(left);
+  });
+
+  it("is what the reader it is given holds, read of that reader in turn", async () => {
+    const reader = readerOf(new Blob(inner.bytes), left);
+    const innerRead = await new Reference(inner.link, reader).read();
+    assert.instanceOf(innerRead, TaggedObject);
+    expect(await innerRead.readLinkedBlob(left.link)).toBe(left);
+  });
+
+  it("is what the object reads, where the reference is read of the data of the object", async () => {
+    const outerRead = new DataObject(new TaggedObject(outer, readerOf(inner, left)), pointer);
+    const innerRead = await outerRead.data.to.read();
+    assert.instanceOf(innerRead, TaggedObject);
+    const { a, b } = new DataObject(innerRead, pair).data;
+    expect(await a.read()).toBe(left);
+    await expect(b.read()).rejects.toThrow(AbsentBlob);
+  });
+
+  it("is what either of two references of one link reads, where a set holds them as one member", async () => {
+    const holdingLeft = new Reference(new TaggedObject(inner, readerOf(left)));
+    const holdingRight = new Reference(new TaggedObject(inner, readerOf(right)));
+    const [member, ...rest] = setOf([holdingLeft, holdingRight]);
+    assert.exists(member);
+    expect(rest).toEqual([]);
+    const innerRead = await member.read();
+    assert.instanceOf(innerRead, TaggedObject);
+    expect(await innerRead.readLinkedBlob(left.link)).toBe(left);
+    expect(await innerRead.readLinkedBlob(right.link)).toBe(right);
+  });
+
+  it("is absent where its reader gives no blob, by an error that has the link", async () => {
+    const reading = new Reference(left.link, readerOf()).read();
+    await expect(reading).rejects.toBeInstanceOf(AbsentBlob);
+    await expect(reading).rejects.toMatchObject({ link: left.link });
+  });
+});
+
 describe("the links read of the data of an object", () => {
   const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
   const photo = new Blob(Uint8Array.of(0x89, 0x50, 0x4e, 0x47));
-  const inner = encodeObject(pointer, { to: new LinkValue(photo) });
-  const outer = encodeObject(pointer, { to: new LinkValue(inner) });
+  const inner = encodeObject(pointer, { to: new Reference(photo) });
+  const outer = encodeObject(pointer, { to: new Reference(inner) });
 
   it("read what the object reads, so data written again holds what it held", async () => {
     const written = encodeObject(pointer, { to: outer.data.to });
@@ -453,7 +507,7 @@ describe("the tag of an object", () => {
 describe("a decoded object read from an item of a CBOR sequence", () => {
   const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
   const photo = new Blob(Uint8Array.of(0x89, 0x50, 0x4e, 0x47));
-  const writtenPointer = encodeObject(pointer, { to: new LinkValue(photo) });
+  const writtenPointer = encodeObject(pointer, { to: new Reference(photo) });
 
   it("links to what its data links to, reads as fields by its schema, and has a closure that holds them", async () => {
     const decodedObject = new DecodedObject(new CborSequence(writtenPointer.bytes).onlyItem);
@@ -467,7 +521,7 @@ describe("a decoded object read from an item of a CBOR sequence", () => {
 
 describe("the object read that names a schema", () => {
   const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
-  const pointingTo = (blob: Blob) => encodeObject(pointer, { to: new LinkValue(blob) });
+  const pointingTo = (blob: Blob) => encodeObject(pointer, { to: new Reference(blob) });
 
   it("is the object where the blob names the schema, and none where it names another", async () => {
     const object = encodeObject(login, greeting);
@@ -493,7 +547,7 @@ describe("the object read that names a schema", () => {
 
 describe("the object read that fits a schema", () => {
   const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
-  const pointingTo = (blob: Blob) => encodeObject(pointer, { to: new LinkValue(blob) });
+  const pointingTo = (blob: Blob) => encodeObject(pointer, { to: new Reference(blob) });
 
   it("is the object where the blob names the schema and fits it, and none where it names another", async () => {
     const object = encodeObject(login, greeting);

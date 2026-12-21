@@ -1,6 +1,6 @@
 import { encodeBundle } from "@estoc/bundle";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { BareLink, DataObject, encodeObject, LinkValue } from "@estoc/object";
+import { BareLink, DataObject, encodeObject, Reference } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -36,7 +36,7 @@ async function openReceiver(network = new MemoryNetwork()) {
     queryable,
     tasks,
     inbox,
-    mailboxKey: new LinkValue(
+    mailboxKey: new Reference(
       new DataObject(await (await queryable.store.snapshot()).readObject(inbox.key), mailboxKeySchema),
     ),
     sendToIt,
@@ -55,7 +55,7 @@ describe("Receive", () => {
     expect(
       new DataObject(await (await queryable.store.snapshot()).readObject(result.data.inbound.link), inboundSchema).data,
     ).toEqual({
-      bundle: new LinkValue(signature.object),
+      bundle: new Reference(signature.object),
       at: latestTime(),
       via: new BareLink(inbox.mailbox),
     });
@@ -103,7 +103,7 @@ describe("Receive", () => {
     const recordedBefore = await recordedIn(queryable);
 
     const mailbox = await (await queryable.store.snapshot()).readObject(inbox.mailbox);
-    const request = receive.requestSchema.validate({ mailboxKey: new LinkValue(mailbox), ciphertext });
+    const request = receive.requestSchema.validate({ mailboxKey: new Reference(mailbox), ciphertext });
     await expect(perform(tasks, receive, request)).rejects.toThrow(mailboxKeySchema.link);
     expect(await recordedIn(queryable)).toEqual(recordedBefore);
   });

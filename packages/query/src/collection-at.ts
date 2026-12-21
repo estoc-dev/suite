@@ -3,7 +3,7 @@ import {
   type Implementation,
   Implementations,
   type Link,
-  type LinkValue,
+  type Reference,
   readObject,
   SchemaObject,
   schemaRoot,
@@ -97,7 +97,7 @@ export async function collectionAt(query: TaggedObject, link: Link<unknown>): Pr
 
 /** why: one link is read after another and not all at once, so no read is left running once one is refused. */
 export async function valuesAt<T>(
-  links: readonly LinkValue<unknown>[],
+  links: readonly Reference<unknown>[],
   valueAt: (link: Link<unknown>) => Promise<T>,
 ): Promise<T[]> {
   const values: T[] = [];

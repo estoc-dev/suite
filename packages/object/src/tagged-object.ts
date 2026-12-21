@@ -46,14 +46,18 @@ export class TaggedObject extends DecodedObject {
 
   async readLinkedBlob(link: Link<unknown>): Promise<Blob> {
     if (!this.links.includes(link)) throw new Error(`${this.link} does not link to ${link}`);
-    const blob = await readBlob(this.#linkedBlobs, link);
-    const object = tryDecodeObject(blob);
-    return object === undefined ? blob : new TaggedObject(object, this.#linkedBlobs);
+    return readTaggedBlob(this.#linkedBlobs, link);
   }
 
   static {
     readerOfObject = (object) => object.#linkedBlobs;
   }
+}
+
+export async function readTaggedBlob(reader: Reader, link: Link<unknown>): Promise<Blob> {
+  const blob = await readBlob(reader, link);
+  const object = tryDecodeObject(blob);
+  return object === undefined ? blob : new TaggedObject(object, reader);
 }
 
 /**

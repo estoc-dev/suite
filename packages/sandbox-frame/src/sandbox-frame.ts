@@ -1,5 +1,5 @@
 import { answerCalls, answerTo, Caller, ServingFrame } from "@estoc/channel";
-import { LinkValue, type TaggedObject } from "@estoc/object";
+import { Reference, type TaggedObject } from "@estoc/object";
 import { heightChannelName, setHeightCall, showCall, showChannelName } from "./calls.ts";
 
 /**
@@ -60,7 +60,7 @@ export class SandboxFrame {
         return {};
       }),
     ]);
-    await new Caller(frame.channelNamed(showChannelName)).call(showCall, { body: new LinkValue(body) });
+    await new Caller(frame.channelNamed(showChannelName)).call(showCall, { body: new Reference(body) });
   }
 
   remove(): void {

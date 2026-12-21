@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { encodeMarkdownBody, markdownBodySchema, postSchema } from "@estoc/blog";
 import { encodeBundle } from "@estoc/bundle";
 import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
-import { AbsentBlob, Blob, Closure, encodeObject, LinkValue, schemaRoot, TaggedObject } from "@estoc/object";
+import { AbsentBlob, Blob, Closure, encodeObject, Reference, schemaRoot, TaggedObject } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { afterAll, assert, describe, expect, it } from "vitest";
 import { readClosureBlobs } from "../../identity/test/fixtures.ts";
@@ -13,11 +13,11 @@ import { fetchFile, type Page, readFile, readPage } from "../src/page.ts";
 const photoBytes = Uint8Array.of(0, 10, 255);
 const photo = new Blob(photoBytes);
 const albumSchema = schema("Album", { cover: link() });
-const album = encodeObject(albumSchema, { cover: new LinkValue(photo) });
+const album = encodeObject(albumSchema, { cover: new Reference(photo) });
 const albumFile = new File([encodeBundle(album.link, [album, photo, albumSchema, schemaRoot])], "album.eof");
 
 const body = encodeMarkdownBody("## Identity\n");
-const post = encodeObject(postSchema, { title: "Identity", publishedOn: "2026-10-20", body: new LinkValue(body) });
+const post = encodeObject(postSchema, { title: "Identity", publishedOn: "2026-10-20", body: new Reference(body) });
 const postFile = new File(
   [encodeBundle(post.link, [post, body, postSchema, schemaRoot, markdownBodySchema, schemaRoot])],
   "post.eof",

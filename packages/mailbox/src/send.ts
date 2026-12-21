@@ -1,4 +1,4 @@
-import { DataObject, LinkValue } from "@estoc/object";
+import { DataObject, Reference } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { actionOver } from "@estoc/task";
 import type { Options } from "./mailbox.ts";
@@ -14,6 +14,6 @@ export const send = actionOver(
       new DataObject(await reading.readObject(mailbox.link), mailboxSchema),
     );
     const outbound = await outbox.send(await reading.readObject(root.link));
-    return { outbound: new LinkValue(outbound.object) };
+    return { outbound: new Reference(outbound.object) };
   },
 ).taking("mailbox", mailboxSchema);

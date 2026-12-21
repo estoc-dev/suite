@@ -1,5 +1,5 @@
 import type { signedIdentitySchema } from "@estoc/identity";
-import { type DataObject, LinkValue } from "@estoc/object";
+import { type DataObject, Reference } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { actionOver } from "@estoc/task";
 import { CreateIdentityTask } from "./create-identity-task.ts";
@@ -10,6 +10,6 @@ export const createIdentity = actionOver(
   schema("Created Identity", { signedIdentity: link<DataObject<typeof signedIdentitySchema>>() }),
   async ({ scheme }, tasks) => {
     const signedIdentity = await tasks.run(new CreateIdentityTask(curveSchemeNamed(scheme)));
-    return { signedIdentity: new LinkValue(signedIdentity.object) };
+    return { signedIdentity: new Reference(signedIdentity.object) };
   },
 );

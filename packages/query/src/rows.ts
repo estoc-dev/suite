@@ -1,4 +1,4 @@
-import type { Blob, DataObject, DataOf, FieldValuesOf, LinkValue, SchemaObject } from "@estoc/object";
+import type { Blob, DataObject, DataOf, FieldValuesOf, Reference, SchemaObject } from "@estoc/object";
 import type { Blobs, classType, MemberOf, memberType } from "./blobs.ts";
 import {
   type CollectionOf,
@@ -75,13 +75,13 @@ export class Rows<out S extends SchemaObject> extends Objects {
     return rowsOrderedBy(this, by);
   }
 
-  rowsUnnestedAt<N extends FieldGiving<FieldValuesOf<S>, readonly LinkValue<unknown>[]>>(
+  rowsUnnestedAt<N extends FieldGiving<FieldValuesOf<S>, readonly Reference<unknown>[]>>(
     field: N,
   ): Rows<UnnestedRowSchema<S, LinkedByItemsAt<FieldValuesOf<S>, N>>> {
     return rowsUnnestedAt(this, field);
   }
 
-  groupedBy<N extends FieldGiving<FieldValuesOf<S>, LinkValue<unknown> | ComparedValue>>(field: N): Grouping<S> {
+  groupedBy<N extends FieldGiving<FieldValuesOf<S>, Reference<unknown> | ComparedValue>>(field: N): Grouping<S> {
     return rowsGroupedBy(this, field);
   }
 
@@ -128,7 +128,7 @@ export class Rows<out S extends SchemaObject> extends Objects {
     return membersLinkedAt(this, field);
   }
 
-  collectionLinkedAt<N extends FieldGiving<FieldValuesOf<S>, LinkValue<Blob>>>(
+  collectionLinkedAt<N extends FieldGiving<FieldValuesOf<S>, Reference<Blob>>>(
     field: N,
   ): CollectionOf<MemberLinkedBy<FieldValuesOf<S>[N]>> {
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: the class is that of the rows the query tells there, and the types tell them of the field.

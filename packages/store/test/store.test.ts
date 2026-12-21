@@ -7,9 +7,9 @@ import {
   digestOf,
   encodeObject,
   type Link,
-  LinkValue,
   ObjectValue,
   objectFormat,
+  Reference,
   schemaRoot,
   TaggedObject,
   type ValueMap,
@@ -58,7 +58,7 @@ describe("a store", () => {
   it("gives a blob back by its link, and nothing for a link it does not hold", async () => {
     const store = newStore();
     const image = utf8("not an object");
-    await store.commit({ roots: [object({ image: new LinkValue(image) })] });
+    await store.commit({ roots: [object({ image: new Reference(image) })] });
     expect(await store.get(image.link)).toEqual(image);
     expect(await store.get(utf8("never written").link)).toBeUndefined();
   });
@@ -74,7 +74,7 @@ describe("a store", () => {
     const store = newStore();
     const image = utf8("an image");
     const stray = utf8("led to by nothing written");
-    const inner = object({ image: new LinkValue(image) });
+    const inner = object({ image: new Reference(image) });
     const outer = objectReading({ inner: new BareLink(inner.link) }, inner, image, stray, anything, schemaRoot);
     await store.commit({ roots: [outer] });
     expect((await linksOfClosureAt(store, outer.link)).sort()).toEqual(
@@ -132,7 +132,7 @@ describe("a store", () => {
       const store = newStore();
       const deep = nested(253);
       const pointerTo = (...blobs: Blob[]) =>
-        object({ inner: new LinkValue(new TaggedObject(deep, readerOf(...blobs, anything, schemaRoot))) });
+        object({ inner: new Reference(new TaggedObject(deep, readerOf(...blobs, anything, schemaRoot))) });
       await expect(store.commit({ roots: [pointerTo()] })).rejects.toThrow(`${deep.link} links to ${image.link}`);
       const pointer = pointerTo(image);
       await store.commit({ roots: [pointer] });
@@ -142,7 +142,7 @@ describe("a store", () => {
     it("keeps it as bytes, without what it links to, where it nests too deep to read as an object, each time it is read", async () => {
       const store = newStore();
       const deep = nested(10_000);
-      const pointer = object({ inner: new LinkValue(deep) });
+      const pointer = object({ inner: new Reference(deep) });
       await store.commit({ roots: [pointer] });
       for (let read = 0; read < 2; read++) {
         const closure = await linksOfClosureAt(store, pointer.link);
@@ -164,7 +164,7 @@ describe("a store", () => {
   });
 
   it("passes on a backend's own failure as it is", async () => {
-    const note = object({ text: "hello", image: new LinkValue(utf8("an image")) });
+    const note = object({ text: "hello", image: new Reference(utf8("an image")) });
     const diskError = new Error("the disk is gone");
     const failingStore = newStore(
       new (class extends BlobsBackend {
@@ -196,14 +196,14 @@ describe("a store", () => {
 
   it("asks an object for no blob that it holds already, nor for what that one links to", async () => {
     const store = newStore();
-    const held = object({ image: new LinkValue(utf8("an image")) });
+    const held = object({ image: new Reference(utf8("an image")) });
     await store.commit({ roots: [held] });
     const unread = new TaggedObject(held, {
       get: () => {
         throw new Error("the store reads a blob that it holds");
       },
     });
-    const reply = object({ inner: new LinkValue(unread) });
+    const reply = object({ inner: new Reference(unread) });
     await store.commit({ roots: [unread, reply] });
     expect(await store.get(reply.link)).toMatchObject({ bytes: reply.bytes });
   });
@@ -267,8 +267,8 @@ describe("an object read of a snapshot", () => {
   it("reads what it links to, an object among them as one that reads what it links to in turn", async () => {
     const store = newStore();
     const image = utf8("an image");
-    const inner = object({ image: new LinkValue(image) });
-    const outer = object({ inner: new LinkValue(inner) });
+    const inner = object({ image: new Reference(image) });
+    const outer = object({ inner: new Reference(inner) });
     await store.commit({ roots: [outer] });
     const readOuter = await (await store.snapshot()).readObject(outer.link);
     expect(readOuter).toMatchObject({ bytes: outer.bytes });
@@ -279,11 +279,11 @@ describe("an object read of a snapshot", () => {
 
   it("reads the same closure, whatever the store comes to hold after", async () => {
     const store = newStore();
-    const early = object({ text: "early", image: new LinkValue(utf8("an image")) });
+    const early = object({ text: "early", image: new Reference(utf8("an image")) });
     await store.commit({ roots: [early] });
     const readEarly = await (await store.snapshot()).readObject(early.link);
     const { blobs } = await Closure.readFrom(readEarly);
-    await store.commit({ roots: [object({ text: "late", inner: new LinkValue(readEarly) })] });
+    await store.commit({ roots: [object({ text: "late", inner: new Reference(readEarly) })] });
     expect((await Closure.readFrom(readEarly)).blobs).toEqual(blobs);
   });
 
@@ -298,7 +298,7 @@ describe("an object read of a snapshot", () => {
   it("is refused at a blob that is not an object", async () => {
     const store = newStore();
     const image = utf8("an image");
-    await store.commit({ roots: [object({ image: new LinkValue(image) })] });
+    await store.commit({ roots: [object({ image: new Reference(image) })] });
     const snapshot = await store.snapshot();
     expect(await snapshot.get(image.link)).toEqual(image);
     await expect(snapshot.readObject(image.link)).rejects.toThrow();
@@ -309,7 +309,7 @@ describe("a blob read of a snapshot", () => {
   it("is an object that reads what it links to of the snapshot, where its bytes are an object", async () => {
     const store = newStore();
     const image = utf8("an image");
-    const note = object({ image: new LinkValue(image) });
+    const note = object({ image: new Reference(image) });
     await store.commit({ roots: [note] });
     const readNote = await (await store.snapshot()).readBlob(note.link);
     assert.instanceOf(readNote, TaggedObject);
@@ -319,7 +319,7 @@ describe("a blob read of a snapshot", () => {
   it("is the blob as the store gives it, where its bytes are no object", async () => {
     const store = newStore();
     const image = utf8("an image");
-    await store.commit({ roots: [object({ image: new LinkValue(image) })] });
+    await store.commit({ roots: [object({ image: new Reference(image) })] });
     const readImage = await (await store.snapshot()).readBlob(image.link);
     expect(readImage).toEqual(image);
     expect(readImage).not.toBeInstanceOf(TaggedObject);
@@ -335,7 +335,7 @@ describe("a blob read of a snapshot", () => {
 
 describe("an object received at a snapshot", () => {
   const image = utf8("an image");
-  const held = object({ text: "held", image: new LinkValue(image) });
+  const held = object({ text: "held", image: new Reference(image) });
 
   it("reads what it links to of what it is given with, and of the snapshot what that leaves out", async () => {
     const store = newStore();
@@ -377,8 +377,8 @@ describe("the closure of an object read of a store", () => {
   it("holds the object, the blobs it links to and theirs in turn, its schema and the schema root among them", async () => {
     const store = newStore();
     const image = utf8("an image");
-    const inner = object({ image: new LinkValue(image) });
-    const outer = object({ inner: new LinkValue(inner) });
+    const inner = object({ image: new Reference(image) });
+    const outer = object({ inner: new Reference(inner) });
     await store.commit({ roots: [outer] });
     const { blobs } = await Closure.readFrom(await (await store.snapshot()).readObject(outer.link));
     expect([...blobs.keys()].sort()).toEqual(
@@ -394,9 +394,9 @@ describe("the closure of an object read of a store", () => {
       utf8(`see ${target.link}`),
       blobOfHex(linkHex(target.link)),
       blobOfHex(`81${linkHex(target.link)}`),
-      new Blob(Uint8Array.of(...object({ received: new LinkValue(target) }).bytes, 0)),
+      new Blob(Uint8Array.of(...object({ received: new Reference(target) }).bytes, 0)),
     ];
-    const outer = object({ attachments: blobs.map((blob) => new LinkValue(blob)) });
+    const outer = object({ attachments: blobs.map((blob) => new Reference(blob)) });
     await store.commit({ roots: [outer] });
     expect((await linksOfClosureAt(store, outer.link)).sort()).toEqual(
       [outer.link, ...blobs.map((blob) => blob.link), anything.link, schemaRoot.link].sort(),
@@ -406,7 +406,7 @@ describe("the closure of an object read of a store", () => {
 
   it("is refused when the backend gives other bytes under a link in it", async () => {
     const [inner, other] = [object({ text: "inner" }), object({ text: "other" })];
-    const outer = object({ inner: new LinkValue(inner) });
+    const outer = object({ inner: new Reference(inner) });
     const store = newStore(backendGiving(inner.link, other.link));
     await store.commit({ roots: [outer, other] });
     await expect(linksOfClosureAt(store, outer.link)).rejects.toThrow(`the blob given for ${inner.link}`);
@@ -414,7 +414,7 @@ describe("the closure of an object read of a store", () => {
 
   it("is refused when the backend no longer gives a blob in it", async () => {
     const [inner, absent] = [object({ text: "inner" }), object({ text: "absent" })];
-    const outer = object({ inner: new LinkValue(inner) });
+    const outer = object({ inner: new Reference(inner) });
     const store = newStore(backendGiving(inner.link, absent.link));
     await store.commit({ roots: [outer] });
     await expect(linksOfClosureAt(store, outer.link)).rejects.toThrow(new AbsentBlob(inner.link).message);

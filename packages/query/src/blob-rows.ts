@@ -3,7 +3,7 @@ import {
   type DataObject,
   encodeObject,
   type LinkItem,
-  LinkValue,
+  Reference,
   type SchemaObject,
   TaggedObject,
 } from "@estoc/object";
@@ -37,9 +37,9 @@ export async function committedBlobOf(
 ): Promise<DataObject<typeof committedBlobSchema>> {
   const schemaBlob = blob instanceof TaggedObject ? await blob.readLinkedBlob(blob.type) : undefined;
   return encodeObject(committedBlobSchema, {
-    blob: new LinkValue(blob),
+    blob: new Reference(blob),
     revision: firstRevision,
     size: blob.bytes.length,
-    ...(schemaBlob === undefined ? {} : { schema: new LinkValue(schemaBlob) }),
+    ...(schemaBlob === undefined ? {} : { schema: new Reference(schemaBlob) }),
   });
 }

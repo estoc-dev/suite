@@ -7,8 +7,8 @@ import {
   type DataOf,
   encodeObject,
   type Link,
-  LinkValue,
   linkOf,
+  Reference,
   readObject,
   SchemaObject,
   schemaRoot,
@@ -59,7 +59,7 @@ async function linkPageOf<S extends SchemaObject>(
   snapshot: QueryableSnapshot,
   rows: Rows<S>,
   order: OrderingField<keyof DataOf<S> & string>,
-  linkOf: (data: DataOf<S>) => LinkValue<unknown>,
+  linkOf: (data: DataOf<S>) => Reference<unknown>,
   start: number,
   limit: number,
 ): Promise<LinkPageData> {
@@ -77,22 +77,22 @@ async function linkPageOf<S extends SchemaObject>(
 const describeList = ({ name, rowSchema, order }: List) =>
   encodeObject(listSchema, {
     name,
-    rows: new LinkValue(rowSchema),
+    rows: new Reference(rowSchema),
     order: order.map(
       ({ field, direction }) =>
-        new LinkValue(encodeObject(orderingFieldSchema, { field, isDescending: direction === "descending" })),
+        new Reference(encodeObject(orderingFieldSchema, { field, isDescending: direction === "descending" })),
     ),
   });
 
 const describeAction = ({ requestSchema, resultSchema, targetSchemas }: ListedAction) =>
   encodeObject(actionSchema, {
-    request: new LinkValue(requestSchema),
-    result: new LinkValue(resultSchema),
+    request: new Reference(requestSchema),
+    result: new Reference(resultSchema),
     targets: setOf(
       Object.entries(targetSchemas).flatMap(([field, schema]) =>
         schema === undefined
           ? []
-          : [new LinkValue(encodeObject(actionTargetSchema, { field, schema: new LinkValue(schema) }))],
+          : [new Reference(encodeObject(actionTargetSchema, { field, schema: new Reference(schema) }))],
       ),
     ),
   });
@@ -160,12 +160,12 @@ export class Runtime {
         const { blobs } = await Closure.readFrom(root);
         return { file: encodeBundle(root.link, sendableBlobs(blobs.values())) };
       }),
-      answerTo(listsCall, async () => ({ lists: lists.map((list) => new LinkValue(describeList(list))) })),
+      answerTo(listsCall, async () => ({ lists: lists.map((list) => new Reference(describeList(list))) })),
       answerTo(pageCall, async ({ data: { list: name, start, limit, revision } }) => {
         const list = listsByName.get(name);
         if (list === undefined) throw new Error(`there is no list named ${name}`);
         const { rows, ...rest } = await list.page(await snapshotOf(revision), start, limit);
-        return { ...rest, rows: rows.map((row) => new LinkValue(row)) };
+        return { ...rest, rows: rows.map((row) => new Reference(row)) };
       }),
       answerTo(objectsCall, async (parameters) => {
         const { schema, start, limit, revision } = parameters.data;
@@ -188,7 +188,7 @@ export class Runtime {
         return linkPageOf(await snapshotOf(revision), rows, ascending("source"), ({ source }) => source, start, limit);
       }),
       answerTo(actionsCall, async () => ({
-        actions: actions.map((action) => new LinkValue(describeAction(action))),
+        actions: actions.map((action) => new Reference(describeAction(action))),
       })),
       answerTo(performCall, async (parameters) => {
         const requestObject = await readObject(parameters, parameters.data.request.link);
@@ -200,7 +200,7 @@ export class Runtime {
         );
         const held = await store.snapshot();
         const committedBlobs = await Promise.all(commits.map((link) => held.readBlob(link)));
-        return { result: new LinkValue(result), commits: committedBlobs.map((blob) => new LinkValue(blob)) };
+        return { result: new Reference(result), commits: committedBlobs.map((blob) => new Reference(blob)) };
       }),
     ];
   }

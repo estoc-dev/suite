@@ -1,4 +1,4 @@
-import { type DataObject, type DataOf, encodeObject, type Link, LinkValue, Model, readObject } from "@estoc/object";
+import { type DataObject, type DataOf, encodeObject, type Link, Model, Reference, readObject } from "@estoc/object";
 import { array, link, optional, schema, type UnixMilliseconds, unixMilliseconds } from "@estoc/schema";
 import type { PublicKey } from "./key/interface.ts";
 import type { Key, Keys } from "./key/keys.ts";
@@ -77,16 +77,16 @@ export class Identities {
     const rootKey = this.#keys.encode(root);
     const agentKeys = agents.map((agent) => this.#keys.encode(agent));
     const data: IdentityData = {
-      ...(prior === undefined ? {} : { prior: new LinkValue(prior.object) }),
-      root: new LinkValue(rootKey.object),
-      agents: agentKeys.map(({ object }) => new LinkValue(object)),
+      ...(prior === undefined ? {} : { prior: new Reference(prior.object) }),
+      root: new Reference(rootKey.object),
+      agents: agentKeys.map(({ object }) => new Reference(object)),
       at,
     };
     return new Identity(encodeObject(this.schema, data), prior, rootKey, agentKeys);
   }
 
   async read(object: DataObject<typeof identitySchema>, prior: SignedIdentity | undefined): Promise<Identity> {
-    const read = async (key: LinkValue<unknown>) => this.#keys.read(await readObject(object, key.link));
+    const read = async (key: Reference<unknown>) => this.#keys.read(await readObject(object, key.link));
     return new Identity(object, prior, await read(object.data.root), await Promise.all(object.data.agents.map(read)));
   }
 }

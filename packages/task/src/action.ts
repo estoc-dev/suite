@@ -3,7 +3,7 @@ import {
   type DataOf,
   encodeObject,
   type Link,
-  LinkValue,
+  Reference,
   type SchemaObject,
   type Value,
 } from "@estoc/object";
@@ -23,8 +23,8 @@ type Run<Q extends SchemaObject, R extends SchemaObject, E extends object> = (
 /** why: the schema of a request does not say what its links are to; there a link is to anything. */
 type TargetSchemas<Q extends SchemaObject> = {
   readonly [K in keyof DataOf<Q>]?: Exclude<DataOf<Q>[K], undefined> extends
-    | LinkValue<DataObject<infer S extends SchemaObject>>
-    | readonly LinkValue<DataObject<infer S extends SchemaObject>>[]
+    | Reference<DataObject<infer S extends SchemaObject>>
+    | readonly Reference<DataObject<infer S extends SchemaObject>>[]
     ? S
     : never;
 };
@@ -103,7 +103,7 @@ export async function perform<Q extends SchemaObject, R extends SchemaObject>(
 
 function linksAt(value: Value | undefined): Link<unknown>[] {
   const values = Array.isArray(value) ? value : [value];
-  return values.filter((each) => each instanceof LinkValue).map(({ link }) => link);
+  return values.filter((each) => each instanceof Reference).map(({ link }) => link);
 }
 
 class NotingTasks implements Tasks {

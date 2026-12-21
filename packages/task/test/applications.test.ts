@@ -1,5 +1,5 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { type Blob, Closure, DataObject, encodeObject, LinkValue, type SchemaObject, schemaRoot } from "@estoc/object";
+import { type Blob, Closure, DataObject, encodeObject, Reference, type SchemaObject, schemaRoot } from "@estoc/object";
 import { ascending, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
@@ -30,14 +30,14 @@ async function recordsOf<F extends SchemaObject>(queryable: Queryable, schema: F
 async function receive(queryable: Queryable, file: Uint8Array) {
   const bundle = decodeBundle(file);
   await queryable.store.commit({ roots: [bundle.root] });
-  const receivedStatement = encodeObject(receivedSchema, { bundle: new LinkValue(bundle.root) });
+  const receivedStatement = encodeObject(receivedSchema, { bundle: new Reference(bundle.root) });
   await queryable.store.commit({
     statements: [receivedStatement],
   });
   return receivedStatement;
 }
 
-const replyTo = (object: Blob, text: string) => encodeObject(replySchema, { text, inReplyTo: new LinkValue(object) });
+const replyTo = (object: Blob, text: string) => encodeObject(replySchema, { text, inReplyTo: new Reference(object) });
 
 describe("a reply", () => {
   it("travels as a bundle of its closure, and is read where it arrives through the record written on receiving it", async () => {

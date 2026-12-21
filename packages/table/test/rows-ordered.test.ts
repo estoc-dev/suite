@@ -1,4 +1,4 @@
-import { encodeObject, LinkValue } from "@estoc/object";
+import { encodeObject, Reference } from "@estoc/object";
 import { ascending, descending, heldBlobs, type OrderingField, rowsInIndexOrder, rowsInOrderOf } from "@estoc/query";
 import { boolean, bytes, integer, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, type SqliteStore, Store } from "@estoc/store";
@@ -128,7 +128,7 @@ describe("the rows a table queryable puts in order", () => {
       { weight: 2, tier: 4, aisle: "b" },
       { weight: 2, tier: 4, aisle: "a" },
       { weight: 1, tier: 8, aisle: "" },
-    ].map((data) => encodeObject(crate, { ...data, from: new LinkValue(crate) }));
+    ].map((data) => encodeObject(crate, { ...data, from: new Reference(crate) }));
     const store = new Store(new BlobsBackend(memoryDatabase()));
     await store.commit({ roots: writtenCrates });
     const snapshot = await store.snapshot();

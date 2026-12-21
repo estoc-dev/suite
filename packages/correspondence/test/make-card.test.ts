@@ -1,4 +1,4 @@
-import { DataObject, LinkValue, objectFitting } from "@estoc/object";
+import { DataObject, objectFitting, Reference } from "@estoc/object";
 import { QueryableSnapshot } from "@estoc/query";
 import { earliestArrivals, perform, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
@@ -19,7 +19,7 @@ import {
 const aliceKey = secretKey(1);
 const alice = await publish(aliceKey.signer, { at: 0 });
 const mailbox = mailboxNamed("alice");
-const request = { actor: new LinkValue(alice.object), name: "Alice", mailbox: new LinkValue(mailbox) };
+const request = { actor: new Reference(alice.object), name: "Alice", mailbox: new Reference(mailbox) };
 
 async function aliceQueryable(...held: readonly HeldObject[]) {
   const queryable = await queryableHolding(alice, ...held);
@@ -80,8 +80,8 @@ describe("Make Card", () => {
   });
 
   it.each([
-    ["actor", { ...request, actor: new LinkValue(mailbox) }],
-    ["mailbox", { ...request, mailbox: new LinkValue(alice.object) }],
+    ["actor", { ...request, actor: new Reference(mailbox) }],
+    ["mailbox", { ...request, mailbox: new Reference(alice.object) }],
   ])("fails for a link under %s to an object of another schema, and writes nothing", async (_, misfit) => {
     const queryable = await aliceQueryable(mailbox);
     const revision = await revisionOf(queryable);

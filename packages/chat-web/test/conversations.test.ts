@@ -1,12 +1,12 @@
 import type { ChatMessageData } from "@estoc/chat";
 import type { GivenCardData, RecordedContactData } from "@estoc/correspondence";
-import { Blob, type Link, LinkValue } from "@estoc/object";
+import { Blob, type Link, Reference } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { conversationsOf } from "../src/conversations.ts";
 
-const linkValueNamed = <T>(name: string): LinkValue<T> =>
+const linkValueNamed = <T>(name: string): Reference<T> =>
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: the conversations are told from the links alone, and what they name is not read.
-  new LinkValue(new Blob(new TextEncoder().encode(name)) as Blob & { readonly link: Link<T> });
+  new Reference(new Blob(new TextEncoder().encode(name)) as Blob & { readonly link: Link<T> });
 
 const [self, friend, stranger, third] = [
   linkValueNamed<unknown>("self"),
@@ -17,7 +17,7 @@ const [self, friend, stranger, third] = [
 
 let messageCount = 0;
 
-function text(from: LinkValue<unknown>, to: LinkValue<unknown>): ChatMessageData {
+function text(from: Reference<unknown>, to: Reference<unknown>): ChatMessageData {
   messageCount += 1;
   return {
     from,
@@ -28,7 +28,7 @@ function text(from: LinkValue<unknown>, to: LinkValue<unknown>): ChatMessageData
   };
 }
 
-const cardOf = (identifier: LinkValue<unknown>, name: string, at = 1): RecordedContactData => ({
+const cardOf = (identifier: Reference<unknown>, name: string, at = 1): RecordedContactData => ({
   identifier,
   card: linkValueNamed(`card ${name} ${at}`),
   name,
@@ -36,7 +36,7 @@ const cardOf = (identifier: LinkValue<unknown>, name: string, at = 1): RecordedC
   at,
 });
 
-function givenCard({ identifier, ...card }: RecordedContactData, to: LinkValue<unknown>): GivenCardData {
+function givenCard({ identifier, ...card }: RecordedContactData, to: Reference<unknown>): GivenCardData {
   messageCount += 1;
   return {
     from: identifier,
@@ -49,7 +49,7 @@ function givenCard({ identifier, ...card }: RecordedContactData, to: LinkValue<u
 const ownCard = cardOf(self, "Self");
 const none = { contacts: [], givenCards: [], messages: [] };
 
-const othersOf = (conversations: readonly { readonly other: LinkValue<unknown> }[]) =>
+const othersOf = (conversations: readonly { readonly other: Reference<unknown> }[]) =>
   conversations.map(({ other }) => other);
 
 describe("the conversations of an identifier", () => {

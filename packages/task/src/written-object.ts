@@ -1,4 +1,4 @@
-import { type Blob, type DataObject, encodeObject, LinkValue } from "@estoc/object";
+import { type Blob, type DataObject, encodeObject, Reference } from "@estoc/object";
 import { type Rows, recordedStatements } from "@estoc/query";
 import { link, schema, type UnixMilliseconds, unixMilliseconds } from "@estoc/schema";
 
@@ -12,7 +12,7 @@ export function writtenObjectsOf(
 ): { readonly statements: WrittenObject[] } {
   return {
     statements: Array.from(objects, (object) =>
-      encodeObject(writtenObjectSchema, { object: new LinkValue(object), at }),
+      encodeObject(writtenObjectSchema, { object: new Reference(object), at }),
     ),
   };
 }

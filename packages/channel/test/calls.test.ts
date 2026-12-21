@@ -102,7 +102,7 @@ describe("a caller", () => {
     expect((await earlier).data).toEqual({});
   });
 
-  it("gives the far end the blob that a link of its parameters holds, and is given the blob that a link of the result holds", async () => {
+  it("gives the far end the blob that a reference of its parameters reads, and is given the blob that a reference of the result reads", async () => {
     const [near, far] = channelEnds();
     answerCalls(far, [reversalAnswer]);
     const blob = new Blob(Uint8Array.of(1, 2, 3));
@@ -110,7 +110,7 @@ describe("a caller", () => {
     expect(await result.readLinkedBlob(result.data.reversedBlob.link)).toEqual(new Blob(Uint8Array.of(3, 2, 1)));
   });
 
-  it("gives the far end the closure of its parameters, with that of an object which a link of them holds", async () => {
+  it("gives the far end the closure of its parameters, with that of an object which a reference of them reads", async () => {
     const [near, far] = channelEnds();
     const closures = Promise.withResolvers<Closure>();
     answerCalls(far, [

@@ -35,7 +35,7 @@ export const verifiedSignaturesOfObject = new NamedFunction(
       identifier: new Reference(signature.signedIdentity.identity.root.object),
       signedIdentity: new Reference(signature.signedIdentity.object),
       signature: new Reference(signature.object),
-      object: new Reference(await signature.object.readLinkedBlob(signature.signedObject)),
+      object: signature.object.data.object,
       key: new Reference(signature.key.object),
     };
   },

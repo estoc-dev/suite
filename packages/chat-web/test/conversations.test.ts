@@ -4,15 +4,15 @@ import { Blob, type Link, Reference } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { conversationsOf } from "../src/conversations.ts";
 
-const linkValueNamed = <T>(name: string): Reference<T> =>
+const referenceNamed = <T>(name: string): Reference<T> =>
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: the conversations are told from the links alone, and what they name is not read.
   new Reference(new Blob(new TextEncoder().encode(name)) as Blob & { readonly link: Link<T> });
 
 const [self, friend, stranger, third] = [
-  linkValueNamed<unknown>("self"),
-  linkValueNamed<unknown>("friend"),
-  linkValueNamed<unknown>("stranger"),
-  linkValueNamed<unknown>("third"),
+  referenceNamed<unknown>("self"),
+  referenceNamed<unknown>("friend"),
+  referenceNamed<unknown>("stranger"),
+  referenceNamed<unknown>("third"),
 ];
 
 let messageCount = 0;
@@ -21,7 +21,7 @@ function text(from: Reference<unknown>, to: Reference<unknown>): ChatMessageData
   messageCount += 1;
   return {
     from,
-    message: linkValueNamed(`message ${messageCount}`),
+    message: referenceNamed(`message ${messageCount}`),
     to,
     at: messageCount,
     text: `text ${messageCount}`,
@@ -30,9 +30,9 @@ function text(from: Reference<unknown>, to: Reference<unknown>): ChatMessageData
 
 const cardOf = (identifier: Reference<unknown>, name: string, at = 1): RecordedContactData => ({
   identifier,
-  card: linkValueNamed(`card ${name} ${at}`),
+  card: referenceNamed(`card ${name} ${at}`),
   name,
-  mailbox: linkValueNamed(`mailbox ${name} ${at}`),
+  mailbox: referenceNamed(`mailbox ${name} ${at}`),
   at,
 });
 
@@ -41,7 +41,7 @@ function givenCard({ identifier, ...card }: RecordedContactData, to: Reference<u
   return {
     from: identifier,
     to,
-    message: linkValueNamed(`message ${messageCount}`),
+    message: referenceNamed(`message ${messageCount}`),
     ...card,
   };
 }
@@ -80,7 +80,7 @@ describe("the conversations of an identifier", () => {
   });
 
   it("list as contacts those it gave a card or wrote a text to, with the rows of the cards it gave, and as others those it wrote nothing to", () => {
-    const [toFriend, replier] = [givenCard(ownCard, friend), linkValueNamed<unknown>("replier")];
+    const [toFriend, replier] = [givenCard(ownCard, friend), referenceNamed<unknown>("replier")];
     const { contacts, others } = conversationsOf(self.link, {
       contacts: [cardOf(third, "Third")],
       givenCards: [
@@ -114,9 +114,9 @@ describe("the conversations of an identifier", () => {
     const { contacts, others } = conversationsOf(self.link, {
       contacts: [cardOf(third, "Bea"), cardOf(friend, "Abe")],
       givenCards: [givenCard(ownCard, third), givenCard(ownCard, friend), givenCard(ownCard, stranger)],
-      messages: [text(linkValueNamed<unknown>("nameless"), self)],
+      messages: [text(referenceNamed<unknown>("nameless"), self)],
     });
     expect(othersOf(contacts)).toEqual([friend, third, stranger]);
-    expect(othersOf(others)).toEqual([linkValueNamed<unknown>("nameless")]);
+    expect(othersOf(others)).toEqual([referenceNamed<unknown>("nameless")]);
   });
 });

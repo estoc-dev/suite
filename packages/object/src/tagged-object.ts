@@ -2,7 +2,6 @@ import { DecodedObject, tryDecodeObject } from "./decoded-object.ts";
 import type { Blob, Link } from "./link.ts";
 import { blobAt, type Reader, readBlob } from "./reader.ts";
 
-/** why: not exported from this package, so that what an object links to is read of the object, by a link it holds. */
 export let readerOfObject: (object: TaggedObject) => Reader;
 
 /**

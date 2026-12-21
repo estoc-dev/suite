@@ -270,7 +270,7 @@ describe("what an object links to", () => {
     ["that fits a schema", readObjectFitting],
   ];
 
-  it("is read of an object encoded with links made of blobs, and of each object among them in turn, with nothing else given", async () => {
+  it("is read of an object encoded with references made of blobs, and of each object among them in turn, with nothing else given", async () => {
     const innerRead = await outer.readLinkedBlob(inner.link);
     expect(innerRead.link).toBe(inner.link);
     assert.instanceOf(innerRead, TaggedObject);

@@ -6,8 +6,8 @@ import { HeldBlobs, readTaggedBlob, refusalOfObjectBytes, TaggedObject } from ".
 /**
  * - why: CBOR marks a link with a tag, so in memory it is a value of its own, and a string or bytes
  *   are what they are whatever they hold.
- * - why: apart from `Reference`, as bytes are written of a link alone, and what writes an object of a schema
- *   is given the blob that each link leads to.
+ * - why: apart from `Reference`, as encoding needs the link alone, while a field also has the reader that its
+ *   target is read of.
  */
 export class BareLink {
   readonly link: Link<unknown>;
@@ -106,7 +106,6 @@ export function* linksIn(value: Value): Generator<Link<unknown>> {
   for (const { link } of collectLinks(value)) yield link;
 }
 
-/** why: not exported from this package, so that what an object links to is read of the object. */
 export function* collectReaders(value: Value): Generator<Reader> {
   for (const link of collectLinks(value)) if (link instanceof Reference) yield readerOf(link);
 }

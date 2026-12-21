@@ -1,8 +1,7 @@
+import { LinkView, quantityOf } from "@estoc/inspector";
 import type { ReactNode } from "react";
 import type { LinkSetPage } from "./link-page.ts";
 import { fragmentOf, type LinkSet, type LinksPlace } from "./place.ts";
-import { quantityOf } from "./text.ts";
-import { linkView } from "./value-view.tsx";
 
 export function remainingLinksView(
   { links, linkCount, revision }: Pick<LinkSetPage, "links" | "linkCount" | "revision">,
@@ -31,9 +30,13 @@ export function LinksView({ place, page }: { place: LinksPlace; page: LinkSetPag
       <h1>{"objectsOf" in place ? "Objects" : "sourcesOf" in place ? "Linked from" : "Schemas"}</h1>
       <p className="note">
         {"objectsOf" in place ? (
-          <>The objects the store holds that fit {linkView(place.objectsOf)}.</>
+          <>
+            The objects the store holds that fit <LinkView link={place.objectsOf} />.
+          </>
         ) : "sourcesOf" in place ? (
-          <>The objects the store holds that link to {linkView(place.sourcesOf)}.</>
+          <>
+            The objects the store holds that link to <LinkView link={place.sourcesOf} />.
+          </>
         ) : (
           <>The objects the store holds whose kind is the schema root.</>
         )}{" "}
@@ -43,7 +46,9 @@ export function LinksView({ place, page }: { place: LinksPlace; page: LinkSetPag
         {page.links.length > 0 ? (
           <ul className="items sources">
             {page.links.map((link) => (
-              <li key={link}>{linkView(link)}</li>
+              <li key={link}>
+                <LinkView link={link} />
+              </li>
             ))}
           </ul>
         ) : (

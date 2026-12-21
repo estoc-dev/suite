@@ -4,10 +4,11 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
 import { bodyReading } from "../src/body-reading.tsx";
+import { InspectorPageContext } from "../src/inspector-page.ts";
 import type { Reading, ReadingAs } from "../src/reading.ts";
 import { ReadingListener, ReadingView } from "../src/reading-view.tsx";
-import { FrameScript } from "../src/sandbox-frame-view.tsx";
 import { signatureReading } from "../src/signature-reading.tsx";
+import { inspectorPage } from "./fixtures.ts";
 
 const { publish, signatures } = loadIdentity([ed25519]);
 const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
@@ -24,11 +25,11 @@ function renderReading(
   const reactRoot = createRoot(view);
   flushSync(() =>
     reactRoot.render(
-      <FrameScript value="">
+      <InspectorPageContext value={inspectorPage}>
         <ReadingListener value={listenToReading}>
           <ReadingView reading={reading} />
         </ReadingListener>
-      </FrameScript>,
+      </InspectorPageContext>,
     ),
   );
   onTestFinished(() => {

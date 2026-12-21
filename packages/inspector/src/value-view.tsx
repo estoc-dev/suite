@@ -1,23 +1,16 @@
-import { meaningOf } from "@estoc/inspector";
-import { type Field, isValueList, isValueMap, itemsOf, type Link, Reference, type Value } from "@estoc/object";
+import { type Field, isValueList, isValueMap, itemsOf, Reference, type Value } from "@estoc/object";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import type { ReactNode } from "react";
-import { fragmentOf } from "./place.ts";
+import { LinkView } from "./link-view.tsx";
+import { meaningOf } from "./meaning.ts";
 import { quantityOf } from "./text.ts";
 
-export const linkView = (link: Link<unknown>): ReactNode => (
-  <a className="mono link" href={fragmentOf({ blob: link })}>
-    {link}
-  </a>
-);
-
-export function valueView(value: Value | undefined, type?: Field): ReactNode {
+export function ValueView({ value, type }: { value: Value | undefined; type?: Field | undefined }) {
   if (value === undefined) return undefined;
   if (typeof value === "string") return value;
   if (value instanceof Reference)
     return (
       <span className="address" title={value.link}>
-        {linkView(value.link)}
+        <LinkView link={value.link} />
       </span>
     );
   if (value instanceof Uint8Array)
@@ -33,7 +26,9 @@ export function valueView(value: Value | undefined, type?: Field): ReactNode {
       <ul className="items">
         {value.map((item, index) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: an array may hold an item twice, and the items of a value are shown in its order and not moved.
-          <li key={index}>{valueView(item, itemType)}</li>
+          <li key={index}>
+            <ValueView value={item} type={itemType} />
+          </li>
         ))}
       </ul>
     );

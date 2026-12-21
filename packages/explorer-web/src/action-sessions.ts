@@ -1,7 +1,7 @@
 import type { LinkPage } from "@estoc/app";
+import { type Rendering, readRendering } from "@estoc/inspector";
 import type { Link, SchemaObject, TaggedObject } from "@estoc/object";
 import { type ActionForm, type ActionSource, readActionForms, readRequestOf } from "./action-page.ts";
-import { type BlobPage, readBlobPage } from "./blob-page.ts";
 import { shownLinkLimit } from "./link-page.ts";
 import type { ActionPlace, HistoryEntryID } from "./place.ts";
 import { settleReading } from "./settle-reading.ts";
@@ -13,7 +13,7 @@ export type ActionState =
       readonly kind: "performed";
       readonly result: TaggedObject;
       readonly commits: readonly Link<unknown>[];
-      readonly resultPage: Promise<PromiseSettledResult<BlobPage>>;
+      readonly resultRendering: Promise<PromiseSettledResult<Rendering>>;
     };
 
 /**
@@ -57,8 +57,8 @@ export class ActionSession {
       const { result, commits } = await this.#source.performEncoded(
         await readRequestOf(this.form, texts, this.#source),
       );
-      const resultPage = settleReading(readBlobPage(result));
-      this.#setState({ kind: "performed", result, commits, resultPage });
+      const resultRendering = settleReading(readRendering(result));
+      this.#setState({ kind: "performed", result, commits, resultRendering });
     } catch (error) {
       this.#setState({ kind: "failed", error });
     }

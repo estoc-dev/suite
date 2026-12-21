@@ -1,6 +1,5 @@
 import { createContext, use, useLayoutEffect, useState } from "react";
 import type { Reading, ReadingAs } from "./reading.ts";
-import { settleReading } from "./settle-reading.ts";
 import { messageOf } from "./text.ts";
 
 export const ReadingListener = createContext<(isRead: Promise<void>) => () => void>(() => () => {});
@@ -23,7 +22,7 @@ function ReadView<T>({ as, value }: { as: ReadingAs<T>; value: T }) {
   // layout effects run.
   useLayoutEffect(() => {
     if (isRead === undefined) return;
-    void settleReading(isRead).then(setFrameReading);
+    void Promise.allSettled([isRead]).then(([settledReading]) => setFrameReading(settledReading));
     return listenToReading(isRead);
   }, [isRead, listenToReading]);
   if (frameReading?.status === "rejected") return <UnreadView name={as.name} error={frameReading.reason} />;

@@ -1,8 +1,8 @@
 import type { LinkPage, ListDescription } from "@estoc/app";
+import { type Rendering, readRendering } from "@estoc/inspector";
 import { AbsentBlob, type Blob, DataObject, type Link, type SchemaObject, schemaRoot } from "@estoc/object";
 import { type ActionForm, type ActionSource, entryOf, fieldsTaking, type TakingField } from "./action-page.ts";
 import { type ActionSession, ActionSessions } from "./action-sessions.ts";
-import { type BlobPage, readBlobPage } from "./blob-page.ts";
 import { type LinkSetPage, type LinkSource, readLinkSetPage, shownLinkLimit } from "./link-page.ts";
 import { type ListPage, readListPage, type Source } from "./list-page.ts";
 import type { HistoryEntryID, LinksPlace, Place } from "./place.ts";
@@ -12,7 +12,7 @@ export type PlaceSource = Source & ActionSource & LinkSource;
 
 export interface BlobReading {
   readonly link: Link<unknown>;
-  readonly page: BlobPage;
+  readonly rendering: Rendering;
   readonly sources: PromiseSettledResult<LinkPage>;
   readonly takingFields?: PromiseSettledResult<readonly TakingField[]>;
 }
@@ -51,15 +51,15 @@ export async function readBlob(
   link: Link<unknown>,
 ): Promise<BlobReading> {
   const blob = await source.readBlob(link);
-  const [page, sources] = await Promise.all([
-    readBlobPage(blob),
+  const [rendering, sources] = await Promise.all([
+    readRendering(blob),
     settleReading(source.sourcesOf(blob, 0, shownLinkLimit)),
   ]);
-  const { inspection } = page;
-  if (!(inspection instanceof DataObject)) return { link, page, sources };
+  const { inspection } = rendering;
+  if (!(inspection instanceof DataObject)) return { link, rendering, sources };
   const forms = sessions.all().then((all) => all.map(({ form }) => form));
   const takingFields = await settleReading(forms.then((all) => fieldsTaking(all, inspection.schema.link)));
-  return { link, page, sources, takingFields };
+  return { link, rendering, sources, takingFields };
 }
 
 // why: the objects that fit a field are held as a result, so a failure to read them leaves the form on the page.

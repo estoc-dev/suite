@@ -1,20 +1,15 @@
 import type { Implementations, TaggedObject } from "@estoc/object";
 import type { ReactNode } from "react";
 
-export interface ValueView {
-  readonly view: ReactNode;
-  /**
-   * why: a value that the page leaves to a frame is read as the frame shows it, after the view is committed. A
-   * value that the page reads itself has no reading left by then.
-   */
-  readonly isRead?: Promise<void>;
-}
-
 export interface ReadingAs<T> {
   readonly name: string;
   readonly implementations: Implementations<unknown>;
   read(object: TaggedObject): Promise<T>;
-  viewOf(value: T): ValueView;
+  /**
+   * why: a value that the page leaves to a frame is read as the frame shows it, after the view is committed, and
+   * `isRead` tells of that. A value that the page reads itself has no reading left by then.
+   */
+  viewOf(value: T): { readonly view: ReactNode; readonly isRead?: Promise<void> };
 }
 
 export type Reading<T = unknown> =

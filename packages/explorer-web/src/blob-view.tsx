@@ -1,44 +1,10 @@
 import type { LinkPage } from "@estoc/app";
-import { isObjectInspection, textOf } from "@estoc/inspector";
-import { type Link, MalformedObject } from "@estoc/object";
-import { bytesToHex } from "@noble/hashes/utils.js";
-import type { ReactNode } from "react";
+import { LinkView, messageOf, RenderingView } from "@estoc/inspector";
+import type { Link } from "@estoc/object";
 import type { TakingField } from "./action-page.ts";
-import type { BlobPage } from "./blob-page.ts";
 import { remainingLinksView } from "./links-view.tsx";
-import { objectView } from "./object-view.tsx";
 import { fragmentOf } from "./place.ts";
 import type { BlobReading } from "./place-reading.ts";
-import { messageOf, quantityOf } from "./text.ts";
-import { linkView } from "./value-view.tsx";
-
-export function blobPageView({ inspection, reading }: BlobPage): ReactNode {
-  if (isObjectInspection(inspection)) return objectView(inspection, reading);
-  const isMalformed = inspection instanceof MalformedObject;
-  const { link, bytes } = isMalformed ? inspection.blob : inspection;
-  const text = textOf(bytes);
-  return (
-    <>
-      <dl className="head">
-        <dt>Link</dt>
-        <dd className="mono">{link}</dd>
-        <dt>Size</dt>
-        <dd>{quantityOf(bytes.length, "byte", "bytes")}</dd>
-      </dl>
-      {isMalformed ? (
-        <p className="problem">Starts as an object of the Estoc Object Format, and is not one: {inspection.reason}.</p>
-      ) : (
-        <p className="note">Not an object of the Estoc Object Format: bytes, which link to nothing.</p>
-      )}
-      {bytes.length > 0 &&
-        (text === undefined ? (
-          <p className="mono bytes dump">{bytesToHex(bytes)}</p>
-        ) : (
-          <p className="mono string dump">{text}</p>
-        ))}
-    </>
-  );
-}
 
 const problemView = (error: unknown) => <p className="problem">{messageOf(error)}</p>;
 
@@ -92,7 +58,9 @@ function LinkedFromView({ sources, link }: { sources: PromiseSettledResult<LinkP
     <>
       <ul className="items sources">
         {sources.value.links.map((source) => (
-          <li key={source}>{linkView(source)}</li>
+          <li key={source}>
+            <LinkView link={source} />
+          </li>
         ))}
       </ul>
       {remainingLinksView(sources.value, { sourcesOf: link })}
@@ -100,11 +68,13 @@ function LinkedFromView({ sources, link }: { sources: PromiseSettledResult<LinkP
   );
 }
 
-export function BlobView({ reading: { link, page, sources, takingFields } }: { reading: BlobReading }) {
+export function BlobView({ reading: { link, rendering, sources, takingFields } }: { reading: BlobReading }) {
   return (
     <>
       <h1>Blob</h1>
-      <section className="card">{blobPageView(page)}</section>
+      <section className="card">
+        <RenderingView rendering={rendering} />
+      </section>
       {takingFields !== undefined && <TakingActionsView fields={takingFields} object={link} />}
       <h2>Linked from</h2>
       <section className="card">

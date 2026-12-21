@@ -1,24 +1,15 @@
-import { type Link, type SchemaObject, typeNameOf } from "@estoc/object";
-import { type ChangeEvent, type ReactNode, Suspense, use, useCallback, useSyncExternalStore } from "react";
+import { LinkView, messageOf, type Rendering, RenderingView, SchemaView } from "@estoc/inspector";
+import { type Link, typeNameOf } from "@estoc/object";
+import { type ChangeEvent, Suspense, use, useCallback, useSyncExternalStore } from "react";
 import { entryOf, type FormField } from "./action-page.ts";
 import type { ActionSession } from "./action-sessions.ts";
-import type { BlobPage } from "./blob-page.ts";
-import { blobPageView } from "./blob-view.tsx";
 import { remainingLinksView } from "./links-view.tsx";
 import type { ActionReading, Candidates } from "./place-reading.ts";
-import { messageOf } from "./text.ts";
-import { linkView } from "./value-view.tsx";
 
 function useSessionValue<T>(session: ActionSession, read: (session: ActionSession) => T): T {
   const subscribe = useCallback((onChange: () => void) => session.subscribe(onChange), [session]);
   return useSyncExternalStore(subscribe, () => read(session));
 }
-
-const schemaView = ({ title, link }: SchemaObject): ReactNode => (
-  <>
-    <span className="title">{title}</span> {linkView(link)}
-  </>
-);
 
 function CandidatesView({
   session,
@@ -46,7 +37,7 @@ function CandidatesView({
             <button type="button" className="quiet" onClick={() => take(object)}>
               {isAdded ? "Add" : "Use"}
             </button>
-            {linkView(object)}
+            <LinkView link={object} />
           </li>
         ))}
       </ul>
@@ -94,9 +85,13 @@ function InputView({
   );
 }
 
-function ResultView({ reading }: { reading: Promise<PromiseSettledResult<BlobPage>> }) {
-  const page = use(reading);
-  return page.status === "rejected" ? <p className="problem">{messageOf(page.reason)}</p> : blobPageView(page.value);
+function ResultView({ reading }: { reading: Promise<PromiseSettledResult<Rendering>> }) {
+  const rendering = use(reading);
+  return rendering.status === "rejected" ? (
+    <p className="problem">{messageOf(rendering.reason)}</p>
+  ) : (
+    <RenderingView rendering={rendering.value} />
+  );
 }
 
 export function ActionView({ reading: { session, candidatesByField } }: { reading: ActionReading }) {
@@ -114,9 +109,13 @@ export function ActionView({ reading: { session, candidatesByField } }: { readin
       >
         <dl className="head">
           <dt>Request</dt>
-          <dd>{schemaView(form.request)}</dd>
+          <dd>
+            <SchemaView schema={form.request} />
+          </dd>
           <dt>Result</dt>
-          <dd>{schemaView(form.result)}</dd>
+          <dd>
+            <SchemaView schema={form.result} />
+          </dd>
         </dl>
         {form.fields.length > 0 && (
           <div className="fields">
@@ -176,7 +175,7 @@ export function ActionView({ reading: { session, candidatesByField } }: { readin
           <h2>Result</h2>
           <section className="card">
             <Suspense fallback={<p className="note">Reading the result.</p>}>
-              <ResultView reading={state.resultPage} />
+              <ResultView reading={state.resultRendering} />
             </Suspense>
           </section>
           <h2>Commits</h2>
@@ -184,7 +183,9 @@ export function ActionView({ reading: { session, candidatesByField } }: { readin
             {state.commits.length > 0 ? (
               <ul className="items commits">
                 {state.commits.map((commit) => (
-                  <li key={commit}>{linkView(commit)}</li>
+                  <li key={commit}>
+                    <LinkView link={commit} />
+                  </li>
                 ))}
               </ul>
             ) : (

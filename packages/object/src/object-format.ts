@@ -1,7 +1,7 @@
 import { Tag } from "cbor2";
-import { CborMap, CborSequence } from "./cbor.ts";
+import { CborMap } from "./cbor.ts";
 import { DecodedObject, dataOfObject, linkTag, objectTag } from "./decoded-object.ts";
-import { digestOf } from "./link.ts";
+import { Blob, digestOf } from "./link.ts";
 import { readerOfObject, type TaggedObject } from "./tagged-object.ts";
 import { ObjectValue, type ValueMap } from "./value.ts";
 import { bytesOf, cborMapOf, dataMapOf } from "./value-encoding.ts";
@@ -20,7 +20,7 @@ function refuseUnlessWritten(bytes: Uint8Array, written: Uint8Array): void {
 }
 
 function decodeObject(bytes: Uint8Array): DecodedObject {
-  return new DecodedObject(new CborSequence(bytes).onlyItem);
+  return new DecodedObject(new Blob(bytes));
 }
 
 export const objectFormat = {

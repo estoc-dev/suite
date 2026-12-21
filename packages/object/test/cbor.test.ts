@@ -67,14 +67,22 @@ describe("a byte string in a CBOR sequence", () => {
   });
 });
 
-describe("the bytes read for a tag", () => {
-  it("are those of the tag in the sequence it is read from", () => {
-    const [, tag] = valuesOfHex("01c1820203f7");
-    assert.instanceOf(tag, Tag);
-    expect(bytesReadFor(tag)).toEqual(hexToBytes("c1820203"));
+describe("the bytes read for an item", () => {
+  it.each([
+    ["a tag", "c1820203"],
+    ["an array", "820203"],
+    ["a map", "a10203"],
+  ])("are those of %s in the sequence it is read from", (_, hex) => {
+    const [, item] = valuesOfHex(`01${hex}f7`);
+    expect(bytesReadFor(item)).toEqual(hexToBytes(hex));
+  });
+
+  it("are not given for an item that is no tag, array or map", () => {
+    const [item] = valuesOfHex("4101");
+    expect(() => bytesReadFor(item)).toThrow("not a tag, an array or a map");
   });
 
   it("are not given for a tag that is not read from bytes", () => {
-    expect(() => bytesReadFor(new Tag(1, 0))).toThrow("not read from bytes");
+    expect(() => bytesReadFor(new Tag(1, 0))).toThrow("not a tag, an array or a map read from bytes");
   });
 });

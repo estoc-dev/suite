@@ -15,5 +15,5 @@ export const noteVersionSchema = schema("Note Version", {
 export type NoteVersionObject = DataObject<typeof noteVersionSchema>;
 
 export function noteVersionOf(note: NoteObject, text: string, at: UnixMilliseconds): NoteVersionObject {
-  return encodeObject(noteVersionSchema, { note: new Reference(note), text, at });
+  return encodeObject(noteVersionSchema, { note: Reference.fromBlob(note), text, at });
 }

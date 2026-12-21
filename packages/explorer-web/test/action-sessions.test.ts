@@ -130,7 +130,7 @@ describe("the session of an action", () => {
     session.setText("words", "hello");
     session.setText("to", entry.link);
     await session.perform();
-    const { bytes } = encodeObject(greetingSchema, { text: "hello!", to: new Reference(entry) });
+    const { bytes } = encodeObject(greetingSchema, { text: "hello!", to: Reference.fromBlob(entry) });
     expect(session.state).toMatchObject({ kind: "performed", result: new Blob(bytes), commits });
   });
 
@@ -160,7 +160,7 @@ describe("the session of an action", () => {
     await session.perform();
     const { state } = session;
     assert(state?.kind === "performed");
-    const result = encodeObject(greetingSchema, { text: "hello!", to: new Reference(entry) });
+    const result = encodeObject(greetingSchema, { text: "hello!", to: Reference.fromBlob(entry) });
     expect(await state.resultPage).toMatchObject({
       status: "fulfilled",
       value: { inspection: { link: result.link, data: result.data, schema: { link: greetingSchema.link } } },

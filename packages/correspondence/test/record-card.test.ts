@@ -10,7 +10,7 @@ const alice = await publish(signer, { at: 0 });
 const mailbox = mailboxNamed("alice");
 const card = cardOf("Alice", mailbox);
 const signature = await signatures.sign(card, signer, alice);
-const request = { card: new Reference(signature.object) };
+const request = { card: Reference.fromBlob(signature.object) };
 
 describe("Record Card", () => {
   it("records a Contact of the Signature of the card, and commits nothing else", async () => {
@@ -39,7 +39,7 @@ describe("Record Card", () => {
   it("fails for a link to an object that is not a Signature, and records nothing", async () => {
     const queryable = await queryableHolding(alice, card);
     // @ts-expect-error the link of a request is to a Signature, and this one is to a Card
-    await expect(perform(tasksOver(queryable), recordCard, { card: new Reference(card) })).rejects.toThrow();
+    await expect(perform(tasksOver(queryable), recordCard, { card: Reference.fromBlob(card) })).rejects.toThrow();
     expect(await recordedStatementsIn(queryable)).toEqual([]);
   });
 });

@@ -26,7 +26,7 @@ describe("the index of the people of a store", () => {
     const first = await publish(alice, { at: 1_000 });
     const second = await publish(alice, { prior: first, at: 2_000 });
     const forged = encodeObject(signedIdentities.schema, {
-      identity: new Reference(second.identity.object),
+      identity: Reference.fromBlob(second.identity.object),
       signature: new Uint8Array(64),
     });
     const queryable = new TableQueryable(

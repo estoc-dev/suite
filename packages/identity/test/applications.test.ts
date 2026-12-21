@@ -117,12 +117,12 @@ const buyer = signer(eip191, 1);
 const seller = signer(ed25519, 2);
 const witness = signer(solanaOffchain, 3);
 const terms = encodeObject(sale, {
-  buyer: new Reference(keys.encode(buyer.publicKey).object),
-  seller: new Reference(keys.encode(seller.publicKey).object),
+  buyer: Reference.fromBlob(keys.encode(buyer.publicKey).object),
+  seller: Reference.fromBlob(keys.encode(seller.publicKey).object),
   goods: "one bicycle",
   price: "120.00 CAD",
 });
-const confirmation = encodeObject(delivery, { sale: new Reference(terms) });
+const confirmation = encodeObject(delivery, { sale: Reference.fromBlob(terms) });
 const receive = (givenSignatures: readonly Signature[]): ReceivedSignatures => ({
   objects: new Map<Link<unknown>, TaggedObject>([terms, confirmation].map((object) => [object.link, object])),
   signatures: givenSignatures.map(({ object }) => object),

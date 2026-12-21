@@ -95,7 +95,12 @@ describe("the view of a blob", () => {
   it("leads from an object to the schema it names and to each link in its data", async () => {
     const albumSchema = schema("Album", { cover: link(), more: array(link()) });
     const other = new Blob(Uint8Array.of(1));
-    const view = await viewOf(albumSchema, { cover: new Reference(photo), more: [new Reference(other)] }, photo, other);
+    const view = await viewOf(
+      albumSchema,
+      { cover: Reference.fromBlob(photo), more: [Reference.fromBlob(other)] },
+      photo,
+      other,
+    );
     expect(hrefsOf(view, "a")).toEqual([`#${albumSchema.link}`, `#${other.link}`, `#${photo.link}`]);
   });
 
@@ -228,7 +233,7 @@ describe("the view of a blob", () => {
   it("says above its fields why the page could not read the object", async () => {
     const view = await viewOf(
       signatureSchema,
-      { signedIdentity: new Reference(photo), object: new Reference(photo), signature: new Uint8Array(64) },
+      { signedIdentity: Reference.fromBlob(photo), object: Reference.fromBlob(photo), signature: new Uint8Array(64) },
       photo,
     );
     expect(textsOf(view, ".reading p")).toEqual([

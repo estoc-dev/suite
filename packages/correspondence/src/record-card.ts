@@ -14,6 +14,6 @@ export const recordCard = actionOver(
   schema("Recorded Card", { contact: link<DataObject<typeof contactSchema>>() }),
   async ({ card }, tasks) => {
     const contact = await tasks.run(new RecordCardTask(card.link));
-    return { contact: new Reference(contact) };
+    return { contact: Reference.fromBlob(contact) };
   },
 ).taking("card", signatureSchema);

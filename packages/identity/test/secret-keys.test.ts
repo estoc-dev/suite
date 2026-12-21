@@ -41,8 +41,8 @@ const otherSecret = new Uint8Array(32).fill(2);
 const keyOf = (secretKey: Uint8Array) => keys.encode(SoftwareSigner.fromSecretKey(ed25519, secretKey).publicKey);
 const secretOf = (secretKey: Uint8Array) => encodeObject(secretSchema, { bytes: secretKey });
 const unpairedObject = encodeObject(secretKeys.schema, {
-  key: new Reference(keyOf(secret).object),
-  secret: new Reference(secretOf(otherSecret)),
+  key: Reference.fromBlob(keyOf(secret).object),
+  secret: Reference.fromBlob(secretOf(otherSecret)),
 });
 
 const plain: Scheme = { name: "plain", publicKeyLength: 32, verify: () => false };
@@ -67,8 +67,8 @@ describe("a Secret Key", () => {
     const secretKey = secretKeys.encode(scheme, secret);
     const read = await secretKeys.read(await readFromClosureOf(secretKey.object));
     expect(read.object.data).toEqual({
-      key: new Reference(secretKey.key.object),
-      secret: new Reference(heldSecret),
+      key: Reference.fromBlob(secretKey.key.object),
+      secret: Reference.fromBlob(heldSecret),
     });
     expect(read.key.link).toBe(keys.encode(SoftwareSigner.fromSecretKey(scheme, secret).publicKey).link);
     expect(isSameKey(read.signer.publicKey, read.key)).toBe(true);
@@ -107,8 +107,8 @@ describe("a Secret Key", () => {
   it("is refused when its secret is not that of its key", async () => {
     const other = keyOf(otherSecret);
     const blob = encodeBlob(secretKeys.schema.link, {
-      key: new Reference(other.object),
-      secret: new Reference(heldSecret),
+      key: Reference.fromBlob(other.object),
+      secret: Reference.fromBlob(heldSecret),
     });
     await expect(
       secretKeys.read(objectReading(blob, ...secretBlobs, ...(await readClosureBlobs(other.object)))),
@@ -129,8 +129,8 @@ describe("a Secret Key", () => {
       const kit = loadIdentity([...schemes, scheme]);
       const key = kit.keys.encode({ scheme, bytes: new Uint8Array(scheme.publicKeyLength).fill(3) });
       const blob = encodeBlob(kit.secretKeys.schema.link, {
-        key: new Reference(key.object),
-        secret: new Reference(heldSecret),
+        key: Reference.fromBlob(key.object),
+        secret: Reference.fromBlob(heldSecret),
       });
       await expect(
         kit.secretKeys.read(objectReading(blob, ...secretBlobs, ...(await readClosureBlobs(key.object)))),

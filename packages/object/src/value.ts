@@ -24,18 +24,14 @@ export class Reference<T> extends BareLink {
   declare readonly link: Link<T>;
   readonly #reader: Reader;
 
-  constructor(...source: [target: Blob & { readonly link: Link<T> }] | [link: Link<T>, reader: Reader]) {
-    if (source.length === 1) {
-      const [target] = source;
-      if (!(target instanceof TaggedObject) && tryDecodeObject(target) !== undefined)
-        throw refusalOfObjectBytes(target);
-      super(target.link);
-      this.#reader = new HeldBlobs([target]);
-    } else {
-      const [link, reader] = source;
-      super(link);
-      this.#reader = reader;
-    }
+  constructor(link: Link<T>, reader: Reader) {
+    super(link);
+    this.#reader = reader;
+  }
+
+  static fromBlob<T>(blob: Blob & { readonly link: Link<T> }): Reference<T> {
+    if (!(blob instanceof TaggedObject) && tryDecodeObject(blob) !== undefined) throw refusalOfObjectBytes(blob);
+    return new Reference(blob.link, new HeldBlobs([blob]));
   }
 
   read(): Promise<Blob> {

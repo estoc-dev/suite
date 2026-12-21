@@ -55,10 +55,10 @@ export const currentIdentityVersions: Rows<typeof identityVersionSchema> = ident
 
 export function identityVersionOf({ identity, object }: SignedIdentity): IdentityVersionData {
   return {
-    identifier: new Reference(identity.root.object),
+    identifier: Reference.fromBlob(identity.root.object),
     at: identity.at,
-    signedIdentity: new Reference(object),
-    identity: new Reference(identity.object),
+    signedIdentity: Reference.fromBlob(object),
+    identity: Reference.fromBlob(identity.object),
   };
 }
 

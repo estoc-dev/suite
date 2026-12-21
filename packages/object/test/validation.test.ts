@@ -23,7 +23,7 @@ const setHolding = (items: Item): Field => ({ type: "set", items });
 
 const problemsOfHeld = ({ fields }: SchemaObject, data: ValueMap) => Array.from(problemsOfData(data, fields));
 
-const linkTo = (byte: number) => new Reference(new Blob(Uint8Array.of(byte)));
+const linkTo = (byte: number) => Reference.fromBlob(new Blob(Uint8Array.of(byte)));
 const [blob, later] = linkTo(1).link < linkTo(2).link ? [linkTo(1), linkTo(2)] : [linkTo(2), linkTo(1)];
 const digest = digestOf(blob.link);
 const named = (value: Value) => [inspect(value, { breakLength: Number.POSITIVE_INFINITY }), value] as const;

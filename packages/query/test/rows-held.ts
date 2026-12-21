@@ -6,7 +6,7 @@ import { heldBlobs, type OrderingField, type Queryable, rowsInOrderOf } from "..
 const encoder = new TextEncoder();
 const [here, there] = [new Blob(encoder.encode("here")), new Blob(encoder.encode("there"))];
 
-export const [toHere, toThere] = [new Reference(here), new Reference(there)];
+export const [toHere, toThere] = [Reference.fromBlob(here), Reference.fromBlob(there)];
 
 export async function heldRowsInOrder<S extends SchemaObject, N extends keyof DataOf<S> & string>(
   queryableOn: (store: SqliteStore) => Queryable,

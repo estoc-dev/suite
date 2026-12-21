@@ -26,7 +26,7 @@ export abstract class NodeTable {
   protected readonly name: Sql;
 
   constructor(definitionSchema: NodeRowsSchema, rows: Blobs) {
-    this.definition = encodeObject(definitionSchema, { rows: new Reference<unknown>(rows.query.object) }).link;
+    this.definition = encodeObject(definitionSchema, { rows: Reference.fromBlob<unknown>(rows.query.object) }).link;
     this.rows = rows;
     this.name = tableUnder(this.definition);
   }

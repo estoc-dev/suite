@@ -9,7 +9,7 @@ import { bundleLinkView } from "../src/link-view.ts";
 const linkView = bundleLinkView(undefined, () => {});
 const photo = new Blob(Uint8Array.of(0, 10, 255));
 const albumSchema = schema("Album", { cover: link() });
-const album = encodeObject(albumSchema, { cover: new Reference(photo) });
+const album = encodeObject(albumSchema, { cover: Reference.fromBlob(photo) });
 const closure = new Closure(album, [photo, albumSchema, schemaRoot]);
 
 const viewOf = async (link: Link<unknown>) => {

@@ -12,7 +12,7 @@ import { explorerApp } from "../src/app.ts";
 
 export const noteSchema = schema("Note", { text: string(), image: optional(link()) });
 export const image = new Blob(new TextEncoder().encode("not an object"));
-export const note = encodeObject(noteSchema, { text: "with an image", image: new Reference(image) });
+export const note = encodeObject(noteSchema, { text: "with an image", image: Reference.fromBlob(image) });
 
 export const noteBlobs: readonly Blob[] = [schemaRoot, noteSchema, image, note];
 

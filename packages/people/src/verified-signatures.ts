@@ -32,11 +32,11 @@ export const verifiedSignaturesOfObject = new NamedFunction(
     if (signatureObject === undefined) return;
     const signature = await signatures.verify(signatureObject);
     yield {
-      identifier: new Reference(signature.signedIdentity.identity.root.object),
-      signedIdentity: new Reference(signature.signedIdentity.object),
-      signature: new Reference(signature.object),
+      identifier: Reference.fromBlob(signature.signedIdentity.identity.root.object),
+      signedIdentity: Reference.fromBlob(signature.signedIdentity.object),
+      signature: Reference.fromBlob(signature.object),
       object: signature.object.data.object,
-      key: new Reference(signature.key.object),
+      key: Reference.fromBlob(signature.key.object),
     };
   },
 );

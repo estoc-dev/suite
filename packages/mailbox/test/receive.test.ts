@@ -36,7 +36,7 @@ async function openReceiver(network = new MemoryNetwork()) {
     queryable,
     tasks,
     inbox,
-    mailboxKey: new Reference(
+    mailboxKey: Reference.fromBlob(
       new DataObject(await (await queryable.store.snapshot()).readObject(inbox.key), mailboxKeySchema),
     ),
     sendToIt,
@@ -55,7 +55,7 @@ describe("Receive", () => {
     expect(
       new DataObject(await (await queryable.store.snapshot()).readObject(result.data.inbound.link), inboundSchema).data,
     ).toEqual({
-      bundle: new Reference(signature.object),
+      bundle: Reference.fromBlob(signature.object),
       at: latestTime(),
       via: new BareLink(inbox.mailbox),
     });
@@ -103,7 +103,7 @@ describe("Receive", () => {
     const recordedBefore = await recordedIn(queryable);
 
     const mailbox = await (await queryable.store.snapshot()).readObject(inbox.mailbox);
-    const request = receive.requestSchema.validate({ mailboxKey: new Reference(mailbox), ciphertext });
+    const request = receive.requestSchema.validate({ mailboxKey: Reference.fromBlob(mailbox), ciphertext });
     await expect(perform(tasks, receive, request)).rejects.toThrow(mailboxKeySchema.link);
     expect(await recordedIn(queryable)).toEqual(recordedBefore);
   });

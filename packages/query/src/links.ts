@@ -1,6 +1,6 @@
 import { type Blob, Reference, type SetValue, setOf } from "@estoc/object";
 
-export const linkTo = (blob: Blob): Reference<unknown> => new Reference(blob);
+export const linkTo = (blob: Blob): Reference<unknown> => Reference.fromBlob(blob);
 
 /**
  * - why: the items are given in the order and without the repeats of the set of their links, which is what their

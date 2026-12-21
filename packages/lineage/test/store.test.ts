@@ -32,7 +32,8 @@ const headsOfEachLineage = (label: string, keysOf: (lineage: Lineage) => Promise
   new NamedFunction(crypto.randomUUID(), label, headSchema, async function* (object): AsyncGenerator<Head> {
     if (object.type !== lineageNodeSchema.link) return;
     const lineage = await readLineage(object);
-    for (const key of await keysOf(lineage)) yield { key: new Reference(key), head: new Reference(lineage.object) };
+    for (const key of await keysOf(lineage))
+      yield { key: Reference.fromBlob(key), head: Reference.fromBlob(lineage.object) };
   });
 
 const headsOfEachSeries = headsOfEachLineage("heads of series", async ({ first }) => [first]);

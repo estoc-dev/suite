@@ -90,8 +90,8 @@ describe("an outbox", () => {
     expect(
       new DataObject(await (await queryable.store.snapshot()).readObject(delivery.link), outboundSchema).data,
     ).toEqual({
-      bundle: new Reference(signature.object),
-      mailbox: new Reference(mailbox),
+      bundle: Reference.fromBlob(signature.object),
+      mailbox: Reference.fromBlob(mailbox),
       at: 1001,
     });
 
@@ -201,7 +201,7 @@ describe("an outbox", () => {
     const { queryable, post, queue, mailbox } = await prepareSender(network);
     const keySchema = schema("Key", { secret: link() });
     const secret = encodeObject(secretSchema, { bytes: new Uint8Array(32) });
-    const key = encodeObject(keySchema, { secret: new Reference(secret) });
+    const key = encodeObject(keySchema, { secret: Reference.fromBlob(secret) });
     const outbox = await post.outbox(mailbox);
     const before = await recordedIn(queryable);
 
@@ -216,7 +216,7 @@ describe("an outbox", () => {
     const outbox = await post.outbox(mailbox);
     const { object: outbound } = await outbox.send(signature.object);
     queue.take();
-    const record = encodeObject(recordSchema, { object: new Reference(outbound) });
+    const record = encodeObject(recordSchema, { object: Reference.fromBlob(outbound) });
     const before = await recordedIn(queryable);
 
     await expect(outbox.send(record)).rejects.toThrow(`${record.link} is a Record, which is not sent`);
@@ -237,7 +237,7 @@ describe("an inbox", () => {
     const key = await MailboxKey.fromSecretKey(
       new DataObject(await (await queryable.store.snapshot()).readObject(data.secret.link), secretSchema).data.bytes,
     );
-    expect(mailbox.data).toEqual({ key: key.publicKey, transport: new Reference(queue.transport) });
+    expect(mailbox.data).toEqual({ key: key.publicKey, transport: Reference.fromBlob(queue.transport) });
     expect(await queryable.store.get(queue.transport.link)).toMatchObject({ bytes: queue.transport.bytes });
   });
 
@@ -308,7 +308,7 @@ describe("an inbox", () => {
     expect(
       new DataObject(await (await queryable.store.snapshot()).readObject(delivery.link), inboundSchema).data,
     ).toEqual({
-      bundle: new Reference(signature.object),
+      bundle: Reference.fromBlob(signature.object),
       at: 1001,
       via: new BareLink(inbox.mailbox),
     });
@@ -388,10 +388,10 @@ describe("an inbox", () => {
     const { queryable, post, inbox } = await openReceiver(network);
     const secret = encodeObject(secretSchema, { bytes: new Uint8Array(32) });
     const wrong = encodeObject(mailboxKeySchema, {
-      mailbox: new Reference(
+      mailbox: Reference.fromBlob(
         new DataObject(await (await queryable.store.snapshot()).readObject(inbox.mailbox), mailboxSchema),
       ),
-      secret: new Reference(secret),
+      secret: Reference.fromBlob(secret),
     });
     await queryable.store.commit({ statements: [wrong] });
     await expect(post.inbox(wrong.link)).rejects.toThrow(`${inbox.mailbox} names another key than ${wrong.link} holds`);
@@ -403,8 +403,8 @@ describe("an inbox", () => {
     const secret = encodeObject(secretSchema, { bytes: new Uint8Array(32).fill(2) });
     const mailbox = queue.mailbox(bob.publicKey);
     const sentKey = encodeObject(mailboxKeySchema, {
-      mailbox: new Reference(mailbox),
-      secret: new Reference(secret),
+      mailbox: Reference.fromBlob(mailbox),
+      secret: Reference.fromBlob(secret),
     });
     await handOver({ queryable }, mailbox);
     await queryable.store.commit({

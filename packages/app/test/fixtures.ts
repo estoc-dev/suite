@@ -11,7 +11,7 @@ import { type App, Client, type List, type ListedAction, Runtime, storeLists, ty
 
 export const noteSchema = schema("Note", { text: string(), image: optional(link()) });
 export const image = new Blob(new TextEncoder().encode("not an object"));
-export const note = encodeObject(noteSchema, { text: "with an image", image: new Reference(image) });
+export const note = encodeObject(noteSchema, { text: "with an image", image: Reference.fromBlob(image) });
 
 export const noteBlobs: readonly Blob[] = [schemaRoot, noteSchema, image, note];
 
@@ -54,7 +54,7 @@ export const annotate = actionOver(
   async ({ note: annotated, text }, tasks) => {
     const annotation = encodeObject(noteSchema, { text, image: annotated });
     await tasks.run(taskProposing({ roots: [annotation] }));
-    return { annotation: new Reference(annotation) };
+    return { annotation: Reference.fromBlob(annotation) };
   },
 ).taking("note", noteSchema);
 

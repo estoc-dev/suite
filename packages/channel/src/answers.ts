@@ -41,7 +41,7 @@ async function replyTo(
 ): Promise<Uint8Array<ArrayBuffer>> {
   const { id } = call.data;
   try {
-    const result = new Reference(await writeResult(call));
+    const result = Reference.fromBlob(await writeResult(call));
     return await encodeMessage(encodeObject(replySchema, { id, result }), sharedBlobs);
   } catch (error) {
     // why: what failed may be the reading of the shared blobs, and a reply that tells of a failure holds all of

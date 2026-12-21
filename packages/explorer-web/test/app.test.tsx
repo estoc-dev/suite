@@ -264,7 +264,7 @@ describe("the page", () => {
     const root = show(
       sourceOf(
         listOf("Values", [values], [], valuesSchema),
-        listOf("Entries", [{ name: "linked", count: 1, to: new Reference(targetBlob) }]),
+        listOf("Entries", [{ name: "linked", count: 1, to: Reference.fromBlob(targetBlob) }]),
       ),
     );
     await vi.waitFor(() => expect(cellsOf(root)).toEqual([["<b>text</b>", "true", "2 bytes 01ff", "onetwo", "12"]]));
@@ -651,7 +651,7 @@ describe("the page of an action", () => {
     type(root, "words", "good day");
     type(root, "to", entry.link);
     perform(root);
-    const result = encodeObject(greetingSchema, { text: "good day!", to: new Reference(entry) });
+    const result = encodeObject(greetingSchema, { text: "good day!", to: Reference.fromBlob(entry) });
     await vi.waitFor(() => expect(textsOf(root, "section .head dd")[0]).toBe(result.link));
     expect(textsOf(root, "h2")).toEqual(["Result", "Commits"]);
     expect(textsOf(root, "section tbody tr")).toEqual([`to${entry.link}link`, 'text"good day!"string']);

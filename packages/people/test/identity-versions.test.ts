@@ -42,10 +42,10 @@ describe("the identity version of a signed identity", () => {
     async (_, signIdentity) => {
       const signedIdentity = await signIdentity();
       expect(identityVersionOf(signedIdentity)).toEqual({
-        identifier: new Reference(signedIdentity.identity.root.object),
+        identifier: Reference.fromBlob(signedIdentity.identity.root.object),
         at: 1_000,
-        signedIdentity: new Reference(signedIdentity.object),
-        identity: new Reference(signedIdentity.identity.object),
+        signedIdentity: Reference.fromBlob(signedIdentity.object),
+        identity: Reference.fromBlob(signedIdentity.identity.object),
       });
     },
   );
@@ -92,7 +92,7 @@ describe("the index of identity versions", () => {
   it("gives no row of a Signed Identity that another key signed", async () => {
     const { identity } = await publish(root, { at: 1_000 });
     const forgedBlob = writtenSigned({
-      identity: new Reference(identity.object),
+      identity: Reference.fromBlob(identity.object),
       signature: await signer(ed25519, 9).sign(digestOf(identity.link)),
     });
     const queryable = await queryableHolding([
@@ -112,7 +112,7 @@ describe("the index of identity versions", () => {
 
   it("gives no row of an object that names the schema of a Signed Identity and does not fit it", async () => {
     const { identity } = await publish(root, { at: 1_000 });
-    const misfit = writtenSigned({ identity: new Reference(identity.object) });
+    const misfit = writtenSigned({ identity: Reference.fromBlob(identity.object) });
     const queryable = await queryableHolding([await objectLinkingTo(misfit, signedIdentities.schema, identity.object)]);
     expect(await readingOf(queryable, identityVersions)).toEqual([]);
   });

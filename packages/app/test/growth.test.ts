@@ -115,7 +115,7 @@ describe("a runtime", () => {
     const readRevision = await revisionOf(reader.client);
     const growth = reader.growth.revisionPast(readRevision);
 
-    const { result } = await writer.client.perform(annotate, { note: new Reference(note), text: "seen" });
+    const { result } = await writer.client.perform(annotate, { note: Reference.fromBlob(note), text: "seen" });
     const grownRevision = await growth;
     expect(grownRevision).toBe(readRevision + 1);
     expect(await writer.growth.revisionPast(readRevision)).toBe(grownRevision);
@@ -142,7 +142,7 @@ describe("a runtime", () => {
     const readRevision = await revisionOf(client);
     const toldRevisions = revisionsToldBy(runtime);
     await client.perform(tellTime, {});
-    await client.perform(annotate, { note: new Reference(note), text: "seen" });
+    await client.perform(annotate, { note: Reference.fromBlob(note), text: "seen" });
     await expect.poll(() => toldRevisions).toEqual([readRevision, readRevision + 1]);
   });
 
@@ -157,7 +157,7 @@ describe("a runtime", () => {
 
     const { client, growth } = pageOf(runtime);
     const readRevision = await growth.revisionPast(0);
-    await client.perform(annotate, { note: new Reference(note), text: "seen" });
+    await client.perform(annotate, { note: Reference.fromBlob(note), text: "seen" });
     expect(await growth.revisionPast(readRevision)).toBe(readRevision + 1);
   });
 
@@ -171,7 +171,7 @@ describe("a runtime", () => {
     await isDoneTelling;
 
     const page = pageOf(runtime);
-    await page.client.perform(annotate, { note: new Reference(note), text: "seen" });
+    await page.client.perform(annotate, { note: Reference.fromBlob(note), text: "seen" });
     expect(await page.growth.revisionPast(readRevision)).toBe(readRevision + 1);
   });
 });

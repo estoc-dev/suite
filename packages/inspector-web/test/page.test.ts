@@ -13,11 +13,11 @@ import { fetchFile, type Page, readFile, readPage } from "../src/page.ts";
 const photoBytes = Uint8Array.of(0, 10, 255);
 const photo = new Blob(photoBytes);
 const albumSchema = schema("Album", { cover: link() });
-const album = encodeObject(albumSchema, { cover: new Reference(photo) });
+const album = encodeObject(albumSchema, { cover: Reference.fromBlob(photo) });
 const albumFile = new File([encodeBundle(album.link, [album, photo, albumSchema, schemaRoot])], "album.eof");
 
 const body = encodeMarkdownBody("## Identity\n");
-const post = encodeObject(postSchema, { title: "Identity", publishedOn: "2026-10-20", body: new Reference(body) });
+const post = encodeObject(postSchema, { title: "Identity", publishedOn: "2026-10-20", body: Reference.fromBlob(body) });
 const postFile = new File(
   [encodeBundle(post.link, [post, body, postSchema, schemaRoot, markdownBodySchema, schemaRoot])],
   "post.eof",

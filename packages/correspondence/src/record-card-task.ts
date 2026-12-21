@@ -12,7 +12,7 @@ export class RecordCardTask implements Task<DataObject<typeof contactSchema>> {
 
   async outcomeAt(reading: Reading): Promise<TaskOutcome<DataObject<typeof contactSchema>>> {
     const card = new DataObject(await reading.readObject(this.#card), signatureSchema);
-    const contact = encodeObject(contactSchema, { card: new Reference(card) });
+    const contact = encodeObject(contactSchema, { card: Reference.fromBlob(card) });
     return { output: contact, batch: { statements: [contact] } };
   }
 }

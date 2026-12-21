@@ -30,7 +30,7 @@ async function writePost(store: Store, day: number, text: string): Promise<void>
   const post = encodeObject(postSchema, {
     title: `Post ${day + 1}`,
     publishedOn: new Date(at).toISOString().slice(0, 10),
-    body: new Reference(body),
+    body: Reference.fromBlob(body),
   });
   await store.commit(joinedBatch({ roots: [post] }, writtenObjectsOf([post], at)));
 }
@@ -47,7 +47,7 @@ async function writeSample(store: Store): Promise<void> {
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="3"/></svg>',
     ),
   );
-  const photo = encodeObject(photoSchema, { caption: "A circle", image: new Reference(image) });
+  const photo = encodeObject(photoSchema, { caption: "A circle", image: Reference.fromBlob(image) });
   await store.commit(joinedBatch({ roots: [photo] }, writtenObjectsOf([photo], firstDay + 121 * DAY)));
 
   const { publish, secretKeys, signatures } = identityKit;

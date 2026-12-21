@@ -37,9 +37,9 @@ export async function committedBlobOf(
 ): Promise<DataObject<typeof committedBlobSchema>> {
   const schemaBlob = blob instanceof TaggedObject ? await blob.readLinkedBlob(blob.type) : undefined;
   return encodeObject(committedBlobSchema, {
-    blob: new Reference(blob),
+    blob: Reference.fromBlob(blob),
     revision: firstRevision,
     size: blob.bytes.length,
-    ...(schemaBlob === undefined ? {} : { schema: new Reference(schemaBlob) }),
+    ...(schemaBlob === undefined ? {} : { schema: Reference.fromBlob(schemaBlob) }),
   });
 }

@@ -77,9 +77,9 @@ export class Identities {
     const rootKey = this.#keys.encode(root);
     const agentKeys = agents.map((agent) => this.#keys.encode(agent));
     const data: IdentityData = {
-      ...(prior === undefined ? {} : { prior: new Reference(prior.object) }),
-      root: new Reference(rootKey.object),
-      agents: agentKeys.map(({ object }) => new Reference(object)),
+      ...(prior === undefined ? {} : { prior: Reference.fromBlob(prior.object) }),
+      root: Reference.fromBlob(rootKey.object),
+      agents: agentKeys.map(({ object }) => Reference.fromBlob(object)),
       at,
     };
     return new Identity(encodeObject(this.schema, data), prior, rootKey, agentKeys);

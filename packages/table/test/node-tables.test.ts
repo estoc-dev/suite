@@ -22,7 +22,7 @@ const notes = heldBlobs.rowsOf(note);
 type Note = DataObject<typeof note>;
 
 const thread = schema("Thread", {});
-const [one, other] = [new Reference<unknown>(note), new Reference<unknown>(thread)] as const;
+const [one, other] = [Reference.fromBlob<unknown>(note), Reference.fromBlob<unknown>(thread)] as const;
 const noteIn = (thread: Reference<unknown>, at: number): Note => encodeObject(note, { thread, at });
 
 const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase()));
@@ -109,13 +109,13 @@ describe("the rows read at a snapshot", () => {
       latestAmongThreads.blobsLinkedAt("row").rowsOf(note),
     ];
     const first = noteIn(one, 1);
-    const inFirst = noteIn(new Reference(first), 3);
+    const inFirst = noteIn(Reference.fromBlob(first), 3);
     const commits = [
       (store: Store) => hold(store, first),
       (store: Store) => hold(store, noteIn(one, 3), noteIn(other, 2)),
       (store: Store) => hold(store, noteIn(other, 5), noteIn(one, 2), inFirst),
       (store: Store) => record(store, first),
-      (store: Store) => hold(store, noteIn(new Reference(inFirst), 1)),
+      (store: Store) => hold(store, noteIn(Reference.fromBlob(inFirst), 1)),
     ];
 
     async function rowsReadEachTime() {

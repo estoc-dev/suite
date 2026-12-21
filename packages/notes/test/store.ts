@@ -27,6 +27,6 @@ export async function revise(
   text: string,
   at: number,
 ): Promise<Link<NoteVersionObject>> {
-  const { result } = await perform(tasksAt(queryable, at), reviseNote, { note: new Reference(note), text });
+  const { result } = await perform(tasksAt(queryable, at), reviseNote, { note: Reference.fromBlob(note), text });
   return result.data.version.link;
 }

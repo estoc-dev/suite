@@ -20,6 +20,6 @@ export const writeTextMessage = actionOver(
   async ({ actor, to, text }, tasks) => {
     const signingActor = await actorFor(actor.link, await tasks.reading());
     const message = await tasks.run(new WriteTextMessageTask(signingActor, to.link, text));
-    return { message: new Reference(message.object) };
+    return { message: Reference.fromBlob(message.object) };
   },
 ).taking("actor", signedIdentitySchema);

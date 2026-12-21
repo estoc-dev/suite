@@ -29,9 +29,9 @@ async function aliceQueryable(signedIdentity = alice): Promise<Queryable> {
 const makeCardIn = async (queryable: Queryable, name: string, mailbox = home, at = 1_000) =>
   (
     await perform(tasksOver(queryable, at), makeCard, {
-      actor: new Reference(alice.object),
+      actor: Reference.fromBlob(alice.object),
       name,
-      mailbox: new Reference(mailbox),
+      mailbox: Reference.fromBlob(mailbox),
     })
   ).result.data.card.link;
 
@@ -71,9 +71,9 @@ describe("the written cards of a store", () => {
     await recordSecretKey(queryable.store, deviceKey);
     const { card } = (
       await perform(tasksOver(queryable), makeCard, {
-        actor: new Reference(withDevice.object),
+        actor: Reference.fromBlob(withDevice.object),
         name: "Alice",
-        mailbox: new Reference(home),
+        mailbox: Reference.fromBlob(home),
       })
     ).result.data;
     await receive(await publish(rootKey.signer, { prior: withDevice, at: 1_500 }), queryable, 2_000);

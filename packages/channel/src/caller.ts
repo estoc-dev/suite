@@ -52,7 +52,10 @@ export class Caller {
     if (waitingCalls === undefined) throw new Error("the channel is closed");
     this.#lastId += 1;
     const id = this.#lastId;
-    const call = encodeObject(callSchema, { id, parameters: new Reference(encodeObject(kind.parameters, parameters)) });
+    const call = encodeObject(callSchema, {
+      id,
+      parameters: Reference.fromBlob(encodeObject(kind.parameters, parameters)),
+    });
     const message = encodeMessage(call, this.#sharedBlobs);
     // why: the call waits from here on and not once its message is written, so that one whose channel closes
     // while the blobs it attaches are read fails as one that was sent does.

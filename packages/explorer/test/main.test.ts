@@ -162,7 +162,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     ]);
     const { rows } = await client.page("Held Keys", 0, 10);
     expect(rows.map((row) => new DataObject(row, heldKeys.rowSchema).data)).toEqual([
-      { key: new Reference(agentKey.key.object), secretKey: new Reference(agentKey.object) },
+      { key: Reference.fromBlob(agentKey.key.object), secretKey: Reference.fromBlob(agentKey.object) },
     ]);
     expect(await client.page("Held Mailbox Keys", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     expect(await client.page("Recorded Outbounds", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
@@ -212,7 +212,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const { port } = address;
     const transport = encodeObject(httpTransport.schema, { url: `http://127.0.0.1:${port}/` });
     const { publicKey } = await MailboxKey.fromSecretKey(crypto.getRandomValues(new Uint8Array(32)));
-    const mailbox = encodeObject(mailboxSchema, { key: publicKey, transport: new Reference(transport) });
+    const mailbox = encodeObject(mailboxSchema, { key: publicKey, transport: Reference.fromBlob(transport) });
     const note = encodeObject(noteSchema, { text: "sent as it stops" });
     const backend = new BlobsBackend(nodeDatabase(database));
     await new Store(backend).commit({
@@ -223,7 +223,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const runtime = await start([database, pages]);
     const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
     await once(socket, "open");
-    const request = { mailbox: new Reference(mailbox), root: new Reference(note) };
+    const request = { mailbox: Reference.fromBlob(mailbox), root: Reference.fromBlob(note) };
     const pendingResponse = new Promise<ServerResponse>((resolve) =>
       mailboxServer.once("request", (_, outgoing) => resolve(outgoing)),
     );

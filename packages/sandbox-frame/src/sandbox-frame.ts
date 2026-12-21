@@ -60,7 +60,7 @@ export class SandboxFrame {
         return {};
       }),
     ]);
-    await new Caller(frame.channelNamed(showChannelName)).call(showCall, { body: new Reference(body) });
+    await new Caller(frame.channelNamed(showChannelName)).call(showCall, { body: Reference.fromBlob(body) });
   }
 
   remove(): void {

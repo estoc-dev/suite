@@ -96,11 +96,11 @@ describe("the signatures honored as of when each came, among verified ones", () 
     const queryable = await queryableHolding([first, 1], [signature, 5], [second, 9]);
     expect(await rowsIn(queryable, signaturesHonoredAsOfArrival)).toEqual([
       {
-        identifier: new Reference(first.identity.root.object),
-        signedIdentity: new Reference(first.object),
-        signature: new Reference(signature.object),
-        object: new Reference(hello),
-        key: new Reference(signature.key.object),
+        identifier: Reference.fromBlob(first.identity.root.object),
+        signedIdentity: Reference.fromBlob(first.object),
+        signature: Reference.fromBlob(signature.object),
+        object: Reference.fromBlob(hello),
+        key: Reference.fromBlob(signature.key.object),
       },
     ]);
     expect(await signaturesIn(queryable, honoredSignaturesAmong(verifiedSignaturesOver(heldBlobs)))).toEqual([]);
@@ -108,7 +108,7 @@ describe("the signatures honored as of when each came, among verified ones", () 
 
   it("hold a signature that came in the closure of what was written before that identity version", async () => {
     const { first, second, signature } = await chain();
-    const enclosing = encodeObject(envelopeSchema, { enclosed: new Reference(signature.object) });
+    const enclosing = encodeObject(envelopeSchema, { enclosed: Reference.fromBlob(signature.object) });
     expect(await signaturesIn(await queryableHolding([first, 1], [enclosing, 5], [second, 9]))).toEqual([
       signature.link,
     ]);

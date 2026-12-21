@@ -18,8 +18,8 @@ const note = (text: string) => encodeObject(noteSchema, { text });
 const letter = (text: string, from: DataObject, enclosedNote?: DataObject) =>
   encodeObject(letterSchema, {
     text,
-    from: new Reference(from),
-    ...(enclosedNote === undefined ? {} : { enclosedNote: new Reference(enclosedNote) }),
+    from: Reference.fromBlob(from),
+    ...(enclosedNote === undefined ? {} : { enclosedNote: Reference.fromBlob(enclosedNote) }),
   });
 
 const blobsWith = (...blobs: readonly Blob[]) => [
@@ -118,8 +118,8 @@ describe("when something came to a user's devices, by the records of a store", (
     const image = new Blob(new TextEncoder().encode("an image"));
     const hello = encodeObject(letterSchema, {
       text: "hello",
-      from: new Reference(ada),
-      enclosedNote: new Reference(image),
+      from: Reference.fromBlob(ada),
+      enclosedNote: Reference.fromBlob(image),
     });
     await queryable.store.commit({ roots: [hello] });
     await queryable.store.commit(writtenObjectsOf([hello], 7));
@@ -131,7 +131,7 @@ describe("when something came to a user's devices, by the records of a store", (
     const { queryable, snapshot } = sides();
     const image = new Blob(new TextEncoder().encode("an image"));
     await queryable.store.commit({
-      roots: [encodeObject(letterSchema, { text: "an image", from: new Reference(image) })],
+      roots: [encodeObject(letterSchema, { text: "an image", from: Reference.fromBlob(image) })],
     });
     const snapshotOfHeld = await snapshot();
     await queryable.store.commit(writtenObjectsOf([image], 3));
@@ -146,8 +146,8 @@ describe("when something came to a user's devices, by the records of a store", (
     const image = new Blob(new TextEncoder().encode("an image"));
     const hello = encodeObject(letterSchema, {
       text: "hello",
-      from: new Reference(ada),
-      enclosedNote: new Reference(image),
+      from: Reference.fromBlob(ada),
+      enclosedNote: Reference.fromBlob(image),
     });
     await queryable.store.commit(writtenObjectsOf([image], 3));
     await receive(7, hello, ada, image);

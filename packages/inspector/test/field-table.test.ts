@@ -22,7 +22,7 @@ const noteSchema = schema("Note", {
   at: optional(integer()),
 });
 const photoBlob = new Blob(new TextEncoder().encode("a photo"));
-const photo = new Reference(photoBlob);
+const photo = Reference.fromBlob(photoBlob);
 
 async function inspectionOf(data: ValueMap, schemaLink: Link<unknown> = noteSchema.link, ...others: readonly Blob[]) {
   const object = new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schemaLink, data))), new Map());

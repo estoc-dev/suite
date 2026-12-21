@@ -36,11 +36,11 @@ async function signatureBy(fill: number, object: Blob): Promise<Signature> {
 }
 
 const rowOf = ({ object, signedIdentity, key }: Signature, signedObject: Blob): VerifiedSignatureData => ({
-  identifier: new Reference(signedIdentity.identity.root.object),
-  signedIdentity: new Reference(signedIdentity.object),
-  signature: new Reference(object),
-  object: new Reference(signedObject),
-  key: new Reference(key.object),
+  identifier: Reference.fromBlob(signedIdentity.identity.root.object),
+  signedIdentity: Reference.fromBlob(signedIdentity.object),
+  signature: Reference.fromBlob(object),
+  object: Reference.fromBlob(signedObject),
+  key: Reference.fromBlob(key.object),
 });
 
 async function queryableHolding(roots: readonly TaggedObject[]): Promise<Queryable> {
@@ -51,8 +51,8 @@ async function queryableHolding(roots: readonly TaggedObject[]): Promise<Queryab
 
 const retargeted = ({ signedIdentity, signature }: Signature, object: Blob) =>
   encodeObject(signatures.schema, {
-    signedIdentity: new Reference(signedIdentity.object),
-    object: new Reference(object),
+    signedIdentity: Reference.fromBlob(signedIdentity.object),
+    object: Reference.fromBlob(object),
     signature,
   });
 

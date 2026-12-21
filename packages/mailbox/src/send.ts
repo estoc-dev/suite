@@ -14,6 +14,6 @@ export const send = actionOver(
       new DataObject(await reading.readObject(mailbox.link), mailboxSchema),
     );
     const outbound = await outbox.send(await reading.readObject(root.link));
-    return { outbound: new Reference(outbound.object) };
+    return { outbound: Reference.fromBlob(outbound.object) };
   },
 ).taking("mailbox", mailboxSchema);

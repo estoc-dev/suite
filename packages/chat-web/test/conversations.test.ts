@@ -6,7 +6,7 @@ import { conversationsOf } from "../src/conversations.ts";
 
 const referenceNamed = <T>(name: string): Reference<T> =>
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: the conversations are told from the links alone, and what they name is not read.
-  new Reference(new Blob(new TextEncoder().encode(name)) as Blob & { readonly link: Link<T> });
+  Reference.fromBlob(new Blob(new TextEncoder().encode(name)) as Blob & { readonly link: Link<T> });
 
 const [self, friend, stranger, third] = [
   referenceNamed<unknown>("self"),

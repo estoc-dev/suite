@@ -28,12 +28,12 @@ describe("a row of a page", () => {
     const target = new Blob(new Uint8Array([1]));
     const list = listOf("Entries", [
       { name: "alone", count: 1 },
-      { name: "linked", count: 2, to: new Reference(target) },
+      { name: "linked", count: 2, to: Reference.fromBlob(target) },
     ]);
     const { rows } = await readListPage(sourceOf(list), list.description, undefined);
     expect(rows).toEqual([
       [undefined, "alone", 1],
-      [new Reference(target), "linked", 2],
+      [Reference.fromBlob(target), "linked", 2],
     ]);
   });
 });

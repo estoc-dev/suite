@@ -58,7 +58,7 @@ describe("Send Message", () => {
       new DataObject(await (await alice.queryable.store.snapshot()).readObject(outbound.link), outboundSchema).data,
     ).toMatchObject({
       bundle: written.message,
-      mailbox: new Reference(bob.mailbox),
+      mailbox: Reference.fromBlob(bob.mailbox),
     });
   });
 
@@ -118,7 +118,7 @@ describe("Send Message", () => {
 
   it("fails for a Signature that is not of a Message, and sends nothing", async () => {
     const { alice, bob } = await aliceWithContactBob();
-    await expect(send(alice, { message: new Reference(alice.card) })).rejects.toThrow(alice.card.link);
+    await expect(send(alice, { message: Reference.fromBlob(alice.card) })).rejects.toThrow(alice.card.link);
     expect(bob.queue.take()).toEqual([]);
   });
 });

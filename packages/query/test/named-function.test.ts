@@ -59,7 +59,7 @@ describe("a named function", () => {
 
   it("is given the root as an object that reads what it links to", async () => {
     const pointer = schema("Pointer", { to: link() });
-    const pointing = encodeObject(pointer, { to: new Reference(note) });
+    const pointing = encodeObject(pointer, { to: Reference.fromBlob(note) });
     const texts = new NamedFunction(crypto.randomUUID(), "texts", text, async function* (object) {
       yield (await readObject(object, new DataObject(object, pointer).data.to.link, text)).data;
     });
@@ -69,7 +69,7 @@ describe("a named function", () => {
 
   it("is given the root as an object that reads the closure, where the object was read of nothing it links to", async () => {
     const pointer = schema("Pointer", { to: link() });
-    const pointing = new TaggedObject(encodeObject(pointer, { to: new Reference(note) }), new Map());
+    const pointing = new TaggedObject(encodeObject(pointer, { to: Reference.fromBlob(note) }), new Map());
     const texts = new NamedFunction(crypto.randomUUID(), "texts", text, async function* (object) {
       yield (await readObject(object, new DataObject(object, pointer).data.to.link, text)).data;
     });
@@ -81,7 +81,7 @@ describe("a named function", () => {
     const pointer = schema("Pointer", { to: link() });
     const elsewhere = new Blob(new TextEncoder().encode("elsewhere"));
     const pointing = new NamedFunction(crypto.randomUUID(), "pointing", pointer, () => [
-      { to: new Reference(elsewhere) },
+      { to: Reference.fromBlob(elsewhere) },
     ]);
     await expect(rowsOf(pointing.rowsOfClosure(await closureOfNote()))).rejects.toThrow(
       `a row of ${note.link} links to ${elsewhere.link}, which is not in its closure`,

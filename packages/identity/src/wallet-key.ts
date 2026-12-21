@@ -30,7 +30,7 @@ export class WalletKeys {
 
   encode(publicKey: PublicKey): WalletKey {
     const key = this.#keys.encode(publicKey);
-    return new WalletKey(encodeObject(this.schema, { key: new Reference(key.object) }), key);
+    return new WalletKey(encodeObject(this.schema, { key: Reference.fromBlob(key.object) }), key);
   }
 
   async read(object: TaggedObject): Promise<WalletKey> {

@@ -77,7 +77,7 @@ describe("Write Message", () => {
     const request = {
       ...writeRequestOf(alice, bob, alice.card),
       // biome-ignore lint/nursery/noUnsafeTypeAssertion: a request written elsewhere can link under body to a blob that is no object.
-      body: new Reference(bytes) as Reference<TaggedObject>,
+      body: Reference.fromBlob(bytes) as Reference<TaggedObject>,
     };
     await expect(writeFrom(alice, request)).rejects.toThrow();
     expect(await messagesIn(alice.queryable)).toEqual([]);
@@ -121,7 +121,7 @@ describe("Write Message", () => {
     const { alice, bob, body } = await aliceWithContactBob();
     await alice.queryable.store.commit({ roots: [bob.signedIdentity.object] });
     const revision = await revisionOf(alice.queryable);
-    const request = { ...writeRequestOf(alice, bob, body), actor: new Reference(bob.signedIdentity.object) };
+    const request = { ...writeRequestOf(alice, bob, body), actor: Reference.fromBlob(bob.signedIdentity.object) };
     await expect(writeFrom(alice, request)).rejects.toThrow(bob.signedIdentity.link);
     expect(await revisionOf(alice.queryable)).toBe(revision);
   });

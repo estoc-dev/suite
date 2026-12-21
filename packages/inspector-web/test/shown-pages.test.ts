@@ -9,7 +9,7 @@ import { ShownPages } from "../src/shown-pages.ts";
 
 const photo = new Blob(Uint8Array.of(0, 10, 255));
 const albumSchema = schema("Album", { cover: link() });
-const album = encodeObject(albumSchema, { cover: new Reference(photo) });
+const album = encodeObject(albumSchema, { cover: Reference.fromBlob(photo) });
 const albumBytes = encodeBundle(album.link, (await Closure.readFrom(album)).blobs.values());
 const albumFile = new File([albumBytes], "album.eof");
 const emptyAlbum = encodeObject(schema("Album", {}), {});

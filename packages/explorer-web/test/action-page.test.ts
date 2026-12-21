@@ -96,15 +96,15 @@ describe("the request of a form", () => {
       await dataOf(greet, { words: " good day ", to: ` ${entry.link}\n`, others: `${other}\n  ${entry.link} ` }),
     ).toEqual({
       words: " good day ",
-      to: new Reference(entry),
-      others: [new Reference(otherBlob), new Reference(entry)],
+      to: Reference.fromBlob(entry),
+      others: [Reference.fromBlob(otherBlob), Reference.fromBlob(entry)],
     });
   });
 
   it("leaves out an optional field that nothing is typed for, and holds no link where none is", async () => {
     expect(await dataOf(greet, { words: "", to: entry.link, note: " ", others: "\n" })).toEqual({
       words: "",
-      to: new Reference(entry),
+      to: Reference.fromBlob(entry),
       others: [],
     });
   });

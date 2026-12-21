@@ -27,8 +27,8 @@ describe("the recorded identity versions", () => {
     const queryable = await queryableRecording([recordedVersion.object], [unrecordedVersion.object]);
     expect(await dataIn(queryable, recordedIdentityVersions)).toEqual([
       {
-        identifier: new Reference(recordedVersion.identity.root.object),
-        signedIdentity: new Reference(recordedVersion.object),
+        identifier: Reference.fromBlob(recordedVersion.identity.root.object),
+        signedIdentity: Reference.fromBlob(recordedVersion.object),
       },
     ]);
   });
@@ -45,7 +45,7 @@ describe("the recorded identity versions", () => {
       new Blob(
         objectFormat.encode(
           new ObjectValue(signedIdentities.schema.link, {
-            identity: new Reference(identity.object),
+            identity: Reference.fromBlob(identity.object),
             signature: await signer(65).sign(digestOf(identity.link)),
           }),
         ),

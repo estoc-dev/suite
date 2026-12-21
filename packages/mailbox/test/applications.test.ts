@@ -85,7 +85,10 @@ describe("a chat line", () => {
   });
 
   it("written to Bob shows at Carol's that it is not for her", async () => {
-    const line = encodeObject(chat, { to: new Reference(keys.encode(bob.publicKey).object), text: "lunch at noon?" });
+    const line = encodeObject(chat, {
+      to: Reference.fromBlob(keys.encode(bob.publicKey).object),
+      text: "lunch at noon?",
+    });
     const { receivedBundle, passedBundle } = await passOn(line);
     expect((await readChat(receivedBundle, identities.encode(bob.publicKey, { at: 0 }))).forReader).toBe(true);
     expect((await readChat(passedBundle, identities.encode(carol.publicKey, { at: 0 }))).forReader).toBe(false);
@@ -104,7 +107,7 @@ describe("a one-time invitation", () => {
     const { link } = inviter.mailbox;
     const answer = async (guest: SoftwareSigner) => {
       const mailbox = await readMailbox(inviter.mailbox, { transports: [network.transport] });
-      await sendSigned(mailbox, encodeObject(join, { invitation: new Reference(inviter.mailbox) }), guest);
+      await sendSigned(mailbox, encodeObject(join, { invitation: Reference.fromBlob(inviter.mailbox) }), guest);
     };
     let isUsed = false;
     const letIn = async () => {
@@ -163,8 +166,8 @@ describe("a sale sent to a registry", () => {
   const buyer = signer(eip191, 6);
   const seller = signer(solanaOffchain, 7);
   const terms = encodeObject(sale, {
-    buyer: new Reference(keys.encode(buyer.publicKey).object),
-    seller: new Reference(keys.encode(seller.publicKey).object),
+    buyer: Reference.fromBlob(keys.encode(buyer.publicKey).object),
+    seller: Reference.fromBlob(keys.encode(seller.publicKey).object),
     goods: "one bicycle",
     price: "120.00 CAD",
   });

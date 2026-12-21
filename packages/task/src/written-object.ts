@@ -12,7 +12,7 @@ export function writtenObjectsOf(
 ): { readonly statements: WrittenObject[] } {
   return {
     statements: Array.from(objects, (object) =>
-      encodeObject(writtenObjectSchema, { object: new Reference(object), at }),
+      encodeObject(writtenObjectSchema, { object: Reference.fromBlob(object), at }),
     ),
   };
 }

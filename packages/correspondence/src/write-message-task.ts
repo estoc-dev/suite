@@ -22,8 +22,8 @@ export class WriteMessageTask implements Task<Signature> {
     // again each time the message is sent.
     await readLatestCardGivenBy(this.#to, this.#actor.identifier, reading.snapshot);
     const message = encodeObject(messageSchema, {
-      to: new Reference(await reading.readObject(this.#to)),
-      body: new Reference(this.#body),
+      to: Reference.fromBlob(await reading.readObject(this.#to)),
+      body: Reference.fromBlob(this.#body),
       at: reading.at,
     });
     const signature = await this.#actor.sign(message, reading);

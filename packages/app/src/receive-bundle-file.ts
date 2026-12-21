@@ -13,6 +13,6 @@ export const receiveBundleFile = actionOver(
   async ({ file }, tasks) => {
     const bundle = decodeBundle(file);
     const inbound = await tasks.run(new ReceiveBundleTask(bundle.root));
-    return { root: new Reference(bundle.root), inbound: new Reference(inbound) };
+    return { root: Reference.fromBlob(bundle.root), inbound: Reference.fromBlob(inbound) };
   },
 );

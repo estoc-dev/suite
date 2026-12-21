@@ -11,7 +11,7 @@ describe("a post", () => {
     const post = encodeObject(postSchema, {
       title: "Imagining the internet from offline",
       publishedOn: "2026-10-20",
-      body: new Reference(body),
+      body: Reference.fromBlob(body),
     });
 
     expect((await bodies.read(await readObject(post, post.data.body.link))).html).toBe(

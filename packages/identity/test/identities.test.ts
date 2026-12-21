@@ -60,7 +60,7 @@ describe("an identity", () => {
   it("names its root by the link of the root's object, and holds its agents and its at", () => {
     const identity = identities.encode(key(ed25519), { at: 1_000 });
     expect(identity.object.data).toEqual({
-      root: new Reference(keys.encode(key(ed25519)).object),
+      root: Reference.fromBlob(keys.encode(key(ed25519)).object),
       agents: [],
       at: 1_000,
     });
@@ -102,7 +102,7 @@ describe("an identity", () => {
   it("is refused when its root is not a key", async () => {
     const other = identities.encode(key(ed25519), { at: 0 });
     await expect(
-      readFrom(encodeIdentityBlob({ root: new Reference(other.object), agents: [], at: 0 }), other.object),
+      readFrom(encodeIdentityBlob({ root: Reference.fromBlob(other.object), agents: [], at: 0 }), other.object),
     ).rejects.toThrow(`${identitySchema.link} is not a schema read here`);
   });
 
@@ -118,13 +118,13 @@ describe("an identity", () => {
   ])("is refused with %s", async (_, data) => {
     const root = keys.encode(key(ed25519));
     await expect(
-      readFrom(encodeIdentityBlob(data(new Reference(root.object))), ...(await readClosureBlobs(root.object))),
+      readFrom(encodeIdentityBlob(data(Reference.fromBlob(root.object))), ...(await readClosureBlobs(root.object))),
     ).rejects.toThrow(/does not fit/);
   });
 
   it("is refused when its object does not link to the root it is given", () => {
     const object = encodeObject(identitySchema, {
-      root: new Reference(keys.encode(key(ed25519)).object),
+      root: Reference.fromBlob(keys.encode(key(ed25519)).object),
       agents: [],
       at: 0,
     });
@@ -161,7 +161,7 @@ describe("a signed identity", () => {
   const readSignedFrom = async (blob: Blob, ...blobs: readonly Blob[]) =>
     signedIdentities.read(objectReading(blob, ...blobs));
   const signedBy = async (by: SoftwareSigner, identity = identities.encode(by.publicKey, { at: 0 })) => ({
-    identity: new Reference(identity.object),
+    identity: Reference.fromBlob(identity.object),
     signature: await by.sign(digestOf(identity.link)),
   });
 
@@ -209,7 +209,7 @@ describe("a signed identity", () => {
 
   it("is refused when it names another identity than its root signed", async () => {
     const other = identities.encode(key(ed25519, 2), { at: 0 });
-    const data = { ...(await signedBy(signer(ed25519))), identity: new Reference(other.object) };
+    const data = { ...(await signedBy(signer(ed25519))), identity: Reference.fromBlob(other.object) };
     await expect(
       readSignedFrom(encodeSignedIdentityBlob(data), ...(await readClosureBlobs(other.object))),
     ).rejects.toThrow(/did not sign/);
@@ -221,7 +221,7 @@ describe("a signed identity", () => {
     const other = identities.encode(by.publicKey, { at: 1 });
     const object = encodeObject(signedIdentitySchema, {
       ...(await signedBy(by, identity)),
-      identity: new Reference(other.object),
+      identity: Reference.fromBlob(other.object),
     });
     expect(() => new SignedIdentity(object, identity)).toThrow(/does not link to/);
   });
@@ -271,8 +271,8 @@ describe("the agents of an identity", () => {
   it("are named by the links of their objects", async () => {
     const { identity } = await publish(signer(ed25519), { agents: [key(ed25519, 2)], at: 1_000 });
     expect(identity.object.data).toEqual({
-      root: new Reference(keys.encode(key(ed25519)).object),
-      agents: [new Reference(keys.encode(key(ed25519, 2)).object)],
+      root: Reference.fromBlob(keys.encode(key(ed25519)).object),
+      agents: [Reference.fromBlob(keys.encode(key(ed25519, 2)).object)],
       at: 1_000,
     });
   });
@@ -307,7 +307,11 @@ describe("the agents of an identity", () => {
   it("are refused when one is not a key", async () => {
     const root = keys.encode(key(ed25519));
     const other = identities.encode(key(ed25519, 2), { at: 0 });
-    const blob = encodeIdentityBlob({ root: new Reference(root.object), agents: [new Reference(other.object)], at: 0 });
+    const blob = encodeIdentityBlob({
+      root: Reference.fromBlob(root.object),
+      agents: [Reference.fromBlob(other.object)],
+      at: 0,
+    });
     await expect(readFrom(blob, ...(await readClosureBlobs(root.object)), other.object)).rejects.toThrow(
       `${identitySchema.link} is not a schema read here`,
     );
@@ -320,8 +324,8 @@ describe("the agents of an identity", () => {
   ])("are refused when the identity is given %s than its object links to", (_, fills) => {
     const root = keys.encode(key(ed25519));
     const object = encodeObject(identitySchema, {
-      root: new Reference(root.object),
-      agents: [2, 3].map((fill) => new Reference(keys.encode(key(ed25519, fill)).object)),
+      root: Reference.fromBlob(root.object),
+      agents: [2, 3].map((fill) => Reference.fromBlob(keys.encode(key(ed25519, fill)).object)),
       at: 0,
     });
     const agents = fills.map((fill) => keys.encode(key(ed25519, fill)));
@@ -341,7 +345,7 @@ describe("an identity that follows another", () => {
   it("names the signed identity it follows, and reads back from its closure with it", async () => {
     const first = await publish(root, { at: 1_000 });
     const second = await publish(root, { prior: first, agents: [key(ed25519, 2)], at: 2_000 });
-    expect(second.identity.object.data.prior).toEqual(new Reference(first.object));
+    expect(second.identity.object.data.prior).toEqual(Reference.fromBlob(first.object));
     const read = await signedIdentities.read(await readFromClosureOf(second.object));
     expect(read.identity.prior?.link).toBe(first.link);
     expect(read.identity.prior?.identity).toEqual(first.identity);
@@ -373,8 +377,8 @@ describe("an identity that follows another", () => {
     const prior = await publish(root, { at: 1_000 });
     const rootKey = keys.encode(by.publicKey);
     const signedIdentity = await signedFrom(by, {
-      prior: new Reference(prior.object),
-      root: new Reference(rootKey.object),
+      prior: Reference.fromBlob(prior.object),
+      root: Reference.fromBlob(rootKey.object),
       agents: [],
       at,
     });
@@ -394,8 +398,8 @@ describe("an identity that follows another", () => {
     const other = await publish(root, { at: 1_500 });
     const rootKey = keys.encode(root.publicKey);
     const object = encodeObject(identitySchema, {
-      prior: new Reference(first.object),
-      root: new Reference(rootKey.object),
+      prior: Reference.fromBlob(first.object),
+      root: Reference.fromBlob(rootKey.object),
       agents: [],
       at: 2_000,
     });
@@ -412,13 +416,13 @@ describe("an identity that follows another", () => {
   it("is refused when its root did not sign the identity version it follows", async () => {
     const first = await publish(root, { at: 1_000 });
     const forged = encodeSignedIdentityBlob({
-      identity: new Reference(first.identity.object),
+      identity: Reference.fromBlob(first.identity.object),
       signature: await signer(eip191, 9).sign(digestOf(first.identity.link)),
     });
     const rootKey = keys.encode(root.publicKey);
     const second = await signedFrom(root, {
       prior: new BareLink(forged.link),
-      root: new Reference(rootKey.object),
+      root: Reference.fromBlob(rootKey.object),
       agents: [],
       at: 2_000,
     });
@@ -443,7 +447,7 @@ describe("the implementation of the signed identity schema", () => {
     const { identity, object } = await publish(root, { at: 1_000 });
     const blobs = await readClosureBlobs(object);
     const forgedBlob = encodeSignedIdentityBlob({
-      identity: new Reference(identity.object),
+      identity: Reference.fromBlob(identity.object),
       signature: await signer(ed25519, 9).sign(digestOf(identity.link)),
     });
     await expect(read(forgedBlob, blobs)).rejects.toThrow(/did not sign/);

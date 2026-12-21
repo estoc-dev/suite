@@ -133,7 +133,7 @@ describe("the document of a schema object", () => {
     ["with a field that is a type by name", note({ text: "string" }), ['["fields","text"]: not a map']],
     [
       "with a field that is a link, which no place in a document takes",
-      note({ text: new Reference(login) }),
+      note({ text: Reference.fromBlob(login) }),
       ['["fields","text"]: not a map'],
     ],
     ["with a field of no type", note({ text: {} }), ['["fields","text"]: holds no type']],

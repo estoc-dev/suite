@@ -36,8 +36,8 @@ describe("a lineage", () => {
   it("is refused when its head is written to another schema of the same fields", () => {
     const trunk = Lineage.startingWith(first);
     const head = encodeObject(nodeSchemaTitled("Draft Node"), {
-      previous: new Reference(trunk.object),
-      item: new Reference(second),
+      previous: Reference.fromBlob(trunk.object),
+      item: Reference.fromBlob(second),
     });
     // @ts-expect-error: an object of Draft Node is not one of Lineage Node.
     expect(() => new Lineage(head, trunk)).toThrow(`is written to ${head.type}, not to ${lineageNodeSchema.link}`);
@@ -46,8 +46,8 @@ describe("a lineage", () => {
   it("takes a head written to a Lineage Node schema built apart, whose link is the same", async () => {
     const trunk = Lineage.startingWith(first);
     const head = encodeObject(nodeSchemaTitled("Lineage Node"), {
-      previous: new Reference(trunk.object),
-      item: new Reference(second),
+      previous: Reference.fromBlob(trunk.object),
+      item: Reference.fromBlob(second),
     });
     const lineage = new Lineage(head, trunk).appending(first);
     expect(lineage.link).toBe(trunk.appending(second).appending(first).link);
@@ -68,7 +68,7 @@ describe("a lineage started with an item", () => {
     expect(lineage.nodes).toEqual([lineage.object]);
     expect(lineage.first).toBe(lineage.object);
     expect(lineage.previous).toBeUndefined();
-    expect(lineage.object.data).toEqual({ item: new Reference(first) });
+    expect(lineage.object.data).toEqual({ item: Reference.fromBlob(first) });
     expect(lineage.items).toEqual([first.link]);
   });
 
@@ -87,8 +87,8 @@ describe("appending an item", () => {
     expect(linksOf(extendedLineage.nodes)).toEqual([initialLineage.link, extendedLineage.link]);
     expect(extendedLineage.first).toBe(initialLineage.first);
     expect(extendedLineage.object.data).toEqual({
-      previous: new Reference(initialLineage.object),
-      item: new Reference(second),
+      previous: Reference.fromBlob(initialLineage.object),
+      item: Reference.fromBlob(second),
     });
     expect(extendedLineage.items).toEqual([first.link, second.link]);
   });

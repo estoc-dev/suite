@@ -10,6 +10,6 @@ export const createIdentity = actionOver(
   schema("Created Identity", { signedIdentity: link<DataObject<typeof signedIdentitySchema>>() }),
   async ({ scheme }, tasks) => {
     const signedIdentity = await tasks.run(new CreateIdentityTask(curveSchemeNamed(scheme)));
-    return { signedIdentity: new Reference(signedIdentity.object) };
+    return { signedIdentity: Reference.fromBlob(signedIdentity.object) };
   },
 );

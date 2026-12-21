@@ -7,7 +7,7 @@ import { memoryDatabase } from "./databases.ts";
 
 const keySchema = schema("Key", { name: string(), secret: link() });
 const secretOf = (...bytes: number[]) => encodeObject(secretSchema, { bytes: Uint8Array.from(bytes) });
-const keyTo = (secret: Blob, name: string) => encodeObject(keySchema, { name, secret: new Reference(secret) });
+const keyTo = (secret: Blob, name: string) => encodeObject(keySchema, { name, secret: Reference.fromBlob(secret) });
 const closureAt = async (store: Store, link: Link<unknown>) =>
   Closure.readFrom(await (await store.snapshot()).readObject(link));
 
@@ -47,7 +47,7 @@ describe("a store", () => {
     const secret = secretOf(7);
     const key = keyTo(secret, "a");
     await store.commit({ statements: [key] });
-    const record = encodeObject(recordSchema, { object: new Reference(key) });
+    const record = encodeObject(recordSchema, { object: Reference.fromBlob(key) });
     expect([...(await closureAt(store, record.link)).blobs.keys()]).toEqual(
       expect.arrayContaining([key.link, secret.link]),
     );

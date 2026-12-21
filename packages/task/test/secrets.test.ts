@@ -12,7 +12,7 @@ import { tasksAt } from "./tasks.ts";
 
 const keySchema = schema("Key", { name: string(), secret: link() });
 const secretOf = (...bytes: number[]) => encodeObject(secretSchema, { bytes: Uint8Array.from(bytes) });
-const keyTo = (secret: Blob, name: string) => encodeObject(keySchema, { name, secret: new Reference(secret) });
+const keyTo = (secret: Blob, name: string) => encodeObject(keySchema, { name, secret: Reference.fromBlob(secret) });
 const recordedKeys = rowsOverObjects(recordedStatements, keySchema, keySchema, ({ data }) => [data]);
 
 describe("ReceiveBundleTask", () => {

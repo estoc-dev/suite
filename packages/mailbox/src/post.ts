@@ -43,12 +43,12 @@ export class Post {
     const transport = decodedTransport.object;
     const mailbox = encodeObject(mailboxSchema, {
       key: key.publicKey,
-      transport: new Reference(transport),
+      transport: Reference.fromBlob(transport),
     });
     const secret = encodeObject(secretSchema, { bytes: secretKey });
     const object = encodeObject(mailboxKeySchema, {
-      mailbox: new Reference(mailbox),
-      secret: new Reference(secret),
+      mailbox: Reference.fromBlob(mailbox),
+      secret: Reference.fromBlob(secret),
     });
     await this.#tasks.run(new RecordMailboxKeyTask(object, mailbox));
     return this.#inbox(mailbox, object.link, key);

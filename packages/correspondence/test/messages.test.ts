@@ -35,7 +35,7 @@ const noteSchema = schema("Note", { text: string() });
 const noteOf = (text: string) => encodeObject(noteSchema, { text });
 
 const messageOf = (to: SignedIdentity, body: TaggedObject, at: number) =>
-  encodeObject(messageSchema, { to: new Reference(to.identity.root.object), body: new Reference(body), at });
+  encodeObject(messageSchema, { to: Reference.fromBlob(to.identity.root.object), body: Reference.fromBlob(body), at });
 
 const signedBy = (object: TaggedObject, by = aliceKey, signedIdentity = alice) =>
   signatures.sign(object, by.signer, signedIdentity);
@@ -84,8 +84,8 @@ describe("the messages of a store", () => {
   it("list no Signature over a Message that does not verify, beside one that does", async () => {
     const [overHello, signed] = [await signatures.sign(hello, aliceKey.signer, alice), await signedBy(toBob, laptop)];
     const retargeted = encodeObject(signatures.schema, {
-      signedIdentity: new Reference(alice.object),
-      object: new Reference(toBob),
+      signedIdentity: Reference.fromBlob(alice.object),
+      object: Reference.fromBlob(toBob),
       signature: overHello.signature,
     });
     const queryable = await queryableHolding(retargeted, signed);
@@ -126,7 +126,7 @@ describe("the messages of a store, as to whether it records an Outbound of each"
 
   const sendRequestOf = <T>(message: Reference<T>, to: Correspondent) => ({
     root: message,
-    mailbox: new Reference(to.mailbox),
+    mailbox: Reference.fromBlob(to.mailbox),
   });
 
   it("list a message that the store wrote as with none until the store sends it, and one that came in as with none", async () => {

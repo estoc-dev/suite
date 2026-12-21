@@ -11,8 +11,8 @@ const noteSchema = schema("Note", { text: string() });
 const note = encodeObject(noteSchema, { text: "signed" });
 const signer = encodeObject(noteSchema, { text: "signer" });
 const signature = encodeObject(signatureSchema, {
-  signedIdentity: new Reference(signer),
-  object: new Reference(note),
+  signedIdentity: Reference.fromBlob(signer),
+  object: Reference.fromBlob(note),
   signature: new Uint8Array(64),
 });
 async function queryableHolding(): Promise<Queryable> {
@@ -27,7 +27,7 @@ describe("the recorded signatures", () => {
     await queryable.store.commit(writtenObjectsOf([signature], 1));
     await queryable.store.commit(writtenObjectsOf([signature], 2));
     expect(await dataIn(queryable, recordedSignatures)).toEqual([
-      { object: new Reference(note), signature: new Reference(signature) },
+      { object: Reference.fromBlob(note), signature: Reference.fromBlob(signature) },
     ]);
   });
 

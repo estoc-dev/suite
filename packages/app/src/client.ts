@@ -97,7 +97,7 @@ export class Client {
   }
 
   async bundleFileOf(root: TaggedObject): Promise<Uint8Array> {
-    return (await this.#caller.call(bundleFileCall, { root: new Reference(root) })).data.file;
+    return (await this.#caller.call(bundleFileCall, { root: Reference.fromBlob(root) })).data.file;
   }
 
   async lists(): Promise<ListDescription[]> {
@@ -140,7 +140,7 @@ export class Client {
 
   async objectsOf(schema: SchemaObject, start: number, limit: number, revision?: number): Promise<LinkPage> {
     const span = spanOf(start, limit, revision);
-    return linkPageOf((await this.#caller.call(objectsCall, { schema: new Reference(schema), ...span })).data);
+    return linkPageOf((await this.#caller.call(objectsCall, { schema: Reference.fromBlob(schema), ...span })).data);
   }
 
   async schemas(start: number, limit: number, revision?: number): Promise<LinkPage> {
@@ -149,7 +149,7 @@ export class Client {
 
   async sourcesOf(target: Blob, start: number, limit: number, revision?: number): Promise<LinkPage> {
     const span = spanOf(start, limit, revision);
-    return linkPageOf((await this.#caller.call(sourcesCall, { target: new Reference(target), ...span })).data);
+    return linkPageOf((await this.#caller.call(sourcesCall, { target: Reference.fromBlob(target), ...span })).data);
   }
 
   async actions(): Promise<ActionDescription[]> {
@@ -171,7 +171,7 @@ export class Client {
   }
 
   async performEncoded(request: DataObject): Promise<{ result: TaggedObject; commits: Link<unknown>[] }> {
-    const result = await this.#caller.call(performCall, { request: new Reference(request) });
+    const result = await this.#caller.call(performCall, { request: Reference.fromBlob(request) });
     return {
       result: await readObject(result, result.data.result.link),
       commits: result.data.commits.map(({ link }) => link),

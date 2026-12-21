@@ -14,7 +14,7 @@ export const fetchMailboxOffer = actionOver(
     const carrierOrigin = new CarrierOrigin(origin);
     const offer = await fetchMailboxOfferAt(carrierOrigin);
     await tasks.run(new ReceiveBundleTask(offer.object, carrierOrigin.object));
-    return { mailboxOffer: new Reference(offer.object) };
+    return { mailboxOffer: Reference.fromBlob(offer.object) };
   },
 );
 
@@ -31,8 +31,8 @@ export const openInbox = actionOver(
     const inbox = await post.openInbox((publicKey) => mailboxOffer.open(publicKey));
     const opened = await tasks.reading();
     return {
-      mailbox: new Reference(new DataObject(await opened.readObject(inbox.mailbox), mailboxSchema)),
-      mailboxKey: new Reference(new DataObject(await opened.readObject(inbox.key), mailboxKeySchema)),
+      mailbox: Reference.fromBlob(new DataObject(await opened.readObject(inbox.mailbox), mailboxSchema)),
+      mailboxKey: Reference.fromBlob(new DataObject(await opened.readObject(inbox.key), mailboxKeySchema)),
     };
   },
 ).taking("offer", mailboxOfferSchema);

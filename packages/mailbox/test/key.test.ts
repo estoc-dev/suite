@@ -10,7 +10,7 @@ const bob = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(2));
 const carol = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(3));
 const pointer = schema("Pointer", { file: link() });
 const blob = new Blob(utf8("blob"));
-const root = encodeObject(pointer, { file: new Reference(blob) });
+const root = encodeObject(pointer, { file: Reference.fromBlob(blob) });
 const bobPublicKey = await MailboxPublicKey.decode(bob.publicKey);
 const ciphertext = await bobPublicKey.seal(root);
 const sealBytesToBob = (plaintext: Uint8Array) => sealBytes(bob.publicKey, plaintext);

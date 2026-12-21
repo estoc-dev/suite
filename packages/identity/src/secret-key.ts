@@ -46,7 +46,10 @@ export class SecretKeys {
   encode(scheme: CurveScheme, secretKey: Uint8Array): SecretKey {
     const key = this.#keys.encode(SoftwareSigner.fromSecretKey(scheme, secretKey).publicKey);
     const secret = encodeObject(secretSchema, { bytes: secretKey });
-    const object = encodeObject(this.schema, { key: new Reference(key.object), secret: new Reference(secret) });
+    const object = encodeObject(this.schema, {
+      key: Reference.fromBlob(key.object),
+      secret: Reference.fromBlob(secret),
+    });
     return new SecretKey(object, key, secret);
   }
 

@@ -99,7 +99,9 @@ class HeldObjectOfObject extends DeclaredFunction<typeof HeldObjectOfObject.sche
     const object = checkObject(member);
     if (!(object instanceof TaggedObject)) return [];
     const schemaBlob = await object.readLinkedBlob(object.type);
-    return [encodeObject(heldObjectSchema, { schema: new Reference(schemaBlob), object: new Reference(object) })];
+    return [
+      encodeObject(heldObjectSchema, { schema: Reference.fromBlob(schemaBlob), object: Reference.fromBlob(object) }),
+    ];
   }
 
   membersOf(collection: Blobs): Rows<typeof heldObjectSchema> {

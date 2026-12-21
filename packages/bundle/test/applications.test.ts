@@ -49,14 +49,14 @@ describe("a card", () => {
   const alicesCard = { mailbox: { url: "https://mail.example/alice" }, name: "Alice" };
 
   it("reads as the mailbox and the name it links to", async () => {
-    const root = encodeObject(card, { mailbox: new Reference(inbox), name: new Reference(nameObject) });
+    const root = encodeObject(card, { mailbox: Reference.fromBlob(inbox), name: Reference.fromBlob(nameObject) });
     expect(await readCard(handOver(root.link, [root, inbox, nameObject]))).toEqual(alicesCard);
   });
 
   it("written by another application to its own schema reads as the same card", async () => {
     const root = encodeObject(contact, {
-      displayName: new Reference(nameObject),
-      inbox: new Reference(inbox),
+      displayName: Reference.fromBlob(nameObject),
+      inbox: Reference.fromBlob(inbox),
     });
     expect(await readCard(handOver(root.link, [root, inbox, nameObject]))).toEqual(alicesCard);
   });

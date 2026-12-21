@@ -17,7 +17,7 @@ const listedNotes = rowsOverObjects(
   recordedWrittenObjects.blobsLinkedAt("object"),
   noteSchema,
   listedSchema,
-  (note) => [{ text: note.data.text, note: new Reference(note) }],
+  (note) => [{ text: note.data.text, note: Reference.fromBlob(note) }],
 );
 
 async function textsOfNotesListedIn(reading: Reading): Promise<string[]> {

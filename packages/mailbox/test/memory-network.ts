@@ -51,7 +51,7 @@ export class MemoryNetwork {
     return {
       name,
       transport,
-      mailbox: (key) => encodeObject(mailboxSchema, { key, transport: new Reference(transport) }),
+      mailbox: (key) => encodeObject(mailboxSchema, { key, transport: Reference.fromBlob(transport) }),
       take,
       takeOne: () => {
         const takenCiphertexts = take();

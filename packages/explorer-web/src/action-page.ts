@@ -63,7 +63,7 @@ type BlobSource = Pick<ActionSource, "readBlob">;
 
 async function readLinkIn(text: string, name: string, source: BlobSource): Promise<Reference<unknown>> {
   if (!isLink(text)) throw new Error(`the field ${name} takes a link, which ${JSON.stringify(text)} is not`);
-  return new Reference(await source.readBlob(text));
+  return Reference.fromBlob(await source.readBlob(text));
 }
 
 async function readValueIn(text: string, { name, field }: FormField, source: BlobSource): Promise<Value | undefined> {

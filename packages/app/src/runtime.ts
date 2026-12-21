@@ -77,22 +77,21 @@ async function linkPageOf<S extends SchemaObject>(
 const describeList = ({ name, rowSchema, order }: List) =>
   encodeObject(listSchema, {
     name,
-    rows: new Reference(rowSchema),
-    order: order.map(
-      ({ field, direction }) =>
-        new Reference(encodeObject(orderingFieldSchema, { field, isDescending: direction === "descending" })),
+    rows: Reference.fromBlob(rowSchema),
+    order: order.map(({ field, direction }) =>
+      Reference.fromBlob(encodeObject(orderingFieldSchema, { field, isDescending: direction === "descending" })),
     ),
   });
 
 const describeAction = ({ requestSchema, resultSchema, targetSchemas }: ListedAction) =>
   encodeObject(actionSchema, {
-    request: new Reference(requestSchema),
-    result: new Reference(resultSchema),
+    request: Reference.fromBlob(requestSchema),
+    result: Reference.fromBlob(resultSchema),
     targets: setOf(
       Object.entries(targetSchemas).flatMap(([field, schema]) =>
         schema === undefined
           ? []
-          : [new Reference(encodeObject(actionTargetSchema, { field, schema: new Reference(schema) }))],
+          : [Reference.fromBlob(encodeObject(actionTargetSchema, { field, schema: Reference.fromBlob(schema) }))],
       ),
     ),
   });
@@ -160,12 +159,12 @@ export class Runtime {
         const { blobs } = await Closure.readFrom(root);
         return { file: encodeBundle(root.link, sendableBlobs(blobs.values())) };
       }),
-      answerTo(listsCall, async () => ({ lists: lists.map((list) => new Reference(describeList(list))) })),
+      answerTo(listsCall, async () => ({ lists: lists.map((list) => Reference.fromBlob(describeList(list))) })),
       answerTo(pageCall, async ({ data: { list: name, start, limit, revision } }) => {
         const list = listsByName.get(name);
         if (list === undefined) throw new Error(`there is no list named ${name}`);
         const { rows, ...rest } = await list.page(await snapshotOf(revision), start, limit);
-        return { ...rest, rows: rows.map((row) => new Reference(row)) };
+        return { ...rest, rows: rows.map((row) => Reference.fromBlob(row)) };
       }),
       answerTo(objectsCall, async (parameters) => {
         const { schema, start, limit, revision } = parameters.data;
@@ -188,7 +187,7 @@ export class Runtime {
         return linkPageOf(await snapshotOf(revision), rows, ascending("source"), ({ source }) => source, start, limit);
       }),
       answerTo(actionsCall, async () => ({
-        actions: actions.map((action) => new Reference(describeAction(action))),
+        actions: actions.map((action) => Reference.fromBlob(describeAction(action))),
       })),
       answerTo(performCall, async (parameters) => {
         const requestObject = await readObject(parameters, parameters.data.request.link);
@@ -200,7 +199,7 @@ export class Runtime {
         );
         const held = await store.snapshot();
         const committedBlobs = await Promise.all(commits.map((link) => held.readBlob(link)));
-        return { result: new Reference(result), commits: committedBlobs.map((blob) => new Reference(blob)) };
+        return { result: Reference.fromBlob(result), commits: committedBlobs.map((blob) => Reference.fromBlob(blob)) };
       }),
     ];
   }

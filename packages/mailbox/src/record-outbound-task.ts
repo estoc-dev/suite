@@ -15,8 +15,8 @@ export class RecordOutboundTask implements Task<Delivery> {
   async outcomeAt({ at }: Reading): Promise<TaskOutcome<Delivery>> {
     const [bundle, mailbox] = [this.#bundle, this.#mailbox];
     const outbound = encodeObject(outboundSchema, {
-      bundle: new Reference(bundle),
-      mailbox: new Reference(mailbox),
+      bundle: Reference.fromBlob(bundle),
+      mailbox: Reference.fromBlob(mailbox),
       at,
     });
     return { output: new Delivery(outbound, mailbox.link), batch: { statements: [outbound] } };

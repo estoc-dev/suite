@@ -13,7 +13,7 @@ import { actionOver, perform, type Task, Tasks, writtenObjectSchema, writtenObje
 const cardSchema = schema("Card", { name: string() });
 const card = (name: string) => encodeObject(cardSchema, { name });
 const writtenAt = (object: Blob, at: number) =>
-  encodeObject(writtenObjectSchema, { object: new Reference(object), at });
+  encodeObject(writtenObjectSchema, { object: Reference.fromBlob(object), at });
 
 const heldCards = heldBlobs.rowsOf(cardSchema);
 
@@ -43,7 +43,7 @@ const addingBatch = (name: string): Batch => ({
   roots: [card(name)],
 });
 
-const addedCardNamed = (name: string) => ({ card: new Reference(card(name)) });
+const addedCardNamed = (name: string) => ({ card: Reference.fromBlob(card(name)) });
 
 const taskWritingCard = (name: string): Task<ReturnType<typeof addedCardNamed>> => ({
   outcomeAt: async ({ at }) => ({
@@ -75,7 +75,7 @@ describe("an action performed in the tasks of a store", () => {
     const queryable = newQueryable();
     const { result } = await perform(tasksOver(queryable), addCard, { name: "ace" });
     expect(result.schema).toBe(addCard.resultSchema);
-    expect(result.data).toEqual({ card: new Reference(card("ace")) });
+    expect(result.data).toEqual({ card: Reference.fromBlob(card("ace")) });
     expect(await queryable.store.get(result.link)).toBeUndefined();
     expect(await queryable.store.get(encodeObject(addCard.requestSchema, { name: "ace" }).link)).toBeUndefined();
   });
@@ -92,7 +92,7 @@ describe("an action performed in the tasks of a store", () => {
     const queryable = newQueryable();
     const [ace, written] = [
       card("ace"),
-      encodeObject(writtenObjectSchema, { object: new Reference(card("ace")), at: 0 }),
+      encodeObject(writtenObjectSchema, { object: Reference.fromBlob(card("ace")), at: 0 }),
     ];
     const addObjects = actionOver(schema("Add Objects", {}), schema("Added Objects", {}), async (_, tasks) => {
       await tasks.run(taskProposing({ roots: [ace], statements: [written] }));
@@ -211,7 +211,7 @@ describe("an action performed in the tasks of a store", () => {
     const tasksUnderWay: Promise<unknown>[] = [];
     const addWithoutWaiting = actionOver(addCard.requestSchema, addCard.resultSchema, async ({ name }, tasks) => {
       tasksUnderWay.push(tasks.run(taskAddingCard(name)));
-      return { card: new Reference(card(name)) };
+      return { card: Reference.fromBlob(card(name)) };
     });
     const queryable = newQueryable();
     const { commits } = await perform(tasksOver(queryable), addWithoutWaiting, { name: "ace" });
@@ -229,7 +229,7 @@ describe("an action performed in the tasks of a store", () => {
           .then(() => tasks.run(taskProposing(writtenObjectsOf([card(name)], 0))))
           .catch((error: unknown) => error),
       );
-      return { card: new Reference(card(name)) };
+      return { card: Reference.fromBlob(card(name)) };
     });
     const queryable = newQueryable();
     const { commits } = await perform(tasksOver(queryable), addThenRecord, { name: "ace" });
@@ -258,7 +258,7 @@ describe("an action performed in the tasks of a store", () => {
     );
     const queryable = newQueryable();
     const { result, commits } = await perform(tasksOver(queryable), addInOtherRealm, { name: "ace" });
-    expect(result.data).toEqual({ card: new Reference(card("ace")) });
+    expect(result.data).toEqual({ card: Reference.fromBlob(card("ace")) });
     expect(commits).toEqual([card("ace").link]);
     expect(await cardNamesIn(new QueryableSnapshot(queryable, await queryable.store.snapshot()))).toEqual(["ace"]);
   });
@@ -434,7 +434,7 @@ async function queryableOfCards(): Promise<Queryable> {
   return queryable;
 }
 
-const linkTo = (object: Blob) => new Reference(object);
+const linkTo = (object: Blob) => Reference.fromBlob(object);
 
 describe("an action taking objects of one schema in a field of its request", () => {
   it("says the schema each such field takes, and none for the other fields", () => {
@@ -454,7 +454,7 @@ describe("an action taking objects of one schema in a field of its request", () 
     const request = deal.requestSchema.validate({
       top: linkTo(card("ace")),
       rest: [linkTo(card("king")), linkTo(card("queen"))],
-      to: new Reference(unheldCard),
+      to: Reference.fromBlob(unheldCard),
     });
     const { result, commits } = await perform(tasksOver(queryable), deal, request);
     expect(result.data).toEqual({ size: 3 });
@@ -485,7 +485,7 @@ describe("an action taking objects of one schema in a field of its request", () 
 
   it("is not run with a request that links in such a field to what the store does not hold", async () => {
     const queryable = await queryableOfCards();
-    const request = deal.requestSchema.validate({ top: new Reference(unheldCard), rest: [], to: linkTo(joker) });
+    const request = deal.requestSchema.validate({ top: Reference.fromBlob(unheldCard), rest: [], to: linkTo(joker) });
     await expect(perform(tasksOver(queryable), deal, request)).rejects.toThrow(
       `no blob is given for ${unheldCard.link}`,
     );

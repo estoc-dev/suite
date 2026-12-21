@@ -10,7 +10,7 @@ export const recordSchema = schema("Record", { object: link<TaggedObject>() });
 export type RecordObject = DataObject<typeof recordSchema>;
 
 export function recordOf(statement: TaggedObject): RecordObject {
-  return encodeObject(recordSchema, { object: new Reference(statement) });
+  return encodeObject(recordSchema, { object: Reference.fromBlob(statement) });
 }
 
 export function isRecord(blob: Blob): boolean {

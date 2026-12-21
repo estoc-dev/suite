@@ -36,7 +36,7 @@ export class Lineage extends Model<typeof lineageNodeSchema> {
   }
 
   static startingWith(item: Blob): Lineage {
-    return new Lineage(encodeObject(lineageNodeSchema, { item: new Reference(item) }), undefined);
+    return new Lineage(encodeObject(lineageNodeSchema, { item: Reference.fromBlob(item) }), undefined);
   }
 
   get first(): LineageNodeObject {
@@ -53,7 +53,7 @@ export class Lineage extends Model<typeof lineageNodeSchema> {
 
   appending(item: Blob): Lineage {
     return new Lineage(
-      encodeObject(lineageNodeSchema, { previous: new Reference(this.object), item: new Reference(item) }),
+      encodeObject(lineageNodeSchema, { previous: Reference.fromBlob(this.object), item: Reference.fromBlob(item) }),
       this,
     );
   }

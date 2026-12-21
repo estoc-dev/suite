@@ -94,8 +94,8 @@ export class Signatures {
     const key = signedIdentity.identity.signers.find((listed) => isSameKey(listed, signer.publicKey));
     if (key === undefined) throw new Error(`the signer's key does not sign for ${signedIdentity.identity.link}`);
     const data = {
-      signedIdentity: new Reference(signedIdentity.object),
-      object: new Reference(object),
+      signedIdentity: Reference.fromBlob(signedIdentity.object),
+      object: Reference.fromBlob(object),
       signature: concatBytes(
         digestOf(key.link),
         await signer.sign(digestOf(object.link), digestOf(signedIdentity.link)),

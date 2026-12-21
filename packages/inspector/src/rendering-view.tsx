@@ -3,7 +3,7 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 import { BlobHeadView } from "./blob-head-view.tsx";
 import { isObjectInspection } from "./inspection.ts";
 import { ObjectView } from "./object-view.tsx";
-import type { Rendering } from "./rendering.ts";
+import type { Rendering } from "./renderer.ts";
 import { textOf } from "./text.ts";
 
 function BytesView({ inspection }: { inspection: Blob | MalformedObject }) {

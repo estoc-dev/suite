@@ -163,7 +163,9 @@ describe("the view of a page", () => {
     const blobs = (await Closure.readFrom(signature.object)).blobs.values();
     const file = new File([encodeBundle(signature.link, blobs)], "signature.eof");
     const view = viewOf(await readPage(loads.readFile(file)));
-    expect(textsOf(view, ".reading .band")).toEqual(["Read by this page as a signature"]);
-    expect(textsOf(view, ".reading .note")).toEqual([expect.stringContaining("a later one in the same file")]);
+    expect(textsOf(view, ".card > .reading > .band")).toEqual(["Read by this page as a signature"]);
+    expect(textsOf(view, ".card > .reading > .note")).toEqual([
+      expect.stringContaining("a later one in the same file"),
+    ]);
   });
 });

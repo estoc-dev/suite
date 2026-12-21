@@ -1,11 +1,11 @@
-import { bodies } from "@estoc/blog";
+import { markdownBodySchema } from "@estoc/blog";
 import { Closure, type TaggedObject } from "@estoc/object";
-import type { ReadingAs } from "./reading.ts";
+import type { Renderer } from "./renderer.ts";
 import { SandboxFrameView } from "./sandbox-frame-view.tsx";
 
-export const bodyReading: ReadingAs<TaggedObject> = {
+export const bodyRenderer: Renderer<TaggedObject, typeof markdownBodySchema> = {
   name: "the body of a post",
-  implementations: bodies,
+  schema: markdownBodySchema,
   // why: the frame is shown after the reading is done, so the body is held as one that reads the closure that was
   // read, and asks no more of what it was read from.
   read: async (body) => (await Closure.readFrom(body)).root,

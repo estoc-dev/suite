@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { encodeMarkdownBody, markdownBodySchema, postSchema } from "@estoc/blog";
 import { encodeBundle } from "@estoc/bundle";
+import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
 import {
   Blob,
   Closure,
@@ -32,6 +33,10 @@ const emptyAlbumBytes = encodeBundle(emptyAlbum.link, (await Closure.readFrom(em
 const body = encodeMarkdownBody("## Identity\n\nA *word*, and [a link](https://example.com/).\n");
 const post = encodeObject(postSchema, { title: "Identity", publishedOn: "2026-10-20", body: Reference.fromBlob(body) });
 const postBytes = encodeBundle(post.link, (await Closure.readFrom(post)).blobs.values());
+const { publish, signatures } = loadIdentity([ed25519]);
+const signer = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
+const signature = await signatures.sign(body, signer, await publish(signer, { at: 0 }));
+const signatureBytes = encodeBundle(signature.link, (await Closure.readFrom(signature.object)).blobs.values());
 const misfitBody = new Blob(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
 const misfitBodyBytes = encodeBundle(misfitBody.link, [misfitBody, markdownBodySchema, schemaRoot]);
 const invoiceSchema = schema("Invoice", { "Net total": integer() });
@@ -284,16 +289,26 @@ describe("a body in the page in a browser", () => {
     expect(await page.locator("em").count()).toBe(0);
   });
 
-  it("is said to be unread by the page, with why, where its frame cannot read it, and not to be read before", async () => {
+  it("is said to be unread by the page, with why, where its data does not fit its schema, and is left to no frame", async () => {
     const page = await openPage();
     const bandTexts = recordBandTexts(page, unreadBand);
     await chooseFile(page, "misfit.eof", misfitBodyBytes);
-    expect(await bandTexts).toEqual(["Being read by this page as the body of a post", unreadBand]);
+    expect(await bandTexts).toEqual([unreadBand]);
     expect(await page.locator(".reading p").allTextContents()).toEqual([
       unreadBand,
       'the data does not fit its schema: ["text"]: not a string',
     ]);
     expect(await page.locator("iframe").count()).toBe(0);
+  });
+
+  it("is shown in a frame under who signed it, at a signature of it", async () => {
+    const page = await openPage();
+    await chooseFile(page, "signature.eof", signatureBytes);
+    await expect
+      .poll(() => page.locator(".reading .band").allTextContents())
+      .toEqual(["Read by this page as a signature", readBand]);
+    const frame = await findBodyFrame(page);
+    expect(await frame.evaluate(() => document.body.innerHTML)).toContain("<em>word</em>");
   });
 
   it("takes no file dropped on it, and is shown again as gone back to from one dropped beside it", async () => {

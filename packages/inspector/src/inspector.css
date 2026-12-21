@@ -33,7 +33,6 @@ ul {
   list-style: none;
 }
 
-/* why: two names that differ in their spaces alone are shown as two. */
 th,
 .name,
 .key,

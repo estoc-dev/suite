@@ -1,4 +1,4 @@
-import { type Field, isValueList, isValueMap, itemsOf, Reference, type Value } from "@estoc/object";
+import { BareLink, type Field, isValueList, isValueMap, itemsOf, type Value } from "@estoc/object";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { LinkView } from "./link-view.tsx";
 import { meaningOf } from "./meaning.ts";
@@ -7,7 +7,7 @@ import { quantityOf } from "./text.ts";
 export function ValueView({ value, type }: { value: Value | undefined; type?: Field | undefined }) {
   if (value === undefined) return undefined;
   if (typeof value === "string") return value;
-  if (value instanceof Reference)
+  if (value instanceof BareLink)
     return (
       <span className="address" title={value.link}>
         <LinkView link={value.link} />

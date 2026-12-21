@@ -4,6 +4,7 @@ import { type ChangeEvent, Suspense, use, useCallback, useSyncExternalStore } fr
 import { entryOf, type FormField } from "./action-page.ts";
 import type { ActionSession } from "./action-sessions.ts";
 import { remainingLinksView } from "./links-view.tsx";
+import { fragmentOf } from "./place.ts";
 import type { ActionReading, Candidates } from "./place-reading.ts";
 
 function useSessionValue<T>(session: ActionSession, read: (session: ActionSession) => T): T {
@@ -146,7 +147,11 @@ export function ActionView({ reading: { session, candidatesByField } }: { readin
                       {formField.target !== undefined && (
                         <>
                           <span className="muted"> · to </span>
-                          <a className="link" href={`#${formField.target.link}`} title={formField.target.link}>
+                          <a
+                            className="link"
+                            href={fragmentOf({ blob: formField.target.link })}
+                            title={formField.target.link}
+                          >
                             {formField.target.title}
                           </a>
                         </>

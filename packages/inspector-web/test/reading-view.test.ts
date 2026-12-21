@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { encodeMarkdownBody } from "@estoc/blog";
 import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { bodyReading } from "../src/body-reading.ts";
 import { h } from "../src/dom.ts";
 import { DrawnFrames } from "../src/drawn-frames.ts";
 import { bundleLinkView } from "../src/link-view.ts";
-import type { Reading, ReadingAs } from "../src/reading.ts";
+import { type Reading, type ReadingAs, readingOf } from "../src/reading.ts";
 import { readingView } from "../src/reading-view.ts";
 import { signatureReading } from "../src/signature-reading.ts";
 
@@ -14,6 +14,8 @@ const { publish, signatures } = loadIdentity([ed25519]);
 const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
 const signedIdentity = await publish(root, { at: 0 });
 const body = encodeMarkdownBody("a *word*");
+const framedReading = await readingOf(body, [bodyReading]);
+assert(framedReading?.kind === "read");
 const signature = await signatures.sign(body, root, signedIdentity);
 
 const viewOf = (reading: Reading) =>
@@ -41,7 +43,7 @@ describe("the view of a reading", () => {
   });
 
   it("puts a body in a frame, and not its markup in the page, and says it is being read till the frame answers", () => {
-    const view = viewOf({ kind: "read", as: bodyReading, value: { link: body.link, blobs: [body] } });
+    const view = viewOf(framedReading);
     expect(textsOf(view, ".band")).toEqual(["Being read by this page as the body of a post"]);
     expect(view.querySelectorAll("iframe")).toHaveLength(1);
     expect(view.querySelector("em")).toBeNull();

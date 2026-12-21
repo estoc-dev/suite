@@ -1,4 +1,4 @@
-import { type Link, MisfitObject, Reference, typeNameOf, type Value } from "@estoc/object";
+import { BareLink, type Link, MisfitObject, typeNameOf, type Value } from "@estoc/object";
 import { BlobHeadView } from "./blob-head-view.tsx";
 import { type FieldRow, type FieldTable, fieldTableOf, type Slot } from "./field-table.ts";
 import { inspectedObjectOf, type ObjectInspection, schemaOf, UncheckedObject } from "./inspection.ts";
@@ -13,7 +13,7 @@ import { ValueView } from "./value-view.tsx";
 // map holds is shown under it.
 function HeldValueView({ value, partCount }: { value: Value; partCount: number }) {
   if (typeof value === "string") return <span className="mono string">{JSON.stringify(value)}</span>;
-  if (value instanceof Reference) return <LinkView link={value.link} />;
+  if (value instanceof BareLink) return <LinkView link={value.link} />;
   if (Array.isArray(value)) return <span className="muted">array · {quantityOf(partCount, "item", "items")}</span>;
   return <ValueView value={value} />;
 }

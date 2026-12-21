@@ -153,7 +153,7 @@ describe("the session of an action", () => {
     expect(["words", "note"].map((field) => session.textOf(field))).toEqual(["goodbye", "set since"]);
   });
 
-  it("reads the rendering of its result of the result alone, which holds the schema it is written to", async () => {
+  it("reads the schema of its result through the object that the action returned", async () => {
     const session = await sessionOf(greet);
     session.setText("words", "hello");
     session.setText("to", entry.link);

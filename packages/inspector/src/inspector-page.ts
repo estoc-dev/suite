@@ -1,6 +1,7 @@
 import type { Link } from "@estoc/object";
 import { createContext, use } from "react";
 
+/** must: the policy of the page allows and blocks what `SandboxFrame` asks it to, as the views show a body in one. */
 export interface InspectorPage {
   /**
    * must: this is the `frameScript` of `@estoc/sandbox-frame/frame-script`, from a build that has

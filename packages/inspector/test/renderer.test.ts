@@ -33,22 +33,24 @@ const noteRenderer: Renderer<{ text: string; reply: Embedding }, typeof noteSche
 };
 
 const renderers = new Renderers([noteRenderer, replyRenderer]);
+const replyRendering = {
+  inspection: reply,
+  reading: { kind: "read", id: expect.any(Number), renderer: replyRenderer, value: "a reply" },
+};
 
 describe("the rendering of a blob by renderers", () => {
   it("is the object, read by the renderer of its schema", async () => {
-    expect(await renderers.readRendering(reply)).toEqual({
-      inspection: reply,
-      reading: { kind: "read", renderer: replyRenderer, value: "a reply" },
-    });
+    expect(await renderers.readRendering(reply)).toEqual(replyRendering);
   });
 
   it("holds what the renderer embeds, read by the same renderers", async () => {
     expect((await renderers.readRendering(note)).reading).toEqual({
       kind: "read",
+      id: expect.any(Number),
       renderer: noteRenderer,
       value: {
         text: "a note",
-        reply: { link: reply.link, rendering: { status: "fulfilled", value: await renderers.readRendering(reply) } },
+        reply: { link: reply.link, rendering: { status: "fulfilled", value: replyRendering } },
       },
     });
   });
@@ -57,12 +59,19 @@ describe("the rendering of a blob by renderers", () => {
     const reader = new Map([noteSchema, schemaRoot].map((blob) => [blob.link, blob]));
     expect((await renderers.readRendering(new TaggedObject(note, reader))).reading).toEqual({
       kind: "read",
+      id: expect.any(Number),
       renderer: noteRenderer,
       value: {
         text: "a note",
         reply: { link: reply.link, rendering: { status: "rejected", reason: new AbsentBlob(reply.link) } },
       },
     });
+  });
+
+  it("is another reading each time that one object is read", async () => {
+    const readings = await Promise.all([reply, reply].map((blob) => renderers.readRendering(blob)));
+    const ids = readings.map(({ reading }) => reading?.kind === "read" && reading.id);
+    expect(new Set(ids).size).toBe(2);
   });
 
   it("is unread, with why, where the data does not fit the schema of its renderer", async () => {

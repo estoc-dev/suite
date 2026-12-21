@@ -141,9 +141,7 @@ export function ObjectView({ inspection, reading }: { inspection: ObjectInspecti
       </BlobHeadView>
       {/* why: what the page reads the object as stands above its fields and does not take their place, as the
       fields are what the blob says of itself. */}
-      {/* why: keyed by the object, so another object shown in the same place is viewed anew, where the view
-      made for the one before would be kept. */}
-      {reading !== undefined && <ReadingView key={object.link} reading={reading} />}
+      {reading !== undefined && <ReadingView reading={reading} />}
       {table === undefined ? <DataLinksView links={object.links.slice(1)} /> : <FieldTableView table={table} />}
     </>
   );

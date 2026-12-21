@@ -23,8 +23,8 @@ export interface Renderer<T, S extends SchemaObject = SchemaObject> {
   readonly name: string;
   readonly schema: S;
   /**
-   * - why: apart from `viewOf`, so that a page has read all that it shows, what is embedded among it, before it
-   *   draws any of it.
+   * - why: apart from `viewOf`, so that a page holds every blob that the view is of, those of what is embedded
+   *   among them, before it draws any of it.
    * - must: verify here what the view shows as verified, as fitting `schema` says only that the shape of an object is
    *   right.
    */
@@ -37,7 +37,7 @@ export interface Renderer<T, S extends SchemaObject = SchemaObject> {
 }
 
 export type Reading<T = unknown> =
-  | { readonly kind: "read"; readonly renderer: Renderer<T>; readonly value: T }
+  | { readonly kind: "read"; readonly id: number; readonly renderer: Renderer<T>; readonly value: T }
   | { readonly kind: "unread"; readonly renderer: Renderer<T>; readonly error: unknown };
 
 export interface Rendering {
@@ -50,6 +50,7 @@ interface RendererImplementation extends Implementation<unknown> {
 }
 
 export class Renderers {
+  #readCount = 0;
   readonly #implementations: Implementations<unknown, RendererImplementation>;
 
   constructor(renderers: readonly Renderer<unknown>[]) {
@@ -68,10 +69,10 @@ export class Renderers {
 
   async readRendering(blob: Blob): Promise<Rendering> {
     const inspection = await inspectBlob(blob);
-    return { inspection, reading: await this.#readingOf(inspection) };
+    return { inspection, reading: await this.#readObject(inspection) };
   }
 
-  async #readingOf(inspection: BlobInspection): Promise<Reading | undefined> {
+  async #readObject(inspection: BlobInspection): Promise<Reading | undefined> {
     if (!(inspection instanceof DataObject || inspection instanceof MisfitObject)) return undefined;
     const implementation = this.#implementations.implementationOf(inspection.schema.link);
     if (implementation === undefined) return undefined;
@@ -79,7 +80,7 @@ export class Renderers {
     if (inspection instanceof MisfitObject)
       return { kind: "unread", renderer, error: new Error(`the data does not fit its schema: ${inspection.reason}`) };
     try {
-      return { kind: "read", renderer, value: await implementation.read(inspection) };
+      return { kind: "read", id: this.#readCount++, renderer, value: await implementation.read(inspection) };
     } catch (error) {
       return { kind: "unread", renderer, error };
     }

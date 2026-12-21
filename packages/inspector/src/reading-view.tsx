@@ -38,8 +38,10 @@ function ReadView<T>({ renderer, value }: { renderer: Renderer<T>; value: T }) {
 }
 
 export function ReadingView({ reading }: { reading: Reading }) {
+  // why: keyed by the reading and not by its object, as what an object embeds may be read in one reading of it and
+  // not in another.
   return reading.kind === "read" ? (
-    <ReadView renderer={reading.renderer} value={reading.value} />
+    <ReadView key={reading.id} renderer={reading.renderer} value={reading.value} />
   ) : (
     <UnreadView name={reading.renderer.name} error={reading.error} />
   );

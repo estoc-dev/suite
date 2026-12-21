@@ -1,6 +1,5 @@
 import {
   DataObject,
-  decodedObjectOf,
   type Implementation,
   Implementations,
   type Link,
@@ -9,6 +8,7 @@ import {
   SchemaObject,
   schemaRoot,
   TaggedObject,
+  tryDecodeObject,
 } from "@estoc/object";
 
 import { type Blobs, type Rows, requireRows } from "./collection.ts";
@@ -120,7 +120,7 @@ export async function functionAt(query: TaggedObject, link: Link<unknown>): Prom
 }
 
 export async function schemaAt(query: TaggedObject, link: Link<unknown>): Promise<SchemaObject> {
-  const object = decodedObjectOf(await query.readLinkedBlob(link));
+  const object = tryDecodeObject(await query.readLinkedBlob(link));
   if (object?.type !== schemaRoot.link) throw refusalOf(link, "schema of rows");
   return new SchemaObject(object);
 }

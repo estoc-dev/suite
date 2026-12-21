@@ -1,6 +1,6 @@
 export { CborSequence, type CborValue } from "./cbor.ts";
 export { Closure } from "./closure.ts";
-export { DecodedObject, decodedObjectOf, hasObjectTag } from "./decoded-object.ts";
+export { DecodedObject, hasObjectTag, tryDecodeObject } from "./decoded-object.ts";
 export {
   type Field,
   type FieldValues,

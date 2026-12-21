@@ -90,13 +90,37 @@ describe("a store", () => {
     const refusal = store.commit({ roots: [object({ text: "kept with it" }), note] });
     await expect(refusal).rejects.toThrow(RefusedBatch);
     await expect(refusal).rejects.toThrow(
-      `${note.link} links to ${image.link}, which neither the batch nor the store holds`,
+      `${note.link} links to ${image.link}, which it does not read and the store does not hold`,
     );
     const noteWithoutSchema = objectReading({ text: "hello" });
     await expect(store.commit({ roots: [noteWithoutSchema] })).rejects.toThrow(
       `${noteWithoutSchema.link} links to ${anything.link}`,
     );
     expect((await store.snapshot()).revision).toBe(0);
+  });
+
+  describe("given two roots of one schema, of which one reads the schema", () => {
+    const withSchema = object({ text: "milk" });
+    const withoutSchema = objectReading({ text: "bread" });
+    const orders = [
+      ["first", [withSchema, withoutSchema]],
+      ["last", [withoutSchema, withSchema]],
+    ] as const;
+
+    it.for(orders)("refuses the batch, and keeps none of it, where that one comes %s", async ([, roots]) => {
+      const store = newStore();
+      await expect(store.commit({ roots })).rejects.toThrow(
+        `${withoutSchema.link} links to ${anything.link}, which it does not read and the store does not hold`,
+      );
+      expect((await store.snapshot()).revision).toBe(0);
+    });
+
+    it.for(orders)("keeps both where it holds the schema and that one comes %s", async ([, roots]) => {
+      const store = newStore();
+      await store.commit({ roots: [anything] });
+      await store.commit({ roots });
+      for (const { link } of roots) expect(await store.get(link)).toBeDefined();
+    });
   });
 
   describe("given an object whose data is in many arrays", () => {
@@ -132,7 +156,7 @@ describe("a store", () => {
     const store = newStore();
     const note = object({ text: "hello" });
     await expect(store.commit({ roots: [new TaggedObject(note, readerOf(anything))] })).rejects.toThrow(
-      `${anything.link} links to ${schemaRoot.link}, which neither the batch nor the store holds`,
+      `${anything.link} links to ${schemaRoot.link}, which it does not read and the store does not hold`,
     );
     expect((await store.snapshot()).revision).toBe(0);
     await store.commit({ roots: [new TaggedObject(note, readerOf(anything, schemaRoot))] });
@@ -337,7 +361,7 @@ describe("an object received at a snapshot", () => {
     const refusal = snapshot.readReceivedObject(reply);
     await expect(refusal).rejects.toThrow(RefusedBatch);
     await expect(refusal).rejects.toThrow(
-      `${reply.link} links to ${held.link}, which neither the batch nor the store holds`,
+      `${reply.link} links to ${held.link}, which it does not read and the store does not hold`,
     );
   });
 

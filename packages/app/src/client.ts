@@ -3,7 +3,6 @@ import {
   Blob,
   DataObject,
   type DataOf,
-  decodedObjectOf,
   digestOf,
   encodeObject,
   type Link,
@@ -12,6 +11,7 @@ import {
   readObject,
   SchemaObject,
   TaggedObject,
+  tryDecodeObject,
 } from "@estoc/object";
 import type { ActionOutcome } from "@estoc/task";
 import {
@@ -91,7 +91,7 @@ export class Client {
 
   async readBlob(link: Link<unknown>): Promise<Blob> {
     const blob = await readBlob(this.#storeBlobs, link);
-    const object = decodedObjectOf(blob);
+    const object = tryDecodeObject(blob);
     return object === undefined ? blob : new TaggedObject(object, this.#storeBlobs);
   }
 

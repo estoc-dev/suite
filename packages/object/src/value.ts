@@ -1,4 +1,4 @@
-import { decodedObjectOf } from "./decoded-object.ts";
+import { tryDecodeObject } from "./decoded-object.ts";
 import { Blob, isLink, type Link } from "./link.ts";
 import type { Reader } from "./reader.ts";
 import { HeldBlobs, refusalOfObjectBytes, TaggedObject } from "./tagged-object.ts";
@@ -26,7 +26,7 @@ export class UntypedLinkValue extends BareLink {
   constructor(...source: [blob: Blob] | [link: Link<unknown>, readers: readonly Reader[]]) {
     const [target, readers] = source;
     if (target instanceof Blob) {
-      if (!(target instanceof TaggedObject) && decodedObjectOf(target) !== undefined)
+      if (!(target instanceof TaggedObject) && tryDecodeObject(target) !== undefined)
         throw refusalOfObjectBytes(target);
       super(target.link);
       this.#readers = [new HeldBlobs([target])];

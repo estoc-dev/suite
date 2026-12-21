@@ -38,7 +38,7 @@ export class NamedFunction<S extends SchemaObject> {
     this.#rowsOf = rowsOf;
   }
 
-  async *rowsOfClosure(closure: Closure<TaggedObject>): AsyncIterable<DataObject<S>> {
+  async *rowsOfClosure(closure: Closure): AsyncIterable<DataObject<S>> {
     // why: called apart from `this`, so the function is given the object and no receiver.
     const rowsOf = this.#rowsOf;
     for await (const row of rowsOf(closure.root)) {

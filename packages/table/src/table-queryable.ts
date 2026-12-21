@@ -1,15 +1,13 @@
 import {
   Blob,
   DataObject,
-  type Link,
   ObjectValue,
   objectFormat,
   type Reader,
   type SchemaObject,
-  schemaRoot,
   TaggedObject,
 } from "@estoc/object";
-import { FunctionTable, type Queryable, type Rows, type SnapshotReads } from "@estoc/query";
+import { FunctionTable, LinkedRows, type Queryable, type Rows, type SnapshotReads } from "@estoc/query";
 import type { Snapshot, SqliteStore, Store } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
 import { TablesBackend } from "./tables-backend.ts";
@@ -47,14 +45,10 @@ export class TableQueryable implements Queryable {
     };
   }
 
-  /**
-   * why: a row reads its schema, which no store need hold, and of the snapshot what its fields link to. A link to
-   * a row given of others leads to no blob of the snapshot, so that row is found missing where the link is read.
-   */
   async #rowsAt<F extends SchemaObject>(snapshot: Snapshot, rowsRead: Rows<F>): Promise<DataObject<F>[]> {
     const { rowSchema } = rowsRead;
-    const schemaBlobs = new Map<Link<unknown>, Blob>([rowSchema, schemaRoot].map((blob) => [blob.link, blob]));
-    const linkedBlobs: Reader = { get: (link) => schemaBlobs.get(link) ?? snapshot.get(link) };
+    const linkedRows = new LinkedRows(rowsRead, (rows) => this.#rowsAt(snapshot, rows));
+    const linkedBlobs: Reader = { get: async (link) => (await snapshot.get(link)) ?? linkedRows.get(link) };
     const rows = await this.#backend.rowsOf(rowsRead, snapshot);
     return rows.map(({ source, data }) => {
       const blob = new Blob(objectFormat.encode(new ObjectValue(rowSchema.link, data)));

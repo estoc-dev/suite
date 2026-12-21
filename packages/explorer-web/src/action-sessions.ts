@@ -23,7 +23,7 @@ export type ActionState =
 export class ActionSession {
   readonly form: ActionForm;
   readonly #source: ActionSource;
-  readonly #texts = new Map<string, string>();
+  #texts: ReadonlyMap<string, string> = new Map();
   #state: ActionState | undefined;
   readonly #listeners = new Set<() => void>();
 
@@ -45,16 +45,18 @@ export class ActionSession {
     return this.#texts.get(field) ?? "";
   }
 
+  // why: the texts are replaced and not changed, so a request that is being read keeps those it was given.
   setText(field: string, text: string): void {
-    this.#texts.set(field, text);
+    this.#texts = new Map(this.#texts).set(field, text);
     this.#notify();
   }
 
   async perform(): Promise<void> {
+    const texts = this.#texts;
     this.#setState({ kind: "performing" });
     try {
       const { result, commits } = await this.#source.performEncoded(
-        await readRequestOf(this.form, this.#texts, this.#source),
+        await readRequestOf(this.form, texts, this.#source),
       );
       const resultPage = settleReading(readBlobPage(result));
       this.#setState({ kind: "performed", result, commits, resultPage });

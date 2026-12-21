@@ -1,6 +1,6 @@
 import { type Bundle, decodeBundle } from "@estoc/bundle";
 import { inspectBlob, inspectedObjectOf, isObjectInspection, type LinkInspection } from "@estoc/inspector";
-import { AbsentBlob, Closure, type Link, type TaggedObject } from "@estoc/object";
+import { AbsentBlob, Closure, type Link } from "@estoc/object";
 import { type ListedBlob, listBlobs } from "./blob-list.ts";
 import { type Reading, readingOf } from "./reading.ts";
 import { readings } from "./readings.ts";
@@ -39,7 +39,7 @@ export interface OpenFile {
   readonly kind: "open";
   readonly name: string;
   readonly bytes: Uint8Array;
-  readonly closure: Closure<TaggedObject>;
+  readonly closure: Closure;
   readonly blobs: readonly ListedBlob[];
 }
 
@@ -88,7 +88,7 @@ async function openBundle(name: string, bytes: Uint8Array): Promise<OpenFile | R
   } catch (error) {
     return { kind: "refused", name, error };
   }
-  let closure: Closure<TaggedObject>;
+  let closure: Closure;
   try {
     closure = await Closure.readFrom(bundle.root);
   } catch (error) {

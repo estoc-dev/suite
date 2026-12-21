@@ -1,4 +1,4 @@
-import { DecodedObject, decodedObjectOf } from "./decoded-object.ts";
+import { DecodedObject, tryDecodeObject } from "./decoded-object.ts";
 import type { Blob, Link } from "./link.ts";
 import { blobAt, type Reader, readBlob } from "./reader.ts";
 
@@ -39,10 +39,6 @@ export class TaggedObject extends DecodedObject {
   declare readonly link: Link<TaggedObject>;
   readonly #linkedBlobs: Reader;
 
-  /**
-   * must: `linkedBlobs` gives each blob of the closure of the object. One that it does not give is found
-   * missing where it is read, and not here.
-   */
   constructor(source: Blob, linkedBlobs: Reader) {
     super(source);
     this.#linkedBlobs = linkedBlobs;
@@ -51,7 +47,7 @@ export class TaggedObject extends DecodedObject {
   async readLinkedBlob(link: Link<unknown>): Promise<Blob> {
     if (!this.links.includes(link)) throw new Error(`${this.link} does not link to ${link}`);
     const blob = await readBlob(this.#linkedBlobs, link);
-    const object = decodedObjectOf(blob);
+    const object = tryDecodeObject(blob);
     return object === undefined ? blob : new TaggedObject(object, this.#linkedBlobs);
   }
 

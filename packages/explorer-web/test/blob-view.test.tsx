@@ -11,7 +11,6 @@ import {
   objectFormat,
   SchemaObject,
   schemaRoot,
-  type TaggedObject,
   type ValueMap,
 } from "@estoc/object";
 import { array, bytes, link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
@@ -46,7 +45,7 @@ async function viewOver(
 
 const viewAt = (link: Link<unknown>, ...blobs: readonly Blob[]) => viewOver(sourceHolding(sourceOf(), ...blobs), link);
 
-const closureView = (closure: Closure<TaggedObject>) => viewAt(closure.root.link, ...closure.blobs.values());
+const closureView = (closure: Closure) => viewAt(closure.root.link, ...closure.blobs.values());
 
 function viewOf(
   objectSchema: SchemaObject | typeof schemaRoot,

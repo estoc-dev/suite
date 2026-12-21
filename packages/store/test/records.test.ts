@@ -105,7 +105,7 @@ describe("a store given a batch with statements", () => {
     const { backend, store } = sides();
     const unread = new TaggedObject(statement, readerOf(takenSchema, schemaRoot));
     await expect(store.commit({ statements: [unread] })).rejects.toThrow(
-      `${statement.link} links to ${alice.link}, which neither the batch nor the store holds`,
+      `${statement.link} links to ${alice.link}, which it does not read and the store does not hold`,
     );
     expect(await backend.has(recordOf(statement).link)).toBe(false);
   });
@@ -208,7 +208,7 @@ describe("a store given a batch that links to a Record", () => {
     const { store } = sides();
     const shown = shownReading(record.link);
     await expect(store.commit({ roots: [shown] })).rejects.toThrow(
-      `${shown.link} links to ${record.link}, which neither the batch nor the store holds`,
+      `${shown.link} links to ${record.link}, which it does not read and the store does not hold`,
     );
   });
 

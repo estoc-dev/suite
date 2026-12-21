@@ -10,7 +10,6 @@ import {
   checkObject,
   DataObject,
   DecodedObject,
-  decodedObjectOf,
   encodeObject,
   encodeSchema,
   hasObjectTag,
@@ -27,6 +26,7 @@ import {
   SchemaObject,
   schemaRoot,
   TaggedObject,
+  tryDecodeObject,
   type ValueMap,
 } from "../src/index.ts";
 import { documentHolding, schemaTaking } from "./documents.ts";
@@ -151,7 +151,7 @@ describe("what a blob decodes to", () => {
     const blob = bytesOfObject(login, data);
     const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
     const pointing = encodeObject(pointer, { to: new LinkValue(new TaggedObject(blob, readerOf(login, schemaRoot))) });
-    expect(decodedObjectOf(blob)?.type).toBe(login.link);
+    expect(tryDecodeObject(blob)?.type).toBe(login.link);
     expect(new DataObject(readingNothing(blob), login).data).toEqual(data);
     expect((await readObject(pointing, blob.link, login)).data).toEqual(data);
   });
@@ -171,7 +171,7 @@ describe("a decoded object", () => {
 
   it.each(malformed)("is not read from a blob %s", (_, blob) => {
     expect(() => new DecodedObject(blob)).toThrow();
-    expect(decodedObjectOf(blob)).toBeUndefined();
+    expect(tryDecodeObject(blob)).toBeUndefined();
   });
 
   it("is read from data that is not a map, and links to what that data links to, though no schema reads it", () => {
@@ -189,7 +189,7 @@ describe("a decoded object", () => {
 
   it("is the object itself where it is asked of one", () => {
     const object = encodeObject(login, greeting);
-    expect(decodedObjectOf(object)).toBe(object);
+    expect(tryDecodeObject(object)).toBe(object);
   });
 });
 

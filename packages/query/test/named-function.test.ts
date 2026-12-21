@@ -1,4 +1,13 @@
-import { Blob, Closure, DataObject, encodeObject, LinkValue, readObject, type TaggedObject } from "@estoc/object";
+import {
+  Blob,
+  Closure,
+  DataObject,
+  encodeObject,
+  LinkValue,
+  readObject,
+  schemaRoot,
+  TaggedObject,
+} from "@estoc/object";
 import { integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { FunctionTable, type heldBlobs, NamedFunction } from "../src/index.ts";
@@ -34,7 +43,7 @@ describe("a named function", () => {
   });
 
   it("rejects the public members of a closure alone at compile time", () => {
-    expectTypeOf<PublicMembersOf<Closure<TaggedObject>>>().not.toExtend<Parameters<Texts["rowsOfClosure"]>[0]>();
+    expectTypeOf<PublicMembersOf<Closure>>().not.toExtend<Parameters<Texts["rowsOfClosure"]>[0]>();
   });
 
   it("is run on the root of a closure with no receiver, and gives each row as an object of its rows", async () => {
@@ -56,6 +65,16 @@ describe("a named function", () => {
     });
     const rows = await rowsOf(texts.rowsOfClosure(await Closure.readFrom(pointing)));
     expect(rows.map(({ data }) => data)).toEqual([{ text: "note" }]);
+  });
+
+  it("is given the root as an object that reads the closure, where the object was read of nothing it links to", async () => {
+    const pointer = schema("Pointer", { to: link() });
+    const pointing = new TaggedObject(encodeObject(pointer, { to: new LinkValue(note) }), new Map());
+    const texts = new NamedFunction(crypto.randomUUID(), "texts", text, async function* (object) {
+      yield (await readObject(object, new DataObject(object, pointer).data.to.link, text)).data;
+    });
+    const closure = new Closure(pointing, [note, text, pointer, schemaRoot]);
+    expect((await rowsOf(texts.rowsOfClosure(closure))).map(({ data }) => data)).toEqual([{ text: "note" }]);
   });
 
   it("throws on an object where a row it gives links outside its closure", async () => {

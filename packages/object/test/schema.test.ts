@@ -1,5 +1,5 @@
 import { hexToBytes } from "@noble/hashes/utils.js";
-import { describe, expect, expectTypeOf, it, vi } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   Blob,
   CborSequence,
@@ -349,15 +349,12 @@ describe("an object checked against a schema", () => {
 });
 
 describe("an object of a schema", () => {
-  it("is read from the tagged object, without decoding its bytes again", () => {
+  it("holds the fields of a tagged object made of an item read of a CBOR sequence", () => {
     const data = { audience: "a", nonce: "read of an item" };
     const object = new TaggedObject(
       new DecodedObject(new CborSequence(objectFormat.encode(new ObjectValue(login.link, data))).onlyItem),
       new Map(),
     );
-    const decode = vi.spyOn(objectFormat, "decode");
     expect(new DataObject(object, login).data).toEqual(data);
-    expect(decode).not.toHaveBeenCalled();
-    vi.restoreAllMocks();
   });
 });

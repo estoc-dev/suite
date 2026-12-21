@@ -1,11 +1,10 @@
-import { type DecodedObject, decodedObjectOf } from "./decoded-object.ts";
+import { type DecodedObject, tryDecodeObject } from "./decoded-object.ts";
 import type { Blob, Link } from "./link.ts";
 import { AbsentBlob, type Reader } from "./reader.ts";
 import { TaggedObject } from "./tagged-object.ts";
 
 type LinkOfObject<O> = readonly [object: O, targetLink: Link<unknown>];
 
-/** why: `O` is the object that each blob given back is, where it is one, so the next link is read of what gave it. */
 function* collectClosure<O extends DecodedObject>(
   root: O,
   objectOf: (blob: Blob) => O | undefined,
@@ -24,14 +23,14 @@ function* collectClosure<O extends DecodedObject>(
   return blobs;
 }
 
-export class Closure<O extends TaggedObject> implements Reader {
-  readonly root: O;
+export class Closure implements Reader {
+  readonly root: TaggedObject;
   readonly #blobs: ReadonlyMap<Link<unknown>, Blob>;
 
-  constructor(root: O, blobs: Iterable<Blob>) {
+  constructor(root: TaggedObject, blobs: Iterable<Blob>) {
     const given = new Map<Link<unknown>, Blob>();
     for (const blob of blobs) given.set(blob.link, blob);
-    const collecting = collectClosure<DecodedObject>(root, decodedObjectOf);
+    const collecting = collectClosure<DecodedObject>(root, tryDecodeObject);
     let step = collecting.next();
     while (!step.done) {
       const [, targetLink] = step.value;
@@ -39,12 +38,13 @@ export class Closure<O extends TaggedObject> implements Reader {
       if (blob === undefined) throw new AbsentBlob(targetLink);
       step = collecting.next(blob);
     }
-    this.root = root;
-    // why: each object is held as one that reads the blobs here, so the closure reads nothing of what its
-    // blobs were read of.
+    // why: each object, the root among them, is held as one that reads the blobs here, so what is read of
+    // the closure reads nothing of what its blobs were read of.
+    this.root = new TaggedObject(root, this);
     this.#blobs = new Map(
       Array.from(step.value, ([link, blob]) => {
-        const object = decodedObjectOf(blob);
+        if (link === root.link) return [link, this.root];
+        const object = tryDecodeObject(blob);
         return [link, object === undefined ? blob : new TaggedObject(object, this)];
       }),
     );
@@ -58,7 +58,7 @@ export class Closure<O extends TaggedObject> implements Reader {
     return this.#blobs.get(link);
   }
 
-  static async readFrom<O extends TaggedObject>(root: O): Promise<Closure<O>> {
+  static async readFrom(root: TaggedObject): Promise<Closure> {
     const collecting = collectClosure<TaggedObject>(root, (blob) => (blob instanceof TaggedObject ? blob : undefined));
     let step = collecting.next();
     while (!step.done) {

@@ -112,7 +112,7 @@ describe("a caller", () => {
 
   it("gives the far end the closure of its parameters, with that of an object which a link of them holds", async () => {
     const [near, far] = channelEnds();
-    const closures = Promise.withResolvers<Closure<DataObject>>();
+    const closures = Promise.withResolvers<Closure>();
     answerCalls(far, [
       answerTo(sumCall, async (parameters) => {
         closures.resolve(await Closure.readFrom(parameters));

@@ -5,7 +5,6 @@ import {
   BareLink,
   Blob,
   Closure,
-  type DataObject,
   encodeObject,
   encodeSchema,
   type Link,
@@ -35,7 +34,8 @@ const linksOfOuter = new Set([outer, inner, text, pointer, schemaRoot].map(({ li
 describe("the closure of an object", () => {
   it("holds the object, what it links to and theirs in turn, its schema and the schema root", async () => {
     const closure = await Closure.readFrom(readOuter);
-    expect(closure.root).toBe(readOuter);
+    expect(closure.root.link).toBe(outer.link);
+    expect(closure.get(outer.link)).toBe(closure.root);
     expect(new Set(closure.blobs.keys())).toEqual(linksOfOuter);
   });
 
@@ -62,11 +62,7 @@ describe("the closure of an object", () => {
   });
 
   it("requires more than its public members to satisfy the compiler", () => {
-    expectTypeOf<Pick<Closure<TaggedObject>, keyof Closure<TaggedObject>>>().not.toExtend<Closure<TaggedObject>>();
-  });
-
-  it("of a data object is, to the compiler, a closure of a tagged object", () => {
-    expectTypeOf<Closure<DataObject>>().toExtend<Closure<TaggedObject>>();
+    expectTypeOf<Pick<Closure, keyof Closure>>().not.toExtend<Closure>();
   });
 });
 
@@ -77,7 +73,7 @@ describe("the closure read of an object", () => {
 
   it("holds what an object read of those blobs holds, where the links of the object are made of blobs", async () => {
     const closure = await Closure.readFrom(heldOuter);
-    expect(closure.root).toBe(heldOuter);
+    expect(closure.root.link).toBe(heldOuter.link);
     expect(new Set(closure.blobs.keys())).toEqual(linksOfOuter);
   });
 
@@ -102,13 +98,11 @@ describe("the closure read of an object", () => {
     });
   });
 
-  it("holds each object as one that reads the closure, and not what the object was read of", async () => {
+  it("gives its root as one that reads the closure, and not what the object was read of", async () => {
     const closingReader = readerOf(...reader.values());
     const closure = await Closure.readFrom(new TaggedObject(outer, closingReader));
     closingReader.clear();
-    const outerHeld = closure.blobs.get(outer.link);
-    assert.instanceOf(outerHeld, TaggedObject);
-    const innerHeld = await outerHeld.readLinkedBlob(inner.link);
+    const innerHeld = await closure.root.readLinkedBlob(inner.link);
     assert.instanceOf(innerHeld, TaggedObject);
     expect((await innerHeld.readLinkedBlob(text.link)).bytes).toEqual(text.bytes);
   });
@@ -173,10 +167,6 @@ describe("the closure read of an object", () => {
       await expect(reading).rejects.toMatchObject({ link: right.link });
     });
   });
-
-  it("of a data object is, to the compiler, a closure of that data object", () => {
-    expectTypeOf(Closure.readFrom(heldOuter)).toEqualTypeOf<Promise<Closure<typeof heldOuter>>>();
-  });
 });
 
 describe("a closure made of an object and blobs at hand", () => {
@@ -191,8 +181,8 @@ describe("a closure made of an object and blobs at hand", () => {
     expect(making).toThrow(expect.objectContaining({ link: inner.link }));
   });
 
-  it("of a data object is, to the compiler, a closure of that data object", () => {
-    const held = encodeObject(pointer, { to: new LinkValue(text) });
-    expectTypeOf(new Closure(held, [text, pointer, schemaRoot])).toEqualTypeOf<Closure<typeof held>>();
+  it("gives its root as one that reads the blobs at hand, where the object reads none of them", async () => {
+    const { root } = new Closure(new TaggedObject(outer, readerOf()), reader.values());
+    expect((await root.readLinkedBlob(inner.link)).bytes).toEqual(inner.bytes);
   });
 });

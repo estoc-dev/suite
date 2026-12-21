@@ -1,5 +1,5 @@
-import { type Blob, Closure, TaggedObject } from "@estoc/object";
+import { type Blob, Closure, type TaggedObject } from "@estoc/object";
 
 export function objectWithBlobs(object: TaggedObject, ...blobs: readonly Blob[]): TaggedObject {
-  return new TaggedObject(object, new Closure(object, blobs));
+  return new Closure(object, blobs).root;
 }

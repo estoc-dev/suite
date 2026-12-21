@@ -134,6 +134,25 @@ describe("the session of an action", () => {
     expect(session.state).toMatchObject({ kind: "performed", result: new Blob(bytes), commits });
   });
 
+  it("has the runtime perform the action on the texts set when it was asked to, and keeps those set since", async () => {
+    const requests: unknown[] = [];
+    const session = await sessionOf({
+      ...greet,
+      perform: async (request) => {
+        requests.push(request);
+        return greet.perform(request);
+      },
+    });
+    session.setText("words", "hello");
+    session.setText("to", entry.link);
+    const performing = session.perform();
+    session.setText("words", "goodbye");
+    session.setText("note", "set since");
+    await performing;
+    expect(requests).toEqual([{ words: "hello", to: expect.objectContaining({ link: entry.link }) }]);
+    expect(["words", "note"].map((field) => session.textOf(field))).toEqual(["goodbye", "set since"]);
+  });
+
   it("reads the page of its result of the result alone, which holds the schema it is written to", async () => {
     const session = await sessionOf(greet);
     session.setText("words", "hello");

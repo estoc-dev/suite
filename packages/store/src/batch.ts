@@ -34,39 +34,49 @@ async function readLinkedBlob(object: TaggedObject, link: Link<unknown>): Promis
     return await object.readLinkedBlob(link);
   } catch (cause) {
     if (!(cause instanceof AbsentBlob)) throw cause;
-    throw new RefusedBatch(`${object.link} links to ${link}, which neither the batch nor the store holds`, { cause });
+    throw new RefusedBatch(`${object.link} links to ${link}, which it does not read and the store does not hold`, {
+      cause,
+    });
   }
 }
 
+type HeldLinks = (link: Link<unknown>) => boolean | Promise<boolean>;
+
 /**
- * - why: a link that is held is not read of the object that links to it, since what holds a link holds the
- *   closure of the object there.
- * - why: each blob is read of the object that links to it, as an object reads the whole of its closure.
+ * why: a link that is held is not read of the object that links to it, since what holds a link holds the
+ * closure of the object there.
  */
-export async function readUnheldBlobs(
-  roots: Iterable<TaggedObject>,
-  isHeld: (link: Link<unknown>) => boolean | Promise<boolean>,
-): Promise<Blob[]> {
+async function readUnheldBlobsOf(root: TaggedObject, isHeld: HeldLinks): Promise<Blob[]> {
   const reachedBlobs = new Map<Link<unknown>, Blob>();
-  const heldLinks = new Set<Link<unknown>>();
-  const isReached = async (link: Link<unknown>): Promise<boolean> => {
-    if (reachedBlobs.has(link) || heldLinks.has(link)) return true;
-    if (!(await isHeld(link))) return false;
-    heldLinks.add(link);
-    return true;
-  };
   const pendingObjects: TaggedObject[] = [];
   const reach = (blob: Blob): void => {
     if (isRecord(blob)) throw new RefusedBatch(`${blob.link} is a Record, which a batch does not give`);
     reachedBlobs.set(blob.link, blob);
     if (blob instanceof TaggedObject) pendingObjects.push(blob);
   };
-  for (const root of roots) {
-    if (!(await isReached(root.link))) reach(root);
-    for (let object = pendingObjects.pop(); object !== undefined; object = pendingObjects.pop())
-      for (const link of object.links) if (!(await isReached(link))) reach(await readLinkedBlob(object, link));
-  }
+  if (!(await isHeld(root.link))) reach(root);
+  for (let object = pendingObjects.pop(); object !== undefined; object = pendingObjects.pop())
+    for (const link of object.links)
+      if (!(reachedBlobs.has(link) || (await isHeld(link)))) reach(await readLinkedBlob(object, link));
   return [...reachedBlobs.values()];
+}
+
+/**
+ * - why: each root reads what is unheld of its own closure, and nothing of what another root reads, so the
+ *   roots are taken or refused whatever their order.
+ * - why: each link is asked of `isHeld` once, so the roots are all read against one answer for it.
+ */
+export async function readUnheldBlobs(roots: Iterable<TaggedObject>, isHeld: HeldLinks): Promise<Blob[]> {
+  const answers = new Map<Link<unknown>, boolean | Promise<boolean>>();
+  const isHeldAsFirstAnswered: HeldLinks = (link) => {
+    const answer = answers.get(link) ?? isHeld(link);
+    answers.set(link, answer);
+    return answer;
+  };
+  const unheldBlobs = new Map<Link<unknown>, Blob>();
+  for (const root of roots)
+    for (const blob of await readUnheldBlobsOf(root, isHeldAsFirstAnswered)) unheldBlobs.set(blob.link, blob);
+  return [...unheldBlobs.values()];
 }
 
 const blobsWrittenWith = (record: RecordObject): Blob[] => [record, record.schema, schemaRoot];

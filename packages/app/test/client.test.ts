@@ -13,6 +13,7 @@ import {
   ObjectValue,
   objectFitting,
   objectFormat,
+  readObject,
   type SchemaObject,
   schemaRoot,
   TaggedObject,
@@ -20,6 +21,7 @@ import {
 import {
   ascending,
   committedBlobSchema,
+  committedBlobs,
   heldObjectSchema,
   NamedFunction,
   type Queryable,
@@ -139,6 +141,17 @@ describe("a client of a runtime", () => {
     expect(attachedLinks).toEqual(expect.arrayContaining([committedBlobSchema.link, ...rows.map(({ link }) => link)]));
     const heldBlobs = await Promise.all(attachedLinks.map((link) => queryable.store.get(link)));
     expect(heldBlobs.filter((blob) => blob !== undefined)).toEqual([]);
+  });
+
+  it("reads, of the rows of a page that link to rows given of others, those rows as the runtime reads them", async () => {
+    const list = listOf(committedBlobs.linkRows(), "Links to Blobs", [ascending("link")]);
+    const queryable = await queryableOfNote();
+    const committed = await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(committedBlobs);
+    const { rows } = await clientOf(queryable, appListing([list])).rowsOf(list, 0, 10);
+    const linked = await Promise.all(rows.map((row) => readObject(row, row.data.link.link, committedBlobSchema)));
+    const dataByLink = (objects: readonly DataObject[]) => new Map(objects.map(({ link, data }) => [link, data]));
+    expect(linked).toHaveLength(noteBlobs.length);
+    expect(dataByLink(linked)).toEqual(dataByLink(committed));
   });
 
   it("sends, with a call that links to an object which it read of the store, none of that object", async () => {

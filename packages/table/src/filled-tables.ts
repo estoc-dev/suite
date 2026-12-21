@@ -2,13 +2,13 @@ import {
   type Blob,
   Closure,
   DataObject,
-  decodedObjectOf,
   encodeObject,
   type Link,
   LinkValue,
   memberOf,
   type SchemaObject,
   TaggedObject,
+  tryDecodeObject,
 } from "@estoc/object";
 import {
   type Blobs,
@@ -127,7 +127,7 @@ export const tableOfMembersGiven = (memberFunction: MemberFunction, membersGiven
  */
 async function rowsGivenOf<F extends SchemaObject>(
   namedFunction: NamedFunction<F>,
-  closure: Closure<TaggedObject>,
+  closure: Closure,
 ): Promise<DataObject<F>[]> {
   const rows: DataObject<F>[] = [];
   try {
@@ -164,7 +164,7 @@ export const linksOfObjectsTable: FilledTable = {
       PRIMARY KEY (object, link)
     ) WITHOUT ROWID`,
   async sqlKeepingRowsOf({ blob }) {
-    const links = decodedObjectOf(blob)?.links ?? [];
+    const links = tryDecodeObject(blob)?.links ?? [];
     return links.map((heldLink) => sql`INSERT OR IGNORE INTO ${linksOfObjectsName} VALUES (${blob.link}, ${heldLink})`);
   },
 };

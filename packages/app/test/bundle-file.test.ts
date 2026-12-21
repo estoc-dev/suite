@@ -129,7 +129,7 @@ describe("Receive Bundle File", () => {
     const file = encodeBundle(note.link, [note, noteSchema, schemaRoot]);
     const performed = perform(new Tasks(queryable, () => 7_000), receiveBundleFile, { file });
     await expect(performed).rejects.toThrow(
-      `${note.link} links to ${image.link}, which neither the batch nor the store holds`,
+      `${note.link} links to ${image.link}, which it does not read and the store does not hold`,
     );
     expect(await revisionOf(queryable)).toBe(0);
   });

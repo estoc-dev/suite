@@ -83,7 +83,7 @@ export class DecodedObject extends Blob {
 
 export const hasObjectTag = (blob: Blob): boolean => startsWithTag(blob.bytes, objectTag);
 
-export function decodedObjectOf(blob: Blob): DecodedObject | undefined {
+export function tryDecodeObject(blob: Blob): DecodedObject | undefined {
   if (blob instanceof DecodedObject) return blob;
   try {
     return new DecodedObject(blob);

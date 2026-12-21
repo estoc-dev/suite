@@ -3,7 +3,6 @@ import {
   AbsentBlob,
   type Blob,
   DataObject,
-  decodedObjectOf,
   encodeObject,
   type Link,
   type Reader,
@@ -11,6 +10,7 @@ import {
   type SchemaObject,
   schemaRoot,
   TaggedObject,
+  tryDecodeObject,
   type ValueMap,
 } from "@estoc/object";
 import { integer, link, optional, schema, string } from "@estoc/schema";
@@ -30,7 +30,7 @@ export function readerOf(...blobs: readonly Blob[]): Reader {
 /** why: a blob that is an object reads its closure of the reader, as one that a client reads of the store does. */
 export async function readStoreBlob(reader: Reader, link: Link<unknown>): Promise<Blob> {
   const blob = await readBlob(reader, link);
-  const object = decodedObjectOf(blob);
+  const object = tryDecodeObject(blob);
   return object === undefined ? blob : new TaggedObject(object, reader);
 }
 

@@ -11,6 +11,7 @@ import {
   ObjectValue,
   objectFitting,
   objectFormat,
+  readObject,
   SchemaObject,
   schemaRoot,
   setOf,
@@ -24,7 +25,7 @@ import { memoryDatabase } from "../../store/test/databases.ts";
 import {
   ascending,
   type Blobs,
-  type committedBlobSchema,
+  committedBlobSchema,
   committedBlobs,
   descending,
   FunctionTable,
@@ -141,20 +142,20 @@ const receiptOf = (linked: Blob, at: number) =>
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: some receipts here link under parcel to a blob that is no parcel, as one written elsewhere can.
   encodeObject(receipt, { parcel: new LinkValue(linked as Blob & { readonly link: Link<Parcel> }), at });
 
-type Linked = { readonly link: Link<unknown> };
+type RowReference = { readonly link: Link<unknown> };
 
 /** why: a row that is read is told by its link, which is that of its bytes, so one expected is written of links alone. */
-const rowWrittenOf = (rowSchema: SchemaObject, data: ValueMap): Linked =>
+const rowWrittenOf = (rowSchema: SchemaObject, data: ValueMap): RowReference =>
   new Blob(objectFormat.encode(new ObjectValue(rowSchema.link, data)));
 
-const joinedRowOf = (left: Linked, right: Linked) => ({
+const joinedRowOf = (left: RowReference, right: RowReference) => ({
   link: rowWrittenOf(joinedRowSchema(), { left: new BareLink(left.link), right: new BareLink(right.link) }).link,
   left: left.link,
 });
 
-const linkRowOf = (linked: Linked) => rowWrittenOf(linkSchema(), { link: new BareLink(linked.link) });
+const linkRowOf = (linked: RowReference) => rowWrittenOf(linkSchema(), { link: new BareLink(linked.link) });
 
-const leftJoinedRowOf = (left: Linked, right?: Linked) =>
+const leftJoinedRowOf = (left: RowReference, right?: RowReference) =>
   rowWrittenOf(
     leftJoinedRowSchema<SchemaObject, unknown>(),
     right === undefined
@@ -180,10 +181,10 @@ const routes = heldBlobs.rowsOf(route);
 const routeOf = (name: string, stops: readonly LinkValue<unknown>[], hubs: readonly LinkValue<unknown>[]) =>
   encodeObject(route, { name, stops, hubs: setOf(hubs) });
 
-const unnestedRowOf = (row: Linked, index: number, item: LinkValue<unknown>) =>
+const unnestedRowOf = (row: RowReference, index: number, item: LinkValue<unknown>) =>
   rowWrittenOf(unnestedRowSchema(), { row: new BareLink(row.link), index, item });
 
-const orderedRowOf = (index: number, row: Linked) =>
+const orderedRowOf = (index: number, row: RowReference) =>
   rowWrittenOf(orderedRowSchema(), { index, row: new BareLink(row.link) });
 
 const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase()));
@@ -198,7 +199,7 @@ const hold = (store: Store, ...written: readonly TaggedObject[]) => store.commit
 
 const record = (store: Store, ...written: readonly DataObject[]) => store.commit({ statements: written });
 
-const linksOf = (rows: readonly Linked[]) => rows.map(({ link }) => link);
+const linksOf = (rows: readonly RowReference[]) => rows.map(({ link }) => link);
 
 async function sortedLinksOfClosures(written: readonly TaggedObject[]) {
   const held = new Set<Link<unknown>>();
@@ -207,7 +208,7 @@ async function sortedLinksOfClosures(written: readonly TaggedObject[]) {
 }
 
 // why: the order rows are read in is no part of what a queryable gives, so what is read is put in one here.
-const sortedLinksOf = (rows: readonly Linked[]) => linksOf(rows).toSorted();
+const sortedLinksOf = (rows: readonly RowReference[]) => linksOf(rows).toSorted();
 
 const rowsInOrder = <S extends SchemaObject, N extends keyof DataOf<S> & string>(
   queryable: Queryable,
@@ -2726,6 +2727,53 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
             .rowsOf(unmatched),
         ),
       ).toEqual([leftJoinedRowOf(alone).link]);
+    });
+  });
+
+  describe("a row that links to a row given of others", () => {
+    async function readsOfParcel() {
+      const store = newStore();
+      const sent = parcelOf({ at: 1 });
+      await hold(store, sent);
+      return { sent, reads: queryableOn(store).readsAt(await store.snapshot()) };
+    }
+
+    it("reads that row as the query gives it", async () => {
+      const { reads } = await readsOfParcel();
+      const linkRows = await reads.rowsOf(committedBlobs.linkRows());
+      const linked = await Promise.all(linkRows.map((row) => readObject(row, row.data.link.link, committedBlobSchema)));
+      const dataByLink = (rows: readonly DataObject[]) => new Map(rows.map(({ link, data }) => [link, data]));
+      expect(linked).not.toHaveLength(0);
+      expect(dataByLink(linked)).toEqual(dataByLink(await reads.rowsOf(committedBlobs)));
+    });
+
+    it("reads that row where the rows are read in order", async () => {
+      const { reads } = await readsOfParcel();
+      const linkRows = await rowsInOrderOf(reads, committedBlobs.linkRows().orderedBy(ascending("link")));
+      const linked = await Promise.all(linkRows.map((row) => readObject(row, row.data.link.link, committedBlobSchema)));
+      expect(linked).not.toHaveLength(0);
+      expect(linksOf(linked)).toEqual(linkRows.map(({ data }) => data.link.link));
+    });
+
+    it("reads what that row links to in turn, a row given of others or a blob held", async () => {
+      const { sent, reads } = await readsOfParcel();
+      const rows = await reads.rowsOf(committedBlobs.linkRows().linkRows());
+      const blobsLedTo = await Promise.all(
+        rows.map(async (row) => {
+          const linkRow = await readObject(row, row.data.link.link, linkSchema());
+          const committed = await readObject(linkRow, linkRow.data.link.link, committedBlobSchema);
+          return committed.readLinkedBlob(committed.data.blob.link);
+        }),
+      );
+      expect(sortedLinksOf(blobsLedTo)).toEqual(await sortedLinksOfClosures([sent]));
+    });
+
+    it("reads its closure, where it is joined of a row given of others and an object held", async () => {
+      const { sent, reads } = await readsOfParcel();
+      const [joined] = await reads.rowsOf(committedBlobs.rowsJoinedAt("blob", parcels));
+      assert.exists(joined);
+      const { blobs } = await Closure.readFrom(joined);
+      expect([...blobs.keys()]).toEqual(expect.arrayContaining([joined.data.left.link, sent.link, here.link]));
     });
   });
 

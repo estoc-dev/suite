@@ -11,7 +11,7 @@ import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { createIdentity, generateKey, heldKeys } from "@estoc/keyring";
 import { MailboxKey, mailboxSchema, outboundSchema, Post, send } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { Closure, DataObject, encodeObject, type Link, LinkValue, objectFitting, TaggedObject } from "@estoc/object";
+import { Closure, DataObject, encodeObject, type Link, LinkValue, objectFitting } from "@estoc/object";
 import { identityVersions } from "@estoc/people";
 import {
   ascending,
@@ -116,7 +116,7 @@ async function openInboxAt(origin: string, database: string) {
     const { link } = (await perform(tasks, openInbox, { offer: mailboxOffer })).result.data.mailbox;
     // why: the mailbox is read of its closure, which is in hand once the store is closed.
     const closure = await Closure.readFrom(await (await queryable.store.snapshot()).readObject(link));
-    return new DataObject(new TaggedObject(closure.root, closure), mailboxSchema);
+    return new DataObject(closure.root, mailboxSchema);
   } finally {
     backend.close();
   }

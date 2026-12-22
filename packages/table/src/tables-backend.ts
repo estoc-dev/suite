@@ -67,7 +67,6 @@ export class TablesBackend {
     ]);
   }
 
-  /** must: `snapshot` is of the store that this was made on. */
   async rowsOf(rows: Rows<SchemaObject>, snapshot: Snapshot): Promise<RowsRead> {
     const blobsRead = await this.#read(rows, snapshot, (statement) =>
       this.#sqlReadingClosedCollection(statement, rows),
@@ -79,7 +78,6 @@ export class TablesBackend {
     };
   }
 
-  /** must: `snapshot` is of the store that this was made on. */
   async rowCountOf(rows: Blobs, snapshot: Snapshot): Promise<number> {
     const [countRow] = await this.#read(rows, snapshot, (statement) => [
       statement.sqlReading(sql`count(*) AS rowCount`),

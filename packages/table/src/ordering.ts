@@ -5,9 +5,12 @@ import type { Statement } from "./statement.ts";
 
 type OrderedRows = Extract<CollectionQuery, { readonly of: "rowsOrderedBy" }>;
 
+const sqlClause = (keywords: "PARTITION BY" | "ORDER BY", values: readonly Sql[]): Sql =>
+  values.length === 0 ? sql`` : sql`${verbatim(keywords)} ${joined(values, ", ")}`;
+
 /**
  * why: rows that hold the same under each field of `by` go by their other fields, so they are in one
- * order each time they are read. They go by their links last, as a schema may have no field to go by.
+ * order each time they are read. Rows of one schema that hold the same under every field are one row.
  */
 export function sqlRowsOrdered({ rows, by }: OrderedRows, statement: Statement): Sql {
   const others = fieldNamesOf(rows.rowSchema).filter((name) => by.every(({ object }) => object.data.field !== name));
@@ -20,11 +23,10 @@ export function sqlRowsOrdered({ rows, by }: OrderedRows, statement: Statement):
     ),
     ...others.map((field) => sql`ordered.${columnOf(field)}`),
   ];
-  const order = joined([...values, sql`ordered.${columnOf()}`], ", ");
   const keys = statement.keysOf(rows.query.groupsRead, verbatim("ordered"));
-  const groups = keys.length === 0 ? sql`` : sql`PARTITION BY ${joined(keys, ", ")} `;
+  const window = joined([sqlClause("PARTITION BY", keys), sqlClause("ORDER BY", values)], " ");
   const columns = [
-    sql`row_number() OVER (${groups}ORDER BY ${order}) - 1 AS ${columnOf("index")}`,
+    sql`row_number() OVER (${window}) - 1 AS ${columnOf("index")}`,
     ...columnsLinkedAt("row", rows, verbatim("ordered")),
     ...keys,
   ];

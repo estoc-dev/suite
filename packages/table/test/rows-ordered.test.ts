@@ -154,4 +154,10 @@ describe("the rows a table queryable puts in order", () => {
     expect(await read([ascending("weight")])).toEqual([byWeight, byWeight]);
     expect(await read([])).toEqual([byTier, byTier]);
   });
+
+  it("are one row at most where their schema has no field", async () => {
+    const nothing = schema("Nothing", {});
+    const rows = await heldRowsInOrder(queryableOn, nothing, [{}, {}]);
+    expect(rows.map(({ data }) => data)).toEqual([{}]);
+  });
 });

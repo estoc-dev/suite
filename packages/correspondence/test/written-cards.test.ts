@@ -1,4 +1,4 @@
-import { Reference } from "@estoc/object";
+import { encodeObject, Reference } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { perform } from "@estoc/task";
 import { describe, expect, it } from "vitest";
@@ -28,11 +28,15 @@ async function aliceQueryable(signedIdentity = alice): Promise<Queryable> {
 
 const makeCardIn = async (queryable: Queryable, name: string, mailbox = home, at = 1_000) =>
   (
-    await perform(tasksOver(queryable, at), makeCard, {
-      actor: Reference.fromBlob(alice.object),
-      name,
-      mailbox: Reference.fromBlob(mailbox),
-    })
+    await perform(
+      tasksOver(queryable, at),
+      makeCard,
+      encodeObject(makeCard.requestSchema, {
+        actor: Reference.fromBlob(alice.object),
+        name,
+        mailbox: Reference.fromBlob(mailbox),
+      }),
+    )
   ).result.data.card.link;
 
 describe("the written cards of a store", () => {
@@ -70,11 +74,15 @@ describe("the written cards of a store", () => {
     const queryable = await queryableHolding(withDevice, home);
     await recordSecretKey(queryable.store, deviceKey);
     const { card } = (
-      await perform(tasksOver(queryable), makeCard, {
-        actor: Reference.fromBlob(withDevice.object),
-        name: "Alice",
-        mailbox: Reference.fromBlob(home),
-      })
+      await perform(
+        tasksOver(queryable),
+        makeCard,
+        encodeObject(makeCard.requestSchema, {
+          actor: Reference.fromBlob(withDevice.object),
+          name: "Alice",
+          mailbox: Reference.fromBlob(home),
+        }),
+      )
     ).result.data;
     await receive(await publish(rootKey.signer, { prior: withDevice, at: 1_500 }), queryable, 2_000);
     expect(await writtenCardsIn(queryable)).toEqual([

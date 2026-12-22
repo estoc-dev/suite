@@ -122,6 +122,25 @@ describe("a runtime that runs the triggers of its app", () => {
     expect((await client.readBlob(lateNote.link)).bytes).toEqual(lateNote.bytes);
   });
 
+  it("fails what a trigger has performed on data that the request schema of its action refuses, and begins no action", async () => {
+    const performErrors: unknown[] = [];
+    const request = { note: Reference.fromBlob(note), text: "from a trigger", mood: "glad" };
+    const misfitTrigger = new Trigger(listedAction(annotate), (host) =>
+      host.perform(request).catch((error: unknown) => {
+        performErrors.push(error);
+      }),
+    );
+    const runtime = await runtimeOf([], misfitTrigger);
+    const { client } = pageOf(runtime);
+    const { revision } = await client.snapshot();
+
+    await runtime.runTriggers(unabortedSignal());
+    expect(performErrors).toEqual([
+      expect.objectContaining({ message: expect.stringContaining("the data does not fit its schema") }),
+    ]);
+    expect((await client.snapshot()).revision).toBe(revision);
+  });
+
   it("fails itself with what a trigger threw before it returned a promise, and runs the triggers listed after that one", async () => {
     const triggerError = new Error("the trigger has no source");
     const throwingTrigger = new Trigger(listedAction(annotate), () => {

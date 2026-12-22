@@ -1,6 +1,6 @@
 import type { SignedIdentity } from "@estoc/identity";
 import { outboundSchema, send, UndeliveredMessage } from "@estoc/mailbox";
-import { DataObject, encodeObject, Reference, type TaggedObject } from "@estoc/object";
+import { DataObject, type DataOf, encodeObject, Reference, type TaggedObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { perform } from "@estoc/task";
 import { describe, expect, it } from "vitest";
@@ -124,10 +124,8 @@ describe("the messages of a store, as to whether it records an Outbound of each"
     return (await perform(from.tasks, writeMessage, writeRequestOf(from, to, body))).result.data.message;
   }
 
-  const sendRequestOf = <T>(message: Reference<T>, to: Correspondent) => ({
-    root: message,
-    mailbox: Reference.fromBlob(to.mailbox),
-  });
+  const sendRequestOf = (message: DataOf<typeof send.requestSchema>["root"], to: Correspondent) =>
+    encodeObject(send.requestSchema, { root: message, mailbox: Reference.fromBlob(to.mailbox) });
 
   it("list a message that the store wrote as with none until the store sends it, and one that came in as with none", async () => {
     const { alice, bob } = await aliceWithContactBob();

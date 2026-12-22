@@ -1,5 +1,5 @@
 import { sendMessage } from "@estoc/correspondence";
-import { type Link, Reference } from "@estoc/object";
+import { encodeObject, type Link, Reference } from "@estoc/object";
 import { ascending, FunctionTable, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -16,15 +16,20 @@ export const chatters = (): Correspondents => new Correspondents({}, emptyQuerya
 
 export const identifierOf = ({ signedIdentity }: Correspondent): Link<unknown> => signedIdentity.identity.identifier;
 
-export const textRequestOf = (from: Correspondent, to: Correspondent, text: string) => ({
-  actor: Reference.fromBlob(from.signedIdentity.object),
-  to: Reference.fromBlob(to.signedIdentity.identity.root.object),
-  text,
-});
+export const textRequestOf = (from: Correspondent, to: Correspondent, text: string) =>
+  encodeObject(writeTextMessage.requestSchema, {
+    actor: Reference.fromBlob(from.signedIdentity.object),
+    to: Reference.fromBlob(to.signedIdentity.identity.root.object),
+    text,
+  });
 
 export async function sayText(from: Correspondent, to: Correspondent, text: string): Promise<void> {
   const { result } = await perform(from.tasks, writeTextMessage, textRequestOf(from, to, text));
-  await perform(from.tasks, sendMessage.boundTo(from.environment), result.data);
+  await perform(
+    from.tasks,
+    sendMessage.boundTo(from.environment),
+    encodeObject(sendMessage.requestSchema, result.data),
+  );
 }
 
 export type ListedChatMessage = [from: Link<unknown>, to: Link<unknown>, text: string, hasOutbound: boolean];

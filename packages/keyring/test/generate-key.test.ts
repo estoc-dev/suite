@@ -1,5 +1,5 @@
 import { ed25519, eip191, identityKit, SigningText, solanaOffchain, verify } from "@estoc/identity";
-import { DataObject, linkOf } from "@estoc/object";
+import { DataObject, encodeObject, linkOf } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -21,7 +21,11 @@ describe("Generate Key", () => {
     "gives a key in the scheme named $name, whose signer a later reading of the store gives",
     async (scheme) => {
       const queryable = newQueryable();
-      const { result } = await perform(tasksOver(queryable), generateKey, { scheme: scheme.name });
+      const { result } = await perform(
+        tasksOver(queryable),
+        generateKey,
+        encodeObject(generateKey.requestSchema, { scheme: scheme.name }),
+      );
       const key = await keys.read(await (await queryable.store.snapshot()).readObject(result.data.key.link));
       expect(key.scheme).toBe(scheme);
       const signer = await signerFor(key.link, await tasksOver(queryable).reading());
@@ -32,7 +36,11 @@ describe("Generate Key", () => {
 
   it("commits the Secret Key of the key it gives, and nothing else", async () => {
     const queryable = newQueryable();
-    const { result, commits } = await perform(tasksOver(queryable), generateKey, { scheme: ed25519.name });
+    const { result, commits } = await perform(
+      tasksOver(queryable),
+      generateKey,
+      encodeObject(generateKey.requestSchema, { scheme: ed25519.name }),
+    );
     expect(commits).toEqual(await recordedStatementsIn(queryable));
     const [commit, ...others] = commits;
     assert.exists(commit);
@@ -43,7 +51,9 @@ describe("Generate Key", () => {
 
   it("fails for a name no scheme has, and records nothing", async () => {
     const queryable = newQueryable();
-    await expect(perform(tasksOver(queryable), generateKey, { scheme: "ed448" })).rejects.toThrow(/ed448/);
+    await expect(
+      perform(tasksOver(queryable), generateKey, encodeObject(generateKey.requestSchema, { scheme: "ed448" })),
+    ).rejects.toThrow(/ed448/);
     expect(await recordedStatementsIn(queryable)).toEqual([]);
   });
 });

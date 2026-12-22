@@ -17,7 +17,7 @@ export async function record(queryable: Queryable, note: NoteObject): Promise<vo
 }
 
 export async function write(queryable: Queryable, text: string, at: number): Promise<NoteObject> {
-  const { result } = await perform(tasksAt(queryable, at), writeNote, { text });
+  const { result } = await perform(tasksAt(queryable, at), writeNote, encodeObject(writeNote.requestSchema, { text }));
   return new DataObject(await (await queryable.store.snapshot()).readObject(result.data.note.link), noteSchema);
 }
 
@@ -27,6 +27,10 @@ export async function revise(
   text: string,
   at: number,
 ): Promise<Link<NoteVersionObject>> {
-  const { result } = await perform(tasksAt(queryable, at), reviseNote, { note: Reference.fromBlob(note), text });
+  const { result } = await perform(
+    tasksAt(queryable, at),
+    reviseNote,
+    encodeObject(reviseNote.requestSchema, { note: Reference.fromBlob(note), text }),
+  );
   return result.data.version.link;
 }

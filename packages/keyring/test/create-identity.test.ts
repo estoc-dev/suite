@@ -26,7 +26,11 @@ describe("Create Identity", () => {
     "gives a first identity version at the time of the reading, whose root is a key in the scheme named $name",
     async (scheme) => {
       const queryable = newQueryable();
-      const { result } = await perform(tasksOver(queryable), createIdentity, { scheme: scheme.name });
+      const { result } = await perform(
+        tasksOver(queryable),
+        createIdentity,
+        encodeObject(createIdentity.requestSchema, { scheme: scheme.name }),
+      );
       const { identity } = await signedIdentities.read(
         await (await queryable.store.snapshot()).readObject(result.data.signedIdentity.link),
       );
@@ -39,7 +43,11 @@ describe("Create Identity", () => {
 
   it("gives a Signed Identity that an actor signs as in a later reading, by its root", async () => {
     const queryable = newQueryable();
-    const { result } = await perform(tasksOver(queryable), createIdentity, { scheme: ed25519.name });
+    const { result } = await perform(
+      tasksOver(queryable),
+      createIdentity,
+      encodeObject(createIdentity.requestSchema, { scheme: ed25519.name }),
+    );
     const { link, identity } = await signedIdentities.read(
       await (await queryable.store.snapshot()).readObject(result.data.signedIdentity.link),
     );
@@ -54,7 +62,11 @@ describe("Create Identity", () => {
 
   it("gives a Signed Identity whose earliest arrival is at the time of the reading", async () => {
     const queryable = newQueryable();
-    const { result } = await perform(tasksOver(queryable), createIdentity, { scheme: ed25519.name });
+    const { result } = await perform(
+      tasksOver(queryable),
+      createIdentity,
+      encodeObject(createIdentity.requestSchema, { scheme: ed25519.name }),
+    );
     const { signedIdentity } = result.data;
     const arrivals = earliestArrivals.rowsWhere("object", signedIdentity.link);
     const times: number[] = [];
@@ -67,7 +79,11 @@ describe("Create Identity", () => {
     const queryable = newQueryable();
     const revisions: number[] = [];
     const tasks = tasksOver(queryable, (revision) => revisions.push(revision));
-    const { result, commits } = await perform(tasks, createIdentity, { scheme: ed25519.name });
+    const { result, commits } = await perform(
+      tasks,
+      createIdentity,
+      encodeObject(createIdentity.requestSchema, { scheme: ed25519.name }),
+    );
     expect(revisions).toHaveLength(1);
     const { link, identity } = await signedIdentities.read(
       await (await queryable.store.snapshot()).readObject(result.data.signedIdentity.link),
@@ -96,7 +112,9 @@ describe("Create Identity", () => {
 
   it("fails for a name no scheme has, and records nothing", async () => {
     const queryable = newQueryable();
-    await expect(perform(tasksOver(queryable), createIdentity, { scheme: "ed448" })).rejects.toThrow(/ed448/);
+    await expect(
+      perform(tasksOver(queryable), createIdentity, encodeObject(createIdentity.requestSchema, { scheme: "ed448" })),
+    ).rejects.toThrow(/ed448/);
     expect(await recordedStatementsIn(queryable)).toEqual([]);
   });
 });

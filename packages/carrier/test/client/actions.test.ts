@@ -1,7 +1,7 @@
 import { encodeBundle } from "@estoc/bundle";
 import { mailboxKeySchema, mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { DataObject, type Link, type Reference, schemaRoot } from "@estoc/object";
+import { DataObject, encodeObject, type Link, type Reference, schemaRoot } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { RefusedBatch } from "@estoc/store";
 import { inboundSchema, perform, Tasks, writtenObjectSchema } from "@estoc/task";
@@ -15,7 +15,8 @@ const clock = () => 9_000;
 const tasksOf = (queryable: Queryable, tasksClock: () => number = Date.now) => new Tasks(queryable, tasksClock);
 
 const fetchOffer = async (origin: string, queryable: Queryable) =>
-  (await perform(tasksOf(queryable), fetchMailboxOffer, { origin })).result.data.mailboxOffer;
+  (await perform(tasksOf(queryable), fetchMailboxOffer, encodeObject(fetchMailboxOffer.requestSchema, { origin })))
+    .result.data.mailboxOffer;
 
 async function clientAtCarrier() {
   const { origin, mailboxes, close } = await startCarrier();
@@ -27,7 +28,8 @@ async function openInboxAndReadUrl(
   offer: Reference<DataObject<typeof mailboxOfferSchema>>,
   queryable: Queryable,
 ): Promise<URL> {
-  const { mailbox } = (await perform(tasksOf(queryable), openInbox, { offer })).result.data;
+  const { mailbox } = (await perform(tasksOf(queryable), openInbox, encodeObject(openInbox.requestSchema, { offer })))
+    .result.data;
   const { transport } = new DataObject(await (await queryable.store.snapshot()).readObject(mailbox.link), mailboxSchema)
     .data;
   return new URL(
@@ -64,7 +66,11 @@ describe("Fetch Mailbox Offer", () => {
     const queryable = memoryQueryable();
     const recordedBefore = await recordedStatementsIn(queryable);
 
-    const { result, commits } = await perform(tasksOf(queryable, clock), fetchMailboxOffer, { origin });
+    const { result, commits } = await perform(
+      tasksOf(queryable, clock),
+      fetchMailboxOffer,
+      encodeObject(fetchMailboxOffer.requestSchema, { origin }),
+    );
     expect(commits).toHaveLength(2);
     const [bundle, inbound] = commits;
     expect(bundle).toBe(result.data.mailboxOffer.link);
@@ -119,7 +125,7 @@ describe("Open Inbox", () => {
   it("gives a mailbox at the carrier, and the Mailbox Key of it that the store records", async () => {
     const { origin, queryable, offer } = await clientAtCarrier();
 
-    const { result } = await perform(tasksOf(queryable), openInbox, { offer });
+    const { result } = await perform(tasksOf(queryable), openInbox, encodeObject(openInbox.requestSchema, { offer }));
     const { mailbox, mailboxKey } = result.data;
     const { transport } = new DataObject(
       await (await queryable.store.snapshot()).readObject(mailbox.link),
@@ -149,7 +155,11 @@ describe("Open Inbox", () => {
     const { queryable, offer } = await clientAtCarrier();
     const recordedBefore = await recordedStatementsIn(queryable);
 
-    const { result, commits } = await perform(tasksOf(queryable, clock), openInbox, { offer });
+    const { result, commits } = await perform(
+      tasksOf(queryable, clock),
+      openInbox,
+      encodeObject(openInbox.requestSchema, { offer }),
+    );
     expect(await schemasAt(queryable, commits)).toEqual([mailboxKeySchema.link, writtenObjectSchema.link]);
     const [mailboxKey, writtenObject] = commits;
     expect(mailboxKey).toBe(result.data.mailboxKey.link);
@@ -172,7 +182,9 @@ describe("Open Inbox", () => {
     await close();
     const heldBefore = await heldLinksIn(queryable);
 
-    await expect(perform(tasksOf(queryable), openInbox, { offer })).rejects.toThrow();
+    await expect(
+      perform(tasksOf(queryable), openInbox, encodeObject(openInbox.requestSchema, { offer })),
+    ).rejects.toThrow();
     expect(await heldLinksIn(queryable)).toEqual(heldBefore);
   });
 });

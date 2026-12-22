@@ -199,13 +199,7 @@ const firstOfEachTime = pointersOfEachTimeAt(0);
 
 describe.each([
   ["gains rows", linkRowsOfPointers, growingTableOf(linkRowsOfPointers), updatedTableOfEachThatCan, [pointerTo(there)]],
-  [
-    "has the rows of a group replaced",
-    firstOfEachTime,
-    regroupedTableOf(firstOfEachTime),
-    updatedTableOfEachThatCan,
-    [pointerTo(there)],
-  ],
+  ["gains a group", firstOfEachTime, regroupedTableOf(firstOfEachTime), updatedTableOfEachThatCan, [pointerTo(there)]],
   [
     "is made anew",
     firstOfEachTime,
@@ -228,5 +222,30 @@ describe.each([
 
     const late = await store.snapshotAt(await store.commit({ roots: [cardOf(2, there)] }));
     expect(await missingAt(late)).toEqual(linksOf(blobsKeptAgain));
+  });
+});
+
+const pointersAmongBlobs = heldBlobs.union(pointers);
+
+describe.each([
+  ["rows kept of those of a table", firstOfEachTime.rowsWhere("index", 0), firstOfEachTime],
+  ["the links of blobs that a table gives", pointersAmongBlobs.linkRows(), pointersAmongBlobs],
+])("the missing blobs of %s", (_, rows, rowsOfTable) => {
+  it("are those kept beside the table, and are worked out at a snapshot before those of the table", async () => {
+    vi.mocked(tableOf).mockReset();
+    const store = new Store(new BlobsBackend(memoryDatabase()));
+    const queryable = new TableQueryable(store, memoryDatabase());
+    const missingAt = async (snapshot: Snapshot) => (await readTellingMissing(queryable, rows, snapshot)).missingLinks;
+
+    const early = await store.snapshotAt(await store.commit({ roots: [cardOf(1, here)] }));
+    expect(await missingAt(early)).toEqual([pointerTo(here).link]);
+    const table = tableOf(rowsOfTable);
+    assert.exists(table);
+    runOn(store.connection, sql`DELETE FROM tables.${quoted(`${table.definition} closure`)}`);
+    expect(await missingAt(early)).toEqual([]);
+
+    const late = await store.snapshotAt(await store.commit({ roots: [cardOf(2, there)] }));
+    expect(await missingAt(late)).toEqual([pointerTo(there).link]);
+    expect(await missingAt(early)).toEqual([pointerTo(here).link]);
   });
 });

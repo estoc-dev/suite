@@ -3,10 +3,9 @@ import { type Blobs, type Grouping, isGrouping, isRows } from "@estoc/query";
 import type { Sql } from "@estoc/store/sqlite";
 
 /**
- * must: `rows` selects the rows, and each of `blobs` selects the link and the bytes of objects. Each blob in the closure
- * of a row beside the row is given by one of `blobs`, is held by the snapshot read or is among the schemas collected of
- * the rows. A member that is told as a blob and not as a row is given by one of `blobs` as well, where the snapshot
- * lacks it. `blobs` may give others.
+ * - must: `rows` selects the rows, and each of `blobs` selects the link and the bytes of objects.
+ * - must: `blobs` give each blob in the closure of a row beside the row, and each member that is told as a blob and
+ *   not as a row, save those that the snapshot read holds and the schemas collected of the rows. They may give others.
  */
 export interface ClosedRows {
   readonly rows: Sql;

@@ -1,17 +1,11 @@
 import type { Link } from "@estoc/object";
-import {
-  type Blobs,
-  collectionsGivingMembersOf,
-  collectionsGivingRowsLinkedBy,
-  type FunctionTable,
-  type Grouping,
-  isRows,
-} from "@estoc/query";
+import type { Blobs, FunctionTable, Grouping } from "@estoc/query";
 import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { sqlCommittedBlobs, sqlHeldBlobs } from "./blob-rows.ts";
 import type { ClosedRows } from "./closed-rows.ts";
-import { isHeldInBlobs, requireReadOfTables } from "./collection-query.ts";
+import { requireReadOfTables } from "./collection-query.ts";
 import type { FilledTable } from "./filled-tables.ts";
+import { followLinks } from "./followed-links.ts";
 import { sqlRowsOfGroup, sqlRowsPutTogether } from "./groups.ts";
 import { sqlRowsJoined, sqlRowsJoinedBySame, sqlRowsReached } from "./joins.ts";
 import { sqlRowsKept } from "./kept-rows.ts";
@@ -41,6 +35,7 @@ interface NamedRows {
   readonly rows: Blobs;
   readonly name: Sql;
   readonly definition: Sql;
+  readonly closedRowsKept: ClosedRows | undefined;
 }
 
 export class Statement {
@@ -83,8 +78,8 @@ export class Statement {
   }
 
   /**
-   * why: the rows of each collection are put in a table of their own and not named in the statement that reads
-   * them all, since SQLite copies what is named into each place that reads it, and refuses too many copies.
+   * why: rows that no table keeps are put in one of their own and not named in the statement that reads them all,
+   * since SQLite copies what is named into each place that reads it, and refuses too many copies.
    */
   putAsideClosedRowsOf(rows: Blobs): ClosedRowsPutAside {
     const tables: { readonly name: Sql; readonly sqlRows: Sql }[] = [];
@@ -106,17 +101,22 @@ export class Statement {
   }
 
   nameRows(rows: Blobs): Sql {
+    return this.#namedRowsOf(rows).name;
+  }
+
+  #namedRowsOf(rows: Blobs): NamedRows {
     const { link } = rows.query.object;
     const existingRows = this.#namedRows.get(link);
-    if (existingRows !== undefined) return existingRows.name;
-    const sqlAllRows = this.#closedRowsKeptOf(rows)?.rows ?? sqlRowsOf(rows, this);
+    if (existingRows !== undefined) return existingRows;
+    const closedRowsKept = this.#closedRowsKeptOf(rows);
+    const sqlAllRows = closedRowsKept?.rows ?? sqlRowsOf(rows, this);
     const definition =
       this.#rowsNarrowed?.rows.query.object.link === link
         ? sql`SELECT * FROM (${sqlAllRows}) WHERE ${this.#rowsNarrowed.condition}`
         : sqlAllRows;
-    const name = quoted(`_rows${this.#namedRows.size}`);
-    this.#namedRows.set(link, { rows, name, definition });
-    return name;
+    const namedRows = { rows, name: quoted(`_rows${this.#namedRows.size}`), definition, closedRowsKept };
+    this.#namedRows.set(link, namedRows);
+    return namedRows;
   }
 
   #sqlDefiningRows(): Sql {
@@ -124,29 +124,13 @@ export class Statement {
     return joined(definitions, ", ");
   }
 
-  /** why: what a snapshot lacks of the closure of a row is among the rows that the query tells to give those linked to. */
   #blobsClosing(rows: Blobs, sqlRowsPutAside: (collection: Blobs) => Sql): Sql[] {
-    const blobs: Sql[] = [];
-    const visited = new Set<Link<unknown>>();
-    const close = (collection: Blobs) => {
-      const keptRows = this.#closedRowsKeptOf(collection);
-      if (keptRows !== undefined) {
-        blobs.push(...keptRows.blobs);
-        return;
-      }
-      const collectionsGiving = isRows(collection)
-        ? collectionsGivingRowsLinkedBy(collection)
-        : collectionsGivingMembersOf(collection);
-      for (const each of collectionsGiving) {
-        const { link } = each.query.object;
-        if (visited.has(link) || isHeldInBlobs(each.query)) continue;
-        visited.add(link);
-        blobs.push(sqlBlobsOf(each.rowSchema, this.#closedRowsKeptOf(each)?.rows ?? sqlRowsPutAside(each)));
-        close(each);
-      }
-    };
-    close(rows);
-    return blobs;
+    const closedRowsKeptOf = (collection: Blobs) => this.#namedRowsOf(collection).closedRowsKept;
+    const { rowsReached, blobsKept } = followLinks(rows, closedRowsKeptOf);
+    const blobsReached = rowsReached.map((each) =>
+      sqlBlobsOf(each.rowSchema, closedRowsKeptOf(each)?.rows ?? sqlRowsPutAside(each)),
+    );
+    return [...blobsReached, ...blobsKept];
   }
 
   /** why: named of the grouping alone and not of where it is read, so rows are written once wherever they are read. */

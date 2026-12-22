@@ -6,6 +6,7 @@ import type { ClosedRows } from "./closed-rows.ts";
 import { isGroupAmong } from "./collection-query.ts";
 import { columnOf } from "./columns.ts";
 import { tableUnder } from "./filled-tables.ts";
+import { linksToRowsGiven } from "./followed-links.ts";
 import { columnsPutTogetherBy } from "./groups.ts";
 import { sqlMissingBlobs } from "./missing-blobs.ts";
 import type { RevisionRange, RowsNarrowed, Statement } from "./statement.ts";
@@ -22,13 +23,13 @@ export abstract class NodeTable {
   readonly definition: Link<unknown>;
   protected readonly rows: Blobs;
   protected readonly name: Sql;
-  protected readonly closureName: Sql;
+  readonly #closureName: Sql | undefined;
 
   constructor(definitionSchema: NodeRowsSchema, rows: Blobs) {
     this.definition = encodeObject(definitionSchema, { rows: Reference.fromBlob<unknown>(rows.query.object) }).link;
     this.rows = rows;
     this.name = tableUnder(this.definition);
-    this.closureName = sql`tables.${quoted(`${this.definition} closure`)}`;
+    this.#closureName = linksToRowsGiven(rows) ? sql`tables.${quoted(`${this.definition} closure`)}` : undefined;
   }
 
   protected abstract sqlCreatingRows(statement: Statement): Iterable<Sql>;
@@ -38,29 +39,37 @@ export abstract class NodeTable {
   *sqlCreating(statementReading: StatementReading): Iterable<Sql> {
     const statement = statementReading(this.rows, 0);
     yield* this.sqlCreatingRows(statement);
-    yield sql`CREATE TABLE ${this.closureName} (link TEXT PRIMARY KEY, bytes BLOB NOT NULL) WITHOUT ROWID`;
+    if (this.#closureName !== undefined)
+      yield sql`CREATE TABLE ${this.#closureName} (link TEXT PRIMARY KEY, bytes BLOB NOT NULL) WITHOUT ROWID`;
     yield* this.sqlKeepingClosures(statement);
   }
 
   protected *sqlKeepingClosures(statement: Statement): Iterable<Sql> {
+    if (this.#closureName === undefined) return;
     const { closedRows, sqlCreatingTables, sqlDroppingTables } = statement.putAsideClosedRowsOf(this.rows);
-    if (closedRows.blobs.length === 0) return;
     yield* sqlCreatingTables;
     yield sql`
-      INSERT OR IGNORE INTO ${this.closureName}
+      INSERT OR IGNORE INTO ${this.#closureName}
       ${sqlMissingBlobs(this.rows, closedRows, statement.revisions.upTo)}`;
     yield* sqlDroppingTables;
+  }
+
+  protected get sqlDropping(): Sql[] {
+    const names = this.#closureName === undefined ? [this.name] : [this.name, this.#closureName];
+    return names.map((name) => sql`DROP TABLE ${name}`);
   }
 
   protected get sqlRows(): Sql {
     return sql`SELECT * FROM ${this.name}`;
   }
 
+  get #blobsKept(): Sql[] {
+    return this.#closureName === undefined ? [] : [sql`SELECT link, bytes FROM ${this.#closureName}`];
+  }
+
   /** why: the table does not tell which blobs a row is given of, so it gives the rows of all of them or of none. */
   closedRowsIn({ after, upTo }: RevisionRange, filledRevision: number): ClosedRows | undefined {
-    return after === 0 && upTo === filledRevision
-      ? { rows: this.sqlRows, blobs: [sql`SELECT link, bytes FROM ${this.closureName}`] }
-      : undefined;
+    return after === 0 && upTo === filledRevision ? { rows: this.sqlRows, blobs: this.#blobsKept } : undefined;
   }
 }
 
@@ -74,7 +83,7 @@ export class RebuiltTable extends NodeTable {
   }
 
   sqlUpdating(statementReading: StatementReading): Iterable<Sql> {
-    return [sql`DROP TABLE ${this.name}`, sql`DROP TABLE ${this.closureName}`, ...this.sqlCreating(statementReading)];
+    return [...this.sqlDropping, ...this.sqlCreating(statementReading)];
   }
 }
 

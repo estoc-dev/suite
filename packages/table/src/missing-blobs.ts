@@ -16,7 +16,6 @@ function sqlIsMissing(link: Sql, schemas: readonly Blob[], revision: number): Sq
     AND NOT EXISTS (SELECT 1 FROM (${blobsAtRevision(revision)}) put WHERE put.link = ${link})`;
 }
 
-/** why: each of `blobs` is read apart, so that SQLite writes to bytes the rows at the links reached alone. */
 export function sqlMissingBlobs(collection: Blobs, { rows, blobs }: ClosedRows, revision: number): Sql {
   const schemas = collectSchemas(collection);
   const blobsLinking = isRows(collection) ? [sqlBlobsOf(collection.rowSchema, rows), ...blobs] : blobs;

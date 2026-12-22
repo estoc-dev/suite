@@ -751,6 +751,17 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
         }
       }
     });
+
+    it("are empty after rowsOf requests another schema and stay empty after objects()", async () => {
+      const reads = await readsOfLinked();
+      for (const rows of [receipts, committedBlobs, takenParcels]) {
+        expect(await reads.rowCountOf(rows)).not.toBe(0);
+        for (const given of [rows.rowsOf(parcel), rows.rowsOf(parcel).objects()]) {
+          expect(await membersOf(reads, given)).toEqual([]);
+          expect(await reads.rowCountOf(given)).toBe(0);
+        }
+      }
+    });
   });
 
   describe("the rows a function gives of each blob", () => {

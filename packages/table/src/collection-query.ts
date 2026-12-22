@@ -5,106 +5,24 @@ import {
   type Grouping,
   isGrouping,
   isRows,
-  type MemberFunction,
   type MembersOf,
   membersTold,
   type RowsLeftJoinedWhere,
   type RowsOfEachGroup,
   type RowsUnion,
 } from "@estoc/query";
+import { isHeld } from "./followed-links.ts";
+import { tellMembersGiven } from "./members-given.ts";
 
 const titleOf = (collection: Blobs): string =>
   isRows(collection) ? collection.rowSchema.title : membersTold(collection);
-
-/**
- * why: where the members are rows of the schema read, they are the rows read, so their fields are read beside
- * each link. The table of a function holds what it gives of blobs alone.
- */
-export const readsFieldsBesideLinks = ({ collection, memberFunction }: MembersOf): boolean =>
-  memberFunction.of === "rowOfSchema" &&
-  isRows(collection) &&
-  collection.rowSchema.link === memberFunction.rowSchema.link;
-
-function givesBlobsTaken({ of }: MemberFunction): boolean {
-  switch (of) {
-    case "objectOfBlob":
-    case "rowOfSchema":
-      return true;
-    case "heldObjectOfObject":
-      return false;
-  }
-}
-
-/**
- * why: a function is run of an object, and the schema that an object names and the revision of a blob are kept of
- * the blobs a store holds. A row given of others may be of the bytes of one, and nothing tells that a snapshot
- * holds it or its closure.
- */
-export function isHeldInBlobs(query: CollectionQuery): boolean {
-  if (query.rowsKeptOf !== undefined) return isHeldInBlobs(query.rowsKeptOf.query);
-  switch (query.of) {
-    case "heldBlobs":
-      return true;
-    case "membersOf":
-      if (readsFieldsBesideLinks(query)) return isHeldInBlobs(query.collection.query);
-      return givesBlobsTaken(query.memberFunction);
-    case "membersLinkedAt":
-      return linksToBlobsAt(query.rows.query, query.field);
-    case "rowsOfEachGroup":
-      return isHeldInBlobs(query.membersGiven.query);
-    case "rowsUnion":
-      return query.rows.every((rows) => isHeldInBlobs(rows.query));
-    default:
-      return false;
-  }
-}
-
-/**
- * why: a link that rows hold is read as one of a blob where the query tells rows held in blobs there,
- * or where it was read of an object or given by a function. Any other may be the link of a row given of
- * others, whose fields a statement holds beside the links the query tells alone.
- */
-function linksToBlobsAt(rows: CollectionQuery, field: string): boolean {
-  const collectionLinked = rows.collectionLinkedAt(field);
-  if (collectionLinked !== undefined) return isHeldInBlobs(collectionLinked.query);
-  if (rows.rowsKeptOf !== undefined) return linksToBlobsAt(rows.rowsKeptOf.query, field);
-  switch (rows.of) {
-    case "membersOf":
-      return !readsFieldsBesideLinks(rows) || linksToBlobsAt(rows.collection.query, field);
-    case "membersLinkedAt": {
-      const collectionRead = rows.rows.query.collectionLinkedAt(rows.field);
-      return collectionRead !== undefined && linksToBlobsAt(collectionRead.query, field);
-    }
-    case "committedBlobs":
-    case "rowsOfFunction":
-      return true;
-    case "rowsJoinedAtLinksOf":
-    case "rowsJoinedAtClosureOf":
-      return field === "right" && linksToBlobsAt(rows.left.query, rows.field);
-    case "rowsTaking": {
-      const takenField = rows.taken.find(({ object }) => object.data.rowField === field);
-      if (takenField?.of === "field") return linksToBlobsAt(rows.rows.query, takenField.object.data.name);
-      if (takenField?.of !== "fieldAt") return false;
-      const collectionRead = rows.rows.query.collectionLinkedAt(takenField.object.data.link);
-      return collectionRead !== undefined && linksToBlobsAt(collectionRead.query, takenField.object.data.name);
-    }
-    case "rowsUnion":
-      return rows.rows.every((each) => linksToBlobsAt(each.query, field));
-    case "rowsUnnestedAt":
-      return field === "item" && linksToBlobsAt(rows.rows.query, rows.field);
-    case "rowsOfEachGroup":
-      return linksToBlobsAt(rows.membersGiven.query, field);
-    default:
-      return false;
-  }
-}
 
 export const isGroupAmong = (groupsRead: readonly Grouping[], grouping: Grouping): boolean =>
   groupsRead.some(({ query }) => query.object.link === grouping.query.object.link);
 
 function requireBlobsAmong(collection: Blobs, reading: string): void {
   const { query } = collection;
-  if (isHeldInBlobs(query)) return;
+  if (isHeld(collection)) return;
   if (query.of !== "membersLinkedAt")
     throw new Error(
       `${reading} ${membersTold(collection)} that are not told to be blobs held, and tables do not read those`,
@@ -117,13 +35,9 @@ function requireBlobsAmong(collection: Blobs, reading: string): void {
   );
 }
 
-/**
- * why: rows of the schema read are the rows read, and rows of another schema are no objects of it, so a row of a
- * schema is read of rows whether or not they are blobs held.
- */
-function requireMembersGivenOfBlobs({ collection, memberFunction }: MembersOf, membersGiven: Blobs): void {
-  if (memberFunction.of === "rowOfSchema" && isRows(collection)) return;
-  requireBlobsAmong(collection, `${membersTold(membersGiven)} are given of`);
+function requireMembersGivenOfBlobs(query: MembersOf, membersGiven: Blobs): void {
+  if (tellMembersGiven(query) !== "untold") return;
+  requireBlobsAmong(query.collection, `${membersTold(membersGiven)} are given of`);
 }
 
 const readsEachOf = (rows: CollectionQuery, groupings: readonly Grouping[]): boolean =>

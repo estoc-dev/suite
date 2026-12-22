@@ -1,7 +1,5 @@
-import type { Client, ListDescription } from "@estoc/app";
+import type { ListDescription, PagedSnapshot } from "@estoc/app";
 import { DataObject, type Field, memberOf, type Value } from "@estoc/object";
-
-export type Source = Pick<Client, "lists" | "page">;
 
 export const pageSize = 50;
 
@@ -21,12 +19,11 @@ export interface ListPage {
 }
 
 export async function readListPage(
-  source: Pick<Source, "page">,
+  snapshot: Pick<PagedSnapshot, "revision" | "page">,
   list: ListDescription,
   from: number | undefined,
-  revision?: number,
 ): Promise<ListPage> {
-  const page = await source.page(list.name, from ?? 0, pageSize, revision);
+  const page = await snapshot.page(list.name, from ?? 0, pageSize);
   const end = page.start + page.rows.length;
   const columns = Object.entries(list.rowSchema.fields).map(([name, field]): Column => ({ name, field }));
   const fieldsOrdered = list.order.map(({ field }) => field);
@@ -44,7 +41,7 @@ export async function readListPage(
     rows,
     start: page.start,
     rowCount: page.rowCount,
-    revision: page.revision,
+    revision: snapshot.revision,
     ...(page.start > 0 && { previous: Math.max(page.start - pageSize, 0) }),
     ...(end < page.rowCount && { next: end }),
   };

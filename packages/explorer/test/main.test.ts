@@ -132,7 +132,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     expect(await (await fetch(runtime.origin)).text()).toBe("<!doctype html>");
     const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
     await once(socket, "open");
-    const page = await new Client(socketChannel(socket)).page("Blobs", 0, 3);
+    const page = await (await new Client(socketChannel(socket)).snapshot()).page("Blobs", 0, 3);
     expect(page).toMatchObject({ start: 0, rowCount: blobs.length });
     expect(page.rows.map((row) => new DataObject(row, committedBlobSchema).data.blob.link)).toEqual(blobs.slice(0, 3));
     socket.terminate();
@@ -161,22 +161,23 @@ describe("main.ts", { timeout: 20_000 }, () => {
       ["Recorded Identity Versions", ["identifier", "signedIdentity"]],
       ["Recorded Signatures", ["object", "signature"]],
     ]);
-    const { rows } = await client.page("Held Keys", 0, 10);
+    const snapshot = await client.snapshot();
+    const { rows } = await snapshot.page("Held Keys", 0, 10);
     expect(rows.map((row) => new DataObject(row, heldKeys.rowSchema).data)).toEqual([
       { key: Reference.fromBlob(agentKey.key.object), secretKey: Reference.fromBlob(agentKey.object) },
     ]);
-    expect(await client.page("Held Mailbox Keys", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
-    expect(await client.page("Recorded Outbounds", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
-    expect(await client.page("Recorded Identity Versions", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
-    const recorded = await client.page("Recorded Signatures", 0, 10);
+    expect(await snapshot.page("Held Mailbox Keys", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
+    expect(await snapshot.page("Recorded Outbounds", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
+    expect(await snapshot.page("Recorded Identity Versions", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
+    const recorded = await snapshot.page("Recorded Signatures", 0, 10);
     expect(recorded.rows.map((row) => new DataObject(row, recordedSignatures.rowSchema).data.signature.link)).toEqual([
       signature.link,
     ]);
-    const arrivals = await client.page("Earliest Arrivals", 0, 100);
+    const arrivals = await snapshot.page("Earliest Arrivals", 0, 100);
     expect(arrivals.rows.map((row) => new DataObject(row, earliestArrivals.rowSchema).data.object.link)).toEqual(
       expect.arrayContaining([note.link, noteSchema.link, signature.link, signedIdentity.link]),
     );
-    const versions = await client.page("Identity Versions", 0, 10);
+    const versions = await snapshot.page("Identity Versions", 0, 10);
     expect(
       versions.rows.map((row) => new DataObject(row, identityVersions.rowSchema).data.signedIdentity.link),
     ).toEqual([signedIdentity.link]);
@@ -195,7 +196,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
 
     const { result, commits } = await client.perform(generateKey, { scheme: ed25519.name });
     const { key } = result.data;
-    const heldKeyRows = (await client.page("Held Keys", 0, 10)).rows;
+    const heldKeyRows = (await (await client.snapshot()).page("Held Keys", 0, 10)).rows;
     expect(heldKeyRows.map((row) => new DataObject(row, heldKeys.rowSchema).data.key.link)).toEqual([key.link]);
     socket.terminate();
     expect(await runtime.stop()).toBe(0);
@@ -277,7 +278,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
       const runtime = await start([database, pages]);
       const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
       await once(socket, "open");
-      const page = await new Client(socketChannel(socket)).page("Earliest Arrivals", 0, 10);
+      const page = await (await new Client(socketChannel(socket)).snapshot()).page("Earliest Arrivals", 0, 10);
       socket.terminate();
       expect(await runtime.stop()).toBe(0);
       return page;

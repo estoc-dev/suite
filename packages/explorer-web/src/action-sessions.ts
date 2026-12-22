@@ -1,8 +1,7 @@
-import type { LinkPage } from "@estoc/app";
 import { type Rendering, readRendering } from "@estoc/inspector";
 import type { Link, SchemaObject, TaggedObject } from "@estoc/object";
 import { type ActionForm, type ActionSource, readActionForms, readRequestOf } from "./action-page.ts";
-import { shownLinkLimit } from "./link-page.ts";
+import { type LinksAtRevision, shownLinkLimit } from "./link-page.ts";
 import type { ActionPlace, HistoryEntryID } from "./place.ts";
 import { settleReading } from "./settle-reading.ts";
 
@@ -64,8 +63,9 @@ export class ActionSession {
     }
   }
 
-  readObjectsOf(schema: SchemaObject): Promise<LinkPage> {
-    return this.#source.objectsOf(schema, 0, shownLinkLimit);
+  async readObjectsOf(schema: SchemaObject): Promise<LinksAtRevision> {
+    const snapshot = await this.#source.snapshot();
+    return { ...(await snapshot.objectsOf(schema, 0, shownLinkLimit)), revision: snapshot.revision };
   }
 
   #setState(state: ActionState): void {

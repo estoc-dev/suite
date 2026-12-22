@@ -18,29 +18,14 @@ import {
   actionTargetSchema,
   blobCall,
   bundleFileCall,
-  type LinkPageData,
   listSchema,
   listsCall,
   type OrderingFieldData,
-  objectsCall,
   orderingFieldSchema,
-  pageCall,
   performCall,
-  schemasCall,
-  sourcesCall,
+  snapshotCall,
 } from "./calls.ts";
-import type { List, RowPage } from "./list.ts";
-
-export interface LinkPage {
-  readonly start: number;
-  readonly linkCount: number;
-  readonly revision: number;
-  readonly links: readonly Link<unknown>[];
-}
-
-export interface Page extends Omit<RowPage, "rows"> {
-  readonly rows: readonly TaggedObject[];
-}
+import { type PagedSnapshot, RemoteSnapshot } from "./paged-snapshot.ts";
 
 export interface ListDescription {
   readonly name: string;
@@ -56,17 +41,6 @@ export interface ActionDescription {
 
 const readSchema = async (reference: Reference<SchemaObject>): Promise<SchemaObject> =>
   new SchemaObject(await readObject(reference));
-
-const linkPageOf = ({ links, ...rest }: LinkPageData): LinkPage => ({
-  ...rest,
-  links: links.map(({ link }) => link),
-});
-
-const spanOf = (start: number, limit: number, revision: number | undefined) => ({
-  start,
-  limit,
-  ...(revision !== undefined && { revision }),
-});
 
 export class Client {
   readonly #caller: Caller;
@@ -116,39 +90,12 @@ export class Client {
     );
   }
 
-  async page(list: string, start: number, limit?: number, revision?: number): Promise<Page> {
-    const result = await this.#caller.call(pageCall, {
-      list,
-      start,
-      ...(limit !== undefined && { limit }),
-      ...(revision !== undefined && { revision }),
-    });
-    const { rows, ...rest } = result.data;
-    return { ...rest, rows: await Promise.all(rows.map((row) => readObject(row))) };
+  async snapshot(): Promise<PagedSnapshot> {
+    return this.snapshotAt((await this.#caller.call(snapshotCall, {})).data.revision);
   }
 
-  async rowsOf<F extends SchemaObject>(
-    list: List<F>,
-    start: number,
-    limit?: number,
-    revision?: number,
-  ): Promise<RowPage<F>> {
-    const { rows, ...rest } = await this.page(list.name, start, limit, revision);
-    return { ...rest, rows: rows.map((row) => new DataObject(row, list.rowSchema)) };
-  }
-
-  async objectsOf(schema: SchemaObject, start: number, limit: number, revision?: number): Promise<LinkPage> {
-    const span = spanOf(start, limit, revision);
-    return linkPageOf((await this.#caller.call(objectsCall, { schema: Reference.fromBlob(schema), ...span })).data);
-  }
-
-  async schemas(start: number, limit: number, revision?: number): Promise<LinkPage> {
-    return linkPageOf((await this.#caller.call(schemasCall, spanOf(start, limit, revision))).data);
-  }
-
-  async sourcesOf(target: Blob, start: number, limit: number, revision?: number): Promise<LinkPage> {
-    const span = spanOf(start, limit, revision);
-    return linkPageOf((await this.#caller.call(sourcesCall, { target: Reference.fromBlob(target), ...span })).data);
+  snapshotAt(revision: number): PagedSnapshot {
+    return new RemoteSnapshot(this.#caller, revision);
   }
 
   async actions(): Promise<ActionDescription[]> {

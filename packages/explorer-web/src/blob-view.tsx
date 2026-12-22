@@ -1,7 +1,7 @@
-import type { LinkPage } from "@estoc/app";
 import { LinkView, messageOf, RenderingView } from "@estoc/inspector";
 import type { Link } from "@estoc/object";
 import type { TakingField } from "./action-page.ts";
+import type { LinksAtRevision } from "./link-page.ts";
 import { remainingLinksView } from "./links-view.tsx";
 import { fragmentOf } from "./place.ts";
 import type { BlobReading } from "./place-reading.ts";
@@ -51,7 +51,7 @@ function TakingActionsView({
   );
 }
 
-function LinkedFromView({ sources, link }: { sources: PromiseSettledResult<LinkPage>; link: Link<unknown> }) {
+function LinkedFromView({ sources, link }: { sources: PromiseSettledResult<LinksAtRevision>; link: Link<unknown> }) {
   if (sources.status === "rejected") return problemView(sources.reason);
   if (sources.value.links.length === 0) return <p className="note">Nothing the store holds links to it.</p>;
   return (

@@ -32,17 +32,21 @@ export const listsCall = {
   result: schema("Lists Result", { lists: array(link<DataObject<typeof listSchema>>()) }),
 };
 
+export const snapshotCall = {
+  parameters: schema("Snapshot Parameters", {}),
+  result: schema("Snapshot Result", { revision: integer() }),
+};
+
 export const pageCall = {
   parameters: schema("Page Parameters", {
+    revision: integer(),
     list: string(),
     start: integer(),
     limit: optional(integer()),
-    revision: optional(integer()),
   }),
   result: schema("Page Result", {
     start: integer(),
     rowCount: integer(),
-    revision: integer(),
     rows: array(link<DataObject>()),
   }),
 };
@@ -50,7 +54,6 @@ export const pageCall = {
 const linkPageSchema = schema("Link Page", {
   start: integer(),
   linkCount: integer(),
-  revision: integer(),
   links: array(link()),
 });
 
@@ -58,25 +61,25 @@ export type LinkPageData = DataOf<typeof linkPageSchema>;
 
 export const objectsCall = {
   parameters: schema("Objects Parameters", {
+    revision: integer(),
     schema: link<SchemaObject>(),
     start: integer(),
     limit: integer(),
-    revision: optional(integer()),
   }),
   result: linkPageSchema,
 };
 
 export const schemasCall = {
-  parameters: schema("Schemas Parameters", { start: integer(), limit: integer(), revision: optional(integer()) }),
+  parameters: schema("Schemas Parameters", { revision: integer(), start: integer(), limit: integer() }),
   result: linkPageSchema,
 };
 
 export const sourcesCall = {
   parameters: schema("Sources Parameters", {
+    revision: integer(),
     target: link(),
     start: integer(),
     limit: integer(),
-    revision: optional(integer()),
   }),
   result: linkPageSchema,
 };

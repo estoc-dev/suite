@@ -1,25 +1,25 @@
-import type { LinkPage, ListDescription } from "@estoc/app";
+import type { Client, ListDescription, PagedSnapshot } from "@estoc/app";
 import { type Rendering, readRendering } from "@estoc/inspector";
 import { AbsentBlob, type Blob, DataObject, type Link, type SchemaObject, schemaRoot } from "@estoc/object";
 import { type ActionForm, type ActionSource, entryOf, fieldsTaking, type TakingField } from "./action-page.ts";
 import { type ActionSession, ActionSessions } from "./action-sessions.ts";
-import { type LinkSetPage, type LinkSource, readLinkSetPage, shownLinkLimit } from "./link-page.ts";
-import { type ListPage, readListPage, type Source } from "./list-page.ts";
+import { type LinkSetPage, type LinksAtRevision, readLinkSetPage, shownLinkLimit } from "./link-page.ts";
+import { type ListPage, readListPage } from "./list-page.ts";
 import type { HistoryEntryID, LinksPlace, Place } from "./place.ts";
 import { settleReading } from "./settle-reading.ts";
 
-export type PlaceSource = Source & ActionSource & LinkSource;
+export type PlaceSource = ActionSource & Pick<Client, "lists" | "snapshotAt">;
 
 export interface BlobReading {
   readonly link: Link<unknown>;
   readonly rendering: Rendering;
-  readonly sources: PromiseSettledResult<LinkPage>;
+  readonly sources: PromiseSettledResult<LinksAtRevision>;
   readonly takingFields?: PromiseSettledResult<readonly TakingField[]>;
 }
 
 export interface Candidates {
   readonly target: SchemaObject;
-  readonly objects: PromiseSettledResult<LinkPage>;
+  readonly objects: PromiseSettledResult<LinksAtRevision>;
 }
 
 export interface ActionReading {
@@ -43,18 +43,20 @@ export function findShownList(
   return "list" in place ? lists.find(({ name }) => name === place.list) : undefined;
 }
 
+async function readSourcesOf(blob: Blob, source: Pick<PlaceSource, "snapshot">): Promise<LinksAtRevision> {
+  const snapshot = await source.snapshot();
+  return { ...(await snapshot.sourcesOf(blob, 0, shownLinkLimit)), revision: snapshot.revision };
+}
+
 // why: what links to a blob and the actions that take it are held as results, so a failure to read them leaves the
 // blob on the page.
 export async function readBlob(
-  source: Pick<PlaceSource, "readBlob" | "sourcesOf">,
+  source: Pick<PlaceSource, "readBlob" | "snapshot">,
   sessions: ActionSessions,
   link: Link<unknown>,
 ): Promise<BlobReading> {
   const blob = await source.readBlob(link);
-  const [rendering, sources] = await Promise.all([
-    readRendering(blob),
-    settleReading(source.sourcesOf(blob, 0, shownLinkLimit)),
-  ]);
+  const [rendering, sources] = await Promise.all([readRendering(blob), settleReading(readSourcesOf(blob, source))]);
   const { inspection } = rendering;
   if (!(inspection instanceof DataObject)) return { link, rendering, sources };
   const forms = sessions.all().then((all) => all.map(({ form }) => form));
@@ -89,19 +91,14 @@ async function readDescribedBlob(schemas: Promise<readonly SchemaObject[]>, link
 export class PlaceReader {
   readonly lists: Promise<PromiseSettledResult<readonly ListDescription[]>>;
   readonly #source: PlaceSource;
-  readonly #linkSource: LinkSource;
+  readonly #blobSource: Pick<PlaceSource, "readBlob" | "snapshot">;
   readonly #sessions: ActionSessions;
 
   constructor(source: PlaceSource) {
     this.#source = source;
     this.#sessions = new ActionSessions(source);
     this.lists = settleReading(source.lists());
-    this.#linkSource = {
-      readBlob: (link) => this.#readBlob(link),
-      objectsOf: (...span) => source.objectsOf(...span),
-      sourcesOf: (...span) => source.sourcesOf(...span),
-      schemas: (...span) => source.schemas(...span),
-    };
+    this.#blobSource = { readBlob: (link) => this.#readBlob(link), snapshot: () => source.snapshot() };
   }
 
   /**
@@ -118,15 +115,21 @@ export class PlaceReader {
       if (lists.status === "rejected") throw lists.reason;
       const list = findShownList(lists.value, place);
       if (list === undefined) return { kind: "unlisted" };
-      return { kind: "list", list, page: await readListPage(this.#source, list, place?.from, place?.revision) };
+      const snapshot = await this.#snapshotAt(place?.revision);
+      return { kind: "list", list, page: await readListPage(snapshot, list, place?.from) };
     }
-    if ("blob" in place) return { kind: "blob", blob: await readBlob(this.#linkSource, this.#sessions, place.blob) };
+    if ("blob" in place) return { kind: "blob", blob: await readBlob(this.#blobSource, this.#sessions, place.blob) };
     if ("actions" in place) return { kind: "actions", forms: (await this.#sessions.all()).map(({ form }) => form) };
     if ("action" in place) {
       const session = await this.#sessions.enter(place, historyEntry);
       return { kind: "action", action: session && (await readAction(session)) };
     }
-    return { kind: "links", place, page: await readLinkSetPage(this.#linkSource, place, place.from, place.revision) };
+    const snapshot = await this.#snapshotAt(place.revision);
+    return { kind: "links", place, page: await readLinkSetPage(this.#blobSource, snapshot, place, place.from) };
+  }
+
+  async #snapshotAt(revision: number | undefined): Promise<PagedSnapshot> {
+    return revision === undefined ? this.#source.snapshot() : this.#source.snapshotAt(revision);
   }
 
   // why: the page links to the schemas that a runtime describes its lists and actions with, which its store need not

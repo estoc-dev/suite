@@ -1,9 +1,10 @@
 export { type ListedAction, listedAction } from "./action.ts";
 export type { App } from "./app.ts";
 export type { OrderingFieldData } from "./calls.ts";
-export { type ActionDescription, Client, type LinkPage, type ListDescription, type Page } from "./client.ts";
+export { type ActionDescription, Client, type ListDescription } from "./client.ts";
 export { Growth } from "./growth.ts";
 export { type List, listOf, type RowPage } from "./list.ts";
+export type { LinkPage, Page, PagedSnapshot } from "./paged-snapshot.ts";
 export { receiveBundleFile } from "./receive-bundle-file.ts";
 export { Runtime } from "./runtime.ts";
 export { heldLinkSchema, recordedStatementSchema, storeLists } from "./store-lists.ts";

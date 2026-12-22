@@ -1,14 +1,13 @@
 import type { Client, ListDescription, PagedSnapshot } from "@estoc/app";
 import { type Rendering, readRendering } from "@estoc/inspector";
 import { AbsentBlob, type Blob, DataObject, type Link, type SchemaObject, schemaRoot } from "@estoc/object";
-import { type ActionForm, type ActionSource, entryOf, fieldsTaking, type TakingField } from "./action-page.ts";
-import { type ActionSession, ActionSessions } from "./action-sessions.ts";
+import { type ActionForm, ActionForms, entryOf, fieldsTaking, type TakingField } from "./action-page.ts";
 import { type LinkSetPage, type LinksAtRevision, readLinkSetPage, shownLinkLimit } from "./link-page.ts";
 import { type ListPage, readListPage } from "./list-page.ts";
-import type { HistoryEntryID, LinksPlace, Place } from "./place.ts";
+import type { LinksPlace, Place } from "./place.ts";
 import { settleReading } from "./settle-reading.ts";
 
-export type PlaceSource = ActionSource & Pick<Client, "lists" | "snapshotAt">;
+export type PlaceSource = Pick<Client, "actions" | "lists" | "readBlob" | "snapshot" | "snapshotAt">;
 
 export interface BlobReading {
   readonly link: Link<unknown>;
@@ -23,7 +22,7 @@ export interface Candidates {
 }
 
 export interface ActionReading {
-  readonly session: ActionSession;
+  readonly form: ActionForm;
   readonly candidatesByField: ReadonlyMap<string, Candidates>;
 }
 
@@ -43,6 +42,11 @@ export function findShownList(
   return "list" in place ? lists.find(({ name }) => name === place.list) : undefined;
 }
 
+async function readObjectsOf(schema: SchemaObject, source: Pick<PlaceSource, "snapshot">): Promise<LinksAtRevision> {
+  const snapshot = await source.snapshot();
+  return { ...(await snapshot.objectsOf(schema, 0, shownLinkLimit)), revision: snapshot.revision };
+}
+
 async function readSourcesOf(blob: Blob, source: Pick<PlaceSource, "snapshot">): Promise<LinksAtRevision> {
   const snapshot = await source.snapshot();
   return { ...(await snapshot.sourcesOf(blob, 0, shownLinkLimit)), revision: snapshot.revision };
@@ -52,33 +56,32 @@ async function readSourcesOf(blob: Blob, source: Pick<PlaceSource, "snapshot">):
 // blob on the page.
 export async function readBlob(
   source: Pick<PlaceSource, "readBlob" | "snapshot">,
-  sessions: ActionSessions,
+  forms: ActionForms,
   link: Link<unknown>,
 ): Promise<BlobReading> {
   const blob = await source.readBlob(link);
   const [rendering, sources] = await Promise.all([readRendering(blob), settleReading(readSourcesOf(blob, source))]);
   const { inspection } = rendering;
   if (!(inspection instanceof DataObject)) return { link, rendering, sources };
-  const forms = sessions.all().then((all) => all.map(({ form }) => form));
-  const takingFields = await settleReading(forms.then((all) => fieldsTaking(all, inspection.schema.link)));
+  const takingFields = await settleReading(forms.all().then((all) => fieldsTaking(all, inspection.schema.link)));
   return { link, rendering, sources, takingFields };
 }
 
 // why: the objects that fit a field are held as a result, so a failure to read them leaves the form on the page.
-async function readAction(session: ActionSession): Promise<ActionReading> {
+async function readAction(form: ActionForm, source: Pick<PlaceSource, "snapshot">): Promise<ActionReading> {
   const candidates = await Promise.all(
-    session.form.fields.flatMap(({ name, field, target }) => {
+    form.fields.flatMap(({ name, field, target }) => {
       const entry = entryOf(field);
       if (target === undefined || entry === undefined || entry === "text") return [];
       return [
-        settleReading(session.readObjectsOf(target)).then((objects): [string, Candidates] => [
+        settleReading(readObjectsOf(target, source)).then((objects): [string, Candidates] => [
           name,
           { target, objects },
         ]),
       ];
     }),
   );
-  return { session, candidatesByField: new Map(candidates) };
+  return { form, candidatesByField: new Map(candidates) };
 }
 
 async function readDescribedBlob(schemas: Promise<readonly SchemaObject[]>, link: Link<unknown>): Promise<Blob> {
@@ -92,11 +95,11 @@ export class PlaceReader {
   readonly lists: Promise<PromiseSettledResult<readonly ListDescription[]>>;
   readonly #source: PlaceSource;
   readonly #blobSource: Pick<PlaceSource, "readBlob" | "snapshot">;
-  readonly #sessions: ActionSessions;
+  readonly #forms: ActionForms;
 
   constructor(source: PlaceSource) {
     this.#source = source;
-    this.#sessions = new ActionSessions(source);
+    this.#forms = new ActionForms(source);
     this.lists = settleReading(source.lists());
     this.#blobSource = { readBlob: (link) => this.#readBlob(link), snapshot: () => source.snapshot() };
   }
@@ -105,11 +108,11 @@ export class PlaceReader {
    * why: a place is read with all that it shows, as the browser applies the scroll of an entry of its history once
    * the place is shown, which takes the height of all of it.
    */
-  read(place: Place | undefined, historyEntry: HistoryEntryID): Promise<PromiseSettledResult<ShownPlace>> {
-    return settleReading(this.#shownPlace(place, historyEntry));
+  read(place: Place | undefined): Promise<PromiseSettledResult<ShownPlace>> {
+    return settleReading(this.#shownPlace(place));
   }
 
-  async #shownPlace(place: Place | undefined, historyEntry: HistoryEntryID): Promise<ShownPlace> {
+  async #shownPlace(place: Place | undefined): Promise<ShownPlace> {
     if (place === undefined || "list" in place) {
       const lists = await this.lists;
       if (lists.status === "rejected") throw lists.reason;
@@ -118,11 +121,11 @@ export class PlaceReader {
       const snapshot = await this.#snapshotAt(place?.revision);
       return { kind: "list", list, page: await readListPage(snapshot, list, place?.from) };
     }
-    if ("blob" in place) return { kind: "blob", blob: await readBlob(this.#blobSource, this.#sessions, place.blob) };
-    if ("actions" in place) return { kind: "actions", forms: (await this.#sessions.all()).map(({ form }) => form) };
+    if ("blob" in place) return { kind: "blob", blob: await readBlob(this.#blobSource, this.#forms, place.blob) };
+    if ("actions" in place) return { kind: "actions", forms: await this.#forms.all() };
     if ("action" in place) {
-      const session = await this.#sessions.enter(place, historyEntry);
-      return { kind: "action", action: session && (await readAction(session)) };
+      const form = (await this.#forms.all()).find(({ request }) => request.link === place.action);
+      return { kind: "action", action: form && (await readAction(form, this.#source)) };
     }
     const snapshot = await this.#snapshotAt(place.revision);
     return { kind: "links", place, page: await readLinkSetPage(this.#blobSource, snapshot, place, place.from) };
@@ -155,8 +158,8 @@ export class PlaceReader {
   }
 
   async #actionSchemas(): Promise<SchemaObject[]> {
-    const sessions = await this.#sessions.all();
-    return sessions.flatMap(({ form: { request, result, fields } }) => [
+    const forms = await this.#forms.all();
+    return forms.flatMap(({ request, result, fields }) => [
       request,
       result,
       ...fields.flatMap(({ target }) => target ?? []),

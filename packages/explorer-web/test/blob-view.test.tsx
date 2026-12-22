@@ -4,15 +4,14 @@ import { array, link, schema, string } from "@estoc/schema";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
-import type { ActionSource } from "../src/action-page.ts";
-import { ActionSessions } from "../src/action-sessions.ts";
+import { ActionForms } from "../src/action-page.ts";
 import { BlobView } from "../src/blob-view.tsx";
 import { composeInspectorPage } from "../src/inspector-page.ts";
-import { readBlob } from "../src/place-reading.ts";
+import { type PlaceSource, readBlob } from "../src/place-reading.ts";
 import { type GivenAction, sourceHolding, sourceOf, sourceWithActions, sourceWithLinks } from "./fixtures.ts";
 
-async function viewOver(source: ActionSource, link: Link<unknown>): Promise<HTMLElement> {
-  const reading = await readBlob(source, new ActionSessions(source), link);
+async function viewOver(source: PlaceSource, link: Link<unknown>): Promise<HTMLElement> {
+  const reading = await readBlob(source, new ActionForms(source), link);
   const root = document.createElement("div");
   const reactRoot = createRoot(root);
   flushSync(() =>

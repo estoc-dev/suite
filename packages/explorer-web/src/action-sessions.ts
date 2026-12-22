@@ -1,7 +1,6 @@
 import { type Rendering, readRendering } from "@estoc/inspector";
-import type { Link, SchemaObject, TaggedObject } from "@estoc/object";
-import { type ActionForm, type ActionSource, readActionForms, readRequestOf } from "./action-page.ts";
-import { type LinksAtRevision, shownLinkLimit } from "./link-page.ts";
+import type { Link, TaggedObject } from "@estoc/object";
+import { type ActionForm, type ActionSource, readRequestOf } from "./action-page.ts";
 import type { ActionPlace, HistoryEntryID } from "./place.ts";
 import { settleReading } from "./settle-reading.ts";
 
@@ -20,15 +19,13 @@ export type ActionState =
  * leaving the page of an action for a blob that its result links to would otherwise lose the result.
  */
 export class ActionSession {
-  readonly form: ActionForm;
   readonly #source: ActionSource;
   #texts: ReadonlyMap<string, string> = new Map();
   #state: ActionState | undefined;
   readonly #listeners = new Set<() => void>();
 
-  constructor(source: ActionSource, form: ActionForm) {
+  constructor(source: ActionSource) {
     this.#source = source;
-    this.form = form;
   }
 
   get state(): ActionState | undefined {
@@ -49,23 +46,16 @@ export class ActionSession {
     this.#notify();
   }
 
-  async perform(): Promise<void> {
+  async perform(form: ActionForm): Promise<void> {
     const texts = this.#texts;
     this.#setState({ kind: "performing" });
     try {
-      const { result, commits } = await this.#source.performEncoded(
-        await readRequestOf(this.form, texts, this.#source),
-      );
+      const { result, commits } = await this.#source.performEncoded(await readRequestOf(form, texts, this.#source));
       const resultRendering = settleReading(readRendering(result));
       this.#setState({ kind: "performed", result, commits, resultRendering });
     } catch (error) {
       this.#setState({ kind: "failed", error });
     }
-  }
-
-  async readObjectsOf(schema: SchemaObject): Promise<LinksAtRevision> {
-    const snapshot = await this.#source.snapshot();
-    return { ...(await snapshot.objectsOf(schema, 0, shownLinkLimit)), revision: snapshot.revision };
   }
 
   #setState(state: ActionState): void {
@@ -78,33 +68,24 @@ export class ActionSession {
   }
 }
 
-/** why: a runtime lists the same actions for as long as it runs, so the page reads their forms once. */
 export class ActionSessions {
   readonly #source: ActionSource;
-  #sessions: Promise<readonly ActionSession[]> | undefined;
+  readonly #sessions = new Map<Link<unknown>, ActionSession>();
   readonly #filledHistoryEntries = new Set<HistoryEntryID>();
 
   constructor(source: ActionSource) {
     this.#source = source;
   }
 
-  all(): Promise<readonly ActionSession[]> {
-    this.#sessions ??= readActionForms(this.#source).then(
-      (forms) => forms.map((form) => new ActionSession(this.#source, form)),
-      (error) => {
-        this.#sessions = undefined;
-        throw error;
-      },
-    );
-    return this.#sessions;
+  sessionOf(action: Link<unknown>): ActionSession {
+    const session = this.#sessions.get(action) ?? new ActionSession(this.#source);
+    this.#sessions.set(action, session);
+    return session;
   }
 
-  async enter({ action, filledField }: ActionPlace, historyEntry: HistoryEntryID): Promise<ActionSession | undefined> {
-    const session = (await this.all()).find(({ form }) => form.request.link === action);
-    if (filledField !== undefined && !this.#filledHistoryEntries.has(historyEntry)) {
-      this.#filledHistoryEntries.add(historyEntry);
-      session?.setText(filledField.name, filledField.link);
-    }
-    return session;
+  enter({ action, filledField }: ActionPlace, historyEntry: HistoryEntryID): void {
+    if (filledField === undefined || this.#filledHistoryEntries.has(historyEntry)) return;
+    this.#filledHistoryEntries.add(historyEntry);
+    this.sessionOf(action).setText(filledField.name, filledField.link);
   }
 }

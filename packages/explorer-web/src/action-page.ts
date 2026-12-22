@@ -13,7 +13,7 @@ import {
   type Value,
 } from "@estoc/object";
 
-export type ActionSource = Pick<Client, "snapshot" | "actions" | "performEncoded" | "readBlob">;
+export type ActionSource = Pick<Client, "performEncoded" | "readBlob">;
 
 export interface FormField {
   readonly name: string;
@@ -28,7 +28,7 @@ export interface ActionForm {
   readonly fields: readonly FormField[];
 }
 
-export async function readActionForms(source: Pick<ActionSource, "actions">): Promise<ActionForm[]> {
+export async function readActionForms(source: Pick<Client, "actions">): Promise<ActionForm[]> {
   return (await source.actions()).map(({ requestSchema, resultSchema, targets }) => ({
     request: requestSchema,
     result: resultSchema,
@@ -37,6 +37,24 @@ export async function readActionForms(source: Pick<ActionSource, "actions">): Pr
       return target === undefined ? { name, field } : { name, field, target: target.schema };
     }),
   }));
+}
+
+/** why: a runtime lists the same actions for as long as it runs, so the page reads their forms once. */
+export class ActionForms {
+  readonly #source: Pick<Client, "actions">;
+  #forms: Promise<readonly ActionForm[]> | undefined;
+
+  constructor(source: Pick<Client, "actions">) {
+    this.#source = source;
+  }
+
+  all(): Promise<readonly ActionForm[]> {
+    this.#forms ??= readActionForms(this.#source).catch((error) => {
+      this.#forms = undefined;
+      throw error;
+    });
+    return this.#forms;
+  }
 }
 
 export interface TakingField {

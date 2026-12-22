@@ -95,8 +95,13 @@ function ResultView({ reading }: { reading: Promise<PromiseSettledResult<Renderi
   );
 }
 
-export function ActionView({ reading: { session, candidatesByField } }: { reading: ActionReading }) {
-  const { form } = session;
+export function ActionView({
+  reading: { form, candidatesByField },
+  session,
+}: {
+  reading: ActionReading;
+  session: ActionSession;
+}) {
   const state = useSessionValue(session, (current) => current.state);
   return (
     <>
@@ -105,7 +110,7 @@ export function ActionView({ reading: { session, candidatesByField } }: { readin
         className="card"
         onSubmit={(event) => {
           event.preventDefault();
-          void session.perform();
+          void session.perform(form);
         }}
       >
         <dl className="head">

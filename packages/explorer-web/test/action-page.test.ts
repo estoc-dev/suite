@@ -1,7 +1,7 @@
 import { BareLink, Blob, DataObject, encodeObject, Reference, schemaRoot } from "@estoc/object";
 import { array, boolean, integer, link, optional, schema, set, string } from "@estoc/schema";
-import { assert, describe, expect, it } from "vitest";
-import { fieldsTaking, readActionForms, readRequestOf } from "../src/action-page.ts";
+import { assert, describe, expect, it, vi } from "vitest";
+import { ActionForms, fieldsTaking, readActionForms, readRequestOf } from "../src/action-page.ts";
 import { entrySchema, type GivenAction, sourceHolding, sourceOf, sourceWithActions } from "./fixtures.ts";
 
 const greetingSchema = schema("Greeting", { text: string(), to: link() });
@@ -65,6 +65,25 @@ describe("the forms of the actions", () => {
   it("hold no target for a field that the action names no schema for", async () => {
     const { fields } = await formOf(count);
     expect(fields.map((field) => "target" in field)).toEqual([false, false, false]);
+  });
+
+  it("are read once, and are the same each time", async () => {
+    const source = sourceWithActions(sourceOf(), greet, count);
+    const actions = vi.spyOn(source, "actions");
+    const forms = new ActionForms(source);
+    expect(await forms.all()).toBe(await forms.all());
+    expect(actions).toHaveBeenCalledTimes(1);
+  });
+
+  it("are read again after a read that failed, and once from then on", async () => {
+    const source = sourceWithActions(sourceOf(), greet, count);
+    const actions = vi.spyOn(source, "actions").mockRejectedValueOnce(new Error("database is locked"));
+    const forms = new ActionForms(source);
+    await expect(forms.all()).rejects.toThrow("database is locked");
+    const read = await forms.all();
+    expect(read.map(({ request }) => request.title)).toEqual(["Greet", "Count"]);
+    expect(await forms.all()).toBe(read);
+    expect(actions).toHaveBeenCalledTimes(2);
   });
 });
 

@@ -1,13 +1,20 @@
+import { linkOf } from "@estoc/object";
 import { equalBytes } from "@noble/curves/utils.js";
 import { type PublicKey, type Scheme, verify } from "./key/interface.ts";
 import type { Signer } from "./signer.ts";
+import { SigningText } from "./signing-text.ts";
 
 // why: each pair differs in its last byte alone, so a scheme that signs only the start of the text,
 // as a curve that signs a hash does when given the text itself, verifies a signature over one for the other.
-const digest = new Uint8Array(32).fill(1);
-const otherDigest = Uint8Array.of(...new Uint8Array(31).fill(1), 2);
-const signedIdentity = new Uint8Array(32).fill(3);
-const otherSignedIdentity = Uint8Array.of(...new Uint8Array(31).fill(3), 4);
+const object = linkOf(new Uint8Array(32).fill(1));
+const otherObject = linkOf(Uint8Array.of(...new Uint8Array(31).fill(1), 2));
+const signedIdentity = linkOf(new Uint8Array(32).fill(3));
+const otherSignedIdentity = linkOf(Uint8Array.of(...new Uint8Array(31).fill(3), 4));
+
+const identityText = SigningText.fromIdentity(object);
+const otherIdentityText = SigningText.fromIdentity(otherObject);
+const objectText = SigningText.fromObject(object, signedIdentity);
+const objectTextByOther = SigningText.fromObject(object, otherSignedIdentity);
 
 export async function checkScheme(
   scheme: Scheme,
@@ -15,18 +22,18 @@ export async function checkScheme(
   reencoded: (signature: Uint8Array) => Uint8Array,
 ): Promise<readonly string[]> {
   const key: PublicKey = { scheme, bytes: signer.publicKey.bytes };
-  const alone = await signer.sign(digest);
-  const byIdentity = await signer.sign(digest, signedIdentity);
-  const twin = reencoded(alone);
+  const overIdentity = await signer.sign(identityText);
+  const overObject = await signer.sign(objectText);
+  const twin = reencoded(overIdentity);
   const rules: readonly (readonly [boolean, string])[] = [
-    [verify(key, digest, alone), "a signature does not verify"],
-    [verify(key, digest, byIdentity, signedIdentity), "a signature by a signed identity does not verify"],
-    [!verify(key, otherDigest, alone), "a signature verifies for another digest"],
-    [!verify(key, digest, byIdentity, otherSignedIdentity), "a signature verifies by another signed identity"],
-    [!verify(key, digest, byIdentity), "a signature by a signed identity verifies by none"],
-    [!verify(key, digest, alone, signedIdentity), "a signature by none verifies by a signed identity"],
-    [!equalBytes(twin, alone), "the reencoded signature is the signature itself"],
-    [!verify(key, digest, twin), "another encoding of a signature verifies"],
+    [verify(key, identityText, overIdentity), "a signature over an identity does not verify"],
+    [verify(key, objectText, overObject), "a signature over an object does not verify"],
+    [!verify(key, otherIdentityText, overIdentity), "a signature over an identity verifies for another"],
+    [!verify(key, objectTextByOther, overObject), "a signature over an object verifies by another signed identity"],
+    [!verify(key, identityText, overObject), "a signature over an object verifies for it as an identity"],
+    [!verify(key, objectText, overIdentity), "a signature over an identity verifies for it as an object"],
+    [!equalBytes(twin, overIdentity), "the reencoded signature is the signature itself"],
+    [!verify(key, identityText, twin), "another encoding of a signature verifies"],
   ];
   return rules.filter(([isKept]) => !isKept).map(([, violation]) => violation);
 }

@@ -3,7 +3,6 @@ import {
   BareLink,
   Blob,
   DataObject,
-  digestOf,
   encodeObject,
   type Link,
   ObjectValue,
@@ -26,6 +25,7 @@ import {
   isSameKey,
   type PublicKey,
   type SignedIdentityData,
+  SigningText,
   SoftwareSigner,
   signedIdentitySchema,
   solanaOffchain,
@@ -51,7 +51,7 @@ const signedFrom = async (root: SoftwareSigner, data: ValueMap) => {
   const blob = encodeIdentityBlob(data);
   const signedIdentityBlob = encodeSignedIdentityBlob({
     identity: new BareLink(blob.link),
-    signature: await root.sign(digestOf(blob.link)),
+    signature: await root.sign(SigningText.fromIdentity(blob.link)),
   });
   return { link: signedIdentityBlob.link, blobs: [signedIdentityBlob, blob] as const };
 };
@@ -162,7 +162,7 @@ describe("a signed identity", () => {
     signedIdentities.read(objectReading(blob, ...blobs));
   const signedBy = async (by: SoftwareSigner, identity = identities.encode(by.publicKey, { at: 0 })) => ({
     identity: Reference.fromBlob(identity.object),
-    signature: await by.sign(digestOf(identity.link)),
+    signature: await by.sign(SigningText.fromIdentity(identity.link)),
   });
 
   it("is not verified of an object written to another schema of the same fields, which the compiler checks", () => {
@@ -417,7 +417,7 @@ describe("an identity that follows another", () => {
     const first = await publish(root, { at: 1_000 });
     const forged = encodeSignedIdentityBlob({
       identity: Reference.fromBlob(first.identity.object),
-      signature: await signer(eip191, 9).sign(digestOf(first.identity.link)),
+      signature: await signer(eip191, 9).sign(SigningText.fromIdentity(first.identity.link)),
     });
     const rootKey = keys.encode(root.publicKey);
     const second = await signedFrom(root, {
@@ -448,7 +448,7 @@ describe("the implementation of the signed identity schema", () => {
     const blobs = await readClosureBlobs(object);
     const forgedBlob = encodeSignedIdentityBlob({
       identity: Reference.fromBlob(identity.object),
-      signature: await signer(ed25519, 9).sign(digestOf(identity.link)),
+      signature: await signer(ed25519, 9).sign(SigningText.fromIdentity(identity.link)),
     });
     await expect(read(forgedBlob, blobs)).rejects.toThrow(/did not sign/);
   });

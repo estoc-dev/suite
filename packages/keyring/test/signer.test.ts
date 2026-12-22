@@ -9,11 +9,12 @@ import {
   eip191,
   identityKit,
   isSameKey,
+  SigningText,
   SoftwareSigner,
   solanaOffchain,
   verify,
 } from "@estoc/identity";
-import { DataObject, type Link } from "@estoc/object";
+import { DataObject, type Link, linkOf } from "@estoc/object";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
@@ -24,7 +25,7 @@ import { GenerateKeyTask, signerFor } from "../src/index.ts";
 
 const schemes = [ed25519, eip191, solanaOffchain];
 const { keys, secretKeys } = identityKit;
-const digest = new Uint8Array(32).fill(7);
+const text = SigningText.fromIdentity(linkOf(new Uint8Array(32).fill(7)));
 
 const newQueryable = () => new TableQueryable(new Store(new BlobsBackend(nodeDatabase())));
 
@@ -64,7 +65,7 @@ describe("the signer for a key", () => {
     const signer = await storedKeys.signerFor(key.link);
     assert.exists(signer);
     expect(isSameKey(signer.publicKey, key)).toBe(true);
-    expect(verify(key, digest, await signer.sign(digest))).toBe(true);
+    expect(verify(key, text, await signer.sign(text))).toBe(true);
   });
 
   it("is undefined where the store records the Secret Key of another key and not of it", async () => {
@@ -88,7 +89,7 @@ describe("the signer for a key", () => {
     for (const key of generatedKeys) {
       const signer = await keysOpenedAgain.signerFor(key.link);
       assert.exists(signer);
-      expect(verify(key, digest, await signer.sign(digest))).toBe(true);
+      expect(verify(key, text, await signer.sign(text))).toBe(true);
     }
   });
 

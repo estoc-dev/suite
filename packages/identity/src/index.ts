@@ -26,5 +26,5 @@ export {
   signedIdentitySchema,
 } from "./signed-identity.ts";
 export { type Signer, SoftwareSigner } from "./signer.ts";
-export { signingText } from "./signing-text.ts";
+export { SigningText } from "./signing-text.ts";
 export { type WalletKey, type WalletKeys, walletKeySchema } from "./wallet-key.ts";

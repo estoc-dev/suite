@@ -27,6 +27,7 @@ import {
   type SignatureData,
   type SignedIdentity,
   type Signer,
+  SigningText,
   SoftwareSigner,
   signatureSchema,
   solanaOffchain,
@@ -212,7 +213,7 @@ describe("a signature by an agent", () => {
     expect(read.object.data.signature).toEqual(
       encodeSignatureBytes(
         key(ed25519, 3),
-        await signer(ed25519, 3).sign(digestOf(hello.link), digestOf(signedIdentity.link)),
+        await signer(ed25519, 3).sign(SigningText.fromObject(hello.link, signedIdentity.link)),
       ),
     );
   });
@@ -235,26 +236,27 @@ describe("a signature by an agent", () => {
     expect(isSameKey(read.key, key(ed25519, 2))).toBe(true);
   });
 
-  it.each<[string, (by: Uint8Array) => Promise<Uint8Array>]>([
+  it.each<[string, (text: SigningText) => Promise<Uint8Array>]>([
     [
       "a key that it names and its identity does not list",
-      async (by) => encodeSignatureBytes(key(ed25519, 4), await signer(ed25519, 4).sign(digestOf(hello.link), by)),
+      async (text) => encodeSignatureBytes(key(ed25519, 4), await signer(ed25519, 4).sign(text)),
     ],
     [
       "its agent, naming the same bytes in another scheme",
-      async (by) =>
-        encodeSignatureBytes(key(solanaOffchain, 3), await signer(ed25519, 3).sign(digestOf(hello.link), by)),
+      async (text) => encodeSignatureBytes(key(solanaOffchain, 3), await signer(ed25519, 3).sign(text)),
     ],
     [
       "its agent, naming another agent",
-      async (by) => encodeSignatureBytes(key(ed25519, 2), await signer(ed25519, 3).sign(digestOf(hello.link), by)),
+      async (text) => encodeSignatureBytes(key(ed25519, 2), await signer(ed25519, 3).sign(text)),
     ],
-    ["its agent, naming no key", (by) => signer(ed25519, 3).sign(digestOf(hello.link), by)],
+    ["its agent, naming no key", (text) => signer(ed25519, 3).sign(text)],
     ["no bytes", async () => new Uint8Array()],
   ])("is refused with the signature of %s", async (_, signatureBy) => {
     const signedIdentity = await publish(signer(ed25519), { agents: [key(ed25519, 2), key(ed25519, 3)] });
     const signature = await signatures.sign(hello, signer(ed25519, 3), signedIdentity);
-    const blob = rewriteSignature(signature, { signature: await signatureBy(digestOf(signedIdentity.link)) });
+    const blob = rewriteSignature(signature, {
+      signature: await signatureBy(SigningText.fromObject(hello.link, signedIdentity.link)),
+    });
     await expect(verifySignature(blob, identityOf(signature))).rejects.toThrow(/does not verify/);
   });
 
@@ -295,7 +297,7 @@ describe("what a signature signs", () => {
   it("is not the object alone, as a root signs an identity", async () => {
     const by = signer(ed25519);
     const signature = await sign(hello, by);
-    const bare = encodeSignatureBytes(by.publicKey, await by.sign(digestOf(hello.link)));
+    const bare = encodeSignatureBytes(by.publicKey, await by.sign(SigningText.fromIdentity(hello.link)));
     await expect(
       verifySignature(rewriteSignature(signature, { signature: bare }), identityOf(signature)),
     ).rejects.toThrow(/does not verify/);
@@ -359,8 +361,24 @@ describe("a signer", () => {
 
   it("gives no signature that does not verify for its key, though its identity lists the key that made it", async () => {
     const signedIdentity = await publish(root, { agents: [agent.publicKey] });
-    const wrong: Signer = { publicKey: agent.publicKey, sign: (digest, by) => root.sign(digest, by) };
+    const wrong: Signer = { publicKey: agent.publicKey, sign: (text) => root.sign(text) };
     await expect(signatures.sign(hello, wrong, signedIdentity)).rejects.toThrow(/does not verify/);
+  });
+
+  it("is not asked to sign an object given as bytes with nothing that reads what it links to", async () => {
+    const signedIdentity = await publish(root, { at: 0 });
+    const signedTexts: SigningText[] = [];
+    const recording: Signer = {
+      publicKey: root.publicKey,
+      sign: (text) => {
+        signedTexts.push(text);
+        return root.sign(text);
+      },
+    };
+    await expect(signatures.sign(new Blob(hello.bytes), recording, signedIdentity)).rejects.toThrow(
+      `${hello.link} is an object, and is given as bytes`,
+    );
+    expect(signedTexts).toEqual([]);
   });
 
   it("signs by the identity versions that list its key, and by none before it was listed or after it was removed", async () => {

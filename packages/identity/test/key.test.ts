@@ -1,8 +1,18 @@
+import { linkOf } from "@estoc/object";
 import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { describe, expect, it } from "vitest";
-import { ed25519, eip191, isSameKey, type PublicKey, SoftwareSigner, solanaOffchain, verify } from "../src/index.ts";
+import {
+  ed25519,
+  eip191,
+  isSameKey,
+  type PublicKey,
+  SigningText,
+  SoftwareSigner,
+  solanaOffchain,
+  verify,
+} from "../src/index.ts";
 
-const digest = Uint8Array.from({ length: 32 }, (_, i) => i);
+const text = SigningText.fromIdentity(linkOf(Uint8Array.from({ length: 32 }, (_, i) => i)));
 const ed25519Signer = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
 const secp256k1Signer = SoftwareSigner.fromSecretKey(eip191, new Uint8Array(32).fill(1));
 
@@ -11,12 +21,12 @@ describe("a key whose public key is not in its scheme's form", () => {
     const compressed = secp256k1Signer.publicKey.bytes;
     const uncompressed = secp256k1.Point.fromBytes(compressed).toBytes(false);
     const key: PublicKey = { scheme: eip191, bytes: uncompressed };
-    expect(verify(key, digest, await secp256k1Signer.sign(digest))).toBe(false);
+    expect(verify(key, text, await secp256k1Signer.sign(text))).toBe(false);
   });
 
   it("verifies nothing with a public key of the length another scheme uses", async () => {
     const key: PublicKey = { scheme: ed25519, bytes: secp256k1Signer.publicKey.bytes };
-    expect(verify(key, digest, await ed25519Signer.sign(digest))).toBe(false);
+    expect(verify(key, text, await ed25519Signer.sign(text))).toBe(false);
   });
 
   it("verifies nothing, without throwing, with bytes that are not a point on the curve", () => {
@@ -26,13 +36,13 @@ describe("a key whose public key is not in its scheme's form", () => {
       { scheme: ed25519, bytes: new Uint8Array(32).fill(0xff) },
       { scheme: eip191, bytes: Uint8Array.of(0x02, ...new Uint8Array(32).fill(0xff)) },
     ];
-    for (const key of offCurve) expect(verify(key, digest, signature)).toBe(false);
+    for (const key of offCurve) expect(verify(key, text, signature)).toBe(false);
   });
 
   it("verifies nothing with an Ed25519 public key of small order", () => {
     const neutral = Uint8Array.of(1, ...new Uint8Array(31));
     const anyMessage = Uint8Array.of(...neutral, ...new Uint8Array(32));
-    expect(verify({ scheme: ed25519, bytes: neutral }, digest, anyMessage)).toBe(false);
+    expect(verify({ scheme: ed25519, bytes: neutral }, text, anyMessage)).toBe(false);
   });
 });
 

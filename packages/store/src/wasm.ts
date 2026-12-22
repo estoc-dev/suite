@@ -103,15 +103,15 @@ class WasmConnection implements SqliteConnection {
     );
   }
 
-  attach(schemaName: string, database?: SqliteDatabase): void {
-    if (database !== undefined && !(database instanceof WasmDatabase))
+  attach(schemaName: string, database: SqliteDatabase): void {
+    if (!(database instanceof WasmDatabase))
       throw new Error("the database to attach is not one that `wasmMemoryDatabase` or `openOriginDirectory` gave");
     // why: where what is made of its databases fails, a directory closes the connections it opened and has
     // no way to close another. One opened on a database in memory, besides, was not told to keep its locks
     // on the files it attaches, as those of a directory need.
-    if (database?.directory !== undefined && database.directory !== this.#directory)
+    if (database.directory !== undefined && database.directory !== this.#directory)
       throw new Error("the database to attach is of a directory, and the connection was not opened in it");
-    this.run("ATTACH DATABASE ? AS ?", [database?.name ?? memoryName, schemaName]);
+    this.run("ATTACH DATABASE ? AS ?", [database.name, schemaName]);
   }
 
   get isInTransaction(): boolean {
@@ -182,8 +182,6 @@ function pathsInPoolOf(fileName: string): string[] {
   return [path, `${path}-journal`, `${path}-wal`];
 }
 
-const memoryName = ":memory:";
-
 class WasmDatabase implements SqliteDatabase {
   readonly name: string;
   readonly directory: DirectoryInPool | undefined;
@@ -241,7 +239,7 @@ type DatabasesNamed<Names extends readonly string[]> = { readonly [At in keyof N
 
 export async function wasmMemoryDatabase(): Promise<SqliteDatabase> {
   const sqlite3 = await sqlite();
-  return new WasmDatabase(memoryName, undefined, (database) => new WasmConnection(sqlite3, database));
+  return new WasmDatabase(":memory:", undefined, (database) => new WasmConnection(sqlite3, database));
 }
 
 /**

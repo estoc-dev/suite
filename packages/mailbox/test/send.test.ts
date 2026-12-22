@@ -2,7 +2,7 @@ import { Closure, DataObject, encodeObject, Reference } from "@estoc/object";
 import { ascending, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
-import { nodeDatabase } from "@estoc/store/node";
+import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { perform, ReceiveBundleTask, Tasks } from "@estoc/task";
 import { describe, expect, it } from "vitest";
@@ -24,7 +24,7 @@ const bob = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(2));
 
 async function prepareSender() {
   const network = new MemoryNetwork();
-  const queryable = new TableQueryable(new Store(new BlobsBackend(nodeDatabase())));
+  const queryable = new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
   const queue = network.queue();
   const mailbox = queue.mailbox(bob.publicKey);
   await tasksAt(queryable).run(new ReceiveBundleTask(mailbox));
@@ -163,7 +163,7 @@ describe("the recorded Outbounds of a store", () => {
       encodeObject(send.requestSchema, { root: outbound, mailbox: request.data.mailbox }),
     );
 
-    const receiver = new TableQueryable(new Store(new BlobsBackend(nodeDatabase())));
+    const receiver = new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
     await tasksAt(receiver).run(new ReceiveBundleTask((await bob.open(queue.takeOne())).root));
     expect(
       new DataObject(await (await receiver.store.snapshot()).readObject(outbound.link), outboundSchema).data.bundle

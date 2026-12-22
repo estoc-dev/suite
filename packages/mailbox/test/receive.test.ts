@@ -3,7 +3,7 @@ import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { BareLink, DataObject, encodeObject, Reference } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
-import { nodeDatabase } from "@estoc/store/node";
+import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { inboundSchema, perform, Tasks } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
@@ -21,7 +21,7 @@ const signature = await signatures.sign(hello, alice, await publish(alice, { at:
 const signatureBlobs = await readClosureBlobs(signature.object);
 
 async function openReceiver(network = new MemoryNetwork()) {
-  const queryable = new TableQueryable(new Store(new BlobsBackend(nodeDatabase())));
+  const queryable = new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
   let latestTime = 1000;
   const tasks = new Tasks(queryable, () => ++latestTime);
   const queue = network.queue();

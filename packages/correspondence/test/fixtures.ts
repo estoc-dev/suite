@@ -5,7 +5,7 @@ import { peopleFunctions } from "@estoc/people";
 import { ascending, FunctionTable, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
-import { nodeDatabase } from "@estoc/store/node";
+import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { ReceiveBundleTask, Tasks } from "@estoc/task";
 import { cardSchema, contactSchema, contacts, givenCards, messages, writtenCards } from "../src/index.ts";
@@ -16,7 +16,11 @@ export const { signatures } = identityKit;
 export const secretKey = (fill: number) => identityKit.secretKeys.encode(ed25519, new Uint8Array(32).fill(fill));
 
 export const newQueryable = (): Queryable =>
-  new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
+  new TableQueryable(
+    new Store(new BlobsBackend(nodeMemoryDatabase())),
+    nodeMemoryDatabase(),
+    new FunctionTable(peopleFunctions),
+  );
 
 export const tasksOver = (queryable: Queryable, at = 1_000): Tasks => new Tasks(queryable, () => at);
 

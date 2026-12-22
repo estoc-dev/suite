@@ -17,8 +17,8 @@ if (database === undefined || pages === undefined || rest.length > 0) {
   // to give other rows of the same blobs.
   const queryable = new TableQueryable(
     new Store(new BlobsBackend(nodeDatabase(database))),
-    new FunctionTable(explorerApp.functions),
     nodeDatabase(`${database}-tables`),
+    new FunctionTable(explorerApp.functions),
   );
   const runtime = new Runtime(queryable, explorerApp);
   const server = await serve(runtime, pages, Number(port));

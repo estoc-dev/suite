@@ -7,7 +7,7 @@ import { createIdentity } from "@estoc/keyring";
 import { type DataObject, type Link, Reference } from "@estoc/object";
 import { FunctionTable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
-import { nodeDatabase } from "@estoc/store/node";
+import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { startCarrier, terms } from "../../carrier/test/fixtures.ts";
@@ -20,7 +20,8 @@ const offeredTerms: MailboxTerms = { ...terms, quotaBytes: 1 << 20, messageLimit
 
 function pageOfChat(): Client {
   const queryable = new TableQueryable(
-    new Store(new BlobsBackend(nodeDatabase())),
+    new Store(new BlobsBackend(nodeMemoryDatabase())),
+    nodeMemoryDatabase(),
     new FunctionTable(chatApp.functions),
   );
   const { port1, port2 } = new MessageChannel();

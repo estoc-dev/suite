@@ -28,10 +28,9 @@ export interface SqliteConnection {
   /**
    * - must: attach under `schemaName` no file but the one that `database.open()` opens, and refuse a
    *   `database` whose file this connection would look for elsewhere than `open()` does.
-   * - must: where `database` opens one in memory, or none is given, attach a database in memory that nothing
-   *   else reads.
+   * - must: where `database` opens one in memory, attach a database in memory that nothing else reads.
    */
-  attach(schemaName: string, database?: SqliteDatabase): void;
+  attach(schemaName: string, database: SqliteDatabase): void;
   defineFunctionNamed(name: string, resultOf: (values: readonly SqliteValue[]) => SqliteValue): void;
   readonly isInTransaction: boolean;
   close(): void;
@@ -123,7 +122,7 @@ export function limitOf(stretch: Stretch | undefined): Sql {
 export function attachDerivedDatabase(
   connection: SqliteConnection,
   schemaName: string,
-  database: SqliteDatabase | undefined,
+  database: SqliteDatabase,
   tables: readonly Sql[],
 ): void {
   connection.attach(schemaName, database);

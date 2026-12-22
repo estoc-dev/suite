@@ -10,7 +10,7 @@ import {
 import { ascending, FunctionTable, NamedFunction, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
-import { nodeDatabase } from "@estoc/store/node";
+import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { recordedWrittenObjects, writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
@@ -45,7 +45,8 @@ const headsOfItems: HeadIndex = writtenObjects.rowsOfFunction(headsOfEachItem);
 
 const newQueryable = (...functions: readonly NamedFunction<SchemaObject>[]) =>
   new TableQueryable(
-    new Store(new BlobsBackend(nodeDatabase())),
+    new Store(new BlobsBackend(nodeMemoryDatabase())),
+    nodeMemoryDatabase(),
     new FunctionTable([headsOfEachSeries, headsOfEachItem, ...functions]),
   );
 

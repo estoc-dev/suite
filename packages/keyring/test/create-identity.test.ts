@@ -4,7 +4,7 @@ import { peopleFunctions } from "@estoc/people";
 import { FunctionTable, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
-import { nodeDatabase } from "@estoc/store/node";
+import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { earliestArrivals, perform, Tasks, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
@@ -17,7 +17,11 @@ const note = encodeObject(schema("Note", { text: string() }), { text: "hello" })
 const NOW = 1_700_000_000_000;
 
 const newQueryable = () =>
-  new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
+  new TableQueryable(
+    new Store(new BlobsBackend(nodeMemoryDatabase())),
+    nodeMemoryDatabase(),
+    new FunctionTable(peopleFunctions),
+  );
 const tasksOver = (queryable: Queryable, tellRevision?: (revision: number) => void) =>
   new Tasks(queryable, () => NOW, tellRevision);
 

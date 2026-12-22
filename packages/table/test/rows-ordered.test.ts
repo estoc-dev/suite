@@ -7,7 +7,7 @@ import { heldRowsInOrder, toHere, toThere } from "../../query/test/rows-held.ts"
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { TableQueryable } from "../src/index.ts";
 
-const queryableOn = (store: SqliteStore) => new TableQueryable(store);
+const queryableOn = (store: SqliteStore) => new TableQueryable(store, memoryDatabase());
 
 describe("the rows a table queryable puts in order", () => {
   it("go by an integer in the order of the numbers, those below zero first", async () => {

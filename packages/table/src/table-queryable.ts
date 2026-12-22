@@ -31,9 +31,9 @@ export class TableQueryable implements Queryable {
   readonly store: Store;
   readonly #backend: TablesBackend;
 
-  constructor(store: SqliteStore, functions: FunctionTable = new FunctionTable([]), database?: SqliteDatabase) {
+  constructor(store: SqliteStore, database: SqliteDatabase, functions: FunctionTable = new FunctionTable([])) {
     this.store = store;
-    this.#backend = new TablesBackend(store, functions, database);
+    this.#backend = new TablesBackend(store, database, functions);
   }
 
   readsAt(snapshot: Snapshot): SnapshotReads {

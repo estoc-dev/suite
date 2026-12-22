@@ -13,7 +13,7 @@ import {
 import { type Queryable, QueryableSnapshot, recordedStatements } from "@estoc/query";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch, recordSchema, Store } from "@estoc/store";
-import { nodeDatabase } from "@estoc/store/node";
+import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { inboundSchema, ReceiveBundleTask, Tasks } from "@estoc/task";
 import { assert, describe, expect, expectTypeOf, it } from "vitest";
@@ -43,7 +43,7 @@ const bob = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(2));
 
 async function postAt(
   network: MemoryNetwork,
-  queryable = new TableQueryable(new Store(new BlobsBackend(nodeDatabase()))),
+  queryable = new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase()),
 ) {
   let now = 1000;
   return { queryable, post: new Post(new Tasks(queryable, () => now++), { transports: [network.transport] }) };
@@ -53,8 +53,8 @@ async function handOver({ queryable }: { readonly queryable: Queryable }, mailbo
   await tasksAt(queryable).run(new ReceiveBundleTask(mailbox));
 }
 
-async function prepareSender(network: MemoryNetwork, backend = new BlobsBackend(nodeDatabase())) {
-  const at = await postAt(network, new TableQueryable(new Store(backend)));
+async function prepareSender(network: MemoryNetwork, backend = new BlobsBackend(nodeMemoryDatabase())) {
+  const at = await postAt(network, new TableQueryable(new Store(backend), nodeMemoryDatabase()));
   const queue = network.queue();
   return { ...at, queue, mailbox: queue.mailbox(bob.publicKey) };
 }
@@ -65,8 +65,8 @@ async function mailboxGivenWithout(absentLink: Link<unknown>, mailbox: DataObjec
   return new DataObject(decodeBundle(encodeBundle(mailbox.link, givenBlobs)).root, mailboxSchema);
 }
 
-async function openReceiver(network: MemoryNetwork, backend = new BlobsBackend(nodeDatabase())) {
-  const at = await postAt(network, new TableQueryable(new Store(backend)));
+async function openReceiver(network: MemoryNetwork, backend = new BlobsBackend(nodeMemoryDatabase())) {
+  const at = await postAt(network, new TableQueryable(new Store(backend), nodeMemoryDatabase()));
   const queue = network.queue();
   const key = await MailboxKey.generate();
   const inbox = await at.post.openInbox(key, queue.transport);
@@ -183,7 +183,7 @@ describe("an outbox", () => {
       override get(link: Link<unknown>): Promise<Blob | undefined> {
         return link === lostLink ? Promise.resolve(undefined) : super.get(link);
       }
-    })(nodeDatabase());
+    })(nodeMemoryDatabase());
     const network = new MemoryNetwork();
     const { queryable, post, queue, mailbox } = await prepareSender(network, backend);
     await queryable.store.commit({ roots: [signature.object] });
@@ -248,8 +248,8 @@ describe("an inbox", () => {
       override put(blobs: Iterable<Blob>): Promise<number> {
         return writesLeft-- > 0 ? super.put(blobs) : Promise.reject(new Error("the disk is full"));
       }
-    })(nodeDatabase());
-    const { queryable, post } = await postAt(network, new TableQueryable(new Store(backend)));
+    })(nodeMemoryDatabase());
+    const { queryable, post } = await postAt(network, new TableQueryable(new Store(backend), nodeMemoryDatabase()));
 
     const inbox = await post.openInbox(await MailboxKey.generate(), network.queue().transport);
     expect(await recordedIn(queryable)).toEqual([inbox.key, inbox.mailbox].sort());
@@ -321,7 +321,7 @@ describe("an inbox", () => {
       override put(blobs: Iterable<Blob>): Promise<number> {
         return isDiskFull ? Promise.reject(new Error("the disk is full")) : super.put(blobs);
       }
-    })(nodeDatabase());
+    })(nodeMemoryDatabase());
     const { queryable, queue, inbox } = await openReceiver(network, backend);
     await sendTo(network, queryable, inbox.mailbox);
     const ciphertext = queue.takeOne();
@@ -355,11 +355,11 @@ describe("an inbox", () => {
   });
 
   it("is opened at a transport object read of another store, in a store that holds nothing of it, and is made again from its key", async () => {
-    const elsewhere = new Store(new BlobsBackend(nodeDatabase()));
+    const elsewhere = new Store(new BlobsBackend(nodeMemoryDatabase()));
     const written = encodeObject(httpTransport.schema, { url: "https://mail.example/inbox" });
     await elsewhere.commit({ roots: [written] });
     const transport = await (await elsewhere.snapshot()).readObject(written.link);
-    const queryable = new TableQueryable(new Store(new BlobsBackend(nodeDatabase())));
+    const queryable = new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
     const post = new Post(tasksAt(queryable), { transports: [httpTransport] });
 
     const inbox = await post.openInbox(await MailboxKey.generate(), transport);

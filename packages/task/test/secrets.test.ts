@@ -17,7 +17,11 @@ const recordedKeys = rowsOverObjects(recordedStatements, keySchema, keySchema, (
 
 describe("ReceiveBundleTask", () => {
   it("keeps a bundle that holds a Secret and what links to it, which records no key", async () => {
-    const queryable = new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
+    const queryable = new TableQueryable(
+      new Store(new BlobsBackend(memoryDatabase())),
+      memoryDatabase(),
+      functionsMade(),
+    );
     const secret = secretOf(7);
     const key = keyTo(secret, "a");
     const bundle = decodeBundle(encodeBundle(key.link, [key, secret, keySchema, schemaRoot, secretSchema, schemaRoot]));

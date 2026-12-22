@@ -1,5 +1,6 @@
 import { beforeEach, describe, vi } from "vitest";
 import { describeRowsReadOf } from "../../query/test/rows-read.ts";
+import { memoryDatabase } from "../../store/test/databases.ts";
 import { TableQueryable } from "../src/index.ts";
 import { tableOf } from "../src/node-tables.ts";
 import { noTable, rebuiltTableOfEach, updatedTableOfEachThatCan } from "./table-choices.ts";
@@ -10,7 +11,8 @@ beforeEach(() => {
   vi.mocked(tableOf).mockReset();
 });
 
-const describeRowsRead = () => describeRowsReadOf((store, functions) => new TableQueryable(store, functions));
+const describeRowsRead = () =>
+  describeRowsReadOf((store, functions) => new TableQueryable(store, memoryDatabase(), functions));
 
 describeRowsRead();
 

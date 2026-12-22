@@ -11,8 +11,6 @@ const sqliteNameOf = (path: string): string => {
   return `file:${path.startsWith("/") ? "//" : "./"}${escapedPath}`;
 };
 
-const memoryName = ":memory:";
-
 class NodeDatabase implements SqliteDatabase {
   readonly name: string;
 
@@ -37,10 +35,10 @@ class NodeConnection implements SqliteConnection {
     return this.#database.prepare(statement).all(...values) as Record<string, SqliteValue>[];
   }
 
-  attach(schemaName: string, database?: SqliteDatabase): void {
-    if (database !== undefined && !(database instanceof NodeDatabase))
-      throw new Error("the database to attach is not one that `nodeDatabase` gave");
-    this.run("ATTACH DATABASE ? AS ?", [database?.name ?? memoryName, schemaName]);
+  attach(schemaName: string, database: SqliteDatabase): void {
+    if (!(database instanceof NodeDatabase))
+      throw new Error("the database to attach is not one that `nodeDatabase` or `nodeMemoryDatabase` gave");
+    this.run("ATTACH DATABASE ? AS ?", [database.name, schemaName]);
   }
 
   defineFunctionNamed(name: string, resultOf: (values: readonly SqliteValue[]) => SqliteValue): void {
@@ -57,5 +55,6 @@ class NodeConnection implements SqliteConnection {
   }
 }
 
-export const nodeDatabase = (path?: string): SqliteDatabase =>
-  new NodeDatabase(path === undefined ? memoryName : sqliteNameOf(path));
+export const nodeDatabase = (path: string): SqliteDatabase => new NodeDatabase(sqliteNameOf(path));
+
+export const nodeMemoryDatabase = (): SqliteDatabase => new NodeDatabase(":memory:");

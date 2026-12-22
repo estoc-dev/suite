@@ -3,7 +3,7 @@ import { type DataObject, encodeObject, Reference, TaggedObject } from "@estoc/o
 import { ascending, FunctionTable, heldBlobs, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
-import { nodeDatabase } from "@estoc/store/node";
+import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
@@ -54,7 +54,11 @@ type HeldObject = TaggedObject | { readonly object: TaggedObject };
 const objectOf = (held: HeldObject): TaggedObject => (held instanceof TaggedObject ? held : held.object);
 
 const emptyQueryable = () =>
-  new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
+  new TableQueryable(
+    new Store(new BlobsBackend(nodeMemoryDatabase())),
+    nodeMemoryDatabase(),
+    new FunctionTable(peopleFunctions),
+  );
 
 async function write(queryable: Queryable, ...held: readonly HeldObject[]): Promise<void> {
   await queryable.store.commit({ roots: held.map(objectOf) });

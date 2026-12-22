@@ -8,7 +8,7 @@ import type { FilledTable } from "./filled-tables.ts";
 import { sqlRowsOfGroup, sqlRowsPutTogether } from "./groups.ts";
 import { sqlRowsJoined, sqlRowsJoinedBySame, sqlRowsReached } from "./joins.ts";
 import { sqlRowsKept } from "./kept-rows.ts";
-import { sqlRowsAndMissingBlobs } from "./missing-blobs.ts";
+import { sqlMissingBlobs, sqlRowsTellingMissingLinks } from "./missing-blobs.ts";
 import { sqlBlobsOf, sqlLinked } from "./object-functions.ts";
 import { sqlRowsOrdered } from "./ordering.ts";
 import { sqlLinkRows, sqlMembersOf, sqlRowsOfFunction } from "./rows-of-collection.ts";
@@ -63,10 +63,27 @@ export class Statement {
     return sql`WITH ${this.#sqlDefiningRows()} SELECT ${columns} FROM ${nameOfRows}`;
   }
 
-  sqlReadingWithMissingBlobs(rows: Rows<SchemaObject>, schemas: readonly Blob[]): Sql {
-    const closedRows = this.#closedRowsOf(rows);
-    const rowsAndMissingBlobs = sqlRowsAndMissingBlobs(rows.rowSchema, closedRows, schemas, this.revisions.upTo);
-    return sql`WITH ${this.#sqlDefiningRows()} SELECT * FROM (${rowsAndMissingBlobs})`;
+  sqlReadingRows(rows: Rows<SchemaObject>, schemas: readonly Blob[]): Sql {
+    const sqlRows = sql`SELECT * FROM ${this.nameRows(rows)}`;
+    const rowsTellingMissingLinks = sqlRowsTellingMissingLinks(rows.rowSchema, sqlRows, schemas, this.revisions.upTo);
+    return sql`WITH ${this.#sqlDefiningRows()} SELECT * FROM (${rowsTellingMissingLinks})`;
+  }
+
+  /**
+   * - why: the rows of each collection are put in a table of their own and not named in the statement that reads
+   *   them all, since SQLite copies what is named into each place that reads it, and refuses too many copies.
+   * - must: run what `sqlDroppingRowsPut` gives after these, in the same transaction.
+   */
+  sqlPuttingRowsAndReadingMissingBlobs(rows: Rows<SchemaObject>, schemas: readonly Blob[]): Sql[] {
+    const missingBlobs = sqlMissingBlobs(rows.rowSchema, this.#closedRowsOf(rows), schemas, this.revisions.upTo);
+    const sqlPuttingRows = [...this.#namedRows.values()].map(
+      ({ name, definition }) => sql`CREATE TABLE temp.${name} AS ${definition}`,
+    );
+    return [...sqlPuttingRows, missingBlobs];
+  }
+
+  get sqlDroppingRowsPut(): Sql[] {
+    return [...this.#namedRows.values()].map(({ name }) => sql`DROP TABLE temp.${name}`);
   }
 
   nameTable(table: FilledTable): Sql {

@@ -135,4 +135,14 @@ describe.each([
     const pointersAsBlobs: Blobs = pointers;
     await expectMissing(heldBlobs.union(pointersAsBlobs).linkRows(), await hold(cardOf(1, here)), [pointerTo(here)]);
   });
+
+  it("are read where each of many collections reads the one before it twice", async () => {
+    const joinedWithItself = (rows: typeof pointers) =>
+      rows
+        .rowsJoinedWhere(rows, (sides) => [sides.same("to", "to")])
+        .rowsTaking(pointer, (taking) => [taking.fieldAt("to", "left", "to")]);
+    const pointersJoined = Array.from({ length: 10 }).reduce(joinedWithItself, pointers);
+    const pointingRows = pointersJoined.rowsTaking(pointing, (taking) => [taking.link("pointer")]);
+    await expectMissing(pointingRows, await hold(cardOf(1, here)), [pointerTo(here)]);
+  });
 });

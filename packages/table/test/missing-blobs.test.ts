@@ -101,7 +101,7 @@ describe.each([
     expect(linksOf(rowsOfUnion)).toEqual(linksOf(rowsOfEach));
   });
 
-  it("are a row that is filtered out, where a row that is not links to it", async () => {
+  it("include a filtered-out row when a returned row links to it", async () => {
     const snapshot = await hold(cardOf(1, here));
     const linkRows = heldBlobs.linkRows();
     const linkRowOfCard = encodeObject(linkSchema(), { link: Reference.fromBlob(cardOf(1, here)) });
@@ -182,7 +182,7 @@ describe.each([
     await expectMissing(pointingRows, await hold(cardOf(1, here)), [pointerTo(here)]);
   });
 
-  it("are the rows that each side of a left join links to, and none where no row is on the right", async () => {
+  it("include the left target for both rows and the right target only for the matched row", async () => {
     const moments = cards.rowsTaking(moment, (taking) => [taking.field("at", "at")]);
     const timedPointers = cards.rowsTaking(timedPointer, (taking) => [
       taking.field("at", "at"),

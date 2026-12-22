@@ -1,8 +1,10 @@
-import { Blob, DecodedObject, ObjectValue, objectFormat, SchemaObject } from "@estoc/object";
+import { Blob, DecodedObject, ObjectValue, objectFormat, type SchemaObject } from "@estoc/object";
 import { type Blobs, requireRows } from "@estoc/query";
 import {
   joined,
   readBytes,
+  readLink,
+  readText,
   type Sql,
   type SqliteConnection,
   type SqliteValue,
@@ -12,13 +14,14 @@ import {
 import { columnOf, fieldNamesOf } from "./columns.ts";
 import { valueKeptAs } from "./field-value.ts";
 
-function encodeRow([schemaBytes, ...fieldValues]: readonly SqliteValue[]): Blob {
-  const rowSchema = new SchemaObject(new Blob(readBytes(schemaBytes)));
-  const members = fieldNamesOf(rowSchema).flatMap((fieldName, at) => {
+function encodeRow([schemaLink, fieldsText, ...fieldValues]: readonly SqliteValue[]): Blob {
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: `sqlOfRow` writes the fields of a schema here.
+  const fields = JSON.parse(readText(fieldsText)) as SchemaObject["fields"];
+  const members = Object.entries(fields).flatMap(([fieldName, field], at) => {
     const fieldValue = fieldValues[at] ?? null;
-    return fieldValue === null ? [] : [[fieldName, valueKeptAs(rowSchema, fieldName, fieldValue)] as const];
+    return fieldValue === null ? [] : [[fieldName, valueKeptAs(field, fieldValue)] as const];
   });
-  return new Blob(objectFormat.encode(new ObjectValue(rowSchema.link, Object.fromEntries(members))));
+  return new Blob(objectFormat.encode(new ObjectValue(readLink(schemaLink), Object.fromEntries(members))));
 }
 
 const [linkOfObject, bytesOfObject, linksOfBytes] = ["link_of_object", "bytes_of_object", "links_of_bytes"] as const;
@@ -32,8 +35,9 @@ export function defineObjectFunctionsOn(connection: SqliteConnection): void {
 }
 
 function sqlOfRow(functionName: string, rowSchema: SchemaObject, row: Sql): Sql {
-  const fields = fieldNamesOf(rowSchema).map((fieldName) => sql`, ${row}.${columnOf(fieldName)}`);
-  return sql`${verbatim(functionName)}(${rowSchema.bytes} ${joined(fields, "")})`;
+  const fieldValues = fieldNamesOf(rowSchema).map((fieldName) => sql`, ${row}.${columnOf(fieldName)}`);
+  const fieldsText = JSON.stringify(rowSchema.fields);
+  return sql`${verbatim(functionName)}(${rowSchema.link}, ${fieldsText} ${joined(fieldValues, "")})`;
 }
 
 /**

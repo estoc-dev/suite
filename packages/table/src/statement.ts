@@ -8,7 +8,7 @@ import type { FilledTable } from "./filled-tables.ts";
 import { sqlRowsOfGroup, sqlRowsPutTogether } from "./groups.ts";
 import { sqlRowsJoined, sqlRowsJoinedBySame, sqlRowsReached } from "./joins.ts";
 import { sqlRowsKept } from "./kept-rows.ts";
-import { sqlRowsAndMissingBlobs } from "./missing-blobs.ts";
+import { sqlMissingBlobs, sqlRowsTellingMissingLinks } from "./missing-blobs.ts";
 import { sqlBlobsOf, sqlLinked } from "./object-functions.ts";
 import { sqlRowsOrdered } from "./ordering.ts";
 import { sqlLinkRows, sqlMembersOf, sqlRowsOfFunction } from "./rows-of-collection.ts";
@@ -20,13 +20,18 @@ export interface RevisionRange {
   readonly upTo: number;
 }
 
+export interface ReadingOfTemporaryTables {
+  readonly sqlCreatingTables: readonly Sql[];
+  readonly sqlReading: Sql;
+  readonly sqlDroppingTables: readonly Sql[];
+}
+
 interface NamedRows {
   readonly rows: Blobs;
   readonly name: Sql;
   readonly definition: Sql;
 }
 
-/** why: a collection read in several places is named once, so SQLite can work its rows out once for all of them. */
 export class Statement {
   readonly revisions: RevisionRange;
   readonly functions: FunctionTable;
@@ -63,10 +68,24 @@ export class Statement {
     return sql`WITH ${this.#sqlDefiningRows()} SELECT ${columns} FROM ${nameOfRows}`;
   }
 
-  sqlReadingWithMissingBlobs(rows: Rows<SchemaObject>, schemas: readonly Blob[]): Sql {
-    const closedRows = this.#closedRowsOf(rows);
-    const rowsAndMissingBlobs = sqlRowsAndMissingBlobs(rows.rowSchema, closedRows, schemas, this.revisions.upTo);
-    return sql`WITH ${this.#sqlDefiningRows()} SELECT * FROM (${rowsAndMissingBlobs})`;
+  sqlReadingRows(rows: Rows<SchemaObject>, schemas: readonly Blob[]): Sql {
+    const sqlRows = sql`SELECT * FROM ${this.nameRows(rows)}`;
+    const rowsTellingMissingLinks = sqlRowsTellingMissingLinks(rows.rowSchema, sqlRows, schemas, this.revisions.upTo);
+    return sql`WITH ${this.#sqlDefiningRows()} SELECT * FROM (${rowsTellingMissingLinks})`;
+  }
+
+  /**
+   * why: the rows of each collection are put in a table of their own and not named in the statement that reads
+   * them all, since SQLite copies what is named into each place that reads it, and refuses too many copies.
+   */
+  sqlReadingMissingBlobs(rows: Rows<SchemaObject>, schemas: readonly Blob[]): ReadingOfTemporaryTables {
+    const sqlReading = sqlMissingBlobs(rows.rowSchema, this.#closedRowsOf(rows), schemas, this.revisions.upTo);
+    const namedRows = [...this.#namedRows.values()];
+    return {
+      sqlCreatingTables: namedRows.map(({ name, definition }) => sql`CREATE TABLE temp.${name} AS ${definition}`),
+      sqlReading,
+      sqlDroppingTables: namedRows.map(({ name }) => sql`DROP TABLE temp.${name}`),
+    };
   }
 
   nameTable(table: FilledTable): Sql {

@@ -1,5 +1,13 @@
-import { BareLink, type Item, isValueList, itemsOf, type Link, type SchemaObject, type Value } from "@estoc/object";
-import { fieldOf } from "@estoc/query";
+import {
+  BareLink,
+  type Field,
+  type Item,
+  isValueList,
+  itemsOf,
+  type Link,
+  type SchemaObject,
+  type Value,
+} from "@estoc/object";
 import { readLink, readText, type SqliteValue } from "@estoc/store/sqlite";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 
@@ -43,8 +51,7 @@ export function fieldValueOf(rowSchema: SchemaObject, name: string, value: Value
 }
 
 /** why: a link is given bare, as a table keeps the link and not the blob it leads to. */
-export function valueKeptAs(rowSchema: SchemaObject, name: string, fieldValue: FieldValue): Value {
-  const field = fieldOf(rowSchema, name);
+export function valueKeptAs(field: Field, fieldValue: FieldValue): Value {
   const items = itemsOf(field);
   if (items !== undefined)
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: `fieldValueOf` keeps a list as a JSON array of what `jsonItemOf` gives.

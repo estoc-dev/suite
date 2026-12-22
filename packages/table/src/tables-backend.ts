@@ -69,24 +69,26 @@ export class TablesBackend {
   /** must: `snapshot` is of the store that this was made on. */
   async rowsOf(rows: Rows<SchemaObject>, snapshot: Snapshot): Promise<RowsRead> {
     const schemas = collectSchemas(rows);
-    const blobs = await this.#read(rows, snapshot, (statement) => statement.sqlReadingWithMissingBlobs(rows, schemas));
-    return {
-      rows: blobs.filter(({ isRow }) => isRow === 1).map(readBlobKept),
-      schemas,
-      missingBlobs: blobs.filter(({ isRow }) => isRow === 0).map(readBlobKept),
-    };
+    const rowsRead = await this.#read(rows, snapshot, (statement) => [statement.sqlReadingRows(rows, schemas)]);
+    const isAnyLinkMissing = rowsRead.some(({ isLinkMissing }) => isLinkMissing === 1);
+    const missingBlobs = isAnyLinkMissing
+      ? await this.#read(rows, snapshot, (statement) => this.#sqlReadingMissingBlobs(statement, rows, schemas))
+      : [];
+    return { rows: rowsRead.map(readBlobKept), schemas, missingBlobs: missingBlobs.map(readBlobKept) };
   }
 
   /** must: `snapshot` is of the store that this was made on. */
   async rowCountOf(rows: Blobs, snapshot: Snapshot): Promise<number> {
-    const [countRow] = await this.#read(rows, snapshot, (statement) => statement.sqlReading(sql`count(*) AS rowCount`));
+    const [countRow] = await this.#read(rows, snapshot, (statement) => [
+      statement.sqlReading(sql`count(*) AS rowCount`),
+    ]);
     return readNumber(countRow?.rowCount);
   }
 
   async #read(
     rows: Blobs,
     snapshot: Snapshot,
-    sqlReadingBy: (statement: Statement) => Sql,
+    sqlReadingBy: (statement: Statement) => Iterable<Sql>,
   ): Promise<Record<string, SqliteValue>[]> {
     const { revision } = snapshot;
     const statement = new Statement(rows, { after: 0, upTo: revision }, this.#functions, () => undefined);
@@ -116,10 +118,18 @@ export class TablesBackend {
     dependenciesFirst: readonly Blobs[],
     rows: Blobs,
     revision: number,
-    sqlReadingBy: (statement: Statement) => Sql,
+    sqlReadingBy: (statement: Statement) => Iterable<Sql>,
   ): Iterable<Sql> {
     for (const each of dependenciesFirst) yield* this.#sqlUpdatingTableOf(each, revision);
-    yield sqlReadingBy(this.#statementReadingTables(rows, { after: 0, upTo: revision }));
+    yield* sqlReadingBy(this.#statementReadingTables(rows, { after: 0, upTo: revision }));
+  }
+
+  *#sqlReadingMissingBlobs(statement: Statement, rows: Rows<SchemaObject>, schemas: readonly Blob[]): Iterable<Sql> {
+    const { sqlCreatingTables, sqlReading, sqlDroppingTables } = statement.sqlReadingMissingBlobs(rows, schemas);
+    yield* sqlCreatingTables;
+    yield sqlReading;
+    // why: run here and not given to the transaction, which gives back the rows of the last statement given to it.
+    for (const sqlDropping of sqlDroppingTables) this.#run(sqlDropping);
   }
 
   *#sqlUpdatingTableOf(rows: Blobs, revision: number): Iterable<Sql> {

@@ -7,22 +7,6 @@ import type { RowsOrderedBy } from "./ordering.ts";
 export abstract class CollectionDerivation<O extends SchemaObject = SchemaObject> extends Derivation<O> {
   abstract collectionLinkedAt(field: string): Blobs | undefined;
 
-  /**
-   * - must: a kind gives each collection that gives a row linked to under `field` which no store need hold,
-   *   as what reads such a row reads it of these, and nothing holds them to what a queryable gives.
-   * - why: apart from `collectionLinkedAt`, which tells the one collection whose fields are held beside the
-   *   link, and tells none where the rows linked to are told without those.
-   */
-  abstract collectionsGivingRowsLinkedAt(field: string): readonly Rows<SchemaObject>[];
-
-  /**
-   * must: a kind whose members are those of other collections, and may be told as blobs or objects, gives
-   * the collections that give those of them which no store need hold. Rows are given by their own collection.
-   */
-  get collectionsGivingMembers(): readonly Rows<SchemaObject>[] {
-    return [];
-  }
-
   get rowsKeptOf(): Rows<SchemaObject> | undefined {
     return undefined;
   }
@@ -46,10 +30,6 @@ export abstract class KeptRows<O extends SchemaObject, S extends SchemaObject> e
 
   collectionLinkedAt(field: string): Blobs | undefined {
     return this.rows.query.collectionLinkedAt(field);
-  }
-
-  collectionsGivingRowsLinkedAt(field: string): readonly Rows<SchemaObject>[] {
-    return this.rows.query.collectionsGivingRowsLinkedAt(field);
   }
 
   override get rowsKeptOf(): Rows<S> {

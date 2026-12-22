@@ -60,6 +60,15 @@ const firstAtEachTime = latestOfEachThread
 
 const linksOf = (rows: readonly DataObject[]) => rows.map(({ link }) => link).toSorted();
 
+const inThread = schema("In Thread", { thread: link() });
+
+const linksToLatestThreadOf = (group: Rows<typeof note>) =>
+  latestNoteOf(group)
+    .rowsTaking(inThread, (taking) => [taking.field("thread", "thread")])
+    .linkRows();
+
+const linksToThreadOfEachTime = notes.groupedBy("at").rowsOfEachGroup(linksToLatestThreadOf);
+
 describe("the rows read at a snapshot", () => {
   const besideLatest = notes.rowsLeftJoinedWhere(latestOfEachThread, (sides) => [
     sides.same("thread", "thread"),
@@ -79,6 +88,7 @@ describe("the rows read at a snapshot", () => {
         ),
     );
   const moments = notes.rowsTaking(moment, (taking) => [taking.field("at", "at")]);
+  const linksToThreads = notes.rowsTaking(inThread, (taking) => [taking.field("thread", "thread")]).linkRows();
   const notesLinked = notes.blobsLinkedAt("thread").rowsOf(note);
   const recordedNotes = recordedStatements.rowsOf(note);
   const collections: readonly Rows<SchemaObject>[] = [
@@ -89,6 +99,10 @@ describe("the rows read at a snapshot", () => {
     notesLinked.union(recordedNotes),
     notes.rowsJoinedAtLinksOf("thread"),
     notes.rowsJoinedAtClosureOf("thread"),
+    linksToThreads.rowsJoinedAtLinksOf("link"),
+    linksToThreads.rowsJoinedAtClosureOf("link"),
+    linksToThreadOfEachTime.rowsJoinedAtClosureOf("link"),
+    notes.groupedBy("thread").rowsOfEachGroup((group) => linksToLatestThreadOf(group).rowsJoinedAtClosureOf("link")),
     notes.rowsJoinedAt("thread", notes),
     notes.rowsJoinedWhere(recordedNotes, (sides) => [sides.same("at", "at")]),
     notes.rowsLeftJoinedWhere(recordedNotes, (sides) => [sides.same("at", "at")]),

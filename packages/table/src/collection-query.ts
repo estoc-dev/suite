@@ -36,9 +36,9 @@ function givesBlobsTaken({ of }: MemberFunction): boolean {
 }
 
 /**
- * why: a function is run of an object, and the links of an object, the schema it names and the revision of a
- * blob are kept of the blobs a store holds. A row given of others may be of the bytes of one, and nothing
- * tells that a snapshot holds it or its closure.
+ * why: a function is run of an object, and the schema that an object names and the revision of a blob are kept of
+ * the blobs a store holds. A row given of others may be of the bytes of one, and nothing tells that a snapshot
+ * holds it or its closure.
  */
 export function isHeldInBlobs(query: CollectionQuery): boolean {
   if (query.rowsKeptOf !== undefined) return isHeldInBlobs(query.rowsKeptOf.query);
@@ -80,7 +80,7 @@ function linksToBlobsAt(rows: CollectionQuery, field: string): boolean {
       return true;
     case "rowsJoinedAtLinksOf":
     case "rowsJoinedAtClosureOf":
-      return field === "right";
+      return field === "right" && linksToBlobsAt(rows.left.query, rows.field);
     case "rowsTaking": {
       const takenField = rows.taken.find(({ object }) => object.data.rowField === field);
       if (takenField?.of === "field") return linksToBlobsAt(rows.rows.query, takenField.object.data.name);
@@ -101,22 +101,6 @@ function linksToBlobsAt(rows: CollectionQuery, field: string): boolean {
 
 export const isGroupAmong = (groupsRead: readonly Grouping[], grouping: Grouping): boolean =>
   groupsRead.some(({ query }) => query.object.link === grouping.query.object.link);
-
-function requireLinksToldAt(rows: Blobs, field: string, reading: string): void {
-  if (rows.query.collectionLinkedAt(field) === undefined && !linksToBlobsAt(rows.query, field))
-    throw new Error(
-      `${reading} what ${membersTold(rows)} link to under ${field}, and nothing tells whether those are blobs or rows given of others, so tables do not read them`,
-    );
-}
-
-function requireBlobsLinkedAt(rows: Blobs, field: string, reading: string): void {
-  requireLinksToldAt(rows, field, reading);
-  const collectionLinked = rows.query.collectionLinkedAt(field);
-  if (collectionLinked !== undefined && !isHeldInBlobs(collectionLinked.query))
-    throw new Error(
-      `${reading} the blobs that ${membersTold(rows)} link to under ${field}, which are ${membersTold(collectionLinked)} not told to be blobs held, and tables do not read those`,
-    );
-}
 
 function requireBlobsAmong(collection: Blobs, reading: string): void {
   const { query } = collection;
@@ -198,12 +182,6 @@ function requireStatementOf(collection: Blobs): void {
       break;
     case "rowsUnion":
       requireOneGroupingIn(query, collection);
-      break;
-    case "rowsJoinedAtLinksOf":
-      requireBlobsLinkedAt(query.left, query.field, "rows are joined at the links of");
-      break;
-    case "rowsJoinedAtClosureOf":
-      requireBlobsLinkedAt(query.left, query.field, "rows are joined at the closure of");
       break;
     case "rowsLeftJoinedWhere":
       requireGroupsOfRightReadOnLeft(query, collection);

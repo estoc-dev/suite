@@ -1,8 +1,9 @@
-import type { Link, SchemaObject, ValueMap } from "@estoc/object";
+import { Blob, type Link, type SchemaObject } from "@estoc/object";
 import type { Blobs, FunctionTable, Rows } from "@estoc/query";
 import { blobsAtRevision, type Snapshot, type SqliteStore } from "@estoc/store";
 import {
   attachDerivedDatabase,
+  readBytes,
   readLink,
   readNumber,
   runInTransactionOn,
@@ -12,21 +13,23 @@ import {
   type SqliteValue,
   sql,
 } from "@estoc/store/sqlite";
-import { columnNameOf } from "./columns.ts";
+import { collectSchemas } from "./closed-rows.ts";
 import type { FilledTable } from "./filled-tables.ts";
 import { type NodeTable, type StatementReading, tableOf } from "./node-tables.ts";
-import { dataOf, defineLinkFunctionOn } from "./row-link.ts";
+import { defineObjectFunctionsOn } from "./object-functions.ts";
 import { type RevisionRange, Statement } from "./statement.ts";
 
-export interface Row {
-  readonly source: Link<unknown>;
-  readonly data: ValueMap;
+export interface RowsRead {
+  readonly rows: readonly Blob[];
+  readonly schemas: readonly Blob[];
+  readonly missingBlobs: readonly Blob[];
 }
 
-const readRow = (rowSchema: SchemaObject, keptFields: Record<string, SqliteValue>): Row => ({
-  source: readLink(keptFields[columnNameOf()]),
-  data: dataOf(rowSchema, keptFields),
-});
+function readBlobKept({ link, bytes }: Record<string, SqliteValue>): Blob {
+  const blob = new Blob(readBytes(bytes));
+  if (blob.link !== link) throw new Error(`the row kept under ${readLink(link)} is another object`);
+  return blob;
+}
 
 const sqlNotingFilled = (definition: Link<unknown>, revision: number): Sql => sql`
   INSERT INTO tables.filled VALUES (${definition}, ${revision})
@@ -53,7 +56,7 @@ export class TablesBackend {
   constructor(store: SqliteStore, database: SqliteDatabase, functions: FunctionTable) {
     this.#store = store;
     this.#functions = functions;
-    defineLinkFunctionOn(store.connection);
+    defineObjectFunctionsOn(store.connection);
     attachDerivedDatabase(store.connection, "tables", database, [
       sql`
         CREATE TABLE IF NOT EXISTS tables.filled (
@@ -64,22 +67,31 @@ export class TablesBackend {
   }
 
   /** must: `snapshot` is of the store that this was made on. */
-  async rowsOf(rows: Rows<SchemaObject>, snapshot: Snapshot): Promise<Row[]> {
-    const keptRows = await this.#read(rows, snapshot, sql`*`);
-    return keptRows.map((row) => readRow(rows.rowSchema, row));
+  async rowsOf(rows: Rows<SchemaObject>, snapshot: Snapshot): Promise<RowsRead> {
+    const schemas = collectSchemas(rows);
+    const blobs = await this.#read(rows, snapshot, (statement) => statement.sqlReadingWithMissingBlobs(rows, schemas));
+    return {
+      rows: blobs.filter(({ isRow }) => isRow === 1).map(readBlobKept),
+      schemas,
+      missingBlobs: blobs.filter(({ isRow }) => isRow === 0).map(readBlobKept),
+    };
   }
 
   /** must: `snapshot` is of the store that this was made on. */
   async rowCountOf(rows: Blobs, snapshot: Snapshot): Promise<number> {
-    const [countRow] = await this.#read(rows, snapshot, sql`count(*) AS rowCount`);
+    const [countRow] = await this.#read(rows, snapshot, (statement) => statement.sqlReading(sql`count(*) AS rowCount`));
     return readNumber(countRow?.rowCount);
   }
 
-  async #read(rows: Blobs, snapshot: Snapshot, columns: Sql): Promise<Record<string, SqliteValue>[]> {
+  async #read(
+    rows: Blobs,
+    snapshot: Snapshot,
+    sqlReadingBy: (statement: Statement) => Sql,
+  ): Promise<Record<string, SqliteValue>[]> {
     const { revision } = snapshot;
     const statement = new Statement(rows, { after: 0, upTo: revision }, this.#functions, () => undefined);
     for (const table of statement.tables) await this.#fill(table, snapshot);
-    return this.#runInTransaction(this.#sqlReading(statement.rowsDependenciesFirst, rows, revision, columns));
+    return this.#runInTransaction(this.#sqlReading(statement.rowsDependenciesFirst, rows, revision, sqlReadingBy));
   }
 
   /**
@@ -100,9 +112,14 @@ export class TablesBackend {
   }
 
   /** why: read in the transaction that updates the tables, so no other connection takes one past the revision between. */
-  *#sqlReading(dependenciesFirst: readonly Blobs[], rows: Blobs, revision: number, columns: Sql): Iterable<Sql> {
+  *#sqlReading(
+    dependenciesFirst: readonly Blobs[],
+    rows: Blobs,
+    revision: number,
+    sqlReadingBy: (statement: Statement) => Sql,
+  ): Iterable<Sql> {
     for (const each of dependenciesFirst) yield* this.#sqlUpdatingTableOf(each, revision);
-    yield this.#statementReadingTables(rows, { after: 0, upTo: revision }).sqlReading(columns);
+    yield sqlReadingBy(this.#statementReadingTables(rows, { after: 0, upTo: revision }));
   }
 
   *#sqlUpdatingTableOf(rows: Blobs, revision: number): Iterable<Sql> {

@@ -40,7 +40,7 @@ function givesBlobsTaken({ of }: MemberFunction): boolean {
  * blob are kept of the blobs a store holds. A row given of others may be of the bytes of one, and nothing
  * tells that a snapshot holds it or its closure.
  */
-function isHeldInBlobs(query: CollectionQuery): boolean {
+export function isHeldInBlobs(query: CollectionQuery): boolean {
   if (query.rowsKeptOf !== undefined) return isHeldInBlobs(query.rowsKeptOf.query);
   switch (query.of) {
     case "heldBlobs":

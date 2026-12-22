@@ -1,13 +1,5 @@
-import {
-  Blob,
-  DataObject,
-  ObjectValue,
-  objectFormat,
-  type Reader,
-  type SchemaObject,
-  TaggedObject,
-} from "@estoc/object";
-import { FunctionTable, LinkedRows, type Queryable, type Rows, type SnapshotReads } from "@estoc/query";
+import { type Blob, DataObject, type Link, type Reader, type SchemaObject, TaggedObject } from "@estoc/object";
+import { FunctionTable, type Queryable, type Rows, type SnapshotReads } from "@estoc/query";
 import type { Snapshot, SqliteStore, Store } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
 import { TablesBackend } from "./tables-backend.ts";
@@ -46,14 +38,11 @@ export class TableQueryable implements Queryable {
   }
 
   async #rowsAt<F extends SchemaObject>(snapshot: Snapshot, rowsRead: Rows<F>): Promise<DataObject<F>[]> {
-    const { rowSchema } = rowsRead;
-    const linkedRows = new LinkedRows(rowsRead, (rows) => this.#rowsAt(snapshot, rows));
-    const linkedBlobs: Reader = { get: async (link) => (await snapshot.get(link)) ?? linkedRows.get(link) };
-    const rows = await this.#backend.rowsOf(rowsRead, snapshot);
-    return rows.map(({ source, data }) => {
-      const blob = new Blob(objectFormat.encode(new ObjectValue(rowSchema.link, data)));
-      if (blob.link !== source) throw new Error(`the row kept under ${source} is another object`);
-      return new DataObject(new TaggedObject(blob, linkedBlobs), rowSchema);
-    });
+    const { rows, schemas, missingBlobs } = await this.#backend.rowsOf(rowsRead, snapshot);
+    const blobsRead = new Map<Link<unknown>, Blob>(
+      [...schemas, ...rows, ...missingBlobs].map((blob) => [blob.link, blob]),
+    );
+    const linkedBlobs: Reader = { get: (link) => blobsRead.get(link) ?? snapshot.get(link) };
+    return rows.map((blob) => new DataObject(new TaggedObject(blob, linkedBlobs), rowsRead.rowSchema));
   }
 }

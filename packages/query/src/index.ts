@@ -42,7 +42,6 @@ export {
   type RowsLeftJoinedWhere,
 } from "./joins.ts";
 export type { RowsAtMost, RowsLacking, RowsUnion, RowsWhere, RowsWithin } from "./kept-rows.ts";
-export { LinkedRows } from "./linked-rows.ts";
 export {
   type HeldObjectOfObject,
   heldObjectSchema,

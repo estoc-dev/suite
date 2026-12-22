@@ -3,7 +3,6 @@ import { integer, link, schema, set, string } from "@estoc/schema";
 import { type Blobs, type ClassOf, collectionLike, isRows, Objects, Rows } from "./collection.ts";
 import { collectionAt, rowsAt, valuesAt, variantAt } from "./collection-at.ts";
 import { CollectionDerivation, KeptRows } from "./collection-derivation.ts";
-import { collectionsGivingMembersOf, collectionsOnce } from "./collections-giving-rows.ts";
 import type { RowsOfGroup } from "./groups.ts";
 import { linkSetOf, linkTo } from "./links.ts";
 import { fieldOf } from "./row-fields.ts";
@@ -89,14 +88,6 @@ class RowsUnion extends CollectionDerivation<typeof RowsUnion.schema> {
     return widestAmong([first, ...othersTold]) === undefined
       ? undefined
       : collectionPutTogether([first, ...othersTold]);
-  }
-
-  collectionsGivingRowsLinkedAt(field: string): readonly Rows<SchemaObject>[] {
-    return collectionsOnce(this.rows.flatMap(({ query }) => query.collectionsGivingRowsLinkedAt(field)));
-  }
-
-  override get collectionsGivingMembers(): readonly Rows<SchemaObject>[] {
-    return collectionsOnce(this.rows.flatMap(collectionsGivingMembersOf));
   }
 }
 

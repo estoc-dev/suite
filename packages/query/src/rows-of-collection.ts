@@ -4,7 +4,6 @@ import { type LinkRowSchema, linkSchema } from "./blob-rows.ts";
 import { type Blobs, type MemberOf, Rows } from "./collection.ts";
 import { collectionAt, schemaAt } from "./collection-at.ts";
 import { CollectionDerivation } from "./collection-derivation.ts";
-import { collectionsGivingClosuresOf, collectionsGivingMembersOf } from "./collections-giving-rows.ts";
 import { linkTo } from "./links.ts";
 import type { NamedFunction } from "./named-function.ts";
 import { requireFieldIn } from "./row-fields.ts";
@@ -53,11 +52,6 @@ class RowsOfFunction extends RowsOfCollection<typeof RowsOfFunction.schema> {
       rowSchema: linkTo(rowSchema),
     });
   }
-
-  /** why: a function gives rows that link into the closure of the member it is run on, under any field. */
-  collectionsGivingRowsLinkedAt(_field: string): readonly Rows<SchemaObject>[] {
-    return collectionsGivingClosuresOf(collectionsGivingMembersOf(this.collection));
-  }
 }
 
 /** why: a row for each member, so that a collection of members that hold no fields is ordered and joined by the link. */
@@ -79,10 +73,6 @@ class LinkRows extends RowsOfCollection<typeof LinkRows.schema> {
 
   override collectionLinkedAt(field: string): Blobs | undefined {
     return field === "link" ? this.collection : undefined;
-  }
-
-  collectionsGivingRowsLinkedAt(field: string): readonly Rows<SchemaObject>[] {
-    return field === "link" ? collectionsGivingMembersOf(this.collection) : [];
   }
 }
 

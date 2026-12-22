@@ -21,10 +21,6 @@ class HeldBlobs extends CollectionDerivation<typeof HeldBlobs.schema> {
   collectionLinkedAt(_field: string): undefined {
     return undefined;
   }
-
-  collectionsGivingRowsLinkedAt(_field: string): readonly [] {
-    return [];
-  }
 }
 
 class CommittedBlobs extends CollectionDerivation<typeof CommittedBlobs.schema> {
@@ -43,10 +39,6 @@ class CommittedBlobs extends CollectionDerivation<typeof CommittedBlobs.schema> 
 
   collectionLinkedAt(_field: string): undefined {
     return undefined;
-  }
-
-  collectionsGivingRowsLinkedAt(_field: string): readonly [] {
-    return [];
   }
 }
 

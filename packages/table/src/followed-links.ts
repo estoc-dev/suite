@@ -1,8 +1,7 @@
 import type { Link, SchemaObject } from "@estoc/object";
-import { type Blobs, isRows, type Rows } from "@estoc/query";
+import { type Blobs, type CollectionQuery, isRows, type Rows } from "@estoc/query";
 import type { Sql } from "@estoc/store/sqlite";
 import type { ClosedRows } from "./closed-rows.ts";
-import { isHeldInBlobs } from "./collection-query.ts";
 import { fieldNamesTo } from "./taken-fields.ts";
 
 export interface FollowedLinks {
@@ -28,7 +27,7 @@ export function followLinks(
     const { query } = collection;
     const { link } = query.object;
     const step = JSON.stringify([link, ...path]);
-    if (stepsTaken.has(step) || isHeldInBlobs(query)) return;
+    if (stepsTaken.has(step) || isHeld(collection)) return;
     stepsTaken.add(step);
     const rowsAtEnd = path.length === 0 && isRows(collection) ? collection : undefined;
     if (rowsAtEnd !== undefined && each !== start) rowsReached.set(link, rowsAtEnd);
@@ -39,6 +38,42 @@ export function followLinks(
   };
   follow(start);
   return { rowsReached: [...rowsReached.values()], blobsKept: [...blobsKept.values()].flat() };
+}
+
+/** why: a row that a query makes is of no blob that a store was given, though it may be of the bytes of one. */
+function makesRows(query: CollectionQuery): boolean {
+  switch (query.of) {
+    case "committedBlobs":
+    case "rowsOfFunction":
+    case "linkRows":
+    case "rowsTaking":
+    case "rowsJoinedAt":
+    case "rowsJoinedAtLinksOf":
+    case "rowsJoinedAtClosureOf":
+    case "rowsJoinedWhere":
+    case "rowsLeftJoinedWhere":
+    case "rowsOrderedBy":
+    case "rowsUnnestedAt":
+      return true;
+    case "membersOf":
+      return query.memberFunction.of === "heldObjectOfObject";
+    case "heldBlobs":
+    case "membersLinkedAt":
+    case "rowsUnion":
+    case "rowsOfEachGroup":
+    case "rowsOfGroup":
+    case "rowsWhere":
+    case "rowsWithin":
+    case "rowsAtMost":
+    case "rowsLacking":
+      return false;
+  }
+}
+
+/** why: a snapshot holds the closure of each object that it holds, so what one of them links to is held as well. */
+export function isHeld(collection: Blobs, path: readonly string[] = []): boolean {
+  if (path.length === 0 && makesRows(collection.query)) return false;
+  return stepsFrom(collection, path).every((each) => isHeld(each.collection, each.path));
 }
 
 /** why: a path may end short of what is linked to, as rows at the end of one are followed under each field. */
@@ -52,9 +87,16 @@ function stepsFrom({ query }: Blobs, path: readonly string[]): Step[] {
     case "heldBlobs":
     case "committedBlobs":
       return [];
-    case "membersOf":
-      if (query.memberFunction.of !== "heldObjectOfObject") return [{ collection: query.collection, path }];
-      return field === "object" ? [{ collection: query.collection, path: pathBeyond }] : [];
+    case "membersOf": {
+      const { collection, memberFunction } = query;
+      if (memberFunction.of === "heldObjectOfObject")
+        return field === "object" ? [{ collection, path: pathBeyond }] : [];
+      const isOfNoRows =
+        memberFunction.of === "rowOfSchema" &&
+        isRows(collection) &&
+        collection.rowSchema.link !== memberFunction.rowSchema.link;
+      return isOfNoRows ? [] : [{ collection, path }];
+    }
     case "rowsOfFunction":
       return [{ collection: query.collection, path: [] }];
     case "linkRows":

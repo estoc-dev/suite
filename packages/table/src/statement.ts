@@ -81,15 +81,16 @@ export class Statement {
    * why: rows that no table keeps are put in one of their own and not named in the statement that reads them all,
    * since SQLite copies what is named into each place that reads it, and refuses too many copies.
    */
-  putAsideClosedRowsOf(rows: Blobs): ClosedRowsPutAside {
+  putAsideClosedRowsOf(rows: Blobs, sqlRows: Sql = this.sqlReading(sql`*`, rows)): ClosedRowsPutAside {
     const tables: { readonly name: Sql; readonly sqlRows: Sql }[] = [];
-    const sqlRowsPutAside = (collection: Blobs): Sql => {
+    const putAside = (sqlRowsRead: Sql): Sql => {
       const name = sql`temp.${quoted(`_closedRows${tables.length}`)}`;
-      tables.push({ name, sqlRows: this.sqlReading(sql`*`, collection) });
+      tables.push({ name, sqlRows: sqlRowsRead });
       return sql`SELECT * FROM ${name}`;
     };
+    const sqlRowsPutAside = (collection: Blobs): Sql => putAside(this.sqlReading(sql`*`, collection));
     return {
-      closedRows: { rows: sqlRowsPutAside(rows), blobs: this.#blobsClosing(rows, sqlRowsPutAside) },
+      closedRows: { rows: putAside(sqlRows), blobs: this.#blobsClosing(rows, sqlRowsPutAside) },
       sqlCreatingTables: tables.map(({ name, sqlRows }) => sql`CREATE TABLE ${name} AS ${sqlRows}`),
       sqlDroppingTables: tables.map(({ name }) => sql`DROP TABLE ${name}`),
     };

@@ -1,6 +1,6 @@
 import { Blob, Closure, encodeObject, type Link, Reference, type SchemaObject, type TaggedObject } from "@estoc/object";
 import { ascending, type Blobs, heldBlobs, linkSchema, orderedRowSchema, type Rows } from "@estoc/query";
-import { array, integer, link, schema } from "@estoc/schema";
+import { array, integer, link, optional, schema } from "@estoc/schema";
 import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { quoted, runOn, sql } from "@estoc/store/sqlite";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,6 +18,9 @@ const pointer = schema("Pointer", { to: link() });
 const pointing = schema("Pointing", { pointer: link() });
 const several = schema("Several", { others: array(link()) });
 const pair = schema("Pair", { one: link(), two: link() });
+const timedPointer = schema("Timed Pointer", { at: integer(), to: link() });
+const entry = schema("Entry", { at: integer(), row: link() });
+const rowsAtOnce = schema("Rows At Once", { one: link(), other: optional(link()) });
 
 const cards = heldBlobs.rowsOf(card);
 const pointers = cards.rowsTaking(pointer, (taking) => [taking.field("to", "to")]);
@@ -98,6 +101,15 @@ describe.each([
     expect(linksOf(rowsOfUnion)).toEqual(linksOf(rowsOfEach));
   });
 
+  it("are a row that is filtered out, where a row that is not links to it", async () => {
+    const snapshot = await hold(cardOf(1, here));
+    const linkRows = heldBlobs.linkRows();
+    const linkRowOfCard = encodeObject(linkSchema(), { link: Reference.fromBlob(cardOf(1, here)) });
+    const union = linkRows.union(linkRows.linkRows());
+    await expectMissing(union, snapshot, []);
+    await expectMissing(union.rowsWhere("link", linkRowOfCard.link), snapshot, [linkRowOfCard]);
+  });
+
   it("are one blob where two rows read link to it", async () => {
     const snapshot = await hold(cardOf(1, here), cardOf(2, here));
     const pairs = cards
@@ -170,6 +182,34 @@ describe.each([
     await expectMissing(pointingRows, await hold(cardOf(1, here)), [pointerTo(here)]);
   });
 
+  it("are the rows that each side of a left join links to, and none where no row is on the right", async () => {
+    const moments = cards.rowsTaking(moment, (taking) => [taking.field("at", "at")]);
+    const timedPointers = cards.rowsTaking(timedPointer, (taking) => [
+      taking.field("at", "at"),
+      taking.field("to", "to"),
+    ]);
+    const entriesOfMoments = moments.rowsTaking(entry, (taking) => [taking.field("at", "at"), taking.link("row")]);
+    const earlyEntriesOfPointers = timedPointers
+      .rowsTaking(entry, (taking) => [taking.field("at", "at"), taking.link("row")])
+      .rowsWithin("at", 0, 2);
+    const rows = entriesOfMoments
+      .rowsLeftJoinedWhere(earlyEntriesOfPointers, (sides) => [sides.same("at", "at")])
+      .rowsTaking(rowsAtOnce, (taking) => [
+        taking.fieldAt("one", "left", "row"),
+        taking.fieldAt("other", "right", "row"),
+      ]);
+
+    const [early, late] = [encodeObject(moment, { at: 1 }), encodeObject(moment, { at: 2 })];
+    const pointerOfEarly = encodeObject(timedPointer, { at: 1, to: Reference.fromBlob(here) });
+    const rowsExpected = [
+      encodeObject(rowsAtOnce, { one: Reference.fromBlob(early), other: Reference.fromBlob(pointerOfEarly) }),
+      encodeObject(rowsAtOnce, { one: Reference.fromBlob(late) }),
+    ];
+    const snapshot = await hold(cardOf(1, here), cardOf(2, there));
+    const rowsRead = await expectMissing(rows, snapshot, [early, late, pointerOfEarly]);
+    expect(linksOf(rowsRead)).toEqual(linksOf(rowsExpected));
+  });
+
   it("are the rows whose items are unnested", async () => {
     const items = cards.rowsTaking(several, (taking) => [taking.field("others", "others")]).rowsUnnestedAt("others");
     const unnested = encodeObject(several, { others: [Reference.fromBlob(here)] });
@@ -231,7 +271,7 @@ describe.each([
   ["rows kept of those of a table", firstOfEachTime.rowsWhere("index", 0), firstOfEachTime],
   ["the links of blobs that a table gives", pointersAmongBlobs.linkRows(), pointersAmongBlobs],
 ])("the missing blobs of %s", (_, rows, rowsOfTable) => {
-  it("are those kept beside the table, and are worked out at a snapshot before those of the table", async () => {
+  it("come from the table at its revision and are derived again for an earlier snapshot", async () => {
     vi.mocked(tableOf).mockReset();
     const store = new Store(new BlobsBackend(memoryDatabase()));
     const queryable = new TableQueryable(store, memoryDatabase());

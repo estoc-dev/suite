@@ -6,7 +6,6 @@ import type { ClosedRows } from "./closed-rows.ts";
 import { isGroupAmong } from "./collection-query.ts";
 import { columnOf } from "./columns.ts";
 import { tableUnder } from "./filled-tables.ts";
-import { linksToRowsGiven } from "./followed-links.ts";
 import { columnsPutTogetherBy } from "./groups.ts";
 import { sqlMissingBlobs } from "./missing-blobs.ts";
 import type { RevisionRange, RowsNarrowed, Statement } from "./statement.ts";
@@ -23,53 +22,56 @@ export abstract class NodeTable {
   readonly definition: Link<unknown>;
   protected readonly rows: Blobs;
   protected readonly name: Sql;
-  readonly #closureName: Sql | undefined;
+  readonly #closureName: Sql;
 
   constructor(definitionSchema: NodeRowsSchema, rows: Blobs) {
     this.definition = encodeObject(definitionSchema, { rows: Reference.fromBlob<unknown>(rows.query.object) }).link;
     this.rows = rows;
     this.name = tableUnder(this.definition);
-    this.#closureName = linksToRowsGiven(rows) ? sql`tables.${quoted(`${this.definition} closure`)}` : undefined;
+    this.#closureName = sql`tables.${quoted(`${this.definition} closure`)}`;
   }
 
-  protected abstract sqlCreatingRows(statement: Statement): Iterable<Sql>;
-  /** must: give `sqlKeepingClosures` of the statement that gives the rows that the table gains. */
+  protected abstract sqlCreatingTableOf(rowsGiven: Sql): Iterable<Sql>;
   abstract sqlUpdating(statementReading: StatementReading, filledRevision: number): Iterable<Sql>;
 
   *sqlCreating(statementReading: StatementReading): Iterable<Sql> {
-    const statement = statementReading(this.rows, 0);
-    yield* this.sqlCreatingRows(statement);
-    if (this.#closureName !== undefined)
-      yield sql`CREATE TABLE ${this.#closureName} (link TEXT PRIMARY KEY, bytes BLOB NOT NULL) WITHOUT ROWID`;
-    yield* this.sqlKeepingClosures(statement);
+    yield sql`CREATE TABLE ${this.#closureName} (link TEXT PRIMARY KEY, bytes BLOB NOT NULL) WITHOUT ROWID`;
+    yield* this.sqlKeepingClosedRows(statementReading(this.rows, 0), (rowsGiven) => this.sqlCreatingTableOf(rowsGiven));
   }
 
-  protected *sqlKeepingClosures(statement: Statement): Iterable<Sql> {
-    if (this.#closureName === undefined) return;
-    const { closedRows, sqlCreatingTables, sqlDroppingTables } = statement.putAsideClosedRowsOf(this.rows);
+  protected *sqlKeepingClosedRows(
+    statement: Statement,
+    sqlKeepingRows: (rowsGiven: Sql) => Iterable<Sql>,
+  ): Iterable<Sql> {
+    const { closedRows, sqlCreatingTables, sqlDroppingTables } = statement.putAsideClosedRowsOf(
+      this.rows,
+      this.sqlRowsGivenIn(statement),
+    );
     yield* sqlCreatingTables;
+    yield* sqlKeepingRows(closedRows.rows);
     yield sql`
       INSERT OR IGNORE INTO ${this.#closureName}
       ${sqlMissingBlobs(this.rows, closedRows, statement.revisions.upTo)}`;
     yield* sqlDroppingTables;
   }
 
+  protected sqlRowsGivenIn(statement: Statement): Sql {
+    return statement.sqlReading(sql`*`);
+  }
+
   protected get sqlDropping(): Sql[] {
-    const names = this.#closureName === undefined ? [this.name] : [this.name, this.#closureName];
-    return names.map((name) => sql`DROP TABLE ${name}`);
+    return [this.name, this.#closureName].map((name) => sql`DROP TABLE ${name}`);
   }
 
   protected get sqlRows(): Sql {
     return sql`SELECT * FROM ${this.name}`;
   }
 
-  get #blobsKept(): Sql[] {
-    return this.#closureName === undefined ? [] : [sql`SELECT link, bytes FROM ${this.#closureName}`];
-  }
-
   /** why: the table does not tell which blobs a row is given of, so it gives the rows of all of them or of none. */
   closedRowsIn({ after, upTo }: RevisionRange, filledRevision: number): ClosedRows | undefined {
-    return after === 0 && upTo === filledRevision ? { rows: this.sqlRows, blobs: this.#blobsKept } : undefined;
+    return after === 0 && upTo === filledRevision
+      ? { rows: this.sqlRows, blobs: [sql`SELECT link, bytes FROM ${this.#closureName}`] }
+      : undefined;
   }
 }
 
@@ -78,8 +80,8 @@ export class RebuiltTable extends NodeTable {
     super(rebuiltRowsSchema, rows);
   }
 
-  protected sqlCreatingRows(statement: Statement): Iterable<Sql> {
-    return [sql`CREATE TABLE ${this.name} AS ${statement.sqlReading(sql`*`)}`];
+  protected sqlCreatingTableOf(rowsGiven: Sql): Iterable<Sql> {
+    return [sql`CREATE TABLE ${this.name} AS ${rowsGiven}`];
   }
 
   sqlUpdating(statementReading: StatementReading): Iterable<Sql> {
@@ -92,20 +94,18 @@ class GrowingTable extends NodeTable {
     super(growingRowsSchema, rows);
   }
 
-  protected sqlCreatingRows(statement: Statement): Iterable<Sql> {
+  protected sqlCreatingTableOf(rowsGiven: Sql): Iterable<Sql> {
     const indexName = sql`tables.${quoted(`${this.definition} links`)}`;
     return [
-      sql`CREATE TABLE ${this.name} AS ${statement.sqlReading(sql`*`)}`,
+      sql`CREATE TABLE ${this.name} AS ${rowsGiven}`,
       sql`CREATE UNIQUE INDEX ${indexName} ON ${quoted(this.definition)} (${columnOf()})`,
     ];
   }
 
   sqlUpdating(statementReading: StatementReading, filledRevision: number): Iterable<Sql> {
-    const statement = statementReading(this.rows, filledRevision);
-    return [
-      sql`INSERT OR IGNORE INTO ${this.name} ${statement.sqlReading(sql`*`)}`,
-      ...this.sqlKeepingClosures(statement),
-    ];
+    return this.sqlKeepingClosedRows(statementReading(this.rows, filledRevision), (rowsGiven) => [
+      sql`INSERT OR IGNORE INTO ${this.name} ${rowsGiven}`,
+    ]);
   }
 }
 
@@ -125,10 +125,10 @@ class RegroupedTable extends NodeTable {
     this.#query = query;
   }
 
-  protected sqlCreatingRows(statement: Statement): Iterable<Sql> {
+  protected sqlCreatingTableOf(rowsGiven: Sql): Iterable<Sql> {
     const indexName = sql`tables.${quoted(`${this.definition} groups`)}`;
     return [
-      sql`CREATE TABLE ${this.name} AS ${this.#sqlRowsGivenIn(statement)}`,
+      sql`CREATE TABLE ${this.name} AS ${rowsGiven}`,
       sql`CREATE INDEX ${indexName} ON ${quoted(this.definition)} (${keptKey})`,
     ];
   }
@@ -141,14 +141,13 @@ class RegroupedTable extends NodeTable {
       rows: rowsGrouped,
       condition: sql`${key} IN (${sqlKeysOfNewRows})`,
     });
-    return [
+    return this.sqlKeepingClosedRows(statement, (rowsGiven) => [
       sql`DELETE FROM ${this.name} WHERE ${keptKey} IN (${sqlKeysOfNewRows})`,
-      sql`INSERT INTO ${this.name} ${this.#sqlRowsGivenIn(statement)}`,
-      ...this.sqlKeepingClosures(statement),
-    ];
+      sql`INSERT INTO ${this.name} ${rowsGiven}`,
+    ]);
   }
 
-  #sqlRowsGivenIn(statement: Statement): Sql {
+  protected override sqlRowsGivenIn(statement: Statement): Sql {
     const { grouping, membersGiven } = this.#query;
     const columns = [...this.#columns, sql`${statement.keyColumnOf(grouping)} AS ${keptKey}`];
     return statement.sqlReading(joined(columns, ", "), membersGiven);

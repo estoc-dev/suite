@@ -1,8 +1,9 @@
 import type { Link, SchemaObject } from "@estoc/object";
-import { type Blobs, isRows, type Rows, type TakenField } from "@estoc/query";
+import { type Blobs, isRows, type Rows } from "@estoc/query";
 import type { Sql } from "@estoc/store/sqlite";
 import type { ClosedRows } from "./closed-rows.ts";
 import { isHeldInBlobs } from "./collection-query.ts";
+import { fieldNamesTo } from "./taken-fields.ts";
 
 export interface FollowedLinks {
   readonly rowsReached: readonly Rows<SchemaObject>[];
@@ -39,11 +40,13 @@ export function followLinks(
   return { rowsReached: [...rowsReached.values()], blobsKept: [...blobsKept.values()].flat() };
 }
 
-export const linksToRowsGiven = (rows: Blobs): boolean => followLinks(rows, () => undefined).rowsReached.length > 0;
-
 /** why: a path may end short of what is linked to, as rows at the end of one are followed under each field. */
 function stepsFrom({ query }: Blobs, path: readonly string[]): Step[] {
   const [field, ...pathBeyond] = path;
+  const stepsLinkedAt = (linkField: string | undefined): Step[] => {
+    const collection = linkField === undefined ? undefined : query.collectionLinkedAt(linkField);
+    return collection === undefined ? [] : [{ collection, path: pathBeyond }];
+  };
   switch (query.of) {
     case "heldBlobs":
     case "committedBlobs":
@@ -54,7 +57,11 @@ function stepsFrom({ query }: Blobs, path: readonly string[]): Step[] {
     case "rowsOfFunction":
       return [{ collection: query.collection, path: [] }];
     case "linkRows":
-      return field === "link" ? [{ collection: query.collection, path: pathBeyond }] : [];
+    case "rowsJoinedAt":
+    case "rowsJoinedWhere":
+    case "rowsLeftJoinedWhere":
+    case "rowsOrderedBy":
+      return stepsLinkedAt(field);
     case "membersLinkedAt":
       return [{ collection: query.rows, path: [query.field, ...path] }];
     case "rowsUnion":
@@ -65,38 +72,18 @@ function stepsFrom({ query }: Blobs, path: readonly string[]): Step[] {
       const takenField = query.taken.find(({ object }) => object.data.rowField === field);
       return takenField === undefined
         ? []
-        : [{ collection: query.rows, path: [...pathTakenBy(takenField), ...pathBeyond] }];
+        : [{ collection: query.rows, path: [...fieldNamesTo(takenField), ...pathBeyond] }];
     }
-    case "rowsJoinedAt":
-    case "rowsJoinedWhere":
-    case "rowsLeftJoinedWhere":
-      if (field === "left") return [{ collection: query.left, path: pathBeyond }];
-      return field === "right" ? [{ collection: query.right, path: pathBeyond }] : [];
     case "rowsJoinedAtLinksOf":
     case "rowsJoinedAtClosureOf":
-      if (field === "left") return [{ collection: query.left, path: pathBeyond }];
-      return field === "right" ? [{ collection: query.left, path: [query.field] }] : [];
-    case "rowsOrderedBy":
-      return field === "row" ? [{ collection: query.rows, path: pathBeyond }] : [];
+      return field === "right" ? [{ collection: query.left, path: [query.field] }] : stepsLinkedAt(field);
     case "rowsUnnestedAt":
-      if (field === "row") return [{ collection: query.rows, path: pathBeyond }];
-      return field === "item" ? [{ collection: query.rows, path: [query.field, ...pathBeyond] }] : [];
+      return field === "item" ? [{ collection: query.rows, path: [query.field, ...pathBeyond] }] : stepsLinkedAt(field);
     case "rowsOfGroup":
     case "rowsWhere":
     case "rowsWithin":
     case "rowsAtMost":
     case "rowsLacking":
       return [{ collection: query.rows, path }];
-  }
-}
-
-function pathTakenBy(takenField: TakenField): readonly string[] {
-  switch (takenField.of) {
-    case "link":
-      return [];
-    case "field":
-      return [takenField.object.data.name];
-    case "fieldAt":
-      return [takenField.object.data.link, takenField.object.data.name];
   }
 }

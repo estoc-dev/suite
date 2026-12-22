@@ -3,7 +3,7 @@ import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, fieldNamesOfMembers } from "./columns.ts";
 import type { Statement } from "./statement.ts";
 
-function fieldNamesTo(takenField: TakenField): readonly string[] {
+export function fieldNamesTo(takenField: TakenField): readonly string[] {
   switch (takenField.of) {
     case "link":
       return [];

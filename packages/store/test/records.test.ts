@@ -2,6 +2,7 @@ import {
   BareLink,
   Blob,
   Closure,
+  ClosureSource,
   encodeObject,
   type Link,
   ObjectValue,
@@ -24,10 +25,10 @@ const card = (name: string) => encodeObject(cardSchema, { name });
 const taken = (of: Blob, at: number) => encodeObject(takenSchema, { card: Reference.fromBlob(of), at });
 const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
 const recordOf = (statement: TaggedObject) => encodeObject(recordSchema, { object: Reference.fromBlob(statement) });
-const blobsInHand = (...blobs: Blob[]) => new Map(blobs.map((blob) => [blob.link, blob] as const));
+const sourceHolding = (...blobs: Blob[]) => new ClosureSource([new Map(blobs.map((blob) => [blob.link, blob]))], []);
 /** why: written of links alone and read of the blobs given, so that an object links to what it does not read. */
 const objectReading = (objectSchema: SchemaObject, data: ValueMap, ...blobs: Blob[]) =>
-  new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(objectSchema.link, data))), blobsInHand(...blobs));
+  new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(objectSchema.link, data))), sourceHolding(...blobs));
 const shownReading = (shownCard: Link<unknown>, ...blobs: Blob[]) =>
   objectReading(shownSchema, { card: new BareLink(shownCard) }, shownSchema, schemaRoot, ...blobs);
 
@@ -46,7 +47,7 @@ describe("a store given a batch with statements", () => {
   it("keeps the closure of a statement, and no other blob that the statement reads", async () => {
     const { backend, store } = sides();
     const stray = utf8("not in the closure");
-    const read = new TaggedObject(statement, blobsInHand(alice, cardSchema, takenSchema, schemaRoot, stray));
+    const read = new TaggedObject(statement, sourceHolding(alice, cardSchema, takenSchema, schemaRoot, stray));
     await store.commit({ statements: [read] });
     expect(await backend.has(alice.link)).toBe(true);
     expect(await backend.has(takenSchema.link)).toBe(true);
@@ -103,7 +104,7 @@ describe("a store given a batch with statements", () => {
 
   it("refuses a statement that links to a blob that neither it reads nor the store holds, and writes no Record", async () => {
     const { backend, store } = sides();
-    const unread = new TaggedObject(statement, blobsInHand(takenSchema, schemaRoot));
+    const unread = new TaggedObject(statement, sourceHolding(takenSchema, schemaRoot));
     await expect(store.commit({ statements: [unread] })).rejects.toThrow(
       `${statement.link} links to ${alice.link}, which it does not read and the store does not hold`,
     );
@@ -151,7 +152,7 @@ describe("a store given a batch that links to what it writes with a Record", () 
   it("takes a statement that reads its schemas and not the schema root", async () => {
     const { store } = sides();
     const alice = card("Alice");
-    const read = new TaggedObject(statement, blobsInHand(alice, cardSchema, takenSchema));
+    const read = new TaggedObject(statement, sourceHolding(alice, cardSchema, takenSchema));
     await store.commit({ statements: [read] });
     expect([...(await closureAt(store, statement.link)).blobs.keys()]).toEqual(
       expect.arrayContaining([alice.link, cardSchema.link, takenSchema.link, schemaRoot.link]),
@@ -193,7 +194,7 @@ describe("a store given a batch with roots and statements", () => {
 
   it("keeps none of the roots where it refuses a statement", async () => {
     const { backend, store } = sides();
-    const unread = new TaggedObject(statement, blobsInHand(takenSchema, schemaRoot));
+    const unread = new TaggedObject(statement, sourceHolding(takenSchema, schemaRoot));
     await expect(store.commit({ roots: [alice], statements: [unread] })).rejects.toThrow(RefusedBatch);
     expect(await backend.revision()).toBe(0);
   });

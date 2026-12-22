@@ -3,6 +3,7 @@ import { ed25519, loadIdentity, SoftwareSigner, signatureSchema } from "@estoc/i
 import {
   Blob,
   Closure,
+  ClosureSource,
   digestOf,
   encodeObject,
   type Link,
@@ -36,7 +37,7 @@ async function viewOf(blob: Blob): Promise<HTMLElement> {
   return root;
 }
 
-const objectOf = (bytes: Uint8Array) => new TaggedObject(new Blob(bytes), new Map());
+const objectOf = (bytes: Uint8Array) => new TaggedObject(new Blob(bytes), new ClosureSource([], []));
 
 function viewOfObject(
   objectSchema: SchemaObject | typeof schemaRoot,

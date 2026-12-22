@@ -1,5 +1,6 @@
 import {
   Blob,
+  ClosureSource,
   type Link,
   MisfitObject,
   ObjectValue,
@@ -26,7 +27,10 @@ const photoBlob = new Blob(new TextEncoder().encode("a photo"));
 const photo = Reference.fromBlob(photoBlob);
 
 async function inspectionOf(data: ValueMap, schemaLink: Link<unknown> = noteSchema.link, ...others: readonly Blob[]) {
-  const object = new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schemaLink, data))), new Map());
+  const object = new TaggedObject(
+    new Blob(objectFormat.encode(new ObjectValue(schemaLink, data))),
+    new ClosureSource([], []),
+  );
   return inspectObject(objectWithBlobs(object, photoBlob, noteSchema, schemaRoot, ...others));
 }
 
@@ -259,7 +263,10 @@ describe("an object whose data is not read as fields", () => {
   });
 
   it("has no table when its data is not a map", async () => {
-    const listing = new TaggedObject(new Blob(Uint8Array.from(Buffer.from(objectBytesHex("80"), "hex"))), new Map());
+    const listing = new TaggedObject(
+      new Blob(Uint8Array.from(Buffer.from(objectBytesHex("80"), "hex"))),
+      new ClosureSource([], []),
+    );
     expect(fieldTableOf(await inspectObject(objectWithBlobs(listing, noteSchema, schemaRoot)))).toBeUndefined();
   });
 });

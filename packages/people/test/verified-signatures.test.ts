@@ -1,5 +1,14 @@
 import { ed25519, type Signature } from "@estoc/identity";
-import { Blob, encodeObject, ObjectValue, objectFormat, Reference, schemaRoot, TaggedObject } from "@estoc/object";
+import {
+  Blob,
+  ClosureSource,
+  encodeObject,
+  ObjectValue,
+  objectFormat,
+  Reference,
+  schemaRoot,
+  TaggedObject,
+} from "@estoc/object";
 import { FunctionTable, heldBlobs, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
@@ -23,11 +32,11 @@ const cardSchema = schema("Card", { name: string() });
 const card = encodeObject(cardSchema, { name: "signed" });
 const misfitNote = new TaggedObject(
   new Blob(objectFormat.encode(new ObjectValue(noteSchema.link, { text: 1 }))),
-  new Map([noteSchema, schemaRoot].map((blob) => [blob.link, blob])),
+  new ClosureSource([new Map([noteSchema, schemaRoot].map((blob) => [blob.link, blob]))], []),
 );
 const misfitSignature = new TaggedObject(
   new Blob(objectFormat.encode(new ObjectValue(signatures.schema.link, { object: 1 }))),
-  new Map([signatures.schema, schemaRoot].map((blob) => [blob.link, blob])),
+  new ClosureSource([new Map([signatures.schema, schemaRoot].map((blob) => [blob.link, blob]))], []),
 );
 
 async function signatureBy(fill: number, object: Blob): Promise<Signature> {

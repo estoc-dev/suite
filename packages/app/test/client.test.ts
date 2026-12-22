@@ -4,6 +4,7 @@ import {
   AbsentBlob,
   Blob,
   Closure,
+  ClosureSource,
   DataObject,
   type DataOf,
   digestOf,
@@ -458,7 +459,7 @@ describe("a client of a runtime", () => {
     const float = { title: "Float", fields: { value: { type: "float" } } };
     const misfit = new TaggedObject(
       new Blob(objectFormat.encode(new ObjectValue(schemaRoot.link, float))),
-      new Map([[schemaRoot.link, schemaRoot]]),
+      new ClosureSource([new Map([[schemaRoot.link, schemaRoot]])], []),
     );
     await queryable.store.commit({ roots: [misfit] });
     const snapshot = await snapshotOf(queryable);
@@ -469,7 +470,7 @@ describe("a client of a runtime", () => {
     const queryable = await queryableOfNote();
     const misfit = new TaggedObject(
       new Blob(objectFormat.encode(new ObjectValue(noteSchema.link, { text: 7 }))),
-      new Map([noteSchema, schemaRoot].map((blob) => [blob.link, blob])),
+      new ClosureSource([new Map([noteSchema, schemaRoot].map((blob) => [blob.link, blob]))], []),
     );
     await queryable.store.commit({ roots: [misfit] });
     const snapshot = await snapshotOf(queryable);

@@ -2,7 +2,7 @@ import { Tag } from "cbor2";
 import { CborMap } from "./cbor.ts";
 import { DecodedObject, dataOfObject, linkTag, objectTag } from "./decoded-object.ts";
 import { Blob, digestOf } from "./link.ts";
-import { linkedBlobsOfObject, type TaggedObject } from "./tagged-object.ts";
+import { closureSourceOfObject, type TaggedObject } from "./tagged-object.ts";
 import { ObjectValue, type ValueMap } from "./value.ts";
 import { bytesOf, cborMapOf, dataMapOf } from "./value-encoding.ts";
 
@@ -42,7 +42,7 @@ export const objectFormat = {
 export function readFields(object: TaggedObject): ValueMap {
   const data = dataOfObject(object);
   if (!(data instanceof CborMap)) throw new Error("the data of an object read by a schema is a map of its fields");
-  const fields = dataMapOf(data, linkedBlobsOfObject(object));
+  const fields = dataMapOf(data, closureSourceOfObject(object));
   refuseUnlessWritten(object.bytes, objectFormat.encode(new ObjectValue(object.type, fields)));
   return fields;
 }

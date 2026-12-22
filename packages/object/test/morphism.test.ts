@@ -2,6 +2,7 @@ import { assert, describe, expect, expectTypeOf, it } from "vitest";
 import {
   Blob,
   Closure,
+  ClosureSource,
   DataObject,
   encodeObject,
   encodeSchema,
@@ -201,7 +202,10 @@ describe("morphisms", () => {
   });
 
   it("refuse an object whose data does not fit the source it names", () => {
-    const misfit = new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(linked.link, {}))), new Map());
+    const misfit = new TaggedObject(
+      new Blob(objectFormat.encode(new ObjectValue(linked.link, {}))),
+      new ClosureSource([], []),
+    );
     expect(() => toTitled.mapClosure(new Closure(misfit, [linked, schemaRoot]))).toThrow(
       "the data does not fit its schema",
     );

@@ -3,6 +3,7 @@ import { ed25519, eip191, loadIdentity, SoftwareSigner, signatureSchema, solanaO
 import {
   Blob,
   Closure,
+  ClosureSource,
   encodeObject,
   ObjectValue,
   objectFormat,
@@ -34,7 +35,7 @@ async function expectFramedBody(object: TaggedObject): Promise<void> {
       return blobs.get(link);
     },
   };
-  const { reading } = await readRendering(new TaggedObject(object, new Map(), source));
+  const { reading } = await readRendering(new TaggedObject(object, new ClosureSource([], [source])));
   assert(reading?.kind === "read");
   expect(reading.renderer).toBe(bodyRenderer);
   const framedBody = reading.value;
@@ -79,7 +80,9 @@ describe("the reading of a blob", () => {
 
   it("is that a body does not fit its schema, where its data does not, and is left to no frame", async () => {
     const misfit = new Blob(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
-    expect(await readingOf(new TaggedObject(misfit, new Map()), markdownBodySchema, schemaRoot)).toEqual({
+    expect(
+      await readingOf(new TaggedObject(misfit, new ClosureSource([], [])), markdownBodySchema, schemaRoot),
+    ).toEqual({
       kind: "unread",
       renderer: bodyRenderer,
       error: new Error('the data does not fit its schema: ["text"]: not a string'),
@@ -128,12 +131,12 @@ describe("the reading of a blob", () => {
     },
   );
 
-  it("is the signature where the reader gives a later identity version that does not list its key", async () => {
+  it("is the signature where its closure is read of blobs that hold a later identity version that does not list its key", async () => {
     const laterIdentity = identities.encode(root.publicKey, { prior: signedIdentity, at: 1763164800000 });
     const later = await signedIdentities.sign(laterIdentity, root);
     const blobs = [...(await readClosureBlobs(signature.object)), ...(await readClosureBlobs(later.object))];
-    const reader = new Map(blobs.map((blob) => [blob.link, blob]));
-    const { reading } = await readRendering(new TaggedObject(signature.object, reader));
+    const inHand = new Map(blobs.map((blob) => [blob.link, blob]));
+    const { reading } = await readRendering(new TaggedObject(signature.object, new ClosureSource([inHand], [])));
     expect(reading).toMatchObject({
       kind: "read",
       renderer: signatureRenderer,

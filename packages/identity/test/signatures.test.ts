@@ -2,6 +2,7 @@ import {
   AbsentBlob,
   Blob,
   type BlobsInHand,
+  ClosureSource,
   DataObject,
   digestOf,
   encodeObject,
@@ -45,7 +46,7 @@ import {
 
 const { identities, keys, signatures } = identityKit;
 const verifySignature = async (blob: Blob, blobs: BlobsInHand | Promise<BlobsInHand> = new Map()) =>
-  signatures.verify(new DataObject(new TaggedObject(blob, await blobs), signatureSchema));
+  signatures.verify(new DataObject(new TaggedObject(blob, new ClosureSource([await blobs], [])), signatureSchema));
 
 const signer = (scheme: CurveScheme, fill = 1) => SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 const key = (scheme: CurveScheme, fill = 1) => signer(scheme, fill).publicKey;
@@ -200,9 +201,8 @@ describe("a signature", () => {
     }
     const signature = await sign(hello, signer(ed25519));
     const unverified = rewriteSignature(signature, { object: Reference.fromBlob(goodbye) });
-    expect(new DataObject(new TaggedObject(unverified, new Map()), signatureSchema).data).toMatchObject({
-      object: Reference.fromBlob(goodbye),
-    });
+    const read = new DataObject(new TaggedObject(unverified, new ClosureSource([], [])), signatureSchema);
+    expect(read.data).toMatchObject({ object: Reference.fromBlob(goodbye) });
     await expect(verifySignature(unverified, identityOf(signature))).rejects.toThrow(/does not verify/);
   });
 });
@@ -321,7 +321,9 @@ describe("what a signature signs", () => {
 
 describe("the implementation of the signature schema", () => {
   const read = async (blob: Blob, blobs: BlobsInHand | Promise<BlobsInHand> = new Map()) =>
-    signatures.implementation.read(new DataObject(new TaggedObject(blob, await blobs), signatureSchema));
+    signatures.implementation.read(
+      new DataObject(new TaggedObject(blob, new ClosureSource([await blobs], [])), signatureSchema),
+    );
 
   it("reads a signature as verifying it does", async () => {
     const signature = await sign(hello, signer(ed25519));

@@ -2,6 +2,7 @@ import { ed25519, identityKit } from "@estoc/identity";
 import { generateKey } from "@estoc/keyring";
 import {
   Blob,
+  ClosureSource,
   DataObject,
   encodeObject,
   ObjectValue,
@@ -139,7 +140,10 @@ describe("a client of a runtime that is given actions", () => {
     const client = clientOf(emptyQueryable(), appListing([], [listedAction(generateKey)]));
     const { requestSchema } = generateKey;
     const blob = new Blob(objectFormat.encode(new ObjectValue(requestSchema.link, { scheme: 25519 })));
-    const request = new TaggedObject(blob, new Map([requestSchema, schemaRoot].map((held) => [held.link, held])));
+    const request = new TaggedObject(
+      blob,
+      new ClosureSource([new Map([requestSchema, schemaRoot].map((held) => [held.link, held]))], []),
+    );
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: a caller outside TypeScript can send data that the action's schema refuses.
     await expect(client.performEncoded(request as DataObject)).rejects.toThrow('["scheme"]: not a string');
     expect((await (await client.snapshot()).page("Records", 0, 10)).rowCount).toBe(0);

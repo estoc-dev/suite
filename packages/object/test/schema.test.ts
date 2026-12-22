@@ -3,6 +3,7 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   Blob,
   Closure,
+  ClosureSource,
   DataObject,
   DecodedObject,
   encodeObject,
@@ -26,7 +27,7 @@ const loginDocument = documentHolding("Login", "audience", "nonce");
 const login = encodeSchema(loginDocument);
 const other = schemaTaking("title");
 const objectOfDocument = (data: ValueMap) =>
-  new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schemaRoot.link, data))), new Map());
+  new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schemaRoot.link, data))), new ClosureSource([], []));
 
 describe("a schema object", () => {
   it("reads back what encodeSchema wrote, an object of its document whose type links to the schema root", () => {
@@ -269,7 +270,7 @@ describe("the name of a type", () => {
 
 describe("an object checked against a schema", () => {
   const taggedObjectHolding = (schema: Schema, data: ValueMap) =>
-    new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schema.link, data))), new Map());
+    new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schema.link, data))), new ClosureSource([], []));
 
   it("is a data object of the schema where its data fits", () => {
     const data = { audience: "https://app.estoc.dev", nonce: "6f1c" };
@@ -302,7 +303,7 @@ describe("an object checked against a schema", () => {
   it("is a misfit without data where its data is not a map of fields", () => {
     const listing = new TaggedObject(
       new Blob(hexToBytes(`da656f663f82da656f66215820${login.link.slice("sha256:".length)}80`)),
-      new Map(),
+      new ClosureSource([], []),
     );
     expect(login.checkObject(listing)).toMatchObject({
       data: undefined,
@@ -319,7 +320,7 @@ describe("an object checked against a schema", () => {
   ])("is a misfit without data where a value in it is %s, with the path to that value", (_, hex, message) => {
     const tagged = new TaggedObject(
       new Blob(hexToBytes(`da656f663f82da656f66215820${login.link.slice("sha256:".length)}a1656e6f6e63658200${hex}`)),
-      new Map(),
+      new ClosureSource([], []),
     );
     const problems = [{ path: ["nonce", "1"], message }];
     expect(login.checkObject(tagged)).toEqual(new MisfitObject(tagged, login, undefined, problems));

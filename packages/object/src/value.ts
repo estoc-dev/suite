@@ -1,12 +1,11 @@
 import { tryDecodeObject } from "./decoded-object.ts";
 import { type Blob, isLink, type Link } from "./link.ts";
-import type { Reader } from "./reader.ts";
-import { LinkedBlobs, refusalOfObjectBytes, TaggedObject } from "./tagged-object.ts";
+import { ClosureSource, closureSourceHolding, refusalOfObjectBytes, TaggedObject } from "./tagged-object.ts";
 
 /**
  * - why: CBOR marks a link with a tag, so in memory it is a value of its own, and a string or bytes
  *   are what they are whatever they hold.
- * - why: apart from `Reference`, as encoding needs the link alone, while a field also has the reader that its
+ * - why: apart from `Reference`, as encoding needs the link alone, while a field also has the source that its
  *   target is read of.
  */
 export class BareLink {
@@ -18,28 +17,28 @@ export class BareLink {
   }
 }
 
-let linkedBlobsOf: (reference: Reference<unknown>) => LinkedBlobs;
+let closureSourceOf: (reference: Reference<unknown>) => ClosureSource;
 
 export class Reference<T> extends BareLink {
   declare readonly link: Link<T>;
-  readonly #linkedBlobs: LinkedBlobs;
+  readonly #closureSource: ClosureSource;
 
-  constructor(link: Link<T>, reader: Reader | LinkedBlobs) {
+  constructor(link: Link<T>, closureSource: ClosureSource) {
     super(link);
-    this.#linkedBlobs = reader instanceof LinkedBlobs ? reader : new LinkedBlobs([], [reader]);
+    this.#closureSource = closureSource;
   }
 
   static fromBlob<T>(blob: Blob & { readonly link: Link<T> }): Reference<T> {
     if (!(blob instanceof TaggedObject) && tryDecodeObject(blob) !== undefined) throw refusalOfObjectBytes(blob);
-    return new Reference(blob.link, LinkedBlobs.holding(blob));
+    return new Reference(blob.link, closureSourceHolding(blob));
   }
 
   read(): Promise<Blob> {
-    return this.#linkedBlobs.read(this.link);
+    return this.#closureSource.read(this.link);
   }
 
   static {
-    linkedBlobsOf = (reference) => reference.#linkedBlobs;
+    closureSourceOf = (reference) => reference.#closureSource;
   }
 }
 
@@ -102,8 +101,8 @@ export function* linksIn(value: Value): Generator<Link<unknown>> {
   for (const { link } of collectLinks(value)) yield link;
 }
 
-export function* collectLinkedBlobs(value: Value): Generator<LinkedBlobs> {
-  for (const link of collectLinks(value)) if (link instanceof Reference) yield linkedBlobsOf(link);
+export function* collectClosureSources(value: Value): Generator<ClosureSource> {
+  for (const link of collectLinks(value)) if (link instanceof Reference) yield closureSourceOf(link);
 }
 
 /**
@@ -111,8 +110,8 @@ export function* collectLinkedBlobs(value: Value): Generator<LinkedBlobs> {
  * do not, so the member reads those of them all. Only a link is merged, as the set of a schema holds no
  * array or map.
  */
-export function mergeLinkedBlobs(item: Value, sameItem: Value): Value {
+export function mergeClosureSources(item: Value, sameItem: Value): Value {
   return item instanceof Reference && sameItem instanceof Reference
-    ? new Reference(item.link, LinkedBlobs.joined([linkedBlobsOf(item), linkedBlobsOf(sameItem)]))
+    ? new Reference(item.link, ClosureSource.joined([closureSourceOf(item), closureSourceOf(sameItem)]))
     : item;
 }

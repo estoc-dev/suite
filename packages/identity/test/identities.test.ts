@@ -2,6 +2,7 @@ import {
   AbsentBlob,
   BareLink,
   Blob,
+  ClosureSource,
   DataObject,
   encodeObject,
   type Link,
@@ -156,12 +157,14 @@ describe("an identity", () => {
     expectTypeOf<DataObject<typeof draftSchema>>().not.toExtend<Parameters<typeof identities.read>[0]>();
   });
 
-  it("is refused when the reader gives another blob for its link", async () => {
+  it("is refused when another blob is given for its link", async () => {
     const identity = identities.encode(key(ed25519), { at: 0 });
     const other = identities.encode(key(ed25519, 2), { at: 0 });
     const signedIdentityBlob = wrapWithEmptySignature(identity.link);
-    const reader = new Map([[identity.link, other.object]]);
-    await expect(signedIdentities.read(new TaggedObject(signedIdentityBlob, reader))).rejects.toThrow(/another blob/);
+    const inHand = new Map([[identity.link, other.object]]);
+    await expect(
+      signedIdentities.read(new TaggedObject(signedIdentityBlob, new ClosureSource([inHand], []))),
+    ).rejects.toThrow(/another blob/);
   });
 });
 
@@ -184,7 +187,10 @@ describe("a signed identity", () => {
       at: 1_000,
     });
     const blobs = (await readClosureBlobs(signedIdentity.object)).map(({ bytes }) => new Blob(bytes));
-    const object = new DataObject(new TaggedObject(signedIdentity.object, byLink(blobs)), signedIdentitySchema);
+    const object = new DataObject(
+      new TaggedObject(signedIdentity.object, new ClosureSource([byLink(blobs)], [])),
+      signedIdentitySchema,
+    );
     const verified = await signedIdentities.verify(object);
     expect((await verified.object.readLinkedBlob(verified.identity.link)).bytes).toEqual(
       verified.identity.object.bytes,
@@ -444,7 +450,9 @@ describe("an identity that follows another", () => {
 describe("the implementation of the signed identity schema", () => {
   const root = signer(ed25519, 4);
   const read = async (blob: Blob, blobs: readonly Blob[]) =>
-    signedIdentities.implementation.read(new DataObject(new TaggedObject(blob, byLink(blobs)), signedIdentitySchema));
+    signedIdentities.implementation.read(
+      new DataObject(new TaggedObject(blob, new ClosureSource([byLink(blobs)], [])), signedIdentitySchema),
+    );
 
   it("reads a signed identity as verifying it does", async () => {
     const signedIdentity = await publish(root, { prior: await publish(root, { at: 500 }), at: 1_000 });

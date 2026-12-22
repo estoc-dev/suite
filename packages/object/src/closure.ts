@@ -1,7 +1,7 @@
 import { type DecodedObject, tryDecodeObject } from "./decoded-object.ts";
 import type { Blob, Link } from "./link.ts";
 import { AbsentBlob, type BlobsInHand } from "./reader.ts";
-import { TaggedObject } from "./tagged-object.ts";
+import { ClosureSource, TaggedObject } from "./tagged-object.ts";
 
 type LinkOfObject<O> = readonly [object: O, targetLink: Link<unknown>];
 
@@ -38,12 +38,13 @@ export class Closure implements BlobsInHand {
       if (blob === undefined) throw new AbsentBlob(targetLink);
       step = collecting.next(blob);
     }
-    this.root = new TaggedObject(root, this);
+    const source = new ClosureSource([this], []);
+    this.root = new TaggedObject(root, source);
     this.#blobs = new Map(
       Array.from(step.value, ([link, blob]) => {
         if (link === root.link) return [link, this.root];
         const object = tryDecodeObject(blob);
-        return [link, object === undefined ? blob : new TaggedObject(object, this)];
+        return [link, object === undefined ? blob : new TaggedObject(object, source)];
       }),
     );
   }

@@ -1,5 +1,14 @@
 import { ed25519, identityKit, type SignedIdentity, SoftwareSigner } from "@estoc/identity";
-import { Blob, Closure, encodeObject, Reference, schemaRoot, TaggedObject, tryDecodeObject } from "@estoc/object";
+import {
+  Blob,
+  Closure,
+  ClosureSource,
+  encodeObject,
+  Reference,
+  schemaRoot,
+  TaggedObject,
+  tryDecodeObject,
+} from "@estoc/object";
 import { ascending, FunctionTable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
@@ -199,7 +208,7 @@ describe("an identity version received from elsewhere", () => {
     const queryable = emptyQueryable();
     await tasksAt(queryable, 5).run(new ReceiveIdentityVersionTask(first));
     const received = await signedIdentities.read(
-      new TaggedObject(new Blob(later.object.bytes), await blobsWithoutSchemasOf(later)),
+      new TaggedObject(new Blob(later.object.bytes), new ClosureSource([await blobsWithoutSchemasOf(later)], [])),
     );
     await tasksAt(queryable, 6).run(new ReceiveIdentityVersionTask(received));
 
@@ -211,7 +220,7 @@ describe("an identity version received from elsewhere", () => {
     const later = await publish(root, { prior: await publish(root, { at: 1_000 }), at: 2_000 });
     const queryable = emptyQueryable();
     const received = await signedIdentities.read(
-      new TaggedObject(new Blob(later.object.bytes), await blobsWithoutSchemasOf(later)),
+      new TaggedObject(new Blob(later.object.bytes), new ClosureSource([await blobsWithoutSchemasOf(later)], [])),
     );
     await expect(tasksAt(queryable, 5).run(new ReceiveIdentityVersionTask(received))).rejects.toThrow(RefusedBatch);
     expect(await queryable.store.get(later.link)).toBeUndefined();

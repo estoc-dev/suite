@@ -2,6 +2,7 @@ import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import {
   Blob,
   Closure,
+  ClosureSource,
   DataObject,
   type DataOf,
   encodeObject,
@@ -195,7 +196,10 @@ describe("ReceiveBundleTask", () => {
     const { queryable, receive } = sides();
     const mailbox = object({ name: "a mailbox", icon: Reference.fromBlob(utf8("not held")) });
     const mailboxReadingNoIcon = new DataObject(
-      new TaggedObject(new Blob(mailbox.bytes), new Map([anything, schemaRoot].map((blob) => [blob.link, blob]))),
+      new TaggedObject(
+        new Blob(mailbox.bytes),
+        new ClosureSource([new Map([anything, schemaRoot].map((blob) => [blob.link, blob]))], []),
+      ),
       anything,
     );
     const note = object({ text: "hello" });

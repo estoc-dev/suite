@@ -1,5 +1,13 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { type Blob, DataObject, type Link, type Reader, type SchemaObject, TaggedObject } from "@estoc/object";
+import {
+  type Blob,
+  ClosureSource,
+  DataObject,
+  type Link,
+  type Reader,
+  type SchemaObject,
+  TaggedObject,
+} from "@estoc/object";
 
 /**
  * - must: `isKnownToHold` is true of a link only where the other end reads the blob there, and the closure of an
@@ -36,5 +44,6 @@ export function decodeMessage<F extends SchemaObject>(
   sharedBlobs: Reader,
 ): DataObject<F> {
   const attachments = decodeBundle(message);
-  return new DataObject(new TaggedObject(attachments.root, attachments, sharedBlobs), schema);
+  const closureSource = new ClosureSource([attachments], [sharedBlobs]);
+  return new DataObject(new TaggedObject(attachments.root, closureSource), schema);
 }

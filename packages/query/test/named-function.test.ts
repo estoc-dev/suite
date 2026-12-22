@@ -1,6 +1,7 @@
 import {
   Blob,
   Closure,
+  ClosureSource,
   DataObject,
   encodeObject,
   Reference,
@@ -69,7 +70,10 @@ describe("a named function", () => {
 
   it("is given the root as an object that reads the closure, where the object was read of nothing it links to", async () => {
     const pointer = schema("Pointer", { to: link() });
-    const pointing = new TaggedObject(encodeObject(pointer, { to: Reference.fromBlob(note) }), new Map());
+    const pointing = new TaggedObject(
+      encodeObject(pointer, { to: Reference.fromBlob(note) }),
+      new ClosureSource([], []),
+    );
     const texts = new NamedFunction(crypto.randomUUID(), "texts", text, async function* (object) {
       yield new DataObject(await readObject(new DataObject(object, pointer).data.to), text).data;
     });

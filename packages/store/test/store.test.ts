@@ -3,12 +3,14 @@ import {
   BareLink,
   Blob,
   Closure,
+  ClosureSource,
   type DataOf,
   digestOf,
   encodeObject,
   type Link,
   ObjectValue,
   objectFormat,
+  type Reader,
   Reference,
   schemaRoot,
   TaggedObject,
@@ -31,12 +33,12 @@ const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
 type Anything = DataOf<typeof anything>;
 const object = (data: Omit<Anything, "attachments"> & Partial<Pick<Anything, "attachments">>) =>
   encodeObject(anything, { attachments: [], ...data });
-const blobsInHand = (...blobs: Blob[]) => new Map(blobs.map((blob) => [blob.link, blob] as const));
+const sourceHolding = (...blobs: Blob[]) => new ClosureSource([new Map(blobs.map((blob) => [blob.link, blob]))], []);
 /** why: written of links alone and read of the blobs given, so that an object links to what it does not read. */
 const objectReading = (data: ValueMap, ...blobs: Blob[]) =>
   new TaggedObject(
     new Blob(objectFormat.encode(new ObjectValue(anything.link, { attachments: [], ...data }))),
-    blobsInHand(...blobs),
+    sourceHolding(...blobs),
   );
 
 const linkHex = (target: Link<unknown>) => `da656f66215820${Buffer.from(digestOf(target)).toString("hex")}`;
@@ -132,7 +134,7 @@ describe("a store", () => {
       const store = newStore();
       const deep = nested(253);
       const pointerTo = (...blobs: Blob[]) =>
-        object({ inner: Reference.fromBlob(new TaggedObject(deep, blobsInHand(...blobs, anything, schemaRoot))) });
+        object({ inner: Reference.fromBlob(new TaggedObject(deep, sourceHolding(...blobs, anything, schemaRoot))) });
       await expect(store.commit({ roots: [pointerTo()] })).rejects.toThrow(`${deep.link} links to ${image.link}`);
       const pointer = pointerTo(image);
       await store.commit({ roots: [pointer] });
@@ -155,11 +157,11 @@ describe("a store", () => {
   it("adds no blob to a batch without statements: it refuses one that leaves out the schema root, and takes one that gives it", async () => {
     const store = newStore();
     const note = object({ text: "hello" });
-    await expect(store.commit({ roots: [new TaggedObject(note, blobsInHand(anything))] })).rejects.toThrow(
+    await expect(store.commit({ roots: [new TaggedObject(note, sourceHolding(anything))] })).rejects.toThrow(
       `${anything.link} links to ${schemaRoot.link}, which it does not read and the store does not hold`,
     );
     expect((await store.snapshot()).revision).toBe(0);
-    await store.commit({ roots: [new TaggedObject(note, blobsInHand(anything, schemaRoot))] });
+    await store.commit({ roots: [new TaggedObject(note, sourceHolding(anything, schemaRoot))] });
     expect((await store.snapshot()).revision).toBe(1);
   });
 
@@ -198,11 +200,12 @@ describe("a store", () => {
     const store = newStore();
     const held = object({ image: Reference.fromBlob(utf8("an image")) });
     await store.commit({ roots: [held] });
-    const unread = new TaggedObject(held, {
-      get: () => {
+    const failing: Reader = {
+      async get() {
         throw new Error("the store reads a blob that it holds");
       },
-    });
+    };
+    const unread = new TaggedObject(held, new ClosureSource([], [failing]));
     const reply = object({ inner: Reference.fromBlob(unread) });
     await store.commit({ roots: [unread, reply] });
     expect(await store.get(reply.link)).toMatchObject({ bytes: reply.bytes });
@@ -368,7 +371,7 @@ describe("an object received at a snapshot", () => {
   it("reads what it links to of the snapshot where it is given with nothing", async () => {
     const store = newStore();
     await store.commit({ roots: [held] });
-    const received = await (await store.snapshot()).readReceivedObject(new TaggedObject(held, blobsInHand()));
+    const received = await (await store.snapshot()).readReceivedObject(new TaggedObject(held, sourceHolding()));
     expect(await received.readLinkedBlob(image.link)).toEqual(image);
   });
 });

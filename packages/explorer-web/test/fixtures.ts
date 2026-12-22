@@ -2,6 +2,7 @@ import type { LinkPage, ListDescription, OrderingFieldData, PagedSnapshot } from
 import {
   AbsentBlob,
   type Blob,
+  ClosureSource,
   DataObject,
   encodeObject,
   type Link,
@@ -30,7 +31,9 @@ type BlobSource = Pick<PlaceSource, "readBlob">;
 
 type SnapshotSource = Pick<PlaceSource, "snapshot" | "snapshotAt">;
 
-const blobSourceOf = (reader: Reader): BlobSource => ({ readBlob: (link) => new Reference(link, reader).read() });
+const blobSourceOf = (reader: Reader): BlobSource => ({
+  readBlob: (link) => new Reference(link, new ClosureSource([], [reader])).read(),
+});
 
 export interface GivenList {
   readonly description: ListDescription;
@@ -183,7 +186,10 @@ export function sourceWithActions<S extends BlobSource>(
       );
       const sourceBlobs: Reader = { get: (link) => blobIfHeld(source, link) };
       const encodedResult = encodeObject(action.resultSchema, action.resultSchema.validate(result));
-      return { result: new TaggedObject(encodedResult, resultSchemaBlobs, sourceBlobs), commits };
+      return {
+        result: new TaggedObject(encodedResult, new ClosureSource([resultSchemaBlobs], [sourceBlobs])),
+        commits,
+      };
     },
   };
 }

@@ -1,6 +1,7 @@
 import { Caller, type Channel, type SharedBlobs } from "@estoc/channel";
 import {
   Blob,
+  ClosureSource,
   DataObject,
   type DataOf,
   digestOf,
@@ -44,11 +45,11 @@ const readSchema = async (reference: Reference<SchemaObject>): Promise<SchemaObj
 
 export class Client {
   readonly #caller: Caller;
-  readonly #storeBlobs: SharedBlobs;
+  readonly #closureSource: ClosureSource;
 
   constructor(channel: Channel) {
     const linksReadOfStore = new Set<Link<unknown>>();
-    this.#storeBlobs = {
+    const storeBlobs: SharedBlobs = {
       get: async (link) => {
         const { bytes } = (await this.#caller.call(blobCall, { digest: digestOf(link) })).data;
         if (bytes === undefined) return undefined;
@@ -58,15 +59,16 @@ export class Client {
       },
       isKnownToHold: (link) => linksReadOfStore.has(link),
     };
-    this.#caller = new Caller(channel, this.#storeBlobs);
+    this.#caller = new Caller(channel, storeBlobs);
+    this.#closureSource = new ClosureSource([], [storeBlobs]);
   }
 
   async readBlob(link: Link<unknown>): Promise<Blob> {
-    return new Reference(link, this.#storeBlobs).read();
+    return new Reference(link, this.#closureSource).read();
   }
 
   async readObject(link: Link<unknown>): Promise<TaggedObject> {
-    return readObject(new Reference(link, this.#storeBlobs));
+    return readObject(new Reference(link, this.#closureSource));
   }
 
   async bundleFileOf(root: TaggedObject): Promise<Uint8Array> {

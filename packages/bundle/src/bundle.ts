@@ -3,6 +3,7 @@ import {
   bytesReadFor,
   CborSequence,
   type CborValue,
+  ClosureSource,
   DecodedObject,
   type Link,
   objectFormat,
@@ -18,7 +19,7 @@ export class Bundle {
   constructor({ items }: CborSequence) {
     const root = parseRoot(items);
     this.#blobs = indexBlobs(root, items.slice(1).map(parseBlob));
-    this.root = new TaggedObject(root, this);
+    this.root = new TaggedObject(root, new ClosureSource([this], []));
   }
 
   get link(): Link<TaggedObject> {

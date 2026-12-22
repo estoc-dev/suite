@@ -2,15 +2,11 @@ import { DecodedObject, tryDecodeObject } from "./decoded-object.ts";
 import type { Blob, Link } from "./link.ts";
 import { AbsentBlob, type BlobsInHand, blobAt, blobInHandAt, type Reader } from "./reader.ts";
 
-export let linkedBlobsOfObject: (object: TaggedObject) => LinkedBlobs;
-
 /**
- * - why: a blob reached by one path may link to what only another path gives, and a link names the same bytes
- *   whatever gives them, so an object reads all of its closure from one `LinkedBlobs`.
- * - why: not exported from this package, as it reads any blob that it is given or its readers give, in the
- *   closure of an object or not.
+ * why: a blob reached by one path may link to what only another path gives, and a link names the same bytes
+ * whatever gives them, so an object reads all of its closure from one source.
  */
-export class LinkedBlobs {
+export class ClosureSource {
   readonly #inHand: ReadonlySet<BlobsInHand>;
   readonly #readers: ReadonlySet<Reader>;
 
@@ -19,15 +15,10 @@ export class LinkedBlobs {
     this.#readers = new Set(readers);
   }
 
-  static holding(blob: Blob): LinkedBlobs {
-    const held = new LinkedBlobs([new Map([[blob.link, blob]])], []);
-    return blob instanceof TaggedObject ? LinkedBlobs.joined([held, linkedBlobsOfObject(blob)]) : held;
-  }
-
-  static joined(parts: readonly LinkedBlobs[]): LinkedBlobs {
-    return new LinkedBlobs(
-      parts.flatMap((part) => [...part.#inHand]),
-      parts.flatMap((part) => [...part.#readers]),
+  static joined(sources: readonly ClosureSource[]): ClosureSource {
+    return new ClosureSource(
+      sources.flatMap((source) => [...source.#inHand]),
+      sources.flatMap((source) => [...source.#readers]),
     );
   }
 
@@ -55,25 +46,32 @@ export class LinkedBlobs {
   }
 }
 
+/** why: not exported from this package, as the source of an object reads blobs that are not in its closure as well. */
+export let closureSourceOfObject: (object: TaggedObject) => ClosureSource;
+
 export class TaggedObject extends DecodedObject {
   declare readonly link: Link<TaggedObject>;
-  readonly #linkedBlobs: LinkedBlobs;
+  readonly #closureSource: ClosureSource;
 
-  constructor(source: Blob, linkedBlobs: LinkedBlobs);
-  constructor(source: Blob, inHand: BlobsInHand, ...readers: readonly Reader[]);
-  constructor(source: Blob, linkedBlobs: LinkedBlobs | BlobsInHand, ...readers: readonly Reader[]) {
-    super(source);
-    this.#linkedBlobs = linkedBlobs instanceof LinkedBlobs ? linkedBlobs : new LinkedBlobs([linkedBlobs], readers);
+  constructor(blob: Blob, closureSource: ClosureSource) {
+    super(blob);
+    this.#closureSource = closureSource;
   }
 
   async readLinkedBlob(link: Link<unknown>): Promise<Blob> {
     if (!this.links.includes(link)) throw new Error(`${this.link} does not link to ${link}`);
-    return this.#linkedBlobs.read(link);
+    return this.#closureSource.read(link);
   }
 
   static {
-    linkedBlobsOfObject = (object) => object.#linkedBlobs;
+    closureSourceOfObject = (object) => object.#closureSource;
   }
+}
+
+/** why: apart from `ClosureSource`, which is exported, as it gives what the source of an object reads. */
+export function closureSourceHolding(blob: Blob): ClosureSource {
+  const held = new ClosureSource([new Map([[blob.link, blob]])], []);
+  return blob instanceof TaggedObject ? ClosureSource.joined([held, closureSourceOfObject(blob)]) : held;
 }
 
 /**

@@ -1,5 +1,14 @@
 import { signatureSchema } from "@estoc/identity";
-import { Blob, encodeObject, ObjectValue, objectFormat, Reference, schemaRoot, TaggedObject } from "@estoc/object";
+import {
+  Blob,
+  ClosureSource,
+  encodeObject,
+  ObjectValue,
+  objectFormat,
+  Reference,
+  schemaRoot,
+  TaggedObject,
+} from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { writtenObjectsOf } from "@estoc/task";
@@ -47,7 +56,7 @@ describe("the recorded signatures", () => {
   it("are none of a Signature written that does not fit its schema", async () => {
     const misfit = new TaggedObject(
       new Blob(objectFormat.encode(new ObjectValue(signatureSchema.link, { object: 1 }))),
-      new Map([signatureSchema, schemaRoot].map((blob) => [blob.link, blob])),
+      new ClosureSource([new Map([signatureSchema, schemaRoot].map((blob) => [blob.link, blob]))], []),
     );
     const queryable = await queryableHolding();
     await queryable.store.commit(writtenObjectsOf([signature, misfit], 1));

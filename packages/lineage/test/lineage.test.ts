@@ -2,6 +2,7 @@ import {
   BareLink,
   Blob,
   Closure,
+  ClosureSource,
   encodeObject,
   type Link,
   ObjectValue,
@@ -131,9 +132,9 @@ describe("reading a lineage", () => {
     const lineage = middle.appending(third);
     const blobs = byLink(await readClosureBlobs(lineage.object));
     blobs.delete(middle.link);
-    await expect(readLineage(new TaggedObject(new Blob(lineage.object.bytes), blobs))).rejects.toThrow(
-      `no blob is given for ${middle.link}`,
-    );
+    await expect(
+      readLineage(new TaggedObject(new Blob(lineage.object.bytes), new ClosureSource([blobs], []))),
+    ).rejects.toThrow(`no blob is given for ${middle.link}`);
   });
 
   it("refuses a lineage whose previous names an object of another schema", async () => {
@@ -146,7 +147,7 @@ describe("reading a lineage", () => {
       ),
     );
     const blobs = byLink([lineageNodeSchema, schemaRoot, first, note]);
-    await expect(readLineage(new TaggedObject(head, blobs))).rejects.toThrow(
+    await expect(readLineage(new TaggedObject(head, new ClosureSource([blobs], [])))).rejects.toThrow(
       `the object is written to ${note.link}, not to ${lineageNodeSchema.link}`,
     );
   });

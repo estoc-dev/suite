@@ -1,5 +1,14 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { Blob, Closure, DataObject, encodeObject, Reference, schemaRoot, TaggedObject } from "@estoc/object";
+import {
+  Blob,
+  Closure,
+  ClosureSource,
+  DataObject,
+  encodeObject,
+  Reference,
+  schemaRoot,
+  TaggedObject,
+} from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { inboundSchema, perform, Tasks } from "@estoc/task";
@@ -66,7 +75,7 @@ describe("a client of a runtime", () => {
     const client = clientOf(emptyQueryable());
     const noteReadingNoImage = new TaggedObject(
       new Blob(note.bytes),
-      new Map([noteSchema, schemaRoot].map((blob) => [blob.link, blob])),
+      new ClosureSource([new Map([noteSchema, schemaRoot].map((blob) => [blob.link, blob]))], []),
     );
     await expect(client.bundleFileOf(noteReadingNoImage)).rejects.toThrow(`no blob is given for ${image.link}`);
   });

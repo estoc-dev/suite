@@ -1,6 +1,7 @@
 import {
   AbsentBlob,
   Blob,
+  ClosureSource,
   encodeObject,
   ObjectValue,
   objectFormat,
@@ -56,8 +57,8 @@ describe("the rendering of a blob by renderers", () => {
   });
 
   it("holds why what the renderer embeds could not be read, and is read still", async () => {
-    const reader = new Map([noteSchema, schemaRoot].map((blob) => [blob.link, blob]));
-    expect((await renderers.readRendering(new TaggedObject(note, reader))).reading).toEqual({
+    const inHand = new Map([noteSchema, schemaRoot].map((blob) => [blob.link, blob]));
+    expect((await renderers.readRendering(new TaggedObject(note, new ClosureSource([inHand], [])))).reading).toEqual({
       kind: "read",
       id: expect.any(Number),
       renderer: noteRenderer,
@@ -76,7 +77,7 @@ describe("the rendering of a blob by renderers", () => {
 
   it("is unread, with why, where the data does not fit the schema of its renderer", async () => {
     const misfit = new Blob(objectFormat.encode(new ObjectValue(noteSchema.link, { text: 7 })));
-    const object = objectWithBlobs(new TaggedObject(misfit, new Map()), noteSchema, schemaRoot);
+    const object = objectWithBlobs(new TaggedObject(misfit, new ClosureSource([], [])), noteSchema, schemaRoot);
     expect((await renderers.readRendering(object)).reading).toEqual({
       kind: "unread",
       renderer: noteRenderer,

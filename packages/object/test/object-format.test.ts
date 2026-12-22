@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   BareLink,
   Blob,
+  ClosureSource,
   isLink,
   type Link,
   linksIn,
@@ -27,7 +28,8 @@ const objectHex = (fields: string, typeHex = linkHex(type)) => `${objectHead}${t
 const objectHexHolding = (value: string) => objectHex(`a16176${value}`);
 
 const decodeHex = (hex: string) => objectFormat.decode(hexToBytes(hex));
-const fieldsOfBytes = (bytes: Uint8Array) => readFields(new TaggedObject(objectFormat.decode(bytes), new Map()));
+const fieldsOfBytes = (bytes: Uint8Array) =>
+  readFields(new TaggedObject(objectFormat.decode(bytes), new ClosureSource([], [])));
 const fieldsOfHex = (hex: string) => fieldsOfBytes(hexToBytes(hex));
 const encodeFields = (data: ValueMap) => objectFormat.encode(new ObjectValue(type, data));
 

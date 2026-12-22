@@ -3,8 +3,14 @@ import { Blob, type Link } from "./link.ts";
 import { objectFormat, readFields } from "./object-format.ts";
 import { describeProblems, type Problem } from "./problem.ts";
 import type { DataOf, Schema, SchemaObject } from "./schema.ts";
-import { LinkedBlobs, linkedBlobsOfObject, refusalOfObjectBytes, TaggedObject } from "./tagged-object.ts";
-import { collectLinkedBlobs, ObjectValue, type Reference, type ValueMap } from "./value.ts";
+import {
+  ClosureSource,
+  closureSourceHolding,
+  closureSourceOfObject,
+  refusalOfObjectBytes,
+  TaggedObject,
+} from "./tagged-object.ts";
+import { collectClosureSources, ObjectValue, type Reference, type ValueMap } from "./value.ts";
 import { UnreadableData } from "./value-encoding.ts";
 
 /**
@@ -78,7 +84,7 @@ export class DataObject<S extends SchemaObject = SchemaObject> extends TaggedObj
   readonly schema: S;
 
   constructor(object: TaggedObject, schema: S) {
-    super(object, linkedBlobsOfObject(object));
+    super(object, closureSourceOfObject(object));
     this.data = schema.validate(fieldsWrittenTo(schema, this));
     this.schema = schema;
   }
@@ -86,10 +92,8 @@ export class DataObject<S extends SchemaObject = SchemaObject> extends TaggedObj
 
 export function encodeObject<S extends SchemaObject>(schema: S, data: NoInfer<DataOf<S>>): DataObject<S> {
   const blob = new Blob(objectFormat.encode(new ObjectValue(schema.link, data)));
-  return new DataObject(
-    new TaggedObject(blob, LinkedBlobs.joined([LinkedBlobs.holding(schema), ...collectLinkedBlobs(data)])),
-    schema,
-  );
+  const closureSource = ClosureSource.joined([closureSourceHolding(schema), ...collectClosureSources(data)]);
+  return new DataObject(new TaggedObject(blob, closureSource), schema);
 }
 
 export async function readObject(reference: Reference<unknown>): Promise<TaggedObject> {

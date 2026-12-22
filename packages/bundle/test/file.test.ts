@@ -1,4 +1,13 @@
-import { BareLink, Blob, digestOf, type Link, ObjectValue, objectFormat, TaggedObject } from "@estoc/object";
+import {
+  BareLink,
+  Blob,
+  ClosureSource,
+  digestOf,
+  type Link,
+  ObjectValue,
+  objectFormat,
+  TaggedObject,
+} from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { decodeBundle, encodeBundle } from "../src/index.ts";
 
@@ -16,7 +25,7 @@ const root = new TaggedObject(
       new ObjectValue(anything.link, { links: [new BareLink(hello.link), new BareLink(image.link)] }),
     ),
   ),
-  new Map(),
+  new ClosureSource([], []),
 );
 const rootLink = root.link;
 const text = new Blob(new TextEncoder().encode('{"text":"hello"}'));
@@ -157,7 +166,7 @@ describe("the file of a bundle", () => {
   ])("reads back a root whose data is %s, as it is written, with its blobs", (_, dataHex) => {
     const writtenRoot = new TaggedObject(
       new Blob(bytesOf(objectHexHolding(dataHex(linkHexOf(image.link))))),
-      new Map(),
+      new ClosureSource([], []),
     );
     expect(writtenRoot.links).toEqual([anything.link, image.link]);
     const bundle = decodeBundle(encodeBundle(writtenRoot.link, [writtenRoot, image]));

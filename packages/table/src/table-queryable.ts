@@ -1,4 +1,4 @@
-import { type Blob, DataObject, type Link, type SchemaObject, TaggedObject } from "@estoc/object";
+import { type Blob, ClosureSource, DataObject, type Link, type SchemaObject, TaggedObject } from "@estoc/object";
 import { FunctionTable, type Queryable, type Rows, type SnapshotReads } from "@estoc/query";
 import type { Snapshot, SqliteStore, Store } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
@@ -40,6 +40,7 @@ export class TableQueryable implements Queryable {
     const blobsRead = new Map<Link<unknown>, Blob>(
       [...schemas, ...rows, ...missingBlobs].map((blob) => [blob.link, blob]),
     );
-    return rows.map((blob) => new DataObject(new TaggedObject(blob, blobsRead, snapshot), rowsRead.rowSchema));
+    const closureSource = new ClosureSource([blobsRead], [snapshot]);
+    return rows.map((blob) => new DataObject(new TaggedObject(blob, closureSource), rowsRead.rowSchema));
   }
 }

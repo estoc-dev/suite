@@ -1,6 +1,7 @@
 import {
   Blob,
   Closure,
+  ClosureSource,
   DataObject,
   digestOf,
   encodeObject,
@@ -39,7 +40,7 @@ const note = encodeObject(noteSchema, {
 const closure = new Closure(note, [reply, photo, noteSchema, schemaRoot]);
 
 const objectOf = (schemaLink: Link<unknown>, data: ValueMap) =>
-  new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schemaLink, data))), new Map());
+  new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schemaLink, data))), new ClosureSource([], []));
 
 describe("the inspection of a blob", () => {
   it("is the blob where that does not say it is an object", async () => {
@@ -63,7 +64,7 @@ describe("the inspection of a blob", () => {
   });
 
   it("leads to what the object links to through what the object reads", async () => {
-    const inspection = await inspectBlob(new TaggedObject(new Blob(note.bytes), closure));
+    const inspection = await inspectBlob(new TaggedObject(new Blob(note.bytes), new ClosureSource([closure], [])));
     assert(isObjectInspection(inspection));
     const inspected = inspectedObjectOf(inspection);
     const linkedBlobs = await Promise.all(inspected.links.map((link) => inspected.readLinkedBlob(link)));
@@ -129,7 +130,7 @@ describe("the inspection of an object", () => {
           ...linkBytes(photo.link),
         ),
       ),
-      new Map(),
+      new ClosureSource([], []),
     );
     const inspection = await inspectObject(objectWithBlobs(listing, photo, noteSchema, schemaRoot));
     assert.instanceOf(inspection, MisfitObject);
@@ -195,7 +196,7 @@ describe("a reader that fails as the schema is read", () => {
         return closure.get(link);
       },
     };
-    const read = new TaggedObject(note, new Map(), closing);
+    const read = new TaggedObject(note, new ClosureSource([], [closing]));
     await expect(inspectObject(read)).rejects.toBe(closed);
     expect(await inspectObject(read)).toEqual(note);
   });

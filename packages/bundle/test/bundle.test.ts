@@ -1,4 +1,4 @@
-import { AbsentBlob, Blob, DataObject, encodeObject, Reference, TaggedObject } from "@estoc/object";
+import { AbsentBlob, Blob, ClosureSource, DataObject, encodeObject, Reference, TaggedObject } from "@estoc/object";
 import { array, link, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
 import { decodeBundle, encodeBundle } from "../src/index.ts";
@@ -34,7 +34,7 @@ describe("a bundle", () => {
     const bundle = decodeBundle(encodeBundle(root.link, [root, hello]));
     const blob = bundle.get(hello.link);
     assert.exists(blob);
-    const object = new TaggedObject(blob, bundle);
+    const object = new TaggedObject(blob, new ClosureSource([bundle], []));
     expect(new DataObject(object, note).data).toEqual(hello.data);
     expect(() => new DataObject(object, links)).toThrow(`not to ${links.link}`);
   });

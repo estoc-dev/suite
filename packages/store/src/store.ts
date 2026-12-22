@@ -1,4 +1,4 @@
-import { type Blob, blobAt, type Link, Reference, readObject, TaggedObject } from "@estoc/object";
+import { type Blob, blobAt, ClosureSource, type Link, Reference, readObject, TaggedObject } from "@estoc/object";
 import { type Batch, readBlobsToPut, readUnheldBlobs } from "./batch.ts";
 import type { BlobsBackend } from "./blobs-backend.ts";
 import type { SqliteConnection } from "./sqlite.ts";
@@ -47,6 +47,7 @@ class StoreSnapshot implements Snapshot {
   readonly revision: number;
   readonly #store: Store;
   readonly #backend: BlobsBackend;
+  readonly #closureSource = new ClosureSource([], [this]);
 
   constructor(store: Store, revision: number, backend: BlobsBackend) {
     this.#store = store;
@@ -63,18 +64,19 @@ class StoreSnapshot implements Snapshot {
   }
 
   async readBlob(link: Link<unknown>): Promise<Blob> {
-    return new Reference(link, this).read();
+    return new Reference(link, this.#closureSource).read();
   }
 
   async readObject(link: Link<unknown>): Promise<TaggedObject> {
-    return readObject(new Reference(link, this));
+    return readObject(new Reference(link, this.#closureSource));
   }
 
   async readReceivedObject(object: TaggedObject): Promise<TaggedObject> {
     const receivedBlobs = await readUnheldBlobs([object], (target) =>
       this.#backend.hasAtRevision(this.revision, target),
     );
-    return new TaggedObject(object, new Map(receivedBlobs.map((blob) => [blob.link, blob])), this);
+    const inHand = new Map(receivedBlobs.map((blob) => [blob.link, blob]));
+    return new TaggedObject(object, new ClosureSource([inHand], [this]));
   }
 }
 

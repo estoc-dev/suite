@@ -11,7 +11,7 @@ import {
 } from "@estoc/object";
 import { FunctionTable, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
-import { nodeDatabase } from "@estoc/store/node";
+import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { recordedWrittenObjects, writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
@@ -58,7 +58,11 @@ async function readingOf(queryable: Queryable, rows: Rows<typeof identityVersion
 }
 
 async function queryableHolding(roots: readonly TaggedObject[]): Promise<Queryable> {
-  const queryable = new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
+  const queryable = new TableQueryable(
+    new Store(new BlobsBackend(nodeMemoryDatabase())),
+    nodeMemoryDatabase(),
+    new FunctionTable(peopleFunctions),
+  );
   await queryable.store.commit({ roots });
   return queryable;
 }

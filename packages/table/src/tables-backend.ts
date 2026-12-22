@@ -50,7 +50,7 @@ export class TablesBackend {
   readonly #store: SqliteStore;
   readonly #functions: FunctionTable;
 
-  constructor(store: SqliteStore, functions: FunctionTable, database?: SqliteDatabase) {
+  constructor(store: SqliteStore, database: SqliteDatabase, functions: FunctionTable) {
     this.#store = store;
     this.#functions = functions;
     defineLinkFunctionOn(store.connection);

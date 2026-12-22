@@ -5,13 +5,17 @@ import { portChannel } from "@estoc/channel";
 import { chatApp } from "@estoc/chat/app";
 import { FunctionTable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
-import { nodeDatabase } from "@estoc/store/node";
+import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 
 const { calls, growth } = workerData;
 assert(calls instanceof MessagePort && growth instanceof MessagePort);
 const runtime = new Runtime(
-  new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(chatApp.functions)),
+  new TableQueryable(
+    new Store(new BlobsBackend(nodeMemoryDatabase())),
+    nodeMemoryDatabase(),
+    new FunctionTable(chatApp.functions),
+  ),
   chatApp,
 );
 void runtime.serve(portChannel(calls));

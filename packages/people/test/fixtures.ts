@@ -2,7 +2,7 @@ import { type CurveScheme, identityKit, type SignedIdentity, SoftwareSigner } fr
 import { type Blob, Closure, type Link, TaggedObject } from "@estoc/object";
 import { FunctionTable, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
-import { nodeDatabase } from "@estoc/store/node";
+import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { type Reading, Tasks } from "@estoc/task";
 import { identityVersions, type People, peopleFunctions, peopleIn } from "../src/index.ts";
@@ -19,7 +19,11 @@ export const tasksAt = (queryable: Queryable, at = 0): Tasks => new Tasks(querya
 export const readingOf = (queryable: Queryable, at = 0): Promise<Reading> => new Tasks(queryable, () => at).reading();
 
 export async function queryableHavingSeen(...versions: readonly SignedIdentity[]): Promise<Queryable> {
-  const queryable = new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
+  const queryable = new TableQueryable(
+    new Store(new BlobsBackend(nodeMemoryDatabase())),
+    nodeMemoryDatabase(),
+    new FunctionTable(peopleFunctions),
+  );
   await queryable.store.commit({ roots: versions.map(({ object }) => object) });
   return queryable;
 }

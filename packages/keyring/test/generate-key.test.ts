@@ -2,7 +2,7 @@ import { ed25519, eip191, identityKit, SigningText, solanaOffchain, verify } fro
 import { DataObject, encodeObject, linkOf } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
-import { nodeDatabase } from "@estoc/store/node";
+import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { perform, Tasks } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
@@ -13,7 +13,7 @@ const schemes = [ed25519, eip191, solanaOffchain];
 const { keys, secretKeys } = identityKit;
 const text = SigningText.fromIdentity(linkOf(new Uint8Array(32).fill(7)));
 
-const newQueryable = () => new TableQueryable(new Store(new BlobsBackend(nodeDatabase())));
+const newQueryable = () => new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
 const tasksOver = (queryable: Queryable) => new Tasks(queryable, () => 0);
 
 describe("Generate Key", () => {

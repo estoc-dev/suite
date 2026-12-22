@@ -5,7 +5,7 @@ import { Blob, type DataOf, encodeObject, Reference, type SchemaObject, schemaRo
 import { FunctionTable, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
-import { nodeDatabase } from "@estoc/store/node";
+import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { onTestFinished } from "vitest";
 import { explorerApp } from "../src/app.ts";
@@ -23,7 +23,11 @@ export async function makeTemporaryFolder(): Promise<string> {
 }
 
 export const memoryQueryable = (): Queryable =>
-  new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(explorerApp.functions));
+  new TableQueryable(
+    new Store(new BlobsBackend(nodeMemoryDatabase())),
+    nodeMemoryDatabase(),
+    new FunctionTable(explorerApp.functions),
+  );
 
 export async function dataIn<F extends SchemaObject>(queryable: Queryable, rows: Rows<F>): Promise<DataOf<F>[]> {
   const snapshot = new QueryableSnapshot(queryable, await queryable.store.snapshot());

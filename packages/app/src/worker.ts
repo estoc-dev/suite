@@ -17,7 +17,7 @@ async function openRuntime(app: App, { directory, blobsName, tablesName }: AppFi
   const queryable = await openOriginDirectory(
     directory,
     [blobsName, tablesName],
-    ([blobs, tables]) => new TableQueryable(new Store(new BlobsBackend(blobs)), functions, tables),
+    ([blobs, tables]) => new TableQueryable(new Store(new BlobsBackend(blobs)), tables, functions),
   );
   const runtime = new Runtime(queryable, app);
   // why: a page ends the triggers by terminating the worker, so nothing here aborts their signal.

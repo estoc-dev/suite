@@ -222,7 +222,7 @@ describe("a derived database", () => {
 
   it("is attached under a name that is no plain word of SQL, with its tables", () => {
     const connection = connectionWithItems();
-    attachDerivedDatabase(connection, 'worked-out "twice"', undefined, [
+    attachDerivedDatabase(connection, 'worked-out "twice"', memoryDatabase(), [
       sql`CREATE TABLE IF NOT EXISTS "worked-out ""twice""".sums (sum INTEGER NOT NULL)`,
     ]);
     expect(namesAttachedTo(connection)).toEqual(["main", 'worked-out "twice"']);
@@ -232,9 +232,11 @@ describe("a derived database", () => {
   it("is detached where one of its tables is refused, by the error of that table, and attached anew after", () => {
     const connection = connectionWithItems();
     const refused = [sql`CREATE TABLE "worked-out".sums (sum INTEGER NOT NULL, sum TEXT)`];
-    expect(() => attachDerivedDatabase(connection, "worked-out", undefined, refused)).toThrow("duplicate column name");
+    expect(() => attachDerivedDatabase(connection, "worked-out", memoryDatabase(), refused)).toThrow(
+      "duplicate column name",
+    );
     expect(namesAttachedTo(connection)).toEqual(["main"]);
-    attachDerivedDatabase(connection, "worked-out", undefined, [
+    attachDerivedDatabase(connection, "worked-out", memoryDatabase(), [
       sql`CREATE TABLE "worked-out".sums (sum INTEGER NOT NULL)`,
     ]);
     expect(namesAttachedTo(connection)).toEqual(["main", "worked-out"]);

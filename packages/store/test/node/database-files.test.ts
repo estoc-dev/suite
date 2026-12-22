@@ -165,9 +165,9 @@ describe("a backend of blobs with a derived database, each in a file", () => {
       return {
         run,
         attach(schemaName, database) {
-          if (database !== undefined && !(database instanceof DatabaseWithoutSharedMemory))
+          if (!(database instanceof DatabaseWithoutSharedMemory))
             throw new Error("the database to attach is not one without shared memory");
-          run("ATTACH DATABASE ? AS ?", [database?.name ?? ":memory:", schemaName]);
+          run("ATTACH DATABASE ? AS ?", [database.name, schemaName]);
         },
         defineFunctionNamed(name, resultOf) {
           // biome-ignore lint/nursery/noUnsafeTypeAssertion: an integer comes to the function as a bigint only where it is told to take them so.
@@ -216,6 +216,8 @@ describe("a connection opened on a database of one SQLite", () => {
     const blobs = new BlobsBackend(nodeDatabase(join(await makeTemporaryFolder(), "blobs.db")));
     onTestFinished(() => blobs.close());
     const database = await wasmMemoryDatabase();
-    expect(() => blobs.connection.attach("derived", database)).toThrow("not one that `nodeDatabase` gave");
+    expect(() => blobs.connection.attach("derived", database)).toThrow(
+      "not one that `nodeDatabase` or `nodeMemoryDatabase` gave",
+    );
   });
 });

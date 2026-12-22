@@ -28,7 +28,7 @@ function runStepNamed<T>(step: string, run: () => T): T {
   }
 }
 
-function blobsWithTablesOn(blobs: SqliteDatabase, tables?: SqliteDatabase): BlobsBackend {
+function blobsWithTablesOn(blobs: SqliteDatabase, tables: SqliteDatabase): BlobsBackend {
   const backend = runStepNamed("blobs", () => new BlobsBackend(blobs));
   runStepNamed("tables", () =>
     attachDerivedDatabase(backend.connection, "tables", tables, [
@@ -45,7 +45,7 @@ const open = async (
   otherNames: readonly string[],
 ): Promise<OpenBackend> =>
   medium === "memory"
-    ? { blobs: blobsWithTablesOn(await wasmMemoryDatabase()), otherDatabases: [] }
+    ? { blobs: blobsWithTablesOn(await wasmMemoryDatabase(), await wasmMemoryDatabase()), otherDatabases: [] }
     : openOriginDirectory(
         directory,
         [`${fileNamePrefix}blobs`, `${fileNamePrefix}tables`, ...otherNames],
@@ -85,7 +85,9 @@ async function putAndReadHeldTexts({ medium, directory, fileNamePrefix, texts }:
 async function putAndReadTextsBeside({ heldTexts, besideTexts }: PutBeside): Promise<string[][]> {
   const backend = await openBackendIn("directory", "/store", "", ["beside"]);
   const { connection } = backend.blobs;
-  connection.attach("beside", backend.otherDatabases[0]);
+  const [beside] = backend.otherDatabases;
+  if (beside === undefined) throw new Error("the backend was opened with no other database");
+  connection.attach("beside", beside);
   try {
     runOn(connection, sql`CREATE TABLE IF NOT EXISTS beside.texts (text TEXT NOT NULL)`);
     runInTransactionOn(

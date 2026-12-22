@@ -42,7 +42,7 @@ async function timesIn(snapshot: QueryableSnapshot, link: Link<unknown>): Promis
 
 function sides() {
   const backend = new BlobsBackend(memoryDatabase());
-  const queryable = new TableQueryable(new Store(backend));
+  const queryable = new TableQueryable(new Store(backend), memoryDatabase());
   return {
     queryable,
     snapshot: () => snapshotOf(queryable),
@@ -175,7 +175,7 @@ describe("when something came to a user's devices, by the records of a store", (
         return super.revision();
       }
     })(memoryDatabase());
-    const queryable = new TableQueryable(new Store(backend));
+    const queryable = new TableQueryable(new Store(backend), memoryDatabase());
     const ada = card("Ada");
     await queryable.store.commit({ roots: [ada] });
     await queryable.store.commit(writtenObjectsOf([ada], 7));

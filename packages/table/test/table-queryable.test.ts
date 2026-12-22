@@ -78,7 +78,7 @@ const linkedUnknown = "and nothing tells whether those are blobs or rows given o
 describe("the rows a table queryable reads", () => {
   it("are refused where the file holds under a field another value than the blob does", async () => {
     const store = newStore();
-    const queryable = new TableQueryable(store);
+    const queryable = new TableQueryable(store, memoryDatabase());
     await hold(store, cardOf({ at: 5 }));
     const snapshot = await store.snapshot();
     await queryable.readsAt(snapshot).rowsOf(cards);
@@ -111,7 +111,7 @@ describe("the rows a table queryable reads", () => {
     const readsOf = async (functions?: FunctionTable) => {
       const store = newStore();
       await store.commit({ statements: namedObjects });
-      return new TableQueryable(store, functions).readsAt(await store.snapshot());
+      return new TableQueryable(store, memoryDatabase(), functions).readsAt(await store.snapshot());
     };
 
     it("are those written", async () => {
@@ -197,7 +197,7 @@ describe("the rows a table queryable reads", () => {
 
   it("are refused where they are joined at the links or at the closure of what rows given of others link to, also once read again, and no table is made", async () => {
     const store = newStore();
-    const queryable = new TableQueryable(store);
+    const queryable = new TableQueryable(store, memoryDatabase());
     const snapshot = await store.snapshot();
 
     for (const ordered of [pointersInOrder, pointersReadAgainInOrder])
@@ -214,7 +214,7 @@ describe("the rows a table queryable reads", () => {
 
   it("are refused where they read what rows link to and nothing tells whether those are blobs or rows given of others, and no table is made", async () => {
     const store = newStore();
-    const queryable = new TableQueryable(store);
+    const queryable = new TableQueryable(store, memoryDatabase());
     const snapshot = await store.snapshot();
     const pointing = schema("Pointing", { pointer: link<DataObject<typeof pointer>>() });
     const copiedTwice = pointers
@@ -250,7 +250,7 @@ describe("the rows a table queryable reads", () => {
 describe("the blobs that a table queryable reads", () => {
   it("are read with no table of their own, those held with none at all, as the rows of Link of them are", async () => {
     const store = newStore();
-    const queryable = new TableQueryable(store);
+    const queryable = new TableQueryable(store, memoryDatabase());
     await hold(store, ...variedCards);
     const snapshot = await store.snapshot();
     expect(await blobCountAt(queryable, snapshot)).toBe([...variedCards, here, card, schemaRoot].length);
@@ -265,7 +265,7 @@ describe("the blobs that a table queryable reads", () => {
 describe("the rows joined where fields hold the same that a table queryable reads", () => {
   it("are refused, where each row on the left gives a joined row, of a row on the left that reads none of a group the rows on the right are of, and no table is made", async () => {
     const store = newStore();
-    const queryable = new TableQueryable(store);
+    const queryable = new TableQueryable(store, memoryDatabase());
     const snapshot = await store.snapshot();
     const refusal =
       "rows of Left Joined Row are given of each row on the left, which reads none of a group that the rows on the right are of, and tables do not read those";
@@ -289,7 +289,7 @@ describe("the rows joined where fields hold the same that a table queryable read
 
   it("are read, where a joined row is given of the rows that hold the same alone, of a row on the left that reads none of a group the rows on the right are of", async () => {
     const store = newStore();
-    const queryable = new TableQueryable(store);
+    const queryable = new TableQueryable(store, memoryDatabase());
     const [here1, there1, there2] = [
       cardOf({ at: 1 }),
       cardOf({ at: 1, to: Reference.fromBlob(card) }),
@@ -306,7 +306,7 @@ describe("the rows joined where fields hold the same that a table queryable read
 describe("the rows given of each group that a table queryable reads", () => {
   it("are refused where a union puts rows of a group together with rows that read none of it, and no table is made", async () => {
     const store = newStore();
-    const queryable = new TableQueryable(store);
+    const queryable = new TableQueryable(store, memoryDatabase());
     const snapshot = await store.snapshot();
     const refusal =
       "a union of Card puts rows of a group together with rows that read none of it, which tables do not read";
@@ -321,7 +321,7 @@ describe("the rows given of each group that a table queryable reads", () => {
 
   it("are refused where they read none of the group, and no table is made", async () => {
     const store = newStore();
-    const queryable = new TableQueryable(store);
+    const queryable = new TableQueryable(store, memoryDatabase());
     const snapshot = await store.snapshot();
     const refusal = "rows of Other are given of each group of Card and read none of it, which tables do not read";
     const others = cards.groupedBy("to").rowsOfEachGroup(() => heldBlobs.rowsOf(other));
@@ -333,7 +333,7 @@ describe("the rows given of each group that a table queryable reads", () => {
 
   it("are refused where they read the group within a grouping declared alike alone, as the rows of a group read there are of the inner group", async () => {
     const store = newStore();
-    const queryable = new TableQueryable(store);
+    const queryable = new TableQueryable(store, memoryDatabase());
     const snapshot = await store.snapshot();
     const refusal = "rows of Joined Row are given of each group of Card and read none of it, which tables do not read";
     type Group = Rows<typeof card>;
@@ -370,7 +370,7 @@ describe("the rows given of each group that a table queryable reads", () => {
     const filledStore = newStore();
     await hold(filledStore, cardOf({ at: 1, name: "a" }), cardOf({ at: 1, name: "b" }));
     for (const store of [newStore(), filledStore]) {
-      const queryable = new TableQueryable(store);
+      const queryable = new TableQueryable(store, memoryDatabase());
       const snapshot = await store.snapshot();
       const expectRefused = async <F extends SchemaObject>(rows: Rows<F>) => {
         await expect(queryable.readsAt(snapshot).rowsOf(rows)).rejects.toThrow(refusal);
@@ -391,7 +391,7 @@ describe("the rows given of each group that a table queryable reads", () => {
 
   it("are read where a row of a group is joined to rows that read none of it", async () => {
     const store = newStore();
-    const queryable = new TableQueryable(store);
+    const queryable = new TableQueryable(store, memoryDatabase());
     const [first, second] = [cardOf({ at: 1 }), cardOf({ at: 2 })];
     const linking = [first, second].map((linked, at) => cardOf({ at: 10 + at, to: Reference.fromBlob(linked) }));
     await hold(store, first, second, ...linking);
@@ -403,7 +403,7 @@ describe("the rows given of each group that a table queryable reads", () => {
 describe("a table", () => {
   it("is made as it is first read, and not as rows are declared or as an object of its schema is written", async () => {
     const store = newStore();
-    const queryable = new TableQueryable(store);
+    const queryable = new TableQueryable(store, memoryDatabase());
     await hold(store, ...variedCards, encodeObject(other, { at: 1 }));
     heldBlobs.rowsOf(other);
     expect(tablesKeptOn(store)).toEqual([]);
@@ -413,7 +413,7 @@ describe("a table", () => {
 
   it("is one for rows declared again of the same schema", async () => {
     const store = newStore();
-    const queryable = new TableQueryable(store);
+    const queryable = new TableQueryable(store, memoryDatabase());
     await hold(store, ...variedCards);
     const snapshot = await store.snapshot();
     const rows = await rowsInOrderOf(queryable.readsAt(snapshot), cards.orderedBy(ascending("at")));
@@ -425,7 +425,7 @@ describe("a table", () => {
 
   it("is made for each schema read, also where rows are taken of those that others link to", async () => {
     const store = newStore();
-    const queryable = new TableQueryable(store);
+    const queryable = new TableQueryable(store, memoryDatabase());
     await record(store, ...variedCards);
     const moment = schema("Moment", { at: integer() });
     const moments = heldBlobs
@@ -439,7 +439,7 @@ describe("a table", () => {
 
   it("is made for the schema of each of the rows in a union", async () => {
     const store = newStore();
-    const queryable = new TableQueryable(store);
+    const queryable = new TableQueryable(store, memoryDatabase());
     await hold(store, ...variedCards, encodeObject(other, { at: 5 }));
     const moment = schema("Moment", { at: integer() });
     const moments = cards
@@ -451,7 +451,7 @@ describe("a table", () => {
 
   it("is filled with the blobs written since it was last filled, each read once, and with none on a snapshot it holds", async () => {
     const store = newStore();
-    const queryable = new TableQueryable(store);
+    const queryable = new TableQueryable(store, memoryDatabase());
     const [first, second, third] = variedCards;
     const blobsRead = vi.spyOn(store, "get");
     const countReadBy = async (read: () => Promise<unknown>) => {
@@ -486,7 +486,7 @@ describe("the table of the rows a function gives", () => {
   it("is made as the rows are first read, and not as they are declared", async () => {
     const store = newStore();
     const moments = momentsNamed();
-    const queryable = new TableQueryable(store, new FunctionTable([moments]));
+    const queryable = new TableQueryable(store, memoryDatabase(), new FunctionTable([moments]));
     await hold(store, ...variedCards);
     const momentRows = heldBlobs.rowsOfFunction(moments);
     expect(tablesKeptOn(store)).toEqual([]);
@@ -497,7 +497,7 @@ describe("the table of the rows a function gives", () => {
   it("is one for each name and schema of the rows, whichever blobs they are given of", async () => {
     const store = newStore();
     const [moments, others] = [momentsNamed(), momentsNamed()];
-    const queryable = new TableQueryable(store, new FunctionTable([moments, others]));
+    const queryable = new TableQueryable(store, memoryDatabase(), new FunctionTable([moments, others]));
     await hold(store, ...variedCards);
     const snapshot = await store.snapshot();
     const expectedRowCounts = [
@@ -516,7 +516,7 @@ describe("the table of the rows a function gives", () => {
     const moments = momentsNamed(undefined, () => {
       runCount += 1;
     });
-    const queryable = new TableQueryable(store, new FunctionTable([moments]));
+    const queryable = new TableQueryable(store, memoryDatabase(), new FunctionTable([moments]));
     await hold(store, ...variedCards);
     const snapshot = await store.snapshot();
     const ofPointers =
@@ -544,7 +544,7 @@ describe("the table of the rows a function gives", () => {
     const moments = momentsNamed(undefined, () => {
       runCount += 1;
     });
-    const queryable = new TableQueryable(store, new FunctionTable([moments]));
+    const queryable = new TableQueryable(store, memoryDatabase(), new FunctionTable([moments]));
     const momentRows = heldBlobs.rowsOfFunction(moments);
     const [first, second, third] = variedCards;
     const countRunBy = async (read: () => Promise<unknown>) => {
@@ -578,7 +578,7 @@ describe("the table of the links that blobs hold", () => {
 
   it("is made as rows joined at the links or at the closure of what they link to are first read, and for no other join", async () => {
     const store = newStore();
-    const queryable = new TableQueryable(store);
+    const queryable = new TableQueryable(store, memoryDatabase());
     const [first] = variedCards;
     await hold(store, first, pointerTo(first));
     const snapshot = await store.snapshot();
@@ -594,13 +594,13 @@ describe("the table of the links that blobs hold", () => {
 
   it("is made of a store that holds no blob, of which no joined row is read", async () => {
     const store = newStore();
-    const queryable = new TableQueryable(store);
+    const queryable = new TableQueryable(store, memoryDatabase());
     expect(await queryable.readsAt(await store.snapshot()).rowsOf(pointers.rowsJoinedAtClosureOf("to"))).toEqual([]);
   });
 
   it("is filled with the blobs written since it was last filled, each read once, and with none on a snapshot it holds", async () => {
     const store = newStore();
-    const queryable = new TableQueryable(store);
+    const queryable = new TableQueryable(store, memoryDatabase());
     const [first, second] = variedCards;
     const ofLinks = pointers.rowsJoinedAtLinksOf("to");
     const early = await store.snapshotAt(await hold(store, first, pointerTo(first)));
@@ -630,7 +630,7 @@ describe("the table of the links that blobs hold", () => {
 describe("the table of the blobs held, each beside the revision it was committed at", () => {
   it("is made as rows of Committed Blob are first read", async () => {
     const store = newStore();
-    const queryable = new TableQueryable(store);
+    const queryable = new TableQueryable(store, memoryDatabase());
     await hold(store, ...variedCards);
     const snapshot = await store.snapshot();
     expect(tablesKeptOn(store)).toEqual([]);
@@ -640,7 +640,7 @@ describe("the table of the blobs held, each beside the revision it was committed
 
   it("is filled with the blobs written since it was last filled and what those link to, and with none on a snapshot it holds", async () => {
     const store = newStore();
-    const queryable = new TableQueryable(store);
+    const queryable = new TableQueryable(store, memoryDatabase());
     const [first, second] = variedCards;
     const early = await store.snapshotAt(await hold(store, first));
     const blobsRead = vi.spyOn(store, "get");
@@ -664,7 +664,7 @@ describe("the table of the blobs held, each beside the revision it was committed
 describe("the table of what a function gives of each member", () => {
   it("is one for each function, whichever members it is given, and is made as what it gives is first read", async () => {
     const store = newStore();
-    const queryable = new TableQueryable(store);
+    const queryable = new TableQueryable(store, memoryDatabase());
     await hold(store, ...variedCards);
     const reads = queryable.readsAt(await store.snapshot());
     const ofCard = heldObjects.objectRows().rowsWhere("schema", card.link);
@@ -680,7 +680,7 @@ describe("the table of what a function gives of each member", () => {
 
   it("is not made where objects are told of the blobs at the links of rows given of others, also once read again, or at links nothing tells of", async () => {
     const store = newStore();
-    const queryable = new TableQueryable(store);
+    const queryable = new TableQueryable(store, memoryDatabase());
     await hold(store, ...variedCards);
     const snapshot = await store.snapshot();
     const ofPointers =
@@ -703,7 +703,7 @@ describe("the table of what a function gives of each member", () => {
 
   it("is filled with the blobs written since it was last filled, each read once, and with none on a snapshot it holds", async () => {
     const store = newStore();
-    const queryable = new TableQueryable(store);
+    const queryable = new TableQueryable(store, memoryDatabase());
     const [first, second] = variedCards;
     const early = await store.snapshotAt(await hold(store, first));
     const blobsRead = vi.spyOn(store, "get");

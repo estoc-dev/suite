@@ -34,7 +34,11 @@ const bundleOf = (root: DataObject, blobs: Iterable<Blob> = [anything, schemaRoo
   decodeBundle(encodeBundle(root.link, [root, ...blobs])).root;
 
 function sides() {
-  const queryable = new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
+  const queryable = new TableQueryable(
+    new Store(new BlobsBackend(memoryDatabase())),
+    memoryDatabase(),
+    functionsMade(),
+  );
   return {
     queryable,
     receive: async (bundle: TaggedObject, at: number, via?: DataObject) =>

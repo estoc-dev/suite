@@ -4,7 +4,7 @@ import { writeNote } from "@estoc/notes";
 import { notesApp } from "@estoc/notes/app";
 import { FunctionTable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
-import { nodeDatabase } from "@estoc/store/node";
+import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -13,7 +13,8 @@ import { type NotesSource, NotesView } from "../src/notes-view.tsx";
 
 function clientOfNotes(): Client {
   const queryable = new TableQueryable(
-    new Store(new BlobsBackend(nodeDatabase())),
+    new Store(new BlobsBackend(nodeMemoryDatabase())),
+    nodeMemoryDatabase(),
     new FunctionTable(notesApp.functions),
   );
   const { port1, port2 } = new MessageChannel();

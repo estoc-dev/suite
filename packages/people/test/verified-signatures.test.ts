@@ -3,7 +3,7 @@ import { Blob, encodeObject, ObjectValue, objectFormat, Reference, schemaRoot, T
 import { FunctionTable, heldBlobs, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
-import { nodeDatabase } from "@estoc/store/node";
+import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { recordedWrittenObjects, writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
@@ -44,7 +44,11 @@ const rowOf = ({ object, signedIdentity, key }: Signature, signedObject: Blob): 
 });
 
 async function queryableHolding(roots: readonly TaggedObject[]): Promise<Queryable> {
-  const queryable = new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
+  const queryable = new TableQueryable(
+    new Store(new BlobsBackend(nodeMemoryDatabase())),
+    nodeMemoryDatabase(),
+    new FunctionTable(peopleFunctions),
+  );
   await queryable.store.commit({ roots });
   return queryable;
 }

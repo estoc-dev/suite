@@ -3,7 +3,7 @@ import { Blob, DataObject, encodeObject, type Link, Reference, type SchemaObject
 import { FunctionTable, type NamedFunction, type Queryable } from "@estoc/query";
 import { integer, link, optional, schema, string } from "@estoc/schema";
 import { type Batch, BlobsBackend, Store } from "@estoc/store";
-import { nodeDatabase } from "@estoc/store/node";
+import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { actionOver, type Task, unboundActionOver } from "@estoc/task";
 import { onTestFinished } from "vitest";
@@ -24,10 +24,11 @@ export const note = encodeObject(noteSchema, { text: "with an image", image: Ref
 
 export const noteBlobs: readonly Blob[] = [schemaRoot, noteSchema, image, note];
 
-export const emptyQueryable = () => new TableQueryable(new Store(new BlobsBackend(nodeDatabase())));
+export const emptyQueryable = () =>
+  new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
 
-export async function queryableOfNote(backend = new BlobsBackend(nodeDatabase())): Promise<Queryable> {
-  const queryable = new TableQueryable(new Store(backend));
+export async function queryableOfNote(backend = new BlobsBackend(nodeMemoryDatabase())): Promise<Queryable> {
+  const queryable = new TableQueryable(new Store(backend), nodeMemoryDatabase());
   await queryable.store.commit({ roots: [note] });
   return queryable;
 }
@@ -43,7 +44,7 @@ export function backendWithFailingRevisions(): {
       override revision() {
         return isFailing ? Promise.reject(new Error("the blobs gave no revision")) : super.revision();
       }
-    })(nodeDatabase()),
+    })(nodeMemoryDatabase()),
     failRevisions() {
       isFailing = true;
     },
@@ -95,7 +96,11 @@ export const appListing = (
 ): App => ({ lists: [...storeLists, ...lists], actions, triggers, functions });
 
 export const queryableOfApp = ({ functions }: App): Queryable =>
-  new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(functions));
+  new TableQueryable(
+    new Store(new BlobsBackend(nodeMemoryDatabase())),
+    nodeMemoryDatabase(),
+    new FunctionTable(functions),
+  );
 
 export function clientOf(queryable: Queryable, app: App = appListing()): Client {
   const [near, far] = channelEnds();

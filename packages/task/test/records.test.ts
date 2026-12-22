@@ -18,7 +18,8 @@ const takenCardAt = (of: Blob, at: number) => encodeObject(takenSchema, { card: 
 const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
 const batchOf = (statements: readonly DataObject[]) => ({ statements });
 
-const newQueryable = () => new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
+const newQueryable = () =>
+  new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), memoryDatabase(), functionsMade());
 
 describe("a store given a batch with roots and statements", () => {
   const [alice, bob] = [card("Alice"), card("Bob")];

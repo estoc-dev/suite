@@ -2,7 +2,7 @@ import { Client, Runtime } from "@estoc/app";
 import { portChannel } from "@estoc/channel";
 import { FunctionTable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
-import { nodeDatabase } from "@estoc/store/node";
+import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { notesApp, notesList } from "../src/app.ts";
@@ -10,7 +10,8 @@ import { reviseNote, writeNote } from "../src/index.ts";
 
 function clientOfNotes(): Client {
   const queryable = new TableQueryable(
-    new Store(new BlobsBackend(nodeDatabase())),
+    new Store(new BlobsBackend(nodeMemoryDatabase())),
+    nodeMemoryDatabase(),
     new FunctionTable(notesApp.functions),
   );
   const { port1, port2 } = new MessageChannel();

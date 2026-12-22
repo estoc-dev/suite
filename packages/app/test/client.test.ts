@@ -31,7 +31,7 @@ import {
 } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
-import { nodeDatabase } from "@estoc/store/node";
+import { nodeMemoryDatabase } from "@estoc/store/node";
 import { writtenObjectSchema, writtenObjectsOf } from "@estoc/task";
 import { assert, describe, expect, expectTypeOf, it } from "vitest";
 import { blobCall, pageCall } from "../src/calls.ts";
@@ -100,7 +100,7 @@ function backendNoting(requestedLinks: Link<unknown>[]): BlobsBackend {
       requestedLinks.push(link);
       return super.get(link);
     }
-  })(nodeDatabase());
+  })(nodeMemoryDatabase());
 }
 
 /**
@@ -360,7 +360,7 @@ describe("a client of a runtime", () => {
         await record?.();
         return revision;
       }
-    })(nodeDatabase());
+    })(nodeMemoryDatabase());
     const queryable = await queryableOfNote(backend);
     await queryable.store.commit(writtenObjectsOf([note], 1));
     const client = clientOf(queryable);

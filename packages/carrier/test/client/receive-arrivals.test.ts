@@ -6,7 +6,7 @@ import { type Blob, DataObject, encodeObject, type Link, objectFitting } from "@
 import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
-import { nodeDatabase } from "@estoc/store/node";
+import { nodeMemoryDatabase } from "@estoc/store/node";
 import { inboundSchema, Tasks } from "@estoc/task";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { recordedStatementsIn } from "../../../query/test/links-read.ts";
@@ -65,7 +65,7 @@ async function startCarrier({ closedChannelCount = 0 } = {}) {
   };
 }
 
-async function receiverAt(origin: string, backend = new BlobsBackend(nodeDatabase())) {
+async function receiverAt(origin: string, backend = new BlobsBackend(nodeMemoryDatabase())) {
   const queryable = memoryQueryable(backend);
   const { port1, port2 } = new MessageChannel();
   const runtime = new Runtime(queryable, app);
@@ -217,7 +217,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
         refusedPutCount += 1;
         return Promise.reject(new Error("the disk is full"));
       }
-    })(nodeDatabase());
+    })(nodeMemoryDatabase());
     const { origin, mailboxes } = await startCarrier();
     const { queryable, openInbox, runTriggers } = await receiverAt(origin, backend);
     const mailbox = await openInbox();
@@ -241,7 +241,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
         refusedReadCount += 1;
         return Promise.reject(new Error("the disk does not answer"));
       }
-    })(nodeDatabase());
+    })(nodeMemoryDatabase());
     const { origin, mailboxes } = await startCarrier();
     const { queryable, openInbox, runTriggers } = await receiverAt(origin, backend);
     const [first, second] = [await openInbox(), await openInbox()];
@@ -262,7 +262,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
 
   it("reads the Mailbox Keys again once a read of them failed, and has what waits received", async () => {
     let readsLeftToRefuse = 0;
-    const database = nodeDatabase();
+    const database = nodeMemoryDatabase();
     const backend = new BlobsBackend({
       open() {
         const connection = database.open();
@@ -305,7 +305,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
         }
         return super.put(blobs);
       }
-    })(nodeDatabase());
+    })(nodeMemoryDatabase());
     const { origin, mailboxes, channelCount, closeChannels } = await startCarrier();
     const { queryable, openInbox, runTriggers } = await receiverAt(origin, backend);
     const mailbox = await openInbox();

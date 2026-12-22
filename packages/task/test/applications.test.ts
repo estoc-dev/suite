@@ -16,7 +16,8 @@ const receivedSchema = schema("Received", { bundle: link() });
 const contactSchema = schema("Contact", { name: string() });
 
 const schemas = [noteSchema, replySchema, contactSchema, schemaRoot];
-const newQueryable = () => new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), functionsMade());
+const newQueryable = () =>
+  new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), memoryDatabase(), functionsMade());
 
 async function recordsOf<F extends SchemaObject>(queryable: Queryable, schema: F): Promise<DataObject<F>[]> {
   const statements: DataObject<F>[] = [];

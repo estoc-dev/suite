@@ -12,7 +12,7 @@ import { httpTransport } from "@estoc/mailbox/http";
 import { DataObject, type Link } from "@estoc/object";
 import { FunctionTable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
-import { nodeDatabase } from "@estoc/store/node";
+import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { type Browser, chromium, type Page } from "playwright";
 import { build, preview } from "vite";
@@ -164,7 +164,8 @@ describe("the pages of a chat that two browsers keep", () => {
  */
 async function cardsOfOneIdentity(pagesOrigin: string, names: readonly [earlier: string, later: string]) {
   const queryable = new TableQueryable(
-    new Store(new BlobsBackend(nodeDatabase())),
+    new Store(new BlobsBackend(nodeMemoryDatabase())),
+    nodeMemoryDatabase(),
     new FunctionTable(chatApp.functions),
   );
   const { port1, port2 } = new MessageChannel();

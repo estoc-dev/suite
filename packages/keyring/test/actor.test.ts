@@ -4,7 +4,7 @@ import { peopleFunctions } from "@estoc/people";
 import { FunctionTable, type Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
-import { nodeDatabase } from "@estoc/store/node";
+import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { type Reading, Tasks } from "@estoc/task";
 import { describe, expect, it } from "vitest";
@@ -17,7 +17,11 @@ const walletRoot = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill
 const keyOutside = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2)).publicKey;
 
 const newQueryable = () =>
-  new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
+  new TableQueryable(
+    new Store(new BlobsBackend(nodeMemoryDatabase())),
+    nodeMemoryDatabase(),
+    new FunctionTable(peopleFunctions),
+  );
 
 const tasksOf = (queryable: Queryable) => new Tasks(queryable, () => 0);
 

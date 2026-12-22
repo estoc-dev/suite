@@ -3,7 +3,7 @@ import { Blob, Closure, encodeObject, Reference, schemaRoot, TaggedObject, tryDe
 import { ascending, FunctionTable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
-import { nodeDatabase } from "@estoc/store/node";
+import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { earliestArrivals } from "@estoc/task";
 import { describe, expect, it } from "vitest";
@@ -30,7 +30,8 @@ describe("the index of the people of a store", () => {
       signature: new Uint8Array(64),
     });
     const queryable = new TableQueryable(
-      new Store(new BlobsBackend(nodeDatabase())),
+      new Store(new BlobsBackend(nodeMemoryDatabase())),
+      nodeMemoryDatabase(),
       new FunctionTable(peopleFunctions),
     );
     await queryable.store.commit({ roots: [second.object, forged] });
@@ -54,7 +55,8 @@ describe("a person of a store, found by their identifier", () => {
     const published = await publish(root, { at: 1_000 });
     const later = await publish(root, { prior: published, at: 2_000 });
     const queryable = new TableQueryable(
-      new Store(new BlobsBackend(nodeDatabase())),
+      new Store(new BlobsBackend(nodeMemoryDatabase())),
+      nodeMemoryDatabase(),
       new FunctionTable(peopleFunctions),
     );
     await queryable.store.commit({ roots: [later.object] });
@@ -71,7 +73,8 @@ describe("a person of a store, found by their identifier", () => {
     const published = await publish(root, { at: 1_000 });
     const ofOther = await publish(other, { at: 2_000 });
     const queryable = new TableQueryable(
-      new Store(new BlobsBackend(nodeDatabase())),
+      new Store(new BlobsBackend(nodeMemoryDatabase())),
+      nodeMemoryDatabase(),
       new FunctionTable(peopleFunctions),
     );
     await queryable.store.commit({ roots: [ofOther.object] });
@@ -89,7 +92,8 @@ describe("a signature by an agent, checked against the people of a store", () =>
     const listing = await publish(root, { agents: [agent.publicKey], at: 1_000 });
     const byAgent = await signatures.sign(encodeObject(note, { text: "hello" }), agent, listing);
     const queryable = new TableQueryable(
-      new Store(new BlobsBackend(nodeDatabase())),
+      new Store(new BlobsBackend(nodeMemoryDatabase())),
+      nodeMemoryDatabase(),
       new FunctionTable(peopleFunctions),
     );
     await queryable.store.commit({ roots: [listing.object] });
@@ -102,7 +106,8 @@ describe("a signature by an agent, checked against the people of a store", () =>
     const byAgent = await signatures.sign(encodeObject(note, { text: "hello" }), agent, listing);
     const withoutAgent = await publish(root, { prior: listing, at: 2_000 });
     const queryable = new TableQueryable(
-      new Store(new BlobsBackend(nodeDatabase())),
+      new Store(new BlobsBackend(nodeMemoryDatabase())),
+      nodeMemoryDatabase(),
       new FunctionTable(peopleFunctions),
     );
     await queryable.store.commit({ roots: [withoutAgent.object] });
@@ -126,7 +131,8 @@ describe("an actor signing with a signer", () => {
   it("signs by the identity version that is current in the reading it signs in", async () => {
     const listing = await publish(root, { agents: [agent.publicKey], at: 1_000 });
     const queryable = new TableQueryable(
-      new Store(new BlobsBackend(nodeDatabase())),
+      new Store(new BlobsBackend(nodeMemoryDatabase())),
+      nodeMemoryDatabase(),
       new FunctionTable(peopleFunctions),
     );
     await queryable.store.commit({ roots: [listing.object] });
@@ -146,7 +152,8 @@ describe("an actor signing with a signer", () => {
   it("signs nothing in a reading whose current identity version does not list its key", async () => {
     const listing = await publish(root, { agents: [agent.publicKey], at: 1_000 });
     const queryable = new TableQueryable(
-      new Store(new BlobsBackend(nodeDatabase())),
+      new Store(new BlobsBackend(nodeMemoryDatabase())),
+      nodeMemoryDatabase(),
       new FunctionTable(peopleFunctions),
     );
     await queryable.store.commit({ roots: [listing.object] });
@@ -164,7 +171,11 @@ describe("an identity version received from elsewhere", () => {
   const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
   const agent = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2));
   const emptyQueryable = () =>
-    new TableQueryable(new Store(new BlobsBackend(nodeDatabase())), new FunctionTable(peopleFunctions));
+    new TableQueryable(
+      new Store(new BlobsBackend(nodeMemoryDatabase())),
+      nodeMemoryDatabase(),
+      new FunctionTable(peopleFunctions),
+    );
   const blobsWithoutSchemasOf = async ({ object }: SignedIdentity) => {
     const blobs = [...(await Closure.readFrom(object)).blobs.values()].map(({ bytes }) => new Blob(bytes));
     const isSchema = (blob: Blob) => blob.link === schemaRoot.link || tryDecodeObject(blob)?.type === schemaRoot.link;

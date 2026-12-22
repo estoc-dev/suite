@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { encodeObject } from "@estoc/object";
-import { ascending, FunctionTable, heldBlobs, rowsInIndexOrder, rowsInOrderOf } from "@estoc/query";
+import { ascending, heldBlobs, rowsInIndexOrder, rowsInOrderOf } from "@estoc/query";
 import { integer, schema } from "@estoc/schema";
 import { BlobsBackend, type Snapshot, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -33,7 +33,7 @@ function openIn(folder: string) {
   return {
     blobs,
     store,
-    queryable: new TableQueryable(store, new FunctionTable([]), nodeDatabase(join(folder, "tables.db"))),
+    queryable: new TableQueryable(store, nodeDatabase(join(folder, "tables.db"))),
   };
 }
 

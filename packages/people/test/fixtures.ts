@@ -7,7 +7,8 @@ import { TableQueryable } from "@estoc/table";
 import { type Reading, Tasks } from "@estoc/task";
 import { identityVersions, type People, peopleFunctions, peopleIn } from "../src/index.ts";
 
-export const { keys, signatures, signedIdentities, publish } = identityKit;
+export { publish } from "../../identity/test/fixtures.ts";
+export const { keys, signatures, signedIdentities } = identityKit;
 
 export const signer = (scheme: CurveScheme, fill = 1) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));

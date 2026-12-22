@@ -245,10 +245,11 @@ describe("the view of a rendering", () => {
   });
 
   it("names who signed, the key that signed and the object of a signature, each as a link to follow", async () => {
-    const { keys, publish, signatures } = loadIdentity([ed25519]);
+    const { identities, keys, signatures, signedIdentities } = loadIdentity([ed25519]);
     const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
     const agent = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2));
-    const signedIdentity = await publish(root, { agents: [agent.publicKey], at: 1763078400000 });
+    const identity = identities.encode(root.publicKey, { agents: [agent.publicKey], at: 1763078400000 });
+    const signedIdentity = await signedIdentities.sign(identity, root);
     const signed = encodeObject(noteSchema, { text: "signed", tags: [] });
     const signature = await signatures.sign(signed, agent, signedIdentity);
     const view = await viewOf((await Closure.readFrom(signature.object)).root);

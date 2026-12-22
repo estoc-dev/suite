@@ -696,9 +696,10 @@ describe("the page of an action", () => {
   });
 
   it("shows the commits while it reads the blobs that it reads the result as a signature by", async () => {
-    const { publish, signatures } = loadIdentity([ed25519]);
+    const { identities, signatures, signedIdentities } = loadIdentity([ed25519]);
     const signer = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
-    const signedIdentity = await publish(signer, { at: 1763078400000 });
+    const identity = identities.encode(signer.publicKey, { at: 1763078400000 });
+    const signedIdentity = await signedIdentities.sign(identity, signer);
     const signature = await signatures.sign(entry, signer, signedIdentity);
     const sign: GivenAction = {
       requestSchema: schema("Sign", {}),

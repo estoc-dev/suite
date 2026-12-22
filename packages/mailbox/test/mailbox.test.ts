@@ -3,11 +3,12 @@ import { Blob, type DataObject, encodeObject, Reference } from "@estoc/object";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { DeserializeError } from "@hpke/core";
 import { describe, expect, it } from "vitest";
+import { publish } from "../../identity/test/fixtures.ts";
 import { MailboxKey, MailboxPublicKey, mailboxSchema, readMailbox, UndeliveredMessage } from "../src/index.ts";
 import { decodeTransport, Mailbox } from "../src/mailbox.ts";
 import { MemoryNetwork, type Queue } from "./memory-network.ts";
 
-const { identities, signatures, publish } = identityKit;
+const { identities, signatures } = identityKit;
 
 const network = new MemoryNetwork();
 const options = { transports: [network.transport] };

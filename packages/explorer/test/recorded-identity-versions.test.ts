@@ -3,11 +3,12 @@ import { Blob, ObjectValue, objectFormat, Reference, type TaggedObject } from "@
 import type { Queryable } from "@estoc/query";
 import { writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
+import { publish } from "../../identity/test/fixtures.ts";
 import { objectLinkingTo } from "../../people/test/fixtures.ts";
 import { recordedIdentityVersions } from "../src/recorded-identity-versions.ts";
 import { dataIn, memoryQueryable } from "./fixtures.ts";
 
-const { keys, signedIdentities, publish } = identityKit;
+const { keys, signedIdentities } = identityKit;
 const signer = (fill: number) => SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(fill));
 
 async function queryableRecording(

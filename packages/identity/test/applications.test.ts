@@ -20,8 +20,9 @@ import {
   SoftwareSigner,
   solanaOffchain,
 } from "../src/index.ts";
+import { publish } from "./fixtures.ts";
 
-const { keys, identities, publish, signatures } = identityKit;
+const { keys, identities, signatures } = identityKit;
 
 const signer = (scheme: CurveScheme, fill: number) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));

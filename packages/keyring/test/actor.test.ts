@@ -1,4 +1,4 @@
-import { ed25519, identityKit, isSameKey, type SignedIdentity, SoftwareSigner } from "@estoc/identity";
+import { ed25519, isSameKey, type SignedIdentity, SoftwareSigner } from "@estoc/identity";
 import { AbsentBlob, encodeObject } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { FunctionTable, type Queryable } from "@estoc/query";
@@ -8,9 +8,9 @@ import { nodeDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { type Reading, Tasks } from "@estoc/task";
 import { describe, expect, it } from "vitest";
+import { publish } from "../../identity/test/fixtures.ts";
 import { actorFor, GenerateKeyTask, signerFor } from "../src/index.ts";
 
-const { publish } = identityKit;
 const note = encodeObject(schema("Note", { text: string() }), { text: "hello" });
 
 const walletRoot = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));

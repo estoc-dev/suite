@@ -1,14 +1,16 @@
-import type { Link } from "@estoc/object";
-import type { Blobs, FunctionTable, Grouping } from "@estoc/query";
+import type { Blob, Link, SchemaObject } from "@estoc/object";
+import { type Blobs, type FunctionTable, type Grouping, isGrouping, isRows, type Rows } from "@estoc/query";
 import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { sqlCommittedBlobs, sqlHeldBlobs } from "./blob-rows.ts";
-import { requireReadOfTables } from "./collection-query.ts";
+import type { ClosedRows } from "./closed-rows.ts";
+import { isHeldInBlobs, requireReadOfTables } from "./collection-query.ts";
 import type { FilledTable } from "./filled-tables.ts";
 import { sqlRowsOfGroup, sqlRowsPutTogether } from "./groups.ts";
 import { sqlRowsJoined, sqlRowsJoinedBySame, sqlRowsReached } from "./joins.ts";
 import { sqlRowsKept } from "./kept-rows.ts";
+import { sqlRowsAndMissingBlobs } from "./missing-blobs.ts";
+import { sqlBlobsOf, sqlLinked } from "./object-functions.ts";
 import { sqlRowsOrdered } from "./ordering.ts";
-import { sqlLinked } from "./row-link.ts";
 import { sqlLinkRows, sqlMembersOf, sqlRowsOfFunction } from "./rows-of-collection.ts";
 import { sqlMembersLinkedAt, sqlRowsTaken } from "./taken-fields.ts";
 import { sqlRowsUnnested } from "./unnesting.ts";
@@ -58,8 +60,13 @@ export class Statement {
 
   sqlReading(columns: Sql, rows: Blobs = this.#rows): Sql {
     const nameOfRows = this.nameRows(rows);
-    const definitions = [...this.#namedRows.values()].map(({ name, definition }) => sql`${name} AS (${definition})`);
-    return sql`WITH ${joined(definitions, ", ")} SELECT ${columns} FROM ${nameOfRows}`;
+    return sql`WITH ${this.#sqlDefiningRows()} SELECT ${columns} FROM ${nameOfRows}`;
+  }
+
+  sqlReadingWithMissingBlobs(rows: Rows<SchemaObject>, schemas: readonly Blob[]): Sql {
+    const closedRows = this.#closedRowsOf(rows);
+    const rowsAndMissingBlobs = sqlRowsAndMissingBlobs(rows.rowSchema, closedRows, schemas, this.revisions.upTo);
+    return sql`WITH ${this.#sqlDefiningRows()} SELECT * FROM (${rowsAndMissingBlobs})`;
   }
 
   nameTable(table: FilledTable): Sql {
@@ -75,6 +82,33 @@ export class Statement {
     const name = quoted(`_rows${this.#namedRows.size}`);
     this.#namedRows.set(link, { rows, name, definition });
     return name;
+  }
+
+  #sqlDefiningRows(): Sql {
+    const definitions = [...this.#namedRows.values()].map(({ name, definition }) => sql`${name} AS (${definition})`);
+    return joined(definitions, ", ");
+  }
+
+  /**
+   * why: the data of a row links into the closures of what the row is given of, so what the snapshot lacks of its closure
+   * is among the rows gathered here and the schemas.
+   */
+  #closedRowsOf(rows: Blobs): ClosedRows {
+    const blobs: Sql[] = [];
+    const visited = new Set<Link<unknown>>();
+    const visit = (dependency: Blobs | Grouping) => {
+      const { object, dependencies } = dependency.query;
+      if (visited.has(object.link)) return;
+      visited.add(object.link);
+      if (!isGrouping(dependency)) {
+        if (isHeldInBlobs(dependency.query)) return;
+        if (isRows(dependency))
+          blobs.push(sqlBlobsOf(dependency.rowSchema, sql`SELECT * FROM ${this.nameRows(dependency)}`));
+      }
+      dependencies.forEach(visit);
+    };
+    visit(rows);
+    return { rows: sql`SELECT * FROM ${this.nameRows(rows)}`, blobs };
   }
 
   /** why: named of the grouping alone and not of where it is read, so rows are written once wherever they are read. */

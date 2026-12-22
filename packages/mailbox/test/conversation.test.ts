@@ -16,7 +16,7 @@ import { TableQueryable } from "@estoc/table";
 import { inboundSchema, type Reading, ReceiveBundleTask, Tasks } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { heldLinksIn } from "../../query/test/links-read.ts";
-import { type Inbox, mailboxSchema, outboundSchema, Post } from "../src/index.ts";
+import { type Inbox, MailboxKey, mailboxSchema, outboundSchema, Post } from "../src/index.ts";
 import { type Faults, MemoryNetwork, type Queue } from "./memory-network.ts";
 
 const line = schema("Line", { text: string() });
@@ -95,7 +95,7 @@ async function chat(faults: Faults = {}) {
 
   const mailboxFor = async (owner: Person, peer: Person) => {
     const queue = network.queue();
-    const inbox = await owner.post.openInbox(() => queue.transport);
+    const inbox = await owner.post.openInbox(await MailboxKey.generate(), queue.transport);
     await handOver(owner, peer, inbox.mailbox);
     return { mailbox: inbox.mailbox, inbox, queue };
   };

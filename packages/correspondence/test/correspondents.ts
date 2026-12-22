@@ -1,5 +1,5 @@
 import { type SignedIdentity, signatureSchema } from "@estoc/identity";
-import { type Inbox, mailboxSchema, type Options, Post } from "@estoc/mailbox";
+import { type Inbox, MailboxKey, mailboxSchema, type Options, Post } from "@estoc/mailbox";
 import { DataObject, encodeObject, type Link, objectFitting, Reference, type TaggedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
@@ -53,7 +53,7 @@ export class Correspondents {
     name: string,
   ): Promise<Correspondent> {
     const queue = this.network.queue();
-    const inbox = await new Post(tasks, environment).openInbox(() => queue.transport);
+    const inbox = await new Post(tasks, environment).openInbox(await MailboxKey.generate(), queue.transport);
     const mailbox = new DataObject(await readHeldObject(queryable, inbox.mailbox), mailboxSchema);
     const request = { actor: Reference.fromBlob(signedIdentity.object), name, mailbox: Reference.fromBlob(mailbox) };
     const written = (await perform(tasks, makeCard, request)).result.data.card;

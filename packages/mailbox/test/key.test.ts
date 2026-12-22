@@ -59,6 +59,12 @@ describe("a mailbox key", () => {
     expect(bob.hasPublicKey(bob.publicKey.subarray(0, 31))).toBe(false);
   });
 
+  it("is generated as another key each time, and is made again from the bytes of its secret", async () => {
+    const key = await MailboxKey.generate();
+    expect((await MailboxKey.fromSecretKey(key.secret.data.bytes)).publicKey).toEqual(key.publicKey);
+    expect((await MailboxKey.generate()).publicKey).not.toEqual(key.publicKey);
+  });
+
   it("is not made from a secret key of 31 bytes", async () => {
     await expect(MailboxKey.fromSecretKey(new Uint8Array(31))).rejects.toThrow();
   });

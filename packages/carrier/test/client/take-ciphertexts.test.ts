@@ -1,6 +1,6 @@
 import { getEventListeners, once } from "node:events";
 import { connect, createServer } from "node:net";
-import { MailboxKey, mailboxSchema, Post, readMailboxKey } from "@estoc/mailbox";
+import { MailboxKey, mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { DataObject, encodeObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
@@ -128,22 +128,18 @@ describe("a mailbox that a carrier opened", () => {
     const queryable = memoryQueryable();
     const offer = await fetchOfferAt(run.origin);
     const options = { transports: [httpTransport] };
-    const tasks = new Tasks(queryable, Date.now);
-    let url = "";
-    const inbox = await new Post(tasks, options).openInbox(async (publicKey) => {
-      const transport = await offer.open(publicKey);
-      url = transport.data.url;
-      return transport;
-    });
+    const key = await MailboxKey.generate();
+    const transport = await offer.open(key.publicKey);
+    const { url } = transport.data;
+    const inbox = await new Post(new Tasks(queryable, Date.now), options).openInbox(key, transport);
     const note = encodeObject(schema("Note", { text: string() }), { text: "hello, Alice" });
     const outbox = await new Post(new Tasks(memoryQueryable(), Date.now), options).outbox(
       new DataObject(await (await queryable.store.snapshot()).readObject(inbox.mailbox), mailboxSchema),
     );
     await outbox.send(note);
-    const { opener } = await readMailboxKey(inbox.key, await tasks.reading());
     const receivedDeliveries: unknown[] = [];
     takeCiphertextsAt(url, {
-      key: opener,
+      key,
       take: async (ciphertext) => void receivedDeliveries.push(await inbox.receive(ciphertext)),
     });
     await expect

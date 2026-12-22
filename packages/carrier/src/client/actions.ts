@@ -1,4 +1,4 @@
-import { mailboxKeySchema, mailboxSchema, Post } from "@estoc/mailbox";
+import { MailboxKey, mailboxKeySchema, mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { DataObject, Reference } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
@@ -27,8 +27,9 @@ export const openInbox = actionOver(
   async ({ offer }, tasks) => {
     const offerObject = await (await tasks.reading()).readObject(offer.link);
     const mailboxOffer = new MailboxOffer(new DataObject(offerObject, mailboxOfferSchema));
-    const post = new Post(tasks, { transports: [httpTransport] });
-    const inbox = await post.openInbox((publicKey) => mailboxOffer.open(publicKey));
+    const key = await MailboxKey.generate();
+    const transport = await mailboxOffer.open(key.publicKey);
+    const inbox = await new Post(tasks, { transports: [httpTransport] }).openInbox(key, transport);
     const opened = await tasks.reading();
     return {
       mailbox: Reference.fromBlob(new DataObject(await opened.readObject(inbox.mailbox), mailboxSchema)),

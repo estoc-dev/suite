@@ -1,6 +1,6 @@
 import { type App, Client, listedAction, Runtime } from "@estoc/app";
 import { type Channel, portChannel } from "@estoc/channel";
-import { heldMailboxKeys, mailboxSchema, Post, type Transport } from "@estoc/mailbox";
+import { heldMailboxKeys, MailboxKey, mailboxSchema, Post, type Transport } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { type Blob, DataObject, encodeObject, type Link, objectFitting } from "@estoc/object";
 import { type Queryable, QueryableSnapshot } from "@estoc/query";
@@ -186,7 +186,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
       routeTo: () => ({ deliver: async () => {} }),
     };
     const post = new Post(new Tasks(queryable, Date.now), { transports: [queueTransport] });
-    await post.openInbox(() => encodeObject(queueSchema, { name: "elsewhere" }));
+    await post.openInbox(await MailboxKey.generate(), encodeObject(queueSchema, { name: "elsewhere" }));
     const mailbox = await openInbox();
     runTriggers();
 

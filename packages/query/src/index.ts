@@ -26,6 +26,7 @@ export {
 } from "./collection.ts";
 export { readCollection } from "./collection-at.ts";
 export type { CollectionQuery } from "./collection-query.ts";
+export { collectionsGivingMembersOf, collectionsGivingRowsLinkedBy } from "./collections-giving-rows.ts";
 export type { Grouping, RowsGroupedBy, RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
 export { isGrouping } from "./groups.ts";
 export type { CommittedBlobs, HeldBlobs } from "./held-blobs.ts";

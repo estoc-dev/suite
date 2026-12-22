@@ -13,11 +13,12 @@ import {
   type SqliteValue,
   sql,
 } from "@estoc/store/sqlite";
-import { collectSchemas } from "./closed-rows.ts";
+import { type ClosedRows, collectSchemas } from "./closed-rows.ts";
 import type { FilledTable } from "./filled-tables.ts";
+import { sqlRowsAndMissingBlobs } from "./missing-blobs.ts";
 import { type NodeTable, type StatementReading, tableOf } from "./node-tables.ts";
 import { defineObjectFunctionsOn } from "./object-functions.ts";
-import { type RevisionRange, Statement } from "./statement.ts";
+import { type RevisionRange, type RowsNarrowed, Statement } from "./statement.ts";
 
 export interface RowsRead {
   readonly rows: readonly Blob[];
@@ -68,13 +69,12 @@ export class TablesBackend {
 
   /** must: `snapshot` is of the store that this was made on. */
   async rowsOf(rows: Rows<SchemaObject>, snapshot: Snapshot): Promise<RowsRead> {
-    const schemas = collectSchemas(rows);
-    const rowsRead = await this.#read(rows, snapshot, (statement) => [statement.sqlReadingRows(rows, schemas)]);
-    const isAnyLinkMissing = rowsRead.some(({ isLinkMissing }) => isLinkMissing === 1);
-    const missingBlobs = isAnyLinkMissing
-      ? await this.#read(rows, snapshot, (statement) => this.#sqlReadingMissingBlobs(statement, rows, schemas))
-      : [];
-    return { rows: rowsRead.map(readBlobKept), schemas, missingBlobs: missingBlobs.map(readBlobKept) };
+    const blobsRead = await this.#read(rows, snapshot, (statement) => this.#sqlReadingClosedRows(statement, rows));
+    return {
+      rows: blobsRead.filter(({ isRow }) => isRow === 1).map(readBlobKept),
+      schemas: collectSchemas(rows),
+      missingBlobs: blobsRead.filter(({ isRow }) => isRow === 0).map(readBlobKept),
+    };
   }
 
   /** must: `snapshot` is of the store that this was made on. */
@@ -124,10 +124,10 @@ export class TablesBackend {
     yield* sqlReadingBy(this.#statementReadingTables(rows, { after: 0, upTo: revision }));
   }
 
-  *#sqlReadingMissingBlobs(statement: Statement, rows: Rows<SchemaObject>, schemas: readonly Blob[]): Iterable<Sql> {
-    const { sqlCreatingTables, sqlReading, sqlDroppingTables } = statement.sqlReadingMissingBlobs(rows, schemas);
+  *#sqlReadingClosedRows(statement: Statement, rows: Rows<SchemaObject>): Iterable<Sql> {
+    const { closedRows, sqlCreatingTables, sqlDroppingTables } = statement.putAsideClosedRowsOf(rows);
     yield* sqlCreatingTables;
-    yield sqlReading;
+    yield sqlRowsAndMissingBlobs(rows, closedRows, statement.revisions.upTo);
     // why: run here and not given to the transaction, which gives back the rows of the last statement given to it.
     for (const sqlDropping of sqlDroppingTables) this.#run(sqlDropping);
   }
@@ -137,32 +137,24 @@ export class TablesBackend {
     if (table === undefined) return;
     const filledRevision = this.#revisionFilledOf(table.definition);
     if (filledRevision !== undefined && filledRevision >= revision) return;
-    const statementReading: StatementReading = (rowsRead, blobsAfter, sqlRowsInPlaceOf) =>
-      this.#statementReadingTables(rowsRead, { after: blobsAfter, upTo: revision }, sqlRowsInPlaceOf);
+    const statementReading: StatementReading = (rowsRead, blobsAfter, rowsNarrowed) =>
+      this.#statementReadingTables(rowsRead, { after: blobsAfter, upTo: revision }, rowsNarrowed);
     yield* filledRevision === undefined
       ? table.sqlCreating(statementReading)
       : table.sqlUpdating(statementReading, filledRevision);
     yield sqlNotingFilled(table.definition, revision);
   }
 
-  #statementReadingTables(
-    rows: Blobs,
-    revisions: RevisionRange,
-    sqlRowsInPlaceOf: (rows: Blobs) => Sql | undefined = () => undefined,
-  ): Statement {
-    return new Statement(
-      rows,
-      revisions,
-      this.#functions,
-      (each) => sqlRowsInPlaceOf(each) ?? this.#sqlKeptRowsOf(each, revisions),
-    );
+  #statementReadingTables(rows: Blobs, revisions: RevisionRange, rowsNarrowed?: RowsNarrowed): Statement {
+    const closedRowsKeptOf = (each: Blobs) => this.#closedRowsKeptOf(each, revisions);
+    return new Statement(rows, revisions, this.#functions, closedRowsKeptOf, rowsNarrowed);
   }
 
-  #sqlKeptRowsOf(rows: Blobs, revisions: RevisionRange): Sql | undefined {
+  #closedRowsKeptOf(rows: Blobs, revisions: RevisionRange): ClosedRows | undefined {
     const table = nodeTableOf(rows);
     if (table === undefined) return undefined;
     const filledRevision = this.#revisionFilledOf(table.definition);
-    return filledRevision === undefined ? undefined : table.sqlRowsIn(revisions, filledRevision);
+    return filledRevision === undefined ? undefined : table.closedRowsIn(revisions, filledRevision);
   }
 
   #revisionFilledOf(definition: Link<unknown>): number | undefined {

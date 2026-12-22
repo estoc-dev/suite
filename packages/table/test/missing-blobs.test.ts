@@ -2,10 +2,11 @@ import { Blob, Closure, encodeObject, type Link, Reference, type SchemaObject, t
 import { ascending, type Blobs, heldBlobs, linkSchema, orderedRowSchema, type Rows } from "@estoc/query";
 import { array, integer, link, schema } from "@estoc/schema";
 import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
+import { quoted, runOn, sql } from "@estoc/store/sqlite";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { TableQueryable } from "../src/index.ts";
-import { tableOf } from "../src/node-tables.ts";
+import { growingTableOf, RebuiltTable, regroupedTableOf, tableOf } from "../src/node-tables.ts";
 import { TablesBackend } from "../src/tables-backend.ts";
 import { noTable, rebuiltTableOfEach, updatedTableOfEachThatCan } from "./table-choices.ts";
 
@@ -23,13 +24,29 @@ const pointers = cards.rowsTaking(pointer, (taking) => [taking.field("to", "to")
 const pointersInOrder = pointers.orderedBy(ascending("to"));
 
 const [here, there] = [new Blob(Uint8Array.of(1)), new Blob(Uint8Array.of(2))];
+const inOrder = [here, there, new Blob(Uint8Array.of(3))].toSorted((one, other) => (one.link < other.link ? -1 : 1));
 const cardOf = (at: number, to: Blob) =>
   encodeObject(card, { at, to: Reference.fromBlob(to), others: [Reference.fromBlob(to)] });
 const pointerTo = (to: Blob) => encodeObject(pointer, { to: Reference.fromBlob(to) });
 
 const linksOf = (linked: Iterable<{ readonly link: Link<unknown> }>) => [...linked].map(({ link }) => link).toSorted();
 
+const pointersOfEachTimeAt = (index: number) =>
+  cards.groupedBy("at").rowsOfEachGroup((group) =>
+    group
+      .rowsTaking(pointer, (taking) => [taking.field("to", "to")])
+      .orderedBy(ascending("to"))
+      .rowsWithin("index", index, index + 1),
+  );
+
 const backendRead = vi.spyOn(TablesBackend.prototype, "rowsOf");
+
+async function readTellingMissing(queryable: TableQueryable, rows: Rows<SchemaObject>, snapshot: Snapshot) {
+  const rowsRead = await queryable.readsAt(snapshot).rowsOf(rows);
+  const backendResult = backendRead.mock.settledResults.at(-1);
+  assert(backendResult?.type === "fulfilled");
+  return { rowsRead, missingLinks: linksOf(backendResult.value.missingBlobs) };
+}
 
 describe.each([
   ["the tables made by default", undefined],
@@ -51,10 +68,8 @@ describe.each([
     store.snapshotAt(await store.commit({ roots }));
 
   async function expectMissing(rows: Rows<SchemaObject>, snapshot: Snapshot, expectedBlobs: readonly Blob[]) {
-    const rowsRead = await queryable.readsAt(snapshot).rowsOf(rows);
-    const backendResult = backendRead.mock.settledResults.at(-1);
-    assert(backendResult?.type === "fulfilled");
-    expect(linksOf(backendResult.value.missingBlobs)).toEqual(linksOf(expectedBlobs));
+    const { rowsRead, missingLinks } = await readTellingMissing(queryable, rows, snapshot);
+    expect(missingLinks).toEqual(linksOf(expectedBlobs));
     for (const row of rowsRead) await Closure.readFrom(row);
     return rowsRead;
   }
@@ -115,6 +130,36 @@ describe.each([
     await expectMissing(pointersInOrder, early, [pointerTo(here)]);
   });
 
+  it("are of the rows that a collection has at the snapshot read, as it gains more", async () => {
+    const linkRows = pointers.linkRows().union(pointersInOrder.collectionLinkedAt("row").linkRows());
+    const early = await hold(cardOf(1, here));
+    const late = await hold(cardOf(2, there));
+    await expectMissing(linkRows, early, [pointerTo(here)]);
+    await expectMissing(linkRows, late, [pointerTo(here), pointerTo(there)]);
+    await expectMissing(linkRows, early, [pointerTo(here)]);
+  });
+
+  it("are of the row that a group gives at the snapshot read, also where a row given of blobs held before takes its place", async () => {
+    const [least, middle, most] = inOrder;
+    assert(least !== undefined && middle !== undefined && most !== undefined);
+    const secondOfEachTime = pointersOfEachTimeAt(1);
+    const early = await hold(cardOf(1, middle), cardOf(1, most));
+    const late = await hold(cardOf(1, least));
+    await expectMissing(secondOfEachTime, early, [pointerTo(most)]);
+    await expectMissing(secondOfEachTime, late, [pointerTo(middle)]);
+    await expectMissing(secondOfEachTime, early, [pointerTo(most)]);
+  });
+
+  it("are the rows of each layer also where one of the layers is of rows given of each group", async () => {
+    const layersTo = (to: Blob) => {
+      const ordered = encodeObject(orderedRowSchema(), { index: 0, row: Reference.fromBlob(pointerTo(to)) });
+      return [encodeObject(linkSchema(), { link: Reference.fromBlob(ordered) }), ordered, pointerTo(to)];
+    };
+    const linkRows = pointersOfEachTimeAt(0).linkRows().linkRows();
+    await expectMissing(linkRows, await hold(cardOf(1, here)), layersTo(here));
+    await expectMissing(linkRows, await hold(cardOf(2, there)), [...layersTo(here), ...layersTo(there)]);
+  });
+
   it("are the rows that rows put together of each group link to", async () => {
     const ofEachIndex = pointersInOrder.groupedBy("index").rowsOfEachGroup((group) => group);
     await expectMissing(ofEachIndex, await hold(cardOf(1, here)), [pointerTo(here)]);
@@ -146,5 +191,42 @@ describe.each([
     const rowsRead = await expectMissing(pointingRows, await hold(cardOf(1, here)), [pointerTo(here)]);
     const pointingHere = encodeObject(pointing, { pointer: Reference.fromBlob(pointerTo(here)) });
     expect(linksOf(rowsRead)).toEqual([pointingHere.link]);
+  });
+});
+
+const linkRowsOfPointers = pointers.linkRows();
+const firstOfEachTime = pointersOfEachTimeAt(0);
+
+describe.each([
+  ["gains rows", linkRowsOfPointers, growingTableOf(linkRowsOfPointers), updatedTableOfEachThatCan, [pointerTo(there)]],
+  [
+    "has the rows of a group replaced",
+    firstOfEachTime,
+    regroupedTableOf(firstOfEachTime),
+    updatedTableOfEachThatCan,
+    [pointerTo(there)],
+  ],
+  [
+    "is made anew",
+    firstOfEachTime,
+    new RebuiltTable(firstOfEachTime),
+    rebuiltTableOfEach,
+    [pointerTo(here), pointerTo(there)],
+  ],
+])("the blobs kept beside a table that %s", (_, rows, table, tableChoice, blobsKeptAgain) => {
+  it("are those that its rows are closed by, and are kept as the table is updated", async () => {
+    vi.mocked(tableOf).mockImplementation(tableChoice);
+    const store = new Store(new BlobsBackend(memoryDatabase()));
+    const queryable = new TableQueryable(store, memoryDatabase());
+    const missingAt = async (snapshot: Snapshot) => (await readTellingMissing(queryable, rows, snapshot)).missingLinks;
+
+    const early = await store.snapshotAt(await store.commit({ roots: [cardOf(1, here)] }));
+    expect(await missingAt(early)).toEqual([pointerTo(here).link]);
+    assert.exists(table);
+    runOn(store.connection, sql`DELETE FROM tables.${quoted(`${table.definition} closure`)}`);
+    expect(await missingAt(early)).toEqual([]);
+
+    const late = await store.snapshotAt(await store.commit({ roots: [cardOf(2, there)] }));
+    expect(await missingAt(late)).toEqual(linksOf(blobsKeptAgain));
   });
 });

@@ -1,11 +1,10 @@
 import type { Bundle } from "@estoc/bundle";
 import { DataObject, encodeObject, type Link, Reference, type TaggedObject } from "@estoc/object";
-import { secretSchema } from "@estoc/schema";
 import { RefusedBatch } from "@estoc/store";
 import type { Tasks } from "@estoc/task";
 import type { Delivery } from "./delivery.ts";
 import { readMailboxKey } from "./held-mailbox-keys.ts";
-import { MailboxKey } from "./key.ts";
+import type { MailboxKey } from "./key.ts";
 import { decodeTransport, type Mailbox, type Options, readMailbox, type Transport } from "./mailbox.ts";
 import { ReceiveAtMailboxTask } from "./receive-at-mailbox-task.ts";
 import { RecordMailboxKeyTask } from "./record-mailbox-key-task.ts";
@@ -33,22 +32,20 @@ export class Post {
     );
   }
 
-  async openInbox(makeTransport: (publicKey: Uint8Array) => TaggedObject | Promise<TaggedObject>): Promise<Inbox> {
-    // why: the secret key is 32 bytes that the store keeps, as for a signer, rather than a key that Web Crypto
-    // makes and holds, so the same key opens messages after a restart.
-    const secretKey = crypto.getRandomValues(new Uint8Array(32));
-    const key = await MailboxKey.fromSecretKey(secretKey);
-    const decodedTransport = decodeTransport(await makeTransport(key.publicKey), this.#transports);
+  /**
+   * must: a transport opened for a public key, as at a carrier, is given with the key of it, as the transport
+   * object does not say which key it was opened for.
+   */
+  async openInbox(key: MailboxKey, transport: TaggedObject): Promise<Inbox> {
+    const decodedTransport = decodeTransport(transport, this.#transports);
     if (decodedTransport.transport === undefined) throw new Error(`no transport takes ${decodedTransport.type}`);
-    const transport = decodedTransport.object;
     const mailbox = encodeObject(mailboxSchema, {
       key: key.publicKey,
-      transport: Reference.fromBlob(transport),
+      transport: Reference.fromBlob(decodedTransport.object),
     });
-    const secret = encodeObject(secretSchema, { bytes: secretKey });
     const object = encodeObject(mailboxKeySchema, {
       mailbox: Reference.fromBlob(mailbox),
-      secret: Reference.fromBlob(secret),
+      secret: Reference.fromBlob(key.secret),
     });
     await this.#tasks.run(new RecordMailboxKeyTask(object, mailbox));
     return this.#inbox(mailbox, object.link, key);

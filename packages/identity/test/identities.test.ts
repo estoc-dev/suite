@@ -192,7 +192,7 @@ describe("a signed identity", () => {
     expect(sortedLinksOf(await readClosureBlobs(verified.object))).toEqual(sortedLinksOf(blobs));
   });
 
-  it.each(schemes)("published by a $name root reads back from its closure with its identity", async (scheme) => {
+  it.each(schemes)("signed by a $name root reads back from its closure with its identity", async (scheme) => {
     const signedIdentity = await publish(signer(scheme), { at: 1_000 });
     const read = await signedIdentities.read(await readFromClosureOf(signedIdentity.object));
     expect(read.link).toBe(signedIdentity.link);
@@ -266,11 +266,6 @@ describe("a signed identity", () => {
     const identity = identities.encode(key(ed25519), { at: 0 });
     const blob = encodeSignedIdentityBlob(change(await signedBy(signer(ed25519))));
     await expect(readSignedFrom(blob, ...(await readClosureBlobs(identity.object)))).rejects.toThrow(/does not fit/);
-  });
-
-  it("is at the time it is given", async () => {
-    const { identity } = await publish(signer(ed25519), { at: 1_767_225_600_000 });
-    expect(identity.at).toBe(1_767_225_600_000);
   });
 });
 

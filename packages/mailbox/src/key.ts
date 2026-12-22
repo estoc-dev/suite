@@ -1,5 +1,6 @@
 import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
-import { Closure, type TaggedObject } from "@estoc/object";
+import { Closure, type DataObject, encodeObject, type TaggedObject } from "@estoc/object";
+import { secretSchema } from "@estoc/schema";
 import { sendableBlobs } from "@estoc/store";
 import { Aes128Gcm, CipherSuite, DhkemX25519HkdfSha256, HkdfSha256 } from "@hpke/core";
 import { equalBytes } from "@noble/curves/utils.js";
@@ -60,11 +61,21 @@ export class MailboxPublicKey {
 
 export class MailboxKey {
   readonly publicKey: Uint8Array;
+  readonly secret: DataObject<typeof secretSchema>;
   readonly #privateKey: CryptoKey;
 
-  private constructor(privateKey: CryptoKey, publicKey: Uint8Array) {
+  private constructor(privateKey: CryptoKey, publicKey: Uint8Array, secret: DataObject<typeof secretSchema>) {
     this.#privateKey = privateKey;
     this.publicKey = publicKey;
+    this.secret = secret;
+  }
+
+  /**
+   * why: the secret key is 32 bytes that a store can keep, as for a signer, rather than a key that Web Crypto
+   * makes and holds, so the same key opens messages after a restart.
+   */
+  static generate(): Promise<MailboxKey> {
+    return MailboxKey.fromSecretKey(crypto.getRandomValues(new Uint8Array(32)));
   }
 
   static async fromSecretKey(secretKey: Uint8Array): Promise<MailboxKey> {
@@ -73,7 +84,7 @@ export class MailboxKey {
     // private key.
     const { x } = await crypto.subtle.exportKey("jwk", privateKey);
     if (x === undefined) throw new Error("the JWK of an X25519 private key holds no public key");
-    return new MailboxKey(privateKey, base64urlnopad.decode(x));
+    return new MailboxKey(privateKey, base64urlnopad.decode(x), encodeObject(secretSchema, { bytes: secretKey }));
   }
 
   hasPublicKey(publicKey: Uint8Array): boolean {

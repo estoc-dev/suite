@@ -68,8 +68,9 @@ async function mailboxGivenWithout(absentLink: Link<unknown>, mailbox: DataObjec
 async function openReceiver(network: MemoryNetwork, backend = new BlobsBackend(nodeDatabase())) {
   const at = await postAt(network, new TableQueryable(new Store(backend)));
   const queue = network.queue();
-  const inbox = await at.post.openInbox(() => queue.transport);
-  return { ...at, queue, inbox };
+  const key = await MailboxKey.generate();
+  const inbox = await at.post.openInbox(key, queue.transport);
+  return { ...at, queue, key, inbox };
 }
 
 async function sendTo(network: MemoryNetwork, queryable: Queryable, mailbox: Link<DataObject<typeof mailboxSchema>>) {
@@ -226,17 +227,16 @@ describe("an outbox", () => {
 });
 
 describe("an inbox", () => {
-  it("is opened at a mailbox of its key and the transport object given, which the store holds and records, with a record of its Mailbox Key and the Secret that links to", async () => {
+  it("is opened at a mailbox of the key and the transport object given, which the store holds and records, with a record of its Mailbox Key and the Secret that links to", async () => {
     const network = new MemoryNetwork();
-    const { queryable, queue, inbox } = await openReceiver(network);
+    const { queryable, queue, key, inbox } = await openReceiver(network);
     expect(await recordedIn(queryable)).toEqual([inbox.key, inbox.mailbox].sort());
 
     const { data } = new DataObject(await (await queryable.store.snapshot()).readObject(inbox.key), mailboxKeySchema);
     expect(data.mailbox.link).toBe(inbox.mailbox);
     const mailbox = new DataObject(await (await queryable.store.snapshot()).readObject(inbox.mailbox), mailboxSchema);
-    const key = await MailboxKey.fromSecretKey(
-      new DataObject(await (await queryable.store.snapshot()).readObject(data.secret.link), secretSchema).data.bytes,
-    );
+    const secret = await (await queryable.store.snapshot()).readObject(data.secret.link);
+    expect(secret.bytes).toEqual(key.secret.bytes);
     expect(mailbox.data).toEqual({ key: key.publicKey, transport: Reference.fromBlob(queue.transport) });
     expect(await queryable.store.get(queue.transport.link)).toMatchObject({ bytes: queue.transport.bytes });
   });
@@ -251,7 +251,7 @@ describe("an inbox", () => {
     })(nodeDatabase());
     const { queryable, post } = await postAt(network, new TableQueryable(new Store(backend)));
 
-    const inbox = await post.openInbox(() => network.queue().transport);
+    const inbox = await post.openInbox(await MailboxKey.generate(), network.queue().transport);
     expect(await recordedIn(queryable)).toEqual([inbox.key, inbox.mailbox].sort());
   });
 
@@ -362,7 +362,7 @@ describe("an inbox", () => {
     const queryable = new TableQueryable(new Store(new BlobsBackend(nodeDatabase())));
     const post = new Post(tasksAt(queryable), { transports: [httpTransport] });
 
-    const inbox = await post.openInbox(() => transport);
+    const inbox = await post.openInbox(await MailboxKey.generate(), transport);
     expect((await post.inbox(inbox.key)).mailbox).toBe(inbox.mailbox);
     expect([
       ...(await Closure.readFrom(await (await queryable.store.snapshot()).readObject(inbox.mailbox))).blobs.keys(),
@@ -370,7 +370,7 @@ describe("an inbox", () => {
   });
 
   it("is refused by the compiler where the transport it is given is a blob, which may hold no object", () => {
-    expectTypeOf<Blob>().not.toExtend<Awaited<ReturnType<Parameters<Post["openInbox"]>[0]>>>();
+    expectTypeOf<Blob>().not.toExtend<Parameters<Post["openInbox"]>[1]>();
   });
 
   it("is not opened at a transport object that no transport given takes, and writes nothing", async () => {
@@ -378,7 +378,7 @@ describe("an inbox", () => {
     const { queryable, post } = await postAt(network);
     const placeSchema = schema("Other transport", { place: string() });
     const transport = encodeObject(placeSchema, { place: "elsewhere" });
-    await expect(post.openInbox(() => transport)).rejects.toThrow(`no transport takes ${placeSchema.link}`);
+    await expect(post.openInbox(bob, transport)).rejects.toThrow(`no transport takes ${placeSchema.link}`);
     expect(await queryable.store.get(transport.link)).toBeUndefined();
     expect(await recordedIn(queryable)).toEqual([]);
   });

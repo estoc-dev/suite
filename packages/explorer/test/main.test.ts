@@ -212,7 +212,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     assert(typeof address === "object" && address !== null);
     const { port } = address;
     const transport = encodeObject(httpTransport.schema, { url: `http://127.0.0.1:${port}/` });
-    const { publicKey } = await MailboxKey.fromSecretKey(crypto.getRandomValues(new Uint8Array(32)));
+    const { publicKey } = await MailboxKey.generate();
     const mailbox = encodeObject(mailboxSchema, { key: publicKey, transport: Reference.fromBlob(transport) });
     const note = encodeObject(noteSchema, { text: "sent as it stops" });
     const backend = new BlobsBackend(nodeDatabase(database));

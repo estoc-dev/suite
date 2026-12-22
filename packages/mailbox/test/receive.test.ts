@@ -8,7 +8,7 @@ import { TableQueryable } from "@estoc/table";
 import { inboundSchema, perform, Tasks } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { publish, readClosureBlobs } from "../../identity/test/fixtures.ts";
-import { mailboxKeySchema, mailboxSchema, Post, readMailbox, receive } from "../src/index.ts";
+import { MailboxKey, mailboxKeySchema, mailboxSchema, Post, readMailbox, receive } from "../src/index.ts";
 import { MemoryNetwork } from "./memory-network.ts";
 import { recordedIn } from "./recorded.ts";
 import { sealBytes } from "./sealed-bytes.ts";
@@ -25,7 +25,8 @@ async function openReceiver(network = new MemoryNetwork()) {
   let latestTime = 1000;
   const tasks = new Tasks(queryable, () => ++latestTime);
   const queue = network.queue();
-  const inbox = await new Post(tasks, { transports: [network.transport] }).openInbox(() => queue.transport);
+  const post = new Post(tasks, { transports: [network.transport] });
+  const inbox = await post.openInbox(await MailboxKey.generate(), queue.transport);
   const mailbox = new DataObject(await (await queryable.store.snapshot()).readObject(inbox.mailbox), mailboxSchema);
   const sendToIt = async () => {
     await (await readMailbox(mailbox, { transports: [network.transport] })).send(signature.object);

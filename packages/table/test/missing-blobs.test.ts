@@ -1,4 +1,4 @@
-import { Blob, Closure, encodeObject, Reference, type SchemaObject, type TaggedObject } from "@estoc/object";
+import { Blob, Closure, encodeObject, type Link, Reference, type SchemaObject, type TaggedObject } from "@estoc/object";
 import { ascending, type Blobs, heldBlobs, linkSchema, orderedRowSchema, type Rows } from "@estoc/query";
 import { array, integer, link, schema } from "@estoc/schema";
 import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
@@ -27,7 +27,7 @@ const cardOf = (at: number, to: Blob) =>
   encodeObject(card, { at, to: Reference.fromBlob(to), others: [Reference.fromBlob(to)] });
 const pointerTo = (to: Blob) => encodeObject(pointer, { to: Reference.fromBlob(to) });
 
-const linksOf = (blobs: Iterable<Blob>) => [...blobs].map((blob) => blob.link).toSorted();
+const linksOf = (linked: Iterable<{ readonly link: Link<unknown> }>) => [...linked].map(({ link }) => link).toSorted();
 
 const backendRead = vi.spyOn(TablesBackend.prototype, "rowsOf");
 
@@ -77,7 +77,10 @@ describe.each([
   it("are none for a row read that another row read links to", async () => {
     const snapshot = await hold(cardOf(1, here));
     const linkRows = heldBlobs.linkRows();
-    await expectMissing(linkRows.union(linkRows.linkRows()), snapshot, []);
+    const rowsOfUnion = await expectMissing(linkRows.union(linkRows.linkRows()), snapshot, []);
+    const reads = queryable.readsAt(snapshot);
+    const rowsOfEach = [...(await reads.rowsOf(linkRows)), ...(await reads.rowsOf(linkRows.linkRows()))];
+    expect(linksOf(rowsOfUnion)).toEqual(linksOf(rowsOfEach));
   });
 
   it("are one blob where two rows read link to it", async () => {

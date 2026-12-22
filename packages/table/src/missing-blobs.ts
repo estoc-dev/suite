@@ -6,8 +6,8 @@ import { sqlBlobsOf, sqlLinksHeldIn } from "./object-functions.ts";
 
 const [rowsRead, blobsGiven, linksReached] = [verbatim("rowsRead"), verbatim("blobsGiven"), verbatim("linksReached")];
 
-const sqlBlobsTogether = (blobs: ReadonlySet<Sql>): Sql =>
-  blobs.size === 0 ? sql`SELECT NULL AS link, NULL AS bytes WHERE false` : joined([...blobs], " UNION ALL ");
+const sqlBlobsTogether = (blobs: readonly Sql[]): Sql =>
+  blobs.length === 0 ? sql`SELECT NULL AS link, NULL AS bytes WHERE false` : joined(blobs, " UNION ALL ");
 
 /**
  * - why: a step stops at a blob that the snapshot holds and at a schema, as what reads the rows has the closure of each.

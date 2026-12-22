@@ -7,8 +7,6 @@ import { TablesBackend } from "./tables-backend.ts";
 /**
  * - why: given its store and makes none, since a snapshot is of one store, and what else queries the same
  *   blobs is built on that store to read the same snapshot.
- * - why: a table is made and filled as it is read, up to the snapshot read, so a write to the store
- *   does nothing here, and no table is set up before it is read.
  * - must: give `database` a file of its own that no queryable of another store fills, since a row says
  *   which blob of its store it came of.
  * - must: which objects a table holds, the revision of each and how far the table is filled are taken

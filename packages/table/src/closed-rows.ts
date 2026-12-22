@@ -9,7 +9,7 @@ import type { Sql } from "@estoc/store/sqlite";
  */
 export interface ClosedRows {
   readonly rows: Sql;
-  readonly blobs: ReadonlySet<Sql>;
+  readonly blobs: readonly Sql[];
 }
 
 export function collectSchemas(rows: Rows<SchemaObject>): Blob[] {

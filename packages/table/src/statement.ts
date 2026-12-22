@@ -34,7 +34,6 @@ export class Statement {
   readonly #rows: Blobs;
   readonly #tables = new Map<Link<unknown>, FilledTable>();
   readonly #namedRows = new Map<Link<unknown>, NamedRows>();
-  readonly #blobsClosingRows = new Map<Link<unknown>, ReadonlySet<Sql>>();
   readonly #keyColumns = new Map<Link<unknown>, Sql>();
 
   constructor(
@@ -61,17 +60,13 @@ export class Statement {
 
   sqlReading(columns: Sql, rows: Blobs = this.#rows): Sql {
     const nameOfRows = this.nameRows(rows);
-    return sql`WITH ${this.#sqlDefiningRows(sql`AS`)} SELECT ${columns} FROM ${nameOfRows}`;
+    return sql`WITH ${this.#sqlDefiningRows()} SELECT ${columns} FROM ${nameOfRows}`;
   }
 
-  /**
-   * why: the rows are materialized, as each collection is read for its blobs beside what else reads it, and SQLite may
-   * otherwise work its rows out anew for each.
-   */
   sqlReadingWithMissingBlobs(rows: Rows<SchemaObject>, schemas: readonly Blob[]): Sql {
     const closedRows = this.#closedRowsOf(rows);
     const rowsAndMissingBlobs = sqlRowsAndMissingBlobs(rows.rowSchema, closedRows, schemas, this.revisions.upTo);
-    return sql`WITH ${this.#sqlDefiningRows(sql`AS MATERIALIZED`)} SELECT * FROM (${rowsAndMissingBlobs})`;
+    return sql`WITH ${this.#sqlDefiningRows()} SELECT * FROM (${rowsAndMissingBlobs})`;
   }
 
   nameTable(table: FilledTable): Sql {
@@ -89,28 +84,31 @@ export class Statement {
     return name;
   }
 
-  #sqlDefiningRows(as: Sql): Sql {
-    const definitions = [...this.#namedRows.values()].map(({ name, definition }) => sql`${name} ${as} (${definition})`);
+  #sqlDefiningRows(): Sql {
+    const definitions = [...this.#namedRows.values()].map(({ name, definition }) => sql`${name} AS (${definition})`);
     return joined(definitions, ", ");
   }
 
+  /**
+   * why: the data of a row links into the closures of what the row is given of, so what the snapshot lacks of its closure
+   * is among the rows gathered here and the schemas.
+   */
   #closedRowsOf(rows: Blobs): ClosedRows {
-    return { rows: sql`SELECT * FROM ${this.nameRows(rows)}`, blobs: this.#blobsClosing(rows) };
-  }
-
-  /** why: a row links to rows that it is given of, or to what those link to, so what closes those closes it. */
-  #blobsClosing(dependency: Blobs | Grouping): ReadonlySet<Sql> {
-    if (isGrouping(dependency)) return this.#blobsClosing(dependency.query.rows);
-    const { query } = dependency;
-    if (isHeldInBlobs(query)) return new Set();
-    const existingBlobs = this.#blobsClosingRows.get(query.object.link);
-    if (existingBlobs !== undefined) return existingBlobs;
-    const ownBlobs = isRows(dependency)
-      ? [sqlBlobsOf(dependency.rowSchema, sql`SELECT * FROM ${this.nameRows(dependency)}`)]
-      : [];
-    const blobs = new Set([...ownBlobs, ...query.dependencies.flatMap((each) => [...this.#blobsClosing(each)])]);
-    this.#blobsClosingRows.set(query.object.link, blobs);
-    return blobs;
+    const blobs: Sql[] = [];
+    const visited = new Set<Link<unknown>>();
+    const visit = (dependency: Blobs | Grouping) => {
+      const { object, dependencies } = dependency.query;
+      if (visited.has(object.link)) return;
+      visited.add(object.link);
+      if (!isGrouping(dependency)) {
+        if (isHeldInBlobs(dependency.query)) return;
+        if (isRows(dependency))
+          blobs.push(sqlBlobsOf(dependency.rowSchema, sql`SELECT * FROM ${this.nameRows(dependency)}`));
+      }
+      dependencies.forEach(visit);
+    };
+    visit(rows);
+    return { rows: sql`SELECT * FROM ${this.nameRows(rows)}`, blobs };
   }
 
   /** why: named of the grouping alone and not of where it is read, so rows are written once wherever they are read. */

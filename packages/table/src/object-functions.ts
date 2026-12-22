@@ -1,4 +1,4 @@
-import { Blob, DecodedObject, ObjectValue, objectFormat, SchemaObject, type ValueMap } from "@estoc/object";
+import { Blob, DecodedObject, ObjectValue, objectFormat, SchemaObject } from "@estoc/object";
 import { type Blobs, requireRows } from "@estoc/query";
 import {
   joined,
@@ -9,25 +9,16 @@ import {
   sql,
   verbatim,
 } from "@estoc/store/sqlite";
-import { columnNameOf, columnOf, fieldNamesOf } from "./columns.ts";
+import { columnOf, fieldNamesOf } from "./columns.ts";
 import { valueKeptAs } from "./field-value.ts";
-
-function dataOf(rowSchema: SchemaObject, keptFields: Record<string, SqliteValue>): ValueMap {
-  const members = fieldNamesOf(rowSchema).flatMap((fieldName) => {
-    const fieldValue = keptFields[columnNameOf(fieldName)];
-    if (fieldValue === undefined || fieldValue === null) return [];
-    return [[fieldName, valueKeptAs(rowSchema, fieldName, fieldValue)] as const];
-  });
-  return Object.fromEntries(members);
-}
 
 function encodeRow([schemaBytes, ...fieldValues]: readonly SqliteValue[]): Blob {
   const rowSchema = new SchemaObject(new Blob(readBytes(schemaBytes)));
-  const keptFields = Object.fromEntries(
-    fieldNamesOf(rowSchema).map((fieldName, at) => [columnNameOf(fieldName), fieldValues[at] ?? null]),
-  );
-  // why: the bytes are written of the links kept and read no blob.
-  return new Blob(objectFormat.encode(new ObjectValue(rowSchema.link, dataOf(rowSchema, keptFields))));
+  const members = fieldNamesOf(rowSchema).flatMap((fieldName, at) => {
+    const fieldValue = fieldValues[at] ?? null;
+    return fieldValue === null ? [] : [[fieldName, valueKeptAs(rowSchema, fieldName, fieldValue)] as const];
+  });
+  return new Blob(objectFormat.encode(new ObjectValue(rowSchema.link, Object.fromEntries(members))));
 }
 
 const [linkOfObject, bytesOfObject, linksOfBytes] = ["link_of_object", "bytes_of_object", "links_of_bytes"] as const;

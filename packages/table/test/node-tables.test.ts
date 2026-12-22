@@ -3,7 +3,7 @@ import { ascending, committedBlobs, descending, heldBlobs, type Rows, recordedSt
 import { integer, link, schema } from "@estoc/schema";
 import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { runOn, sql } from "@estoc/store/sqlite";
-import { assert, beforeEach, describe, expect, it, vi } from "vitest";
+import { assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { tableUnder } from "../src/filled-tables.ts";
 import { TableQueryable } from "../src/index.ts";
@@ -61,86 +61,91 @@ const firstAtEachTime = latestOfEachThread
 const linksOf = (rows: readonly DataObject[]) => rows.map(({ link }) => link).toSorted();
 
 describe("the rows read at a snapshot", () => {
+  const besideLatest = notes.rowsLeftJoinedWhere(latestOfEachThread, (sides) => [
+    sides.same("thread", "thread"),
+    sides.same("at", "at"),
+  ]);
+  const latestAmongThreads = latestOfEachThread.orderedBy(ascending("at"));
+  const notesWithOthersOfTheirTime = notes
+    .groupedBy("thread")
+    .rowsOfEachGroup((group) => group.rowsJoinedWhere(notes, (sides) => [sides.same("at", "at")]));
+  const latestOfEachTimeOfEachThread = notes
+    .groupedBy("thread")
+    .rowsOfEachGroup((group) =>
+      group
+        .groupedBy("at")
+        .rowsOfEachGroup((within) =>
+          within.orderedBy(descending("at")).rowsWithin("index", 0, 1).collectionLinkedAt("row"),
+        ),
+    );
+  const moments = notes.rowsTaking(moment, (taking) => [taking.field("at", "at")]);
+  const notesLinked = notes.blobsLinkedAt("thread").rowsOf(note);
+  const recordedNotes = recordedStatements.rowsOf(note);
+  const collections: readonly Rows<SchemaObject>[] = [
+    notes,
+    moments,
+    notesLinked,
+    recordedNotes,
+    notesLinked.union(recordedNotes),
+    notes.rowsJoinedAtLinksOf("thread"),
+    notes.rowsJoinedAtClosureOf("thread"),
+    notes.rowsJoinedAt("thread", notes),
+    notes.rowsJoinedWhere(recordedNotes, (sides) => [sides.same("at", "at")]),
+    notes.rowsLeftJoinedWhere(recordedNotes, (sides) => [sides.same("at", "at")]),
+    notes.orderedBy(descending("at")),
+    latestOfEachThread,
+    latestMoments,
+    firstAtEachTime,
+    notesWithOthersOfTheirTime,
+    latestOfEachTimeOfEachThread,
+    besideLatest,
+    besideLatest.rowsLacking("right"),
+    latestAmongThreads,
+    latestAmongThreads.blobsLinkedAt("row").rowsOf(note),
+  ];
+  const first = noteIn(one, 1);
+  const inFirst = noteIn(Reference.fromBlob(first), 3);
+  const commits = [
+    (store: Store) => hold(store, first),
+    (store: Store) => hold(store, noteIn(one, 3), noteIn(other, 2)),
+    (store: Store) => hold(store, noteIn(other, 5), noteIn(one, 2), inFirst),
+    (store: Store) => record(store, first),
+    (store: Store) => hold(store, noteIn(Reference.fromBlob(inFirst), 1)),
+  ];
+
+  async function rowsReadEachTime() {
+    const store = newStore();
+    const queryable = new TableQueryable(store, memoryDatabase());
+    const snapshots = [await store.snapshot()];
+    const results: unknown[] = [];
+    const readAllAt = async (snapshot: Snapshot) => {
+      const reads = queryable.readsAt(snapshot);
+      for (const rows of collections) results.push([linksOf(await reads.rowsOf(rows)), await reads.rowCountOf(rows)]);
+    };
+    for (const commit of commits) {
+      snapshots.push(await commit(store));
+      for (const at of [-1, -2, 0, -1]) {
+        const snapshot = snapshots.at(at);
+        assert.exists(snapshot);
+        await readAllAt(snapshot);
+      }
+    }
+    return results;
+  }
+
+  let resultsByDefault: unknown[];
+
+  beforeAll(async () => {
+    resultsByDefault = await rowsReadEachTime();
+  });
+
   it.each([
     ["no collection has a table", noTable],
     ["each has one that is rebuilt", rebuiltTableOfEach],
     ["each has one, which is not rebuilt where it need not be", updatedTableOfEachThatCan],
   ])("are the same where %s, in whatever order the snapshots are read", async (_, tableChoice) => {
-    const besideLatest = notes.rowsLeftJoinedWhere(latestOfEachThread, (sides) => [
-      sides.same("thread", "thread"),
-      sides.same("at", "at"),
-    ]);
-    const latestAmongThreads = latestOfEachThread.orderedBy(ascending("at"));
-    const notesWithOthersOfTheirTime = notes
-      .groupedBy("thread")
-      .rowsOfEachGroup((group) => group.rowsJoinedWhere(notes, (sides) => [sides.same("at", "at")]));
-    const latestOfEachTimeOfEachThread = notes
-      .groupedBy("thread")
-      .rowsOfEachGroup((group) =>
-        group
-          .groupedBy("at")
-          .rowsOfEachGroup((within) =>
-            within.orderedBy(descending("at")).rowsWithin("index", 0, 1).collectionLinkedAt("row"),
-          ),
-      );
-    const moments = notes.rowsTaking(moment, (taking) => [taking.field("at", "at")]);
-    const notesLinked = notes.blobsLinkedAt("thread").rowsOf(note);
-    const recordedNotes = recordedStatements.rowsOf(note);
-    const collections: readonly Rows<SchemaObject>[] = [
-      notes,
-      moments,
-      notesLinked,
-      recordedNotes,
-      notesLinked.union(recordedNotes),
-      notes.rowsJoinedAtLinksOf("thread"),
-      notes.rowsJoinedAtClosureOf("thread"),
-      notes.rowsJoinedAt("thread", notes),
-      notes.rowsJoinedWhere(recordedNotes, (sides) => [sides.same("at", "at")]),
-      notes.rowsLeftJoinedWhere(recordedNotes, (sides) => [sides.same("at", "at")]),
-      notes.orderedBy(descending("at")),
-      latestOfEachThread,
-      latestMoments,
-      firstAtEachTime,
-      notesWithOthersOfTheirTime,
-      latestOfEachTimeOfEachThread,
-      besideLatest,
-      besideLatest.rowsLacking("right"),
-      latestAmongThreads,
-      latestAmongThreads.blobsLinkedAt("row").rowsOf(note),
-    ];
-    const first = noteIn(one, 1);
-    const inFirst = noteIn(Reference.fromBlob(first), 3);
-    const commits = [
-      (store: Store) => hold(store, first),
-      (store: Store) => hold(store, noteIn(one, 3), noteIn(other, 2)),
-      (store: Store) => hold(store, noteIn(other, 5), noteIn(one, 2), inFirst),
-      (store: Store) => record(store, first),
-      (store: Store) => hold(store, noteIn(Reference.fromBlob(inFirst), 1)),
-    ];
-
-    async function rowsReadEachTime() {
-      const store = newStore();
-      const queryable = new TableQueryable(store, memoryDatabase());
-      const snapshots = [await store.snapshot()];
-      const results: unknown[] = [];
-      const readAllAt = async (snapshot: Snapshot) => {
-        const reads = queryable.readsAt(snapshot);
-        for (const rows of collections) results.push([linksOf(await reads.rowsOf(rows)), await reads.rowCountOf(rows)]);
-      };
-      for (const commit of commits) {
-        snapshots.push(await commit(store));
-        for (const at of [-1, -2, 0, -1]) {
-          const snapshot = snapshots.at(at);
-          assert.exists(snapshot);
-          await readAllAt(snapshot);
-        }
-      }
-      return results;
-    }
-
-    const expectedResults = await rowsReadEachTime();
     vi.mocked(tableOf).mockImplementation(tableChoice);
-    expect(await rowsReadEachTime()).toEqual(expectedResults);
+    expect(await rowsReadEachTime()).toEqual(resultsByDefault);
   });
 
   it("are of that snapshot also where a table that their own is made of has been updated at a later one", async () => {

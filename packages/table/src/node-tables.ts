@@ -2,11 +2,13 @@ import { encodeObject, type Link, type LinkItem, Reference, type SchemaObject } 
 import { type Blobs, type Grouping, isGrouping, type RowsOfEachGroup } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
 import { joined, quoted, type Sql, sql } from "@estoc/store/sqlite";
+import type { ClosedRows } from "./closed-rows.ts";
 import { isGroupAmong } from "./collection-query.ts";
 import { columnOf } from "./columns.ts";
 import { tableUnder } from "./filled-tables.ts";
 import { columnsPutTogetherBy } from "./groups.ts";
-import type { RevisionRange, Statement } from "./statement.ts";
+import { sqlMissingBlobs } from "./missing-blobs.ts";
+import type { RevisionRange, RowsNarrowed, Statement } from "./statement.ts";
 
 type NodeRowsSchema = SchemaObject<{ readonly title: string; readonly fields: { readonly rows: LinkItem } }>;
 
@@ -14,33 +16,62 @@ const rebuiltRowsSchema = schema("Rebuilt Rows", { rows: link() });
 const growingRowsSchema = schema("Growing Rows", { rows: link() });
 const regroupedRowsSchema = schema("Regrouped Rows", { rows: link() });
 
-export type StatementReading = (
-  rows: Blobs,
-  blobsAfter: number,
-  sqlRowsInPlaceOf?: (rows: Blobs) => Sql | undefined,
-) => Statement;
+export type StatementReading = (rows: Blobs, blobsAfter: number, rowsNarrowed?: RowsNarrowed) => Statement;
 
 export abstract class NodeTable {
   readonly definition: Link<unknown>;
   protected readonly rows: Blobs;
   protected readonly name: Sql;
+  readonly #closureName: Sql;
 
   constructor(definitionSchema: NodeRowsSchema, rows: Blobs) {
     this.definition = encodeObject(definitionSchema, { rows: Reference.fromBlob<unknown>(rows.query.object) }).link;
     this.rows = rows;
     this.name = tableUnder(this.definition);
+    this.#closureName = sql`tables.${quoted(`${this.definition} closure`)}`;
   }
 
-  abstract sqlCreating(statementReading: StatementReading): Iterable<Sql>;
+  protected abstract sqlCreatingTableOf(rowsGiven: Sql): Iterable<Sql>;
   abstract sqlUpdating(statementReading: StatementReading, filledRevision: number): Iterable<Sql>;
+
+  *sqlCreating(statementReading: StatementReading): Iterable<Sql> {
+    yield sql`CREATE TABLE ${this.#closureName} (link TEXT PRIMARY KEY, bytes BLOB NOT NULL) WITHOUT ROWID`;
+    yield* this.sqlKeepingClosedRows(statementReading(this.rows, 0), (rowsGiven) => this.sqlCreatingTableOf(rowsGiven));
+  }
+
+  protected *sqlKeepingClosedRows(
+    statement: Statement,
+    sqlKeepingRows: (rowsGiven: Sql) => Iterable<Sql>,
+  ): Iterable<Sql> {
+    const { closedRows, sqlCreatingTables, sqlDroppingTables } = statement.putAsideClosedRowsOf(
+      this.rows,
+      this.sqlRowsGivenIn(statement),
+    );
+    yield* sqlCreatingTables;
+    yield* sqlKeepingRows(closedRows.rows);
+    yield sql`
+      INSERT OR IGNORE INTO ${this.#closureName}
+      ${sqlMissingBlobs(this.rows, closedRows, statement.revisions.upTo)}`;
+    yield* sqlDroppingTables;
+  }
+
+  protected sqlRowsGivenIn(statement: Statement): Sql {
+    return statement.sqlReading(sql`*`);
+  }
+
+  protected get sqlDropping(): Sql[] {
+    return [this.name, this.#closureName].map((name) => sql`DROP TABLE ${name}`);
+  }
 
   protected get sqlRows(): Sql {
     return sql`SELECT * FROM ${this.name}`;
   }
 
   /** why: the table does not tell which blobs a row is given of, so it gives the rows of all of them or of none. */
-  sqlRowsIn({ after, upTo }: RevisionRange, filledRevision: number): Sql | undefined {
-    return after === 0 && upTo === filledRevision ? this.sqlRows : undefined;
+  closedRowsIn({ after, upTo }: RevisionRange, filledRevision: number): ClosedRows | undefined {
+    return after === 0 && upTo === filledRevision
+      ? { rows: this.sqlRows, blobs: [sql`SELECT link, bytes FROM ${this.#closureName}`] }
+      : undefined;
   }
 }
 
@@ -49,12 +80,12 @@ export class RebuiltTable extends NodeTable {
     super(rebuiltRowsSchema, rows);
   }
 
-  sqlCreating(statementReading: StatementReading): Iterable<Sql> {
-    return [sql`CREATE TABLE ${this.name} AS ${statementReading(this.rows, 0).sqlReading(sql`*`)}`];
+  protected sqlCreatingTableOf(rowsGiven: Sql): Iterable<Sql> {
+    return [sql`CREATE TABLE ${this.name} AS ${rowsGiven}`];
   }
 
   sqlUpdating(statementReading: StatementReading): Iterable<Sql> {
-    return [sql`DROP TABLE ${this.name}`, ...this.sqlCreating(statementReading)];
+    return [...this.sqlDropping, ...this.sqlCreating(statementReading)];
   }
 }
 
@@ -63,25 +94,28 @@ class GrowingTable extends NodeTable {
     super(growingRowsSchema, rows);
   }
 
-  sqlCreating(statementReading: StatementReading): Iterable<Sql> {
+  protected sqlCreatingTableOf(rowsGiven: Sql): Iterable<Sql> {
     const indexName = sql`tables.${quoted(`${this.definition} links`)}`;
     return [
-      sql`CREATE TABLE ${this.name} AS ${statementReading(this.rows, 0).sqlReading(sql`*`)}`,
+      sql`CREATE TABLE ${this.name} AS ${rowsGiven}`,
       sql`CREATE UNIQUE INDEX ${indexName} ON ${quoted(this.definition)} (${columnOf()})`,
     ];
   }
 
   sqlUpdating(statementReading: StatementReading, filledRevision: number): Iterable<Sql> {
-    const sqlNewRows = statementReading(this.rows, filledRevision).sqlReading(sql`*`);
-    return [sql`INSERT OR IGNORE INTO ${this.name} ${sqlNewRows}`];
+    return this.sqlKeepingClosedRows(statementReading(this.rows, filledRevision), (rowsGiven) => [
+      sql`INSERT OR IGNORE INTO ${this.name} ${rowsGiven}`,
+    ]);
   }
 }
 
 const keptKey = quoted("group");
 
 /**
- * why: a row is kept once for each group that gives it, beside the key of the group, so that the rows of a group
- * are replaced and those that another group gives as well are left.
+ * - why: a row is kept once for each group that gives it, beside the key of the group, so that the rows of a group
+ *   are replaced and those that another group gives as well are left.
+ * - why: the blobs that close a row replaced are left, as they may close the row of another group, and what reads
+ *   them goes by the links of the rows that it reads.
  */
 class RegroupedTable extends NodeTable {
   readonly #query: RowsOfEachGroup;
@@ -91,10 +125,10 @@ class RegroupedTable extends NodeTable {
     this.#query = query;
   }
 
-  sqlCreating(statementReading: StatementReading): Iterable<Sql> {
+  protected sqlCreatingTableOf(rowsGiven: Sql): Iterable<Sql> {
     const indexName = sql`tables.${quoted(`${this.definition} groups`)}`;
     return [
-      sql`CREATE TABLE ${this.name} AS ${this.#sqlRowsGivenIn(statementReading(this.rows, 0))}`,
+      sql`CREATE TABLE ${this.name} AS ${rowsGiven}`,
       sql`CREATE INDEX ${indexName} ON ${quoted(this.definition)} (${keptKey})`,
     ];
   }
@@ -103,17 +137,17 @@ class RegroupedTable extends NodeTable {
     const { rows: rowsGrouped, field } = this.#query.grouping.query;
     const key = columnOf(field);
     const sqlKeysOfNewRows = statementReading(rowsGrouped, filledRevision).sqlReading(key);
-    const sqlRowsGrouped = statementReading(rowsGrouped, 0).sqlReading(sql`*`);
-    const sqlRowsOfGroupsChanged = sql`SELECT * FROM (${sqlRowsGrouped}) WHERE ${key} IN (${sqlKeysOfNewRows})`;
-    const sqlRowsInPlaceOf = ({ query }: Blobs) =>
-      query.object.link === rowsGrouped.query.object.link ? sqlRowsOfGroupsChanged : undefined;
-    return [
+    const statement = statementReading(this.rows, 0, {
+      rows: rowsGrouped,
+      condition: sql`${key} IN (${sqlKeysOfNewRows})`,
+    });
+    return this.sqlKeepingClosedRows(statement, (rowsGiven) => [
       sql`DELETE FROM ${this.name} WHERE ${keptKey} IN (${sqlKeysOfNewRows})`,
-      sql`INSERT INTO ${this.name} ${this.#sqlRowsGivenIn(statementReading(this.rows, 0, sqlRowsInPlaceOf))}`,
-    ];
+      sql`INSERT INTO ${this.name} ${rowsGiven}`,
+    ]);
   }
 
-  #sqlRowsGivenIn(statement: Statement): Sql {
+  protected override sqlRowsGivenIn(statement: Statement): Sql {
     const { grouping, membersGiven } = this.#query;
     const columns = [...this.#columns, sql`${statement.keyColumnOf(grouping)} AS ${keptKey}`];
     return statement.sqlReading(joined(columns, ", "), membersGiven);

@@ -1,14 +1,14 @@
-import type { Blob, Link, SchemaObject } from "@estoc/object";
-import { type Blobs, type FunctionTable, type Grouping, isGrouping, isRows, type Rows } from "@estoc/query";
+import type { Link } from "@estoc/object";
+import type { Blobs, FunctionTable, Grouping } from "@estoc/query";
 import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { sqlCommittedBlobs, sqlHeldBlobs } from "./blob-rows.ts";
 import type { ClosedRows } from "./closed-rows.ts";
-import { isHeldInBlobs, requireReadOfTables } from "./collection-query.ts";
+import { requireReadOfTables } from "./collection-query.ts";
 import type { FilledTable } from "./filled-tables.ts";
+import { followLinks } from "./followed-links.ts";
 import { sqlRowsOfGroup, sqlRowsPutTogether } from "./groups.ts";
 import { sqlRowsJoined, sqlRowsJoinedBySame, sqlRowsReached } from "./joins.ts";
 import { sqlRowsKept } from "./kept-rows.ts";
-import { sqlMissingBlobs, sqlRowsTellingMissingLinks } from "./missing-blobs.ts";
 import { sqlBlobsOf, sqlLinked } from "./object-functions.ts";
 import { sqlRowsOrdered } from "./ordering.ts";
 import { sqlLinkRows, sqlMembersOf, sqlRowsOfFunction } from "./rows-of-collection.ts";
@@ -20,22 +20,29 @@ export interface RevisionRange {
   readonly upTo: number;
 }
 
-export interface ReadingOfTemporaryTables {
+export interface ClosedRowsPutAside {
+  readonly closedRows: ClosedRows;
   readonly sqlCreatingTables: readonly Sql[];
-  readonly sqlReading: Sql;
   readonly sqlDroppingTables: readonly Sql[];
+}
+
+export interface RowsNarrowed {
+  readonly rows: Blobs;
+  readonly condition: Sql;
 }
 
 interface NamedRows {
   readonly rows: Blobs;
   readonly name: Sql;
   readonly definition: Sql;
+  readonly closedRowsKept: ClosedRows | undefined;
 }
 
 export class Statement {
   readonly revisions: RevisionRange;
   readonly functions: FunctionTable;
-  readonly #sqlKeptRowsOf: (rows: Blobs) => Sql | undefined;
+  readonly #closedRowsKeptOf: (rows: Blobs) => ClosedRows | undefined;
+  readonly #rowsNarrowed: RowsNarrowed | undefined;
   readonly #rows: Blobs;
   readonly #tables = new Map<Link<unknown>, FilledTable>();
   readonly #namedRows = new Map<Link<unknown>, NamedRows>();
@@ -45,12 +52,14 @@ export class Statement {
     rows: Blobs,
     revisions: RevisionRange,
     functions: FunctionTable,
-    sqlKeptRowsOf: (rows: Blobs) => Sql | undefined,
+    closedRowsKeptOf: (rows: Blobs) => ClosedRows | undefined,
+    rowsNarrowed?: RowsNarrowed,
   ) {
     requireReadOfTables(rows);
     this.revisions = revisions;
     this.functions = functions;
-    this.#sqlKeptRowsOf = sqlKeptRowsOf;
+    this.#closedRowsKeptOf = closedRowsKeptOf;
+    this.#rowsNarrowed = rowsNarrowed;
     this.#rows = rows;
     this.nameRows(rows);
   }
@@ -68,23 +77,22 @@ export class Statement {
     return sql`WITH ${this.#sqlDefiningRows()} SELECT ${columns} FROM ${nameOfRows}`;
   }
 
-  sqlReadingRows(rows: Rows<SchemaObject>, schemas: readonly Blob[]): Sql {
-    const sqlRows = sql`SELECT * FROM ${this.nameRows(rows)}`;
-    const rowsTellingMissingLinks = sqlRowsTellingMissingLinks(rows.rowSchema, sqlRows, schemas, this.revisions.upTo);
-    return sql`WITH ${this.#sqlDefiningRows()} SELECT * FROM (${rowsTellingMissingLinks})`;
-  }
-
   /**
-   * why: the rows of each collection are put in a table of their own and not named in the statement that reads
-   * them all, since SQLite copies what is named into each place that reads it, and refuses too many copies.
+   * why: rows that no table keeps are put in one of their own and not named in the statement that reads them all,
+   * since SQLite copies what is named into each place that reads it, and refuses too many copies.
    */
-  sqlReadingMissingBlobs(rows: Rows<SchemaObject>, schemas: readonly Blob[]): ReadingOfTemporaryTables {
-    const sqlReading = sqlMissingBlobs(rows.rowSchema, this.#closedRowsOf(rows), schemas, this.revisions.upTo);
-    const namedRows = [...this.#namedRows.values()];
+  putAsideClosedRowsOf(rows: Blobs, sqlRows: Sql = this.sqlReading(sql`*`, rows)): ClosedRowsPutAside {
+    const tables: { readonly name: Sql; readonly sqlRows: Sql }[] = [];
+    const putAside = (sqlRowsRead: Sql): Sql => {
+      const name = sql`temp.${quoted(`_closedRows${tables.length}`)}`;
+      tables.push({ name, sqlRows: sqlRowsRead });
+      return sql`SELECT * FROM ${name}`;
+    };
+    const sqlRowsPutAside = (collection: Blobs): Sql => putAside(this.sqlReading(sql`*`, collection));
     return {
-      sqlCreatingTables: namedRows.map(({ name, definition }) => sql`CREATE TABLE temp.${name} AS ${definition}`),
-      sqlReading,
-      sqlDroppingTables: namedRows.map(({ name }) => sql`DROP TABLE temp.${name}`),
+      closedRows: { rows: putAside(sqlRows), blobs: this.#blobsClosing(rows, sqlRowsPutAside) },
+      sqlCreatingTables: tables.map(({ name, sqlRows }) => sql`CREATE TABLE ${name} AS ${sqlRows}`),
+      sqlDroppingTables: tables.map(({ name }) => sql`DROP TABLE ${name}`),
     };
   }
 
@@ -94,13 +102,22 @@ export class Statement {
   }
 
   nameRows(rows: Blobs): Sql {
+    return this.#namedRowsOf(rows).name;
+  }
+
+  #namedRowsOf(rows: Blobs): NamedRows {
     const { link } = rows.query.object;
     const existingRows = this.#namedRows.get(link);
-    if (existingRows !== undefined) return existingRows.name;
-    const definition = this.#sqlKeptRowsOf(rows) ?? sqlRowsOf(rows, this);
-    const name = quoted(`_rows${this.#namedRows.size}`);
-    this.#namedRows.set(link, { rows, name, definition });
-    return name;
+    if (existingRows !== undefined) return existingRows;
+    const closedRowsKept = this.#closedRowsKeptOf(rows);
+    const sqlAllRows = closedRowsKept?.rows ?? sqlRowsOf(rows, this);
+    const definition =
+      this.#rowsNarrowed?.rows.query.object.link === link
+        ? sql`SELECT * FROM (${sqlAllRows}) WHERE ${this.#rowsNarrowed.condition}`
+        : sqlAllRows;
+    const namedRows = { rows, name: quoted(`_rows${this.#namedRows.size}`), definition, closedRowsKept };
+    this.#namedRows.set(link, namedRows);
+    return namedRows;
   }
 
   #sqlDefiningRows(): Sql {
@@ -108,26 +125,13 @@ export class Statement {
     return joined(definitions, ", ");
   }
 
-  /**
-   * why: the data of a row links into the closures of what the row is given of, so what the snapshot lacks of its closure
-   * is among the rows gathered here and the schemas.
-   */
-  #closedRowsOf(rows: Blobs): ClosedRows {
-    const blobs: Sql[] = [];
-    const visited = new Set<Link<unknown>>();
-    const visit = (dependency: Blobs | Grouping) => {
-      const { object, dependencies } = dependency.query;
-      if (visited.has(object.link)) return;
-      visited.add(object.link);
-      if (!isGrouping(dependency)) {
-        if (isHeldInBlobs(dependency.query)) return;
-        if (isRows(dependency))
-          blobs.push(sqlBlobsOf(dependency.rowSchema, sql`SELECT * FROM ${this.nameRows(dependency)}`));
-      }
-      dependencies.forEach(visit);
-    };
-    visit(rows);
-    return { rows: sql`SELECT * FROM ${this.nameRows(rows)}`, blobs };
+  #blobsClosing(rows: Blobs, sqlRowsPutAside: (collection: Blobs) => Sql): Sql[] {
+    const closedRowsKeptOf = (collection: Blobs) => this.#namedRowsOf(collection).closedRowsKept;
+    const { rowsReached, blobsKept } = followLinks(rows, closedRowsKeptOf);
+    const blobsReached = rowsReached.map((each) =>
+      sqlBlobsOf(each.rowSchema, closedRowsKeptOf(each)?.rows ?? sqlRowsPutAside(each)),
+    );
+    return [...blobsReached, ...blobsKept];
   }
 
   /** why: named of the grouping alone and not of where it is read, so rows are written once wherever they are read. */

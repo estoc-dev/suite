@@ -11,11 +11,12 @@ import {
 import { DataObject, encodeObject, Reference, readObject, type SchemaObject } from "@estoc/object";
 import { link, optional, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
+import { publish } from "../../identity/test/fixtures.ts";
 import { type Mailbox, MailboxKey, readMailbox } from "../src/index.ts";
 import { type Faults, MemoryNetwork } from "./memory-network.ts";
 
 const identity = identityKit;
-const { keys, identities, signatures, publish } = identity;
+const { keys, identities, signatures } = identity;
 
 const signer = (scheme: CurveScheme, fill: number) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));

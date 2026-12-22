@@ -62,7 +62,7 @@ export class Identity extends Model<typeof identitySchema> {
 export interface IdentityContent {
   readonly prior?: SignedIdentity;
   readonly agents?: readonly PublicKey[];
-  readonly at?: UnixMilliseconds;
+  readonly at: UnixMilliseconds;
 }
 
 export class Identities {
@@ -73,7 +73,7 @@ export class Identities {
     this.#keys = keys;
   }
 
-  encode(root: PublicKey, { prior, agents = [], at = Date.now() }: IdentityContent = {}): Identity {
+  encode(root: PublicKey, { prior, agents = [], at }: IdentityContent): Identity {
     const rootKey = this.#keys.encode(root);
     const agentKeys = agents.map((agent) => this.#keys.encode(agent));
     const data: IdentityData = {

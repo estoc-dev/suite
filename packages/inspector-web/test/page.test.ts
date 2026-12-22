@@ -23,9 +23,9 @@ const postFile = new File(
   "post.eof",
 );
 
-const { publish, signatures } = loadIdentity([ed25519]);
+const { identities, signatures, signedIdentities } = loadIdentity([ed25519]);
 const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
-const signedIdentity = await publish(root, { at: 0 });
+const signedIdentity = await signedIdentities.sign(identities.encode(root.publicKey, { at: 0 }), root);
 const signature = await signatures.sign(body, root, signedIdentity);
 const signatureFile = new File(
   [encodeBundle(signature.link, await readClosureBlobs(signature.object))],

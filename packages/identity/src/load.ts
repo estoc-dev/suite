@@ -1,4 +1,4 @@
-import { Identities, type IdentityContent } from "./identity.ts";
+import { Identities } from "./identity.ts";
 import { ed25519 } from "./key/ed25519.ts";
 import { eip191 } from "./key/eip191.ts";
 import type { Scheme } from "./key/interface.ts";
@@ -6,8 +6,7 @@ import { Keys } from "./key/keys.ts";
 import { solanaOffchain } from "./key/solana-offchain.ts";
 import { SecretKeys } from "./secret-key.ts";
 import { Signatures } from "./signature.ts";
-import { SignedIdentities, type SignedIdentity } from "./signed-identity.ts";
-import type { Signer } from "./signer.ts";
+import { SignedIdentities } from "./signed-identity.ts";
 import { WalletKeys } from "./wallet-key.ts";
 
 export interface IdentityKit {
@@ -17,7 +16,6 @@ export interface IdentityKit {
   readonly signatures: Signatures;
   readonly secretKeys: SecretKeys;
   readonly walletKeys: WalletKeys;
-  publish(root: Signer, content?: IdentityContent): Promise<SignedIdentity>;
 }
 
 export function loadIdentity(schemes: readonly Scheme[]): IdentityKit {
@@ -31,7 +29,6 @@ export function loadIdentity(schemes: readonly Scheme[]): IdentityKit {
     signatures: new Signatures(signedIdentities),
     secretKeys: new SecretKeys(keys),
     walletKeys: new WalletKeys(keys),
-    publish: async (root, content) => signedIdentities.sign(root, content),
   };
 }
 

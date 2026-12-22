@@ -47,10 +47,11 @@ async function expectFramedBody(object: TaggedObject): Promise<void> {
 }
 
 const schemes = [ed25519, eip191, solanaOffchain];
-const { keys, publish, signatures } = loadIdentity(schemes);
+const { identities, keys, signatures, signedIdentities } = loadIdentity(schemes);
 const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
 const agent = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2));
-const signedIdentity = await publish(root, { agents: [agent.publicKey], at: 1763078400000 });
+const identity = identities.encode(root.publicKey, { agents: [agent.publicKey], at: 1763078400000 });
+const signedIdentity = await signedIdentities.sign(identity, root);
 const signature = await signatures.sign(body, agent, signedIdentity);
 
 describe("the rendering of a blob", () => {
@@ -106,7 +107,8 @@ describe("the reading of a blob", () => {
     async (scheme) => {
       const root = SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(1));
       const agent = SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(2));
-      const signedIdentity = await publish(root, { agents: [agent.publicKey], at: 1763078400000 });
+      const identity = identities.encode(root.publicKey, { agents: [agent.publicKey], at: 1763078400000 });
+      const signedIdentity = await signedIdentities.sign(identity, root);
       const signature = await signatures.sign(body, agent, signedIdentity);
       expect(await readingOf(signature.object, ...(await readClosureBlobs(signature.object)))).toMatchObject({
         kind: "read",
@@ -127,7 +129,8 @@ describe("the reading of a blob", () => {
   );
 
   it("is the signature where the reader gives a later identity version that does not list its key", async () => {
-    const later = await publish(root, { prior: signedIdentity, at: 1763164800000 });
+    const laterIdentity = identities.encode(root.publicKey, { prior: signedIdentity, at: 1763164800000 });
+    const later = await signedIdentities.sign(laterIdentity, root);
     const blobs = [...(await readClosureBlobs(signature.object)), ...(await readClosureBlobs(later.object))];
     const reader = new Map(blobs.map((blob) => [blob.link, blob]));
     const { reading } = await readRendering(new TaggedObject(signature.object, reader));

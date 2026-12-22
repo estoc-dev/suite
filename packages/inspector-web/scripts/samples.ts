@@ -111,10 +111,11 @@ const postWithNoteBody = encodeObject(postSchema, {
   body: Reference.fromBlob(note),
 });
 
-const { publish, signatures } = loadIdentity([ed25519]);
+const { identities, signatures, signedIdentities } = loadIdentity([ed25519]);
 const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
 const agent = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2));
-const signedIdentity = await publish(root, { agents: [agent.publicKey], at: 1763078400000 });
+const identity = identities.encode(root.publicKey, { agents: [agent.publicKey], at: 1763078400000 });
+const signedIdentity = await signedIdentities.sign(identity, root);
 const signature = await signatures.sign(post, agent, signedIdentity);
 const unverifiedSignature = encodeObject(signatures.schema, {
   signedIdentity: Reference.fromBlob(signedIdentity.object),

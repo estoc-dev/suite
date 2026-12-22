@@ -15,9 +15,9 @@ import {
   peopleIn,
   ReceiveIdentityVersionTask,
 } from "../src/index.ts";
-import { readingOf, sortedLinksOf, tasksAt, versionsHeldIn } from "./fixtures.ts";
+import { publish, readingOf, sortedLinksOf, tasksAt, versionsHeldIn } from "./fixtures.ts";
 
-const { signatures, signedIdentities, publish } = identityKit;
+const { signatures, signedIdentities } = identityKit;
 const note = schema("Note", { text: string() });
 
 describe("the index of the people of a store", () => {

@@ -10,7 +10,8 @@ import { TableQueryable } from "@estoc/table";
 import { ReceiveBundleTask, Tasks } from "@estoc/task";
 import { cardSchema, contactSchema, contacts, givenCards, messages, writtenCards } from "../src/index.ts";
 
-export const { publish, signatures } = identityKit;
+export { publish } from "../../identity/test/fixtures.ts";
+export const { signatures } = identityKit;
 
 export const secretKey = (fill: number) => identityKit.secretKeys.encode(ed25519, new Uint8Array(32).fill(fill));
 

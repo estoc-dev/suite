@@ -17,7 +17,7 @@ import { nodeDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { inboundSchema, ReceiveBundleTask, Tasks } from "@estoc/task";
 import { assert, describe, expect, expectTypeOf, it } from "vitest";
-import { readClosureBlobs } from "../../identity/test/fixtures.ts";
+import { publish, readClosureBlobs } from "../../identity/test/fixtures.ts";
 import { httpTransport } from "../src/http.ts";
 import {
   MailboxKey,
@@ -33,7 +33,7 @@ import { recordedIn } from "./recorded.ts";
 import { sealBytes } from "./sealed-bytes.ts";
 import { tasksAt } from "./task.ts";
 
-const { signatures, publish } = identityKit;
+const { signatures } = identityKit;
 const note = schema("Note", { text: string() });
 const alice = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
 const hello = encodeObject(note, { text: "hello, Bob" });

@@ -120,9 +120,10 @@ describe("a scheme given as a Scheme alone", () => {
   });
 
   it("signs for an identity, with signatures of its own length", async () => {
-    const { signatures, publish } = loadIdentity([ed25519, p256Der]);
+    const { identities, signatures, signedIdentities } = loadIdentity([ed25519, p256Der]);
     const hello = encodeObject(schema("Note", { text: string() }), { text: "hello" });
-    const signedIdentity = await publish(p256Signer);
+    const identity = identities.encode(p256Signer.publicKey, { at: 0 });
+    const signedIdentity = await signedIdentities.sign(identity, p256Signer);
     const signature = await signatures.sign(hello, p256Signer, signedIdentity);
     const read = await signatures.read(await readFromClosureOf(signature.object));
     expect(isSameKey(read.key, p256Signer.publicKey)).toBe(true);

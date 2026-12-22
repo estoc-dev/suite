@@ -88,10 +88,11 @@ async function makePaths() {
 }
 
 async function writeSignedNote(database: string) {
-  const { publish, secretKeys, signatures } = identityKit;
+  const { identities, secretKeys, signatures, signedIdentities } = identityKit;
   const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
   const agentKey = secretKeys.encode(ed25519, new Uint8Array(32).fill(2));
-  const signedIdentity = await publish(root, { agents: [agentKey.signer.publicKey], at: 1 });
+  const identity = identities.encode(root.publicKey, { agents: [agentKey.key], at: 1 });
+  const signedIdentity = await signedIdentities.sign(identity, root);
   const signature = await signatures.sign(note, agentKey.signer, signedIdentity);
   const backend = new BlobsBackend(nodeDatabase(database));
   try {

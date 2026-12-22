@@ -9,8 +9,8 @@ import {
   type TaggedObject,
 } from "@estoc/object";
 import { bytes, link, schema } from "@estoc/schema";
-import type { Identities, Identity, IdentityContent } from "./identity.ts";
-import { verify } from "./key/interface.ts";
+import type { Identities, Identity } from "./identity.ts";
+import { isSameKey, verify } from "./key/interface.ts";
 import type { Signer } from "./signer.ts";
 import { SigningText } from "./signing-text.ts";
 
@@ -64,8 +64,10 @@ export class SignedIdentities {
     return this.verify(new DataObject(object, this.schema));
   }
 
-  async sign(root: Signer, content?: IdentityContent): Promise<SignedIdentity> {
-    const identity = this.#identities.encode(root.publicKey, content);
+  async sign(identity: Identity, root: Signer): Promise<SignedIdentity> {
+    if (!isSameKey(identity.root, root.publicKey)) {
+      throw new Error(`the signer's key is not the root of ${identity.link}`);
+    }
     const signature = await root.sign(SigningText.fromIdentity(identity.link));
     const data = { identity: Reference.fromBlob(identity.object), signature };
     return new SignedIdentity(encodeObject(this.schema, data), identity);

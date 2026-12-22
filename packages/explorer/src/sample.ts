@@ -51,14 +51,15 @@ async function writeSample(store: Store): Promise<void> {
   const photo = encodeObject(photoSchema, { caption: "A circle", image: Reference.fromBlob(image) });
   await store.commit(joinedBatch({ roots: [photo] }, writtenObjectsOf([photo], firstDay + 121 * DAY)));
 
-  const { publish, secretKeys, signatures } = identityKit;
+  const { identities, secretKeys, signatures, signedIdentities } = identityKit;
   const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
   // why: recorded as the Generate Key action records a key, from a secret fixed here since the action
   // draws another each run.
   const agentKey = secretKeys.encode(ed25519, new Uint8Array(32).fill(2));
   await store.commit({ statements: [agentKey.object] });
   const agent = agentKey.signer;
-  const signedIdentity = await publish(root, { agents: [agent.publicKey], at: firstDay });
+  const identity = identities.encode(root.publicKey, { agents: [agent.publicKey], at: firstDay });
+  const signedIdentity = await signedIdentities.sign(identity, root);
   const signature = await signatures.sign(longPost, agent, signedIdentity);
   await store.commit(
     joinedBatch({ roots: [signature.object] }, writtenObjectsOf([signature.object], firstDay + 122 * DAY)),

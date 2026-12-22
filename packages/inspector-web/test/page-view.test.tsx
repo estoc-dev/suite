@@ -157,9 +157,10 @@ describe("the view of a page", () => {
   });
 
   it("says of a signature that the page looks for no later identity version in the same file", async () => {
-    const { publish, signatures } = loadIdentity([ed25519]);
+    const { identities, signatures, signedIdentities } = loadIdentity([ed25519]);
     const signer = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
-    const signature = await signatures.sign(album, signer, await publish(signer, { at: 0 }));
+    const signedIdentity = await signedIdentities.sign(identities.encode(signer.publicKey, { at: 0 }), signer);
+    const signature = await signatures.sign(album, signer, signedIdentity);
     const blobs = (await Closure.readFrom(signature.object)).blobs.values();
     const file = new File([encodeBundle(signature.link, blobs)], "signature.eof");
     const view = viewOf(await readPage(loads.readFile(file)));

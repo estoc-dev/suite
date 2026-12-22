@@ -31,9 +31,17 @@ import {
   solanaOffchain,
 } from "../src/index.ts";
 import { SignedIdentity } from "../src/signed-identity.ts";
-import { byLink, objectReading, readClosureBlobs, readFromClosureOf, schemes, sortedLinksOf } from "./fixtures.ts";
+import {
+  byLink,
+  objectReading,
+  publish,
+  readClosureBlobs,
+  readFromClosureOf,
+  schemes,
+  sortedLinksOf,
+} from "./fixtures.ts";
 
-const { keys, identities, signedIdentities, publish } = identityKit;
+const { keys, identities, signedIdentities } = identityKit;
 
 const signer = (scheme: CurveScheme, fill = 1) => SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 const key = (scheme: CurveScheme, fill = 1) => signer(scheme, fill).publicKey;
@@ -81,7 +89,7 @@ describe("an identity", () => {
   });
 
   it("has its root and its agents sign for it, and no other key, as it is read", async () => {
-    const signedIdentity = await publish(signer(ed25519), { agents: [key(ed25519, 2)] });
+    const signedIdentity = await publish(signer(ed25519), { agents: [key(ed25519, 2)], at: 0 });
     const { identity } = await signedIdentities.read(await readFromClosureOf(signedIdentity.object));
     expect(identity.hasSigner(identity.root)).toBe(true);
     expect(identity.hasSigner(keys.encode(key(ed25519, 2)))).toBe(true);
@@ -194,11 +202,29 @@ describe("a signed identity", () => {
   });
 
   it("reads as its closure its object, its schema, and the closure of its identity", async () => {
-    const signedIdentity = await publish(signer(ed25519));
+    const signedIdentity = await publish(signer(ed25519), { at: 0 });
     const identityLinks = sortedLinksOf(await readClosureBlobs(signedIdentity.identity.object));
     expect(sortedLinksOf(await readClosureBlobs(signedIdentity.object))).toEqual(
       [signedIdentity.link, signedIdentitySchema.link, ...identityLinks].sort(),
     );
+  });
+
+  it("holds the identity its root is given to sign", async () => {
+    const identity = identities.encode(key(ed25519), { agents: [key(ed25519, 2)], at: 1_000 });
+    const signedIdentity = await signedIdentities.sign(identity, signer(ed25519));
+    expect(signedIdentity.identity).toBe(identity);
+  });
+
+  it.each<[string, SoftwareSigner]>([
+    ["an agent of the identity", signer(ed25519, 2)],
+    ["the bytes of the root in another scheme", signer(solanaOffchain)],
+  ])("is not asked of a signer whose key is %s", async (_, by) => {
+    const identity = identities.encode(key(ed25519), { agents: [key(ed25519, 2)], at: 0 });
+    const sign = vi.fn((text: SigningText) => by.sign(text));
+    await expect(signedIdentities.sign(identity, { publicKey: by.publicKey, sign })).rejects.toThrow(
+      `the signer's key is not the root of ${identity.link}`,
+    );
+    expect(sign).not.toHaveBeenCalled();
   });
 
   it("is refused when another key signed it", async () => {
@@ -246,22 +272,12 @@ describe("a signed identity", () => {
     const { identity } = await publish(signer(ed25519), { at: 1_767_225_600_000 });
     expect(identity.at).toBe(1_767_225_600_000);
   });
-
-  it("is at the time of the clock when it is given none", async () => {
-    vi.useFakeTimers({ now: new Date("2026-10-30T12:00:00Z"), toFake: ["Date"] });
-    try {
-      const { identity } = await publish(signer(ed25519));
-      expect(identity.at).toBe(Date.parse("2026-10-30T12:00:00Z"));
-    } finally {
-      vi.useRealTimers();
-    }
-  });
 });
 
 describe("the agents of an identity", () => {
   it("read back from its closure in the order its root lists them", async () => {
     const agents = [key(ed25519, 3), key(solanaOffchain, 2), key(eip191, 4)];
-    const signedIdentity = await publish(signer(eip191), { agents });
+    const signedIdentity = await publish(signer(eip191), { agents, at: 0 });
     const read = await signedIdentities.read(await readFromClosureOf(signedIdentity.object));
     expect(read.identity).toEqual(signedIdentity.identity);
     expect(isSameKey(read.identity.root, key(eip191))).toBe(true);
@@ -286,7 +302,7 @@ describe("the agents of an identity", () => {
   });
 
   it("are read in the closure of the identity with the root and the closures of their schemas", async () => {
-    const { identity } = await publish(signer(eip191), { agents: [key(ed25519, 2), key(ed25519, 3)] });
+    const { identity } = await publish(signer(eip191), { agents: [key(ed25519, 2), key(ed25519, 3)], at: 0 });
     const [first, second] = identity.agents;
     assert.exists(first);
     assert.exists(second);
@@ -333,7 +349,7 @@ describe("the agents of an identity", () => {
   });
 
   it("can be none", async () => {
-    const signedIdentity = await publish(signer(ed25519), { agents: [] });
+    const signedIdentity = await publish(signer(ed25519), { agents: [], at: 0 });
     const read = await signedIdentities.read(await readFromClosureOf(signedIdentity.object));
     expect(read.identity.agents).toEqual([]);
   });
@@ -363,11 +379,9 @@ describe("an identity that follows another", () => {
   it.each<[string, PublicKey, number, RegExp]>([
     ["an identity version of another root", key(ed25519, 2), 2_000, /has another root/],
     ["an identity version at the same at", key(eip191), 1_000, /is not later/],
-  ])("is refused before its root is asked to sign when it follows %s", async (_, rootKey, at, error) => {
+  ])("is refused as it is encoded when it follows %s", async (_, rootKey, at, error) => {
     const prior = await publish(root, { at: 1_000 });
-    const sign = vi.fn(async () => new Uint8Array(64));
-    await expect(publish({ publicKey: rootKey, sign }, { prior, at })).rejects.toThrow(error);
-    expect(sign).not.toHaveBeenCalled();
+    expect(() => identities.encode(rootKey, { prior, at })).toThrow(error);
   });
 
   it.each<[string, SoftwareSigner, number, RegExp]>([

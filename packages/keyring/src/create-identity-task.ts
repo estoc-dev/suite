@@ -11,7 +11,8 @@ export class CreateIdentityTask implements Task<SignedIdentity> {
 
   async outcomeAt({ at }: Reading): Promise<TaskOutcome<SignedIdentity>> {
     const root = identityKit.secretKeys.generate(this.#scheme);
-    const signedIdentity = await identityKit.publish(root.signer, { at });
+    const identity = identityKit.identities.encode(root.key, { at });
+    const signedIdentity = await identityKit.signedIdentities.sign(identity, root.signer);
     return {
       output: signedIdentity,
       batch: joinedBatch(

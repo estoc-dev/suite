@@ -164,8 +164,8 @@ class RegroupedTable extends NodeTable {
 
 /**
  * why: a row joined of two collections is given of a blob on each side, and the one on the left may be put after
- * the one on the right. Rows joined at the links or the closure of a row are given of the blob of that row alone,
- * as what a blob links to is put no later than it.
+ * the one on the right. Rows joined at the links or the closure of a row are given of the blob of that row alone:
+ * what the row leads to is a blob put no later than it, or a row given of it as well.
  */
 function isEachRowGivenOfOneBlob(dependency: Blobs | Grouping): boolean {
   if (isGrouping(dependency)) return false;

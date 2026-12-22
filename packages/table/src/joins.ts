@@ -60,7 +60,7 @@ export function sqlRowsReached(query: ReachedRows, statement: Statement): Sql {
     ...statement.keysOf(left.query.groupsRead, leftRow),
   ];
   return sql`
-    WITH links (object, link) AS (${sqlLinksReadBy(query, statement)})
+    WITH ${links} (object, link) AS (${sqlLinksReadBy(query, statement)})
     SELECT ${joined(columns, ", ")}
     FROM ${leftRows} leftRow
     JOIN (${query.of === "rowsJoinedAtLinksOf" ? sql`SELECT object, link FROM ${links}` : sqlClosuresLinkedAt(leftRows, field, links)}) reached

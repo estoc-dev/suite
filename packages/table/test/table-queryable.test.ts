@@ -4,6 +4,7 @@ import {
   type DataObject,
   type DataOf,
   encodeObject,
+  type Link,
   objectFitting,
   Reference,
   type SchemaObject,
@@ -207,8 +208,7 @@ describe("the rows a table queryable reads", () => {
       encodeObject(rowSchema, { to: Reference.fromBlob(here) }),
     );
     assert(pointerRow !== undefined && otherPointerRow !== undefined);
-    const linksReachedBy = async (joinedRows: Rows<JoinedRowSchema>) =>
-      new Set((await reads.rowsOf(joinedRows)).map(({ data }) => data.right.link));
+    const pairOf = (object: Link<unknown> | undefined, link: Link<unknown>) => `${object} ${link}`;
 
     for (const [ordered, objectsLinked] of [
       [pointersInOrder, [pointerRow]],
@@ -216,12 +216,21 @@ describe("the rows a table queryable reads", () => {
       [pointersOfTwoSchemasInOrder, [pointerRow, otherPointerRow]],
       [pointersAndCardsInOrder, [pointerRow, cardHeld]],
     ] as const) {
-      const closures = await Promise.all(objectsLinked.map((each) => Closure.readFrom(each)));
-      expect(await linksReachedBy(ordered.rowsJoinedAtLinksOf("row"))).toEqual(
-        new Set(objectsLinked.flatMap(({ links }) => links)),
+      const objectsByRow = new Map<Link<unknown>, Link<unknown>>(
+        (await reads.rowsOf(ordered)).map(({ link, data }) => [link, data.row.link]),
       );
-      expect(await linksReachedBy(ordered.rowsJoinedAtClosureOf("row"))).toEqual(
-        new Set(closures.flatMap(({ blobs }) => [...blobs.keys()])),
+      const pairsJoinedIn = async (joinedRows: Rows<JoinedRowSchema>) =>
+        (await reads.rowsOf(joinedRows))
+          .map(({ data }) => pairOf(objectsByRow.get(data.left.link), data.right.link))
+          .toSorted();
+      const pairsOfClosures = objectsLinked.map(async (object) =>
+        [...(await Closure.readFrom(object)).blobs.keys()].map((held) => pairOf(object.link, held)),
+      );
+      expect(await pairsJoinedIn(ordered.rowsJoinedAtLinksOf("row"))).toEqual(
+        objectsLinked.flatMap(({ link, links }) => links.map((held) => pairOf(link, held))).toSorted(),
+      );
+      expect(await pairsJoinedIn(ordered.rowsJoinedAtClosureOf("row"))).toEqual(
+        (await Promise.all(pairsOfClosures)).flat().toSorted(),
       );
     }
   });

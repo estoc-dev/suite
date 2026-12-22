@@ -39,6 +39,24 @@ export async function readActionForms(source: Pick<ActionSource, "actions">): Pr
   }));
 }
 
+/** why: a runtime lists the same actions for as long as it runs, so the page reads their forms once. */
+export class ActionForms {
+  readonly #source: Pick<ActionSource, "actions">;
+  #forms: Promise<readonly ActionForm[]> | undefined;
+
+  constructor(source: Pick<ActionSource, "actions">) {
+    this.#source = source;
+  }
+
+  all(): Promise<readonly ActionForm[]> {
+    this.#forms ??= readActionForms(this.#source).catch((error) => {
+      this.#forms = undefined;
+      throw error;
+    });
+    return this.#forms;
+  }
+}
+
 export interface TakingField {
   readonly form: ActionForm;
   readonly field: FormField;

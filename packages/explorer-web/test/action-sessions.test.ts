@@ -1,16 +1,9 @@
 import { Blob, encodeObject, Reference, schemaRoot } from "@estoc/object";
 import { link, optional, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it, vi } from "vitest";
-import type { ActionSource } from "../src/action-page.ts";
-import { ActionSessions } from "../src/action-sessions.ts";
-import {
-  entrySchema,
-  type GivenAction,
-  sourceHolding,
-  sourceOf,
-  sourceWithActions,
-  sourceWithLinks,
-} from "./fixtures.ts";
+import { type ActionForm, readActionForms } from "../src/action-page.ts";
+import { ActionSession, ActionSessions } from "../src/action-sessions.ts";
+import { entrySchema, type GivenAction, sourceHolding, sourceOf, sourceWithActions } from "./fixtures.ts";
 
 const greetingSchema = schema("Greeting", { text: string(), to: link() });
 
@@ -29,93 +22,62 @@ const tick: GivenAction = {
 const entry = encodeObject(entrySchema, { name: "alone", count: 7 });
 const other = new Blob(Uint8Array.of(1)).link;
 
-async function sessionOver(source: ActionSource) {
-  const [session] = await new ActionSessions(source).all();
-  if (session === undefined) throw new Error("the source lists no action");
-  return session;
+async function sessionOf(action: GivenAction): Promise<{ session: ActionSession; form: ActionForm }> {
+  const source = sourceHolding(sourceWithActions(sourceOf(), action), entry, entrySchema, schemaRoot);
+  const [form] = await readActionForms(source);
+  if (form === undefined) throw new Error("the source lists no action");
+  return { session: new ActionSession(source), form };
 }
 
-const sessionOf = (action: GivenAction) =>
-  sessionOver(sourceHolding(sourceWithActions(sourceOf(), action), entry, entrySchema, schemaRoot));
-
 describe("the sessions of the actions", () => {
-  it("hold a session with the form of each action, in the order of the runtime", async () => {
-    const sessions = await new ActionSessions(sourceWithActions(sourceOf(), greet, tick)).all();
-    expect(sessions.map(({ form }) => form.request.title)).toEqual(["Greet", "Tick"]);
-  });
-
-  it("read the forms once, and give the same sessions each time", async () => {
-    const source = sourceWithActions(sourceOf(), greet, tick);
-    const actions = vi.spyOn(source, "actions");
-    const sessions = new ActionSessions(source);
-    expect(await sessions.all()).toBe(await sessions.all());
-    expect(actions).toHaveBeenCalledTimes(1);
-  });
-
-  it("read the forms again after a read that failed, and keep the sessions of the one that did not", async () => {
-    const source = sourceWithActions(sourceOf(), greet, tick);
-    const actions = vi.spyOn(source, "actions").mockRejectedValueOnce(new Error("database is locked"));
-    const sessions = new ActionSessions(source);
-    await expect(sessions.all()).rejects.toThrow("database is locked");
-    const read = await sessions.all();
-    expect(read.map(({ form }) => form.request.title)).toEqual(["Greet", "Tick"]);
-    expect(await sessions.all()).toBe(read);
-    expect(actions).toHaveBeenCalledTimes(2);
+  it("are one for each action, the same each time", () => {
+    const sessions = new ActionSessions(sourceOf());
+    const session = sessions.sessionOf(greet.requestSchema.link);
+    expect(sessions.sessionOf(greet.requestSchema.link)).toBe(session);
+    expect(sessions.sessionOf(tick.requestSchema.link)).not.toBe(session);
   });
 });
 
 describe("entering the place of an action", () => {
-  const place = { action: greet.requestSchema.link, filledField: { name: "to", link: entry.link } };
+  const action = greet.requestSchema.link;
+  const place = { action, filledField: { name: "to", link: entry.link } };
 
-  it("gives the session of that action, with what was typed for it", async () => {
-    const sessions = new ActionSessions(sourceWithActions(sourceOf(), tick, greet));
-    const [, second] = await sessions.all();
-    second?.setText("words", "good day");
-    const session = await sessions.enter({ action: greet.requestSchema.link }, "first");
-    expect(session).toBe(second);
-    expect(session?.textOf("words")).toBe("good day");
+  it("keeps what was typed for that action where the place fills in no field", () => {
+    const sessions = new ActionSessions(sourceOf());
+    const session = sessions.sessionOf(action);
+    session.setText("to", other);
+    sessions.enter({ action }, "first");
+    expect(session.textOf("to")).toBe(other);
   });
 
-  it("sets the field that the place fills in to its link, over what was typed for it, and keeps the others", async () => {
-    const sessions = new ActionSessions(sourceWithActions(sourceOf(), greet, tick));
-    const session = await sessions.enter({ action: place.action }, "first");
-    session?.setText("to", other);
-    session?.setText("words", "good day");
-    await sessions.enter(place, "second");
-    expect(["words", "to"].map((field) => session?.textOf(field))).toEqual(["good day", entry.link]);
+  it("sets the field that the place fills in to its link, over what was typed for it, and keeps the others", () => {
+    const sessions = new ActionSessions(sourceOf());
+    const session = sessions.sessionOf(action);
+    session.setText("to", other);
+    session.setText("words", "good day");
+    sessions.enter(place, "first");
+    expect(["words", "to"].map((field) => session.textOf(field))).toEqual(["good day", entry.link]);
+    expect(sessions.sessionOf(tick.requestSchema.link).textOf("to")).toBe("");
   });
 
-  it("sets the field once for an entry of the history, and again for another entry", async () => {
-    const sessions = new ActionSessions(sourceWithActions(sourceOf(), greet, tick));
-    const session = await sessions.enter(place, "first");
-    session?.setText("to", "");
-    await sessions.enter(place, "first");
-    expect(session?.textOf("to")).toBe("");
-    session?.setText("to", other);
-    await sessions.enter(place, "first");
-    expect(session?.textOf("to")).toBe(other);
-    await sessions.enter(place, "second");
-    expect(session?.textOf("to")).toBe(entry.link);
-  });
-
-  it("sets the field for an entry that the actions were not read for the time before", async () => {
-    const source = sourceWithActions(sourceOf(), greet);
-    vi.spyOn(source, "actions").mockRejectedValueOnce(new Error("database is locked"));
-    const sessions = new ActionSessions(source);
-    await expect(sessions.enter(place, "first")).rejects.toThrow("database is locked");
-    expect((await sessions.enter(place, "first"))?.textOf("to")).toBe(entry.link);
-  });
-
-  it("gives no session where the runtime lists no action that takes a request written to that schema", async () => {
-    const sessions = new ActionSessions(sourceWithActions(sourceOf(), tick));
-    expect(await sessions.enter(place, "first")).toBeUndefined();
-    expect((await sessions.all()).map((session) => session.textOf("to"))).toEqual([""]);
+  it("sets the field once for an entry of the history, and again for another entry", () => {
+    const sessions = new ActionSessions(sourceOf());
+    const session = sessions.sessionOf(action);
+    sessions.enter(place, "first");
+    session.setText("to", "");
+    sessions.enter(place, "first");
+    expect(session.textOf("to")).toBe("");
+    session.setText("to", other);
+    sessions.enter(place, "first");
+    expect(session.textOf("to")).toBe(other);
+    sessions.enter(place, "second");
+    expect(session.textOf("to")).toBe(entry.link);
   });
 });
 
 describe("the session of an action", () => {
   it("holds the text that was set for a field, and no text for the others", async () => {
-    const session = await sessionOf(greet);
+    const { session } = await sessionOf(greet);
     session.setText("words", " good day ");
     expect(["words", "to"].map((field) => session.textOf(field))).toEqual([" good day ", ""]);
     expect(session.state).toBeUndefined();
@@ -123,20 +85,20 @@ describe("the session of an action", () => {
 
   it("has the runtime perform the action on the texts, and holds the bytes of the result and the commits", async () => {
     const commits = [entry.link, other];
-    const session = await sessionOf({
+    const { session, form } = await sessionOf({
       ...greet,
       perform: async (request) => ({ ...(await greet.perform(request)), commits }),
     });
     session.setText("words", "hello");
     session.setText("to", entry.link);
-    await session.perform();
+    await session.perform(form);
     const { bytes } = encodeObject(greetingSchema, { text: "hello!", to: Reference.fromBlob(entry) });
     expect(session.state).toMatchObject({ kind: "performed", result: new Blob(bytes), commits });
   });
 
   it("has the runtime perform the action on the texts set when it was asked to, and keeps those set since", async () => {
     const requests: unknown[] = [];
-    const session = await sessionOf({
+    const { session, form } = await sessionOf({
       ...greet,
       perform: async (request) => {
         requests.push(request);
@@ -145,7 +107,7 @@ describe("the session of an action", () => {
     });
     session.setText("words", "hello");
     session.setText("to", entry.link);
-    const completion = session.perform();
+    const completion = session.perform(form);
     session.setText("words", "goodbye");
     session.setText("note", "set since");
     await completion;
@@ -154,10 +116,10 @@ describe("the session of an action", () => {
   });
 
   it("reads the schema of its result through the object that the action returned", async () => {
-    const session = await sessionOf(greet);
+    const { session, form } = await sessionOf(greet);
     session.setText("words", "hello");
     session.setText("to", entry.link);
-    await session.perform();
+    await session.perform(form);
     const { state } = session;
     assert(state?.kind === "performed");
     const result = encodeObject(greetingSchema, { text: "hello!", to: Reference.fromBlob(entry) });
@@ -167,31 +129,20 @@ describe("the session of an action", () => {
     });
   });
 
-  it("reads the first of the objects held that are written to a schema, and how many there are", async () => {
-    const objects = Array.from({ length: 12 }, (_, count) => encodeObject(entrySchema, { name: "one", count }).link);
-    const pairs = objects.map((object) => [entrySchema.link, object] as const);
-    const session = await sessionOver(
-      sourceWithActions(sourceWithLinks(sourceOf(), { objects: [[greetingSchema.link, other], ...pairs] }), greet),
-    );
-    expect(await session.readObjectsOf(entrySchema)).toMatchObject({ links: objects.slice(0, 10), linkCount: 12 });
-    expect(await session.readObjectsOf(greetingSchema)).toMatchObject({ links: [other], linkCount: 1 });
-    expect(await session.readObjectsOf(tick.requestSchema)).toMatchObject({ links: [], linkCount: 0 });
-  });
-
   it("holds why the runtime failed", async () => {
     const perform = async () => {
       throw new Error("the mailbox gave no answer");
     };
-    const session = await sessionOf({ ...tick, perform });
-    await session.perform();
+    const { session, form } = await sessionOf({ ...tick, perform });
+    await session.perform(form);
     expect(session.state).toEqual({ kind: "failed", error: new Error("the mailbox gave no answer") });
   });
 
   it("holds why a request was refused, and asks nothing of the runtime", async () => {
     const perform = vi.fn(greet.perform);
-    const session = await sessionOf({ ...greet, perform });
+    const { session, form } = await sessionOf({ ...greet, perform });
     session.setText("to", "somewhere");
-    await session.perform();
+    await session.perform(form);
     expect(session.state).toEqual({
       kind: "failed",
       error: new Error('the field to takes a link, which "somewhere" is not'),

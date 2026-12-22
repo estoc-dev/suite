@@ -13,6 +13,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
+import { ActionSessions } from "./action-sessions.ts";
 import { ActionView } from "./action-view.tsx";
 import { ActionsView } from "./actions-view.tsx";
 import { BlobView } from "./blob-view.tsx";
@@ -30,10 +31,12 @@ const failureView = (error: unknown): ReactNode => (
 
 interface Position {
   readonly fragment: string;
+  readonly place: Place | undefined;
   readonly historyEntry: HistoryEntryID;
 }
 
-interface Visit extends Position {
+interface Visit {
+  readonly fragment: string;
   readonly place: Place | undefined;
   readonly reading: Promise<PromiseSettledResult<ShownPlace>>;
 }
@@ -43,24 +46,19 @@ interface Visit extends Position {
 function currentPosition(): Position {
   const entry = navigation.currentEntry;
   if (entry === null) throw new Error("the page is at no entry of the history of a tab");
-  return { fragment: location.hash, historyEntry: entry.id };
+  const fragment = location.hash;
+  return { fragment, place: placeIn(fragment), historyEntry: entry.id };
 }
 
-function readVisit(reader: PlaceReader, { fragment, historyEntry }: Position, previous?: Visit): Visit {
-  const place = placeIn(fragment);
-  // why: a navigation to the address the page is at reads no place again, apart from the place of an action, as
-  // entering its form fills in the field that the address names once for each entry of the history.
-  const isReadingKept =
-    previous !== undefined && previous.fragment === fragment && !(place !== undefined && "action" in place);
-  return {
-    fragment,
-    historyEntry,
-    place,
-    reading: isReadingKept ? previous.reading : reader.read(place, historyEntry),
-  };
+function enterPosition(sessions: ActionSessions, { place, historyEntry }: Position): void {
+  if (place !== undefined && "action" in place) sessions.enter(place, historyEntry);
 }
 
-function placeView(shownPlace: ShownPlace): ReactNode {
+function readVisit(reader: PlaceReader, { fragment, place }: Position, previous?: Visit): Visit {
+  return { fragment, place, reading: previous?.fragment === fragment ? previous.reading : reader.read(place) };
+}
+
+function placeView(shownPlace: ShownPlace, sessions: ActionSessions): ReactNode {
   switch (shownPlace.kind) {
     case "list":
       return <ListView list={shownPlace.list} page={shownPlace.page} />;
@@ -76,7 +74,7 @@ function placeView(shownPlace: ShownPlace): ReactNode {
       return shownPlace.action === undefined ? (
         <p className="note">The runtime lists no action that takes a request written to that schema.</p>
       ) : (
-        <ActionView reading={shownPlace.action} />
+        <ActionView reading={shownPlace.action} session={sessions.sessionOf(shownPlace.action.form.request.link)} />
       );
   }
 }
@@ -99,10 +97,12 @@ function VisitShown({
 
 function Explorer({
   lists: listsReading,
+  sessions,
   visit,
   isPending,
 }: {
   lists: Promise<PromiseSettledResult<readonly ListDescription[]>>;
+  sessions: ActionSessions;
   visit: Visit;
   isPending: boolean;
 }) {
@@ -149,7 +149,7 @@ function Explorer({
         ) : (
           // why: keyed by the address, so what a place shows apart from it starts anew for another place and says
           // that it is being read, where a transition would wait for it with the place before still shown.
-          <Fragment key={visit.fragment}>{placeView(placeResult.value)}</Fragment>
+          <Fragment key={visit.fragment}>{placeView(placeResult.value, sessions)}</Fragment>
         )}
       </main>
     </>
@@ -157,8 +157,13 @@ function Explorer({
 }
 
 function App({ source }: { source: PlaceSource }) {
+  const [sessions] = useState(() => new ActionSessions(source));
   const [reader] = useState(() => new PlaceReader(source));
-  const [visit, setVisit] = useState(() => readVisit(reader, currentPosition()));
+  const [visit, setVisit] = useState(() => {
+    const position = currentPosition();
+    enterPosition(sessions, position);
+    return readVisit(reader, position);
+  });
   const [isPending, startTransition] = useTransition();
   // why: a visit is read after the one that was asked for last, which the page may not show yet.
   const lastVisit = useRef(visit);
@@ -186,7 +191,9 @@ function App({ source }: { source: PlaceSource }) {
       if (!event.destination.sameDocument) return;
       event.intercept({
         handler: () => {
-          const next = readVisit(reader, currentPosition(), lastVisit.current);
+          const position = currentPosition();
+          enterPosition(sessions, position);
+          const next = readVisit(reader, position, lastVisit.current);
           lastVisit.current = next;
           const displayCompletion = new Promise<void>((settle) => pendingVisits.current.push({ visit: next, settle }));
           // why: in a transition the page keeps the place it shows until the next one is read, where the fallback
@@ -198,7 +205,7 @@ function App({ source }: { source: PlaceSource }) {
     };
     navigation.addEventListener("navigate", show);
     return () => navigation.removeEventListener("navigate", show);
-  }, [reader]);
+  }, [reader, sessions]);
   return (
     <Suspense
       fallback={
@@ -209,7 +216,7 @@ function App({ source }: { source: PlaceSource }) {
     >
       <ReadingListener value={listenToReading}>
         <VisitShown visit={visit} onShow={settleVisitsThrough}>
-          <Explorer lists={reader.lists} visit={visit} isPending={isPending} />
+          <Explorer lists={reader.lists} sessions={sessions} visit={visit} isPending={isPending} />
         </VisitShown>
       </ReadingListener>
     </Suspense>

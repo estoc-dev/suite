@@ -1109,6 +1109,18 @@ describe("the page of an action", () => {
     await vi.waitFor(() => expect(typedIn(root)).toContainEqual(["to", other]));
   });
 
+  it("fills in the field again where a link leads to the address of the form shown, with no other read of the source", async () => {
+    location.hash = fragmentFilledWith(entry.link);
+    const { source, close } = closing(sourceWithActions(sourceOf(), greet));
+    const root = show(source);
+    await vi.waitFor(() => expect(typedIn(root)).toContainEqual(["to", entry.link]));
+    type(root, "to", other);
+    close();
+    await open(fragmentFilledWith(entry.link));
+    expect(typedIn(root)).toContainEqual(["to", entry.link]);
+    expect(textsOf(root, ".problem")).toEqual([]);
+  });
+
   it("says where a field is of a type that the page has no input for", async () => {
     const count = { ...tick, requestSchema: schema("Count", { from: optional(boolean()) }) };
     location.hash = placeOf(count);

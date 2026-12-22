@@ -56,7 +56,7 @@ export class Client {
         linksReadOfStore.add(blob.link);
         return blob;
       },
-      isKnownToHold: (link) => linksReadOfStore.has(link),
+      isHeldByOtherEnd: (link) => linksReadOfStore.has(link),
     };
     this.#caller = new Caller(channel, this.#storeBlobs);
   }

@@ -1,5 +1,5 @@
 import { decodeBundle } from "@estoc/bundle";
-import { answerCalls, answerTo, type Channel } from "@estoc/channel";
+import { answerCalls, answerTo } from "@estoc/channel";
 import {
   AbsentBlob,
   Blob,
@@ -48,9 +48,11 @@ import {
 import {
   appListing,
   channelEnds,
+  channelNoting,
   clientOf,
   emptyQueryable,
   image,
+  linksAttachedTo,
   note,
   noteBlobs,
   noteSchema,
@@ -69,16 +71,6 @@ const newestThenBy = (field: string) => [
   { field: "revision", isDescending: true },
   { field, isDescending: false },
 ];
-
-function channelNoting(channel: Channel, sentMessages: Uint8Array[]): Channel {
-  return {
-    ...channel,
-    send(message) {
-      sentMessages.push(message);
-      channel.send(message);
-    },
-  };
-}
 
 const listsByRows = (lists: readonly ListDescription[]) =>
   lists.map(({ name, rowSchema, order }) => ({ name, rows: rowSchema.link, order }));
@@ -104,8 +96,9 @@ function backendNoting(requestedLinks: Link<unknown>[]): BlobsBackend {
 }
 
 /**
- * why: a reply asks the store whether it holds each blob that it links to, so what the store is asked for is
- * held against what the rows of the page link to, and the blobs that it does not hold are left out.
+ * why: a reply asks the store whether it holds each blob that it links to and does not have in hand, so what the
+ * store is asked for is held against what the rows of the page link to, and the blobs that it does not hold are
+ * left out.
  */
 async function heldBlobsNotLinkedBy(
   rows: readonly TaggedObject[],
@@ -134,16 +127,45 @@ describe("a client of a runtime", () => {
     );
   });
 
-  it("is sent the rows of a page with the schema they are written to, and no blob that the store holds", async () => {
-    const queryable = await queryableOfNote();
+  it("is sent the rows of a page with the schema they are written to, and not the blobs of the store that they link to", async () => {
     const [near, far] = channelEnds();
     const sentReplies: Uint8Array[] = [];
-    new Runtime(queryable, appListing()).serve(channelNoting(far, sentReplies));
+    new Runtime(await queryableOfNote(), appListing()).serve(channelNoting(far, sentReplies));
     const { rows } = await (await new Client(near).snapshot()).page("Blobs", 0, 10);
-    const attachedLinks = sentReplies.flatMap((reply) => Array.from(decodeBundle(reply).blobs(), ({ link }) => link));
-    expect(attachedLinks).toEqual(expect.arrayContaining([committedBlobSchema.link, ...rows.map(({ link }) => link)]));
-    const heldBlobs = await Promise.all(attachedLinks.map((link) => queryable.store.get(link)));
-    expect(heldBlobs.filter((blob) => blob !== undefined)).toEqual([]);
+    const sentLinks = linksAttachedTo(sentReplies);
+    expect(sentLinks).toEqual(expect.arrayContaining([committedBlobSchema.link, ...rows.map(({ link }) => link)]));
+    for (const { link } of [note, noteSchema, image]) expect(sentLinks).not.toContain(link);
+  });
+
+  it("is sent the rows of a page that the store holds, and reads what they link to of the store", async () => {
+    const list = listOf(heldBlobs.rowsOf(noteSchema), "Notes", [ascending("text")]);
+    const [near, far] = channelEnds();
+    const sentCalls: Uint8Array[] = [];
+    const sentReplies: Uint8Array[] = [];
+    new Runtime(await queryableOfNote(), appListing([list])).serve(channelNoting(far, sentReplies));
+    const snapshot = await new Client(channelNoting(near, sentCalls)).snapshot();
+    sentCalls.length = 0;
+    const { rows } = await snapshot.pageOf(list, 0, 10);
+    expect(rows.map(({ data }) => data.text)).toEqual([note.data.text]);
+    expect(sentCalls).toHaveLength(1);
+    expect(linksAttachedTo(sentReplies)).not.toContain(image.link);
+    expect(await rows[0]?.data.image?.read()).toEqual(image);
+  });
+
+  it("sends, with a call that links to a row of a page, that row and not the blobs of the store that it links to", async () => {
+    const list = listOf(heldBlobs.rowsOf(noteSchema), "Notes", [ascending("text")]);
+    const [near, far] = channelEnds();
+    const sentCalls: Uint8Array[] = [];
+    new Runtime(await queryableOfNote(), appListing([list])).serve(far);
+    const client = new Client(channelNoting(near, sentCalls));
+    const { rows } = await (await client.snapshot()).pageOf(list, 0, 10);
+    const [row] = rows;
+    assert.exists(row);
+    const bundle = decodeBundle(await client.bundleFileOf(row));
+    expect(bundle.get(image.link)).toEqual(image);
+    const sentLinks = linksAttachedTo(sentCalls);
+    expect(sentLinks).toContain(row.link);
+    expect(sentLinks).not.toContain(image.link);
   });
 
   it("reads, of the rows of a page that link to rows given of others, those rows as the runtime reads them", async () => {

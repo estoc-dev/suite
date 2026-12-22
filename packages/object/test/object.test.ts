@@ -445,6 +445,42 @@ describe("what a reference reads", () => {
   });
 });
 
+describe("what an object has in hand", () => {
+  const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
+  const text = new Blob(Uint8Array.of(1));
+  const inner = encodeObject(pointer, { to: Reference.fromBlob(text) });
+  const outer = encodeObject(pointer, { to: Reference.fromBlob(inner) });
+
+  it("is its schema and what its references are made of, and theirs in turn", async () => {
+    expect([pointer, inner].map(({ link }) => outer.hasInHand(link))).toEqual([true, true]);
+    const innerRead = await readObject(outer.data.to);
+    expect(innerRead.hasInHand(text.link)).toBe(true);
+  });
+
+  it("is not what a reference is a link to alone, though the reader of the reference gives it", async () => {
+    const reader = readerOf(inner, text, pointer, schemaRoot);
+    const linking = encodeObject(pointer, { to: new Reference(inner.link, reader) });
+    expect(linking.hasInHand(inner.link)).toBe(false);
+    expect((await linking.readLinkedBlob(inner.link)).link).toBe(inner.link);
+  });
+
+  it("is what one of the readers of a set member that merges two of them has in hand", () => {
+    const group = encodeSchema({ title: "Group", fields: { members: { type: "set", items: { type: "link" } } } });
+    const members = setOf([new Reference(text.link, readerOf(text)), Reference.fromBlob(text)]);
+    expect(encodeObject(group, { members }).hasInHand(text.link)).toBe(true);
+  });
+
+  it("is all of its closure, where it is the root of one", async () => {
+    const outerRead = new TaggedObject(outer, readerOf(inner, text, pointer, schemaRoot));
+    expect(outerRead.hasInHand(inner.link)).toBe(false);
+    const { root } = await Closure.readFrom(outerRead);
+    expect(root.hasInHand(inner.link)).toBe(true);
+    const innerRead = await root.readLinkedBlob(inner.link);
+    assert.instanceOf(innerRead, TaggedObject);
+    expect(innerRead.hasInHand(text.link)).toBe(true);
+  });
+});
+
 describe("the links read of the data of an object", () => {
   const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
   const photo = new Blob(Uint8Array.of(0x89, 0x50, 0x4e, 0x47));

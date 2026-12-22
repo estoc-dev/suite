@@ -1,3 +1,4 @@
+import { decodeBundle } from "@estoc/bundle";
 import { type Channel, portChannel } from "@estoc/channel";
 import { Blob, DataObject, encodeObject, type Link, Reference, type SchemaObject, schemaRoot } from "@estoc/object";
 import { FunctionTable, type NamedFunction, type Queryable } from "@estoc/query";
@@ -87,6 +88,19 @@ export function channelEnds(): [Channel, Channel] {
   onTestFinished(() => near.close());
   return [near, portChannel(port2)];
 }
+
+export function channelNoting(channel: Channel, sentMessages: Uint8Array[]): Channel {
+  return {
+    ...channel,
+    send(message) {
+      sentMessages.push(message);
+      channel.send(message);
+    },
+  };
+}
+
+export const linksAttachedTo = (messages: readonly Uint8Array[]) =>
+  messages.flatMap((message) => Array.from(decodeBundle(message).blobs(), ({ link }) => link));
 
 export const appListing = (
   lists: readonly List[] = [],

@@ -52,6 +52,10 @@ export class Closure implements Reader {
     return this.#blobs;
   }
 
+  hasInHand(link: Link<unknown>): boolean {
+    return this.#blobs.has(link);
+  }
+
   get(link: Link<unknown>): Blob | undefined {
     return this.#blobs.get(link);
   }

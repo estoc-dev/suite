@@ -23,6 +23,10 @@ export class HeldBlobs implements Reader {
     ];
   }
 
+  hasInHand(link: Link<unknown>): boolean {
+    return this.#blobs.has(link) || this.#readers.some((reader) => reader.hasInHand?.(link) ?? false);
+  }
+
   async get(link: Link<unknown>): Promise<Blob | undefined> {
     const heldBlob = this.#blobs.get(link);
     if (heldBlob !== undefined) return heldBlob;
@@ -46,6 +50,10 @@ export class TaggedObject extends DecodedObject {
   async readLinkedBlob(link: Link<unknown>): Promise<Blob> {
     if (!this.links.includes(link)) throw new Error(`${this.link} does not link to ${link}`);
     return readTaggedBlob(this.#linkedBlobs, link);
+  }
+
+  hasInHand(link: Link<unknown>): boolean {
+    return this.#linkedBlobs.hasInHand?.(link) ?? false;
   }
 
   static {

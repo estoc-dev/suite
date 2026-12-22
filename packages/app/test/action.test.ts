@@ -13,15 +13,18 @@ import {
 } from "@estoc/object";
 import { Tasks } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
-import { listedAction, Runtime, recordedStatementSchema } from "../src/index.ts";
+import { Client, listedAction, Runtime, recordedStatementSchema } from "../src/index.ts";
 import {
   annotate,
   annotatedSchema,
   appListing,
+  channelEnds,
+  channelNoting,
   clientOf,
   emptyQueryable,
   image,
   lateNote,
+  linksAttachedTo,
   note,
   noteSchema,
   queryableOfNote,
@@ -81,6 +84,16 @@ describe("a client of a runtime that is given actions", () => {
     );
     expect(await queryable.store.get(request.link)).toBeUndefined();
     expect(await queryable.store.get(result.link)).toBeUndefined();
+  });
+
+  it("is sent the links of what an action committed, and not the blobs", async () => {
+    const [near, far] = channelEnds();
+    const sentReplies: Uint8Array[] = [];
+    const app = appListing([], [listedAction(generateKey)]);
+    new Runtime(emptyQueryable(), app).serve(channelNoting(far, sentReplies));
+    const { commits } = await new Client(near).perform(generateKey, { scheme: ed25519.name });
+    expect(commits).toHaveLength(1);
+    expect(linksAttachedTo(sentReplies)).not.toContain(commits[0]);
   });
 
   it("performs an action on the objects that the links of its request are to", async () => {

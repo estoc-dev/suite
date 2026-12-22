@@ -370,12 +370,16 @@ describe("answerTo", () => {
   });
 });
 
-describe("the ends of a channel that are given the blobs that both hold", () => {
+describe("the ends of a channel that are given the blobs that both read", () => {
   const pair = encodeObject(pairSchema, { left: 1, right: 2 });
-  const sharedBlobsOf = (...blobs: readonly Blob[]): SharedBlobs => {
-    const held = new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
-    return { get: (link) => held.get(link), isKnownToHold: (link) => held.has(link) };
+  const pairClosure = [pair, pairSchema, schemaRoot];
+  const pairLinks = pairClosure.map(({ link }) => link);
+  const readerOf = (...blobs: readonly Blob[]) => new Map(blobs.map((blob) => [blob.link, blob]));
+  const blobsReadByBoth: SharedBlobs = {
+    get: (link) => readerOf(...pairClosure).get(link),
+    isHeldByOtherEnd: () => false,
   };
+  const blobsHeldByBoth: SharedBlobs = { ...blobsReadByBoth, isHeldByOtherEnd: (link) => pairLinks.includes(link) };
   const attachedLinks = (message: Uint8Array | undefined, links: readonly Link<unknown>[]) => {
     const attachments = message && decodeBundle(message);
     return links.filter((link) => attachments?.get(link) !== undefined);
@@ -389,46 +393,74 @@ describe("the ends of a channel that are given the blobs that both hold", () => 
     object: Reference.fromBlob(new DataObject(await readObject(parameters.data.object), pairSchema)),
   }));
 
-  it("attach neither a blob that the other is known to hold nor what it links to, and read them of those blobs", async () => {
+  it("attach neither a blob that the other holds nor what it links to, and read them of those blobs", async () => {
     const [near, far] = channelEnds();
-    const sharedBlobs = sharedBlobsOf(pair, pairSchema, schemaRoot);
     const sentCalls: Uint8Array[] = [];
     const sentReplies: Uint8Array[] = [];
-    answerCalls(channelNoting(far, sentReplies), [echoAnswer], sharedBlobs);
-    const caller = new Caller(channelNoting(near, sentCalls), sharedBlobs);
+    answerCalls(channelNoting(far, sentReplies), [echoAnswer], blobsHeldByBoth);
+    const caller = new Caller(channelNoting(near, sentCalls), blobsHeldByBoth);
     const result = await caller.call(echoCall, { object: Reference.fromBlob(pair) });
     expect(new DataObject(await readObject(result.data.object), pairSchema).data).toEqual(pair.data);
-    const pairLinks = [pair, pairSchema, schemaRoot].map(({ link }) => link);
     expect(attachedLinks(sentCalls[0], pairLinks)).toEqual([]);
     expect(attachedLinks(sentReplies[0], pairLinks)).toEqual([]);
   });
 
-  it("attach a blob that the other is not known to hold, though it is among the blobs that this end reads", async () => {
+  it("attach a blob in hand that the other does not hold, though both read it", async () => {
     const [near, far] = channelEnds();
     const sentCalls: Uint8Array[] = [];
     answerCalls(far, [sumAnswer]);
-    const caller = new Caller(channelNoting(near, sentCalls), {
-      get: (link) => (link === pair.link ? pair : undefined),
-      isKnownToHold: () => false,
-    });
+    const caller = new Caller(channelNoting(near, sentCalls), blobsReadByBoth);
     expect((await caller.call(sumCall, { pair: Reference.fromBlob(pair) })).data).toEqual({ sum: 3 });
-    expect(attachedLinks(sentCalls[0], [pair.link])).toEqual([pair.link]);
+    expect(attachedLinks(sentCalls[0], pairLinks)).toEqual(pairLinks);
   });
 
-  it("answer a call with why the blobs that both hold could not be read, and the calls after it once they are read", async () => {
+  it("attach what an object links to where a message attached it, as they have it in hand", async () => {
+    const [near, far] = channelEnds();
+    const sentReplies: Uint8Array[] = [];
+    answerCalls(channelNoting(far, sentReplies), [echoAnswer], blobsReadByBoth);
+    await new Caller(near, blobsReadByBoth).call(echoCall, { object: Reference.fromBlob(pair) });
+    expect(attachedLinks(sentReplies[0], pairLinks)).toEqual(pairLinks);
+  });
+
+  it("attach neither a blob that is not in hand and that both read nor what it links to", async () => {
+    const [near, far] = channelEnds();
+    const sentCalls: Uint8Array[] = [];
+    answerCalls(far, [sumAnswer], blobsReadByBoth);
+    const caller = new Caller(channelNoting(near, sentCalls), blobsReadByBoth);
+    const reference = new Reference<DataObject>(pair.link, readerOf(...pairClosure));
+    expect((await caller.call(sumCall, { pair: reference })).data).toEqual({ sum: 3 });
+    // why: the schema of the call links to the schema root and has it in hand.
+    expect(attachedLinks(sentCalls[0], pairLinks)).toEqual([schemaRoot.link]);
+  });
+
+  it("read and attach a blob that is not in hand and that the other does not read", async () => {
+    const [near, far] = channelEnds();
+    answerCalls(far, [sumAnswer]);
+    const reference = new Reference<DataObject>(pair.link, readerOf(...pairClosure));
+    expect((await new Caller(near).call(sumCall, { pair: reference })).data).toEqual({ sum: 3 });
+  });
+
+  it("answer a call with why the blobs that both read could not be read, and the calls after it once they are read", async () => {
     const [near, far] = channelEnds();
     let isFailing = true;
-    answerCalls(far, [halfAnswer], {
-      get: () => undefined,
-      isKnownToHold() {
+    const pairCall = {
+      parameters: schema("Pair Parameters", {}),
+      result: schema("Pair Result", { pair: link<DataObject>() }),
+    };
+    const pairAnswer = answerTo(pairCall, async () => ({
+      pair: new Reference<DataObject>(pair.link, readerOf(...pairClosure)),
+    }));
+    answerCalls(far, [pairAnswer], {
+      ...blobsReadByBoth,
+      get(link) {
         if (isFailing) throw new Error("the blobs cannot be read");
-        return false;
+        return blobsReadByBoth.get(link);
       },
     });
-    const caller = new Caller(near);
-    await expect(caller.call(halfCall, { dividend: 4 })).rejects.toThrow("the blobs cannot be read");
+    const caller = new Caller(near, blobsReadByBoth);
+    await expect(caller.call(pairCall, {})).rejects.toThrow("the blobs cannot be read");
     isFailing = false;
-    expect((await caller.call(halfCall, { dividend: 4 })).data).toEqual({ half: 2 });
+    expect((await caller.call(pairCall, {})).data.pair.link).toBe(pair.link);
   });
 });
 

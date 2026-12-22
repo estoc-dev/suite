@@ -133,10 +133,10 @@ export class Runtime {
       if (actionsByRequestSchema.has(link)) throw new Error(`two actions take a request written to ${link}`);
       actionsByRequestSchema.set(link, action);
     }
-    // why: a page reads a blob of the store by a call, so a blob of the store is one that both ends hold.
     this.#storeBlobs = {
       get: (link) => store.get(link),
-      isKnownToHold: async (link) => (await store.get(link)) !== undefined,
+      // why: a page does not tell which blobs of the store it has read, so it is taken to hold none of them.
+      isHeldByOtherEnd: () => false,
     };
     const snapshotAt = async (revision: number) => new QueryableSnapshot(queryable, await store.snapshotAt(revision));
     // why: told as each batch is put and not as an action answers, since an action that fails may
@@ -193,9 +193,7 @@ export class Runtime {
         const action = actionsByRequestSchema.get(requestObject.type);
         if (action === undefined) throw new Error(`no action takes a request written to ${requestObject.type}`);
         const { result, commits } = await action.perform(tasks, requestObject);
-        const held = await store.snapshot();
-        const committedBlobs = await Promise.all(commits.map((link) => held.readBlob(link)));
-        return { result: Reference.fromBlob(result), commits: committedBlobs.map((blob) => Reference.fromBlob(blob)) };
+        return { result: Reference.fromBlob(result), commits: commits.map((link) => new Reference(link, store)) };
       }),
     ];
   }

@@ -3,6 +3,8 @@ import type { Blob, Link } from "./link.ts";
 /** must: what reads from a reader asks `blobAt` or `readBlob`, which refuse a blob that the link does not name. */
 export interface Reader {
   get(link: Link<unknown>): Blob | undefined | Promise<Blob | undefined>;
+  /** must: true only of a blob that `get` gives without reading it, as an object is sent with each blob it has in hand. */
+  hasInHand?(link: Link<unknown>): boolean;
 }
 
 export class AbsentBlob extends Error {

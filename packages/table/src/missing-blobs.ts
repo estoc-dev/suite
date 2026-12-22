@@ -6,12 +6,13 @@ import { sqlBlobsOf } from "./object-functions.ts";
 
 const rowsRead = verbatim("rowsRead");
 
-export const sqlRowsAndMissingBlobs = (
-  { rowSchema }: Rows<SchemaObject>,
-  closedCollection: ClosedCollection,
-): Sql => sql`
-  WITH ${rowsRead} AS (${sqlBlobsOf(rowSchema, closedCollection.rows)})
+export const sqlRowsAndMissingBlobs = ({
+  collection,
+  rows,
+  sqlMissingBlobs,
+}: ClosedCollection<Rows<SchemaObject>>): Sql => sql`
+  WITH ${rowsRead} AS (${sqlBlobsOf(collection.rowSchema, rows)})
   SELECT 1 AS isRow, link, bytes FROM ${rowsRead}
   UNION ALL
-  SELECT 0 AS isRow, link, bytes FROM (${closedCollection.sqlMissingBlobs})
+  SELECT 0 AS isRow, link, bytes FROM (${sqlMissingBlobs})
   WHERE link NOT IN (SELECT link FROM ${rowsRead})`;

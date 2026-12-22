@@ -129,8 +129,8 @@ export class TablesBackend {
   *#sqlReadingClosedCollection(statement: Statement, rows: Rows<SchemaObject>): Iterable<Sql> {
     const { closedCollection, sqlCreatingTables, sqlDroppingTables } = statement.putAsideClosedCollectionOf(rows);
     yield* sqlCreatingTables;
-    yield sqlRowsAndMissingBlobs(rows, closedCollection);
-    // why: run here and not given to the transaction, which gives back the rows of the last statement given to it.
+    yield sqlRowsAndMissingBlobs(closedCollection);
+    // why: run here and not yielded, as `runInTransactionOn` gives back the rows of the last statement yielded to it.
     for (const sqlDropping of sqlDroppingTables) this.#run(sqlDropping);
   }
 

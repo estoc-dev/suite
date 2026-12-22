@@ -24,27 +24,27 @@ export function collectSchemas(collection: Blobs): Blob[] {
 /**
  * - must: `rows` selects some or all of the members of `collection` at `revision`, and each of `blobs` selects the link
  *   and the bytes of objects.
- * - must: `blobs` give each blob in the closure of a row beside the row, and each member that is told as a blob and
- *   not as a row, save those that the snapshot of `revision` holds and the schemas collected of `collection`. They may
- *   give others.
+ * - must: `blobs` give the closure of each object that `rows` selects, save the blobs that the snapshot of `revision`
+ *   holds, the schemas collected of `collection`, and the object itself where `collection` is a `Rows`. They may give
+ *   others.
  */
-export class ClosedCollection {
+export class ClosedCollection<C extends Blobs = Blobs> {
+  readonly collection: C;
   readonly rows: Sql;
   readonly blobs: readonly Sql[];
-  readonly #collection: Blobs;
   readonly #revision: number;
   readonly #schemas: readonly Blob[];
 
-  constructor(collection: Blobs, revision: number, rows: Sql, blobs: readonly Sql[]) {
+  constructor(collection: C, revision: number, rows: Sql, blobs: readonly Sql[]) {
+    this.collection = collection;
     this.rows = rows;
     this.blobs = blobs;
-    this.#collection = collection;
     this.#revision = revision;
     this.#schemas = collectSchemas(collection);
   }
 
   get #blobsLinking(): readonly Sql[] {
-    return isRows(this.#collection) ? [sqlBlobsOf(this.#collection.rowSchema, this.rows), ...this.blobs] : this.blobs;
+    return isRows(this.collection) ? [sqlBlobsOf(this.collection.rowSchema, this.rows), ...this.blobs] : this.blobs;
   }
 
   /** why: a blob that the snapshot holds and a schema are not missing, as what reads the rows has their closures. */

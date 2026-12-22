@@ -20,8 +20,8 @@ export interface RevisionRange {
   readonly upTo: number;
 }
 
-export interface ClosedCollectionPutAside {
-  readonly closedCollection: ClosedCollection;
+export interface ClosedCollectionPutAside<C extends Blobs> {
+  readonly closedCollection: ClosedCollection<C>;
   readonly sqlCreatingTables: readonly Sql[];
   readonly sqlDroppingTables: readonly Sql[];
 }
@@ -81,7 +81,10 @@ export class Statement {
    * why: rows that no table keeps are put in one of their own and not named in the statement that reads them all,
    * since SQLite copies what is named into each place that reads it, and refuses too many copies.
    */
-  putAsideClosedCollectionOf(rows: Blobs, sqlRows: Sql = this.sqlReading(sql`*`, rows)): ClosedCollectionPutAside {
+  putAsideClosedCollectionOf<C extends Blobs>(
+    rows: C,
+    sqlRows: Sql = this.sqlReading(sql`*`, rows),
+  ): ClosedCollectionPutAside<C> {
     const tables: { readonly name: Sql; readonly sqlRows: Sql }[] = [];
     const putAside = (sqlRowsRead: Sql): Sql => {
       const name = sql`temp.${quoted(`_closedCollection${tables.length}`)}`;

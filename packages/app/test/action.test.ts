@@ -11,6 +11,7 @@ import {
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
+import { Tasks } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { listedAction, Runtime, recordedStatementSchema } from "../src/index.ts";
 import {
@@ -156,6 +157,15 @@ describe("a client of a runtime that is given actions", () => {
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: a caller outside TypeScript can send a blob that is no object.
     await expect(client.performEncoded(image as DataObject)).rejects.toThrow();
     expect(await client.actions()).toHaveLength(1);
+  });
+});
+
+describe("a listed action", () => {
+  it("is not performed on a request written to another schema", async () => {
+    const queryable = emptyQueryable();
+    const performed = listedAction(writeThenFail).perform(new Tasks(queryable, Date.now), note);
+    await expect(performed).rejects.toThrow(`not to ${writeThenFail.requestSchema.link}`);
+    expect((await queryable.store.snapshot()).revision).toBe(0);
   });
 });
 

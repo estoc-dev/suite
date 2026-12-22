@@ -4,8 +4,7 @@ import { Blob, encodeObject, type Link, Reference, schemaRoot, setOf, type Value
 import { array, boolean, bytes, integer, link, optional, schema, set, string, unixMilliseconds } from "@estoc/schema";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { readClosureBlobs } from "../../identity/test/fixtures.ts";
-import { showApp } from "../src/app.tsx";
-import type { PlaceSource } from "../src/place-reading.ts";
+import { type ExplorerSource, showApp } from "../src/app.tsx";
 import {
   ascendingBy,
   entriesOf,
@@ -20,7 +19,7 @@ import {
   sourceWithSnapshots,
 } from "./fixtures.ts";
 
-function show(source: PlaceSource, root = document.createElement("div")): HTMLElement {
+function show(source: ExplorerSource, root = document.createElement("div")): HTMLElement {
   document.body.append(root);
   const reactRoot = showApp(root, source, "");
   onTestFinished(() => {
@@ -125,7 +124,7 @@ const tick: GivenAction = {
 
 const placeOf = ({ requestSchema }: GivenAction) => `#action=${encodeURIComponent(requestSchema.link)}`;
 
-function closing(source: PlaceSource): { source: PlaceSource; close: () => void } {
+function closing(source: ExplorerSource): { source: ExplorerSource; close: () => void } {
   let isClosed = false;
   const whileOpen =
     <A extends unknown[], R>(call: (...given: A) => Promise<R>) =>

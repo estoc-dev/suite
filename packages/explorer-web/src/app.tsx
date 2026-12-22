@@ -13,6 +13,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
+import type { ActionSource } from "./action-page.ts";
 import { ActionSessions } from "./action-sessions.ts";
 import { ActionView } from "./action-view.tsx";
 import { ActionsView } from "./actions-view.tsx";
@@ -22,6 +23,8 @@ import { LinksView } from "./links-view.tsx";
 import { ListView } from "./list-view.tsx";
 import { actionsPlace, fragmentOf, type HistoryEntryID, type Place, placeIn, schemasPlace } from "./place.ts";
 import { findShownList, PlaceReader, type PlaceSource, type ShownPlace } from "./place-reading.ts";
+
+export type ExplorerSource = PlaceSource & ActionSource;
 
 const failureView = (error: unknown): ReactNode => (
   <p className="problem" role="alert">
@@ -156,7 +159,7 @@ function Explorer({
   );
 }
 
-function App({ source }: { source: PlaceSource }) {
+function App({ source }: { source: ExplorerSource }) {
   const [sessions] = useState(() => new ActionSessions(source));
   const [reader] = useState(() => new PlaceReader(source));
   const [visit, setVisit] = useState(() => {
@@ -226,7 +229,7 @@ function App({ source }: { source: PlaceSource }) {
 // why: committed at once, so the page reads where it is and listens for navigations in one task, where React would
 // commit it in a later one, and a navigation the browser made before then would leave the page at a place the address
 // does not name.
-export function showApp(container: Element, source: PlaceSource, frameScript: string): Root {
+export function showApp(container: Element, source: ExplorerSource, frameScript: string): Root {
   const root = createRoot(container);
   flushSync(() =>
     root.render(

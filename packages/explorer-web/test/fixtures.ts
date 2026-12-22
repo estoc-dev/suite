@@ -14,7 +14,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { integer, link, optional, schema, string } from "@estoc/schema";
-import type { ActionSource } from "../src/action-page.ts";
+import type { ExplorerSource } from "../src/app.tsx";
 import type { PlaceSource } from "../src/place-reading.ts";
 
 export const entrySchema = schema("Entry", { name: string(), count: integer(), to: optional(link()) });
@@ -66,7 +66,7 @@ function pageIn<T>(items: readonly T[], start: number, limit = items.length): { 
  *   revision.
  * - why: the source holds no blob, as a store need not hold the schema that the rows of a list are written to.
  */
-export function sourceOf(...lists: readonly GivenList[]): PlaceSource {
+export function sourceOf(...lists: readonly GivenList[]): ExplorerSource {
   const noLinks = async () => ({ start: 0, linkCount: 0, links: [] });
   const snapshotAt = (revision: number): PagedSnapshot => ({
     revision,
@@ -169,10 +169,10 @@ export interface GivenAction {
 }
 
 /** why: a result reads its schema of the reply and the rest of the source, as one that a client is given does. */
-export function sourceWithActions<S extends Pick<ActionSource, "snapshot"> & BlobSource>(
+export function sourceWithActions<S extends BlobSource>(
   source: S,
   ...actions: readonly GivenAction[]
-): S & ActionSource {
+): S & Pick<ExplorerSource, "actions" | "performEncoded"> {
   return {
     ...source,
     actions: async () =>

@@ -22,7 +22,7 @@ const tick: GivenAction = {
 const entry = encodeObject(entrySchema, { name: "alone", count: 7 });
 const other = new Blob(Uint8Array.of(1)).link;
 
-async function sessionOf(action: GivenAction): Promise<{ session: ActionSession; form: ActionForm }> {
+async function startSession(action: GivenAction): Promise<{ session: ActionSession; form: ActionForm }> {
   const source = sourceHolding(sourceWithActions(sourceOf(), action), entry, entrySchema, schemaRoot);
   const [form] = await readActionForms(source);
   if (form === undefined) throw new Error("the source lists no action");
@@ -77,7 +77,7 @@ describe("entering the place of an action", () => {
 
 describe("the session of an action", () => {
   it("holds the text that was set for a field, and no text for the others", async () => {
-    const { session } = await sessionOf(greet);
+    const { session } = await startSession(greet);
     session.setText("words", " good day ");
     expect(["words", "to"].map((field) => session.textOf(field))).toEqual([" good day ", ""]);
     expect(session.state).toBeUndefined();
@@ -85,7 +85,7 @@ describe("the session of an action", () => {
 
   it("has the runtime perform the action on the texts, and holds the bytes of the result and the commits", async () => {
     const commits = [entry.link, other];
-    const { session, form } = await sessionOf({
+    const { session, form } = await startSession({
       ...greet,
       perform: async (request) => ({ ...(await greet.perform(request)), commits }),
     });
@@ -98,7 +98,7 @@ describe("the session of an action", () => {
 
   it("has the runtime perform the action on the texts set when it was asked to, and keeps those set since", async () => {
     const requests: unknown[] = [];
-    const { session, form } = await sessionOf({
+    const { session, form } = await startSession({
       ...greet,
       perform: async (request) => {
         requests.push(request);
@@ -116,7 +116,7 @@ describe("the session of an action", () => {
   });
 
   it("reads the schema of its result through the object that the action returned", async () => {
-    const { session, form } = await sessionOf(greet);
+    const { session, form } = await startSession(greet);
     session.setText("words", "hello");
     session.setText("to", entry.link);
     await session.perform(form);
@@ -133,14 +133,14 @@ describe("the session of an action", () => {
     const perform = async () => {
       throw new Error("the mailbox gave no answer");
     };
-    const { session, form } = await sessionOf({ ...tick, perform });
+    const { session, form } = await startSession({ ...tick, perform });
     await session.perform(form);
     expect(session.state).toEqual({ kind: "failed", error: new Error("the mailbox gave no answer") });
   });
 
   it("holds why a request was refused, and asks nothing of the runtime", async () => {
     const perform = vi.fn(greet.perform);
-    const { session, form } = await sessionOf({ ...greet, perform });
+    const { session, form } = await startSession({ ...greet, perform });
     session.setText("to", "somewhere");
     await session.perform(form);
     expect(session.state).toEqual({

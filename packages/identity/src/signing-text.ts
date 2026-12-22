@@ -1,9 +1,9 @@
 import type { Link } from "@estoc/object";
 
 /**
- * why: a key signs objects alone, and a login or a grant is an object too, so no signature passes
- * for another kind. The text says what it is, so a wallet user asked elsewhere to sign it as, say, a
- * login nonce can tell.
+ * why: the text does not say what the signature is for, as a login or a grant is an object of its own
+ * schema, and its link tells it from any other. It names Estoc, so a wallet user asked elsewhere to
+ * sign it as, say, a login nonce can tell.
  */
 export class SigningText {
   readonly text: string;

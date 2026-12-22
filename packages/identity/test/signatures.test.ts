@@ -365,6 +365,22 @@ describe("a signer", () => {
     await expect(signatures.sign(hello, wrong, signedIdentity)).rejects.toThrow(/does not verify/);
   });
 
+  it("is not asked to sign an object given as bytes with nothing that reads what it links to", async () => {
+    const signedIdentity = await publish(root, { at: 0 });
+    const signedTexts: SigningText[] = [];
+    const recording: Signer = {
+      publicKey: root.publicKey,
+      sign: (text) => {
+        signedTexts.push(text);
+        return root.sign(text);
+      },
+    };
+    await expect(signatures.sign(new Blob(hello.bytes), recording, signedIdentity)).rejects.toThrow(
+      `${hello.link} is an object, and is given as bytes`,
+    );
+    expect(signedTexts).toEqual([]);
+  });
+
   it("signs by the identity versions that list its key, and by none before it was listed or after it was removed", async () => {
     const first = await publish(root, { at: 1_000 });
     const listing = await publish(root, { prior: first, agents: [agent.publicKey], at: 2_000 });

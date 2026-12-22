@@ -95,10 +95,11 @@ export class Signatures {
   async sign(object: Blob, signer: Signer, signedIdentity: SignedIdentity): Promise<Signature> {
     const key = signedIdentity.identity.signers.find((listed) => isSameKey(listed, signer.publicKey));
     if (key === undefined) throw new Error(`the signer's key does not sign for ${signedIdentity.identity.link}`);
-    const schemeSignature = await signer.sign(SigningText.fromObject(object.link, signedIdentity.link));
+    const signedObject = Reference.fromBlob(object);
+    const schemeSignature = await signer.sign(SigningText.fromObject(signedObject.link, signedIdentity.link));
     const data = {
       signedIdentity: Reference.fromBlob(signedIdentity.object),
-      object: Reference.fromBlob(object),
+      object: signedObject,
       signature: concatBytes(digestOf(key.link), schemeSignature),
     };
     return new Signature(encodeObject(this.schema, data), signedIdentity);

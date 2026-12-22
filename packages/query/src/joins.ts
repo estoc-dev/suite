@@ -13,6 +13,7 @@ import { collectionAt, objectAt, rowsAt, valuesAt } from "./collection-at.ts";
 import { CollectionDerivation } from "./collection-derivation.ts";
 import { linkSetOf, linkTo } from "./links.ts";
 import { fieldOf, requireLinkAt } from "./row-fields.ts";
+import { membersLinkedAt } from "./taken-fields.ts";
 import { comparedTypes } from "./value-objects.ts";
 
 export type JoinedRowSchema<L extends SchemaObject = SchemaObject, T = unknown> = SchemaObject<{
@@ -92,6 +93,10 @@ abstract class RowsReached<O extends RowsReachedSchema, S extends SchemaObject> 
     super([left]);
     this.left = left;
     this.field = field;
+  }
+
+  get membersLinked(): Blobs {
+    return membersLinkedAt(this.left, this.field);
   }
 
   collectionLinkedAt(field: string): Rows<S> | undefined {

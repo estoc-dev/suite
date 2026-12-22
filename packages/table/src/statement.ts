@@ -5,7 +5,7 @@ import { sqlCommittedBlobs, sqlHeldBlobs } from "./blob-rows.ts";
 import { ClosedCollection } from "./closed-collection.ts";
 import { requireReadOfTables } from "./collection-query.ts";
 import type { FilledTable } from "./filled-tables.ts";
-import { followLinks, type Step } from "./followed-links.ts";
+import { followLinks } from "./followed-links.ts";
 import { sqlRowsOfGroup, sqlRowsPutTogether } from "./groups.ts";
 import { sqlRowsJoined, sqlRowsJoinedBySame, sqlRowsReached } from "./joins.ts";
 import { sqlRowsKept } from "./kept-rows.ts";
@@ -93,12 +93,7 @@ export class Statement {
     };
     const sqlRowsPutAside = (collection: Blobs): Sql => putAside(this.sqlReading(sql`*`, collection));
     return {
-      closedCollection: new ClosedCollection(
-        rows,
-        this.revisions.upTo,
-        putAside(sqlRows),
-        this.#blobsClosing({ collection: rows, path: [] }, sqlRowsPutAside),
-      ),
+      closedCollection: this.#closedCollectionOf(rows, putAside(sqlRows), sqlRowsPutAside),
       sqlCreatingTables: tables.map(({ name, sqlRows }) => sql`CREATE TABLE ${name} AS ${sqlRows}`),
       sqlDroppingTables: tables.map(({ name }) => sql`DROP TABLE ${name}`),
     };
@@ -113,9 +108,9 @@ export class Statement {
     return this.#namedRowsOf(rows).name;
   }
 
-  blobsClosingLinksAt(rows: Blobs, field: string): Sql[] {
+  closedCollectionOf(rows: Blobs): ClosedCollection {
     const sqlRowsNamed = (collection: Blobs): Sql => sql`SELECT * FROM ${this.nameRows(collection)}`;
-    return this.#blobsClosing({ collection: rows, path: [field] }, sqlRowsNamed);
+    return this.#closedCollectionOf(rows, sqlRowsNamed(rows), sqlRowsNamed);
   }
 
   #namedRowsOf(rows: Blobs): NamedRows {
@@ -138,13 +133,17 @@ export class Statement {
     return joined(definitions, ", ");
   }
 
-  #blobsClosing(start: Step, sqlRowsGivenBy: (collection: Blobs) => Sql): Sql[] {
+  #closedCollectionOf<C extends Blobs>(
+    rows: C,
+    sqlRows: Sql,
+    sqlRowsGivenBy: (collection: Blobs) => Sql,
+  ): ClosedCollection<C> {
     const closedCollectionKeptOf = (collection: Blobs) => this.#namedRowsOf(collection).closedCollectionKept;
-    const { rowsReached, blobsKept } = followLinks(start, closedCollectionKeptOf);
+    const { rowsReached, blobsKept } = followLinks(rows, closedCollectionKeptOf);
     const blobsReached = rowsReached.map((each) =>
       sqlBlobsOf(each.rowSchema, closedCollectionKeptOf(each)?.rows ?? sqlRowsGivenBy(each)),
     );
-    return [...blobsReached, ...blobsKept];
+    return new ClosedCollection(rows, this.revisions.upTo, sqlRows, [...blobsReached, ...blobsKept]);
   }
 
   /** why: named of the grouping alone and not of where it is read, so rows are written once wherever they are read. */

@@ -10,14 +10,14 @@ export interface FollowedLinks {
   readonly blobsKept: readonly Sql[];
 }
 
-export interface Step {
+interface Step {
   readonly collection: Blobs;
   readonly path: readonly string[];
 }
 
 /** why: goes a step at a time, so that a collection kept with the blobs that close it is met and not passed by. */
 export function followLinks(
-  start: Step,
+  start: Blobs,
   closedCollectionKeptOf: (collection: Blobs) => ClosedCollection | undefined,
 ): FollowedLinks {
   const rowsReached = new Map<Link<unknown>, Rows<SchemaObject>>();
@@ -31,13 +31,13 @@ export function followLinks(
     if (stepsTaken.has(step) || isHeld(collection)) return;
     stepsTaken.add(step);
     const rowsAtEnd = path.length === 0 && isRows(collection) ? collection : undefined;
-    if (rowsAtEnd !== undefined && each !== start) rowsReached.set(link, rowsAtEnd);
+    if (rowsAtEnd !== undefined && collection !== start) rowsReached.set(link, rowsAtEnd);
     const closedCollectionKept = closedCollectionKeptOf(collection);
     if (closedCollectionKept !== undefined) blobsKept.set(link, closedCollectionKept.blobs);
     else if (rowsAtEnd === undefined) stepsFrom(collection, path).forEach(follow);
     else for (const field of Object.keys(rowsAtEnd.rowSchema.fields)) follow({ collection, path: [field] });
   };
-  follow(start);
+  follow({ collection: start, path: [] });
   return { rowsReached: [...rowsReached.values()], blobsKept: [...blobsKept.values()].flat() };
 }
 

@@ -2,12 +2,11 @@ import { encodeObject, type Link, type LinkItem, Reference, type SchemaObject } 
 import { type Blobs, type Grouping, isGrouping, type RowsOfEachGroup } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
 import { joined, quoted, type Sql, sql } from "@estoc/store/sqlite";
-import type { ClosedRows } from "./closed-rows.ts";
+import { ClosedCollection } from "./closed-collection.ts";
 import { isGroupAmong } from "./collection-query.ts";
 import { columnOf } from "./columns.ts";
 import { tableUnder } from "./filled-tables.ts";
 import { columnsPutTogetherBy } from "./groups.ts";
-import { sqlMissingBlobs } from "./missing-blobs.ts";
 import type { RevisionRange, RowsNarrowed, Statement } from "./statement.ts";
 
 type NodeRowsSchema = SchemaObject<{ readonly title: string; readonly fields: { readonly rows: LinkItem } }>;
@@ -36,22 +35,24 @@ export abstract class NodeTable {
 
   *sqlCreating(statementReading: StatementReading): Iterable<Sql> {
     yield sql`CREATE TABLE ${this.#closureName} (link TEXT PRIMARY KEY, bytes BLOB NOT NULL) WITHOUT ROWID`;
-    yield* this.sqlKeepingClosedRows(statementReading(this.rows, 0), (rowsGiven) => this.sqlCreatingTableOf(rowsGiven));
+    yield* this.sqlKeepingClosedCollection(statementReading(this.rows, 0), (rowsGiven) =>
+      this.sqlCreatingTableOf(rowsGiven),
+    );
   }
 
-  protected *sqlKeepingClosedRows(
+  protected *sqlKeepingClosedCollection(
     statement: Statement,
     sqlKeepingRows: (rowsGiven: Sql) => Iterable<Sql>,
   ): Iterable<Sql> {
-    const { closedRows, sqlCreatingTables, sqlDroppingTables } = statement.putAsideClosedRowsOf(
+    const { closedCollection, sqlCreatingTables, sqlDroppingTables } = statement.putAsideClosedCollectionOf(
       this.rows,
       this.sqlRowsGivenIn(statement),
     );
     yield* sqlCreatingTables;
-    yield* sqlKeepingRows(closedRows.rows);
+    yield* sqlKeepingRows(closedCollection.rows);
     yield sql`
       INSERT OR IGNORE INTO ${this.#closureName}
-      ${sqlMissingBlobs(this.rows, closedRows, statement.revisions.upTo)}`;
+      ${closedCollection.sqlMissingBlobs}`;
     yield* sqlDroppingTables;
   }
 
@@ -68,9 +69,9 @@ export abstract class NodeTable {
   }
 
   /** why: the table does not tell which blobs a row is given of, so it gives the rows of all of them or of none. */
-  closedRowsIn({ after, upTo }: RevisionRange, filledRevision: number): ClosedRows | undefined {
+  closedCollectionIn({ after, upTo }: RevisionRange, filledRevision: number): ClosedCollection | undefined {
     return after === 0 && upTo === filledRevision
-      ? { rows: this.sqlRows, blobs: [sql`SELECT link, bytes FROM ${this.#closureName}`] }
+      ? new ClosedCollection(this.rows, upTo, this.sqlRows, [sql`SELECT link, bytes FROM ${this.#closureName}`])
       : undefined;
   }
 }
@@ -103,7 +104,7 @@ class GrowingTable extends NodeTable {
   }
 
   sqlUpdating(statementReading: StatementReading, filledRevision: number): Iterable<Sql> {
-    return this.sqlKeepingClosedRows(statementReading(this.rows, filledRevision), (rowsGiven) => [
+    return this.sqlKeepingClosedCollection(statementReading(this.rows, filledRevision), (rowsGiven) => [
       sql`INSERT OR IGNORE INTO ${this.name} ${rowsGiven}`,
     ]);
   }
@@ -141,7 +142,7 @@ class RegroupedTable extends NodeTable {
       rows: rowsGrouped,
       condition: sql`${key} IN (${sqlKeysOfNewRows})`,
     });
-    return this.sqlKeepingClosedRows(statement, (rowsGiven) => [
+    return this.sqlKeepingClosedCollection(statement, (rowsGiven) => [
       sql`DELETE FROM ${this.name} WHERE ${keptKey} IN (${sqlKeysOfNewRows})`,
       sql`INSERT INTO ${this.name} ${rowsGiven}`,
     ]);

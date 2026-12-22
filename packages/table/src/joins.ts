@@ -1,7 +1,7 @@
 import { tryDecodeObject } from "@estoc/object";
 import type { CollectionQuery } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
-import { collectSchemas } from "./closed-rows.ts";
+import { collectSchemas } from "./closed-collection.ts";
 import { isGroupAmong } from "./collection-query.ts";
 import { columnOf, columnsLinkedAt } from "./columns.ts";
 import { linksOfObjectsTable } from "./filled-tables.ts";

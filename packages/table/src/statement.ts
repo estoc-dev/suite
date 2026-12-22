@@ -2,7 +2,7 @@ import type { Link } from "@estoc/object";
 import type { Blobs, FunctionTable, Grouping } from "@estoc/query";
 import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { sqlCommittedBlobs, sqlHeldBlobs } from "./blob-rows.ts";
-import type { ClosedRows } from "./closed-rows.ts";
+import { ClosedCollection } from "./closed-collection.ts";
 import { requireReadOfTables } from "./collection-query.ts";
 import type { FilledTable } from "./filled-tables.ts";
 import { followLinks, type Step } from "./followed-links.ts";
@@ -20,8 +20,8 @@ export interface RevisionRange {
   readonly upTo: number;
 }
 
-export interface ClosedRowsPutAside {
-  readonly closedRows: ClosedRows;
+export interface ClosedCollectionPutAside<C extends Blobs> {
+  readonly closedCollection: ClosedCollection<C>;
   readonly sqlCreatingTables: readonly Sql[];
   readonly sqlDroppingTables: readonly Sql[];
 }
@@ -35,13 +35,13 @@ interface NamedRows {
   readonly rows: Blobs;
   readonly name: Sql;
   readonly definition: Sql;
-  readonly closedRowsKept: ClosedRows | undefined;
+  readonly closedCollectionKept: ClosedCollection | undefined;
 }
 
 export class Statement {
   readonly revisions: RevisionRange;
   readonly functions: FunctionTable;
-  readonly #closedRowsKeptOf: (rows: Blobs) => ClosedRows | undefined;
+  readonly #closedCollectionKeptOf: (rows: Blobs) => ClosedCollection | undefined;
   readonly #rowsNarrowed: RowsNarrowed | undefined;
   readonly #rows: Blobs;
   readonly #tables = new Map<Link<unknown>, FilledTable>();
@@ -52,13 +52,13 @@ export class Statement {
     rows: Blobs,
     revisions: RevisionRange,
     functions: FunctionTable,
-    closedRowsKeptOf: (rows: Blobs) => ClosedRows | undefined,
+    closedCollectionKeptOf: (rows: Blobs) => ClosedCollection | undefined,
     rowsNarrowed?: RowsNarrowed,
   ) {
     requireReadOfTables(rows);
     this.revisions = revisions;
     this.functions = functions;
-    this.#closedRowsKeptOf = closedRowsKeptOf;
+    this.#closedCollectionKeptOf = closedCollectionKeptOf;
     this.#rowsNarrowed = rowsNarrowed;
     this.#rows = rows;
     this.nameRows(rows);
@@ -81,19 +81,24 @@ export class Statement {
    * why: rows that no table keeps are put in one of their own and not named in the statement that reads them all,
    * since SQLite copies what is named into each place that reads it, and refuses too many copies.
    */
-  putAsideClosedRowsOf(rows: Blobs, sqlRows: Sql = this.sqlReading(sql`*`, rows)): ClosedRowsPutAside {
+  putAsideClosedCollectionOf<C extends Blobs>(
+    rows: C,
+    sqlRows: Sql = this.sqlReading(sql`*`, rows),
+  ): ClosedCollectionPutAside<C> {
     const tables: { readonly name: Sql; readonly sqlRows: Sql }[] = [];
     const putAside = (sqlRowsRead: Sql): Sql => {
-      const name = sql`temp.${quoted(`_closedRows${tables.length}`)}`;
+      const name = sql`temp.${quoted(`_closedCollection${tables.length}`)}`;
       tables.push({ name, sqlRows: sqlRowsRead });
       return sql`SELECT * FROM ${name}`;
     };
     const sqlRowsPutAside = (collection: Blobs): Sql => putAside(this.sqlReading(sql`*`, collection));
     return {
-      closedRows: {
-        rows: putAside(sqlRows),
-        blobs: this.#blobsClosing({ collection: rows, path: [] }, sqlRowsPutAside),
-      },
+      closedCollection: new ClosedCollection(
+        rows,
+        this.revisions.upTo,
+        putAside(sqlRows),
+        this.#blobsClosing({ collection: rows, path: [] }, sqlRowsPutAside),
+      ),
       sqlCreatingTables: tables.map(({ name, sqlRows }) => sql`CREATE TABLE ${name} AS ${sqlRows}`),
       sqlDroppingTables: tables.map(({ name }) => sql`DROP TABLE ${name}`),
     };
@@ -117,13 +122,13 @@ export class Statement {
     const { link } = rows.query.object;
     const existingRows = this.#namedRows.get(link);
     if (existingRows !== undefined) return existingRows;
-    const closedRowsKept = this.#closedRowsKeptOf(rows);
-    const sqlAllRows = closedRowsKept?.rows ?? sqlRowsOf(rows, this);
+    const closedCollectionKept = this.#closedCollectionKeptOf(rows);
+    const sqlAllRows = closedCollectionKept?.rows ?? sqlRowsOf(rows, this);
     const definition =
       this.#rowsNarrowed?.rows.query.object.link === link
         ? sql`SELECT * FROM (${sqlAllRows}) WHERE ${this.#rowsNarrowed.condition}`
         : sqlAllRows;
-    const namedRows = { rows, name: quoted(`_rows${this.#namedRows.size}`), definition, closedRowsKept };
+    const namedRows = { rows, name: quoted(`_rows${this.#namedRows.size}`), definition, closedCollectionKept };
     this.#namedRows.set(link, namedRows);
     return namedRows;
   }
@@ -134,10 +139,10 @@ export class Statement {
   }
 
   #blobsClosing(start: Step, sqlRowsGivenBy: (collection: Blobs) => Sql): Sql[] {
-    const closedRowsKeptOf = (collection: Blobs) => this.#namedRowsOf(collection).closedRowsKept;
-    const { rowsReached, blobsKept } = followLinks(start, closedRowsKeptOf);
+    const closedCollectionKeptOf = (collection: Blobs) => this.#namedRowsOf(collection).closedCollectionKept;
+    const { rowsReached, blobsKept } = followLinks(start, closedCollectionKeptOf);
     const blobsReached = rowsReached.map((each) =>
-      sqlBlobsOf(each.rowSchema, closedRowsKeptOf(each)?.rows ?? sqlRowsGivenBy(each)),
+      sqlBlobsOf(each.rowSchema, closedCollectionKeptOf(each)?.rows ?? sqlRowsGivenBy(each)),
     );
     return [...blobsReached, ...blobsKept];
   }

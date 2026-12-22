@@ -1,7 +1,7 @@
 import type { Link, SchemaObject } from "@estoc/object";
 import { type Blobs, type CollectionQuery, isRows, type Rows } from "@estoc/query";
 import type { Sql } from "@estoc/store/sqlite";
-import type { ClosedRows } from "./closed-rows.ts";
+import type { ClosedCollection } from "./closed-collection.ts";
 import { tellMembersGiven } from "./members-given.ts";
 import { fieldNamesTo } from "./taken-fields.ts";
 
@@ -18,7 +18,7 @@ export interface Step {
 /** why: goes a step at a time, so that a collection kept with the blobs that close it is met and not passed by. */
 export function followLinks(
   start: Step,
-  closedRowsKeptOf: (collection: Blobs) => ClosedRows | undefined,
+  closedCollectionKeptOf: (collection: Blobs) => ClosedCollection | undefined,
 ): FollowedLinks {
   const rowsReached = new Map<Link<unknown>, Rows<SchemaObject>>();
   const blobsKept = new Map<Link<unknown>, readonly Sql[]>();
@@ -32,8 +32,8 @@ export function followLinks(
     stepsTaken.add(step);
     const rowsAtEnd = path.length === 0 && isRows(collection) ? collection : undefined;
     if (rowsAtEnd !== undefined && each !== start) rowsReached.set(link, rowsAtEnd);
-    const closedRowsKept = closedRowsKeptOf(collection);
-    if (closedRowsKept !== undefined) blobsKept.set(link, closedRowsKept.blobs);
+    const closedCollectionKept = closedCollectionKeptOf(collection);
+    if (closedCollectionKept !== undefined) blobsKept.set(link, closedCollectionKept.blobs);
     else if (rowsAtEnd === undefined) stepsFrom(collection, path).forEach(follow);
     else for (const field of Object.keys(rowsAtEnd.rowSchema.fields)) follow({ collection, path: [field] });
   };

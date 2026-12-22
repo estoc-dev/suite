@@ -216,6 +216,20 @@ describe.each([
     await expectMissing(items, await hold(cardOf(1, here)), [unnested]);
   });
 
+  it("are the rows given of others that a join reaches, at the links of such a row or in its closure", async () => {
+    const ordered = encodeObject(orderedRowSchema(), { index: 0, row: Reference.fromBlob(pointerTo(here)) });
+    const linkRows = pointersInOrder.linkRows();
+    const [ofLinks, ofClosure] = [linkRows.rowsJoinedAtLinksOf("link"), linkRows.rowsJoinedAtClosureOf("link")].map(
+      (joinedRows) => joinedRows.rowsTaking(pointing, (taking) => [taking.field("pointer", "right")]),
+    );
+    assert(ofLinks !== undefined && ofClosure !== undefined);
+    const snapshot = await hold(cardOf(1, here));
+    const linksRead = await expectMissing(ofLinks, snapshot, [pointerTo(here)]);
+    expect(linksRead).toHaveLength(ordered.links.length);
+    const closureRead = await expectMissing(ofClosure, snapshot, [ordered, pointerTo(here)]);
+    expect(closureRead).toHaveLength((await Closure.readFrom(ordered)).blobs.size);
+  });
+
   it("are the rows put together with blobs that link rows are read of, and none of those blobs", async () => {
     const pointersAsBlobs: Blobs = pointers;
     await expectMissing(heldBlobs.union(pointersAsBlobs).linkRows(), await hold(cardOf(1, here)), [pointerTo(here)]);

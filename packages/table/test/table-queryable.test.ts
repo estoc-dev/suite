@@ -16,6 +16,7 @@ import {
   FunctionTable,
   heldBlobs,
   heldObjects,
+  type JoinedRowSchema,
   NamedFunction,
   type OrderedRowSchema,
   type Rows,
@@ -68,7 +69,8 @@ const pointer = schema("Pointer", { to: link() });
 const pointers = cards.rowsTaking(pointer, (taking) => [taking.field("to", "to")]);
 const pointersInOrder = pointers.orderedBy(ascending("to"));
 const pointersReadAgainInOrder = pointersInOrder.blobsLinkedAt("row").rowsOf(pointer).orderedBy(ascending("to"));
-const otherPointers = cards.rowsTaking(schema("Other Pointer", { to: link() }), (taking) => [taking.field("to", "to")]);
+const otherPointer = schema("Other Pointer", { to: link() });
+const otherPointers = cards.rowsTaking(otherPointer, (taking) => [taking.field("to", "to")]);
 // why: typed as ordered rows of any schema, as each union below is of ordered rows that link to rows of two schemas.
 const rowsOfAnySchemaInOrder: Rows<OrderedRowSchema<SchemaObject>> = pointersInOrder;
 const pointersOfTwoSchemasInOrder = rowsOfAnySchemaInOrder.union(otherPointers.orderedBy(ascending("to")));
@@ -195,21 +197,33 @@ describe("the rows a table queryable reads", () => {
     });
   });
 
-  it("are refused where they are joined at the links or at the closure of what rows given of others link to, also once read again, and no table is made", async () => {
+  it("are read where they are joined at the links or at the closure of rows given of others, also where those are read again, are of two schemas or are put together with blobs", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store, memoryDatabase());
-    const snapshot = await store.snapshot();
+    const cardHeld = cardOf({});
+    await hold(store, cardHeld);
+    const reads = queryable.readsAt(await store.snapshot());
+    const [pointerRow, otherPointerRow] = [pointer, otherPointer].map((rowSchema) =>
+      encodeObject(rowSchema, { to: Reference.fromBlob(here) }),
+    );
+    assert(pointerRow !== undefined && otherPointerRow !== undefined);
+    const linksReachedBy = async (joinedRows: Rows<JoinedRowSchema>) =>
+      new Set((await reads.rowsOf(joinedRows)).map(({ data }) => data.right.link));
 
-    for (const ordered of [pointersInOrder, pointersReadAgainInOrder])
-      for (const [rows, reach] of [
-        [ordered.rowsJoinedAtLinksOf("row"), "links"],
-        [ordered.rowsJoinedAtClosureOf("row"), "closure"],
-      ] as const) {
-        const refusal = `rows are joined at the ${reach} of the blobs that rows of Ordered Row link to under row, which are rows of Pointer not told to be blobs held, and tables do not read those`;
-        await expect(queryable.readsAt(snapshot).rowsOf(rows)).rejects.toThrow(refusal);
-        await expect(queryable.readsAt(snapshot).rowCountOf(rows)).rejects.toThrow(refusal);
-      }
-    expect(tablesKeptOn(store)).toEqual([]);
+    for (const [ordered, objectsLinked] of [
+      [pointersInOrder, [pointerRow]],
+      [pointersReadAgainInOrder, [pointerRow]],
+      [pointersOfTwoSchemasInOrder, [pointerRow, otherPointerRow]],
+      [pointersAndCardsInOrder, [pointerRow, cardHeld]],
+    ] as const) {
+      const closures = await Promise.all(objectsLinked.map((each) => Closure.readFrom(each)));
+      expect(await linksReachedBy(ordered.rowsJoinedAtLinksOf("row"))).toEqual(
+        new Set(objectsLinked.flatMap(({ links }) => links)),
+      );
+      expect(await linksReachedBy(ordered.rowsJoinedAtClosureOf("row"))).toEqual(
+        new Set(closures.flatMap(({ blobs }) => [...blobs.keys()])),
+      );
+    }
   });
 
   it("are refused where they read what rows link to and nothing tells whether those are blobs or rows given of others, and no table is made", async () => {
@@ -227,8 +241,12 @@ describe("the rows a table queryable reads", () => {
         `rows of Pointer are given of what rows of Ordered Row link to under row, ${linkedUnknown}`,
       ],
       [
-        pointersOfTwoSchemasInOrder.rowsJoinedAtLinksOf("row"),
-        `rows are joined at the links of what rows of Ordered Row link to under row, ${linkedUnknown}`,
+        pointersInOrder.rowsJoinedAtLinksOf("row").blobsLinkedAt("right").rowsOf(pointer),
+        `rows of Pointer are given of what rows of Joined Row link to under right, ${linkedUnknown}`,
+      ],
+      [
+        pointersInOrder.rowsJoinedAtClosureOf("row").blobsLinkedAt("right").rowsOf(pointer),
+        `rows of Pointer are given of what rows of Joined Row link to under right, ${linkedUnknown}`,
       ],
       [
         pointersAndCardsInOrder.blobsLinkedAt("row").rowsOf(pointer),

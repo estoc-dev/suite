@@ -1822,7 +1822,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       return { snapshot: await store.snapshot(), queryable };
     }
 
-    const rowsJoinedAtClosureOf = async (left: DataObject, linked: TaggedObject) =>
+    const rowsJoinedAtClosureOf = async (left: RowReference, linked: TaggedObject) =>
       [...(await Closure.readFrom(linked)).blobs.keys()].map((link) => joinedRowOf(left, { link }));
 
     it("are a joined row for each link that the blob linked to holds, its type among them, and none of a blob that is no object", async () => {
@@ -1948,6 +1948,63 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       expect(await queryable.readsAt(later).rowCountOf(ofClosure)).toBe(
         heldCountBefore + (await rowsJoinedAtClosureOf(ofLost, lost)).length,
       );
+    });
+
+    describe("where that is a row given of others", () => {
+      const destinationsOf = (rows: Rows<typeof receipt>) =>
+        rows.rowsTaking(destination, (taking) => [taking.field("to", "parcel")]);
+      const linkRows = destinationsOf(receipts).linkRows();
+      const rowsLinked = [sent, kept, here].map((linked) => destinationOf(Reference.fromBlob(linked)));
+      const linksJoined = rowsLinked.flatMap((row) =>
+        [destination, row.data.to].map((held) => joinedRowOf(linkRowOf(row), held)),
+      );
+      const closuresJoined = async () =>
+        (await Promise.all(rowsLinked.map((row) => rowsJoinedAtClosureOf(linkRowOf(row), row)))).flat();
+
+      it("are a joined row for each link that it holds and for each blob in its closure, whether or not the snapshot holds it", async () => {
+        const { store, snapshot, queryable } = await receiptStore();
+        await hold(store, ...rowsLinked);
+        for (const each of [snapshot, await store.snapshot(), snapshot])
+          for (const [rows, expected] of [
+            [linkRows.rowsJoinedAtLinksOf("link"), linksJoined],
+            [linkRows.rowsJoinedAtClosureOf("link"), await closuresJoined()],
+          ] as const) {
+            expect(sortedLinksOf(await queryable.readsAt(each).rowsOf(rows))).toEqual(sortedLinksOf(expected));
+            expect(await queryable.readsAt(each).rowCountOf(rows)).toBe(expected.length);
+          }
+      });
+
+      it("are those of the rows of each group, joined within the group or once they are put together", async () => {
+        const { snapshot, queryable } = await receiptStore();
+        const ofEachTime = receipts.groupedBy("at");
+        for (const rows of [
+          ofEachTime.rowsOfEachGroup((group) => destinationsOf(group).linkRows().rowsJoinedAtClosureOf("link")),
+          ofEachTime.rowsOfEachGroup((group) => destinationsOf(group).linkRows()).rowsJoinedAtClosureOf("link"),
+        ])
+          expect(sortedLinksOf(await queryable.readsAt(snapshot).rowsOf(rows))).toEqual(
+            sortedLinksOf(await closuresJoined()),
+          );
+      });
+
+      it("are joined again at the links reached, ten times over", async () => {
+        const store = newStore();
+        const queryable = queryableOn(store);
+        const parcelsInLine = [parcelOf({})];
+        for (let at = 1; at < 10; at += 1) {
+          const last = parcelsInLine.at(-1);
+          assert.exists(last);
+          parcelsInLine.push(parcelOf({ to: Reference.fromBlob(last) }));
+        }
+        const [first, furthest] = [parcelsInLine.at(0), parcelsInLine.at(-1)];
+        assert(first !== undefined && furthest !== undefined);
+        await hold(store, receiptOf(furthest, 1));
+        const followed = (rows: Rows<typeof destination>) =>
+          rows.rowsJoinedAtLinksOf("to").rowsTaking(destination, (taking) => [taking.field("to", "right")]);
+        const linking = linkRows.rowsTaking(destination, (taking) => [taking.field("to", "link")]);
+        const tenLinksAway = Array.from({ length: 10 }).reduce(followed, linking);
+        const rows = await queryable.readsAt(await store.snapshot()).rowsOf(tenLinksAway);
+        expect(rows.map(({ data }) => data.to.link).toSorted()).toEqual(sortedLinksOf([first, parcel, schemaRoot]));
+      });
     });
   });
 

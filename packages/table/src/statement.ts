@@ -5,7 +5,7 @@ import { sqlCommittedBlobs, sqlHeldBlobs } from "./blob-rows.ts";
 import type { ClosedRows } from "./closed-rows.ts";
 import { requireReadOfTables } from "./collection-query.ts";
 import type { FilledTable } from "./filled-tables.ts";
-import { followLinks } from "./followed-links.ts";
+import { followLinks, type Step } from "./followed-links.ts";
 import { sqlRowsOfGroup, sqlRowsPutTogether } from "./groups.ts";
 import { sqlRowsJoined, sqlRowsJoinedBySame, sqlRowsReached } from "./joins.ts";
 import { sqlRowsKept } from "./kept-rows.ts";
@@ -90,7 +90,10 @@ export class Statement {
     };
     const sqlRowsPutAside = (collection: Blobs): Sql => putAside(this.sqlReading(sql`*`, collection));
     return {
-      closedRows: { rows: putAside(sqlRows), blobs: this.#blobsClosing(rows, sqlRowsPutAside) },
+      closedRows: {
+        rows: putAside(sqlRows),
+        blobs: this.#blobsClosing({ collection: rows, path: [] }, sqlRowsPutAside),
+      },
       sqlCreatingTables: tables.map(({ name, sqlRows }) => sql`CREATE TABLE ${name} AS ${sqlRows}`),
       sqlDroppingTables: tables.map(({ name }) => sql`DROP TABLE ${name}`),
     };
@@ -103,6 +106,11 @@ export class Statement {
 
   nameRows(rows: Blobs): Sql {
     return this.#namedRowsOf(rows).name;
+  }
+
+  blobsClosingLinksAt(rows: Blobs, field: string): Sql[] {
+    const sqlRowsNamed = (collection: Blobs): Sql => sql`SELECT * FROM ${this.nameRows(collection)}`;
+    return this.#blobsClosing({ collection: rows, path: [field] }, sqlRowsNamed);
   }
 
   #namedRowsOf(rows: Blobs): NamedRows {
@@ -125,11 +133,11 @@ export class Statement {
     return joined(definitions, ", ");
   }
 
-  #blobsClosing(rows: Blobs, sqlRowsPutAside: (collection: Blobs) => Sql): Sql[] {
+  #blobsClosing(start: Step, sqlRowsGivenBy: (collection: Blobs) => Sql): Sql[] {
     const closedRowsKeptOf = (collection: Blobs) => this.#namedRowsOf(collection).closedRowsKept;
-    const { rowsReached, blobsKept } = followLinks(rows, closedRowsKeptOf);
+    const { rowsReached, blobsKept } = followLinks(start, closedRowsKeptOf);
     const blobsReached = rowsReached.map((each) =>
-      sqlBlobsOf(each.rowSchema, closedRowsKeptOf(each)?.rows ?? sqlRowsPutAside(each)),
+      sqlBlobsOf(each.rowSchema, closedRowsKeptOf(each)?.rows ?? sqlRowsGivenBy(each)),
     );
     return [...blobsReached, ...blobsKept];
   }

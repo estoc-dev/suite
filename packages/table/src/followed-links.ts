@@ -10,33 +10,34 @@ export interface FollowedLinks {
   readonly blobsKept: readonly Sql[];
 }
 
-interface Step {
+export interface Step {
   readonly collection: Blobs;
   readonly path: readonly string[];
 }
 
 /** why: goes a step at a time, so that a collection kept with the blobs that close it is met and not passed by. */
 export function followLinks(
-  rows: Blobs,
+  start: Step,
   closedRowsKeptOf: (collection: Blobs) => ClosedRows | undefined,
 ): FollowedLinks {
   const rowsReached = new Map<Link<unknown>, Rows<SchemaObject>>();
   const blobsKept = new Map<Link<unknown>, readonly Sql[]>();
   const stepsTaken = new Set<string>();
-  const follow = ({ collection, path }: Step) => {
+  const follow = (each: Step) => {
+    const { collection, path } = each;
     const { query } = collection;
     const { link } = query.object;
     const step = JSON.stringify([link, ...path]);
     if (stepsTaken.has(step) || isHeldInBlobs(query)) return;
     stepsTaken.add(step);
     const rowsAtEnd = path.length === 0 && isRows(collection) ? collection : undefined;
-    if (rowsAtEnd !== undefined && collection !== rows) rowsReached.set(link, rowsAtEnd);
+    if (rowsAtEnd !== undefined && each !== start) rowsReached.set(link, rowsAtEnd);
     const closedRowsKept = closedRowsKeptOf(collection);
     if (closedRowsKept !== undefined) blobsKept.set(link, closedRowsKept.blobs);
     else if (rowsAtEnd === undefined) stepsFrom(collection, path).forEach(follow);
     else for (const field of Object.keys(rowsAtEnd.rowSchema.fields)) follow({ collection, path: [field] });
   };
-  follow({ collection: rows, path: [] });
+  follow(start);
   return { rowsReached: [...rowsReached.values()], blobsKept: [...blobsKept.values()].flat() };
 }
 

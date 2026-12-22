@@ -752,9 +752,9 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       }
     });
 
-    it("are none of rows of another schema, also where those are given of others, and what is given of none is read as well", async () => {
+    it("are empty after rowsOf requests another schema and stay empty after objects()", async () => {
       const reads = await readsOfLinked();
-      for (const rows of [committedBlobs, takenParcels]) {
+      for (const rows of [receipts, committedBlobs, takenParcels]) {
         expect(await reads.rowCountOf(rows)).not.toBe(0);
         for (const given of [rows.rowsOf(parcel), rows.rowsOf(parcel).objects()]) {
           expect(await membersOf(reads, given)).toEqual([]);

@@ -12,18 +12,10 @@ import {
   type RowsUnion,
 } from "@estoc/query";
 import { isHeld } from "./followed-links.ts";
+import { tellMembersGiven } from "./members-given.ts";
 
 const titleOf = (collection: Blobs): string =>
   isRows(collection) ? collection.rowSchema.title : membersTold(collection);
-
-/**
- * why: where the members are rows of the schema read, they are the rows read, so their fields are read beside
- * each link. The table of a function holds what it gives of blobs alone.
- */
-export const readsFieldsBesideLinks = ({ collection, memberFunction }: MembersOf): boolean =>
-  memberFunction.of === "rowOfSchema" &&
-  isRows(collection) &&
-  collection.rowSchema.link === memberFunction.rowSchema.link;
 
 export const isGroupAmong = (groupsRead: readonly Grouping[], grouping: Grouping): boolean =>
   groupsRead.some(({ query }) => query.object.link === grouping.query.object.link);
@@ -43,13 +35,9 @@ function requireBlobsAmong(collection: Blobs, reading: string): void {
   );
 }
 
-/**
- * why: rows of the schema read are the rows read, and rows of another schema are no objects of it, so a row of a
- * schema is read of rows whether or not they are blobs held.
- */
-function requireMembersGivenOfBlobs({ collection, memberFunction }: MembersOf, membersGiven: Blobs): void {
-  if (memberFunction.of === "rowOfSchema" && isRows(collection)) return;
-  requireBlobsAmong(collection, `${membersTold(membersGiven)} are given of`);
+function requireMembersGivenOfBlobs(query: MembersOf, membersGiven: Blobs): void {
+  if (tellMembersGiven(query) !== "untold") return;
+  requireBlobsAmong(query.collection, `${membersTold(membersGiven)} are given of`);
 }
 
 const readsEachOf = (rows: CollectionQuery, groupings: readonly Grouping[]): boolean =>

@@ -2,6 +2,7 @@ import type { Link, SchemaObject } from "@estoc/object";
 import { type Blobs, type CollectionQuery, isRows, type Rows } from "@estoc/query";
 import type { Sql } from "@estoc/store/sqlite";
 import type { ClosedRows } from "./closed-rows.ts";
+import { tellMembersGiven } from "./members-given.ts";
 import { fieldNamesTo } from "./taken-fields.ts";
 
 export interface FollowedLinks {
@@ -40,7 +41,7 @@ export function followLinks(
   return { rowsReached: [...rowsReached.values()], blobsKept: [...blobsKept.values()].flat() };
 }
 
-/** why: a row that a query makes is of no blob that a store was given, though it may be of the bytes of one. */
+/** why: a row that a query makes may be of the bytes of a blob held, and the query does not tell whether it is held. */
 function makesRows(query: CollectionQuery): boolean {
   switch (query.of) {
     case "committedBlobs":
@@ -91,11 +92,7 @@ function stepsFrom({ query }: Blobs, path: readonly string[]): Step[] {
       const { collection, memberFunction } = query;
       if (memberFunction.of === "heldObjectOfObject")
         return field === "object" ? [{ collection, path: pathBeyond }] : [];
-      const isOfNoRows =
-        memberFunction.of === "rowOfSchema" &&
-        isRows(collection) &&
-        collection.rowSchema.link !== memberFunction.rowSchema.link;
-      return isOfNoRows ? [] : [{ collection, path }];
+      return tellMembersGiven(query) === "noRows" ? [] : [{ collection, path }];
     }
     case "rowsOfFunction":
       return [{ collection: query.collection, path: [] }];

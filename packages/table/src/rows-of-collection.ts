@@ -1,8 +1,8 @@
 import type { Blobs, CollectionQuery, MembersOf } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
-import { readsFieldsBesideLinks } from "./collection-query.ts";
 import { columnOf, columnsLinkedAt, fieldNamesOfMembers } from "./columns.ts";
 import { type FilledTable, tableOfFunction, tableOfMembersGiven } from "./filled-tables.ts";
+import { tellMembersGiven } from "./members-given.ts";
 import type { Statement } from "./statement.ts";
 
 function sqlLinksHeldBy(collection: Blobs, statement: Statement): Sql {
@@ -32,7 +32,8 @@ function sqlMembersGivenAmong(collection: Blobs, table: FilledTable, membersGive
 
 export function sqlMembersOf(query: MembersOf, membersGiven: Blobs, statement: Statement): Sql {
   const { collection, memberFunction } = query;
-  if (readsFieldsBesideLinks(query)) return sqlRowsBesideLinks(collection, statement);
+  // why: the table of a function holds what it gives of blobs held, and these rows may be given of others.
+  if (tellMembersGiven(query) === "sameRows") return sqlRowsBesideLinks(collection, statement);
   return sqlMembersGivenAmong(collection, tableOfMembersGiven(memberFunction, membersGiven), membersGiven, statement);
 }
 

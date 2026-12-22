@@ -1,6 +1,6 @@
 import { messageSchema, sendMessage } from "@estoc/correspondence";
 import { signedIdentitySchema } from "@estoc/identity";
-import { DataObject } from "@estoc/object";
+import { DataObject, encodeObject } from "@estoc/object";
 import { perform } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { recordCardOf } from "../../correspondence/test/correspondents.ts";
@@ -47,7 +47,11 @@ describe("Write Text Message", () => {
   it("gives what Send Message takes, by which the Text reaches the mailbox of the card", async () => {
     const { alice, bob } = await aliceWithContactBob();
     const { result } = await perform(alice.tasks, writeTextMessage, textRequestOf(alice, bob, "hi Bob"));
-    await perform(alice.tasks, sendMessage.boundTo(alice.environment), result.data);
+    await perform(
+      alice.tasks,
+      sendMessage.boundTo(alice.environment),
+      encodeObject(sendMessage.requestSchema, result.data),
+    );
     const delivery = await bob.inbox.receive(bob.queue.takeOne());
     expect(delivery?.bundle).toBe(result.data.message.link);
     const signature = await signatures.read(

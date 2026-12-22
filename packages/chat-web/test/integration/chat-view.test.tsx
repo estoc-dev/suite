@@ -122,7 +122,7 @@ async function showStarted(page: Page, carrierOrigin: string, name: string): Pro
 }
 
 async function writtenCardAt({ client }: Page) {
-  const [writtenCard] = (await (await client.snapshot()).rowsOf(writtenCardsList, 0)).rows;
+  const [writtenCard] = (await (await client.snapshot()).pageOf(writtenCardsList, 0)).rows;
   assert.exists(writtenCard);
   const card = await readObject(writtenCard.data.card);
   return { ...writtenCard.data, file: await client.bundleFileOf(card) };
@@ -151,7 +151,7 @@ async function giveLaterCard(page: Page, to: Page, name: string): Promise<void> 
   const [{ signedIdentity, mailbox, identifier }, recipient] = [await writtenCardAt(page), await writtenCardAt(to)];
   await expect
     .poll(async () =>
-      (await (await page.client.snapshot()).rowsOf(givenCardsList, 0)).rows.some(
+      (await (await page.client.snapshot()).pageOf(givenCardsList, 0)).rows.some(
         ({ data }) => data.from.link === recipient.identifier.link && data.to.link === identifier.link,
       ),
     )
@@ -164,7 +164,7 @@ async function giveLaterCard(page: Page, to: Page, name: string): Promise<void> 
 }
 
 const givenCardNamesIn = async ({ client }: Page) =>
-  (await (await client.snapshot()).rowsOf(givenCardsList, 0)).rows.map(({ data }) => data.name).sort();
+  (await (await client.snapshot()).pageOf(givenCardsList, 0)).rows.map(({ data }) => data.name).sort();
 
 async function sayText(page: Page, to: Page, text: string): Promise<void> {
   const { signedIdentity } = await writtenCardAt(page);
@@ -175,7 +175,7 @@ async function sayText(page: Page, to: Page, text: string): Promise<void> {
 }
 
 const textsAt = async ({ client }: Page) =>
-  (await (await client.snapshot()).rowsOf(chatMessagesList, 0)).rows.map(({ data }) => data.text);
+  (await (await client.snapshot()).pageOf(chatMessagesList, 0)).rows.map(({ data }) => data.text);
 
 async function say(root: HTMLElement, text: string): Promise<void> {
   await expect.poll(() => messageFieldOf(root)).not.toBeNull();
@@ -242,7 +242,7 @@ describe("the page of a chat whose store has written no card", () => {
     await start(root, "Alice");
     await expect.poll(() => alertsOf(root)).toHaveLength(1);
     expect(buttonNamed(root, "Start")).toBeDefined();
-    expect((await (await page.client.snapshot()).rowsOf(writtenCardsList, 0)).rows).toEqual([]);
+    expect((await (await page.client.snapshot()).pageOf(writtenCardsList, 0)).rows).toEqual([]);
   });
 });
 

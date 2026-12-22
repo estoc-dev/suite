@@ -18,10 +18,10 @@ export interface ChatReading {
 
 export async function readChat(source: Pick<Client, "snapshot" | "bundleFileOf">): Promise<ChatReading> {
   const snapshot = await source.snapshot();
-  const writtenCards = await snapshot.rowsOf(writtenCardsList, 0);
-  const contacts = await snapshot.rowsOf(contactsList, 0);
-  const givenCards = await snapshot.rowsOf(givenCardsList, 0);
-  const messages = await snapshot.rowsOf(chatMessagesList, 0);
+  const writtenCards = await snapshot.pageOf(writtenCardsList, 0);
+  const contacts = await snapshot.pageOf(contactsList, 0);
+  const givenCards = await snapshot.pageOf(givenCardsList, 0);
+  const messages = await snapshot.pageOf(chatMessagesList, 0);
   const [writtenCard] = writtenCards.rows;
   return {
     revision: snapshot.revision,

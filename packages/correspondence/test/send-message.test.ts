@@ -1,6 +1,6 @@
 import { signatureSchema } from "@estoc/identity";
 import { type Options, outboundSchema, UndeliveredMessage } from "@estoc/mailbox";
-import { DataObject, type Link, Reference } from "@estoc/object";
+import { DataObject, encodeObject, type Link, Reference } from "@estoc/object";
 import { perform, ReceiveBundleTask } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
@@ -29,7 +29,7 @@ async function write(from: Correspondent, to: Correspondent, text = "hello") {
 }
 
 const send = (from: Correspondent, written: Awaited<ReturnType<typeof write>>, environment = from.environment) =>
-  perform(from.tasks, sendMessage.boundTo(environment), written);
+  perform(from.tasks, sendMessage.boundTo(environment), encodeObject(sendMessage.requestSchema, written));
 
 async function take(message: Link<unknown>, from: Correspondent, at: Correspondent): Promise<void> {
   await at.tasks.run(new ReceiveBundleTask(await (await from.queryable.store.snapshot()).readObject(message)));

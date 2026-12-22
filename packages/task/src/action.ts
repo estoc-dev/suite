@@ -108,21 +108,19 @@ export function unboundActionOver<Q extends SchemaObject, R extends SchemaObject
 export async function perform<Q extends SchemaObject, R extends SchemaObject>(
   tasks: Tasks,
   action: Action<Q, R>,
-  request: DataOf<Q>,
+  request: DataObject<Q>,
 ): Promise<ActionOutcome<R>> {
-  // why: the type of a request admits what its schema refuses, such as a field the schema does not name.
-  const validRequest = action.requestSchema.validate(request);
   const targetSchemas: { readonly [field: string]: SchemaObject | undefined } = action.targetSchemas;
   const reading = await tasks.reading();
   for (const [field, schema] of Object.entries(targetSchemas)) {
     if (schema === undefined) continue;
-    for (const link of linksAt(validRequest[field])) new DataObject(await reading.readObject(link), schema);
+    for (const link of linksAt(request.data[field])) new DataObject(await reading.readObject(link), schema);
   }
   const notingTasks = new NotingTasks(tasks);
   let data: DataOf<R>;
   let commits: readonly Link<unknown>[];
   try {
-    data = await runOf(action)(validRequest, notingTasks);
+    data = await runOf(action)(request.data, notingTasks);
   } finally {
     notingTasks.close();
     // why: an action that throws waits as one that answers does, so once either is given back, no

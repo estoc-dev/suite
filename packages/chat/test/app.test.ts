@@ -48,7 +48,7 @@ async function makeCardAt(origin: string, page: Client, name: string): Promise<v
 }
 
 async function writtenCardAt(page: Client): Promise<{ actor: Actor; identifier: Link<unknown>; card: Card }> {
-  const { rows } = await (await page.snapshot()).rowsOf(writtenCardsList, 0);
+  const { rows } = await (await page.snapshot()).pageOf(writtenCardsList, 0);
   const [writtenCard, ...others] = rows;
   assert.exists(writtenCard);
   expect(others).toEqual([]);
@@ -60,7 +60,7 @@ async function recordCardInFile(file: Uint8Array, page: Client) {
   const { result } = await page.perform(receiveBundleFile, { file });
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: `recordCard` reads the root as a card of `signatureSchema`, and refuses one of another schema.
   await page.perform(recordCard, { card: result.data.root as Reference<DataObject<typeof signatureSchema>> });
-  const { rows } = await (await page.snapshot()).rowsOf(contactsList, 0);
+  const { rows } = await (await page.snapshot()).pageOf(contactsList, 0);
   const [contact, ...others] = rows;
   assert.exists(contact);
   expect(others).toEqual([]);
@@ -73,7 +73,7 @@ async function sayText(page: Client, actor: Actor, to: Reference<unknown>, text:
 }
 
 const chatMessagesAt = async (page: Client) =>
-  (await (await page.snapshot()).rowsOf(chatMessagesList, 0)).rows.map(({ data }) => [
+  (await (await page.snapshot()).pageOf(chatMessagesList, 0)).rows.map(({ data }) => [
     data.from.link,
     data.to.link,
     data.text,
@@ -81,7 +81,7 @@ const chatMessagesAt = async (page: Client) =>
   ]);
 
 const givenCardsAt = async (page: Client) =>
-  (await (await page.snapshot()).rowsOf(givenCardsList, 0)).rows.map(({ data }) => [
+  (await (await page.snapshot()).pageOf(givenCardsList, 0)).rows.map(({ data }) => [
     data.from.link,
     data.to.link,
     data.card.link,
@@ -167,7 +167,7 @@ describe("two pages of the chat app that each opened a mailbox at one carrier, o
     await bobPage.perform(sendMessage, given.result.data);
     expect(await givenCardsAt(bobPage)).toEqual([[b, a, bob.card.link, "Bob", true]]);
     await expect.poll(() => givenCardsAt(alicePage)).toEqual([[b, a, bob.card.link, "Bob", false]]);
-    expect((await (await alicePage.snapshot()).rowsOf(contactsList, 0)).rows).toEqual([]);
+    expect((await (await alicePage.snapshot()).pageOf(contactsList, 0)).rows).toEqual([]);
 
     await sayText(alicePage, alice.actor, Reference.fromBlob(await alicePage.readBlob(b)), "hi Bob");
     await expect.poll(() => chatMessagesAt(bobPage)).toEqual([[a, b, "hi Bob", false]]);

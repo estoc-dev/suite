@@ -3,7 +3,6 @@ import { type Answer, answerCalls, answerTo, Caller, type Channel, type SharedBl
 import {
   blobAt,
   Closure,
-  DataObject,
   type DataOf,
   encodeObject,
   type Link,
@@ -193,10 +192,7 @@ export class Runtime {
         const requestObject = await readObject(parameters.data.request);
         const action = actionsByRequestSchema.get(requestObject.type);
         if (action === undefined) throw new Error(`no action takes a request written to ${requestObject.type}`);
-        const { result, commits } = await action.perform(
-          tasks,
-          new DataObject(requestObject, action.requestSchema).data,
-        );
+        const { result, commits } = await action.perform(tasks, requestObject);
         const held = await store.snapshot();
         const committedBlobs = await Promise.all(commits.map((link) => held.readBlob(link)));
         return { result: Reference.fromBlob(result), commits: committedBlobs.map((blob) => Reference.fromBlob(blob)) };
@@ -266,7 +262,7 @@ export class Runtime {
           },
           perform: async (request) => {
             refuseOnceAborted();
-            await trigger.action.perform(this.#tasks, request);
+            await trigger.action.perform(this.#tasks, encodeObject(trigger.action.requestSchema, request));
           },
         },
         signal,

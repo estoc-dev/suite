@@ -55,7 +55,11 @@ export class Correspondents {
     const queue = this.network.queue();
     const inbox = await new Post(tasks, environment).openInbox(await MailboxKey.generate(), queue.transport);
     const mailbox = new DataObject(await readHeldObject(queryable, inbox.mailbox), mailboxSchema);
-    const request = { actor: Reference.fromBlob(signedIdentity.object), name, mailbox: Reference.fromBlob(mailbox) };
+    const request = encodeObject(makeCard.requestSchema, {
+      actor: Reference.fromBlob(signedIdentity.object),
+      name,
+      mailbox: Reference.fromBlob(mailbox),
+    });
     const written = (await perform(tasks, makeCard, request)).result.data.card;
     const card = new DataObject(await readHeldObject(queryable, written.link), signatureSchema);
     return { queryable, tasks, signedIdentity, inbox, queue, mailbox, card, environment };
@@ -64,7 +68,7 @@ export class Correspondents {
 
 export async function recordCardOf({ card }: Correspondent, at: Correspondent): Promise<void> {
   await at.tasks.run(new ReceiveBundleTask(card));
-  await perform(at.tasks, recordCard, { card: Reference.fromBlob(card) });
+  await perform(at.tasks, recordCard, encodeObject(recordCard.requestSchema, { card: Reference.fromBlob(card) }));
 }
 
 export async function writeNote({ queryable }: Correspondent, text: string) {
@@ -73,15 +77,20 @@ export async function writeNote({ queryable }: Correspondent, text: string) {
   return note;
 }
 
-export const writeRequestOf = (from: Correspondent, to: Correspondent, body: TaggedObject) => ({
-  actor: Reference.fromBlob(from.signedIdentity.object),
-  to: Reference.fromBlob(to.signedIdentity.identity.root.object),
-  body: Reference.fromBlob(body),
-});
+export const writeRequestOf = (from: Correspondent, to: Correspondent, body: TaggedObject) =>
+  encodeObject(writeMessage.requestSchema, {
+    actor: Reference.fromBlob(from.signedIdentity.object),
+    to: Reference.fromBlob(to.signedIdentity.identity.root.object),
+    body: Reference.fromBlob(body),
+  });
 
 export async function writeAndSend(from: Correspondent, to: Correspondent, body: TaggedObject) {
   const { result } = await perform(from.tasks, writeMessage, writeRequestOf(from, to, body));
-  await perform(from.tasks, sendMessage.boundTo(from.environment), result.data);
+  await perform(
+    from.tasks,
+    sendMessage.boundTo(from.environment),
+    encodeObject(sendMessage.requestSchema, result.data),
+  );
   return result.data;
 }
 

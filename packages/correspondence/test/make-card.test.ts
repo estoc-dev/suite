@@ -1,4 +1,4 @@
-import { DataObject, objectFitting, Reference } from "@estoc/object";
+import { DataObject, encodeObject, objectFitting, Reference } from "@estoc/object";
 import { QueryableSnapshot } from "@estoc/query";
 import { earliestArrivals, perform, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
@@ -19,7 +19,11 @@ import {
 const aliceKey = secretKey(1);
 const alice = await publish(aliceKey.signer, { at: 0 });
 const mailbox = mailboxNamed("alice");
-const request = { actor: Reference.fromBlob(alice.object), name: "Alice", mailbox: Reference.fromBlob(mailbox) };
+const request = encodeObject(makeCard.requestSchema, {
+  actor: Reference.fromBlob(alice.object),
+  name: "Alice",
+  mailbox: Reference.fromBlob(mailbox),
+});
 
 async function aliceQueryable(...held: readonly HeldObject[]) {
   const queryable = await queryableHolding(alice, ...held);
@@ -37,7 +41,7 @@ describe("Make Card", () => {
       new DataObject(await (await queryable.store.snapshot()).readObject(signature.signedObject), cardSchema).data,
     ).toEqual({
       name: "Alice",
-      mailbox: request.mailbox,
+      mailbox: request.data.mailbox,
       at: 2_000,
     });
   });
@@ -80,13 +84,14 @@ describe("Make Card", () => {
   });
 
   it.each([
-    ["actor", { ...request, actor: Reference.fromBlob(mailbox) }],
-    ["mailbox", { ...request, mailbox: Reference.fromBlob(alice.object) }],
+    ["actor", { actor: Reference.fromBlob(mailbox) }],
+    ["mailbox", { mailbox: Reference.fromBlob(alice.object) }],
   ])("fails for a link under %s to an object of another schema, and writes nothing", async (_, misfit) => {
     const queryable = await aliceQueryable(mailbox);
     const revision = await revisionOf(queryable);
-    // @ts-expect-error the links of a request say what each is to, and one of these is to something else
-    await expect(perform(tasksOver(queryable), makeCard, misfit)).rejects.toThrow();
+    const { requestSchema } = makeCard;
+    const misfitRequest = encodeObject(requestSchema, requestSchema.validate({ ...request.data, ...misfit }));
+    await expect(perform(tasksOver(queryable), makeCard, misfitRequest)).rejects.toThrow("the object is written to");
     expect(await revisionOf(queryable)).toBe(revision);
   });
 

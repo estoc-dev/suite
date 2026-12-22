@@ -19,7 +19,7 @@ const shownRowsOf = (reading: NotesReading): readonly NoteVersionObject[] =>
 // rows, and the forms that are open in them, off the page.
 async function readNotes(source: NotesSource, earlierRows: readonly NoteVersionObject[]): Promise<NotesReading> {
   try {
-    const { rows } = await (await source.snapshot()).rowsOf(notesList, 0);
+    const { rows } = await (await source.snapshot()).pageOf(notesList, 0);
     return { rows };
   } catch (error) {
     return { failure: { error }, earlierRows };

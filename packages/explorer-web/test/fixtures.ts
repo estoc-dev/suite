@@ -84,7 +84,7 @@ export function sourceOf(...lists: readonly GivenList[]): PlaceSource {
         }),
       };
     },
-    rowsOf: async () => {
+    pageOf: async () => {
       throw new Error("the source reads a list by its name alone");
     },
     objectsOf: noLinks,

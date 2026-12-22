@@ -1,4 +1,4 @@
-import type { LinkPage, ListDescription, OrderingFieldData } from "@estoc/app";
+import type { LinkPage, ListDescription, OrderingFieldData, PagedSnapshot } from "@estoc/app";
 import {
   AbsentBlob,
   type Blob,
@@ -15,8 +15,7 @@ import {
 } from "@estoc/object";
 import { integer, link, optional, schema, string } from "@estoc/schema";
 import type { ActionSource } from "../src/action-page.ts";
-import type { LinkSource } from "../src/link-page.ts";
-import type { Source } from "../src/list-page.ts";
+import type { PlaceSource } from "../src/place-reading.ts";
 
 export const entrySchema = schema("Entry", { name: string(), count: integer(), to: optional(link()) });
 
@@ -34,7 +33,9 @@ export async function readStoreBlob(reader: Reader, link: Link<unknown>): Promis
   return object === undefined ? blob : new TaggedObject(object, reader);
 }
 
-type BlobSource = Pick<LinkSource, "readBlob">;
+type BlobSource = Pick<PlaceSource, "readBlob">;
+
+type SnapshotSource = Pick<PlaceSource, "snapshot" | "snapshotAt">;
 
 const blobSourceOf = (reader: Reader): BlobSource => ({ readBlob: (link) => readStoreBlob(reader, link) });
 
@@ -61,15 +62,15 @@ function pageIn<T>(items: readonly T[], start: number, limit = items.length): { 
 }
 
 /**
- * - why: each row stands for what one revision added, so a page at a revision is of the first so many rows.
+ * - why: each row stands for what one revision added, so a snapshot holds as many of the first rows of a list as its
+ *   revision.
  * - why: the source holds no blob, as a store need not hold the schema that the rows of a list are written to.
  */
-export function sourceOf(...lists: readonly GivenList[]): Source & ActionSource & LinkSource {
-  const noLinks = async () => ({ start: 0, linkCount: 0, revision: 0, links: [] });
-  return {
-    ...blobSourceOf(readerOf()),
-    lists: async () => lists.map(({ description }) => description),
-    async page(name, start, limit, revision) {
+export function sourceOf(...lists: readonly GivenList[]): PlaceSource {
+  const noLinks = async () => ({ start: 0, linkCount: 0, links: [] });
+  const snapshotAt = (revision: number): PagedSnapshot => ({
+    revision,
+    async page(name, start, limit) {
       const list = lists.find(({ description }) => description.name === name);
       if (list === undefined) throw new Error(`there is no list named ${name}`);
       const rows = list.rows.slice(0, revision);
@@ -77,16 +78,24 @@ export function sourceOf(...lists: readonly GivenList[]): Source & ActionSource 
       return {
         start: page.start,
         rowCount: rows.length,
-        revision: rows.length,
         rows: page.items.map((row) => {
           const { rowSchema } = list.description;
           return encodeObject(rowSchema, rowSchema.validate(row));
         }),
       };
     },
+    rowsOf: async () => {
+      throw new Error("the source reads a list by its name alone");
+    },
     objectsOf: noLinks,
     sourcesOf: noLinks,
     schemas: noLinks,
+  });
+  return {
+    ...blobSourceOf(readerOf()),
+    lists: async () => lists.map(({ description }) => description),
+    snapshot: async () => snapshotAt(Math.max(0, ...lists.map(({ rows }) => rows.length))),
+    snapshotAt,
     actions: async () => [],
     performEncoded: async () => {
       throw new Error("the source performs no action");
@@ -94,36 +103,47 @@ export function sourceOf(...lists: readonly GivenList[]): Source & ActionSource 
   };
 }
 
+export const sourceWithSnapshots = <S extends SnapshotSource>(
+  source: S,
+  snapshotOver: (snapshot: PagedSnapshot) => PagedSnapshot,
+): S => ({
+  ...source,
+  snapshot: async () => snapshotOver(await source.snapshot()),
+  snapshotAt: (revision) => snapshotOver(source.snapshotAt(revision)),
+});
+
 export type ObjectPair = readonly [kind: Link<unknown>, object: Link<unknown>];
 type LinkPair = readonly [target: Link<unknown>, source: Link<unknown>];
 
-/** why: each pair stands for what one revision added, so a page at a revision is of the first so many pairs. */
-export function sourceWithLinks<S extends BlobSource>(
+/** why: each pair stands for what one revision added, so a snapshot holds as many of the first pairs as its revision. */
+export function sourceWithLinks<S extends SnapshotSource>(
   source: S,
   { objects = [], links = [] }: { readonly objects?: readonly ObjectPair[]; readonly links?: readonly LinkPair[] },
-): S & LinkSource {
+): S {
   const pageUnder = (
     pairs: readonly (ObjectPair | LinkPair)[],
     first: Link<unknown>,
     start: number,
     limit: number,
-    revision: number | undefined,
   ): LinkPage => {
-    const pairsAtRevision = pairs.slice(0, revision);
-    const matchingLinks = pairsAtRevision.flatMap(([link, second]) => (link === first ? [second] : []));
+    const matchingLinks = pairs.flatMap(([link, second]) => (link === first ? [second] : []));
     const page = pageIn(matchingLinks, start, limit);
+    return { start: page.start, linkCount: matchingLinks.length, links: page.items };
+  };
+  const snapshotAt = (revision: number): PagedSnapshot => {
+    const heldObjects = objects.slice(0, revision);
+    const heldLinks = links.slice(0, revision);
     return {
-      start: page.start,
-      linkCount: matchingLinks.length,
-      revision: pairsAtRevision.length,
-      links: page.items,
+      ...source.snapshotAt(revision),
+      objectsOf: async (schema, start, limit) => pageUnder(heldObjects, schema.link, start, limit),
+      sourcesOf: async (target, start, limit) => pageUnder(heldLinks, target.link, start, limit),
+      schemas: async (start, limit) => pageUnder(heldObjects, schemaRoot.link, start, limit),
     };
   };
   return {
     ...source,
-    objectsOf: async (schema, start, limit, revision) => pageUnder(objects, schema.link, start, limit, revision),
-    sourcesOf: async (target, start, limit, revision) => pageUnder(links, target.link, start, limit, revision),
-    schemas: async (start, limit, revision) => pageUnder(objects, schemaRoot.link, start, limit, revision),
+    snapshot: async () => snapshotAt(Math.max((await source.snapshot()).revision, objects.length, links.length)),
+    snapshotAt,
   };
 }
 
@@ -149,7 +169,7 @@ export interface GivenAction {
 }
 
 /** why: a result reads its schema of the reply and the rest of the source, as one that a client is given does. */
-export function sourceWithActions<S extends Pick<ActionSource, "objectsOf"> & BlobSource>(
+export function sourceWithActions<S extends Pick<ActionSource, "snapshot"> & BlobSource>(
   source: S,
   ...actions: readonly GivenAction[]
 ): S & ActionSource {

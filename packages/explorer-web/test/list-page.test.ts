@@ -4,7 +4,9 @@ import { readListPage } from "../src/list-page.ts";
 import { ascendingBy, entriesOf, type GivenList, listOf, sourceOf } from "./fixtures.ts";
 
 async function pageOf(list: GivenList, from?: number, revision?: number) {
-  const { columns, rows, ...rest } = await readListPage(sourceOf(list), list.description, from, revision);
+  const source = sourceOf(list);
+  const snapshot = revision === undefined ? await source.snapshot() : source.snapshotAt(revision);
+  const { columns, rows, ...rest } = await readListPage(snapshot, list.description, from);
   return { counts: rows.map((row) => row[columns.findIndex(({ name }) => name === "count")]), ...rest };
 }
 
@@ -14,7 +16,7 @@ const countsFrom = (first: number, last: number) =>
 describe("a page of a list that is sorted by no field", () => {
   it("holds a column for each field of the row schema, in the order the schema holds them", async () => {
     const list = listOf("Entries", []);
-    const { columns } = await readListPage(sourceOf(list), list.description, undefined);
+    const { columns } = await readListPage(await sourceOf(list).snapshot(), list.description, undefined);
     expect(columns).toEqual([
       { name: "to", field: { type: "link", optional: true } },
       { name: "name", field: { type: "string" } },
@@ -30,7 +32,7 @@ describe("a row of a page", () => {
       { name: "alone", count: 1 },
       { name: "linked", count: 2, to: Reference.fromBlob(target) },
     ]);
-    const { rows } = await readListPage(sourceOf(list), list.description, undefined);
+    const { rows } = await readListPage(await sourceOf(list).snapshot(), list.description, undefined);
     expect(rows).toEqual([
       [undefined, "alone", 1],
       [Reference.fromBlob(target), "linked", 2],
@@ -53,7 +55,7 @@ describe("a page of a list", () => {
 
   it("holds the columns of the fields it is sorted by first, and after them the others", async () => {
     const list = listOf("Entries", entriesOf(1), ascendingBy("count", "name"));
-    const { columns, rows } = await readListPage(sourceOf(list), list.description, undefined);
+    const { columns, rows } = await readListPage(await sourceOf(list).snapshot(), list.description, undefined);
     expect(columns.map(({ name }) => name)).toEqual(["count", "name", "to"]);
     expect(rows).toEqual([[0, "entry 0", undefined]]);
   });

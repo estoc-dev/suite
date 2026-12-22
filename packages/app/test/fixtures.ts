@@ -7,7 +7,16 @@ import { nodeDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { actionOver, type Task, unboundActionOver } from "@estoc/task";
 import { onTestFinished } from "vitest";
-import { type App, Client, type List, type ListedAction, Runtime, storeLists, type Trigger } from "../src/index.ts";
+import {
+  type App,
+  Client,
+  type List,
+  type ListedAction,
+  type PagedSnapshot,
+  Runtime,
+  storeLists,
+  type Trigger,
+} from "../src/index.ts";
 
 export const noteSchema = schema("Note", { text: string(), image: optional(link()) });
 export const image = new Blob(new TextEncoder().encode("not an object"));
@@ -93,6 +102,9 @@ export function clientOf(queryable: Queryable, app: App = appListing()): Client 
   new Runtime(queryable, app).serve(far);
   return new Client(near);
 }
+
+export const snapshotOf = (queryable: Queryable, app?: App): Promise<PagedSnapshot> =>
+  clientOf(queryable, app).snapshot();
 
 export async function readStoreObject<S extends SchemaObject>(
   client: Client,

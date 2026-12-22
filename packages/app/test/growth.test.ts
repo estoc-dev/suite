@@ -101,7 +101,7 @@ function revisionsToldBy(runtime: Runtime): readonly number[] {
   return revisions;
 }
 
-const revisionOf = async (client: Client) => (await client.page("Blobs", 0, 0)).revision;
+const revisionOf = async (client: Client) => (await client.snapshot()).revision;
 
 describe("a runtime", () => {
   it("tells a page that joins the revision the store is at", async () => {
@@ -119,7 +119,7 @@ describe("a runtime", () => {
     const grownRevision = await growth;
     expect(grownRevision).toBe(readRevision + 1);
     expect(await writer.growth.revisionPast(readRevision)).toBe(grownRevision);
-    const newest = await reader.client.page("Blobs", 0, 1, grownRevision);
+    const newest = await reader.client.snapshotAt(grownRevision).page("Blobs", 0, 1);
     expect(newest.rows.map((row) => new DataObject(row, committedBlobSchema).data)).toMatchObject([
       { blob: result.data.annotation, revision: grownRevision },
     ]);

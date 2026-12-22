@@ -16,15 +16,15 @@ export interface ChatReading {
   readonly messages: readonly ChatMessageData[];
 }
 
-export async function readChat(source: Pick<Client, "rowsOf" | "bundleFileOf">): Promise<ChatReading> {
-  const writtenCards = await source.rowsOf(writtenCardsList, 0);
-  const { revision } = writtenCards;
-  const contacts = await source.rowsOf(contactsList, 0, undefined, revision);
-  const givenCards = await source.rowsOf(givenCardsList, 0, undefined, revision);
-  const messages = await source.rowsOf(chatMessagesList, 0, undefined, revision);
+export async function readChat(source: Pick<Client, "snapshot" | "bundleFileOf">): Promise<ChatReading> {
+  const snapshot = await source.snapshot();
+  const writtenCards = await snapshot.rowsOf(writtenCardsList, 0);
+  const contacts = await snapshot.rowsOf(contactsList, 0);
+  const givenCards = await snapshot.rowsOf(givenCardsList, 0);
+  const messages = await snapshot.rowsOf(chatMessagesList, 0);
   const [writtenCard] = writtenCards.rows;
   return {
-    revision,
+    revision: snapshot.revision,
     writtenCard:
       writtenCard === undefined
         ? undefined

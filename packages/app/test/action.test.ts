@@ -74,7 +74,7 @@ describe("a client of a runtime that is given actions", () => {
     const [secretKey] = commits;
     assert.exists(secretKey);
     expect((await readStoreObject(client, secretKey, secretKeys.schema)).data.key.link).toBe(key.link);
-    const records = await client.page("Records", 0, 10);
+    const records = await (await client.snapshot()).page("Records", 0, 10);
     expect(records.rows.map((row) => new DataObject(row, recordedStatementSchema).data.statement.link)).toEqual(
       commits,
     );
@@ -131,7 +131,7 @@ describe("a client of a runtime that is given actions", () => {
     const requestSchema: SchemaObject = annotate.requestSchema;
     const request = encodeObject(requestSchema, { note: Reference.fromBlob<unknown>(noteSchema), text: "seen" });
     await expect(client.performEncoded(request)).rejects.toThrow(`not to ${noteSchema.link}`);
-    expect((await client.page("Blobs", 0, 10)).revision).toBe(1);
+    expect((await client.snapshot()).revision).toBe(1);
   });
 
   it("is refused a request whose data its schema refuses, and nothing is recorded", async () => {
@@ -141,7 +141,7 @@ describe("a client of a runtime that is given actions", () => {
     const request = new TaggedObject(blob, new Map([requestSchema, schemaRoot].map((held) => [held.link, held])));
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: a caller outside TypeScript can send data that the action's schema refuses.
     await expect(client.performEncoded(request as DataObject)).rejects.toThrow('["scheme"]: not a string');
-    expect((await client.page("Records", 0, 10)).rowCount).toBe(0);
+    expect((await (await client.snapshot()).page("Records", 0, 10)).rowCount).toBe(0);
   });
 
   it("is refused a request written to a schema that no action takes", async () => {

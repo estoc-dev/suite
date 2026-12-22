@@ -42,6 +42,7 @@ import {
   pageCall,
   performCall,
   schemasCall,
+  snapshotCall,
   sourcesCall,
 } from "./calls.ts";
 import { GrowthWaits } from "./growth-waits.ts";
@@ -69,7 +70,6 @@ async function linkPageOf<S extends SchemaObject>(
   return {
     start: range.start,
     linkCount,
-    revision: snapshot.revision,
     links: pageRows.map(({ data }) => linkOf(data)),
   };
 }
@@ -139,8 +139,7 @@ export class Runtime {
       get: (link) => store.get(link),
       isKnownToHold: async (link) => (await store.get(link)) !== undefined,
     };
-    const snapshotOf = async (revision: number | undefined) =>
-      new QueryableSnapshot(queryable, await (revision === undefined ? store.snapshot() : store.snapshotAt(revision)));
+    const snapshotAt = async (revision: number) => new QueryableSnapshot(queryable, await store.snapshotAt(revision));
     // why: told as each batch is put and not as an action answers, since an action that fails may
     // have written before it did.
     const tasks = new Tasks(queryable, Date.now, (revision) => {
@@ -160,17 +159,18 @@ export class Runtime {
         return { file: encodeBundle(root.link, sendableBlobs(blobs.values())) };
       }),
       answerTo(listsCall, async () => ({ lists: lists.map((list) => Reference.fromBlob(describeList(list))) })),
-      answerTo(pageCall, async ({ data: { list: name, start, limit, revision } }) => {
+      answerTo(snapshotCall, async () => ({ revision: (await store.snapshot()).revision })),
+      answerTo(pageCall, async ({ data: { revision, list: name, start, limit } }) => {
         const list = listsByName.get(name);
         if (list === undefined) throw new Error(`there is no list named ${name}`);
-        const { rows, ...rest } = await list.page(await snapshotOf(revision), start, limit);
+        const { rows, ...rest } = await list.page(await snapshotAt(revision), start, limit);
         return { ...rest, rows: rows.map((row) => Reference.fromBlob(row)) };
       }),
       answerTo(objectsCall, async (parameters) => {
-        const { schema, start, limit, revision } = parameters.data;
+        const { revision, schema, start, limit } = parameters.data;
         const objects = heldBlobs.rowsOf(new SchemaObject(await readObject(schema)));
         return linkPageOf(
-          await snapshotOf(revision),
+          await snapshotAt(revision),
           objects.linkRows(),
           ascending("link"),
           ({ link }) => link,
@@ -178,13 +178,13 @@ export class Runtime {
           limit,
         );
       }),
-      answerTo(schemasCall, async ({ data: { start, limit, revision } }) => {
+      answerTo(schemasCall, async ({ data: { revision, start, limit } }) => {
         const rows = heldObjects.objectRows().rowsWhere("schema", schemaRoot.link);
-        return linkPageOf(await snapshotOf(revision), rows, ascending("object"), ({ object }) => object, start, limit);
+        return linkPageOf(await snapshotAt(revision), rows, ascending("object"), ({ object }) => object, start, limit);
       }),
-      answerTo(sourcesCall, async ({ data: { target, start, limit, revision } }) => {
+      answerTo(sourcesCall, async ({ data: { revision, target, start, limit } }) => {
         const rows = heldLinks.rowsWhere("target", target.link);
-        return linkPageOf(await snapshotOf(revision), rows, ascending("source"), ({ source }) => source, start, limit);
+        return linkPageOf(await snapshotAt(revision), rows, ascending("source"), ({ source }) => source, start, limit);
       }),
       answerTo(actionsCall, async () => ({
         actions: actions.map((action) => Reference.fromBlob(describeAction(action))),

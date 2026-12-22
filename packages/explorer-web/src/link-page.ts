@@ -1,39 +1,37 @@
-import type { Client } from "@estoc/app";
-import { type Link, SchemaObject } from "@estoc/object";
+import type { Client, LinkPage, PagedSnapshot } from "@estoc/app";
+import { SchemaObject } from "@estoc/object";
 import { pageSize } from "./list-page.ts";
 import type { LinkSet } from "./place.ts";
 
-export type LinkSource = Pick<Client, "readBlob" | "objectsOf" | "sourcesOf" | "schemas">;
-
 export const shownLinkLimit = 10;
 
-export interface LinkSetPage {
-  readonly links: readonly Link<unknown>[];
-  readonly start: number;
-  readonly linkCount: number;
+export interface LinksAtRevision extends LinkPage {
   readonly revision: number;
+}
+
+export interface LinkSetPage extends LinksAtRevision {
   readonly previous?: number;
   readonly next?: number;
 }
 
 export async function readLinkSetPage(
-  source: LinkSource,
+  source: Pick<Client, "readBlob">,
+  snapshot: PagedSnapshot,
   set: LinkSet,
   from: number | undefined,
-  revision?: number,
 ): Promise<LinkSetPage> {
   const page = await ("objectsOf" in set
-    ? source.objectsOf(new SchemaObject(await source.readBlob(set.objectsOf)), from ?? 0, pageSize, revision)
+    ? snapshot.objectsOf(new SchemaObject(await source.readBlob(set.objectsOf)), from ?? 0, pageSize)
     : "sourcesOf" in set
-      ? source.sourcesOf(await source.readBlob(set.sourcesOf), from ?? 0, pageSize, revision)
-      : source.schemas(from ?? 0, pageSize, revision));
+      ? snapshot.sourcesOf(await source.readBlob(set.sourcesOf), from ?? 0, pageSize)
+      : snapshot.schemas(from ?? 0, pageSize));
   const { links, start, linkCount } = page;
   const end = start + links.length;
   return {
     links,
     start,
     linkCount,
-    revision: page.revision,
+    revision: snapshot.revision,
     ...(start > 0 && { previous: Math.max(start - pageSize, 0) }),
     ...(end < linkCount && { next: end }),
   };

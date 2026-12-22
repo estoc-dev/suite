@@ -33,8 +33,8 @@ export class Post {
   }
 
   /**
-   * must: a transport opened for a public key, as at a carrier, is given with the key of it, as the transport
-   * object does not say which key it was opened for.
+   * must: a transport that was opened for a public key, as at a carrier, is given together with the key it was opened
+   * for, as `Transport` has no method that says which key that is.
    */
   async openInbox(key: MailboxKey, transport: TaggedObject): Promise<Inbox> {
     const decodedTransport = decodeTransport(transport, this.#transports);

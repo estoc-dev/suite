@@ -28,9 +28,9 @@ function clientOfNotes(): Client {
 
 function sourceOf(client: Client, reading: { isFailing: boolean }): NotesSource {
   return {
-    rowsOf: async (list, start) => {
+    snapshot: async () => {
       if (reading.isFailing) throw new Error("the store reads nothing");
-      return client.rowsOf(list, start);
+      return client.snapshot();
     },
     perform: (action, request) => client.perform(action, request),
   };
@@ -150,7 +150,7 @@ describe("the page of notes", () => {
   it("says why a note was not written, and keeps the text it was to be written from", async () => {
     const client = clientOfNotes();
     const root = show({
-      rowsOf: (list, start) => client.rowsOf(list, start),
+      snapshot: () => client.snapshot(),
       perform: async () => {
         throw new Error("the store is full");
       },
@@ -169,7 +169,7 @@ describe("the page of notes", () => {
       finish = resolve;
     });
     const root = show({
-      rowsOf: (list, start) => client.rowsOf(list, start),
+      snapshot: () => client.snapshot(),
       perform: async (action, request) => {
         await completion;
         return client.perform(action, request);
@@ -190,9 +190,9 @@ describe("the page of notes", () => {
     const releases: (() => void)[] = [];
     let performance: Promise<unknown> | undefined;
     const root = show({
-      rowsOf: async (list, start) => {
+      snapshot: async () => {
         await new Promise<void>((release) => releases.push(release));
-        return client.rowsOf(list, start);
+        return client.snapshot();
       },
       perform: (action, request) => {
         const performed = client.perform(action, request);
@@ -225,7 +225,7 @@ describe("the page of notes", () => {
     const client = clientOfNotes();
     await client.perform(writeNote, { text: "milk" });
     const root = show({
-      rowsOf: (list, start) => client.rowsOf(list, start),
+      snapshot: () => client.snapshot(),
       perform: async () => {
         throw new Error("the store is full");
       },
@@ -301,7 +301,7 @@ describe("the page of notes", () => {
   it("says why the notes are not read", async () => {
     const client = clientOfNotes();
     const root = show({
-      rowsOf: async () => {
+      snapshot: async () => {
         throw new Error("the channel is closed");
       },
       perform: (action, request) => client.perform(action, request),

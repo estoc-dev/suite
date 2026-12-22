@@ -46,7 +46,7 @@ function startChatPage(): Page {
   return { client: new Client(callsChannel), growth: new Growth(growthChannel) };
 }
 
-type Source = Pick<Client, "rowsOf" | "perform" | "bundleFileOf">;
+type Source = Pick<Client, "snapshot" | "perform" | "bundleFileOf">;
 
 function show({ client, growth }: Page, carrierOrigin: string, source: Source = client): HTMLElement {
   const root = document.createElement("div");
@@ -122,7 +122,7 @@ async function showStarted(page: Page, carrierOrigin: string, name: string): Pro
 }
 
 async function writtenCardAt({ client }: Page) {
-  const [writtenCard] = (await client.rowsOf(writtenCardsList, 0)).rows;
+  const [writtenCard] = (await (await client.snapshot()).rowsOf(writtenCardsList, 0)).rows;
   assert.exists(writtenCard);
   const card = await readObject(writtenCard.data.card);
   return { ...writtenCard.data, file: await client.bundleFileOf(card) };
@@ -151,7 +151,7 @@ async function giveLaterCard(page: Page, to: Page, name: string): Promise<void> 
   const [{ signedIdentity, mailbox, identifier }, recipient] = [await writtenCardAt(page), await writtenCardAt(to)];
   await expect
     .poll(async () =>
-      (await page.client.rowsOf(givenCardsList, 0)).rows.some(
+      (await (await page.client.snapshot()).rowsOf(givenCardsList, 0)).rows.some(
         ({ data }) => data.from.link === recipient.identifier.link && data.to.link === identifier.link,
       ),
     )
@@ -164,7 +164,7 @@ async function giveLaterCard(page: Page, to: Page, name: string): Promise<void> 
 }
 
 const givenCardNamesIn = async ({ client }: Page) =>
-  (await client.rowsOf(givenCardsList, 0)).rows.map(({ data }) => data.name).sort();
+  (await (await client.snapshot()).rowsOf(givenCardsList, 0)).rows.map(({ data }) => data.name).sort();
 
 async function sayText(page: Page, to: Page, text: string): Promise<void> {
   const { signedIdentity } = await writtenCardAt(page);
@@ -175,7 +175,7 @@ async function sayText(page: Page, to: Page, text: string): Promise<void> {
 }
 
 const textsAt = async ({ client }: Page) =>
-  (await client.rowsOf(chatMessagesList, 0)).rows.map(({ data }) => data.text);
+  (await (await client.snapshot()).rowsOf(chatMessagesList, 0)).rows.map(({ data }) => data.text);
 
 async function say(root: HTMLElement, text: string): Promise<void> {
   await expect.poll(() => messageFieldOf(root)).not.toBeNull();
@@ -242,7 +242,7 @@ describe("the page of a chat whose store has written no card", () => {
     await start(root, "Alice");
     await expect.poll(() => alertsOf(root)).toHaveLength(1);
     expect(buttonNamed(root, "Start")).toBeDefined();
-    expect((await page.client.rowsOf(writtenCardsList, 0)).rows).toEqual([]);
+    expect((await (await page.client.snapshot()).rowsOf(writtenCardsList, 0)).rows).toEqual([]);
   });
 });
 
@@ -343,7 +343,7 @@ describe("the page of a chat that is opened at the link of a card", () => {
     const heldHashChange = holdHashChangeTo(carolFragment);
     let performCount = 0;
     const root = show(alice, origin, {
-      rowsOf: (...parameters) => alice.client.rowsOf(...parameters),
+      snapshot: () => alice.client.snapshot(),
       perform: (action, request) => {
         performCount += 1;
         return alice.client.perform(action, request);
@@ -470,10 +470,8 @@ describe("the page of a chat with a contact", () => {
     };
     await alice.client.perform(writeTextMessage, { ...request, text: "hi Bob" });
     let areListsRead = true;
-    const rowsOf: Client["rowsOf"] = (...parameters) =>
-      areListsRead ? alice.client.rowsOf(...parameters) : Promise.reject(new Error("the list is not read"));
     const root = show(alice, origin, {
-      rowsOf,
+      snapshot: () => (areListsRead ? alice.client.snapshot() : Promise.reject(new Error("the list is not read"))),
       perform: (action, request) => alice.client.perform(action, request),
       bundleFileOf: (card) => alice.client.bundleFileOf(card),
     });
@@ -511,10 +509,8 @@ describe("the page of a chat with a contact", () => {
     await makeCardAtCarrier(alice.client, origin, "Alice");
     await addContact(bob, alice);
     let areListsRead = true;
-    const rowsOf: Client["rowsOf"] = (...parameters) =>
-      areListsRead ? alice.client.rowsOf(...parameters) : Promise.reject(new Error("the list is not read"));
     const root = show(alice, origin, {
-      rowsOf,
+      snapshot: () => (areListsRead ? alice.client.snapshot() : Promise.reject(new Error("the list is not read"))),
       perform: (action, request) => alice.client.perform(action, request),
       bundleFileOf: (card) => alice.client.bundleFileOf(card),
     });
@@ -590,7 +586,7 @@ describe("the page of a chat with two contacts", () => {
       first: bob,
       second: carol,
     } = await showWithContacts(origin, ["Bob", "Carol"], (client) => ({
-      rowsOf: (...parameters) => client.rowsOf(...parameters),
+      snapshot: () => client.snapshot(),
       perform: (action, request) =>
         isSameAction(action, writeTextMessage) && isWritingHeld ? heldWriting.promise : client.perform(action, request),
       bundleFileOf: (card) => client.bundleFileOf(card),
@@ -630,7 +626,7 @@ describe("the page of a chat with two contacts", () => {
       first: bob,
       second: carol,
     } = await showWithContacts(origin, ["Bob", "Carol"], (client) => ({
-      rowsOf: (...parameters) => client.rowsOf(...parameters),
+      snapshot: () => client.snapshot(),
       perform: (action, request) =>
         isSameAction(action, sendMessage) && isSendHeld ? heldSend.promise : client.perform(action, request),
       bundleFileOf: (card) => client.bundleFileOf(card),

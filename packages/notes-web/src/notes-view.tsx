@@ -3,7 +3,7 @@ import { type NoteVersionObject, reviseNote, writeNote } from "@estoc/notes";
 import { notesList } from "@estoc/notes/app";
 import { type ReactNode, Suspense, startTransition, use, useCallback, useEffect, useRef, useState } from "react";
 
-export type NotesSource = Pick<Client, "rowsOf" | "perform">;
+export type NotesSource = Pick<Client, "snapshot" | "perform">;
 
 // why: the rows that were read before a reading failed are named apart from the rows of a reading, as the page may have
 // stored a text since, and a revision that started from the earlier text would put that text back.
@@ -17,11 +17,14 @@ const shownRowsOf = (reading: NotesReading): readonly NoteVersionObject[] =>
 // why: the whole list is read, so a note stays on the page, with what is being typed for it, as others are written.
 // why: a reading that fails keeps the rows that were read before it, as an error that is thrown would take those
 // rows, and the forms that are open in them, off the page.
-const readNotes = (source: NotesSource, earlierRows: readonly NoteVersionObject[]): Promise<NotesReading> =>
-  source.rowsOf(notesList, 0).then(
-    ({ rows }) => ({ rows }),
-    (error: unknown) => ({ failure: { error }, earlierRows }),
-  );
+async function readNotes(source: NotesSource, earlierRows: readonly NoteVersionObject[]): Promise<NotesReading> {
+  try {
+    const { rows } = await (await source.snapshot()).rowsOf(notesList, 0);
+    return { rows };
+  } catch (error) {
+    return { failure: { error }, earlierRows };
+  }
+}
 
 // why: reading again settles once the list shows what was read, not once it is read, as a form that closed before
 // that would show the note as it was before the action.

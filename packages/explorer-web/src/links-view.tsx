@@ -1,12 +1,9 @@
 import { LinkView, quantityOf } from "@estoc/inspector";
 import type { ReactNode } from "react";
-import type { LinkSetPage } from "./link-page.ts";
+import type { LinkSetPage, LinksAtRevision } from "./link-page.ts";
 import { fragmentOf, type LinkSet, type LinksPlace } from "./place.ts";
 
-export function remainingLinksView(
-  { links, linkCount, revision }: Pick<LinkSetPage, "links" | "linkCount" | "revision">,
-  set: LinkSet,
-): ReactNode {
+export function remainingLinksView({ links, linkCount, revision }: LinksAtRevision, set: LinkSet): ReactNode {
   return (
     linkCount > links.length && (
       <p className="note remaining">

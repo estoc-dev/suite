@@ -8,14 +8,10 @@ import type { ActionSource } from "../src/action-page.ts";
 import { ActionSessions } from "../src/action-sessions.ts";
 import { BlobView } from "../src/blob-view.tsx";
 import { composeInspectorPage } from "../src/inspector-page.ts";
-import type { LinkSource } from "../src/link-page.ts";
 import { readBlob } from "../src/place-reading.ts";
 import { type GivenAction, sourceHolding, sourceOf, sourceWithActions, sourceWithLinks } from "./fixtures.ts";
 
-async function viewOver(
-  source: ActionSource & Pick<LinkSource, "readBlob" | "sourcesOf">,
-  link: Link<unknown>,
-): Promise<HTMLElement> {
+async function viewOver(source: ActionSource, link: Link<unknown>): Promise<HTMLElement> {
   const reading = await readBlob(source, new ActionSessions(source), link);
   const root = document.createElement("div");
   const reactRoot = createRoot(root);
@@ -76,10 +72,7 @@ describe("what links to a blob, under its view", () => {
 
   it("is replaced by why it was not read, with the blob still shown", async () => {
     const source = sourceHolding(sourceOf(), photo);
-    const view = await viewOver(
-      { ...source, sourcesOf: () => Promise.reject(new Error("database is locked")) },
-      target,
-    );
+    const view = await viewOver({ ...source, snapshot: () => Promise.reject(new Error("database is locked")) }, target);
     expect(textsOf(sectionOf(view), ".problem")).toEqual(["database is locked"]);
     expect(textsOf(view, "dt, dd")).toEqual(["Link", target, "Size", "3 bytes"]);
   });

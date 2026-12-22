@@ -87,16 +87,13 @@ type RowsReachedSchema = SchemaObject<{
 abstract class RowsReached<O extends RowsReachedSchema, S extends SchemaObject> extends CollectionDerivation<O> {
   readonly left: Rows<S>;
   readonly field: string;
+  readonly membersLinked: Blobs;
 
   constructor(left: Rows<S>, field: string) {
-    requireLinkAt(left.rowSchema, field);
     super([left]);
     this.left = left;
     this.field = field;
-  }
-
-  get membersLinked(): Blobs {
-    return membersLinkedAt(this.left, this.field);
+    this.membersLinked = membersLinkedAt(left, field);
   }
 
   collectionLinkedAt(field: string): Rows<S> | undefined {

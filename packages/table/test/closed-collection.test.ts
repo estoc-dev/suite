@@ -1,0 +1,48 @@
+import { Blob, Closure, encodeObject, type Link, Reference, type TaggedObject } from "@estoc/object";
+import { heldObjects } from "@estoc/query";
+import { link, schema } from "@estoc/schema";
+import { joined, runOn, type Sql, sql } from "@estoc/store/sqlite";
+import { describe, expect, it } from "vitest";
+import { memoryDatabase } from "../../store/test/databases.ts";
+import { ClosedCollection } from "../src/closed-collection.ts";
+import { columnOf } from "../src/columns.ts";
+
+const pointer = schema("Pointer", { to: link() });
+const pointerTo = (to: Blob) => encodeObject(pointer, { to: Reference.fromBlob(to) });
+
+type LinkOfObject = readonly [object: Link<unknown>, link: Link<unknown>];
+
+const linksOf = (object: TaggedObject): LinkOfObject[] => object.links.map((each) => [object.link, each]);
+
+const closureOf = async (object: TaggedObject): Promise<LinkOfObject[]> =>
+  [...(await Closure.readFrom(object)).blobs.keys()].map((each) => [object.link, each]);
+
+const valuesOf = (rows: readonly Sql[]) => sql`(VALUES ${joined(rows, ", ")})`;
+
+describe("a closed collection of objects of no one schema", () => {
+  const first = pointerTo(new Blob(Uint8Array.of(1)));
+  const members = [pointer, first];
+  const objectsHeldSince = [pointerTo(first)];
+
+  const linksOfHeld = [...members, ...objectsHeldSince].flatMap(linksOf);
+  const sqlLinksOfHeld = sql`(
+    SELECT column1 AS object, column2 AS link
+    FROM ${valuesOf(linksOfHeld.map(([object, each]) => sql`(${object}, ${each})`))})`;
+  const sqlMembers = sql`
+    SELECT column1 AS ${columnOf()} FROM ${valuesOf(members.map((member) => sql`(${member.link})`))}`;
+  const closedCollection = new ClosedCollection(heldObjects, 1, sqlMembers, []);
+
+  const read = (statement: Sql) =>
+    runOn(memoryDatabase().open(), statement)
+      .map((held) => [held.object, held.link])
+      .toSorted();
+
+  it("gives the links of each member alone", () => {
+    expect(read(closedCollection.sqlLinks(sqlLinksOfHeld))).toEqual(members.flatMap(linksOf).toSorted());
+  });
+
+  it("gives the closure of each member alone", async () => {
+    const closures = await Promise.all(members.map(closureOf));
+    expect(read(closedCollection.sqlClosures(sqlLinksOfHeld))).toEqual(closures.flat().toSorted());
+  });
+});

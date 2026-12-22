@@ -1,31 +1,52 @@
 import { DecodedObject, tryDecodeObject } from "./decoded-object.ts";
 import type { Blob, Link } from "./link.ts";
-import { blobAt, type Reader, readBlob } from "./reader.ts";
+import { AbsentBlob, type BlobsInHand, blobAt, blobInHandAt, type Reader } from "./reader.ts";
 
-export let readerOfObject: (object: TaggedObject) => Reader;
+export let linkedBlobsOfObject: (object: TaggedObject) => LinkedBlobs;
 
 /**
  * - why: a blob reached by one path may link to what only another path gives, and a link names the same bytes
- *   whatever gives them, so an object reads all of its closure from one reader.
- * - why: not exported from this package, as it reads any blob that the readers of its objects give, in the
- *   closure of those objects or not.
+ *   whatever gives them, so an object reads all of its closure from one `LinkedBlobs`.
+ * - why: not exported from this package, as it reads any blob that it is given or its readers give, in the
+ *   closure of an object or not.
  */
-export class HeldBlobs implements Reader {
-  readonly #blobs: ReadonlyMap<Link<unknown>, Blob>;
-  readonly #readers: readonly Reader[];
+export class LinkedBlobs {
+  readonly #inHand: ReadonlySet<BlobsInHand>;
+  readonly #readers: ReadonlySet<Reader>;
 
-  constructor(blobs: Iterable<Blob>, readers: Iterable<Reader> = []) {
-    const heldBlobs = Array.from(blobs);
-    this.#blobs = new Map(heldBlobs.map((blob) => [blob.link, blob]));
-    this.#readers = [
-      ...heldBlobs.flatMap((blob) => (blob instanceof TaggedObject ? [readerOfObject(blob)] : [])),
-      ...readers,
-    ];
+  constructor(inHand: Iterable<BlobsInHand>, readers: Iterable<Reader>) {
+    this.#inHand = new Set(inHand);
+    this.#readers = new Set(readers);
   }
 
-  async get(link: Link<unknown>): Promise<Blob | undefined> {
-    const heldBlob = this.#blobs.get(link);
-    if (heldBlob !== undefined) return heldBlob;
+  static holding(blob: Blob): LinkedBlobs {
+    const held = new LinkedBlobs([new Map([[blob.link, blob]])], []);
+    return blob instanceof TaggedObject ? LinkedBlobs.joined([held, linkedBlobsOfObject(blob)]) : held;
+  }
+
+  static joined(parts: readonly LinkedBlobs[]): LinkedBlobs {
+    return new LinkedBlobs(
+      parts.flatMap((part) => [...part.#inHand]),
+      parts.flatMap((part) => [...part.#readers]),
+    );
+  }
+
+  async read(link: Link<unknown>): Promise<Blob> {
+    const blob = this.#blobInHandAt(link) ?? (await this.#blobReadAt(link));
+    if (blob === undefined) throw new AbsentBlob(link);
+    const object = tryDecodeObject(blob);
+    return object === undefined ? blob : new TaggedObject(object, this);
+  }
+
+  #blobInHandAt(link: Link<unknown>): Blob | undefined {
+    for (const inHand of this.#inHand) {
+      const blob = blobInHandAt(inHand, link);
+      if (blob !== undefined) return blob;
+    }
+    return undefined;
+  }
+
+  async #blobReadAt(link: Link<unknown>): Promise<Blob | undefined> {
     for (const reader of this.#readers) {
       const blob = await blobAt(reader, link);
       if (blob !== undefined) return blob;
@@ -36,32 +57,28 @@ export class HeldBlobs implements Reader {
 
 export class TaggedObject extends DecodedObject {
   declare readonly link: Link<TaggedObject>;
-  readonly #linkedBlobs: Reader;
+  readonly #linkedBlobs: LinkedBlobs;
 
-  constructor(source: Blob, linkedBlobs: Reader) {
+  constructor(source: Blob, linkedBlobs: LinkedBlobs);
+  constructor(source: Blob, inHand: BlobsInHand, ...readers: readonly Reader[]);
+  constructor(source: Blob, linkedBlobs: LinkedBlobs | BlobsInHand, ...readers: readonly Reader[]) {
     super(source);
-    this.#linkedBlobs = linkedBlobs;
+    this.#linkedBlobs = linkedBlobs instanceof LinkedBlobs ? linkedBlobs : new LinkedBlobs([linkedBlobs], readers);
   }
 
   async readLinkedBlob(link: Link<unknown>): Promise<Blob> {
     if (!this.links.includes(link)) throw new Error(`${this.link} does not link to ${link}`);
-    return readTaggedBlob(this.#linkedBlobs, link);
+    return this.#linkedBlobs.read(link);
   }
 
   static {
-    readerOfObject = (object) => object.#linkedBlobs;
+    linkedBlobsOfObject = (object) => object.#linkedBlobs;
   }
 }
 
-export async function readTaggedBlob(reader: Reader, link: Link<unknown>): Promise<Blob> {
-  const blob = await readBlob(reader, link);
-  const object = tryDecodeObject(blob);
-  return object === undefined ? blob : new TaggedObject(object, reader);
-}
-
 /**
- * why: refused, as an object made of the bytes and an empty reader would hide that whoever gave them left out what
- * reads the blobs they link to.
+ * why: refused, as an object made of the bytes with nothing in hand and no reader would hide that whoever gave them
+ * left out what reads the blobs they link to.
  */
 export const refusalOfObjectBytes = (blob: Blob): Error =>
   new Error(`${blob.link} is an object, and is given as bytes with nothing that reads what it links to`);

@@ -1,6 +1,6 @@
 import { type DecodedObject, tryDecodeObject } from "./decoded-object.ts";
 import type { Blob, Link } from "./link.ts";
-import { AbsentBlob, type Reader } from "./reader.ts";
+import { AbsentBlob, type BlobsInHand } from "./reader.ts";
 import { TaggedObject } from "./tagged-object.ts";
 
 type LinkOfObject<O> = readonly [object: O, targetLink: Link<unknown>];
@@ -23,7 +23,7 @@ function* collectClosure<O extends DecodedObject>(
   return blobs;
 }
 
-export class Closure implements Reader {
+export class Closure implements BlobsInHand {
   readonly root: TaggedObject;
   readonly #blobs: ReadonlyMap<Link<unknown>, Blob>;
 

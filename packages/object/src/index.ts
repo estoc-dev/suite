@@ -27,7 +27,7 @@ export {
 } from "./object.ts";
 export { objectFormat } from "./object-format.ts";
 export type { Problem } from "./problem.ts";
-export { AbsentBlob, blobAt, type Reader, readBlob } from "./reader.ts";
+export { AbsentBlob, type BlobsInHand, blobAt, type Reader } from "./reader.ts";
 export { type DataOf, encodeSchema, type FieldValuesOf, type Schema, SchemaObject, schemaRoot } from "./schema.ts";
 export { encodedOrderOf, type SetValue, setOf } from "./set.ts";
 export { TaggedObject } from "./tagged-object.ts";

@@ -1,5 +1,5 @@
 import { type Blob, blobAt, type Link, Reference, readObject, TaggedObject } from "@estoc/object";
-import { type Batch, joinedReader, readBlobsToPut, readUnheldBlobs } from "./batch.ts";
+import { type Batch, readBlobsToPut, readUnheldBlobs } from "./batch.ts";
 import type { BlobsBackend } from "./blobs-backend.ts";
 import type { SqliteConnection } from "./sqlite.ts";
 
@@ -74,7 +74,7 @@ class StoreSnapshot implements Snapshot {
     const receivedBlobs = await readUnheldBlobs([object], (target) =>
       this.#backend.hasAtRevision(this.revision, target),
     );
-    return new TaggedObject(object, joinedReader(new Map(receivedBlobs.map((blob) => [blob.link, blob])), this));
+    return new TaggedObject(object, new Map(receivedBlobs.map((blob) => [blob.link, blob])), this);
   }
 }
 

@@ -10,7 +10,7 @@ export interface SharedBlobs extends Reader {
   isKnownToHold(link: Link<unknown>): boolean | Promise<boolean>;
 }
 
-export const noSharedBlobs: SharedBlobs = { get: () => undefined, isKnownToHold: () => false };
+export const noSharedBlobs: SharedBlobs = { get: async () => undefined, isKnownToHold: () => false };
 
 async function readUnsharedBlobs(root: TaggedObject, sharedBlobs: SharedBlobs): Promise<Blob[]> {
   const blobs = new Map<Link<unknown>, Blob>([[root.link, root]]);
@@ -36,6 +36,5 @@ export function decodeMessage<F extends SchemaObject>(
   sharedBlobs: Reader,
 ): DataObject<F> {
   const attachments = decodeBundle(message);
-  const blobs: Reader = { get: (link) => attachments.get(link) ?? sharedBlobs.get(link) };
-  return new DataObject(new TaggedObject(attachments.root, blobs), schema);
+  return new DataObject(new TaggedObject(attachments.root, attachments, sharedBlobs), schema);
 }

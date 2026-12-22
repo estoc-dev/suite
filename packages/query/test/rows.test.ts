@@ -2,6 +2,7 @@ import {
   AbsentBlob,
   BareLink,
   Blob,
+  type BlobsInHand,
   Closure,
   type DataObject,
   type DataOf,
@@ -1563,7 +1564,7 @@ describe("rows declared", () => {
 
   describe("at a link", () => {
     /** why: an object among the blobs is given with its closure, and a blob given itself is read before one of a closure. */
-    const readerOf = async (...blobs: readonly Blob[]): Promise<Reader> => {
+    const blobsInHand = async (...blobs: readonly Blob[]): Promise<BlobsInHand> => {
       const held = new Map<Link<unknown>, Blob>();
       for (const blob of blobs)
         if (blob instanceof TaggedObject)
@@ -1581,7 +1582,7 @@ describe("rows declared", () => {
     const functionWrittenAs = (declared: RowsOfAnyFields, data: ValueMap) =>
       new Blob(objectFormat.encode(new ObjectValue(functionOf(declared).object.schema.link, data)));
     const declaredBy = async (blob: Blob, ...others: readonly Blob[]) =>
-      readCollection(new TaggedObject(new Blob(blob.bytes), await readerOf(...others)));
+      readCollection(new TaggedObject(new Blob(blob.bytes), await blobsInHand(...others)));
     const linkOfBlob = ({ link }: Blob) => new BareLink(link);
 
     const aParcel = encodeObject(parcel, { at: 1, to: Reference.fromBlob(parcel), note: "", stops: [] });
@@ -1642,14 +1643,14 @@ describe("rows declared", () => {
       const linksRead: Link<unknown>[] = [];
       const { blobs } = await Closure.readFrom(united.query.object);
       const reader: Reader = {
-        get: (link) => {
+        get: async (link) => {
           linksRead.push(link);
           return link === late.query.object.link ? undefined : blobs.get(link);
         },
       };
-      await expect(readCollection(new TaggedObject(new Blob(united.query.object.bytes), reader))).rejects.toThrow(
-        `no blob is given for ${late.query.object.link}`,
-      );
+      await expect(
+        readCollection(new TaggedObject(new Blob(united.query.object.bytes), new Map(), reader)),
+      ).rejects.toThrow(`no blob is given for ${late.query.object.link}`);
       const readsAtRefusal = linksRead.length;
       await new Promise((resolve) => setTimeout(resolve));
       expect(linksRead).toHaveLength(readsAtRefusal);

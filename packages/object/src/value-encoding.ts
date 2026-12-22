@@ -3,7 +3,7 @@ import { CborMap, type CborValue } from "./cbor.ts";
 import { linkTag } from "./decoded-object.ts";
 import { digestOf, linkOf } from "./link.ts";
 import { describeProblems, type Problem } from "./problem.ts";
-import type { Reader } from "./reader.ts";
+import type { LinkedBlobs } from "./tagged-object.ts";
 import { BareLink, hasLoneSurrogate, isInteger, isMap, Reference, type Value, type ValueMap } from "./value.ts";
 
 function integerOf(value: number | bigint): number {
@@ -47,7 +47,7 @@ export class UnreadableData extends Error {
   }
 }
 
-function dataValueOf(value: CborValue, linkedBlobs: Reader, path: Problem["path"]): Value {
+function dataValueOf(value: CborValue, linkedBlobs: LinkedBlobs, path: Problem["path"]): Value {
   if (Array.isArray(value)) return value.map((item, index) => dataValueOf(item, linkedBlobs, [...path, String(index)]));
   if (value instanceof CborMap) return dataMapOf(value, linkedBlobs, path);
   try {
@@ -57,7 +57,7 @@ function dataValueOf(value: CborValue, linkedBlobs: Reader, path: Problem["path"
   }
 }
 
-function singleValueOf(value: CborValue, linkedBlobs: Reader): Value {
+function singleValueOf(value: CborValue, linkedBlobs: LinkedBlobs): Value {
   if (typeof value === "boolean" || typeof value === "string" || value instanceof Uint8Array) return value;
   if (typeof value === "number" || typeof value === "bigint") return integerOf(value);
   if (value instanceof Tag && value.tag === linkTag) return new Reference(linkOf(value.contents), linkedBlobs);
@@ -66,7 +66,7 @@ function singleValueOf(value: CborValue, linkedBlobs: Reader): Value {
 }
 
 /** why: a link read of the data of an object is read of what the object reads, so that data written again holds what it held. */
-export function dataMapOf(map: CborMap, linkedBlobs: Reader, path: Problem["path"] = []): ValueMap {
+export function dataMapOf(map: CborMap, linkedBlobs: LinkedBlobs, path: Problem["path"] = []): ValueMap {
   return Object.fromEntries(
     map.entries.map(([key, value]) => {
       if (typeof key !== "string") throw new UnreadableData({ path, message: "the keys of a map are strings" });

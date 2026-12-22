@@ -374,7 +374,7 @@ describe("the ends of a channel that are given the blobs that both hold", () => 
   const pair = encodeObject(pairSchema, { left: 1, right: 2 });
   const sharedBlobsOf = (...blobs: readonly Blob[]): SharedBlobs => {
     const held = new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
-    return { get: (link) => held.get(link), isKnownToHold: (link) => held.has(link) };
+    return { get: async (link) => held.get(link), isKnownToHold: (link) => held.has(link) };
   };
   const attachedLinks = (message: Uint8Array | undefined, links: readonly Link<unknown>[]) => {
     const attachments = message && decodeBundle(message);
@@ -408,7 +408,7 @@ describe("the ends of a channel that are given the blobs that both hold", () => 
     const sentCalls: Uint8Array[] = [];
     answerCalls(far, [sumAnswer]);
     const caller = new Caller(channelNoting(near, sentCalls), {
-      get: (link) => (link === pair.link ? pair : undefined),
+      get: async (link) => (link === pair.link ? pair : undefined),
       isKnownToHold: () => false,
     });
     expect((await caller.call(sumCall, { pair: Reference.fromBlob(pair) })).data).toEqual({ sum: 3 });
@@ -419,7 +419,7 @@ describe("the ends of a channel that are given the blobs that both hold", () => 
     const [near, far] = channelEnds();
     let isFailing = true;
     answerCalls(far, [halfAnswer], {
-      get: () => undefined,
+      get: async () => undefined,
       isKnownToHold() {
         if (isFailing) throw new Error("the blobs cannot be read");
         return false;

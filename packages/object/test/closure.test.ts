@@ -21,14 +21,14 @@ const pair = encodeSchema({ title: "Pair", fields: { a: { type: "link" }, b: { t
 const group = encodeSchema({ title: "Group", fields: { members: { type: "set", items: { type: "link" } } } });
 const pointerTo = (link: Link<unknown>) =>
   new Blob(objectFormat.encode(new ObjectValue(pointer.link, { to: new BareLink(link) })));
-const readerOf = (...blobs: Blob[]) => new Map(blobs.map((blob) => [blob.link, blob] as const));
+const blobsInHand = (...blobs: Blob[]) => new Map(blobs.map((blob) => [blob.link, blob] as const));
 
 const elsewhere = pointerTo(pointer.link);
 const text = new Blob(new TextEncoder().encode(`see ${elsewhere.link}`));
 const inner = pointerTo(text.link);
 const outer = pointerTo(inner.link);
-const reader = readerOf(outer, inner, text, elsewhere, pointer, schemaRoot);
-const readOuter = new TaggedObject(outer, reader);
+const inHand = blobsInHand(outer, inner, text, elsewhere, pointer, schemaRoot);
+const readOuter = new TaggedObject(outer, inHand);
 const linksOfOuter = new Set([outer, inner, text, pointer, schemaRoot].map(({ link }) => link));
 
 describe("the closure of an object", () => {
@@ -49,14 +49,14 @@ describe("the closure of an object", () => {
     // why: written out by hand, as nothing in the package writes data that is not a map of fields.
     const linkHex = (link: Link<unknown>) => `da656f66215820${link.slice("sha256:".length)}`;
     const listing = new Blob(hexToBytes(`da656f663f82${linkHex(pointer.link)}81${linkHex(inner.link)}`));
-    const closure = await Closure.readFrom(new TaggedObject(listing, reader));
+    const closure = await Closure.readFrom(new TaggedObject(listing, inHand));
     expect(new Set(closure.blobs.keys())).toEqual(
       new Set([listing, inner, text, pointer, schemaRoot].map(({ link }) => link)),
     );
   });
 
   it("is refused where the object reads no blob for a link in it, by an error that has the link", async () => {
-    const reading = Closure.readFrom(new TaggedObject(outer, readerOf(pointer, schemaRoot)));
+    const reading = Closure.readFrom(new TaggedObject(outer, blobsInHand(pointer, schemaRoot)));
     await expect(reading).rejects.toBeInstanceOf(AbsentBlob);
     await expect(reading).rejects.toMatchObject({ link: inner.link });
   });
@@ -69,7 +69,7 @@ describe("the closure of an object", () => {
 describe("the closure read of an object", () => {
   const pointerHolding = (blob: Blob) => encodeObject(pointer, { to: Reference.fromBlob(blob) });
   const heldOuter = pointerHolding(pointerHolding(text));
-  const readingNothing = (object: Blob) => new TaggedObject(object, readerOf());
+  const readingNothing = (object: Blob) => new TaggedObject(object, blobsInHand());
 
   it("holds what an object read of those blobs holds, where the links of the object are made of blobs", async () => {
     const closure = await Closure.readFrom(heldOuter);
@@ -85,7 +85,7 @@ describe("the closure read of an object", () => {
         [inner, text, pointer, schemaRoot].map(({ bytes }) => new Blob(bytes)),
       ),
     "made of objects read of what holds more than the closure": async () =>
-      new Closure(readOuter, [new TaggedObject(inner, reader), text, pointer, schemaRoot]),
+      new Closure(readOuter, [new TaggedObject(inner, inHand), text, pointer, schemaRoot]),
   };
 
   describe.for(Object.entries(closuresOfOuter))("%s", ([, closureOfOuter]) => {
@@ -99,9 +99,9 @@ describe("the closure read of an object", () => {
   });
 
   it("gives its root as one that reads the closure, and not what the object was read of", async () => {
-    const closingReader = readerOf(...reader.values());
-    const closure = await Closure.readFrom(new TaggedObject(outer, closingReader));
-    closingReader.clear();
+    const emptied = blobsInHand(...inHand.values());
+    const closure = await Closure.readFrom(new TaggedObject(outer, emptied));
+    emptied.clear();
     const innerHeld = await closure.root.readLinkedBlob(inner.link);
     assert.instanceOf(innerHeld, TaggedObject);
     expect((await innerHeld.readLinkedBlob(text.link)).bytes).toEqual(text.bytes);
@@ -120,8 +120,8 @@ describe("the closure read of an object", () => {
 
   const [left, right] = [new Blob(Uint8Array.of(1)), new Blob(Uint8Array.of(2))];
   const objectWithBoth = encodeObject(pair, { a: Reference.fromBlob(left), b: Reference.fromBlob(right) });
-  const objectWithLeft = new TaggedObject(objectWithBoth, readerOf(left, pair, schemaRoot));
-  const objectWithRight = new TaggedObject(objectWithBoth, readerOf(right, pair, schemaRoot));
+  const objectWithLeft = new TaggedObject(objectWithBoth, blobsInHand(left, pair, schemaRoot));
+  const objectWithRight = new TaggedObject(objectWithBoth, blobsInHand(right, pair, schemaRoot));
 
   it.each([
     [
@@ -179,7 +179,7 @@ describe("the closure read of an object", () => {
 
 describe("a closure made of an object and blobs at hand", () => {
   it("holds those the object links to and theirs in turn, and leaves out the rest", () => {
-    const closure = new Closure(readOuter, reader.values());
+    const closure = new Closure(readOuter, inHand.values());
     expect(new Set(closure.blobs.keys())).toEqual(linksOfOuter);
   });
 
@@ -190,7 +190,7 @@ describe("a closure made of an object and blobs at hand", () => {
   });
 
   it("gives its root as one that reads the blobs at hand, where the object reads none of them", async () => {
-    const { root } = new Closure(new TaggedObject(outer, readerOf()), reader.values());
+    const { root } = new Closure(new TaggedObject(outer, blobsInHand()), inHand.values());
     expect((await root.readLinkedBlob(inner.link)).bytes).toEqual(inner.bytes);
   });
 });

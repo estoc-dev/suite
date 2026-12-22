@@ -29,12 +29,12 @@ async function expectFramedBody(object: TaggedObject): Promise<void> {
   const blobs = new Closure(object, [markdownBodySchema, schemaRoot]);
   let isClosed = false;
   const source: Reader = {
-    get(link) {
+    async get(link) {
       if (isClosed) throw new Error("the source is closed");
       return blobs.get(link);
     },
   };
-  const { reading } = await readRendering(new TaggedObject(object, source));
+  const { reading } = await readRendering(new TaggedObject(object, new Map(), source));
   assert(reading?.kind === "read");
   expect(reading.renderer).toBe(bodyRenderer);
   const framedBody = reading.value;

@@ -1,12 +1,12 @@
 import {
   AbsentBlob,
   Blob,
+  type BlobsInHand,
   DataObject,
   digestOf,
   encodeObject,
   ObjectValue,
   objectFormat,
-  type Reader,
   Reference,
   TaggedObject,
   type ValueMap,
@@ -44,7 +44,7 @@ import {
 } from "./fixtures.ts";
 
 const { identities, keys, signatures } = identityKit;
-const verifySignature = async (blob: Blob, blobs: Reader | Promise<Reader> = new Map()) =>
+const verifySignature = async (blob: Blob, blobs: BlobsInHand | Promise<BlobsInHand> = new Map()) =>
   signatures.verify(new DataObject(new TaggedObject(blob, await blobs), signatureSchema));
 
 const signer = (scheme: CurveScheme, fill = 1) => SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
@@ -320,7 +320,7 @@ describe("what a signature signs", () => {
 });
 
 describe("the implementation of the signature schema", () => {
-  const read = async (blob: Blob, blobs: Reader | Promise<Reader> = new Map()) =>
+  const read = async (blob: Blob, blobs: BlobsInHand | Promise<BlobsInHand> = new Map()) =>
     signatures.implementation.read(new DataObject(new TaggedObject(blob, await blobs), signatureSchema));
 
   it("reads a signature as verifying it does", async () => {

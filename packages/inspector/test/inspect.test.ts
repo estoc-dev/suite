@@ -189,8 +189,13 @@ describe("a reader that fails as the schema is read", () => {
   it("fails the inspection, which reads the object once the reader gives the schema", async () => {
     const closed = new Error("the channel closed before the reply");
     let reads = 0;
-    const closing: Reader = { get: (link) => (++reads === 1 ? Promise.reject(closed) : closure.get(link)) };
-    const read = new TaggedObject(note, closing);
+    const closing: Reader = {
+      async get(link) {
+        if (++reads === 1) throw closed;
+        return closure.get(link);
+      },
+    };
+    const read = new TaggedObject(note, new Map(), closing);
     await expect(inspectObject(read)).rejects.toBe(closed);
     expect(await inspectObject(read)).toEqual(note);
   });

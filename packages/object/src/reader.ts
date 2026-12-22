@@ -1,8 +1,12 @@
 import type { Blob, Link } from "./link.ts";
 
-/** must: what reads from a reader asks `blobAt` or `readBlob`, which refuse a blob that the link does not name. */
+/** must: what reads from a reader asks `blobAt`, which refuses a blob that the link does not name. */
 export interface Reader {
-  get(link: Link<unknown>): Blob | undefined | Promise<Blob | undefined>;
+  get(link: Link<unknown>): Promise<Blob | undefined>;
+}
+
+export interface BlobsInHand {
+  get(link: Link<unknown>): Blob | undefined;
 }
 
 export class AbsentBlob extends Error {
@@ -15,14 +19,18 @@ export class AbsentBlob extends Error {
   }
 }
 
+function refuseUnlessNamed(blob: Blob | undefined, link: Link<unknown>): void {
+  if (blob !== undefined && blob.link !== link) throw new Error(`the blob given for ${link} is another blob`);
+}
+
 export async function blobAt(reader: Reader, link: Link<unknown>): Promise<Blob | undefined> {
   const blob = await reader.get(link);
-  if (blob !== undefined && blob.link !== link) throw new Error(`the blob given for ${link} is another blob`);
+  refuseUnlessNamed(blob, link);
   return blob;
 }
 
-export async function readBlob(reader: Reader, link: Link<unknown>): Promise<Blob> {
-  const blob = await blobAt(reader, link);
-  if (blob === undefined) throw new AbsentBlob(link);
+export function blobInHandAt(inHand: BlobsInHand, link: Link<unknown>): Blob | undefined {
+  const blob = inHand.get(link);
+  refuseUnlessNamed(blob, link);
   return blob;
 }

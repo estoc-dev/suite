@@ -6,11 +6,10 @@ import {
   encodeObject,
   type Link,
   type Reader,
-  readBlob,
+  Reference,
   type SchemaObject,
   schemaRoot,
   TaggedObject,
-  tryDecodeObject,
   type ValueMap,
 } from "@estoc/object";
 import { integer, link, optional, schema, string } from "@estoc/schema";
@@ -23,21 +22,15 @@ export const entriesOf = (count: number) =>
   Array.from({ length: count }, (_, index) => ({ name: `entry ${index}`, count: index }));
 
 export function readerOf(...blobs: readonly Blob[]): Reader {
-  return new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
-}
-
-/** why: a blob that is an object reads its closure of the reader, as one that a client reads of the store does. */
-export async function readStoreBlob(reader: Reader, link: Link<unknown>): Promise<Blob> {
-  const blob = await readBlob(reader, link);
-  const object = tryDecodeObject(blob);
-  return object === undefined ? blob : new TaggedObject(object, reader);
+  const held = new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
+  return { get: async (link) => held.get(link) };
 }
 
 type BlobSource = Pick<PlaceSource, "readBlob">;
 
 type SnapshotSource = Pick<PlaceSource, "snapshot" | "snapshotAt">;
 
-const blobSourceOf = (reader: Reader): BlobSource => ({ readBlob: (link) => readStoreBlob(reader, link) });
+const blobSourceOf = (reader: Reader): BlobSource => ({ readBlob: (link) => new Reference(link, reader).read() });
 
 export interface GivenList {
   readonly description: ListDescription;
@@ -185,12 +178,12 @@ export function sourceWithActions<S extends BlobSource>(
       const action = actions.find(({ requestSchema }) => requestSchema.link === request.type);
       if (action === undefined) throw new Error("no action takes that request");
       const { result, commits } = await action.perform(new DataObject(request, action.requestSchema).data);
-      const resultSchemaBlobs = readerOf(action.resultSchema, schemaRoot);
-      const replyBlobs: Reader = {
-        get: async (link) => (await resultSchemaBlobs.get(link)) ?? blobIfHeld(source, link),
-      };
+      const resultSchemaBlobs = new Map<Link<unknown>, Blob>(
+        [action.resultSchema, schemaRoot].map((blob) => [blob.link, blob]),
+      );
+      const sourceBlobs: Reader = { get: (link) => blobIfHeld(source, link) };
       const encodedResult = encodeObject(action.resultSchema, action.resultSchema.validate(result));
-      return { result: new TaggedObject(encodedResult, replyBlobs), commits };
+      return { result: new TaggedObject(encodedResult, resultSchemaBlobs, sourceBlobs), commits };
     },
   };
 }

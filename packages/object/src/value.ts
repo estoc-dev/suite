@@ -1,7 +1,7 @@
 import { tryDecodeObject } from "./decoded-object.ts";
 import { type Blob, isLink, type Link } from "./link.ts";
 import type { Reader } from "./reader.ts";
-import { HeldBlobs, readTaggedBlob, refusalOfObjectBytes, TaggedObject } from "./tagged-object.ts";
+import { LinkedBlobs, refusalOfObjectBytes, TaggedObject } from "./tagged-object.ts";
 
 /**
  * - why: CBOR marks a link with a tag, so in memory it is a value of its own, and a string or bytes
@@ -18,28 +18,28 @@ export class BareLink {
   }
 }
 
-let readerOf: (reference: Reference<unknown>) => Reader;
+let linkedBlobsOf: (reference: Reference<unknown>) => LinkedBlobs;
 
 export class Reference<T> extends BareLink {
   declare readonly link: Link<T>;
-  readonly #reader: Reader;
+  readonly #linkedBlobs: LinkedBlobs;
 
-  constructor(link: Link<T>, reader: Reader) {
+  constructor(link: Link<T>, reader: Reader | LinkedBlobs) {
     super(link);
-    this.#reader = reader;
+    this.#linkedBlobs = reader instanceof LinkedBlobs ? reader : new LinkedBlobs([], [reader]);
   }
 
   static fromBlob<T>(blob: Blob & { readonly link: Link<T> }): Reference<T> {
     if (!(blob instanceof TaggedObject) && tryDecodeObject(blob) !== undefined) throw refusalOfObjectBytes(blob);
-    return new Reference(blob.link, new HeldBlobs([blob]));
+    return new Reference(blob.link, LinkedBlobs.holding(blob));
   }
 
   read(): Promise<Blob> {
-    return readTaggedBlob(this.#reader, this.link);
+    return this.#linkedBlobs.read(this.link);
   }
 
   static {
-    readerOf = (reference) => reference.#reader;
+    linkedBlobsOf = (reference) => reference.#linkedBlobs;
   }
 }
 
@@ -102,8 +102,8 @@ export function* linksIn(value: Value): Generator<Link<unknown>> {
   for (const { link } of collectLinks(value)) yield link;
 }
 
-export function* collectReaders(value: Value): Generator<Reader> {
-  for (const link of collectLinks(value)) if (link instanceof Reference) yield readerOf(link);
+export function* collectLinkedBlobs(value: Value): Generator<LinkedBlobs> {
+  for (const link of collectLinks(value)) if (link instanceof Reference) yield linkedBlobsOf(link);
 }
 
 /**
@@ -111,8 +111,8 @@ export function* collectReaders(value: Value): Generator<Reader> {
  * do not, so the member reads those of them all. Only a link is merged, as the set of a schema holds no
  * array or map.
  */
-export function mergeReaders(item: Value, sameItem: Value): Value {
+export function mergeLinkedBlobs(item: Value, sameItem: Value): Value {
   return item instanceof Reference && sameItem instanceof Reference
-    ? new Reference(item.link, new HeldBlobs([], [readerOf(item), readerOf(sameItem)]))
+    ? new Reference(item.link, LinkedBlobs.joined([linkedBlobsOf(item), linkedBlobsOf(sameItem)]))
     : item;
 }

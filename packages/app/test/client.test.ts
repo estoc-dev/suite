@@ -150,7 +150,7 @@ describe("a client of a runtime", () => {
     const list = listOf(committedBlobs.linkRows(), "Links to Blobs", [ascending("link")]);
     const queryable = await queryableOfNote();
     const committed = await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(committedBlobs);
-    const { rows } = await (await snapshotOf(queryable, appListing([list]))).rowsOf(list, 0, 10);
+    const { rows } = await (await snapshotOf(queryable, appListing([list]))).pageOf(list, 0, 10);
     const linked = await Promise.all(
       rows.map(async (row) => new DataObject(await readObject(row.data.link), committedBlobSchema)),
     );
@@ -173,7 +173,7 @@ describe("a client of a runtime", () => {
       [ascending("left")],
     );
     const snapshot = await snapshotOf(await queryableOfNote(), appListing([matched, unmatched]));
-    const matchedPage = await snapshot.rowsOf(matched, 0, 10);
+    const matchedPage = await snapshot.pageOf(matched, 0, 10);
     expect(matchedPage.rows).toHaveLength(noteBlobs.length);
     for (const row of matchedPage.rows) {
       const { left, right } = row.data;
@@ -181,7 +181,7 @@ describe("a client of a runtime", () => {
       const linkRow = new DataObject(await readObject(right), heldLinks.rowSchema);
       expect(linkRow.data.link.link).toBe(new DataObject(await readObject(left), committedBlobSchema).data.blob.link);
     }
-    const unmatchedPage = await snapshot.rowsOf(unmatched, 0, 10);
+    const unmatchedPage = await snapshot.pageOf(unmatched, 0, 10);
     expect(unmatchedPage.rows.map(({ data }) => data.right)).toEqual(noteBlobs.map(() => undefined));
   });
 
@@ -624,7 +624,7 @@ describe("a client of a runtime that is given the list of an index", () => {
 
   it("reads the rows of the list it is given as objects of the schema of the list, with the start and the row count of their page", async () => {
     const snapshot = await snapshotOf(await queryableRecording("b", "c", "a"), notesApp);
-    const page = await snapshot.rowsOf(notesList, -2, 2);
+    const page = await snapshot.pageOf(notesList, -2, 2);
     expect(page).toMatchObject({ start: 1, rowCount: 3 });
     expect(page.rows.map(({ schema, data }) => [schema.link, data.text])).toEqual([
       [notedTextSchema.link, "b"],
@@ -646,11 +646,11 @@ describe("a client of a runtime that is given the list of an index", () => {
     const queryable = await queryableRecording("b", "c");
     const client = clientOf(queryable, notesApp);
     const snapshot = await client.snapshot();
-    const earlier = await snapshot.rowsOf(notesList, 1, 1);
+    const earlier = await snapshot.pageOf(notesList, 1, 1);
     expect(textsIn(earlier.rows)).toEqual(["c"]);
     await recordNotes(queryable, "a");
-    expect(textsIn((await (await client.snapshot()).rowsOf(notesList, 1, 1)).rows)).toEqual(["b"]);
-    expect(await snapshot.rowsOf(notesList, 1, 1)).toEqual(earlier);
+    expect(textsIn((await (await client.snapshot()).pageOf(notesList, 1, 1)).rows)).toEqual(["b"]);
+    expect(await snapshot.pageOf(notesList, 1, 1)).toEqual(earlier);
   });
 
   it("reads a page of it without the rows of what the index fails on", async () => {

@@ -176,7 +176,7 @@ async function cardsOfOneIdentity(pagesOrigin: string, names: readonly [earlier:
   });
   const client = new Client(channel);
   await makeCardAtCarrier(client, carrierOrigin, names[0]);
-  const [earlier] = (await (await client.snapshot()).rowsOf(writtenCardsList, 0)).rows;
+  const [earlier] = (await (await client.snapshot()).pageOf(writtenCardsList, 0)).rows;
   assert.exists(earlier);
   const actor = earlier.data.signedIdentity;
   const { mailboxOffer } = (await client.perform(fetchMailboxOffer, { origin: carrierOrigin })).result.data;

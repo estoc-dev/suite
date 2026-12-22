@@ -24,7 +24,7 @@ export interface Page extends Omit<RowPage, "rows"> {
 export interface PagedSnapshot {
   readonly revision: number;
   page(list: string, start: number, limit?: number): Promise<Page>;
-  rowsOf<F extends SchemaObject>(list: List<F>, start: number, limit?: number): Promise<RowPage<F>>;
+  pageOf<F extends SchemaObject>(list: List<F>, start: number, limit?: number): Promise<RowPage<F>>;
   objectsOf(schema: SchemaObject, start: number, limit: number): Promise<LinkPage>;
   schemas(start: number, limit: number): Promise<LinkPage>;
   sourcesOf(target: Blob, start: number, limit: number): Promise<LinkPage>;
@@ -55,7 +55,7 @@ export class RemoteSnapshot implements PagedSnapshot {
     return { ...rest, rows: await Promise.all(rows.map((row) => readObject(row))) };
   }
 
-  async rowsOf<F extends SchemaObject>(list: List<F>, start: number, limit?: number): Promise<RowPage<F>> {
+  async pageOf<F extends SchemaObject>(list: List<F>, start: number, limit?: number): Promise<RowPage<F>> {
     const { rows, ...rest } = await this.page(list.name, start, limit);
     return { ...rest, rows: rows.map((row) => new DataObject(row, list.rowSchema)) };
   }

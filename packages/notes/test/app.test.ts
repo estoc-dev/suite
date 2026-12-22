@@ -43,7 +43,7 @@ describe("a client of the notes app", () => {
     vi.setSystemTime(3_000);
     await client.perform(reviseNote, { note: milk, text: "milk, bread" });
 
-    const { rows, rowCount } = await (await client.snapshot()).rowsOf(notesList, -20, 20);
+    const { rows, rowCount } = await (await client.snapshot()).pageOf(notesList, -20, 20);
     expect(rowCount).toBe(2);
     expect(rows.map(({ data }) => [data.note, data.text])).toEqual([
       [eggs, "eggs"],

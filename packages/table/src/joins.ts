@@ -52,24 +52,19 @@ export function sqlRowsJoined(query: JoinedRows, statement: Statement): Sql {
 
 export function sqlRowsReached(query: ReachedRows, statement: Statement): Sql {
   const { left, field } = query;
-  const linkFollowed = sql`leftRow.${columnOf(field)}`;
-  const [joining, linkReached] =
-    query.of === "rowsJoinedAtLinksOf"
-      ? [sqlFollowing(linkFollowed, statement), linkHeld]
-      : [
-          sql`JOIN (${sqlClosuresLinkedAt(query, statement)}) closure ON closure.object = ${linkFollowed}`,
-          verbatim("closure.link"),
-        ];
+  const leftRows = statement.nameRows(left);
+  const links = verbatim("links");
   const columns = [
     ...columnsLinkedAt("left", left, leftRow),
-    sql`${linkReached} AS ${columnOf("right")}`,
+    sql`reached.link AS ${columnOf("right")}`,
     ...statement.keysOf(left.query.groupsRead, leftRow),
   ];
   return sql`
-    WITH linksOfOthers (object, link) AS (${sqlLinksOfOthers(query, statement)})
+    WITH links (object, link) AS (${sqlLinksReadBy(query, statement)})
     SELECT ${joined(columns, ", ")}
-    FROM ${statement.nameRows(left)} leftRow
-    ${joining}`;
+    FROM ${leftRows} leftRow
+    JOIN (${query.of === "rowsJoinedAtLinksOf" ? sql`SELECT object, link FROM ${links}` : sqlClosuresLinkedAt(leftRows, field, links)}) reached
+      ON reached.object = leftRow.${columnOf(field)}`;
 }
 
 export function sqlRowsJoinedBySame(query: RowsJoinedBySame, statement: Statement): Sql {
@@ -90,36 +85,27 @@ export function sqlRowsJoinedBySame(query: RowsJoinedBySame, statement: Statemen
       ON ${joined([...holdingSame, ...keys.conditions], " AND ")}`;
 }
 
-function sqlLinksOfOthers({ left, field }: ReachedRows, statement: Statement): Sql {
+function sqlLinksReadBy({ left, field }: ReachedRows, statement: Statement): Sql {
   const linksOfSchemas = collectSchemas(left).flatMap((schema) =>
     (tryDecodeObject(schema)?.links ?? []).map((link) => sql`(${schema.link}, ${link})`),
   );
   const linksOfBlobs = statement.blobsClosingLinksAt(left, field).map((blobs) => sqlLinksHeldIn(sql`(${blobs})`));
-  return joined([sql`VALUES ${joined(linksOfSchemas, ", ")}`, ...linksOfBlobs], " UNION ");
+  return joined(
+    [
+      sql`SELECT object, link FROM ${statement.nameTable(linksOfObjectsTable)}`,
+      sql`VALUES ${joined(linksOfSchemas, ", ")}`,
+      ...linksOfBlobs,
+    ],
+    " UNION ",
+  );
 }
 
-const linkHeld = sql`coalesce(held.link, heldOfOthers.link)`;
-
-/**
- * - why: an object holds the same links wherever it is read, so they are read of the others only where it is not held.
- * - why: not a union of what each gives, since what is followed would be named in both, and SQLite copies what is
- *   named into each place that reads it, and refuses too many copies.
- */
-const sqlFollowing = (link: Sql, statement: Statement): Sql => sql`
-  LEFT JOIN ${statement.nameTable(linksOfObjectsTable)} held ON held.object = ${link}
-  LEFT JOIN linksOfOthers heldOfOthers ON held.object IS NULL AND heldOfOthers.object = ${link}
-  WHERE ${linkHeld} IS NOT NULL`;
-
-function sqlClosuresLinkedAt({ left, field }: ReachedRows, statement: Statement): Sql {
-  const linkFollowed = sql`linking.${columnOf(field)}`;
-  // why: the links of each object hold its type, so a blob that holds no link is no object and has no closure.
-  return sql`
-    WITH RECURSIVE closure (object, link) AS (
-      SELECT ${linkFollowed}, ${linkFollowed} FROM ${statement.nameRows(left)} linking
-      ${sqlFollowing(linkFollowed, statement)}
-      UNION
-      SELECT closure.object, ${linkHeld} FROM closure
-      ${sqlFollowing(verbatim("closure.link"), statement)}
-    )
-    SELECT object, link FROM closure`;
-}
+// why: the links of each object hold its type, so a blob that holds no link in `links` is no object and has no closure.
+const sqlClosuresLinkedAt = (rows: Sql, field: string, links: Sql): Sql => sql`
+  WITH RECURSIVE closure (object, link) AS (
+    SELECT linking.${columnOf(field)}, linking.${columnOf(field)} FROM ${rows} linking
+      WHERE EXISTS (SELECT 1 FROM ${links} held WHERE held.object = linking.${columnOf(field)})
+    UNION
+    SELECT closure.object, held.link FROM closure JOIN ${links} held ON held.object = closure.link
+  )
+  SELECT object, link FROM closure`;

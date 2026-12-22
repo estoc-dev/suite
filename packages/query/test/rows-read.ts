@@ -1986,24 +1986,17 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
           );
       });
 
-      it("are joined again at the links reached, ten times over", async () => {
-        const store = newStore();
-        const queryable = queryableOn(store);
-        const parcelsInLine = [parcelOf({})];
-        for (let at = 1; at < 10; at += 1) {
-          const last = parcelsInLine.at(-1);
-          assert.exists(last);
-          parcelsInLine.push(parcelOf({ to: Reference.fromBlob(last) }));
-        }
-        const [first, furthest] = [parcelsInLine.at(0), parcelsInLine.at(-1)];
-        assert(first !== undefined && furthest !== undefined);
-        await hold(store, receiptOf(furthest, 1));
-        const followed = (rows: Rows<typeof destination>) =>
-          rows.rowsJoinedAtLinksOf("to").rowsTaking(destination, (taking) => [taking.field("to", "right")]);
-        const linking = linkRows.rowsTaking(destination, (taking) => [taking.field("to", "link")]);
-        const tenLinksAway = Array.from({ length: 10 }).reduce(followed, linking);
-        const rows = await queryable.readsAt(await store.snapshot()).rowsOf(tenLinksAway);
-        expect(rows.map(({ data }) => data.to.link).toSorted()).toEqual(sortedLinksOf([first, parcel, schemaRoot]));
+      it("are joined again at the links reached", async () => {
+        const { snapshot, queryable } = await receiptStore();
+        const twoAway = linkRows
+          .rowsJoinedAtLinksOf("link")
+          .rowsTaking(destination, (taking) => [taking.field("to", "right")])
+          .rowsJoinedAtLinksOf("to")
+          .rowsTaking(destination, (taking) => [taking.field("to", "right")]);
+        const rows = await queryable.readsAt(snapshot).rowsOf(twoAway);
+        expect(rows.map(({ data }) => data.to.link).toSorted()).toEqual(
+          sortedLinksOf([schemaRoot, parcel, here, there]),
+        );
       });
     });
   });

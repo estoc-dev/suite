@@ -1,5 +1,5 @@
 import { equalBytes } from "@noble/curves/utils.js";
-import { signingText } from "../signing-text.ts";
+import type { SigningText } from "../signing-text.ts";
 
 /**
  * - why: the framing belongs to the scheme, as a key kept in a chain wallet signs only in that
@@ -23,17 +23,9 @@ export interface PublicKey {
   readonly bytes: Uint8Array;
 }
 
-export function verify(
-  key: PublicKey,
-  digest: Uint8Array,
-  signature: Uint8Array,
-  signedIdentity?: Uint8Array,
-): boolean {
+export function verify(key: PublicKey, { text }: SigningText, signature: Uint8Array): boolean {
   const { scheme, bytes: publicKey } = key;
-  return (
-    publicKey.length === scheme.publicKeyLength &&
-    scheme.verify(signature, signingText(digest, signedIdentity), publicKey)
-  );
+  return publicKey.length === scheme.publicKeyLength && scheme.verify(signature, text, publicKey);
 }
 
 export function isSameKey(a: PublicKey, b: PublicKey): boolean {

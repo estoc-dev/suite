@@ -1,5 +1,5 @@
-import { ed25519, eip191, identityKit, solanaOffchain, verify } from "@estoc/identity";
-import { DataObject } from "@estoc/object";
+import { ed25519, eip191, identityKit, SigningText, solanaOffchain, verify } from "@estoc/identity";
+import { DataObject, linkOf } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -11,7 +11,7 @@ import { generateKey, signerFor } from "../src/index.ts";
 
 const schemes = [ed25519, eip191, solanaOffchain];
 const { keys, secretKeys } = identityKit;
-const digest = new Uint8Array(32).fill(7);
+const text = SigningText.fromIdentity(linkOf(new Uint8Array(32).fill(7)));
 
 const newQueryable = () => new TableQueryable(new Store(new BlobsBackend(nodeDatabase())));
 const tasksOver = (queryable: Queryable) => new Tasks(queryable, () => 0);
@@ -26,7 +26,7 @@ describe("Generate Key", () => {
       expect(key.scheme).toBe(scheme);
       const signer = await signerFor(key.link, await tasksOver(queryable).reading());
       assert.exists(signer);
-      expect(verify(key, digest, await signer.sign(digest))).toBe(true);
+      expect(verify(key, text, await signer.sign(text))).toBe(true);
     },
   );
 

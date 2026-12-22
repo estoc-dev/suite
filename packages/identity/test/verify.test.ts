@@ -1,9 +1,12 @@
+import { linkOf } from "@estoc/object";
 import { hexToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, it, test } from "vitest";
-import { ed25519, eip191, type PublicKey, SoftwareSigner, signingText, solanaOffchain, verify } from "../src/index.ts";
+import { ed25519, eip191, type PublicKey, SigningText, SoftwareSigner, solanaOffchain, verify } from "../src/index.ts";
 
 const digest = Uint8Array.from({ length: 32 }, (_, i) => i);
-const otherDigest = digest.map((byte) => byte ^ 0xff);
+const object = linkOf(digest);
+const signedIdentity = linkOf(digest.map((byte) => byte ^ 0xff));
+const text = SigningText.fromIdentity(object);
 
 // why: the Hardhat and Anvil development account #0, so the vector can be reproduced with any
 // Ethereum tooling.
@@ -22,45 +25,40 @@ describe.each([
   );
 
   it("rejects another key's signature", async () => {
-    expect(verify(signer.publicKey, digest, await other.sign(digest))).toBe(false);
+    expect(verify(signer.publicKey, text, await other.sign(text))).toBe(false);
   });
 
   it("rejects a signature with one bit changed", async () => {
-    const signature = (await signer.sign(digest)).map((byte, i) => (i === 10 ? byte ^ 1 : byte));
-    expect(verify(signer.publicKey, digest, signature)).toBe(false);
+    const signature = (await signer.sign(text)).map((byte, i) => (i === 10 ? byte ^ 1 : byte));
+    expect(verify(signer.publicKey, text, signature)).toBe(false);
   });
 
   it("rejects a signature of the wrong length", async () => {
-    const signature = await signer.sign(digest);
-    expect(verify(signer.publicKey, digest, signature.subarray(0, 63))).toBe(false);
-    expect(verify(signer.publicKey, digest, Uint8Array.of(...signature, 0))).toBe(false);
+    const signature = await signer.sign(text);
+    expect(verify(signer.publicKey, text, signature.subarray(0, 63))).toBe(false);
+    expect(verify(signer.publicKey, text, Uint8Array.of(...signature, 0))).toBe(false);
   });
 });
 
 test("one Ed25519 key signs differently as ed25519 and as solana-offchain", async () => {
   const plain = SoftwareSigner.fromSecretKey(ed25519, ed25519Secret);
   const solana = SoftwareSigner.fromSecretKey(solanaOffchain, ed25519Secret);
-  expect(verify(solana.publicKey, digest, await plain.sign(digest))).toBe(false);
-  expect(verify(plain.publicKey, digest, await solana.sign(digest))).toBe(false);
+  expect(verify(solana.publicKey, text, await plain.sign(text))).toBe(false);
+  expect(verify(plain.publicKey, text, await solana.sign(text))).toBe(false);
 });
 
-describe("signingText", () => {
-  it("names an Estoc object by its digest in hex", () => {
-    expect(signingText(digest)).toBe(
+describe("a signing text", () => {
+  it("made from an identity names it by its link", () => {
+    expect(SigningText.fromIdentity(object).text).toBe(
       "Estoc Object (sha256:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f)",
     );
   });
 
-  it("names the signed identity it is signed by, by the digest of its link in hex", () => {
-    expect(signingText(digest, otherDigest)).toBe(
+  it("made from an object names it and the signed identity it is signed by, by their links", () => {
+    expect(SigningText.fromObject(object, signedIdentity).text).toBe(
       "Estoc Object (sha256:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f) " +
         "by (sha256:fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0)",
     );
-  });
-
-  it("refuses a digest that is not 32 bytes", () => {
-    expect(() => signingText(digest.subarray(1))).toThrow(TypeError);
-    expect(() => signingText(digest, otherDigest.subarray(1))).toThrow(TypeError);
   });
 });
 
@@ -74,8 +72,8 @@ describe("signatures made by Python's cryptography, viem and @solana/offchain-me
       "01361d5c2b681738b32210c0644adeb7df5e52e8463ba71e2cca3358464fa14e" +
         "3948a846c6415f22c2f919796cdf75c3e84cc9a1bf3aab45025590264643ec07",
     );
-    expect(verify(key, digest, signature)).toBe(true);
-    expect(await SoftwareSigner.fromSecretKey(ed25519, ed25519Secret).sign(digest)).toEqual(signature);
+    expect(verify(key, text, signature)).toBe(true);
+    expect(await SoftwareSigner.fromSecretKey(ed25519, ed25519Secret).sign(text)).toEqual(signature);
   });
 
   test("a personal_sign signature verifies, and a software signer makes the same one", async () => {
@@ -88,8 +86,8 @@ describe("signatures made by Python's cryptography, viem and @solana/offchain-me
         "0ab4520877c1872689d150dfd1e79cd60b1f5672e4dcca56aa5ed8f8f07217fe1c",
     );
     const signature = withRecovery.subarray(0, 64);
-    expect(verify(key, digest, signature)).toBe(true);
-    expect(await SoftwareSigner.fromSecretKey(eip191, secp256k1Secret).sign(digest)).toEqual(signature);
+    expect(verify(key, text, signature)).toBe(true);
+    expect(await SoftwareSigner.fromSecretKey(eip191, secp256k1Secret).sign(text)).toEqual(signature);
   });
 
   test("a version 1 off-chain message signature verifies, and a software signer makes the same one", async () => {
@@ -101,7 +99,7 @@ describe("signatures made by Python's cryptography, viem and @solana/offchain-me
       "650916577c3e960ff47a8c156caf5363a4c0241a0e82a95086e2f42922cec46f" +
         "c13c2a6ba57311be775ef5c88deb02a521754a06d241f50c20a71721fa06a600",
     );
-    expect(verify(key, digest, signature)).toBe(true);
-    expect(await SoftwareSigner.fromSecretKey(solanaOffchain, ed25519Secret).sign(digest)).toEqual(signature);
+    expect(verify(key, text, signature)).toBe(true);
+    expect(await SoftwareSigner.fromSecretKey(solanaOffchain, ed25519Secret).sign(text)).toEqual(signature);
   });
 });

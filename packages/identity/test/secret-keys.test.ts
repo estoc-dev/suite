@@ -3,6 +3,7 @@ import {
   Closure,
   encodeObject,
   type Link,
+  linkOf,
   ObjectValue,
   objectFormat,
   Reference,
@@ -23,6 +24,7 @@ import {
   isSameKey,
   loadIdentity,
   type Scheme,
+  SigningText,
   SoftwareSigner,
   verify,
 } from "../src/index.ts";
@@ -31,7 +33,7 @@ import { objectReading, readClosureBlobs, readFromClosureOf, schemes, sortedLink
 
 const { keys, secretKeys } = identityKit;
 const secret = new Uint8Array(32).fill(1);
-const digest = new Uint8Array(32).fill(7);
+const text = SigningText.fromIdentity(linkOf(new Uint8Array(32).fill(7)));
 const encodeBlob = (schema: Link<unknown>, data: ValueMap) =>
   new Blob(objectFormat.encode(new ObjectValue(schema, data)));
 const heldSecret = encodeObject(secretSchema, { bytes: secret });
@@ -72,7 +74,7 @@ describe("a Secret Key", () => {
     });
     expect(read.key.link).toBe(keys.encode(SoftwareSigner.fromSecretKey(scheme, secret).publicKey).link);
     expect(isSameKey(read.signer.publicKey, read.key)).toBe(true);
-    expect(verify(read.key, digest, await read.signer.sign(digest))).toBe(true);
+    expect(verify(read.key, text, await read.signer.sign(text))).toBe(true);
   });
 
   it.each(schemes)(

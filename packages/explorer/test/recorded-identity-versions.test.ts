@@ -1,5 +1,5 @@
-import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { Blob, digestOf, ObjectValue, objectFormat, Reference, type TaggedObject } from "@estoc/object";
+import { ed25519, identityKit, SigningText, SoftwareSigner } from "@estoc/identity";
+import { Blob, ObjectValue, objectFormat, Reference, type TaggedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
@@ -46,7 +46,7 @@ describe("the recorded identity versions", () => {
         objectFormat.encode(
           new ObjectValue(signedIdentities.schema.link, {
             identity: Reference.fromBlob(identity.object),
-            signature: await signer(65).sign(digestOf(identity.link)),
+            signature: await signer(65).sign(SigningText.fromIdentity(identity.link)),
           }),
         ),
       ),

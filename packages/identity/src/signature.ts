@@ -18,6 +18,7 @@ import { isSameKey, verify } from "./key/interface.ts";
 import type { Key } from "./key/keys.ts";
 import type { SignedIdentities, SignedIdentity } from "./signed-identity.ts";
 import type { Signer } from "./signer.ts";
+import { SigningText } from "./signing-text.ts";
 
 /**
  * - why: `signature` is bytes rather than the fields of one scheme's signature, so this schema does
@@ -49,7 +50,8 @@ export class Signature extends Model<typeof signatureSchema> {
     const keyDigest = data.signature.subarray(0, keyDigestLength);
     const key = signedIdentity.identity.signers.find(({ link }) => equalBytes(digestOf(link), keyDigest));
     const schemeSignature = data.signature.subarray(keyDigestLength);
-    if (key === undefined || !verify(key, digestOf(data.object.link), schemeSignature, digestOf(signedIdentity.link))) {
+    const text = SigningText.fromObject(data.object.link, signedIdentity.link);
+    if (key === undefined || !verify(key, text, schemeSignature)) {
       throw new Error(`the signature does not verify for ${data.object.link}`);
     }
     this.signedIdentity = signedIdentity;
@@ -93,13 +95,11 @@ export class Signatures {
   async sign(object: Blob, signer: Signer, signedIdentity: SignedIdentity): Promise<Signature> {
     const key = signedIdentity.identity.signers.find((listed) => isSameKey(listed, signer.publicKey));
     if (key === undefined) throw new Error(`the signer's key does not sign for ${signedIdentity.identity.link}`);
+    const schemeSignature = await signer.sign(SigningText.fromObject(object.link, signedIdentity.link));
     const data = {
       signedIdentity: Reference.fromBlob(signedIdentity.object),
       object: Reference.fromBlob(object),
-      signature: concatBytes(
-        digestOf(key.link),
-        await signer.sign(digestOf(object.link), digestOf(signedIdentity.link)),
-      ),
+      signature: concatBytes(digestOf(key.link), schemeSignature),
     };
     return new Signature(encodeObject(this.schema, data), signedIdentity);
   }

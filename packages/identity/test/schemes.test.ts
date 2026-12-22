@@ -17,9 +17,9 @@ import {
   loadIdentity,
   type Scheme,
   type Signer,
+  SigningText,
   SoftwareSigner,
   secp256k1Curve,
-  signingText,
   solanaOffchain,
 } from "../src/index.ts";
 import { readFromClosureOf } from "./fixtures.ts";
@@ -44,8 +44,7 @@ const p256Der: Scheme = {
 };
 const p256Signer: Signer = {
   publicKey: { scheme: p256Der, bytes: p256.getPublicKey(secretKey, true) },
-  sign: async (digest, signedIdentity) =>
-    p256.sign(utf8ToBytes(signingText(digest, signedIdentity)), secretKey, { format: "der", lowS: true }),
+  sign: async ({ text }) => p256.sign(utf8ToBytes(text), secretKey, { format: "der", lowS: true }),
 };
 const withDerSNegated = (signature: Uint8Array) => {
   const { r, s } = p256.Signature.fromBytes(signature, "der");
@@ -92,10 +91,10 @@ describe("a scheme", () => {
     expect(
       await checkScheme(unhashedScheme, SoftwareSigner.fromSecretKey(unhashedScheme, secretKey), withSNegated),
     ).toEqual([
-      "a signature verifies for another digest",
-      "a signature verifies by another signed identity",
-      "a signature by a signed identity verifies by none",
-      "a signature by none verifies by a signed identity",
+      "a signature over an identity verifies for another",
+      "a signature over an object verifies by another signed identity",
+      "a signature over an object verifies for it as an identity",
+      "a signature over an identity verifies for it as an object",
     ]);
   });
 
@@ -106,10 +105,10 @@ describe("a scheme", () => {
       sign: async () => new Uint8Array(64),
     };
     expect(await checkScheme(accepting, signer, (signature) => signature.map((byte) => byte ^ 1))).toEqual([
-      "a signature verifies for another digest",
-      "a signature verifies by another signed identity",
-      "a signature by a signed identity verifies by none",
-      "a signature by none verifies by a signed identity",
+      "a signature over an identity verifies for another",
+      "a signature over an object verifies by another signed identity",
+      "a signature over an object verifies for it as an identity",
+      "a signature over an identity verifies for it as an object",
       "another encoding of a signature verifies",
     ]);
   });
@@ -127,7 +126,7 @@ describe("a scheme given as a Scheme alone", () => {
     const signature = await signatures.sign(hello, p256Signer, signedIdentity);
     const read = await signatures.read(await readFromClosureOf(signature.object));
     expect(isSameKey(read.key, p256Signer.publicKey)).toBe(true);
-    const der = await p256Signer.sign(digestOf(hello.link), digestOf(signedIdentity.link));
+    const der = await p256Signer.sign(SigningText.fromObject(hello.link, signedIdentity.link));
     expect(der.length).not.toBe(64);
     expect(read.signature).toEqual(concatBytes(digestOf(read.key.link), der));
   });

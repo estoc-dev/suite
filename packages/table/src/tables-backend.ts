@@ -125,9 +125,11 @@ export class TablesBackend {
   }
 
   *#sqlReadingMissingBlobs(statement: Statement, rows: Rows<SchemaObject>, schemas: readonly Blob[]): Iterable<Sql> {
-    yield* statement.sqlPuttingRowsAndReadingMissingBlobs(rows, schemas);
+    const { sqlCreatingTables, sqlReading, sqlDroppingTables } = statement.sqlReadingMissingBlobs(rows, schemas);
+    yield* sqlCreatingTables;
+    yield sqlReading;
     // why: run here and not given to the transaction, which gives back the rows of the last statement given to it.
-    for (const sqlDropping of statement.sqlDroppingRowsPut) this.#run(sqlDropping);
+    for (const sqlDropping of sqlDroppingTables) this.#run(sqlDropping);
   }
 
   *#sqlUpdatingTableOf(rows: Blobs, revision: number): Iterable<Sql> {

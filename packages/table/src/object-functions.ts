@@ -1,8 +1,9 @@
-import { Blob, DecodedObject, ObjectValue, objectFormat, SchemaObject } from "@estoc/object";
+import { Blob, DecodedObject, ObjectValue, objectFormat, type SchemaObject } from "@estoc/object";
 import { type Blobs, requireRows } from "@estoc/query";
 import {
   joined,
   readBytes,
+  readLink,
   readText,
   type Sql,
   type SqliteConnection,
@@ -13,36 +14,30 @@ import {
 import { columnOf, fieldNamesOf } from "./columns.ts";
 import { valueKeptAs } from "./field-value.ts";
 
-function encodeRow(rowSchema: SchemaObject, fieldValues: readonly SqliteValue[]): Blob {
-  const members = fieldNamesOf(rowSchema).flatMap((fieldName, at) => {
+function encodeRow([schemaLink, fieldsText, ...fieldValues]: readonly SqliteValue[]): Blob {
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: `sqlOfRow` writes the fields of a schema here.
+  const fields = JSON.parse(readText(fieldsText)) as SchemaObject["fields"];
+  const members = Object.entries(fields).flatMap(([fieldName, field], at) => {
     const fieldValue = fieldValues[at] ?? null;
-    return fieldValue === null ? [] : [[fieldName, valueKeptAs(rowSchema, fieldName, fieldValue)] as const];
+    return fieldValue === null ? [] : [[fieldName, valueKeptAs(field, fieldValue)] as const];
   });
-  return new Blob(objectFormat.encode(new ObjectValue(rowSchema.link, Object.fromEntries(members))));
+  return new Blob(objectFormat.encode(new ObjectValue(readLink(schemaLink), Object.fromEntries(members))));
 }
 
 const [linkOfObject, bytesOfObject, linksOfBytes] = ["link_of_object", "bytes_of_object", "links_of_bytes"] as const;
 
 export function defineObjectFunctionsOn(connection: SqliteConnection): void {
-  const rowSchemas = new Map<string, SchemaObject>();
-  // why: SQLite calls a function for each row, and decoding the schema takes longer than encoding the row.
-  const readRowSchema = (link: string, bytes: Uint8Array): SchemaObject => {
-    const rowSchema = rowSchemas.get(link) ?? new SchemaObject(new Blob(bytes));
-    rowSchemas.set(link, rowSchema);
-    return rowSchema;
-  };
-  const encodeRowOf = ([schemaLink, schemaBytes, ...fieldValues]: readonly SqliteValue[]): Blob =>
-    encodeRow(readRowSchema(readText(schemaLink), readBytes(schemaBytes)), fieldValues);
-  connection.defineFunctionNamed(linkOfObject, (values) => encodeRowOf(values).link);
-  connection.defineFunctionNamed(bytesOfObject, (values) => encodeRowOf(values).bytes);
+  connection.defineFunctionNamed(linkOfObject, (values) => encodeRow(values).link);
+  connection.defineFunctionNamed(bytesOfObject, (values) => encodeRow(values).bytes);
   connection.defineFunctionNamed(linksOfBytes, ([bytes]) =>
     JSON.stringify(new DecodedObject(new Blob(readBytes(bytes))).links),
   );
 }
 
 function sqlOfRow(functionName: string, rowSchema: SchemaObject, row: Sql): Sql {
-  const fields = fieldNamesOf(rowSchema).map((fieldName) => sql`, ${row}.${columnOf(fieldName)}`);
-  return sql`${verbatim(functionName)}(${rowSchema.link}, ${rowSchema.bytes} ${joined(fields, "")})`;
+  const fieldValues = fieldNamesOf(rowSchema).map((fieldName) => sql`, ${row}.${columnOf(fieldName)}`);
+  const fieldsText = JSON.stringify(rowSchema.fields);
+  return sql`${verbatim(functionName)}(${rowSchema.link}, ${fieldsText} ${joined(fieldValues, "")})`;
 }
 
 /**

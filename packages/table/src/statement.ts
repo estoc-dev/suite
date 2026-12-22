@@ -20,13 +20,18 @@ export interface RevisionRange {
   readonly upTo: number;
 }
 
+export interface ReadingOfTemporaryTables {
+  readonly sqlCreatingTables: readonly Sql[];
+  readonly sqlReading: Sql;
+  readonly sqlDroppingTables: readonly Sql[];
+}
+
 interface NamedRows {
   readonly rows: Blobs;
   readonly name: Sql;
   readonly definition: Sql;
 }
 
-/** why: a collection read in several places is named once, so SQLite can work its rows out once for all of them. */
 export class Statement {
   readonly revisions: RevisionRange;
   readonly functions: FunctionTable;
@@ -70,20 +75,17 @@ export class Statement {
   }
 
   /**
-   * - why: the rows of each collection are put in a table of their own and not named in the statement that reads
-   *   them all, since SQLite copies what is named into each place that reads it, and refuses too many copies.
-   * - must: run what `sqlDroppingRowsPut` gives after these, in the same transaction.
+   * why: the rows of each collection are put in a table of their own and not named in the statement that reads
+   * them all, since SQLite copies what is named into each place that reads it, and refuses too many copies.
    */
-  sqlPuttingRowsAndReadingMissingBlobs(rows: Rows<SchemaObject>, schemas: readonly Blob[]): Sql[] {
-    const missingBlobs = sqlMissingBlobs(rows.rowSchema, this.#closedRowsOf(rows), schemas, this.revisions.upTo);
-    const sqlPuttingRows = [...this.#namedRows.values()].map(
-      ({ name, definition }) => sql`CREATE TABLE temp.${name} AS ${definition}`,
-    );
-    return [...sqlPuttingRows, missingBlobs];
-  }
-
-  get sqlDroppingRowsPut(): Sql[] {
-    return [...this.#namedRows.values()].map(({ name }) => sql`DROP TABLE temp.${name}`);
+  sqlReadingMissingBlobs(rows: Rows<SchemaObject>, schemas: readonly Blob[]): ReadingOfTemporaryTables {
+    const sqlReading = sqlMissingBlobs(rows.rowSchema, this.#closedRowsOf(rows), schemas, this.revisions.upTo);
+    const namedRows = [...this.#namedRows.values()];
+    return {
+      sqlCreatingTables: namedRows.map(({ name, definition }) => sql`CREATE TABLE temp.${name} AS ${definition}`),
+      sqlReading,
+      sqlDroppingTables: namedRows.map(({ name }) => sql`DROP TABLE temp.${name}`),
+    };
   }
 
   nameTable(table: FilledTable): Sql {

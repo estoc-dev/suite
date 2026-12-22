@@ -21,7 +21,7 @@ const card = schema("Card", {
 
 describe("what is kept for a value under a field", () => {
   it("is read back as the value, a string as a string though it reads as a link", () => {
-    const heldValues: readonly (readonly [string, Value])[] = [
+    const heldValues: readonly (readonly [keyof typeof card.fields, Value])[] = [
       ["at", Number.MIN_SAFE_INTEGER],
       ["name", "a\u0000b"],
       ["name", there.link],
@@ -37,7 +37,7 @@ describe("what is kept for a value under a field", () => {
       ["seals", [Uint8Array.of(0, 255), Uint8Array.of()]],
       ["answers", [true, false]],
     ];
-    for (const [field, value] of heldValues)
-      expect(valueKeptAs(card, field, fieldValueOf(card, field, value))).toEqual(value);
+    for (const [name, value] of heldValues)
+      expect(valueKeptAs(card.fields[name], fieldValueOf(card, name, value))).toEqual(value);
   });
 });

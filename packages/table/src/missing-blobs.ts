@@ -22,7 +22,7 @@ export function sqlRowsTellingMissingLinks(
 ): Sql {
   const linksOfRow = sqlLinksHeldIn(sql`(SELECT ${rowsRead}.link, ${rowsRead}.bytes)`);
   return sql`
-    WITH ${rowsRead} AS MATERIALIZED (${sqlBlobsOf(rowSchema, rows)})
+    WITH ${rowsRead} AS (${sqlBlobsOf(rowSchema, rows)})
     SELECT link, bytes, EXISTS (
       SELECT 1 FROM (${linksOfRow}) held WHERE ${sqlIsMissing(verbatim("held.link"), schemas, revision)}
     ) AS isLinkMissing
@@ -32,7 +32,6 @@ export function sqlRowsTellingMissingLinks(
 const sqlBlobsTogether = (blobs: readonly Sql[]): Sql =>
   blobs.length === 0 ? sql`SELECT NULL AS link, NULL AS bytes WHERE false` : joined(blobs, " UNION ALL ");
 
-/** why: the blobs given are materialized, as SQLite may otherwise work them out anew at each step. */
 export function sqlMissingBlobs(
   rowSchema: SchemaObject,
   { rows, blobs }: ClosedRows,
@@ -41,8 +40,8 @@ export function sqlMissingBlobs(
 ): Sql {
   return sql`
     WITH RECURSIVE
-      ${rowsRead} AS MATERIALIZED (${sqlBlobsOf(rowSchema, rows)}),
-      ${blobsGiven} AS MATERIALIZED (${sqlBlobsTogether(blobs)}),
+      ${rowsRead} AS (${sqlBlobsOf(rowSchema, rows)}),
+      ${blobsGiven} AS (${sqlBlobsTogether(blobs)}),
       ${linksReached} (link) AS (
         SELECT link FROM ${rowsRead}
         UNION

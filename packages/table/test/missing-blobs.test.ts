@@ -143,6 +143,8 @@ describe.each([
         .rowsTaking(pointer, (taking) => [taking.fieldAt("to", "left", "to")]);
     const pointersJoined = Array.from({ length: 10 }).reduce(joinedWithItself, pointers);
     const pointingRows = pointersJoined.rowsTaking(pointing, (taking) => [taking.link("pointer")]);
-    await expectMissing(pointingRows, await hold(cardOf(1, here)), [pointerTo(here)]);
+    const rowsRead = await expectMissing(pointingRows, await hold(cardOf(1, here)), [pointerTo(here)]);
+    const pointingHere = encodeObject(pointing, { pointer: Reference.fromBlob(pointerTo(here)) });
+    expect(linksOf(rowsRead)).toEqual([pointingHere.link]);
   });
 });

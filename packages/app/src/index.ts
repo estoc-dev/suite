@@ -1,5 +1,6 @@
 export { type ListedAction, listedAction } from "./action.ts";
 export type { App } from "./app.ts";
+export type { AppFiles } from "./app-files.ts";
 export type { OrderingFieldData } from "./calls.ts";
 export { type ActionDescription, Client, type ListDescription } from "./client.ts";
 export { Growth } from "./growth.ts";

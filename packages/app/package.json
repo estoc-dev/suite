@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./clear-store-button": "./src/clear-store-button.tsx",
     "./worker": "./src/worker.ts"
   },
   "scripts": {
@@ -18,12 +19,14 @@
     "@estoc/schema": "workspace:*",
     "@estoc/store": "workspace:*",
     "@estoc/table": "workspace:*",
-    "@estoc/task": "workspace:*"
+    "@estoc/task": "workspace:*",
+    "react": "19.3.1"
   },
   "devDependencies": {
     "@estoc/identity": "workspace:*",
     "@estoc/keyring": "workspace:*",
     "@types/node": "^26.6.2",
+    "@types/react": "19.3.4",
     "typescript": "~7.0.0",
     "vitest": "^5.1.1"
   }

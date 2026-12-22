@@ -4,6 +4,7 @@ import sqlite3InitModule, {
   type Sqlite3Static,
   type WasmPointer,
 } from "@sqlite.org/sqlite-wasm";
+import { checkedDirectory, lockNameOf, namePattern } from "./origin-directory.ts";
 import type { SqliteConnection, SqliteDatabase, SqliteValue } from "./sqlite.ts";
 
 const utf8 = new TextDecoder("utf-8", { ignoreBOM: true });
@@ -127,19 +128,7 @@ class WasmConnection implements SqliteConnection {
   }
 }
 
-/**
- * why: SQLite reads the name of a file as a URI, and the file system of the origin reads a directory by the
- * names between each `/`. Names of these characters alone are the same names to both.
- */
-const namePattern = "[A-Za-z0-9_-]+";
-const directoryPattern = new RegExp(`^(/${namePattern})+$`);
 const fileNamePattern = new RegExp(`^${namePattern}$`);
-
-function checkedDirectory(directory: string): string {
-  if (!directoryPattern.test(directory))
-    throw new Error(`${JSON.stringify(directory)} is not a path of names of letters, digits, "-" and "_"`);
-  return directory;
-}
 
 function checkedFileName(fileName: string): string {
   if (!fileNamePattern.test(fileName))
@@ -156,7 +145,7 @@ function checkedFileName(fileName: string): string {
 function openHolding<T>(directory: string, open: () => Promise<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     navigator.locks
-      .request(`the files under ${directory}`, { ifAvailable: true }, async (lock) => {
+      .request(lockNameOf(directory), { ifAvailable: true }, async (lock) => {
         if (lock === null)
           throw new Error(
             `the files under ${directory} are open elsewhere, as in another tab of this site: close it, then load this page again`,

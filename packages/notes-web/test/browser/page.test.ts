@@ -45,6 +45,12 @@ async function openPage(address: string): Promise<Page> {
 
 const textsOf = (page: Page) => page.locator(".notes .text").allTextContents();
 
+async function writeNote(page: Page, text: string): Promise<void> {
+  await page.getByRole("textbox", { name: "New note" }).fill(text);
+  await page.getByRole("button", { name: "Write" }).click();
+  await page.locator(".notes .text").getByText(text, { exact: true }).waitFor();
+}
+
 describe("the page of the notes that a browser keeps", () => {
   it("shows the notes it had written and revised once it is loaded again", async () => {
     const page = await openPage(await servePages());
@@ -83,5 +89,37 @@ describe("the page of the notes that a browser keeps", () => {
     await first.close();
     await second.reload();
     await expect.poll(() => textsOf(second)).toEqual(["milk"]);
+  });
+
+  it("shows no notes once its store is cleared, which waits for a second page that has the files open to be closed", async () => {
+    const origin = await servePages();
+    const context = await browser.newContext();
+    onTestFinished(() => context.close());
+    const holder = await context.newPage();
+    await holder.goto(origin);
+    await writeNote(holder, "milk");
+
+    const page = await context.newPage();
+    page.on("dialog", (dialog) => dialog.accept());
+    await page.goto(origin);
+    await expect.poll(() => page.getByRole("alert").count()).toBe(1);
+    await page.getByRole("button", { name: "Clear the store" }).click();
+    await expect.poll(() => page.getByRole("status").count()).toBe(1);
+    await writeNote(holder, "bread");
+
+    await holder.close();
+    await page.getByText("The store has no notes.").waitFor();
+    await writeNote(page, "call Bob");
+    await page.getByRole("button", { name: "Clear the store" }).click();
+    await page.getByText("The store has no notes.").waitFor();
+  });
+
+  it("keeps its notes where clearing the store is not confirmed", async () => {
+    const page = await openPage(await servePages());
+    page.on("dialog", (dialog) => dialog.dismiss());
+    await writeNote(page, "milk");
+    await page.getByRole("button", { name: "Clear the store" }).click();
+    await writeNote(page, "bread");
+    expect(await textsOf(page)).toEqual(["bread", "milk"]);
   });
 });

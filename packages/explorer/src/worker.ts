@@ -1,8 +1,5 @@
 import { serveInWorker } from "@estoc/app/worker";
 import { explorerApp } from "./app.ts";
+import { explorerFiles } from "./explorer-files.ts";
 
-serveInWorker(explorerApp, {
-  directory: "/store",
-  blobsName: "blobs",
-  tablesName: "tables",
-});
+serveInWorker(explorerApp, explorerFiles);

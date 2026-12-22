@@ -184,6 +184,35 @@ describe("a backend in a directory of an origin", () => {
   );
 });
 
+describe("clearing a directory of an origin", () => {
+  const clear = (page: Page) => page.evaluate(() => globalThis.clearDirectory("/store"));
+
+  it("deletes what a worker of the page put there and in no other, once the worker ended", async () => {
+    const page = await openPage();
+    await putAndReadHeldTexts(page, { medium, texts: ["one"] }, { medium, directory: "/other", texts: ["two"] });
+    await page.evaluate(() => globalThis.endWorker());
+    await clear(page);
+    await page.reload();
+    expect(await putAndReadHeldTexts(page, { medium, texts: [] }, { medium, directory: "/other", texts: [] })).toEqual([
+      [],
+      ["two"],
+    ]);
+  });
+
+  it("waits for a second page that has the files open to be closed", async () => {
+    const [first, second] = await openPages(2);
+    assert.exists(first);
+    assert.exists(second);
+    await putAndReadHeldTexts(second, { medium, texts: ["one"] });
+    const clearing = clear(first);
+    await first.waitForFunction(async () => (await navigator.locks.query()).pending?.length === 1);
+    expect(await putAndReadHeldTexts(second, { medium, texts: ["two"] })).toEqual([["one", "two"]]);
+    await second.close();
+    await clearing;
+    expect(await putAndReadHeldTexts(first, { medium, texts: [] })).toEqual([[]]);
+  });
+});
+
 describe("a third database of a directory of an origin", () => {
   it("is attached to the connection of the blobs, and holds what was put before the page was loaded again", async () => {
     const page = await openPage();

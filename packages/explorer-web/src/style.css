@@ -89,6 +89,15 @@ main {
   padding: var(--inset-page);
 }
 
+footer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: var(--width-page);
+  margin: 0 auto;
+  padding: 0 var(--inset-page) var(--inset-page);
+}
+
 [data-type="integer"] {
   text-align: right;
   font-variant-numeric: tabular-nums;

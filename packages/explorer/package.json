@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./explorer-files": "./src/explorer-files.ts",
     "./worker": "./src/worker.ts"
   },
   "scripts": {

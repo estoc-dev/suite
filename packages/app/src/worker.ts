@@ -3,14 +3,9 @@ import { BlobsBackend, Store } from "@estoc/store";
 import { openOriginDirectory } from "@estoc/store/wasm";
 import { TableQueryable } from "@estoc/table";
 import type { App } from "./app.ts";
+import type { AppFiles } from "./app-files.ts";
 import { Runtime } from "./runtime.ts";
 import { serveRuntimeChannels } from "./worker-channels.ts";
-
-export interface AppFiles {
-  readonly directory: string;
-  readonly blobsName: string;
-  readonly tablesName: string;
-}
 
 async function openRuntime(app: App, { directory, blobsName, tablesName }: AppFiles): Promise<Runtime> {
   const functions = new FunctionTable(app.functions);

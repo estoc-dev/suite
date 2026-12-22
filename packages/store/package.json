@@ -5,6 +5,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./node": "./src/node.ts",
+    "./origin-directory": "./src/origin-directory.ts",
     "./sqlite": "./src/sqlite.ts",
     "./wasm": "./src/wasm.ts"
   },

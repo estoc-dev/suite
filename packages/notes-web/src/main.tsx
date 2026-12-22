@@ -1,7 +1,7 @@
-import { Client, callsChannel } from "@estoc/app";
-import { ClearStoreButton } from "@estoc/app/clear-store-button";
+import { Client, callsChannel, clearStore } from "@estoc/app";
 import { ServingWorker } from "@estoc/channel";
 import { createRoot } from "react-dom/client";
+import { ClearStoreButton } from "./clear-store-button.tsx";
 import { notesFiles } from "./notes-files.ts";
 import { NotesView } from "./notes-view.tsx";
 
@@ -14,4 +14,6 @@ if (app === null) throw new Error("the page holds no element #app");
 createRoot(app).render(<NotesView source={client} />);
 const footer = document.querySelector("footer");
 if (footer === null) throw new Error("the page holds no footer");
-createRoot(footer).render(<ClearStoreButton worker={worker} files={notesFiles} />);
+// why: in a root of its own, as React takes the whole of a root off the page where a view in it throws on what the
+// store holds.
+createRoot(footer).render(<ClearStoreButton onClear={() => clearStore(worker, notesFiles)} />);

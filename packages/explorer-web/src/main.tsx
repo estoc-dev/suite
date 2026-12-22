@@ -1,8 +1,8 @@
-import { callsChannel } from "@estoc/app";
-import { ClearStoreButton } from "@estoc/app/clear-store-button";
+import { callsChannel, clearStore } from "@estoc/app";
 import { ServingWorker } from "@estoc/channel";
 import { explorerFiles } from "@estoc/explorer/explorer-files";
 import { createRoot } from "react-dom/client";
+import { ClearStoreButton } from "./clear-store-button.tsx";
 import { showExplorer } from "./page.ts";
 
 // why: Vite resolves the name as it does that of an import, and bundles the worker it finds there.
@@ -11,4 +11,6 @@ const worker = new ServingWorker(new Worker(new URL("@estoc/explorer/worker", im
 showExplorer(callsChannel(worker));
 const footer = document.querySelector("footer");
 if (footer === null) throw new Error("the page holds no footer");
-createRoot(footer).render(<ClearStoreButton worker={worker} files={explorerFiles} />);
+// why: in a root of its own, as React takes the whole of a root off the page where a view in it throws on what the
+// store holds.
+createRoot(footer).render(<ClearStoreButton onClear={() => clearStore(worker, explorerFiles)} />);

@@ -83,8 +83,8 @@ Schemas are specified in [docs/schema.md](docs/schema.md).
   blob by its link, the actions it performs, and one of them performed
   on a request. A page asks with the list or the action that the
   application gave. A worker of the page opens the runtime on a store
-  that the browser keeps for the site, and a button for the page ends
-  the worker and clears that store.
+  that the browser keeps for the site, and the page can end the worker
+  and clear that store.
 - `@estoc/explorer`: the application that lists what a store holds, with
   the lists and the actions of the semantics below. It runs under Node,
   on a store in files, or in a worker of the page.

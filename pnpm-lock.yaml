@@ -50,9 +50,6 @@ importers:
       '@estoc/task':
         specifier: workspace:*
         version: link:../task
-      react:
-        specifier: 19.3.1
-        version: 19.3.1
     devDependencies:
       '@estoc/identity':
         specifier: workspace:*
@@ -63,9 +60,6 @@ importers:
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5
-      '@types/react':
-        specifier: 19.3.4
-        version: 19.3.4
       typescript:
         specifier: ~7.0.0
         version: 7.0.2

@@ -3,7 +3,7 @@ import { Blob, type Link } from "./link.ts";
 import { objectFormat, readFields } from "./object-format.ts";
 import { describeProblems, type Problem } from "./problem.ts";
 import type { DataOf, Schema, SchemaObject } from "./schema.ts";
-import { HeldBlobs, readerOfObject, refusalOfObjectBytes, TaggedObject } from "./tagged-object.ts";
+import { heldBlobsReader, readerOfObject, refusalOfObjectBytes, TaggedObject } from "./tagged-object.ts";
 import { collectReaders, ObjectValue, type Reference, type ValueMap } from "./value.ts";
 import { UnreadableData } from "./value-encoding.ts";
 
@@ -86,7 +86,7 @@ export class DataObject<S extends SchemaObject = SchemaObject> extends TaggedObj
 
 export function encodeObject<S extends SchemaObject>(schema: S, data: NoInfer<DataOf<S>>): DataObject<S> {
   const blob = new Blob(objectFormat.encode(new ObjectValue(schema.link, data)));
-  return new DataObject(new TaggedObject(blob, new HeldBlobs([schema], collectReaders(data))), schema);
+  return new DataObject(new TaggedObject(blob, heldBlobsReader([schema], collectReaders(data))), schema);
 }
 
 export async function readObject(reference: Reference<unknown>): Promise<TaggedObject> {

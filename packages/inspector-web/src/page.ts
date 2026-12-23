@@ -130,6 +130,6 @@ export async function readPage(load: Load | undefined, addressedLink?: Link<unkn
   const file = await load.fileTask;
   if (file.kind !== "open") return file;
   const link = addressedLink ?? file.closure.root.link;
-  const blob = await file.closure.get(link);
+  const blob = file.closure.blobs.get(link);
   return { ...file, load, link, rendering: blob && (await readRendering(blob)) };
 }

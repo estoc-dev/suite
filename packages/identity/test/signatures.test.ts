@@ -34,15 +34,7 @@ import {
   solanaOffchain,
 } from "../src/index.ts";
 import { Signature } from "../src/signature.ts";
-import {
-  byLink as blobsByLink,
-  objectReading,
-  publish,
-  readClosureBlobs,
-  readFromClosureOf,
-  schemes,
-  sortedLinksOf,
-} from "./fixtures.ts";
+import { objectReading, publish, readClosureBlobs, readFromClosureOf, schemes, sortedLinksOf } from "./fixtures.ts";
 
 const { identities, keys, signatures } = identityKit;
 const verifySignature = async (blob: Blob, blobs: Reader | Promise<Reader> = new GivenBlobs()) =>
@@ -56,7 +48,7 @@ const encodeSignature = (data: ValueMap) => new Blob(objectFormat.encode(new Obj
 const rewriteSignature = (signature: Signature, change: ValueMap) =>
   encodeSignature({ ...signature.object.data, ...change });
 const byLink = async (...identities: SignedIdentity[]) =>
-  blobsByLink((await Promise.all(identities.map(({ object }) => readClosureBlobs(object)))).flat());
+  new GivenBlobs((await Promise.all(identities.map(({ object }) => readClosureBlobs(object)))).flat());
 const identityOf = (signature: Signature) => byLink(signature.signedIdentity);
 const sign = async (object: Blob, by: Signer) => signatures.sign(object, by, await publish(by, { at: 0 }));
 
@@ -132,7 +124,7 @@ describe("a signature", () => {
   it("verified of an object that came with blobs that read nothing themselves reads its closure of that object", async () => {
     const signature = await sign(hello, signer(ed25519));
     const blobs = (await readClosureBlobs(signature.object)).map(({ bytes }) => new Blob(bytes));
-    const verified = await verifySignature(signature.object, blobsByLink(blobs));
+    const verified = await verifySignature(signature.object, new GivenBlobs(blobs));
     expect(sortedLinksOf(await readClosureBlobs(verified.object))).toEqual(sortedLinksOf(blobs));
   });
 

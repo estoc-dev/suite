@@ -1,7 +1,7 @@
 import { tryDecodeObject } from "./decoded-object.ts";
 import { type Blob, isLink, type Link } from "./link.ts";
-import type { Reader } from "./reader.ts";
-import { HeldBlobs, readTaggedBlob, refusalOfObjectBytes, TaggedObject } from "./tagged-object.ts";
+import { joinedReader, type Reader } from "./reader.ts";
+import { heldBlobsReader, readTaggedBlob, refusalOfObjectBytes, TaggedObject } from "./tagged-object.ts";
 
 /**
  * - why: CBOR marks a link with a tag, so in memory it is a value of its own, and a string or bytes
@@ -31,7 +31,7 @@ export class Reference<T> extends BareLink {
 
   static fromBlob<T>(blob: Blob & { readonly link: Link<T> }): Reference<T> {
     if (!(blob instanceof TaggedObject) && tryDecodeObject(blob) !== undefined) throw refusalOfObjectBytes(blob);
-    return new Reference(blob.link, new HeldBlobs([blob]));
+    return new Reference(blob.link, heldBlobsReader([blob]));
   }
 
   read(): Promise<Blob> {
@@ -113,6 +113,6 @@ export function* collectReaders(value: Value): Generator<Reader> {
  */
 export function mergeReaders(item: Value, sameItem: Value): Value {
   return item instanceof Reference && sameItem instanceof Reference
-    ? new Reference(item.link, new HeldBlobs([], [readerOf(item), readerOf(sameItem)]))
+    ? new Reference(item.link, joinedReader(readerOf(item), readerOf(sameItem)))
     : item;
 }

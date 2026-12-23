@@ -5,6 +5,7 @@ import {
   BareLink,
   Blob,
   Closure,
+  DecodedObject,
   encodeObject,
   encodeSchema,
   GivenBlobs,
@@ -196,5 +197,19 @@ describe("a closure made of an object and blobs at hand", () => {
   it("gives its root as one that reads the blobs at hand, where the object reads none of them", async () => {
     const { root } = new Closure(new TaggedObject(outer, readerOf()), blobsRead);
     expect((await root.readLinkedBlob(inner.link)).bytes).toEqual(inner.bytes);
+  });
+
+  describe("where the object is decoded and bound to no reader", () => {
+    const decodedOuter = new DecodedObject(outer);
+
+    it("gives its root as one that reads the blobs at hand", async () => {
+      const { root } = new Closure(decodedOuter, blobsRead);
+      expect((await root.readLinkedBlob(inner.link)).bytes).toEqual(inner.bytes);
+    });
+
+    it("is refused where the blobs leave out one in the closure, by an error that has its link", () => {
+      const making = () => new Closure(decodedOuter, [outer, text, pointer, schemaRoot]);
+      expect(making).toThrow(expect.objectContaining({ name: "AbsentBlob", link: inner.link }));
+    });
   });
 });

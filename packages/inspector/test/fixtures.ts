@@ -1,7 +1,7 @@
-import { type Blob, Closure, type TaggedObject } from "@estoc/object";
+import { type Blob, Closure, type DecodedObject, type TaggedObject } from "@estoc/object";
 import type { InspectorPage } from "../src/index.ts";
 
-export function objectWithBlobs(object: TaggedObject, ...blobs: readonly Blob[]): TaggedObject {
+export function objectWithBlobs(object: DecodedObject, ...blobs: readonly Blob[]): TaggedObject {
   return new Closure(object, blobs).root;
 }
 

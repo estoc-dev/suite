@@ -4,6 +4,7 @@ import {
   Blob,
   DataObject,
   encodeObject,
+  GivenBlobs,
   type Link,
   ObjectValue,
   objectFormat,
@@ -32,15 +33,7 @@ import {
   solanaOffchain,
 } from "../src/index.ts";
 import { SignedIdentity } from "../src/signed-identity.ts";
-import {
-  byLink,
-  objectReading,
-  publish,
-  readClosureBlobs,
-  readFromClosureOf,
-  schemes,
-  sortedLinksOf,
-} from "./fixtures.ts";
+import { objectReading, publish, readClosureBlobs, readFromClosureOf, schemes, sortedLinksOf } from "./fixtures.ts";
 
 const { keys, identities, signedIdentities } = identityKit;
 
@@ -185,7 +178,7 @@ describe("a signed identity", () => {
       at: 1_000,
     });
     const blobs = (await readClosureBlobs(signedIdentity.object)).map(({ bytes }) => new Blob(bytes));
-    const object = new DataObject(new TaggedObject(signedIdentity.object, byLink(blobs)), signedIdentitySchema);
+    const object = new DataObject(new TaggedObject(signedIdentity.object, new GivenBlobs(blobs)), signedIdentitySchema);
     const verified = await signedIdentities.verify(object);
     expect((await verified.object.readLinkedBlob(verified.identity.link)).bytes).toEqual(
       verified.identity.object.bytes,
@@ -445,7 +438,9 @@ describe("an identity that follows another", () => {
 describe("the implementation of the signed identity schema", () => {
   const root = signer(ed25519, 4);
   const read = async (blob: Blob, blobs: readonly Blob[]) =>
-    signedIdentities.implementation.read(new DataObject(new TaggedObject(blob, byLink(blobs)), signedIdentitySchema));
+    signedIdentities.implementation.read(
+      new DataObject(new TaggedObject(blob, new GivenBlobs(blobs)), signedIdentitySchema),
+    );
 
   it("reads a signed identity as verifying it does", async () => {
     const signedIdentity = await publish(root, { prior: await publish(root, { at: 500 }), at: 1_000 });

@@ -1,6 +1,7 @@
 import {
   AbsentBlob,
   Blob,
+  DecodedObject,
   encodeObject,
   GivenBlobs,
   ObjectValue,
@@ -77,7 +78,7 @@ describe("the rendering of a blob by renderers", () => {
 
   it("is unread, with why, where the data does not fit the schema of its renderer", async () => {
     const misfit = new Blob(objectFormat.encode(new ObjectValue(noteSchema.link, { text: 7 })));
-    const object = objectWithBlobs(new TaggedObject(misfit, new GivenBlobs()), noteSchema, schemaRoot);
+    const object = objectWithBlobs(new DecodedObject(misfit), noteSchema, schemaRoot);
     expect((await renderers.readRendering(object)).reading).toEqual({
       kind: "unread",
       renderer: noteRenderer,

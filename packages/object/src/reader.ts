@@ -1,6 +1,6 @@
 import type { Blob, Link } from "./link.ts";
 
-/** must: what reads from a reader asks `blobAt` or `readBlob`, which refuse a blob that the link does not name. */
+/** must: what reads from a reader asks `blobAt` or `readBlob`. */
 export interface Reader {
   get(link: Link<unknown>): Promise<Blob | undefined>;
 }

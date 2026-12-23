@@ -53,19 +53,16 @@ export class Closure implements Reader {
       if (blob === undefined) throw new AbsentBlob(targetLink);
       step = walk.next(blob);
     }
-    // why: each object of a closure holds the blobs of the closure, so they are one map, filled once the objects are made.
-    this.root = this.#objectHolding(root);
+    this.root = new TaggedObject(root);
+    this.#blobs.set(root.link, this.root);
     for (const [link, blob] of step.value) {
+      if (link === root.link) continue;
       const object = tryDecodeObject(blob);
-      const heldBlob = object === undefined ? blob : this.#objectHolding(object);
-      this.#blobs.set(link, link === root.link ? this.root : heldBlob);
+      this.#blobs.set(link, object === undefined ? blob : new TaggedObject(object));
     }
-  }
-
-  #objectHolding(object: DecodedObject): TaggedObject {
-    const heldObject = new TaggedObject(object);
-    bindHeldBlobs(heldObject, this.#blobs);
-    return heldObject;
+    for (const blob of this.#blobs.values()) {
+      if (blob instanceof TaggedObject) bindHeldBlobs(blob, this.#blobs);
+    }
   }
 
   get blobs(): ReadonlyMap<Link<unknown>, Blob> {

@@ -12,11 +12,7 @@ export function blobsByLink(blobs: Iterable<Blob>): BlobsByLink {
 
 export let readerOfObject: (object: TaggedObject) => Reader;
 export let heldBlobsOfObject: (object: TaggedObject) => BlobsByLink;
-/**
- * why: apart from the constructor, which any package calls with blobs of its own. What an object holds is given by
- * a reference, a schema or a closure, where an object is held as a `TaggedObject`, which is what a closure is read
- * through.
- */
+// why: kept inside this package because `readReachedBlobs` follows the links of `TaggedObject` instances alone.
 export let bindHeldBlobs: (object: TaggedObject, heldBlobs: BlobsByLink) => void;
 
 export class AbsentLinkedBlob extends AbsentBlob {

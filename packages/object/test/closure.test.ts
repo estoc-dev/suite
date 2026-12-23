@@ -179,10 +179,10 @@ describe("the closure read of an object", () => {
         readerOf(left, right, pair, schemaRoot),
       ],
     ])(
-      "holds one member and the closure of the object in either order, where one member has the object at hand with its closure and the other is %s",
-      async (_, otherMember, scope) => {
-        const members = [Reference.fromBlob(objectWithBoth), otherMember];
-        for (const root of [groupOf(...members), groupOf(...members.toReversed())]) {
+      "holds one member and the closure of the object in either order, where one reference has the object at hand with its closure and the other is %s",
+      async (_, otherReference, scope) => {
+        const references = [Reference.fromBlob(objectWithBoth), otherReference];
+        for (const root of [groupOf(...references), groupOf(...references.toReversed())]) {
           expect(root.data.members).toHaveLength(1);
           expect(new Set((await Closure.readFrom(root, scope)).blobs.keys())).toEqual(linksOfWhole);
         }
@@ -190,8 +190,8 @@ describe("the closure read of an object", () => {
     );
 
     it("is refused where no member has the object at hand and the scope holds none, by an error that has the link", async () => {
-      const members = [new Reference(objectWithBoth.link), new Reference(objectWithBoth.link)];
-      const reading = Closure.readFrom(groupOf(...members));
+      const references = [new Reference(objectWithBoth.link), new Reference(objectWithBoth.link)];
+      const reading = Closure.readFrom(groupOf(...references));
       await expect(reading).rejects.toBeInstanceOf(AbsentBlob);
       await expect(reading).rejects.toMatchObject({ link: objectWithBoth.link });
     });

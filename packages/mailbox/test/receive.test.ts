@@ -1,6 +1,6 @@
 import { encodeBundle } from "@estoc/bundle";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { BareLink, DataObject, encodeObject, Reference } from "@estoc/object";
+import { BareLink, Closure, DataObject, encodeObject, Reference } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
@@ -30,7 +30,9 @@ async function openReceiver(network = new MemoryNetwork()) {
   const snapshot = await queryable.store.snapshot();
   const mailbox = new DataObject(await snapshot.readObject(inbox.mailbox), mailboxSchema);
   const sendToIt = async () => {
-    await (await readMailbox(mailbox, { transports: [network.transport] }, snapshot)).send(signature.object);
+    await (await readMailbox(mailbox, { transports: [network.transport] }, snapshot)).send(
+      await Closure.readFrom(signature.object),
+    );
     return queue.takeOne();
   };
   return {

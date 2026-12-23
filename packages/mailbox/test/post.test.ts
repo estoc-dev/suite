@@ -10,7 +10,7 @@ import {
   Reference,
   schemaRoot,
 } from "@estoc/object";
-import { type Queryable, QueryableSnapshot, recordedStatements } from "@estoc/query";
+import { heldBlobs, type Queryable, QueryableSnapshot, recordedStatements } from "@estoc/query";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch, recordSchema, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
@@ -76,7 +76,9 @@ async function openReceiver(network: MemoryNetwork, backend = new BlobsBackend(n
 async function sendTo(network: MemoryNetwork, queryable: Queryable, mailbox: Link<DataObject<typeof mailboxSchema>>) {
   const snapshot = await queryable.store.snapshot();
   const object = new DataObject(await snapshot.readObject(mailbox), mailboxSchema);
-  await (await readMailbox(object, { transports: [network.transport] }, snapshot)).send(signature.object);
+  await (await readMailbox(object, { transports: [network.transport] }, snapshot)).send(
+    await Closure.readFrom(signature.object),
+  );
 }
 
 describe("an outbox", () => {
@@ -137,6 +139,44 @@ describe("an outbox", () => {
     const bundle = await carol.open(queue.takeOne());
     expect(bundle.link).toBe(signature.link);
     expect((await signatures.read(bundle.root)).signedObject).toBe(hello.link);
+  });
+
+  it("records what it sent of an object read of another store, with that store as the scope", async () => {
+    const network = new MemoryNetwork();
+    const { queryable, post, queue, mailbox } = await prepareSender(network);
+    const source = new Store(new BlobsBackend(nodeMemoryDatabase()));
+    await source.commit({ roots: [signature.object] });
+    const scope = await source.snapshot();
+
+    const delivery = await (await post.outbox(mailbox)).send(await scope.readObject(signature.link), scope);
+    expect((await signatures.read((await bob.open(queue.takeOne())).root)).signedObject).toBe(hello.link);
+    expect(await recordedIn(queryable)).toEqual([delivery.link]);
+    const snapshot = await queryable.store.snapshot();
+    expect(
+      new Set((await Closure.readFrom(await snapshot.readObject(delivery.bundle), snapshot)).blobs.keys()),
+    ).toEqual(new Set(signatureBlobs.map(({ link }) => link)));
+  });
+
+  it("records the mailbox it was made for, though the store that the mailbox was read of is closed since", async () => {
+    const network = new MemoryNetwork();
+    const { queryable, post, queue, mailbox } = await prepareSender(network);
+    const sourceBackend = new BlobsBackend(nodeMemoryDatabase());
+    const source = new TableQueryable(new Store(sourceBackend), nodeMemoryDatabase());
+    await source.store.commit({ roots: [mailbox] });
+    const [heldMailbox] = await new QueryableSnapshot(source, await source.store.snapshot()).rowsOf(
+      heldBlobs.rowsOf(mailboxSchema),
+    );
+    assert(heldMailbox !== undefined);
+
+    const outbox = await post.outbox(heldMailbox);
+    sourceBackend.close();
+    const delivery = await outbox.send(signature.object);
+    expect((await bob.open(queue.takeOne())).link).toBe(signature.link);
+    expect(await recordedIn(queryable)).toEqual([delivery.link]);
+    const snapshot = await queryable.store.snapshot();
+    expect(new Set((await Closure.readFrom(await snapshot.readObject(mailbox.link), snapshot)).blobs.keys())).toEqual(
+      new Set((await Closure.readFrom(mailbox)).blobs.keys()),
+    );
   });
 
   it("records nothing when the transport cannot hand on what it sends, and rejects as the transport does", async () => {

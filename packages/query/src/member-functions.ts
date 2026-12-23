@@ -28,9 +28,9 @@ abstract class DeclaredFunction<O extends SchemaObject = SchemaObject> {
   abstract readonly object: DataObject<O>;
 
   /**
-   * - why: given the member and the scope it is read with, and nothing else. An object reads its closure alone,
-   *   so what is given of a member is settled by the link of the member.
-   * - must: the scope holds the member, so that an object reads its closure with it.
+   * - must: what is given of `member` is settled by its closure alone, though `scope` may hold more. A queryable
+   *   keeps what is given by the link of the member, and reads it at any revision that holds the member.
+   * - must: `scope` holds the closure of `member`.
    */
   abstract membersGivenOf(member: Blob, scope: Reader): Promise<readonly TaggedObject[]>;
 

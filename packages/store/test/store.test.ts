@@ -332,7 +332,7 @@ describe("an object read of a snapshot", () => {
 });
 
 describe("a blob read of a snapshot", () => {
-  it("is an object that reads what it links to of the snapshot, where its bytes are an object", async () => {
+  it("is an object that reads what it links to with the snapshot as its scope, where its bytes are an object", async () => {
     const store = newStore();
     const image = utf8("an image");
     const note = object({ image: Reference.fromBlob(image) });
@@ -341,6 +341,16 @@ describe("a blob read of a snapshot", () => {
     const readNote = await snapshot.readBlob(note.link);
     assert.instanceOf(readNote, TaggedObject);
     expect(await readNote.readLinkedBlob(image.link, snapshot)).toEqual(image);
+  });
+
+  it("is an object given with nothing, so it reads what it links to of no scope but the one it is read with", async () => {
+    const store = newStore();
+    const image = utf8("an image");
+    const note = object({ image: Reference.fromBlob(image) });
+    await store.commit({ roots: [note] });
+    const readNote = await (await store.snapshot()).readBlob(note.link);
+    assert.instanceOf(readNote, TaggedObject);
+    await expect(readNote.readLinkedBlob(image.link)).rejects.toMatchObject({ link: image.link });
   });
 
   it("is the blob as the store gives it, where its bytes are no object", async () => {

@@ -8,7 +8,7 @@ import {
   SoftwareSigner,
   solanaOffchain,
 } from "@estoc/identity";
-import { DataObject, encodeObject, Reference, readObject, type SchemaObject } from "@estoc/object";
+import { Closure, DataObject, encodeObject, Reference, readObject, type SchemaObject } from "@estoc/object";
 import { link, optional, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
 import { publish } from "../../identity/test/fixtures.ts";
@@ -22,7 +22,7 @@ const signer = (scheme: CurveScheme, fill: number) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 const sendSigned = async (mailbox: Mailbox, object: DataObject, by: SoftwareSigner) => {
   const signature = await signatures.sign(object, by, await publish(by, { at: 0 }));
-  await mailbox.send(signature.object);
+  await mailbox.send(await Closure.readFrom(signature.object));
   return signature;
 };
 
@@ -69,7 +69,7 @@ describe("a chat line", () => {
     assert.exists(receivedBundle);
     const signedLine = await readSigned(receivedBundle, chat);
     const carolsMailbox = await readMailbox(atCarol.mailbox, { transports: [network.transport] });
-    await carolsMailbox.send(signedLine.signature.object);
+    await carolsMailbox.send(await Closure.readFrom(signedLine.signature.object));
     const [passedBundle] = await atCarol.take();
     assert.exists(passedBundle);
     return { sentSignature, receivedBundle, passedBundle };

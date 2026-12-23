@@ -24,7 +24,7 @@ import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, fieldNamesOf, rowSchemaOf } from "./columns.ts";
 import { fieldValueOf } from "./field-value.ts";
 
-/** must: `scope` holds `blob`, so that an object among them reads its closure with it. */
+/** must: `scope` holds the closure of `blob`. */
 export interface PutBlob {
   readonly blob: Blob;
   readonly revision: number;

@@ -1,4 +1,5 @@
 import {
+  type Closure,
   DataObject,
   type DataOf,
   type Link,
@@ -72,8 +73,8 @@ export class Mailbox extends Model<typeof mailboxSchema> {
     this.#route = implementation.routeTo(transport.data);
   }
 
-  async send(object: TaggedObject, scope?: Reader): Promise<void> {
-    await this.#route.deliver(await this.#key.seal(object, scope));
+  async send(closure: Closure): Promise<void> {
+    await this.#route.deliver(await this.#key.seal(closure));
   }
 }
 

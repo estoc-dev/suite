@@ -1,5 +1,5 @@
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { Blob, type DataObject, encodeObject, Reference } from "@estoc/object";
+import { Blob, Closure, type DataObject, encodeObject, Reference } from "@estoc/object";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { DeserializeError } from "@hpke/core";
 import { describe, expect, it } from "vitest";
@@ -26,7 +26,7 @@ const mailboxTo = (queue: Queue) => readMailbox(queue.mailbox(bob.publicKey), op
 describe("a mailbox", () => {
   it("carries a bundle of an object to the queue it names, sealed so that its key opens it", async () => {
     const queue = network.queue();
-    await (await mailboxTo(queue)).send(signature.object);
+    await (await mailboxTo(queue)).send(await Closure.readFrom(signature.object));
     const bundle = await bob.open(queue.takeOne());
     expect(bundle.link).toBe(signature.link);
     expect(await bundle.get(hello.link)).toMatchObject({ bytes: hello.bytes });
@@ -39,10 +39,14 @@ describe("a mailbox", () => {
     const queue = network.queue();
     const mailbox = await mailboxTo(queue);
     const pointer = schema("Pointer", { file: link() });
-    await mailbox.send(encodeObject(pointer, { file: Reference.fromBlob(new Blob(new Uint8Array(4096))) }));
+    await mailbox.send(
+      await Closure.readFrom(encodeObject(pointer, { file: Reference.fromBlob(new Blob(new Uint8Array(4096))) })),
+    );
     const repeating = queue.takeOne();
     const randomBytes = crypto.getRandomValues(new Uint8Array(4096));
-    await mailbox.send(encodeObject(pointer, { file: Reference.fromBlob(new Blob(randomBytes)) }));
+    await mailbox.send(
+      await Closure.readFrom(encodeObject(pointer, { file: Reference.fromBlob(new Blob(randomBytes)) })),
+    );
     const random = queue.takeOne();
     expect(repeating.length).toBe(random.length);
   });
@@ -53,7 +57,9 @@ describe("a mailbox", () => {
     const keySchema = schema("Key", { secret: link() });
     const secret = encodeObject(secretSchema, { bytes: new Uint8Array(32) });
     const key = encodeObject(keySchema, { secret: Reference.fromBlob(secret) });
-    await expect(mailbox.send(key)).rejects.toThrow(`${secret.link} is a Secret, which is not sent`);
+    await expect(mailbox.send(await Closure.readFrom(key))).rejects.toThrow(
+      `${secret.link} is a Secret, which is not sent`,
+    );
     expect(queue.take()).toEqual([]);
   });
 

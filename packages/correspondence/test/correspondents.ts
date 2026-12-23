@@ -1,14 +1,6 @@
 import { type SignedIdentity, signatureSchema } from "@estoc/identity";
 import { type Inbox, MailboxKey, mailboxSchema, type Options, Post } from "@estoc/mailbox";
-import {
-  Closure,
-  DataObject,
-  encodeObject,
-  type Link,
-  objectFitting,
-  Reference,
-  type TaggedObject,
-} from "@estoc/object";
+import { DataObject, encodeObject, type Link, objectFitting, Reference, type TaggedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { perform, ReceiveBundleTask, Tasks } from "@estoc/task";
@@ -18,10 +10,8 @@ import { messagesIn, newQueryable, publish, recordSecretKey, secretKey } from ".
 
 export const noteSchema = schema("Note", { text: string() });
 
-/** why: read with its closure, as tests hand what one store holds to another, which holds none of it. */
 export async function readHeldObject({ store }: Queryable, link: Link<unknown>): Promise<TaggedObject> {
-  const snapshot = await store.snapshot();
-  return (await Closure.readFrom(await snapshot.readObject(link), snapshot)).root;
+  return (await store.snapshot()).readObject(link);
 }
 
 export interface Correspondent {

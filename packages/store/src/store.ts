@@ -63,11 +63,11 @@ class StoreSnapshot implements Snapshot {
   }
 
   async readBlob(link: Link<unknown>): Promise<Blob> {
-    return new Reference(link).read(this);
+    return new Reference(link, this).read();
   }
 
   async readObject(link: Link<unknown>): Promise<TaggedObject> {
-    return readObject(new Reference(link), this);
+    return readObject(new Reference(link, this));
   }
 
   readUnheldBlobs(root: TaggedObject): Promise<Blob[]> {

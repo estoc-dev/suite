@@ -13,7 +13,7 @@ export const send = unboundActionOver(
     const outbox = await new Post(tasks, environment).outbox(
       new DataObject(await reading.readObject(mailbox.link), mailboxSchema),
     );
-    const outbound = await outbox.send(await reading.readObject(root.link), reading);
+    const outbound = await outbox.send(await reading.readObject(root.link));
     return { outbound: Reference.fromBlob(outbound.object) };
   },
 ).taking("mailbox", mailboxSchema);

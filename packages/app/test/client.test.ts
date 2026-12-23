@@ -107,14 +107,15 @@ function backendNoting(requestedLinks: Link<unknown>[]): BlobsBackend {
  * why: a reply asks the store whether it holds each blob that it links to, so what the store is asked for is
  * held against what the rows of the page link to, and the blobs that it does not hold are left out.
  */
-async function heldBlobsNotLinkedBy(
+async function heldBlobsOutsideClosuresOf(
   rows: readonly TaggedObject[],
   requestedLinks: readonly Link<unknown>[],
   queryable: Queryable,
 ): Promise<Link<unknown>[]> {
-  const linked = new Set([schemaRoot.link, ...rows.flatMap(({ links }) => links)]);
-  const unlinked = [...new Set(requestedLinks)].filter((link) => !linked.has(link));
-  const blobs = await Promise.all(unlinked.map((link) => queryable.store.get(link)));
+  const closures = await Promise.all(rows.map((row) => Closure.readFrom(row, queryable.store)));
+  const reached = new Set(closures.flatMap(({ blobs }) => [...blobs.keys()]));
+  const unreached = [...new Set(requestedLinks)].filter((link) => !reached.has(link));
+  const blobs = await Promise.all(unreached.map((link) => queryable.store.get(link)));
   return blobs.flatMap((blob) => (blob === undefined ? [] : [blob.link]));
 }
 
@@ -380,7 +381,7 @@ describe("a client of a runtime", () => {
     );
   });
 
-  it("reads no blob of the store again for a page of Records or of Blobs once the records were listed, but those that its rows link to", async () => {
+  it("reads no blob of the store again for a page of Records or of Blobs once the records were listed, but those of the closures of its rows", async () => {
     const requestedLinks: Link<unknown>[] = [];
     const queryable = await queryableOfNote(backendNoting(requestedLinks));
     await queryable.store.commit(writtenObjectsOf([note], 1));
@@ -391,7 +392,7 @@ describe("a client of a runtime", () => {
     const records = await snapshot.page("Records", 0, 1);
     const blobs = await snapshot.page("Blobs", 0, 1);
     const rows = [...records.rows, ...blobs.rows];
-    expect(await heldBlobsNotLinkedBy(rows, [...requestedLinks], queryable)).toEqual([]);
+    expect(await heldBlobsOutsideClosuresOf(rows, [...requestedLinks], queryable)).toEqual([]);
   });
 
   it("reads a page of Objects as a row for each object, sorted by its type and then by the object", async () => {
@@ -511,7 +512,7 @@ describe("a client of a runtime", () => {
     ["a page of Objects", (snapshot) => snapshot.page("Objects", 0, 10)],
     ["a page of Links", (snapshot) => snapshot.page("Links", 0, 10)],
   ])(
-    "reads from the store, for %s, the blobs written since the read before with their closures and those that its rows link to, and no others",
+    "reads from the store, for %s, the blobs written since the read before with their closures and the closures of its rows, and no others",
     async (_, read) => {
       const requestedLinks: Link<unknown>[] = [];
       const queryable = await queryableOfNote(backendNoting(requestedLinks));
@@ -524,14 +525,13 @@ describe("a client of a runtime", () => {
       const requestedBlobs = [...requestedLinks];
       const { blobs: closureOfLater } = await Closure.readFrom(
         await (await queryable.store.snapshot()).readObject(later.link),
-        await queryable.store.snapshot(),
       );
       expect(requestedBlobs).toContain(later.link);
       const requestedOutsideClosure = requestedBlobs.filter((link) => !closureOfLater.has(link));
-      expect(await heldBlobsNotLinkedBy(page.rows, requestedOutsideClosure, queryable)).toEqual([]);
+      expect(await heldBlobsOutsideClosuresOf(page.rows, requestedOutsideClosure, queryable)).toEqual([]);
       requestedLinks.length = 0;
       const pageAgain = await read(await client.snapshot());
-      expect(await heldBlobsNotLinkedBy(pageAgain.rows, [...requestedLinks], queryable)).toEqual([]);
+      expect(await heldBlobsOutsideClosuresOf(pageAgain.rows, [...requestedLinks], queryable)).toEqual([]);
     },
   );
 

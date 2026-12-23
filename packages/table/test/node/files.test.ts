@@ -82,12 +82,15 @@ describe("a table kept in a file", () => {
     const { store, queryable } = openUntilFinishedIn(folder);
     const blobsRead = vi.spyOn(store, "get");
     const snapshot = await store.snapshot();
-    expect(await linksInOrder(queryable, snapshot)).toEqual([entryAt(1).link, entryAt(2).link]);
+    expect(await queryable.readsAt(snapshot).rowCountOf(entriesInOrder)).toBe(2);
     expect(blobsRead).not.toHaveBeenCalled();
+    expect(await linksInOrder(queryable, snapshot)).toEqual([entryAt(1).link, entryAt(2).link]);
 
     const later = await store.snapshotAt(await write(store, 0));
-    expect(await linksInOrder(queryable, later)).toEqual([entryAt(0).link, entryAt(1).link, entryAt(2).link]);
+    blobsRead.mockClear();
+    expect(await queryable.readsAt(later).rowCountOf(entriesInOrder)).toBe(3);
     expect(blobsRead.mock.calls).toEqual([[entryAt(0).link]]);
+    expect(await linksInOrder(queryable, later)).toEqual([entryAt(0).link, entryAt(1).link, entryAt(2).link]);
   });
 
   it("is filled once another connection has committed what it was writing to the file", async () => {

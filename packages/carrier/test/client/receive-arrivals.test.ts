@@ -1,9 +1,9 @@
 import { type App, Client, listedAction, Runtime } from "@estoc/app";
 import { type Channel, portChannel } from "@estoc/channel";
-import { heldMailboxKeys, MailboxKey, mailboxSchema, Post, type Transport } from "@estoc/mailbox";
+import { MailboxKey, mailboxSchema, Post, type Transport } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { type Blob, Closure, DataObject, encodeObject, type Link, objectFitting } from "@estoc/object";
-import { type Queryable, QueryableSnapshot } from "@estoc/query";
+import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
@@ -232,7 +232,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
     await expect.poll(() => waitingCountAt(mailboxes, queryable, mailbox)).toBe(0);
   });
 
-  it("keeps receiving at a mailbox while the reads of another fail, and receives at that one once they do not", async () => {
+  it("keeps receiving at a mailbox while the Mailbox Keys cannot be read, as the closure of another is not, and receives at that one once they can", async () => {
     let unreadableMailbox: Link<unknown> | undefined;
     let refusedReadCount = 0;
     const backend = new (class extends BlobsBackend {
@@ -244,20 +244,21 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
     })(nodeMemoryDatabase());
     const { origin, mailboxes } = await startCarrier();
     const { queryable, openInbox, runTriggers } = await receiverAt(origin, backend);
-    const [first, second] = [await openInbox(), await openInbox()];
-    // why: a table reads each blob that it is filled with, so the Mailbox Keys are read before the reads fail.
-    await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(heldMailboxKeys);
-    unreadableMailbox = second;
+    const first = await openInbox();
     runTriggers();
-
     await sendNote(queryable, first);
     await expect.poll(() => waitingCountAt(mailboxes, queryable, first)).toBe(0);
-    await expect.poll(() => refusedReadCount).toBeGreaterThan(0);
-    unreadableMailbox = undefined;
-    await sendNote(queryable, second, laterNote);
+
+    const second = await openInbox();
+    unreadableMailbox = second;
+    await sendNote(queryable, first, laterNote);
     await expect
       .poll(() => queryable.store.get(laterNote.link), pastReopening)
       .toMatchObject({ bytes: laterNote.bytes });
+    await expect.poll(() => refusedReadCount).toBeGreaterThan(0);
+    unreadableMailbox = undefined;
+    await sendNote(queryable, second);
+    await expect.poll(() => waitingCountAt(mailboxes, queryable, second), pastReopening).toBe(0);
   });
 
   it("reads the Mailbox Keys again once a read of them failed, and has what waits received", async () => {

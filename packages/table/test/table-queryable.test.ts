@@ -490,14 +490,14 @@ describe("a table", () => {
     const early = await store.snapshotAt(await hold(store, first));
     const middle = await store.snapshotAt(await hold(store, second));
     const middleBlobCount = await blobCountAt(queryable, middle);
-    expect(await countReadBy(() => queryable.readsAt(middle).rowsOf(cards))).toBe(middleBlobCount);
-    expect(await countReadBy(() => queryable.readsAt(middle).rowsOf(cards.orderedBy(ascending("at"))))).toBe(0);
-    expect(await countReadBy(() => queryable.readsAt(early).rowsOf(cards))).toBe(0);
+    expect(await countReadBy(() => queryable.readsAt(middle).rowCountOf(cards))).toBe(middleBlobCount);
+    expect(await countReadBy(() => queryable.readsAt(middle).rowCountOf(cards.orderedBy(ascending("at"))))).toBe(0);
+    expect(await countReadBy(() => queryable.readsAt(early).rowCountOf(cards))).toBe(0);
 
     const late = await store.snapshotAt(await hold(store, third));
     const lateBlobCount = await blobCountAt(queryable, late);
-    expect(await countReadBy(() => queryable.readsAt(late).rowsOf(cards))).toBe(lateBlobCount - middleBlobCount);
-    expect(await countReadBy(() => queryable.readsAt(late).rowsOf(heldBlobs.rowsOf(other)))).toBe(lateBlobCount);
+    expect(await countReadBy(() => queryable.readsAt(late).rowCountOf(cards))).toBe(lateBlobCount - middleBlobCount);
+    expect(await countReadBy(() => queryable.readsAt(late).rowCountOf(heldBlobs.rowsOf(other)))).toBe(lateBlobCount);
   });
 });
 

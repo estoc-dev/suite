@@ -24,8 +24,6 @@ function delayUnlessAborted(signal: AbortSignal): Promise<void> {
 }
 
 /**
- * - why: the transport of the mailbox is read here and not where the Mailbox Keys are read, so a read that
- *   fails of one mailbox holds up the receiving at no other.
  * - why: a ciphertext is taken once `receive` was performed on it, so what the store failed to take stays at
  *   the carrier and is taken again.
  * - why: one that `receive` gave no Inbound of is taken as well, rather than wait for the blobs that its

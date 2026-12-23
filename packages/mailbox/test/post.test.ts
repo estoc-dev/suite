@@ -223,27 +223,6 @@ describe("an outbox", () => {
     await expect(making).rejects.toMatchObject({ kind: "gone" });
   });
 
-  it("refuses an object read of the store when the store no longer gives a blob of its closure, and sends and records nothing", async () => {
-    let lostLink: Link<unknown> | undefined;
-    const backend = new (class extends BlobsBackend {
-      override get(link: Link<unknown>): Promise<Blob | undefined> {
-        return link === lostLink ? Promise.resolve(undefined) : super.get(link);
-      }
-    })(nodeMemoryDatabase());
-    const network = new MemoryNetwork();
-    const { queryable, post, queue, mailbox } = await prepareSender(network, backend);
-    await queryable.store.commit({ roots: [signature.object] });
-    const outbox = await post.outbox(mailbox);
-    const snapshot = await queryable.store.snapshot();
-    const heldSignature = await snapshot.readObject(signature.link);
-    const before = await recordedIn(queryable);
-
-    lostLink = hello.link;
-    await expect(outbox.send(heldSignature, snapshot)).rejects.toThrow(`no blob is given for ${hello.link}`);
-    expect(queue.take()).toEqual([]);
-    expect(await recordedIn(queryable)).toEqual(before);
-  });
-
   it("refuses an object whose closure holds a Secret, and sends and records nothing", async () => {
     const network = new MemoryNetwork();
     const { queryable, post, queue, mailbox } = await prepareSender(network);

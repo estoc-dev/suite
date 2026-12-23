@@ -2,7 +2,7 @@ import { type App, Client, listedAction, Runtime } from "@estoc/app";
 import { type Channel, portChannel } from "@estoc/channel";
 import { heldMailboxKeys, MailboxKey, mailboxSchema, Post, type Transport } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { type Blob, DataObject, encodeObject, type Link, objectFitting } from "@estoc/object";
+import { type Blob, Closure, DataObject, encodeObject, type Link, objectFitting } from "@estoc/object";
 import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
@@ -103,9 +103,9 @@ async function urlOf(queryable: Queryable, mailbox: Link<DataObject<typeof mailb
 
 async function sendNote(queryable: Queryable, mailbox: Link<DataObject<typeof mailboxSchema>>, sentNote = note) {
   const post = new Post(new Tasks(memoryQueryable(), Date.now), { transports: [httpTransport] });
-  await (
-    await post.outbox(new DataObject(await (await queryable.store.snapshot()).readObject(mailbox), mailboxSchema))
-  ).send(sentNote);
+  const snapshot = await queryable.store.snapshot();
+  const { root } = await Closure.readFrom(await snapshot.readObject(mailbox), snapshot);
+  await (await post.outbox(new DataObject(root, mailboxSchema))).send(sentNote);
 }
 
 async function waitingCountAt(

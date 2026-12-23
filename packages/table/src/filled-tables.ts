@@ -5,6 +5,7 @@ import {
   encodeObject,
   type Link,
   memberOf,
+  type Reader,
   Reference,
   type SchemaObject,
   TaggedObject,
@@ -23,10 +24,11 @@ import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, fieldNamesOf, rowSchemaOf } from "./columns.ts";
 import { fieldValueOf } from "./field-value.ts";
 
-/** must: `blob` is read of a snapshot that holds it, so that an object among them reads its closure. */
+/** must: `scope` holds `blob`, so that an object among them reads its closure with it. */
 export interface PutBlob {
   readonly blob: Blob;
   readonly revision: number;
+  readonly scope: Reader;
 }
 
 export interface FilledTable {
@@ -72,8 +74,8 @@ export const committedBlobsTable: FilledTable = {
       ${columnOf()} TEXT PRIMARY KEY
       ${columnsOf(committedBlobSchema)}
     ) WITHOUT ROWID`,
-  async sqlKeepingRowsOf({ blob, revision }) {
-    const row = await committedBlobOf(blob, revision);
+  async sqlKeepingRowsOf({ blob, revision, scope }) {
+    const row = await committedBlobOf(blob, revision, scope);
     return [
       sql`
         INSERT OR IGNORE INTO ${committedBlobsName} (${columnOf()} ${columnsOf(committedBlobSchema)})
@@ -82,7 +84,7 @@ export const committedBlobsTable: FilledTable = {
   },
 };
 
-type MembersGivenOfBlob = (blob: Blob) => Promise<readonly TaggedObject[]>;
+type MembersGivenOfBlob = (blob: Blob, scope: Reader) => Promise<readonly TaggedObject[]>;
 
 function tableOfMembersGivenOfEachBlob(
   definition: Link<unknown>,
@@ -105,8 +107,8 @@ function tableOfMembersGivenOfEachBlob(
         ${columnsOf(rowSchema)},
         PRIMARY KEY (input, ${columnOf()})
       ) WITHOUT ROWID`,
-    async sqlKeepingRowsOf({ blob }) {
-      const members = await membersGivenOf(blob);
+    async sqlKeepingRowsOf({ blob, scope }) {
+      const members = await membersGivenOf(blob, scope);
       return members.map(
         (member) => sql`
           INSERT OR IGNORE INTO ${name} (input, ${columnOf()} ${columnsOf(rowSchema)})
@@ -117,8 +119,8 @@ function tableOfMembersGivenOfEachBlob(
 }
 
 export const tableOfMembersGiven = (memberFunction: MemberFunction, membersGiven: Blobs): FilledTable =>
-  tableOfMembersGivenOfEachBlob(memberFunction.object.link, rowSchemaOf(membersGiven), (blob) =>
-    memberFunction.membersGivenOf(blob),
+  tableOfMembersGivenOfEachBlob(memberFunction.object.link, rowSchemaOf(membersGiven), (blob, scope) =>
+    memberFunction.membersGivenOf(blob, scope),
   );
 
 /**
@@ -145,8 +147,8 @@ export function tableOfFunction(namedFunction: NamedFunction<SchemaObject>): Fil
     name: namedFunction.name,
     rows: Reference.fromBlob(namedFunction.rows),
   }).link;
-  return tableOfMembersGivenOfEachBlob(definition, namedFunction.rows, async (blob) =>
-    blob instanceof TaggedObject ? rowsGivenOf(namedFunction, await Closure.readFrom(blob)) : [],
+  return tableOfMembersGivenOfEachBlob(definition, namedFunction.rows, async (blob, scope) =>
+    blob instanceof TaggedObject ? rowsGivenOf(namedFunction, await Closure.readFrom(blob, scope)) : [],
   );
 }
 

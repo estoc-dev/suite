@@ -2,12 +2,14 @@ import {
   Blob,
   Closure,
   encodeObject,
+  GivenBlobs,
   type Link,
   linkOf,
   ObjectValue,
   objectFormat,
   Reference,
   schemaRoot,
+  TaggedObject,
   type ValueMap,
 } from "@estoc/object";
 import { secretSchema } from "@estoc/schema";
@@ -74,6 +76,14 @@ describe("a Secret Key", () => {
     });
     expect(read.key.link).toBe(keys.encode(SoftwareSigner.fromSecretKey(scheme, secret).publicKey).link);
     expect(isSameKey(read.signer.publicKey, read.key)).toBe(true);
+    expect(verify(read.key, text, await read.signer.sign(text))).toBe(true);
+  });
+
+  it("reads its key and its Secret of the scope, where its object is given with nothing", async () => {
+    const secretKey = secretKeys.encode(ed25519, secret);
+    const scope = new GivenBlobs(await readClosureBlobs(secretKey.object));
+    const read = await secretKeys.read(new TaggedObject(new Blob(secretKey.object.bytes)), scope);
+    expect(read.key.link).toBe(secretKey.key.link);
     expect(verify(read.key, text, await read.signer.sign(text))).toBe(true);
   });
 

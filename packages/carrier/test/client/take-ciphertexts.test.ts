@@ -2,7 +2,7 @@ import { getEventListeners, once } from "node:events";
 import { connect, createServer } from "node:net";
 import { MailboxKey, mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { DataObject, encodeObject } from "@estoc/object";
+import { Closure, DataObject, encodeObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { Tasks } from "@estoc/task";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -133,8 +133,10 @@ describe("a mailbox that a carrier opened", () => {
     const { url } = transport.data;
     const inbox = await new Post(new Tasks(queryable, Date.now), options).openInbox(key, transport);
     const note = encodeObject(schema("Note", { text: string() }), { text: "hello, Alice" });
+    const snapshot = await queryable.store.snapshot();
+    const { root: mailbox } = await Closure.readFrom(await snapshot.readObject(inbox.mailbox), snapshot);
     const outbox = await new Post(new Tasks(memoryQueryable(), Date.now), options).outbox(
-      new DataObject(await (await queryable.store.snapshot()).readObject(inbox.mailbox), mailboxSchema),
+      new DataObject(mailbox, mailboxSchema),
     );
     await outbox.send(note);
     const receivedDeliveries: unknown[] = [];

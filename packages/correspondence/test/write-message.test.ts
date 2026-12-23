@@ -22,6 +22,7 @@ describe("Write Message", () => {
     const { result } = await writeFrom(alice, writeRequestOf(alice, bob, body));
     const signature = await signatures.read(
       await (await alice.queryable.store.snapshot()).readObject(result.data.message.link),
+      await alice.queryable.store.snapshot(),
     );
     expect(signature.signedIdentity.link).toBe(alice.signedIdentity.link);
     const message = new DataObject(
@@ -46,6 +47,7 @@ describe("Write Message", () => {
     );
     const signature = await signatures.read(
       await (await alice.queryable.store.snapshot()).readObject(result.data.message.link),
+      await alice.queryable.store.snapshot(),
     );
     const { at } = new DataObject(
       await (await alice.queryable.store.snapshot()).readObject(signature.signedObject),

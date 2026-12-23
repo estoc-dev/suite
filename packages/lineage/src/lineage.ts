@@ -4,6 +4,7 @@ import {
   encodeObject,
   type Link,
   Model,
+  type Reader,
   Reference,
   readObject,
   type TaggedObject,
@@ -59,9 +60,12 @@ export class Lineage extends Model<typeof lineageNodeSchema> {
   }
 }
 
-export async function readLineage(object: TaggedObject): Promise<Lineage> {
+export async function readLineage(object: TaggedObject, scope?: Reader): Promise<Lineage> {
   const head = new DataObject(object, lineageNodeSchema);
   const { previous } = head.data;
   // why: a node names the one before it by its hash, so the nodes do not loop back.
-  return new Lineage(head, previous === undefined ? undefined : await readLineage(await readObject(previous)));
+  return new Lineage(
+    head,
+    previous === undefined ? undefined : await readLineage(await readObject(previous, scope), scope),
+  );
 }

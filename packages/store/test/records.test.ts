@@ -38,7 +38,7 @@ function sides() {
 }
 
 const closureAt = async (store: Store, link: Link<unknown>) =>
-  Closure.readFrom(await (await store.snapshot()).readObject(link));
+  store.snapshot().then(async (snapshot) => Closure.readFrom(await snapshot.readObject(link), snapshot));
 
 describe("a store given a batch with statements", () => {
   const alice = card("Alice");
@@ -160,14 +160,14 @@ describe("a store given a batch that links to what it writes with a Record", () 
   });
 });
 
-describe("an object received with a Record among what it reads", () => {
-  it("is refused where it links to the Record and the snapshot does not hold it", async () => {
+describe("the blobs that a snapshot does not hold of the closure of an object", () => {
+  it("are refused where a Record is among them", async () => {
     const { store } = sides();
     const alice = card("Alice");
     const statement = taken(alice, 1);
     const record = recordOf(statement);
-    const received = shownReading(record.link, ...(await Closure.readFrom(record)).blobs.values());
-    await expect((await store.snapshot()).readReceivedObject(received)).rejects.toThrow(
+    const given = shownReading(record.link, ...(await Closure.readFrom(record)).blobs.values());
+    await expect((await store.snapshot()).readUnheldBlobs(given)).rejects.toThrow(
       `${record.link} is a Record, which a batch does not give`,
     );
   });

@@ -108,7 +108,11 @@ export class TablesBackend {
     const sqlKeepingEach: Sql[][] = [];
     for (const { link, firstRevision } of this.#blobsPutBetween(filledRevision ?? 0, revision))
       sqlKeepingEach.push(
-        await table.sqlKeepingRowsOf({ blob: await snapshot.readBlob(link), revision: firstRevision }),
+        await table.sqlKeepingRowsOf({
+          blob: await snapshot.readBlob(link),
+          revision: firstRevision,
+          scope: snapshot,
+        }),
       );
     this.#runInTransaction([table.sqlMaking, ...sqlKeepingEach.flat(), sqlNotingFilled(table.definition, revision)]);
   }

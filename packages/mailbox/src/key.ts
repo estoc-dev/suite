@@ -1,5 +1,5 @@
 import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
-import { Closure, type DataObject, encodeObject, type TaggedObject } from "@estoc/object";
+import { Closure, type DataObject, encodeObject, type Reader, type TaggedObject } from "@estoc/object";
 import { secretSchema } from "@estoc/schema";
 import { sendableBlobs } from "@estoc/store";
 import { Aes128Gcm, CipherSuite, DhkemX25519HkdfSha256, HkdfSha256 } from "@hpke/core";
@@ -38,8 +38,8 @@ export class MailboxPublicKey {
     return new MailboxPublicKey(bytes, await suite.kem.deserializePublicKey(bytes));
   }
 
-  async seal(object: TaggedObject): Promise<Uint8Array<ArrayBuffer>> {
-    const { blobs } = await Closure.readFrom(object);
+  async seal(object: TaggedObject, scope?: Reader): Promise<Uint8Array<ArrayBuffer>> {
+    const { blobs } = await Closure.readFrom(object, scope);
     return this.#sealWith(messageInfo, encodeBundle(object.link, sendableBlobs(blobs.values())));
   }
 

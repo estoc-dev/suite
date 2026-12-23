@@ -18,9 +18,10 @@ export class ReceiveBundleTask implements Task<InboundObject> {
   }
 
   async outcomeAt(reading: Reading): Promise<TaskOutcome<InboundObject>> {
-    const bundle = await reading.readReceivedObject(this.#bundle);
+    const [bundle, via] = [this.#bundle, this.#via];
+    // why: asked here and not left to the commit, which takes a bundle that leaves out a blob written with the Record.
+    await reading.readUnheldBlobs(bundle);
     const data: InboundData = { bundle: Reference.fromBlob(bundle), at: reading.at };
-    const via = this.#via;
     const inbound = encodeObject(inboundSchema, via === undefined ? data : { ...data, via: Reference.fromBlob(via) });
     return { output: inbound, batch: { roots: [bundle], statements: [inbound] } };
   }

@@ -74,8 +74,9 @@ async function openReceiver(network: MemoryNetwork, backend = new BlobsBackend(n
 }
 
 async function sendTo(network: MemoryNetwork, queryable: Queryable, mailbox: Link<DataObject<typeof mailboxSchema>>) {
-  const object = new DataObject(await (await queryable.store.snapshot()).readObject(mailbox), mailboxSchema);
-  await (await readMailbox(object, { transports: [network.transport] })).send(signature.object);
+  const snapshot = await queryable.store.snapshot();
+  const object = new DataObject(await snapshot.readObject(mailbox), mailboxSchema);
+  await (await readMailbox(object, { transports: [network.transport] }, snapshot)).send(signature.object);
 }
 
 describe("an outbox", () => {
@@ -111,7 +112,14 @@ describe("an outbox", () => {
     await (await post.outbox(mailbox)).send(signature.object);
     for (const sent of [signature.object, mailbox])
       expect(
-        new Set((await Closure.readFrom(await (await queryable.store.snapshot()).readObject(sent.link))).blobs.keys()),
+        new Set(
+          (
+            await Closure.readFrom(
+              await (await queryable.store.snapshot()).readObject(sent.link),
+              await queryable.store.snapshot(),
+            )
+          ).blobs.keys(),
+        ),
       ).toEqual(new Set((await Closure.readFrom(sent)).blobs.keys()));
   });
 
@@ -124,7 +132,8 @@ describe("an outbox", () => {
     const carol = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(3));
     const queue = network.queue();
     const outbox = await atBob.post.outbox(queue.mailbox(carol.publicKey));
-    await outbox.send(await (await atBob.queryable.store.snapshot()).readObject(signature.link));
+    const snapshot = await atBob.queryable.store.snapshot();
+    await outbox.send(await snapshot.readObject(signature.link), snapshot);
     const bundle = await carol.open(queue.takeOne());
     expect(bundle.link).toBe(signature.link);
     expect((await signatures.read(bundle.root)).signedObject).toBe(hello.link);
@@ -153,7 +162,7 @@ describe("an outbox", () => {
     expect(await recordedIn(queryable)).toEqual(before);
   });
 
-  it("sends to a mailbox given without a blob of its closure that the store holds, and gives a delivery that reads that closure", async () => {
+  it("sends to a mailbox given without a blob of its closure that the store holds, and gives a delivery that reads that closure of the store", async () => {
     const network = new MemoryNetwork();
     const { queryable, post, queue, mailbox } = await prepareSender(network);
     await queryable.store.commit({ roots: [network.transport.schema] });
@@ -162,10 +171,9 @@ describe("an outbox", () => {
     const delivery = await outbox.send(signature.object);
     expect((await bob.open(queue.takeOne())).link).toBe(signature.link);
     expect(await recordedIn(queryable)).toEqual([delivery.link]);
-    expect(new Set((await Closure.readFrom(delivery.object)).blobs.keys())).toEqual(
-      new Set(
-        (await Closure.readFrom(await (await queryable.store.snapshot()).readObject(delivery.link))).blobs.keys(),
-      ),
+    const snapshot = await queryable.store.snapshot();
+    expect(new Set((await Closure.readFrom(delivery.object, snapshot)).blobs.keys())).toEqual(
+      new Set((await Closure.readFrom(await snapshot.readObject(delivery.link), snapshot)).blobs.keys()),
     );
   });
 
@@ -188,11 +196,12 @@ describe("an outbox", () => {
     const { queryable, post, queue, mailbox } = await prepareSender(network, backend);
     await queryable.store.commit({ roots: [signature.object] });
     const outbox = await post.outbox(mailbox);
-    const heldSignature = await (await queryable.store.snapshot()).readObject(signature.link);
+    const snapshot = await queryable.store.snapshot();
+    const heldSignature = await snapshot.readObject(signature.link);
     const before = await recordedIn(queryable);
 
     lostLink = hello.link;
-    await expect(outbox.send(heldSignature)).rejects.toThrow(`no blob is given for ${hello.link}`);
+    await expect(outbox.send(heldSignature, snapshot)).rejects.toThrow(`no blob is given for ${hello.link}`);
     expect(queue.take()).toEqual([]);
     expect(await recordedIn(queryable)).toEqual(before);
   });
@@ -294,7 +303,12 @@ describe("an inbox", () => {
       [inbox.key, inbox.mailbox, ...deliveries.map(({ link }) => link)].sort(),
     );
     expect(
-      (await signatures.read(await (await queryable.store.snapshot()).readObject(signature.link))).signedObject,
+      (
+        await signatures.read(
+          await (await queryable.store.snapshot()).readObject(signature.link),
+          await queryable.store.snapshot(),
+        )
+      ).signedObject,
     ).toBe(hello.link);
   });
 
@@ -365,7 +379,12 @@ describe("an inbox", () => {
     const inbox = await post.openInbox(await MailboxKey.generate(), transport);
     expect((await post.inbox(inbox.key)).mailbox).toBe(inbox.mailbox);
     expect([
-      ...(await Closure.readFrom(await (await queryable.store.snapshot()).readObject(inbox.mailbox))).blobs.keys(),
+      ...(
+        await Closure.readFrom(
+          await (await queryable.store.snapshot()).readObject(inbox.mailbox),
+          await queryable.store.snapshot(),
+        )
+      ).blobs.keys(),
     ]).toEqual(expect.arrayContaining([written.link, httpTransport.schema.link, schemaRoot.link]));
   });
 

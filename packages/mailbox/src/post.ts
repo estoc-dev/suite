@@ -1,5 +1,5 @@
 import type { Bundle } from "@estoc/bundle";
-import { DataObject, encodeObject, type Link, Reference, type TaggedObject } from "@estoc/object";
+import { type DataObject, encodeObject, type Link, type Reader, Reference, type TaggedObject } from "@estoc/object";
 import { RefusedBatch } from "@estoc/store";
 import type { Tasks } from "@estoc/task";
 import type { Delivery } from "./delivery.ts";
@@ -21,15 +21,14 @@ export class Post {
   }
 
   /**
-   * why: the mailbox is read as the store receives it here, before anything is sent, and not left to the commit of
-   * the Outbound. A mailbox whose closure the store cannot hold would otherwise be sent to and leave no record.
+   * why: what the store does not hold of the closure of the mailbox is read here, before anything is sent, and not
+   * left to the commit of the Outbound. A mailbox whose closure the store cannot hold would otherwise be sent to and
+   * leave no record.
    */
   async outbox(mailbox: DataObject<typeof mailboxSchema>): Promise<Outbox> {
-    const receivedMailbox = await (await this.#tasks.reading()).readReceivedObject(mailbox);
-    return new Outbox(
-      await readMailbox(new DataObject(receivedMailbox, mailboxSchema), { transports: this.#transports }),
-      this.#tasks,
-    );
+    const reading = await this.#tasks.reading();
+    await reading.readUnheldBlobs(mailbox);
+    return new Outbox(await readMailbox(mailbox, { transports: this.#transports }, reading), this.#tasks);
   }
 
   /**
@@ -78,8 +77,8 @@ export class Outbox {
     return this.#mailbox.link;
   }
 
-  async send(object: TaggedObject): Promise<Delivery> {
-    await this.#mailbox.send(object);
+  async send(object: TaggedObject, scope?: Reader): Promise<Delivery> {
+    await this.#mailbox.send(object, scope);
     return this.#tasks.run(new RecordOutboundTask(object, this.#mailbox.object));
   }
 }

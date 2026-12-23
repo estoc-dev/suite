@@ -1,4 +1,4 @@
-import { encodeObject, Reference } from "@estoc/object";
+import { Blob, encodeObject, GivenBlobs, Reference, TaggedObject } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import {
   type CurveScheme,
@@ -24,6 +24,13 @@ describe("a Wallet Key", () => {
     expect(read.object.data).toEqual({ key: Reference.fromBlob(keys.encode(key(scheme)).object) });
     expect(read.key.link).toBe(walletKey.key.link);
     expect(isSameKey(read.key, key(scheme))).toBe(true);
+  });
+
+  it("reads its key of the scope, where its object is given with nothing", async () => {
+    const walletKey = walletKeys.encode(key(ed25519));
+    const scope = new GivenBlobs(await readClosureBlobs(walletKey.object));
+    const read = await walletKeys.read(new TaggedObject(new Blob(walletKey.object.bytes)), scope);
+    expect(read.key.link).toBe(walletKey.key.link);
   });
 
   it.each(schemes)(

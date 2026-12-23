@@ -10,6 +10,7 @@ import {
   Correspondents,
   giveCardOf,
   noteSchema,
+  readHeldObject,
   receiveWhatWaits,
   recordCardOf,
   writeNote,
@@ -32,7 +33,7 @@ const send = (from: Correspondent, written: Awaited<ReturnType<typeof write>>, e
   perform(from.tasks, sendMessage.boundTo(environment), encodeObject(sendMessage.requestSchema, written));
 
 async function take(message: Link<unknown>, from: Correspondent, at: Correspondent): Promise<void> {
-  await at.tasks.run(new ReceiveBundleTask(await (await from.queryable.store.snapshot()).readObject(message)));
+  await at.tasks.run(new ReceiveBundleTask(await readHeldObject(from.queryable, message)));
 }
 
 describe("Send Message", () => {

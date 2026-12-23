@@ -7,7 +7,7 @@ export interface Reading extends Pick<QueryableSnapshot, "revision" | "rowsOf" |
   readonly at: UnixMilliseconds;
   get(link: Link<unknown>): Promise<Blob | undefined>;
   readObject(link: Link<unknown>): Promise<TaggedObject>;
-  readReceivedObject(object: TaggedObject): Promise<TaggedObject>;
+  readUnheldBlobs(root: TaggedObject): Promise<Blob[]>;
 }
 
 export interface TaskOutcome<O> {
@@ -57,8 +57,8 @@ class StoreReading extends QueryableSnapshot implements Reading {
     return this.#blobs.readObject(link);
   }
 
-  readReceivedObject(object: TaggedObject): Promise<TaggedObject> {
-    return this.#blobs.readReceivedObject(object);
+  readUnheldBlobs(root: TaggedObject): Promise<Blob[]> {
+    return this.#blobs.readUnheldBlobs(root);
   }
 }
 

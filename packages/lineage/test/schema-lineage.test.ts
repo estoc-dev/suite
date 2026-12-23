@@ -6,6 +6,7 @@ import {
   type Implementation,
   ObjectValue,
   objectFormat,
+  type Reader,
   TaggedObject,
 } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
@@ -68,6 +69,12 @@ describe("reading with a schema lineage", () => {
   it("reads an object of each version with that version", async () => {
     await expect(notes.read(untitledNote)).resolves.toEqual({ text: "hello" });
     await expect(notes.read(titledNote)).resolves.toEqual({ title: "Greeting", text: "hello" });
+  });
+
+  it("gives a version the scope that the object is read with", async () => {
+    const scope = new GivenBlobs();
+    const scopes = new SchemaLineage([{ schema: noteV1, read: (_note, given: Reader) => given }]);
+    expect(await scopes.read(untitledNote, scope)).toBe(scope);
   });
 
   it("reads as the shape its versions give, with no type named for it", () => {

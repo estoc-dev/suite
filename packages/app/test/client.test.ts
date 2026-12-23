@@ -523,6 +523,7 @@ describe("a client of a runtime", () => {
       const requestedBlobs = [...requestedLinks];
       const { blobs: closureOfLater } = await Closure.readFrom(
         await (await queryable.store.snapshot()).readObject(later.link),
+        await queryable.store.snapshot(),
       );
       expect(requestedBlobs).toContain(later.link);
       const requestedOutsideClosure = requestedBlobs.filter((link) => !closureOfLater.has(link));

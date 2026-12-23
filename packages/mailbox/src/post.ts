@@ -1,5 +1,5 @@
 import type { Bundle } from "@estoc/bundle";
-import { DataObject, encodeObject, type Link, Reference, type TaggedObject } from "@estoc/object";
+import { Closure, DataObject, encodeObject, type Link, type Reader, Reference, type TaggedObject } from "@estoc/object";
 import { RefusedBatch } from "@estoc/store";
 import type { Tasks } from "@estoc/task";
 import type { Delivery } from "./delivery.ts";
@@ -21,13 +21,16 @@ export class Post {
   }
 
   /**
-   * why: the mailbox is read as the store receives it here, before anything is sent, and not left to the commit of
-   * the Outbound. A mailbox whose closure the store cannot hold would otherwise be sent to and leave no record.
+   * why: the closure of the mailbox is read here, before anything is sent, and the outbox keeps it. Left to the
+   * commit of the Outbound, a mailbox whose closure the store cannot hold, or can no longer read, would be sent to
+   * and leave no record.
    */
   async outbox(mailbox: DataObject<typeof mailboxSchema>): Promise<Outbox> {
-    const receivedMailbox = await (await this.#tasks.reading()).readReceivedObject(mailbox);
+    const reading = await this.#tasks.reading();
+    await reading.readUnheldBlobs(mailbox);
+    const { root } = await Closure.readFrom(mailbox, reading);
     return new Outbox(
-      await readMailbox(new DataObject(receivedMailbox, mailboxSchema), { transports: this.#transports }),
+      await readMailbox(new DataObject(root, mailboxSchema), { transports: this.#transports }),
       this.#tasks,
     );
   }
@@ -78,9 +81,11 @@ export class Outbox {
     return this.#mailbox.link;
   }
 
-  async send(object: TaggedObject): Promise<Delivery> {
-    await this.#mailbox.send(object);
-    return this.#tasks.run(new RecordOutboundTask(object, this.#mailbox.object));
+  /** why: the closure is read once, so that what is recorded is what was sent, whatever `scope` it was read with. */
+  async send(object: TaggedObject, scope?: Reader): Promise<Delivery> {
+    const closure = await Closure.readFrom(object, scope);
+    await this.#mailbox.send(closure);
+    return this.#tasks.run(new RecordOutboundTask(closure.root, this.#mailbox.object));
   }
 }
 

@@ -74,7 +74,10 @@ describe("a lineage written to a store", () => {
     const queryable = newQueryable();
     const lineage = Lineage.startingWith(first).appending(second);
     await recordHeads(queryable, lineage);
-    const loadedLineage = await readLineage(await (await queryable.store.snapshot()).readObject(lineage.link));
+    const loadedLineage = await readLineage(
+      await (await queryable.store.snapshot()).readObject(lineage.link),
+      await queryable.store.snapshot(),
+    );
     expect(loadedLineage.first.link).toBe(lineage.first.link);
     expect(loadedLineage.items).toEqual([first.link, second.link]);
   });

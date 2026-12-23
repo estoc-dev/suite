@@ -111,7 +111,12 @@ describe("Receive Bundle File", () => {
     expect(await recordedStatementsIn(queryable)).toEqual([inbound.link]);
     expect(
       sortedLinksOf(
-        (await Closure.readFrom(await (await queryable.store.snapshot()).readObject(note.link))).blobs.values(),
+        (
+          await Closure.readFrom(
+            await (await queryable.store.snapshot()).readObject(note.link),
+            await queryable.store.snapshot(),
+          )
+        ).blobs.values(),
       ),
     ).toEqual(sortedLinksOf(noteBlobs));
   });

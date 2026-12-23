@@ -79,7 +79,12 @@ async function handOver(from: Person, to: Person, root: Link<unknown>) {
   const bundle = decodeBundle(
     encodeBundle(
       root,
-      (await Closure.readFrom(await (await from.queryable.store.snapshot()).readObject(root))).blobs.values(),
+      (
+        await Closure.readFrom(
+          await (await from.queryable.store.snapshot()).readObject(root),
+          await from.queryable.store.snapshot(),
+        )
+      ).blobs.values(),
     ),
   );
   await to.tasks.run(new ReceiveBundleTask(bundle.root));
@@ -138,8 +143,10 @@ async function chat(faults: Faults = {}) {
       reading: () => alice.tasks.reading(),
       show: async (reading?: Reading) => show(atAlice.mailbox, atBob.mailbox, reading ?? (await alice.tasks.reading())),
       recorded: (direction: Direction) => recorded(alice, direction),
-      resend: async (root: Link<unknown>) =>
-        (await outboxOf(alice, atBob.mailbox)).send(await (await alice.queryable.store.snapshot()).readObject(root)),
+      resend: async (root: Link<unknown>) => {
+        const snapshot = await alice.queryable.store.snapshot();
+        return (await outboxOf(alice, atBob.mailbox)).send(await snapshot.readObject(root), snapshot);
+      },
       queryable: alice.queryable,
       conversation: (reading: Reading) => conversation(reading, atAlice.mailbox, atBob.mailbox),
     },
@@ -240,10 +247,16 @@ describe("a conversation", () => {
     const written = new Set<Link<unknown>>([...statements, ...records.map(({ link }) => link)]);
     const heldLinks = (await heldLinksIn(alice.queryable)).filter((link) => !written.has(link));
     const held = await alice.queryable.store.snapshot();
+    const closureRootAt = async (link: Link<unknown>) =>
+      (await Closure.readFrom(await held.readObject(link), held)).root;
     const blobsToCopy = await Promise.all(heldLinks.map((link) => held.readBlob(link)));
-    await copy.store.commit({ roots: blobsToCopy.filter((blob) => blob instanceof TaggedObject) });
+    await copy.store.commit({
+      roots: await Promise.all(
+        blobsToCopy.filter((blob) => blob instanceof TaggedObject).map(({ link }) => closureRootAt(link)),
+      ),
+    });
     for (const statement of [...statements, ...statements].reverse()) {
-      await copy.store.commit({ statements: [await held.readObject(statement)] });
+      await copy.store.commit({ statements: [await closureRootAt(statement)] });
     }
     const copied = await new Tasks(copy, () => 0).reading();
     expect(await alice.conversation(copied)).toEqual(await alice.conversation(await alice.reading()));

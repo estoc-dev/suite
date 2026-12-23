@@ -47,6 +47,8 @@ export interface Rendering {
 
 interface RendererImplementation extends Implementation<unknown> {
   readonly renderer: Renderer<unknown>;
+  // why: declared with the object alone, as a renderer takes no scope and the page that asks has none to give.
+  read(object: DataObject): Promise<unknown>;
 }
 
 export class Renderers {

@@ -3,7 +3,7 @@ import { encodeObject } from "@estoc/object";
 import { QueryableSnapshot } from "@estoc/query";
 import { perform } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
-import { receiveWhatWaits, recordCardOf, say } from "../../correspondence/test/correspondents.ts";
+import { readHeldObject, receiveWhatWaits, recordCardOf, say } from "../../correspondence/test/correspondents.ts";
 import { messagesIn, receive } from "../../correspondence/test/fixtures.ts";
 import { chatMessages, writeTextMessage } from "../src/index.ts";
 import { chatMessagesIn, chatters, identifierOf, sayText, textRequestOf } from "./chatters.ts";
@@ -78,7 +78,7 @@ describe("the chat messages of a store", () => {
     await sayText(alice, bob, "hi Bob");
     const [written] = await messagesIn(alice.queryable);
     assert.exists(written);
-    await receive(await (await alice.queryable.store.snapshot()).readObject(written.message), carol.queryable);
+    await receive(await readHeldObject(alice.queryable, written.message), carol.queryable);
     expect(await chatMessagesIn(carol)).toEqual([[a, b, "hi Bob", false]]);
   });
 });

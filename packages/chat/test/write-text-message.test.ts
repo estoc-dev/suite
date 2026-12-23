@@ -21,6 +21,7 @@ describe("Write Text Message", () => {
     const { result } = await perform(alice.tasks, writeTextMessage, textRequestOf(alice, bob, "hi Bob"));
     const signature = await signatures.read(
       await (await alice.queryable.store.snapshot()).readObject(result.data.message.link),
+      await alice.queryable.store.snapshot(),
     );
     expect(signature.signedIdentity.link).toBe(alice.signedIdentity.link);
     const message = new DataObject(
@@ -56,6 +57,7 @@ describe("Write Text Message", () => {
     expect(delivery?.bundle).toBe(result.data.message.link);
     const signature = await signatures.read(
       await (await bob.queryable.store.snapshot()).readObject(result.data.message.link),
+      await bob.queryable.store.snapshot(),
     );
     const { body } = new DataObject(
       await (await bob.queryable.store.snapshot()).readObject(signature.signedObject),

@@ -1,8 +1,10 @@
 import {
+  type Closure,
   DataObject,
   type DataOf,
   type Link,
   Model,
+  type Reader,
   readObject,
   type SchemaObject,
   type TaggedObject,
@@ -71,8 +73,8 @@ export class Mailbox extends Model<typeof mailboxSchema> {
     this.#route = implementation.routeTo(transport.data);
   }
 
-  async send(object: TaggedObject): Promise<void> {
-    await this.#route.deliver(await this.#key.seal(object));
+  async send(closure: Closure): Promise<void> {
+    await this.#route.deliver(await this.#key.seal(closure));
   }
 }
 
@@ -80,8 +82,12 @@ export class Mailbox extends Model<typeof mailboxSchema> {
  * why: a mailbox whose transport is not given is out of reach as much as one that its transport has
  * no route to, so it too is turned back as gone.
  */
-export async function readMailbox(object: DataObject<typeof mailboxSchema>, { transports }: Options): Promise<Mailbox> {
-  const decodedTransport = decodeTransport(await readObject(object.data.transport), transports);
+export async function readMailbox(
+  object: DataObject<typeof mailboxSchema>,
+  { transports }: Options,
+  scope?: Reader,
+): Promise<Mailbox> {
+  const decodedTransport = decodeTransport(await readObject(object.data.transport, scope), transports);
   if (decodedTransport.transport === undefined)
     throw new UndeliveredMessage("gone", `no transport given takes ${decodedTransport.type}`);
   return new Mailbox(

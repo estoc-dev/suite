@@ -2955,7 +2955,10 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       async function expectReadAsDeclared(collection: Blobs) {
         const { object } = collection.query;
         await declarations.commit({ roots: [object] });
-        const declared = await readCollection(await (await declarations.snapshot()).readObject(object.link));
+        const snapshot = await declarations.snapshot();
+        const declared = await readCollection(
+          (await Closure.readFrom(await snapshot.readObject(object.link), snapshot)).root,
+        );
         expect(declared.query.object.link).toBe(object.link);
         const membersOf = async (readsOfStore: SnapshotReads, members: Blobs) =>
           (await readsOfStore.rowsOf(members.linkRows())).map(({ data }) => data.link.link).toSorted();

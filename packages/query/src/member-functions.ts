@@ -4,6 +4,7 @@ import {
   type DataObject,
   encodeObject,
   objectFitting,
+  type Reader,
   Reference,
   type SchemaObject,
   TaggedObject,
@@ -27,10 +28,11 @@ abstract class DeclaredFunction<O extends SchemaObject = SchemaObject> {
   abstract readonly object: DataObject<O>;
 
   /**
-   * why: given the member and nothing else to read of. An object reads its closure alone, so what is given of a
-   * member is settled by the link of the member.
+   * - must: what is given of `member` is settled by its closure alone, though `scope` may hold more. A queryable
+   *   keeps what is given by the link of the member, and reads it at any revision that holds the member.
+   * - must: `scope` holds the closure of `member`.
    */
-  abstract membersGivenOf(member: Blob): Promise<readonly TaggedObject[]>;
+  abstract membersGivenOf(member: Blob, scope: Reader): Promise<readonly TaggedObject[]>;
 
   abstract membersOf(collection: Blobs): Blobs;
 }
@@ -95,10 +97,10 @@ class HeldObjectOfObject extends DeclaredFunction<typeof HeldObjectOfObject.sche
   readonly of = "heldObjectOfObject";
   readonly object = encodeObject(HeldObjectOfObject.schema, {});
 
-  async membersGivenOf(member: Blob): Promise<readonly TaggedObject[]> {
+  async membersGivenOf(member: Blob, scope: Reader): Promise<readonly TaggedObject[]> {
     const object = checkObject(member);
     if (!(object instanceof TaggedObject)) return [];
-    const schemaBlob = await object.readLinkedBlob(object.type);
+    const schemaBlob = await object.readLinkedBlob(object.type, scope);
     return [
       encodeObject(heldObjectSchema, { schema: Reference.fromBlob(schemaBlob), object: Reference.fromBlob(object) }),
     ];

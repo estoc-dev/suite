@@ -9,7 +9,7 @@ const keySchema = schema("Key", { name: string(), secret: link() });
 const secretOf = (...bytes: number[]) => encodeObject(secretSchema, { bytes: Uint8Array.from(bytes) });
 const keyTo = (secret: Blob, name: string) => encodeObject(keySchema, { name, secret: Reference.fromBlob(secret) });
 const closureAt = async (store: Store, link: Link<unknown>) =>
-  Closure.readFrom(await (await store.snapshot()).readObject(link));
+  store.snapshot().then(async (snapshot) => Closure.readFrom(await snapshot.readObject(link), snapshot));
 
 describe("sendableBlobs", () => {
   it("throws at a Secret among the blobs, and names it", () => {

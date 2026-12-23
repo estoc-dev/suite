@@ -3,6 +3,7 @@ import {
   type DataObject,
   encodeObject,
   type LinkItem,
+  type Reader,
   Reference,
   type SchemaObject,
   TaggedObject,
@@ -34,8 +35,9 @@ export const committedBlobSchema = schema("Committed Blob", {
 export async function committedBlobOf(
   blob: Blob,
   firstRevision: number,
+  scope: Reader,
 ): Promise<DataObject<typeof committedBlobSchema>> {
-  const schemaBlob = blob instanceof TaggedObject ? await blob.readLinkedBlob(blob.type) : undefined;
+  const schemaBlob = blob instanceof TaggedObject ? await blob.readLinkedBlob(blob.type, scope) : undefined;
   return encodeObject(committedBlobSchema, {
     blob: Reference.fromBlob(blob),
     revision: firstRevision,

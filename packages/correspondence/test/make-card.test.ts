@@ -35,7 +35,10 @@ describe("Make Card", () => {
   it("gives a Signature by the actor over a Card of the name and the mailbox it is asked for, at the time of the reading", async () => {
     const queryable = await aliceQueryable(mailbox);
     const { result } = await perform(tasksOver(queryable, 2_000), makeCard, request);
-    const signature = await signatures.read(await (await queryable.store.snapshot()).readObject(result.data.card.link));
+    const signature = await signatures.read(
+      await (await queryable.store.snapshot()).readObject(result.data.card.link),
+      await queryable.store.snapshot(),
+    );
     expect(signature.signedIdentity.link).toBe(alice.link);
     expect(
       new DataObject(await (await queryable.store.snapshot()).readObject(signature.signedObject), cardSchema).data,
@@ -51,8 +54,12 @@ describe("Make Card", () => {
     const queryable = await aliceQueryable(laterAlice, mailbox);
     const { result } = await perform(tasksOver(queryable), makeCard, request);
     expect(
-      (await signatures.read(await (await queryable.store.snapshot()).readObject(result.data.card.link))).signedIdentity
-        .link,
+      (
+        await signatures.read(
+          await (await queryable.store.snapshot()).readObject(result.data.card.link),
+          await queryable.store.snapshot(),
+        )
+      ).signedIdentity.link,
     ).toBe(laterAlice.link);
   });
 

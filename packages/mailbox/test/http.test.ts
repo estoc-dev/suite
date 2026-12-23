@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import { buffer } from "node:stream/consumers";
-import { encodeObject, Reference } from "@estoc/object";
+import { Closure, encodeObject, Reference } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
@@ -75,7 +75,7 @@ async function rejectedAs(sending: Promise<unknown>): Promise<UndeliveredMessage
 
 describe("an HTTP mailbox", () => {
   it("takes a message to its url in a POST, sealed so that its key opens it", async () => {
-    await (await mailboxTo(`http://127.0.0.1:${port}/inbox`)).send(hello);
+    await (await mailboxTo(`http://127.0.0.1:${port}/inbox`)).send(await Closure.readFrom(hello));
     const [request, ...more] = take();
     expect(more).toEqual([]);
     assert.exists(request);
@@ -86,8 +86,8 @@ describe("an HTTP mailbox", () => {
   it("sends each message with no referrer and no credentials", async () => {
     const fetch = mockFetch();
     const mailbox = await mailboxTo("https://mail.example/alice");
-    await mailbox.send(hello);
-    await mailbox.send(hello);
+    await mailbox.send(await Closure.readFrom(hello));
+    await mailbox.send(await Closure.readFrom(hello));
     const sent = { referrerPolicy: "no-referrer", credentials: "omit" };
     expect(postedBy(fetch)).toMatchObject([sent, sent]);
   });
@@ -103,12 +103,12 @@ describe("an HTTP mailbox", () => {
     [413, "refused"],
   ])("rejects a send that the server answers %i as undelivered, %s", async (status, kind) => {
     const mailbox = await mailboxTo(`http://127.0.0.1:${port}/answer/${status}`);
-    expect(await rejectedAs(mailbox.send(hello))).toBe(kind);
+    expect(await rejectedAs(mailbox.send(await Closure.readFrom(hello)))).toBe(kind);
   });
 
   it("rejects a send that the server redirects as one to send later, and the message goes no further", async () => {
     const mailbox = await mailboxTo(`http://127.0.0.1:${port}/moved`);
-    expect(await rejectedAs(mailbox.send(hello))).toBe("later");
+    expect(await rejectedAs(mailbox.send(await Closure.readFrom(hello)))).toBe("later");
     expect(take().map(({ path }) => path)).toEqual(["/moved"]);
   });
 
@@ -116,7 +116,9 @@ describe("an HTTP mailbox", () => {
     const gone = createServer();
     const closedPort = await listen(gone);
     await close(gone);
-    expect(await rejectedAs((await mailboxTo(`http://127.0.0.1:${closedPort}/inbox`)).send(hello))).toBe("later");
+    expect(
+      await rejectedAs((await mailboxTo(`http://127.0.0.1:${closedPort}/inbox`)).send(await Closure.readFrom(hello))),
+    ).toBe("later");
   });
 });
 
@@ -147,7 +149,7 @@ describe("an HTTP transport's url", () => {
     "http://[::1]:8080?to=bob",
   ])("may be %s", async (url) => {
     const fetch = mockFetch();
-    await (await mailboxTo(url)).send(hello);
+    await (await mailboxTo(url)).send(await Closure.readFrom(hello));
     expect(postedBy(fetch).map(({ url }) => url)).toEqual([new URL(url).href]);
   });
 

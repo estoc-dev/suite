@@ -83,7 +83,7 @@ describe("a reading", () => {
     expect(await queryable.store.get(salad.link)).toMatchObject({ bytes: salad.bytes });
   });
 
-  it("reads an object the store held when it began, which reads what it links to, and none that the store came to hold since", async () => {
+  it("reads an object the store held when it began, which reads what it links to of the reading, and none that the store came to hold since", async () => {
     const queryable = newQueryable();
     const [soup, salad] = [note("soup"), note("salad")];
     await queryable.store.commit({ roots: [soup] });
@@ -91,7 +91,7 @@ describe("a reading", () => {
     await queryable.store.commit({ roots: [salad] });
     const readSoup = await reading.readObject(soup.link);
     expect(readSoup).toMatchObject({ bytes: soup.bytes });
-    expect(await readSoup.readLinkedBlob(noteSchema.link)).toMatchObject({ bytes: noteSchema.bytes });
+    expect(await readSoup.readLinkedBlob(noteSchema.link, reading)).toMatchObject({ bytes: noteSchema.bytes });
     await expect(reading.readObject(salad.link)).rejects.toThrow(`no blob is given for ${salad.link}`);
   });
 

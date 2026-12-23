@@ -38,7 +38,7 @@ function sides() {
 }
 
 const closureAt = async (store: Store, link: Link<unknown>) =>
-  store.snapshot().then(async (snapshot) => Closure.readFrom(await snapshot.readObject(link), snapshot));
+  Closure.readFrom(await (await store.snapshot()).readObject(link));
 
 describe("a store given a batch with statements", () => {
   const alice = card("Alice");

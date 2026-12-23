@@ -156,6 +156,10 @@ export function sourceHolding<S extends BlobSource>(source: S, ...blobs: readonl
   return { ...source, ...blobSourceOf(joinedReader(readerOf(...blobs), readerOfSource(source))) };
 }
 
+export function sourceHoldingEntries<S extends BlobSource>(source: S, ...entries: readonly Blob[]): S {
+  return sourceHolding(source, ...entries, entrySchema, schemaRoot);
+}
+
 export interface GivenAction {
   readonly requestSchema: SchemaObject;
   readonly resultSchema: SchemaObject;
@@ -166,7 +170,8 @@ export interface GivenAction {
 /**
  * - why: a result reads what it links to of the source, as one that a client is given reads what the reply left out,
  *   so a test can hold those reads back.
- * - must: add the blobs that the results link to before the actions, as a result reads of the source given here.
+ * - must: give the source that is to answer the reads of a result, as a result reads of the source given here and not
+ *   of what is laid over it afterwards.
  */
 export function sourceWithActions<S extends BlobSource>(
   source: S,

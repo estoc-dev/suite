@@ -1,9 +1,9 @@
-import { Blob, encodeObject, Reference, schemaRoot } from "@estoc/object";
+import { Blob, encodeObject, Reference } from "@estoc/object";
 import { link, optional, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it, vi } from "vitest";
 import { type ActionForm, readActionForms } from "../src/action-page.ts";
 import { ActionSession, ActionSessions } from "../src/action-sessions.ts";
-import { entrySchema, type GivenAction, sourceHolding, sourceOf, sourceWithActions } from "./fixtures.ts";
+import { entrySchema, type GivenAction, sourceHoldingEntries, sourceOf, sourceWithActions } from "./fixtures.ts";
 
 const greetingSchema = schema("Greeting", { text: string(), to: link() });
 
@@ -23,7 +23,7 @@ const entry = encodeObject(entrySchema, { name: "alone", count: 7 });
 const other = new Blob(Uint8Array.of(1)).link;
 
 async function startSession(action: GivenAction): Promise<{ session: ActionSession; form: ActionForm }> {
-  const source = sourceWithActions(sourceHolding(sourceOf(), entry, entrySchema, schemaRoot), action);
+  const source = sourceWithActions(sourceHoldingEntries(sourceOf(), entry), action);
   const [form] = await readActionForms(source);
   if (form === undefined) throw new Error("the source lists no action");
   return { session: new ActionSession(source), form };

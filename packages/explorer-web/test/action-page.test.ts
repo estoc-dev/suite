@@ -1,8 +1,15 @@
-import { BareLink, Blob, DataObject, encodeObject, Reference, schemaRoot } from "@estoc/object";
+import { BareLink, Blob, DataObject, encodeObject, Reference } from "@estoc/object";
 import { array, boolean, integer, link, optional, schema, set, string } from "@estoc/schema";
 import { assert, describe, expect, it, vi } from "vitest";
 import { ActionForms, fieldsTaking, readActionForms, readRequestOf } from "../src/action-page.ts";
-import { entrySchema, type GivenAction, sourceHolding, sourceOf, sourceWithActions } from "./fixtures.ts";
+import {
+  entrySchema,
+  type GivenAction,
+  sourceHolding,
+  sourceHoldingEntries,
+  sourceOf,
+  sourceWithActions,
+} from "./fixtures.ts";
 
 const greetingSchema = schema("Greeting", { text: string(), to: link() });
 
@@ -27,7 +34,7 @@ const count: GivenAction = {
 const entry = encodeObject(entrySchema, { name: "alone", count: 7 });
 const otherBlob = new Blob(Uint8Array.of(1));
 const other = otherBlob.link;
-const sourceOfLinked = sourceHolding(sourceOf(), entry, entrySchema, schemaRoot, otherBlob);
+const sourceOfLinked = sourceHoldingEntries(sourceHolding(sourceOf(), otherBlob), entry);
 
 const formsOf = (...actions: readonly GivenAction[]) => readActionForms(sourceWithActions(sourceOf(), ...actions));
 

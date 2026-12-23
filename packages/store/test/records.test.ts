@@ -22,7 +22,8 @@ const cardSchema = schema("Card", { name: string() });
 const takenSchema = schema("Taken", { card: link(), at: integer() });
 const shownSchema = schema("Shown", { card: link() });
 const card = (name: string) => encodeObject(cardSchema, { name });
-const taken = (of: Blob, at: number) => encodeObject(takenSchema, { card: Reference.fromBlob(of), at });
+const encodeTaken = (takenCard: Blob, timestamp: number) =>
+  encodeObject(takenSchema, { card: Reference.fromBlob(takenCard), at: timestamp });
 const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
 const recordOf = (statement: TaggedObject) => encodeObject(recordSchema, { object: Reference.fromBlob(statement) });
 const readerOf = (...blobs: Blob[]) => new GivenBlobs(blobs);
@@ -42,7 +43,7 @@ const closureAt = async (store: Store, link: Link<unknown>) =>
 
 describe("a store given a batch with statements", () => {
   const alice = card("Alice");
-  const statement = taken(alice, 1);
+  const statement = encodeTaken(alice, 1);
 
   it("keeps the closure of a statement, and no other blob that the statement reads", async () => {
     const { backend, store } = sides();
@@ -139,7 +140,7 @@ describe("a store given a batch with statements", () => {
 });
 
 describe("a store given a batch that links to what it writes with a Record", () => {
-  const statement = taken(card("Alice"), 1);
+  const statement = encodeTaken(card("Alice"), 1);
 
   it("takes an object that links to the Record schema and does not read it", async () => {
     const { store } = sides();
@@ -164,7 +165,7 @@ describe("the blobs that a snapshot does not hold of the closure of an object", 
   it("are refused where a Record is among them", async () => {
     const { store } = sides();
     const alice = card("Alice");
-    const statement = taken(alice, 1);
+    const statement = encodeTaken(alice, 1);
     const record = recordOf(statement);
     const given = shownReading(record.link, ...(await Closure.readFrom(record)).blobs.values());
     await expect((await store.snapshot()).readUnheldBlobs(given)).rejects.toThrow(
@@ -175,7 +176,7 @@ describe("the blobs that a snapshot does not hold of the closure of an object", 
 
 describe("a store given a batch with roots and statements", () => {
   const [alice, bob] = [card("Alice"), card("Bob")];
-  const statement = taken(bob, 1);
+  const statement = encodeTaken(bob, 1);
 
   it("keeps the roots and records the statements in one put", async () => {
     let puts = 0;
@@ -202,7 +203,7 @@ describe("a store given a batch with roots and statements", () => {
 
 describe("a store given a batch that links to a Record", () => {
   const alice = card("Alice");
-  const statement = taken(alice, 1);
+  const statement = encodeTaken(alice, 1);
   const record = recordOf(statement);
 
   it("refuses to write it before it holds the Record, for a blob it does not hold", async () => {
@@ -239,7 +240,7 @@ describe("a store given a batch that links to a Record", () => {
 
 describe("a store that records a statement", () => {
   const alice = card("Alice");
-  const statement = taken(alice, 1);
+  const statement = encodeTaken(alice, 1);
 
   it("gives the closure of the statement, and of what links to it, as of any blob", async () => {
     const { store } = sides();

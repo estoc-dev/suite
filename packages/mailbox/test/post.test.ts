@@ -8,6 +8,7 @@ import {
   encodeObject,
   type Link,
   Reference,
+  readObject,
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
@@ -136,7 +137,7 @@ describe("an outbox", () => {
     const queue = network.queue();
     const outbox = await atBob.post.outbox(queue.mailbox(carol.publicKey));
     const snapshot = await atBob.queryable.store.snapshot();
-    await outbox.send(await snapshot.readObject(signature.link), snapshot);
+    await outbox.send(await snapshot.readObject(signature.link));
     const bundle = await carol.open(queue.takeOne());
     expect(bundle.link).toBe(signature.link);
     expect((await signatures.read(bundle.root)).signedObject).toBe(hello.link);
@@ -149,7 +150,8 @@ describe("an outbox", () => {
     await source.commit({ roots: [signature.object] });
     const scope = await source.snapshot();
 
-    const delivery = await (await post.outbox(mailbox)).send(await scope.readObject(signature.link), scope);
+    const root = await readObject(new Reference(signature.link), scope);
+    const delivery = await (await post.outbox(mailbox)).send(root, scope);
     expect((await signatures.read((await bob.open(queue.takeOne())).root)).signedObject).toBe(hello.link);
     expect(await recordedIn(queryable)).toEqual([delivery.link]);
     const snapshot = await queryable.store.snapshot();

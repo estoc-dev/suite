@@ -2,10 +2,10 @@ import { DecodedObject } from "./decoded-object.ts";
 import { Blob, type Link } from "./link.ts";
 import { objectFormat, readFields } from "./object-format.ts";
 import { describeProblems, type Problem } from "./problem.ts";
-import { joinedReader } from "./reader.ts";
+import { joinedReader, noBlobs, type Reader } from "./reader.ts";
 import type { DataOf, Schema, SchemaObject } from "./schema.ts";
-import { heldBlobsReader, readerOfObject, refusalOfObjectBytes, TaggedObject } from "./tagged-object.ts";
-import { collectReaders, ObjectValue, type Reference, type ValueMap } from "./value.ts";
+import { blobsByLink, heldBlobsOfObject, readerOfObject, refusalOfObjectBytes, TaggedObject } from "./tagged-object.ts";
+import { collectHeldBlobs, collectReaders, ObjectValue, type Reference, type ValueMap } from "./value.ts";
 import { UnreadableData } from "./value-encoding.ts";
 
 /**
@@ -79,7 +79,7 @@ export class DataObject<S extends SchemaObject = SchemaObject> extends TaggedObj
   readonly schema: S;
 
   constructor(object: TaggedObject, schema: S) {
-    super(object, heldBlobsReader([schema], [readerOfObject(object)]));
+    super(object, readerOfObject(object), new Map([...heldBlobsOfObject(object), [schema.link, schema]]));
     this.data = schema.validate(fieldsWrittenTo(schema, this));
     this.schema = schema;
   }
@@ -87,11 +87,12 @@ export class DataObject<S extends SchemaObject = SchemaObject> extends TaggedObj
 
 export function encodeObject<S extends SchemaObject>(schema: S, data: NoInfer<DataOf<S>>): DataObject<S> {
   const blob = new Blob(objectFormat.encode(new ObjectValue(schema.link, data)));
-  return new DataObject(new TaggedObject(blob, joinedReader(...collectReaders(data))), schema);
+  const heldBlobs = blobsByLink(collectHeldBlobs(data));
+  return new DataObject(new TaggedObject(blob, joinedReader(...collectReaders(data)), heldBlobs), schema);
 }
 
-export async function readObject(reference: Reference<unknown>): Promise<TaggedObject> {
-  const object = checkObject(await reference.read());
+export async function readObject(reference: Reference<unknown>, scope: Reader = noBlobs): Promise<TaggedObject> {
+  const object = checkObject(await reference.read(scope));
   if (object instanceof MalformedObject) throw new Error(`${reference.link} is not an object: ${object.reason}`);
   return object;
 }

@@ -20,7 +20,7 @@ export class WriteMessageTask implements Task<Signature> {
   async outcomeAt(reading: Reading): Promise<TaskOutcome<Signature> & { readonly batch: Batch }> {
     // why: a message is written only to one it can be sent to, though the card that says where is read
     // again each time the message is sent.
-    await readLatestCardGivenBy(this.#to, this.#actor.identifier, reading.snapshot);
+    await readLatestCardGivenBy(this.#to, this.#actor.identifier, reading);
     const message = encodeObject(messageSchema, {
       to: Reference.fromBlob(await reading.readObject(this.#to)),
       body: Reference.fromBlob(this.#body),

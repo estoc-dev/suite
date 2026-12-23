@@ -60,11 +60,11 @@ export const receiveArrivals = new Trigger(listedAction(receive), async (host, s
   while (!signal.aborted) {
     try {
       const reading = await host.reading();
-      for (const { data } of await reading.snapshot.rowsOf(heldMailboxKeys)) {
+      for (const { data } of await reading.rowsOf(heldMailboxKeys)) {
         if (receivers.has(data.key.link)) continue;
         receivers.set(data.key.link, keepReceivingAt(data.key, host, signal));
       }
-      await host.revisionPast(reading.snapshot.revision);
+      await host.revisionPast(reading.revision);
       continue;
     } catch {
       // why: a failure is thrown no further, as the receivers that run are no part of it, and it is done again.

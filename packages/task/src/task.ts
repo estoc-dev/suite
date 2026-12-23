@@ -3,9 +3,8 @@ import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import type { UnixMilliseconds } from "@estoc/schema";
 import type { Batch, Snapshot } from "@estoc/store";
 
-export interface Reading {
+export interface Reading extends Pick<QueryableSnapshot, "revision" | "rowsOf" | "rowCountOf" | "rowsInOrderOf"> {
   readonly at: UnixMilliseconds;
-  readonly snapshot: QueryableSnapshot;
   get(link: Link<unknown>): Promise<Blob | undefined>;
   readObject(link: Link<unknown>): Promise<TaggedObject>;
   readReceivedObject(object: TaggedObject): Promise<TaggedObject>;
@@ -40,15 +39,14 @@ export async function settledOutcomeOf<O>(task: Task<O>, reading: Reading): Prom
   return { output: await outcome.output, batch: outcome.batch };
 }
 
-class StoreReading implements Reading {
+class StoreReading extends QueryableSnapshot implements Reading {
   readonly at: UnixMilliseconds;
-  readonly snapshot: QueryableSnapshot;
   readonly #blobs: Snapshot;
 
-  constructor(at: UnixMilliseconds, blobs: Snapshot, snapshot: QueryableSnapshot) {
+  constructor(queryable: Queryable, blobs: Snapshot, at: UnixMilliseconds) {
+    super(queryable, blobs);
     this.at = at;
     this.#blobs = blobs;
-    this.snapshot = snapshot;
   }
 
   get(link: Link<unknown>): Promise<Blob | undefined> {
@@ -86,7 +84,7 @@ class StoreTasks implements Tasks {
      * later than `at`.
      */
     const blobs = await this.#queryable.store.snapshot();
-    return new StoreReading(this.#clock(), blobs, new QueryableSnapshot(this.#queryable, blobs));
+    return new StoreReading(this.#queryable, blobs, this.#clock());
   }
 
   async run<O>(task: Task<O>): Promise<Awaited<O>> {

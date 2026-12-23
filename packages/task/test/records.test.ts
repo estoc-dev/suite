@@ -42,7 +42,7 @@ describe("an index over records", () => {
     await queryable.store.commit({ roots: [alice] });
     await queryable.store.commit(batchOf([takenCardAt(alice, 1)]));
     const reading = await readingOf(queryable);
-    const rows = await reading.snapshot.rowsInOrderOf(takenStatements.orderedBy(ascending("at")));
+    const rows = await reading.rowsInOrderOf(takenStatements.orderedBy(ascending("at")));
     const names = rows.map(
       async ({ data }) => new DataObject(await reading.readObject(data.card.link), cardSchema).data.name,
     );

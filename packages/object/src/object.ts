@@ -2,7 +2,7 @@ import { DecodedObject } from "./decoded-object.ts";
 import { Blob, type Link } from "./link.ts";
 import { objectFormat, readFields } from "./object-format.ts";
 import { describeProblems, type Problem } from "./problem.ts";
-import { joinedReader, noBlobs, type Reader } from "./reader.ts";
+import { joinedReader } from "./reader.ts";
 import type { DataOf, Schema, SchemaObject } from "./schema.ts";
 import {
   bindHeldBlobs,
@@ -100,8 +100,8 @@ export function encodeObject<S extends SchemaObject>(schema: S, data: NoInfer<Da
   return new DataObject(object, schema);
 }
 
-export async function readObject(reference: Reference<unknown>, scope: Reader = noBlobs): Promise<TaggedObject> {
-  const object = checkObject(await reference.read(scope));
+export async function readObject(reference: Reference<unknown>): Promise<TaggedObject> {
+  const object = checkObject(await reference.read());
   if (object instanceof MalformedObject) throw new Error(`${reference.link} is not an object: ${object.reason}`);
   return object;
 }

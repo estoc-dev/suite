@@ -54,10 +54,10 @@ export class Morphisms<T extends SchemaObject> {
     if (source.link === this.target.link)
       throw new Error(`${source.link} is the target, and the closure of its object is given as it is`);
     if (this.#morphismsBySource.has(source.link)) throw new Error(`${source.link} is given two morphisms`);
-    const added = new Morphisms(this.target);
-    for (const [link, each] of this.#morphismsBySource) added.#morphismsBySource.set(link, each);
-    added.#morphismsBySource.set(source.link, morphism);
-    return added;
+    const extendedMorphisms = new Morphisms(this.target);
+    for (const [link, each] of this.#morphismsBySource) extendedMorphisms.#morphismsBySource.set(link, each);
+    extendedMorphisms.#morphismsBySource.set(source.link, morphism);
+    return extendedMorphisms;
   }
 
   mapClosure(closure: Closure): Closure {

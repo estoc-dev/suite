@@ -418,20 +418,6 @@ describe("the ends of a channel that are given the blobs that both hold", () => 
     expect(attachedLinks(sentCalls[0], [pair.link])).toEqual([pair.link]);
   });
 
-  it("attach a blob that a reference of the parameters does not hold, and what it links to, read of the blobs that this end reads", async () => {
-    const [near, far] = channelEnds();
-    const sentCalls: Uint8Array[] = [];
-    answerCalls(far, [sumAnswer]);
-    const readBlobs = [pair, pairSchema, schemaRoot];
-    const caller = new Caller(channelNoting(near, sentCalls), {
-      get: async (link) => readBlobs.find((blob) => blob.link === link),
-      isKnownToHold: () => false,
-    });
-    expect((await caller.call(sumCall, { pair: new Reference(pair.link) })).data).toEqual({ sum: 3 });
-    const pairLinks = readBlobs.map(({ link }) => link);
-    expect(attachedLinks(sentCalls[0], pairLinks)).toEqual(pairLinks);
-  });
-
   it("answer a call with why the blobs that both hold could not be read, and the calls after it once they are read", async () => {
     const [near, far] = channelEnds();
     let isFailing = true;

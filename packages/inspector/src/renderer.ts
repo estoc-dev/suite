@@ -5,7 +5,6 @@ import {
   Implementations,
   type Link,
   MisfitObject,
-  type Reader,
   type Reference,
   type SchemaObject,
 } from "@estoc/object";
@@ -29,7 +28,7 @@ export interface Renderer<T, S extends SchemaObject = SchemaObject> {
    * - must: verify here what the view shows as verified, as fitting `schema` says only that the shape of an object is
    *   right.
    */
-  read(object: DataObject<S>, embed: Embed, scope?: Reader): Promise<T>;
+  read(object: DataObject<S>, embed: Embed): Promise<T>;
   /**
    * why: a value that the page leaves to a frame is read as the frame shows it, after the view is committed, and
    * `isRead` tells of that. A value that the page reads itself has no reading left by then.
@@ -48,8 +47,6 @@ export interface Rendering {
 
 interface RendererImplementation extends Implementation<unknown> {
   readonly renderer: Renderer<unknown>;
-  // why: declared with a scope that may be left out, as a page that reads of a closure has none to give.
-  read(object: DataObject, scope?: Reader): Promise<unknown>;
 }
 
 export class Renderers {
@@ -61,24 +58,24 @@ export class Renderers {
       renderers.map((renderer) => ({
         renderer,
         schema: renderer.schema,
-        read: (object: DataObject, scope?: Reader) => {
+        read: (object: DataObject) => {
           const embed: Embed = async (reference) => {
-            const reading = reference.read(scope).then((blob) => this.readRendering(blob, scope));
+            const reading = reference.read().then((blob) => this.readRendering(blob));
             const [rendering] = await Promise.allSettled([reading]);
             return { link: reference.link, rendering };
           };
-          return renderer.read(object, embed, scope);
+          return renderer.read(object, embed);
         },
       })),
     );
   }
 
-  async readRendering(blob: Blob, scope?: Reader): Promise<Rendering> {
-    const inspection = await inspectBlob(blob, scope);
-    return { inspection, reading: await this.#readObject(inspection, scope) };
+  async readRendering(blob: Blob): Promise<Rendering> {
+    const inspection = await inspectBlob(blob);
+    return { inspection, reading: await this.#readObject(inspection) };
   }
 
-  async #readObject(inspection: BlobInspection, scope?: Reader): Promise<Reading | undefined> {
+  async #readObject(inspection: BlobInspection): Promise<Reading | undefined> {
     if (!(inspection instanceof DataObject || inspection instanceof MisfitObject)) return undefined;
     const implementation = this.#implementations.implementationOf(inspection.schema.link);
     if (implementation === undefined) return undefined;
@@ -86,7 +83,7 @@ export class Renderers {
     if (inspection instanceof MisfitObject)
       return { kind: "unread", renderer, error: new Error(`the data does not fit its schema: ${inspection.reason}`) };
     try {
-      return { kind: "read", id: this.#readCount++, renderer, value: await implementation.read(inspection, scope) };
+      return { kind: "read", id: this.#readCount++, renderer, value: await implementation.read(inspection) };
     } catch (error) {
       return { kind: "unread", renderer, error };
     }

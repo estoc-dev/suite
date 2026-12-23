@@ -39,8 +39,8 @@ export class Reference<T> extends BareLink {
     return reference;
   }
 
-  async read(scope: Reader = noBlobs): Promise<Blob> {
-    const blob = await resolveBlob(this.link, this.#heldBlob, this.#reader, scope);
+  async read(): Promise<Blob> {
+    const blob = await resolveBlob(this.link, this.#heldBlob, this.#reader);
     if (blob === undefined) throw new AbsentBlob(this.link);
     return blob;
   }

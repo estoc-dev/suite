@@ -1,5 +1,5 @@
 import type { Bundle } from "@estoc/bundle";
-import { Closure, DataObject, encodeObject, type Link, type Reader, Reference, type TaggedObject } from "@estoc/object";
+import { Closure, DataObject, encodeObject, type Link, Reference, type TaggedObject } from "@estoc/object";
 import { RefusedBatch } from "@estoc/store";
 import type { Tasks } from "@estoc/task";
 import type { Delivery } from "./delivery.ts";
@@ -28,7 +28,7 @@ export class Post {
   async outbox(mailbox: DataObject<typeof mailboxSchema>): Promise<Outbox> {
     const reading = await this.#tasks.reading();
     await reading.readUnheldBlobs(mailbox);
-    const { root } = await Closure.readFrom(mailbox, reading);
+    const { root } = await Closure.readFrom(mailbox);
     return new Outbox(
       await readMailbox(new DataObject(root, mailboxSchema), { transports: this.#transports }),
       this.#tasks,
@@ -81,9 +81,8 @@ export class Outbox {
     return this.#mailbox.link;
   }
 
-  /** why: the closure is read once, so that what is recorded is what was sent, whatever `scope` it was read with. */
-  async send(object: TaggedObject, scope?: Reader): Promise<Delivery> {
-    const closure = await Closure.readFrom(object, scope);
+  async send(object: TaggedObject): Promise<Delivery> {
+    const closure = await Closure.readFrom(object);
     await this.#mailbox.send(closure);
     return this.#tasks.run(new RecordOutboundTask(closure.root, this.#mailbox.object));
   }

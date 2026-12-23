@@ -1,4 +1,4 @@
-import { type Implementation, Implementations, type Reader, type TaggedObject } from "@estoc/object";
+import { type Implementation, Implementations, type TaggedObject } from "@estoc/object";
 import { Lineage } from "./lineage.ts";
 
 /**
@@ -15,8 +15,8 @@ export class SchemaLineage<T> {
     this.#implementations = new Implementations(versions);
   }
 
-  read(object: TaggedObject, scope?: Reader): Promise<T> {
-    return this.#implementations.read(object, scope);
+  read(object: TaggedObject): Promise<T> {
+    return this.#implementations.read(object);
   }
 
   hasSchemaNamedBy(object: TaggedObject): boolean {

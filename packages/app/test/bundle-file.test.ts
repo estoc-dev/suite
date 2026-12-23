@@ -6,6 +6,7 @@ import {
   encodeObject,
   GivenBlobs,
   Reference,
+  readObject,
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
@@ -111,14 +112,29 @@ describe("Receive Bundle File", () => {
     expect(await recordedStatementsIn(queryable)).toEqual([inbound.link]);
     expect(
       sortedLinksOf(
-        (
-          await Closure.readFrom(
-            await (await queryable.store.snapshot()).readObject(note.link),
-            await queryable.store.snapshot(),
-          )
-        ).blobs.values(),
+        (await Closure.readFrom(await (await queryable.store.snapshot()).readObject(note.link))).blobs.values(),
       ),
     ).toEqual(sortedLinksOf(noteBlobs));
+  });
+
+  it("gives the root of a file that leaves out what the store holds as one that reads its closure, as its result then does", async () => {
+    const queryable = await queryableOfNote();
+    const laterNote = encodeObject(noteSchema, {
+      text: "with the image of the store",
+      image: Reference.fromBlob(image),
+    });
+
+    const { result } = await perform(
+      new Tasks(queryable, () => 7_000),
+      receiveBundleFile,
+      encodeObject(receiveBundleFile.requestSchema, { file: encodeBundle(laterNote.link, [laterNote]) }),
+    );
+    const root = await readObject(result.data.root);
+    expect(root.link).toBe(laterNote.link);
+    expect((await root.readLinkedBlob(image.link)).bytes).toEqual(image.bytes);
+    expect(sortedLinksOf((await Closure.readFrom(result)).blobs.values())).toEqual(
+      expect.arrayContaining(sortedLinksOf([laterNote, noteSchema, schemaRoot, image])),
+    );
   });
 
   it("takes the file that a client read of another runtime, and its own client then reads the closure of the root", async () => {

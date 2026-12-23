@@ -2,7 +2,6 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   AbsentBlob,
   Blob,
-  type DataObject,
   encodeObject,
   encodeSchema,
   GivenBlobs,
@@ -11,7 +10,6 @@ import {
   type Link,
   ObjectValue,
   objectFormat,
-  type Reader,
   Reference,
   readObject,
   TaggedObject,
@@ -33,8 +31,8 @@ const plainText: Implementation<Text, typeof plain> = {
 };
 const quotedText: Implementation<Text, typeof quote> = {
   schema: quote,
-  async read(object, scope) {
-    const quoted = await texts.read(await readObject(object.data.quotes, scope), scope);
+  async read(object) {
+    const quoted = await texts.read(await readObject(object.data.quotes));
     return { link: object.link, text: `"${quoted.text}"` };
   },
 };
@@ -53,15 +51,6 @@ describe("implementations", () => {
   it("read the quoted text from the same reader as the quote", async () => {
     const read = new TaggedObject(new Blob(echo.bytes), blobs(hello, plain, quote));
     await expect(texts.read(read)).resolves.toEqual({ link: echo.link, text: '"hello"' });
-  });
-
-  it("read the quoted text from the scope where the quote is read with nothing", async () => {
-    const read = new TaggedObject(new Blob(echo.bytes));
-    await expect(texts.read(read, blobs(hello, plain, quote))).resolves.toEqual({ link: echo.link, text: '"hello"' });
-  });
-
-  it("give an implementation the object and the scope it is read with", () => {
-    expectTypeOf(quotedText.read).parameters.toEqualTypeOf<[DataObject<typeof quote>, Reader]>();
   });
 
   it("read as the shape their implementations give, with no type named for it", () => {

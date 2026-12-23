@@ -26,10 +26,10 @@ describe("a Wallet Key", () => {
     expect(isSameKey(read.key, key(scheme))).toBe(true);
   });
 
-  it("reads its key of the scope, where its object is given with nothing", async () => {
+  it("reads its key of the reader its object is given with", async () => {
     const walletKey = walletKeys.encode(key(ed25519));
-    const scope = new GivenBlobs(await readClosureBlobs(walletKey.object));
-    const read = await walletKeys.read(new TaggedObject(new Blob(walletKey.object.bytes)), scope);
+    const reader = new GivenBlobs(await readClosureBlobs(walletKey.object));
+    const read = await walletKeys.read(new TaggedObject(new Blob(walletKey.object.bytes), reader));
     expect(read.key.link).toBe(walletKey.key.link);
   });
 

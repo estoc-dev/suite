@@ -21,7 +21,7 @@ export interface SharedBlobs extends Reader {
 export const noSharedBlobs: SharedBlobs = { get: async () => undefined, isKnownToHold: () => false };
 
 export async function encodeMessage(object: TaggedObject, sharedBlobs: SharedBlobs): Promise<Uint8Array<ArrayBuffer>> {
-  const blobs = await readReachedBlobs(object, (link) => sharedBlobs.isKnownToHold(link), sharedBlobs);
+  const blobs = await readReachedBlobs(object, (link) => sharedBlobs.isKnownToHold(link));
   return encodeBundle(object.link, blobs);
 }
 

@@ -104,7 +104,7 @@ async function urlOf(queryable: Queryable, mailbox: Link<DataObject<typeof mailb
 async function sendNote(queryable: Queryable, mailbox: Link<DataObject<typeof mailboxSchema>>, sentNote = note) {
   const post = new Post(new Tasks(memoryQueryable(), Date.now), { transports: [httpTransport] });
   const snapshot = await queryable.store.snapshot();
-  const { root } = await Closure.readFrom(await snapshot.readObject(mailbox), snapshot);
+  const { root } = await Closure.readFrom(await snapshot.readObject(mailbox));
   await (await post.outbox(new DataObject(root, mailboxSchema))).send(sentNote);
 }
 

@@ -317,7 +317,7 @@ describe("what an object links to", () => {
   ])(
     "is read through a blob that two fields link to, where the field written %s gives the blob as one that has it at hand and the other as one that reads it of a reader",
     async (_, dataOf) => {
-      const data = dataOf(inner, new TaggedObject(inner, readerOf(photo)));
+      const data = dataOf(inner, new TaggedObject(inner, readerOf(photo, pointer, schemaRoot)));
       const innerRead = await encodeObject(pair, data).readLinkedBlob(inner.link);
       assert.instanceOf(innerRead, TaggedObject);
       expect(await innerRead.readLinkedBlob(photo.link)).toBe(photo);

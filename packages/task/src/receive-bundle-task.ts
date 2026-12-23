@@ -22,8 +22,8 @@ export class ReceiveBundleTask implements Task<InboundObject> {
     // why: asked here and not left to the commit, which takes a bundle that leaves out a blob written with the Record.
     const unheldBlobs = await reading.readUnheldBlobs(bundle);
     // why: a bundle may leave out what the store holds, so the Inbound links to its root as one that reads those of the reading.
-    const received = new TaggedObject(bundle, joinedReader(new GivenBlobs(unheldBlobs), reading));
-    const data: InboundData = { bundle: Reference.fromBlob(received), at: reading.at };
+    const receivedRoot = new TaggedObject(bundle, joinedReader(new GivenBlobs(unheldBlobs), reading));
+    const data: InboundData = { bundle: Reference.fromBlob(receivedRoot), at: reading.at };
     const inbound = encodeObject(inboundSchema, via === undefined ? data : { ...data, via: Reference.fromBlob(via) });
     return { output: inbound, batch: { roots: [bundle], statements: [inbound] } };
   }

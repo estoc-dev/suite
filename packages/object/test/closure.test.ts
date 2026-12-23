@@ -173,7 +173,7 @@ describe("the closure read of an object", () => {
       },
     );
 
-    it("is refused where no member has the object at hand, by an error that has the link", async () => {
+    it("is refused where both references are links alone, by an error that has the link", async () => {
       const references = [new Reference(objectWithBoth.link), new Reference(objectWithBoth.link)];
       const reading = Closure.readFrom(groupOf(...references));
       await expect(reading).rejects.toBeInstanceOf(AbsentBlob);

@@ -23,7 +23,7 @@ const entry = encodeObject(entrySchema, { name: "alone", count: 7 });
 const other = new Blob(Uint8Array.of(1)).link;
 
 async function startSession(action: GivenAction): Promise<{ session: ActionSession; form: ActionForm }> {
-  const source = sourceHolding(sourceWithActions(sourceOf(), action), entry, entrySchema, schemaRoot);
+  const source = sourceWithActions(sourceHolding(sourceOf(), entry, entrySchema, schemaRoot), action);
   const [form] = await readActionForms(source);
   if (form === undefined) throw new Error("the source lists no action");
   return { session: new ActionSession(source), form };
@@ -115,7 +115,7 @@ describe("the session of an action", () => {
     expect(["words", "note"].map((field) => session.textOf(field))).toEqual(["goodbye", "set since"]);
   });
 
-  it("reads the schema of its result through the object that the action returned", async () => {
+  it("reads the schema of its result and what the result links to through the object that the action returned", async () => {
     const { session, form } = await startSession(greet);
     session.setText("words", "hello");
     session.setText("to", entry.link);
@@ -127,6 +127,7 @@ describe("the session of an action", () => {
       status: "fulfilled",
       value: { inspection: { link: result.link, data: result.data, schema: { link: greetingSchema.link } } },
     });
+    expect((await state.result.readLinkedBlob(entry.link)).link).toBe(entry.link);
   });
 
   it("holds why the runtime failed", async () => {

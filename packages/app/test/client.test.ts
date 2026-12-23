@@ -197,15 +197,18 @@ describe("a client of a runtime", () => {
     expect(await decodeBundle(bundleFileCallMessage).get(note.link)).toBeUndefined();
   });
 
-  it("reads a blob that is an object, which reads what it links to and its closure of the store", async () => {
-    const client = clientOf(await queryableOfNote());
-    const readNote = await client.readBlob(note.link);
-    assert.instanceOf(readNote, TaggedObject);
-    expect(await readNote.readLinkedBlob(image.link)).toEqual(image);
-    expect([...(await Closure.readFrom(readNote)).blobs.keys()].sort()).toEqual(
-      noteBlobs.map(({ link }) => link).sort(),
-    );
-  });
+  it.each(["readBlob", "readObject"] as const)(
+    "gives by %s an object which reads what it links to and its closure of the store",
+    async (method) => {
+      const client = clientOf(await queryableOfNote());
+      const readNote = await client[method](note.link);
+      assert.instanceOf(readNote, TaggedObject);
+      expect(await readNote.readLinkedBlob(image.link)).toEqual(image);
+      expect([...(await Closure.readFrom(readNote)).blobs.keys()].sort()).toEqual(
+        noteBlobs.map(({ link }) => link).sort(),
+      );
+    },
+  );
 
   it("lists Records, Blobs, Objects and Links, each by its rows and its order", async () => {
     const client = clientOf(await queryableOfNote());
@@ -521,10 +524,7 @@ describe("a client of a runtime", () => {
       requestedLinks.length = 0;
       const page = await read(await client.snapshot());
       const requestedBlobs = [...requestedLinks];
-      const { blobs: closureOfLater } = await Closure.readFrom(
-        await (await queryable.store.snapshot()).readObject(later.link),
-        await queryable.store.snapshot(),
-      );
+      const { blobs: closureOfLater } = await Closure.readFrom(later);
       expect(requestedBlobs).toContain(later.link);
       const requestedOutsideClosure = requestedBlobs.filter((link) => !closureOfLater.has(link));
       expect(await heldBlobsNotLinkedBy(page.rows, requestedOutsideClosure, queryable)).toEqual([]);

@@ -35,7 +35,7 @@ describe("a store given a batch with roots and statements", () => {
 });
 
 describe("an index over records", () => {
-  it("gives, of the snapshot of a reading, rows that link to what the reading reads", async () => {
+  it("gives, of a reading, rows that link to what the reading reads", async () => {
     const takenStatements = rowsOverObjects(recordedStatements, takenSchema, takenSchema, ({ data }) => [data]);
     const queryable = newQueryable();
     const alice = card("Alice");

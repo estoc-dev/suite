@@ -37,8 +37,8 @@ export function identityVersionsOver(blobs: Blobs): Rows<typeof identityVersionS
 export const identityVersions = identityVersionsOver(heldBlobs);
 
 /**
- * - why: by the link of the signed identity after `at`, as `compareIdentityVersions` orders them, so the
- *   version that comes first in this order is the one `peopleIn` takes for the current one.
+ * - why: by the link of the signed identity after `at`, as a root that signs one identity twice with a
+ *   signer that signs with randomness makes two identity versions at one `at`, and the links break the tie.
  * - must: a queryable that orders rows by this orders `at` in the order of the numbers, and the signed
  *   identity in the order of the string of its link.
  */
@@ -62,23 +62,13 @@ export function identityVersionOf({ identity, object }: SignedIdentity): Identit
   };
 }
 
-function currentAmong(heldVersions: readonly IdentityVersionData[]): IdentityVersionData | undefined {
-  return [...heldVersions].sort(compareIdentityVersions).at(-1);
-}
-
 export function peopleIn(reading: Reading): People {
-  const heldVersionsOf = async (identifier: Link<unknown>) => {
-    const ofIdentifier = identityVersions.rowsWhere("identifier", identifier);
-    const heldVersions: IdentityVersionData[] = [];
-    for (const { data } of await reading.rowsOf(ofIdentifier)) heldVersions.push(data);
-    return heldVersions;
-  };
   const personIdentifiedBy = async (identifier: Link<unknown>): Promise<Person | undefined> => {
-    const current = currentAmong(await heldVersionsOf(identifier));
+    const [current] = await reading.rowsOf(currentIdentityVersions.rowsWhere("identifier", identifier));
     if (current === undefined) return undefined;
     return {
       identifier,
-      current: async () => signedIdentities.read(await readObject(current.signedIdentity)),
+      current: async () => signedIdentities.read(await readObject(current.data.signedIdentity)),
       hasSigned: (signature) => signature.signedIdentity.identity.identifier === identifier,
     };
   };
@@ -94,11 +84,4 @@ export function peopleIn(reading: Reading): People {
       return person !== undefined && (await person.current()).identity.hasSigner(key);
     },
   };
-}
-
-// why: a root that signs one identity twice with a signer that signs with randomness makes two
-// identity versions at one `at`, so the links of their signed identities break the tie.
-function compareIdentityVersions(a: IdentityVersionData, b: IdentityVersionData): number {
-  const [link, otherLink] = [a.signedIdentity.link, b.signedIdentity.link];
-  return a.at !== b.at ? a.at - b.at : link < otherLink ? -1 : link > otherLink ? 1 : 0;
 }

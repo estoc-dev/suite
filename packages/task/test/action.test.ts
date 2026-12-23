@@ -123,7 +123,7 @@ describe("an action performed in the tasks of a store", () => {
     expect(await recordedStatementsIn(queryable)).toEqual([written.link]);
   });
 
-  it("gives no commits when it only reads, and reads the snapshot of a reading of those it is performed in", async () => {
+  it("gives no commits when it only reads, and reads rows of a reading of those it is performed in", async () => {
     const queryable = newQueryable();
     await perform(tasksOver(queryable), addCard, requestToAdd("king"));
     await perform(tasksOver(queryable), addCard, requestToAdd("ace"));

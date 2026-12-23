@@ -79,9 +79,9 @@ class StoreTasks implements Tasks {
 
   async reading(): Promise<Reading> {
     /**
-     * why: the clock is read once the snapshot is taken. So where each task stamps what it proposes
-     * with the `at` of its reading, and the clock does not go back, nothing in the snapshot is stamped
-     * later than `at`.
+     * why: the clock is read once the snapshot is taken. So where the tasks run here stamp their
+     * statements with the `at` of their reading, and the clock does not go back, no such statement in
+     * the snapshot is stamped later than `at`.
      */
     const blobs = await this.#queryable.store.snapshot();
     return new StoreReading(this.#queryable, blobs, this.#clock());

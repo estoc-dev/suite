@@ -6,7 +6,6 @@ import {
   Closure,
   DataObject,
   type DataOf,
-  digestOf,
   encodeObject,
   GivenBlobs,
   type Link,
@@ -35,7 +34,7 @@ import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { writtenObjectSchema, writtenObjectsOf } from "@estoc/task";
 import { assert, describe, expect, expectTypeOf, it } from "vitest";
-import { blobCall, pageCall } from "../src/calls.ts";
+import { blobCall } from "../src/calls.ts";
 import {
   Client,
   heldLinkSchema,
@@ -549,18 +548,16 @@ describe("a client of a runtime", () => {
     );
   });
 
-  it("reads of the store a row that a page links to and does not attach", async () => {
+  it("reads of the store a row of a page that the store holds and the reply does not attach", async () => {
+    const notes = listOf(heldBlobs.rowsOf(noteSchema), "Notes", [ascending("text")]);
     const [near, far] = channelEnds();
-    const rows = [Reference.fromBlob(note)];
-    answerCalls(far, [
-      answerTo(pageCall, async () => ({ start: 0, rowCount: 1, rows })),
-      answerTo(blobCall, async ({ data: { digest } }) => {
-        expect(digest).toEqual(digestOf(note.link));
-        return { bytes: note.bytes };
-      }),
-    ]);
-    const { rows: readRows } = await new Client(near).snapshotAt(1).page("Notes", 0);
-    expect(readRows.map(({ link }) => link)).toEqual([note.link]);
+    const sentReplies: Uint8Array[] = [];
+    new Runtime(await queryableOfNote(), appListing([notes])).serve(channelNoting(far, sentReplies));
+    const { rows } = await new Client(near).snapshotAt(1).page("Notes", 0);
+    const [pageReply] = sentReplies;
+    assert(pageReply !== undefined);
+    expect(await decodeBundle(pageReply).get(note.link)).toBeUndefined();
+    expect(rows.map(({ link, bytes }) => [link, bytes])).toEqual([[note.link, note.bytes]]);
   });
 });
 

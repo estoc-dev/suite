@@ -711,7 +711,11 @@ describe("the page of an action", () => {
       requestSchema: schema("Sign", {}),
       resultSchema: signatureSchema,
       perform: async () => ({
-        result: signature.object.data,
+        result: {
+          ...signature.object.data,
+          signedIdentity: new Reference(signedIdentity.link),
+          object: new Reference(entry.link),
+        },
         commits: [other],
       }),
     };
@@ -727,9 +731,9 @@ describe("the page of an action", () => {
     );
     const source = {
       ...held,
-      async readBlob(asked: Link<unknown>) {
+      async get(asked: Link<unknown>) {
         if (isPerformed) await reading.permissionToRead;
-        return held.readBlob(asked);
+        return held.get(asked);
       },
     };
     const root = show(

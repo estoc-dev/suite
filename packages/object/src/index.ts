@@ -1,5 +1,5 @@
 export { bytesReadFor, CborSequence, type CborValue } from "./cbor.ts";
-export { Closure } from "./closure.ts";
+export { Closure, readReachedBlobs } from "./closure.ts";
 export { DecodedObject, hasObjectTag, tryDecodeObject } from "./decoded-object.ts";
 export {
   type Field,

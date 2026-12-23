@@ -14,6 +14,7 @@ import {
   objectFormat,
   type Reader,
   Reference,
+  readReachedBlobs,
   schemaRoot,
   setOf,
   TaggedObject,
@@ -179,6 +180,28 @@ describe("the closure read of an object", () => {
       await expect(reading).rejects.toBeInstanceOf(AbsentBlob);
       await expect(reading).rejects.toMatchObject({ link: right.link });
     });
+  });
+});
+
+describe("the blobs reached from an object", () => {
+  const linksOf = (blobs: Blob[]) => new Set(blobs.map(({ link }) => link));
+
+  it("are the object and the blob read for each link, with the object that links to it", async () => {
+    const linkingObjects = new Map<Link<unknown>, Link<unknown>>();
+    const reachedBlobs = await readReachedBlobs(readOuter, (object, link) => {
+      linkingObjects.set(link, object.link);
+      return object.readLinkedBlob(link);
+    });
+    expect(linksOf(reachedBlobs)).toEqual(linksOfOuter);
+    expect(linkingObjects.get(inner.link)).toBe(outer.link);
+    expect(linkingObjects.get(text.link)).toBe(inner.link);
+  });
+
+  it("leave out a link that no blob is read for, and what is reached by it alone", async () => {
+    const reachedBlobs = await readReachedBlobs(readOuter, async (object, link) =>
+      link === inner.link ? undefined : object.readLinkedBlob(link),
+    );
+    expect(linksOf(reachedBlobs)).toEqual(linksOf([outer, pointer, schemaRoot]));
   });
 });
 

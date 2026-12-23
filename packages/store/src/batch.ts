@@ -1,4 +1,4 @@
-import { AbsentBlob, type Blob, type Link, schemaRoot, TaggedObject } from "@estoc/object";
+import { AbsentBlob, type Blob, type Link, readReachedBlobs, schemaRoot, type TaggedObject } from "@estoc/object";
 import { isRecord, type RecordObject, recordOf } from "./record.ts";
 
 export interface Batch {
@@ -28,6 +28,11 @@ async function readLinkedBlob(object: TaggedObject, link: Link<unknown>): Promis
   }
 }
 
+function refuseRecord<B extends Blob>(blob: B): B {
+  if (isRecord(blob)) throw new RefusedBatch(`${blob.link} is a Record, which a batch does not give`);
+  return blob;
+}
+
 type HeldLinks = (link: Link<unknown>) => boolean | Promise<boolean>;
 
 /**
@@ -35,18 +40,10 @@ type HeldLinks = (link: Link<unknown>) => boolean | Promise<boolean>;
  * closure of the object there.
  */
 async function readUnheldBlobsOf(root: TaggedObject, isHeld: HeldLinks): Promise<Blob[]> {
-  const reachedBlobs = new Map<Link<unknown>, Blob>();
-  const pendingObjects: TaggedObject[] = [];
-  const reach = (blob: Blob): void => {
-    if (isRecord(blob)) throw new RefusedBatch(`${blob.link} is a Record, which a batch does not give`);
-    reachedBlobs.set(blob.link, blob);
-    if (blob instanceof TaggedObject) pendingObjects.push(blob);
-  };
-  if (!(await isHeld(root.link))) reach(root);
-  for (let object = pendingObjects.pop(); object !== undefined; object = pendingObjects.pop())
-    for (const link of object.links)
-      if (!(reachedBlobs.has(link) || (await isHeld(link)))) reach(await readLinkedBlob(object, link));
-  return [...reachedBlobs.values()];
+  if (await isHeld(root.link)) return [];
+  return readReachedBlobs(refuseRecord(root), async (object, link) =>
+    (await isHeld(link)) ? undefined : refuseRecord(await readLinkedBlob(object, link)),
+  );
 }
 
 /**

@@ -1,7 +1,7 @@
 import { Blob, type DataObject, type DataOf, encodeObject, Reference, type SchemaObject } from "@estoc/object";
 import { BlobsBackend, type SqliteStore, Store } from "@estoc/store";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { heldBlobs, type OrderingField, type Queryable, rowsInOrderOf } from "../src/index.ts";
+import { heldBlobs, type OrderingField, type Queryable, QueryableSnapshot } from "../src/index.ts";
 
 const encoder = new TextEncoder();
 const [here, there] = [new Blob(encoder.encode("here")), new Blob(encoder.encode("there"))];
@@ -17,8 +17,7 @@ export async function heldRowsInOrder<S extends SchemaObject, N extends keyof Da
   const store = new Store(new BlobsBackend(memoryDatabase()));
   const objects = written.map((data) => encodeObject(rowSchema, data));
   await store.commit({ roots: objects });
-  return rowsInOrderOf(
-    queryableOn(store).readsAt(await store.snapshot()),
+  return new QueryableSnapshot(queryableOn(store), await store.snapshot()).rowsInOrderOf(
     heldBlobs.rowsOf(rowSchema).orderedBy(...by),
   );
 }

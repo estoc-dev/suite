@@ -68,7 +68,7 @@ describe("the inspection of a blob", () => {
     assert(isObjectInspection(inspection));
     const inspected = inspectedObjectOf(inspection);
     const linkedBlobs = await Promise.all(inspected.links.map((link) => inspected.readLinkedBlob(link)));
-    const linkedInspections = await Promise.all(linkedBlobs.map(inspectBlob));
+    const linkedInspections = await Promise.all(linkedBlobs.map((blob) => inspectBlob(blob)));
     expect(linkedInspections).toEqual([noteSchema, photo, reply]);
     expect(linkedInspections.map(isObjectInspection)).toEqual([true, false, true]);
   });

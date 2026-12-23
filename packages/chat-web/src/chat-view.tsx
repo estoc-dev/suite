@@ -10,7 +10,7 @@ import { type Conversation, conversationsOf } from "./conversations.ts";
 import { MessageTime } from "./message-time.tsx";
 import { makeCardAtCarrier } from "./start.ts";
 
-type ChatSource = Pick<Client, "snapshot" | "perform" | "bundleFileOf">;
+type ChatSource = Pick<Client, "snapshot" | "perform" | "bundleFileOf" | "get">;
 
 type Failure = { readonly error: unknown };
 

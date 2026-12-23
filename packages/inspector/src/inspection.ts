@@ -5,6 +5,7 @@ import {
   hasObjectTag,
   MalformedObject,
   MisfitObject,
+  type Reader,
   type Schema,
   SchemaObject,
   schemaRoot,
@@ -47,21 +48,21 @@ export const inspectedObjectOf = (inspection: ObjectInspection): TaggedObject =>
 export const schemaOf = (inspection: CheckedObject): Schema =>
   inspection instanceof SchemaObject ? schemaRoot : inspection.schema;
 
-export async function inspectObject(object: TaggedObject): Promise<ObjectInspection> {
+export async function inspectObject(object: TaggedObject, scope?: Reader): Promise<ObjectInspection> {
   if (object.type === schemaRoot.link) return schemaRoot.checkObject(object);
-  const schema = await readSchema(object);
+  const schema = await readSchema(object, scope);
   return schema instanceof SchemaObject ? schema.checkObject(object) : new UncheckedObject(object, schema);
 }
 
-async function readSchema(object: TaggedObject): Promise<SchemaObject | UncheckedObject["schema"]> {
-  const schema = checkObject(await object.readLinkedBlob(object.type));
+async function readSchema(object: TaggedObject, scope?: Reader): Promise<SchemaObject | UncheckedObject["schema"]> {
+  const schema = checkObject(await object.readLinkedBlob(object.type, scope));
   return schema instanceof MalformedObject ? schema : schemaRoot.checkObject(schema);
 }
 
 const objectOfBlob = (blob: Blob): Blob | TaggedObject | MalformedObject =>
   hasObjectTag(blob) ? checkObject(blob) : blob;
 
-export async function inspectBlob(blob: Blob): Promise<BlobInspection> {
+export async function inspectBlob(blob: Blob, scope?: Reader): Promise<BlobInspection> {
   const object = objectOfBlob(blob);
-  return object instanceof TaggedObject ? inspectObject(object) : object;
+  return object instanceof TaggedObject ? inspectObject(object, scope) : object;
 }

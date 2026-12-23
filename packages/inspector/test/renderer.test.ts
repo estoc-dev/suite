@@ -7,6 +7,7 @@ import {
   ObjectValue,
   objectFormat,
   Reference,
+  readObject,
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
@@ -47,6 +48,21 @@ describe("the rendering of a blob by renderers", () => {
 
   it("holds what the renderer embeds, read by the same renderers", async () => {
     expect((await renderers.readRendering(note)).reading).toEqual({
+      kind: "read",
+      id: expect.any(Number),
+      renderer: noteRenderer,
+      value: {
+        text: "a note",
+        reply: { link: reply.link, rendering: { status: "fulfilled", value: replyRendering } },
+      },
+    });
+  });
+
+  it("reads what an object with nothing at hand links to, and what the renderer embeds, of the scope it is given", async () => {
+    const scope = new GivenBlobs([note, reply, noteSchema, replySchema, schemaRoot]);
+    const read = await readObject(new Reference(note.link), scope);
+    await expect(renderers.readRendering(read)).rejects.toThrow(AbsentBlob);
+    expect((await renderers.readRendering(read, scope)).reading).toEqual({
       kind: "read",
       id: expect.any(Number),
       renderer: noteRenderer,

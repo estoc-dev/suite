@@ -46,7 +46,7 @@ function startChatPage(): Page {
   return { client: new Client(callsChannel), growth: new Growth(growthChannel) };
 }
 
-type Source = Pick<Client, "snapshot" | "perform" | "bundleFileOf">;
+type Source = Pick<Client, "snapshot" | "perform" | "bundleFileOf" | "get">;
 
 function show({ client, growth }: Page, carrierOrigin: string, source: Source = client): HTMLElement {
   const root = document.createElement("div");
@@ -124,7 +124,7 @@ async function showStarted(page: Page, carrierOrigin: string, name: string): Pro
 async function writtenCardAt({ client }: Page) {
   const [writtenCard] = (await (await client.snapshot()).pageOf(writtenCardsList, 0)).rows;
   assert.exists(writtenCard);
-  const card = await readObject(writtenCard.data.card);
+  const card = await readObject(writtenCard.data.card, client);
   return { ...writtenCard.data, file: await client.bundleFileOf(card) };
 }
 
@@ -349,6 +349,7 @@ describe("the page of a chat that is opened at the link of a card", () => {
         return alice.client.perform(action, request);
       },
       bundleFileOf: (card) => alice.client.bundleFileOf(card),
+      get: (link) => alice.client.get(link),
     });
     await expect.poll(() => buttonNamed(root, "Add to contacts")).toBeDefined();
     const askingOfBob = buttonNamed(root, "Add to contacts");
@@ -474,6 +475,7 @@ describe("the page of a chat with a contact", () => {
       snapshot: () => (areListsRead ? alice.client.snapshot() : Promise.reject(new Error("the list is not read"))),
       perform: (action, request) => alice.client.perform(action, request),
       bundleFileOf: (card) => alice.client.bundleFileOf(card),
+      get: (link) => alice.client.get(link),
     });
     await pickContact(root, "Bob");
     await expect.poll(() => sendsOfferedIn(root)).toEqual(["Send it"]);
@@ -513,6 +515,7 @@ describe("the page of a chat with a contact", () => {
       snapshot: () => (areListsRead ? alice.client.snapshot() : Promise.reject(new Error("the list is not read"))),
       perform: (action, request) => alice.client.perform(action, request),
       bundleFileOf: (card) => alice.client.bundleFileOf(card),
+      get: (link) => alice.client.get(link),
     });
     await pickContact(root, "Bob");
     areListsRead = false;
@@ -590,6 +593,7 @@ describe("the page of a chat with two contacts", () => {
       perform: (action, request) =>
         isSameAction(action, writeTextMessage) && isWritingHeld ? heldWriting.promise : client.perform(action, request),
       bundleFileOf: (card) => client.bundleFileOf(card),
+      get: (link) => client.get(link),
     }));
     contactNamed(root, "Bob")?.click();
     await expect.poll(() => conversationHeadOf(root)[0]).toBe("Bob");
@@ -630,6 +634,7 @@ describe("the page of a chat with two contacts", () => {
       perform: (action, request) =>
         isSameAction(action, sendMessage) && isSendHeld ? heldSend.promise : client.perform(action, request),
       bundleFileOf: (card) => client.bundleFileOf(card),
+      get: (link) => client.get(link),
     }));
     contactNamed(root, "Bob")?.click();
     await expect.poll(() => conversationHeadOf(root)[0]).toBe("Bob");

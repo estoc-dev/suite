@@ -153,8 +153,8 @@ export class Runtime {
       // why: a page asks for the file to hand it to another party, so it is refused what is not sent,
       // though the page reads each of those blobs by the call above.
       answerTo(bundleFileCall, async (parameters) => {
-        const root = await readObject(parameters.data.root);
-        const { blobs } = await Closure.readFrom(root);
+        const root = await readObject(parameters.data.root, store);
+        const { blobs } = await Closure.readFrom(root, store);
         return { file: encodeBundle(root.link, sendableBlobs(blobs.values())) };
       }),
       answerTo(listsCall, async () => ({ lists: lists.map((list) => Reference.fromBlob(describeList(list))) })),
@@ -167,7 +167,7 @@ export class Runtime {
       }),
       answerTo(objectsCall, async (parameters) => {
         const { revision, schema, start, limit } = parameters.data;
-        const objects = heldBlobs.rowsOf(new SchemaObject(await readObject(schema)));
+        const objects = heldBlobs.rowsOf(new SchemaObject(await readObject(schema, store)));
         return linkPageOf(
           await snapshotAt(revision),
           objects.linkRows(),
@@ -189,7 +189,7 @@ export class Runtime {
         actions: actions.map((action) => Reference.fromBlob(describeAction(action))),
       })),
       answerTo(performCall, async (parameters) => {
-        const requestObject = await readObject(parameters.data.request);
+        const requestObject = await readObject(parameters.data.request, store);
         const action = actionsByRequestSchema.get(requestObject.type);
         if (action === undefined) throw new Error(`no action takes a request written to ${requestObject.type}`);
         const { result, commits } = await action.perform(tasks, requestObject);

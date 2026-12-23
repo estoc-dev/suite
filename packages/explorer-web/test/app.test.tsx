@@ -135,7 +135,6 @@ function closing(source: ExplorerSource): { source: ExplorerSource; close: () =>
   return {
     source: sourceWithSnapshots(
       {
-        get: whileOpen(source.get),
         readBlob: whileOpen(source.readBlob),
         lists: whileOpen(source.lists),
         snapshot: whileOpen(source.snapshot),
@@ -711,11 +710,7 @@ describe("the page of an action", () => {
       requestSchema: schema("Sign", {}),
       resultSchema: signatureSchema,
       perform: async () => ({
-        result: {
-          ...signature.object.data,
-          signedIdentity: new Reference(signedIdentity.link),
-          object: new Reference(entry.link),
-        },
+        result: signature.object.data,
         commits: [other],
       }),
     };
@@ -731,9 +726,9 @@ describe("the page of an action", () => {
     );
     const source = {
       ...held,
-      async get(asked: Link<unknown>) {
+      async readBlob(asked: Link<unknown>) {
         if (isPerformed) await reading.permissionToRead;
-        return held.get(asked);
+        return held.readBlob(asked);
       },
     };
     const root = show(

@@ -3,7 +3,6 @@ import {
   type Blob,
   DataObject,
   type Link,
-  type Reader,
   Reference,
   readObject,
   type SchemaObject,
@@ -39,11 +38,9 @@ const linkPageOf = ({ links, ...rest }: LinkPageData): LinkPage => ({
 export class RemoteSnapshot implements PagedSnapshot {
   readonly revision: number;
   readonly #caller: Caller;
-  readonly #storeBlobs: Reader;
 
-  constructor(caller: Caller, storeBlobs: Reader, revision: number) {
+  constructor(caller: Caller, revision: number) {
     this.#caller = caller;
-    this.#storeBlobs = storeBlobs;
     this.revision = revision;
   }
 
@@ -55,7 +52,7 @@ export class RemoteSnapshot implements PagedSnapshot {
       ...(limit !== undefined && { limit }),
     });
     const { rows, ...rest } = result.data;
-    return { ...rest, rows: await Promise.all(rows.map((row) => readObject(row, this.#storeBlobs))) };
+    return { ...rest, rows: await Promise.all(rows.map((row) => readObject(row))) };
   }
 
   async pageOf<F extends SchemaObject>(list: List<F>, start: number, limit?: number): Promise<RowPage<F>> {

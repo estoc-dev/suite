@@ -1,14 +1,17 @@
 import type { LinkPage, ListDescription, OrderingFieldData, PagedSnapshot } from "@estoc/app";
 import {
+  AbsentBlob,
   type Blob,
   DataObject,
   encodeObject,
   GivenBlobs,
   type Link,
   type Reader,
-  Reference,
+  readBlob,
   type SchemaObject,
   schemaRoot,
+  TaggedObject,
+  tryDecodeObject,
   type ValueMap,
 } from "@estoc/object";
 import { integer, link, optional, schema, string } from "@estoc/schema";
@@ -24,14 +27,18 @@ export function readerOf(...blobs: readonly Blob[]): Reader {
   return new GivenBlobs(blobs);
 }
 
-type BlobSource = Pick<PlaceSource, "get" | "readBlob">;
+/** why: a blob that is an object reads its closure of the reader, as one that a client reads of the store does. */
+export async function readStoreBlob(reader: Reader, link: Link<unknown>): Promise<Blob> {
+  const blob = await readBlob(reader, link);
+  const object = tryDecodeObject(blob);
+  return object === undefined ? blob : new TaggedObject(object, reader);
+}
+
+type BlobSource = Pick<PlaceSource, "readBlob">;
 
 type SnapshotSource = Pick<PlaceSource, "snapshot" | "snapshotAt">;
 
-const blobSourceOf = (reader: Reader): BlobSource => ({
-  get: (link) => reader.get(link),
-  readBlob: (link) => new Reference(link).read(reader),
-});
+const blobSourceOf = (reader: Reader): BlobSource => ({ readBlob: (link) => readStoreBlob(reader, link) });
 
 export interface GivenList {
   readonly description: ListDescription;
@@ -141,9 +148,18 @@ export function sourceWithLinks<S extends SnapshotSource>(
   };
 }
 
+async function blobIfHeld(source: BlobSource, link: Link<unknown>): Promise<Blob | undefined> {
+  try {
+    return await source.readBlob(link);
+  } catch (error) {
+    if (error instanceof AbsentBlob) return undefined;
+    throw error;
+  }
+}
+
 export function sourceHolding<S extends BlobSource>(source: S, ...blobs: readonly Blob[]): S {
   const held = readerOf(...blobs);
-  return { ...source, ...blobSourceOf({ get: async (link) => (await held.get(link)) ?? source.get(link) }) };
+  return { ...source, ...blobSourceOf({ get: async (link) => (await held.get(link)) ?? blobIfHeld(source, link) }) };
 }
 
 export interface GivenAction {
@@ -153,6 +169,7 @@ export interface GivenAction {
   perform(request: ValueMap): Promise<{ result: ValueMap; commits: Link<unknown>[] }>;
 }
 
+/** why: a result reads its schema of the reply and the rest of the source, as one that a client is given does. */
 export function sourceWithActions<S extends BlobSource>(
   source: S,
   ...actions: readonly GivenAction[]
@@ -169,7 +186,12 @@ export function sourceWithActions<S extends BlobSource>(
       const action = actions.find(({ requestSchema }) => requestSchema.link === request.type);
       if (action === undefined) throw new Error("no action takes that request");
       const { result, commits } = await action.perform(new DataObject(request, action.requestSchema).data);
-      return { result: encodeObject(action.resultSchema, action.resultSchema.validate(result)), commits };
+      const resultSchemaBlobs = readerOf(action.resultSchema, schemaRoot);
+      const replyBlobs: Reader = {
+        get: async (link) => (await resultSchemaBlobs.get(link)) ?? blobIfHeld(source, link),
+      };
+      const encodedResult = encodeObject(action.resultSchema, action.resultSchema.validate(result));
+      return { result: new TaggedObject(encodedResult, replyBlobs), commits };
     },
   };
 }

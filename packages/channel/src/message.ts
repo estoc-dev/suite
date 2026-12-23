@@ -1,11 +1,12 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import {
   DataObject,
+  joinedReader,
   type Link,
   type Reader,
   readReachedBlobs,
   type SchemaObject,
-  type TaggedObject,
+  TaggedObject,
 } from "@estoc/object";
 
 /**
@@ -24,6 +25,11 @@ export async function encodeMessage(object: TaggedObject, sharedBlobs: SharedBlo
   return encodeBundle(object.link, blobs);
 }
 
-export function decodeMessage<F extends SchemaObject>(message: Uint8Array, schema: F): DataObject<F> {
-  return new DataObject(decodeBundle(message).root, schema);
+export function decodeMessage<F extends SchemaObject>(
+  message: Uint8Array,
+  schema: F,
+  sharedBlobs: SharedBlobs,
+): DataObject<F> {
+  const bundle = decodeBundle(message);
+  return new DataObject(new TaggedObject(bundle.root, joinedReader(bundle, sharedBlobs)), schema);
 }

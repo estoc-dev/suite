@@ -197,13 +197,12 @@ describe("a client of a runtime", () => {
     expect(await decodeBundle(bundleFileCallMessage).get(note.link)).toBeUndefined();
   });
 
-  it("reads a blob that is an object with nothing at hand, and its closure with the client as the scope", async () => {
+  it("reads a blob that is an object, which reads what it links to and its closure of the store", async () => {
     const client = clientOf(await queryableOfNote());
     const readNote = await client.readBlob(note.link);
     assert.instanceOf(readNote, TaggedObject);
-    await expect(readNote.readLinkedBlob(image.link)).rejects.toThrow(AbsentBlob);
-    expect(await readNote.readLinkedBlob(image.link, client)).toEqual(image);
-    expect([...(await Closure.readFrom(readNote, client)).blobs.keys()].sort()).toEqual(
+    expect(await readNote.readLinkedBlob(image.link)).toEqual(image);
+    expect([...(await Closure.readFrom(readNote)).blobs.keys()].sort()).toEqual(
       noteBlobs.map(({ link }) => link).sort(),
     );
   });

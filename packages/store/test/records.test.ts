@@ -166,7 +166,7 @@ describe("an object received with a Record among what it reads", () => {
     const alice = card("Alice");
     const statement = taken(alice, 1);
     const record = recordOf(statement);
-    const received = shownReading(record.link, record);
+    const received = shownReading(record.link, ...(await Closure.readFrom(record)).blobs.values());
     await expect((await store.snapshot()).readReceivedObject(received)).rejects.toThrow(
       `${record.link} is a Record, which a batch does not give`,
     );

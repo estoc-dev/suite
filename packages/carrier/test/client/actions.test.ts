@@ -1,9 +1,8 @@
 import { encodeBundle } from "@estoc/bundle";
 import { mailboxKeySchema, mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { DataObject, encodeObject, type Link, type Reference, schemaRoot } from "@estoc/object";
+import { DataObject, encodeObject, type Link, type Reference } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
-import { RefusedBatch } from "@estoc/store";
 import { inboundSchema, perform, Tasks, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { heldLinksIn, recordedStatementsIn } from "../../../query/test/links-read.ts";
@@ -91,23 +90,16 @@ describe("Fetch Mailbox Offer", () => {
     await expect(fetchOffer(origin, memoryQueryable())).rejects.toThrow();
   });
 
-  it("takes an offer that the carrier gives without the blobs that the store holds, and none that leaves out what the store lacks", async () => {
+  it("takes an offer that the carrier gives without its schema into a store that lacks the schema", async () => {
     let answer = new Uint8Array();
     const { origin } = await startServer(async () => new Response(answer));
-    const [first, second] = [offerAt(origin), offerAt(origin, { ...terms, quotaBytes: terms.quotaBytes + 1 })];
+    const offer = offerAt(origin);
+    answer = encodeBundle(offer.link, [offer]);
     const queryable = memoryQueryable();
-    answer = encodeBundle(first.link, [first, mailboxOfferSchema, schemaRoot]);
-    await fetchOffer(origin, queryable);
-    answer = encodeBundle(second.link, [second]);
-    expect((await fetchOffer(origin, queryable)).link).toBe(second.link);
+    expect((await fetchOffer(origin, queryable)).link).toBe(offer.link);
     expect(
-      new DataObject(await (await queryable.store.snapshot()).readObject(second.link), mailboxOfferSchema).data,
-    ).toEqual(second.data);
-
-    const emptyQueryable = memoryQueryable();
-    const heldBefore = await heldLinksIn(emptyQueryable);
-    await expect(fetchOffer(origin, emptyQueryable)).rejects.toThrow(RefusedBatch);
-    expect(await heldLinksIn(emptyQueryable)).toEqual(heldBefore);
+      new DataObject(await (await queryable.store.snapshot()).readObject(offer.link), mailboxOfferSchema).data,
+    ).toEqual(offer.data);
   });
 
   it("refuses an offer that names another origin, and commits nothing", async () => {

@@ -5,22 +5,36 @@ import { TaggedObject } from "./tagged-object.ts";
 
 type LinkOfObject<O> = readonly [object: O, targetLink: Link<unknown>];
 
-function* collectClosure<O extends DecodedObject>(
+function* collectReachedBlobs<O extends DecodedObject>(
   root: O,
   objectOf: (blob: Blob) => O | undefined,
-): Generator<LinkOfObject<O>, Map<Link<unknown>, Blob>, Blob> {
+): Generator<LinkOfObject<O>, Map<Link<unknown>, Blob>, Blob | undefined> {
   const blobs = new Map<Link<unknown>, Blob>([[root.link, root]]);
   const pendingObjects = [root];
   for (let object = pendingObjects.pop(); object !== undefined; object = pendingObjects.pop()) {
     for (const targetLink of object.links) {
       if (blobs.has(targetLink)) continue;
       const blob = yield [object, targetLink];
+      if (blob === undefined) continue;
       blobs.set(targetLink, blob);
       const target = objectOf(blob);
       if (target !== undefined) pendingObjects.push(target);
     }
   }
   return blobs;
+}
+
+export async function readReachedBlobs(
+  root: TaggedObject,
+  isLeftOut: (link: Link<unknown>) => boolean | Promise<boolean> = () => false,
+): Promise<Blob[]> {
+  const walk = collectReachedBlobs<TaggedObject>(root, (blob) => (blob instanceof TaggedObject ? blob : undefined));
+  let step = walk.next();
+  while (!step.done) {
+    const [object, targetLink] = step.value;
+    step = walk.next((await isLeftOut(targetLink)) ? undefined : await object.readLinkedBlob(targetLink));
+  }
+  return [...step.value.values()];
 }
 
 export class Closure implements Reader {
@@ -30,13 +44,13 @@ export class Closure implements Reader {
   constructor(root: DecodedObject, blobs: Iterable<Blob>) {
     const given = new Map<Link<unknown>, Blob>();
     for (const blob of blobs) given.set(blob.link, blob);
-    const collecting = collectClosure<DecodedObject>(root, tryDecodeObject);
-    let step = collecting.next();
+    const walk = collectReachedBlobs<DecodedObject>(root, tryDecodeObject);
+    let step = walk.next();
     while (!step.done) {
       const [, targetLink] = step.value;
       const blob = given.get(targetLink);
       if (blob === undefined) throw new AbsentBlob(targetLink);
-      step = collecting.next(blob);
+      step = walk.next(blob);
     }
     this.root = new TaggedObject(root, this);
     this.#blobs = new Map(
@@ -57,12 +71,6 @@ export class Closure implements Reader {
   }
 
   static async readFrom(root: TaggedObject): Promise<Closure> {
-    const collecting = collectClosure<TaggedObject>(root, (blob) => (blob instanceof TaggedObject ? blob : undefined));
-    let step = collecting.next();
-    while (!step.done) {
-      const [object, targetLink] = step.value;
-      step = collecting.next(await object.readLinkedBlob(targetLink));
-    }
-    return new Closure(root, step.value.values());
+    return new Closure(root, await readReachedBlobs(root));
   }
 }

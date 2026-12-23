@@ -14,6 +14,7 @@ import {
   objectFormat,
   type Reader,
   Reference,
+  readReachedBlobs,
   schemaRoot,
   setOf,
   TaggedObject,
@@ -59,10 +60,10 @@ describe("the closure of an object", () => {
     );
   });
 
-  it("is refused where the object reads no blob for a link in it, by an error that has the link", async () => {
-    const reading = Closure.readFrom(new TaggedObject(outer, readerOf(pointer, schemaRoot)));
+  it("is refused where an object in it reads no blob for a link, by an error that has the link and that object", async () => {
+    const reading = Closure.readFrom(new TaggedObject(outer, readerOf(inner, pointer, schemaRoot)));
     await expect(reading).rejects.toBeInstanceOf(AbsentBlob);
-    await expect(reading).rejects.toMatchObject({ link: inner.link });
+    await expect(reading).rejects.toMatchObject({ link: text.link, linkingObject: inner.link });
   });
 
   it("requires more than its public members to satisfy the compiler", () => {
@@ -179,6 +180,30 @@ describe("the closure read of an object", () => {
       await expect(reading).rejects.toBeInstanceOf(AbsentBlob);
       await expect(reading).rejects.toMatchObject({ link: right.link });
     });
+  });
+});
+
+describe("the blobs reached from an object", () => {
+  const linksOf = (blobs: Blob[]) => new Set(blobs.map(({ link }) => link));
+
+  it("are those of its closure where no link is left out", async () => {
+    expect(linksOf(await readReachedBlobs(readOuter))).toEqual(linksOfOuter);
+  });
+
+  it("leave out a link that is left out, and what is reached by it alone", async () => {
+    const reachedBlobs = await readReachedBlobs(readOuter, (link) => link === inner.link);
+    expect(linksOf(reachedBlobs)).toEqual(linksOf([outer, pointer, schemaRoot]));
+  });
+
+  it("hold what another path reaches behind a link that is left out", async () => {
+    const both = new Blob(
+      objectFormat.encode(new ObjectValue(pair.link, { a: new BareLink(inner.link), b: new BareLink(text.link) })),
+    );
+    const reachedBlobs = await readReachedBlobs(
+      new TaggedObject(both, readerOf(...blobsRead, pair)),
+      (link) => link === inner.link,
+    );
+    expect(linksOf(reachedBlobs)).toEqual(linksOf([both, text, pair, schemaRoot]));
   });
 });
 

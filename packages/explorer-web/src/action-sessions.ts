@@ -51,7 +51,7 @@ export class ActionSession {
     this.#setState({ kind: "performing" });
     try {
       const { result, commits } = await this.#source.performEncoded(await readRequestOf(form, texts, this.#source));
-      const resultRendering = settleReading(readRendering(result));
+      const resultRendering = settleReading(readRendering(result, this.#source));
       this.#setState({ kind: "performed", result, commits, resultRendering });
     } catch (error) {
       this.#setState({ kind: "failed", error });

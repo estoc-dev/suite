@@ -7,7 +7,7 @@ import { type ListPage, readListPage } from "./list-page.ts";
 import type { LinksPlace, Place } from "./place.ts";
 import { settleReading } from "./settle-reading.ts";
 
-export type PlaceSource = Pick<Client, "actions" | "lists" | "readBlob" | "snapshot" | "snapshotAt">;
+export type PlaceSource = Pick<Client, "actions" | "get" | "lists" | "readBlob" | "snapshot" | "snapshotAt">;
 
 export interface BlobReading {
   readonly link: Link<unknown>;
@@ -55,12 +55,15 @@ async function readSourcesOf(blob: Blob, source: Pick<PlaceSource, "snapshot">):
 // why: what links to a blob and the actions that take it are held as results, so a failure to read them leaves the
 // blob on the page.
 export async function readBlob(
-  source: Pick<PlaceSource, "readBlob" | "snapshot">,
+  source: Pick<PlaceSource, "get" | "readBlob" | "snapshot">,
   forms: ActionForms,
   link: Link<unknown>,
 ): Promise<BlobReading> {
   const blob = await source.readBlob(link);
-  const [rendering, sources] = await Promise.all([readRendering(blob), settleReading(readSourcesOf(blob, source))]);
+  const [rendering, sources] = await Promise.all([
+    readRendering(blob, source),
+    settleReading(readSourcesOf(blob, source)),
+  ]);
   const { inspection } = rendering;
   if (!(inspection instanceof DataObject)) return { link, rendering, sources };
   const takingFields = await settleReading(forms.all().then((all) => fieldsTaking(all, inspection.schema.link)));
@@ -94,14 +97,18 @@ async function readDescribedBlob(schemas: Promise<readonly SchemaObject[]>, link
 export class PlaceReader {
   readonly lists: Promise<PromiseSettledResult<readonly ListDescription[]>>;
   readonly #source: PlaceSource;
-  readonly #blobSource: Pick<PlaceSource, "readBlob" | "snapshot">;
+  readonly #blobSource: Pick<PlaceSource, "get" | "readBlob" | "snapshot">;
   readonly #forms: ActionForms;
 
   constructor(source: PlaceSource) {
     this.#source = source;
     this.#forms = new ActionForms(source);
     this.lists = settleReading(source.lists());
-    this.#blobSource = { readBlob: (link) => this.#readBlob(link), snapshot: () => source.snapshot() };
+    this.#blobSource = {
+      get: (link) => source.get(link),
+      readBlob: (link) => this.#readBlob(link),
+      snapshot: () => source.snapshot(),
+    };
   }
 
   /**

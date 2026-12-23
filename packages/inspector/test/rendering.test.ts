@@ -9,6 +9,7 @@ import {
   objectFormat,
   type Reader,
   Reference,
+  readObject,
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
@@ -128,6 +129,22 @@ describe("the reading of a blob", () => {
       });
     },
   );
+
+  it("is the signature and the body it signs, read of the scope it is given where the object has nothing at hand", async () => {
+    const scope = new GivenBlobs(await readClosureBlobs(signature.object));
+    const read = await readObject(new Reference(signature.link), scope);
+    expect((await readRendering(read, scope)).reading).toMatchObject({
+      kind: "read",
+      renderer: signatureRenderer,
+      value: {
+        signature: { link: signature.link },
+        object: {
+          link: body.link,
+          rendering: { status: "fulfilled", value: { reading: { kind: "read", renderer: bodyRenderer } } },
+        },
+      },
+    });
+  });
 
   it("is the signature where the reader gives a later identity version that does not list its key", async () => {
     const laterIdentity = identities.encode(root.publicKey, { prior: signedIdentity, at: 1763164800000 });

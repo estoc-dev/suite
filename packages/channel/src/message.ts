@@ -1,12 +1,11 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import {
   DataObject,
-  joinedReader,
   type Link,
   type Reader,
   readReachedBlobs,
   type SchemaObject,
-  TaggedObject,
+  type TaggedObject,
 } from "@estoc/object";
 
 /**
@@ -21,14 +20,10 @@ export interface SharedBlobs extends Reader {
 export const noSharedBlobs: SharedBlobs = { get: async () => undefined, isKnownToHold: () => false };
 
 export async function encodeMessage(object: TaggedObject, sharedBlobs: SharedBlobs): Promise<Uint8Array<ArrayBuffer>> {
-  return encodeBundle(object.link, await readReachedBlobs(object, (link) => sharedBlobs.isKnownToHold(link)));
+  const blobs = await readReachedBlobs(object, (link) => sharedBlobs.isKnownToHold(link), sharedBlobs);
+  return encodeBundle(object.link, blobs);
 }
 
-export function decodeMessage<F extends SchemaObject>(
-  message: Uint8Array,
-  schema: F,
-  sharedBlobs: Reader,
-): DataObject<F> {
-  const attachments = decodeBundle(message);
-  return new DataObject(new TaggedObject(attachments.root, joinedReader(attachments, sharedBlobs)), schema);
+export function decodeMessage<F extends SchemaObject>(message: Uint8Array, schema: F): DataObject<F> {
+  return new DataObject(decodeBundle(message).root, schema);
 }

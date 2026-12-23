@@ -24,7 +24,7 @@ export class Caller {
       (message) => {
         let reply: DataObject<typeof replySchema>;
         try {
-          reply = decodeMessage(message, replySchema, sharedBlobs);
+          reply = decodeMessage(message, replySchema);
         } catch {
           // why: there is no telling which call a message that is not a reply would answer, so the
           // channel is closed, which fails every call that waits.
@@ -72,6 +72,6 @@ export class Caller {
     const { result, error } = reply.data;
     if (error !== undefined) throw new Error(error);
     if (result === undefined) throw new Error("the reply holds neither a result nor an error");
-    return new DataObject(await readObject(result), kind.result);
+    return new DataObject(await readObject(result, this.#sharedBlobs), kind.result);
   }
 }

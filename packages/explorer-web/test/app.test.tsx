@@ -135,6 +135,7 @@ function closing(source: ExplorerSource): { source: ExplorerSource; close: () =>
   return {
     source: sourceWithSnapshots(
       {
+        get: whileOpen(source.get),
         readBlob: whileOpen(source.readBlob),
         lists: whileOpen(source.lists),
         snapshot: whileOpen(source.snapshot),

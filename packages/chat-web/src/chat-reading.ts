@@ -16,7 +16,7 @@ export interface ChatReading {
   readonly messages: readonly ChatMessageData[];
 }
 
-export async function readChat(source: Pick<Client, "snapshot" | "bundleFileOf">): Promise<ChatReading> {
+export async function readChat(source: Pick<Client, "snapshot" | "bundleFileOf" | "get">): Promise<ChatReading> {
   const snapshot = await source.snapshot();
   const writtenCards = await snapshot.pageOf(writtenCardsList, 0);
   const contacts = await snapshot.pageOf(contactsList, 0);
@@ -30,7 +30,7 @@ export async function readChat(source: Pick<Client, "snapshot" | "bundleFileOf">
         ? undefined
         : {
             ...writtenCard.data,
-            file: await source.bundleFileOf(await readObject(writtenCard.data.card)),
+            file: await source.bundleFileOf(await readObject(writtenCard.data.card, source)),
           },
     contacts: contacts.rows.map(({ data }) => data),
     givenCards: givenCards.rows.map(({ data }) => data),

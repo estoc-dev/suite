@@ -41,8 +41,8 @@ function SignatureView({ signature: { signedIdentity, key }, object }: Signature
 export const signatureRenderer: Renderer<SignatureReading, typeof signatures.schema> = {
   name: "a signature",
   schema: signatures.schema,
-  read: async (object, embed) => ({
-    signature: await signatures.verify(object),
+  read: async (object, embed, scope) => ({
+    signature: await signatures.verify(object, scope),
     object: await embed(object.data.object),
   }),
   viewOf: (reading) => ({ view: <SignatureView {...reading} /> }),

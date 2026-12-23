@@ -41,7 +41,7 @@ async function keepReceivingAt(
     try {
       const reading = await host.reading();
       const { mailbox, opener } = await readMailboxKey(mailboxKey.link, reading);
-      const transport = objectNaming(await mailbox.data.transport.read(reading), httpTransport.schema);
+      const transport = objectNaming(await mailbox.data.transport.read(), httpTransport.schema);
       if (transport === undefined) return;
       await takeCiphertexts(new URL(transport.data.url), opener, receiveCiphertext, signal);
     } catch {

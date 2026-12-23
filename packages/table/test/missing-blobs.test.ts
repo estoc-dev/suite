@@ -73,7 +73,7 @@ describe.each([
   async function expectMissing(rows: Rows<SchemaObject>, snapshot: Snapshot, expectedBlobs: readonly Blob[]) {
     const { rowsRead, missingLinks } = await readTellingMissing(queryable, rows, snapshot);
     expect(missingLinks).toEqual(linksOf(expectedBlobs));
-    for (const row of rowsRead) await Closure.readFrom(row, snapshot);
+    for (const row of rowsRead) await Closure.readFrom(row);
     return rowsRead;
   }
 

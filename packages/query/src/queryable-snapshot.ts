@@ -9,11 +9,9 @@ import type { Queryable, SnapshotReads } from "./queryable.ts";
 export class QueryableSnapshot {
   readonly revision: number;
   readonly #reads: SnapshotReads;
-  readonly #snapshot: Snapshot;
 
   constructor(queryable: Queryable, snapshot: Snapshot) {
     this.#reads = queryable.readsAt(snapshot);
-    this.#snapshot = snapshot;
     this.revision = snapshot.revision;
   }
 
@@ -33,7 +31,7 @@ export class QueryableSnapshot {
     const rowsInOrder = rowsInIndexOrder(await this.#reads.rowsOf(orderedRows));
     return valuesAt(
       rowsInOrder.map(({ data }) => data.row),
-      async (reference) => new DataObject(await readObject(reference, this.#snapshot), rowSchema),
+      async (reference) => new DataObject(await readObject(reference), rowSchema),
     );
   }
 }

@@ -1,10 +1,9 @@
 import { cdeEncodeOptions, encode, Tag } from "cbor2";
 import { CborMap, type CborValue } from "./cbor.ts";
 import { linkTag } from "./decoded-object.ts";
-import { digestOf, linkOf } from "./link.ts";
+import { digestOf, type Link, linkOf } from "./link.ts";
 import { describeProblems, type Problem } from "./problem.ts";
-import type { Reader } from "./reader.ts";
-import { BareLink, hasLoneSurrogate, isInteger, isMap, Reference, type Value, type ValueMap } from "./value.ts";
+import { BareLink, hasLoneSurrogate, isInteger, isMap, type Reference, type Value, type ValueMap } from "./value.ts";
 
 function integerOf(value: number | bigint): number {
   if (typeof value !== "number" || !isInteger(value))
@@ -47,30 +46,31 @@ export class UnreadableData extends Error {
   }
 }
 
-function dataValueOf(value: CborValue, linkedBlobs: Reader, path: Problem["path"]): Value {
-  if (Array.isArray(value)) return value.map((item, index) => dataValueOf(item, linkedBlobs, [...path, String(index)]));
-  if (value instanceof CborMap) return dataMapOf(value, linkedBlobs, path);
+type ReferenceTo = (link: Link<unknown>) => Reference<unknown>;
+
+function dataValueOf(value: CborValue, referenceTo: ReferenceTo, path: Problem["path"]): Value {
+  if (Array.isArray(value)) return value.map((item, index) => dataValueOf(item, referenceTo, [...path, String(index)]));
+  if (value instanceof CborMap) return dataMapOf(value, referenceTo, path);
   try {
-    return singleValueOf(value, linkedBlobs);
+    return singleValueOf(value, referenceTo);
   } catch (cause) {
     throw new UnreadableData({ path, message: cause instanceof Error ? cause.message : String(cause) }, { cause });
   }
 }
 
-function singleValueOf(value: CborValue, linkedBlobs: Reader): Value {
+function singleValueOf(value: CborValue, referenceTo: ReferenceTo): Value {
   if (typeof value === "boolean" || typeof value === "string" || value instanceof Uint8Array) return value;
   if (typeof value === "number" || typeof value === "bigint") return integerOf(value);
-  if (value instanceof Tag && value.tag === linkTag) return new Reference(linkOf(value.contents), linkedBlobs);
+  if (value instanceof Tag && value.tag === linkTag) return referenceTo(linkOf(value.contents));
   if (value instanceof Tag) throw new Error("the fields of an object hold no tag but that of a link");
   throw new Error("not a value of the fields of an object");
 }
 
-/** why: a link read of the data of an object is read of what the object reads, so that data written again holds what it held. */
-export function dataMapOf(map: CborMap, linkedBlobs: Reader, path: Problem["path"] = []): ValueMap {
+export function dataMapOf(map: CborMap, referenceTo: ReferenceTo, path: Problem["path"] = []): ValueMap {
   return Object.fromEntries(
     map.entries.map(([key, value]) => {
       if (typeof key !== "string") throw new UnreadableData({ path, message: "the keys of a map are strings" });
-      return [key, dataValueOf(value, linkedBlobs, [...path, key])];
+      return [key, dataValueOf(value, referenceTo, [...path, key])];
     }),
   );
 }

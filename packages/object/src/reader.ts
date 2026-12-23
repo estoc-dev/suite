@@ -27,6 +27,8 @@ export class GivenBlobs implements Reader {
   }
 }
 
+export const noBlobs: Reader = new GivenBlobs();
+
 export function joinedReader(...readers: readonly Reader[]): Reader {
   return {
     async get(link) {

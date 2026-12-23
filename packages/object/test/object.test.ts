@@ -19,6 +19,7 @@ import {
   objectFitting,
   objectFormat,
   objectNaming,
+  type Reader,
   Reference,
   readObject,
   SchemaObject,
@@ -54,6 +55,11 @@ const readerOf = (...blobs: Blob[]) => new GivenBlobs(blobs);
 const bytesOfObject = (schema: SchemaObject, data: ValueMap) =>
   new Blob(objectFormat.encode(new ObjectValue(schema.link, data)));
 const readingNothing = (blob: Blob) => new TaggedObject(blob, readerOf());
+const scopeNotAsked: Reader = {
+  async get(link) {
+    throw new Error(`${link} is asked of the scope`);
+  },
+};
 const malformed: [string, Blob][] = [
   ["of no bytes", new Blob(new Uint8Array())],
   ["that is a map under no tag", new Blob(hexToBytes("a0"))],
@@ -297,29 +303,36 @@ describe("what an object links to", () => {
     expect(await innerRead.readLinkedBlob(photo.link)).toBe(photo);
   });
 
+  it("is the blob at hand, and the scope is not asked", async () => {
+    expect(await outer.readLinkedBlob(inner.link, scopeNotAsked)).toBe(inner);
+    expect(await inner.readLinkedBlob(photo.link, scopeNotAsked)).toBe(photo);
+  });
+
+  it("is read of the scope where it is not at hand, as an object that has nothing at hand", async () => {
+    const scope = readerOf(inner, photo);
+    const innerRead = await new TaggedObject(outer).readLinkedBlob(inner.link, scope);
+    assert.instanceOf(innerRead, TaggedObject);
+    await expect(innerRead.readLinkedBlob(photo.link)).rejects.toThrow(AbsentBlob);
+    expect(await innerRead.readLinkedBlob(photo.link, scope)).toBe(photo);
+  });
+
+  it("is absent where it is not at hand and the scope holds no blob for it, by an error that has the link", async () => {
+    const reading = new TaggedObject(outer).readLinkedBlob(inner.link, readerOf(photo));
+    await expect(reading).rejects.toBeInstanceOf(AbsentBlob);
+    await expect(reading).rejects.toMatchObject({ link: inner.link });
+  });
+
   it.each([
     ["first", { a: Reference.fromBlob(inner), b: Reference.fromBlob(readingNothing(inner)) }],
     ["last", { b: Reference.fromBlob(readingNothing(inner)), a: Reference.fromBlob(inner) }],
   ])(
-    "is read through a blob that two fields link to, where the field written %s holds what the blob links to",
+    "is read with a scope that holds it through a blob that two fields link to, where the field written %s gives the blob as one that has it at hand",
     async (_, data) => {
       const innerRead = await encodeObject(pair, data).readLinkedBlob(inner.link);
       assert.instanceOf(innerRead, TaggedObject);
-      expect(await innerRead.readLinkedBlob(photo.link)).toBe(photo);
+      expect(await innerRead.readLinkedBlob(photo.link, readerOf(photo))).toBe(photo);
     },
   );
-
-  it("is read through two objects of one link that each read one of the two blobs they link to", async () => {
-    const [left, right] = [new Blob(Uint8Array.of(1)), new Blob(Uint8Array.of(2))];
-    const holdingBoth = encodeObject(pair, { a: Reference.fromBlob(left), b: Reference.fromBlob(right) });
-    const holdingLeft = new TaggedObject(holdingBoth, readerOf(left));
-    const holdingRight = new TaggedObject(holdingBoth, readerOf(right));
-    const both = encodeObject(pair, { a: Reference.fromBlob(holdingLeft), b: Reference.fromBlob(holdingRight) });
-    const read = await both.readLinkedBlob(holdingBoth.link);
-    assert.instanceOf(read, TaggedObject);
-    expect(await read.readLinkedBlob(left.link)).toBe(left);
-    expect(await read.readLinkedBlob(right.link)).toBe(right);
-  });
 
   it("is refused for a link that the object does not link to", async () => {
     await expect(outer.readLinkedBlob(photo.link)).rejects.toThrow(`${outer.link} does not link to ${photo.link}`);
@@ -378,6 +391,13 @@ describe("what an object links to", () => {
     expect((await innerOfReader.readLinkedBlob(photo.link)).bytes).toEqual(photo.bytes);
   });
 
+  it("is read through the data of an object that has nothing at hand, of the scope", async () => {
+    const scope = readerOf(inner, photo);
+    const innerRead = await readObject(new DataObject(new TaggedObject(outer), pointer).data.to, scope);
+    expect(innerRead.link).toBe(inner.link);
+    expect(await innerRead.readLinkedBlob(photo.link, scope)).toBe(photo);
+  });
+
   it("is refused through the data where the blob is no object", async () => {
     await expect(readObject(inner.data.to)).rejects.toThrow(
       `${photo.link} is not an object: the bytes are not a CBOR sequence`,
@@ -423,17 +443,35 @@ describe("what a reference reads", () => {
     await expect(b.read()).rejects.toThrow(AbsentBlob);
   });
 
-  it("is what either of two references of one link reads, where a set holds them as one member", async () => {
-    const holdingLeft = Reference.fromBlob(new TaggedObject(inner, readerOf(left)));
-    const holdingRight = Reference.fromBlob(new TaggedObject(inner, readerOf(right)));
-    const [member, ...rest] = setOf([holdingLeft, holdingRight]);
-    assert.exists(member);
-    expect(rest).toEqual([]);
-    const innerRead = await member.read();
-    assert.instanceOf(innerRead, TaggedObject);
-    expect(await innerRead.readLinkedBlob(left.link)).toBe(left);
-    expect(await innerRead.readLinkedBlob(right.link)).toBe(right);
+  it("is the blob it is made of, and the scope is not asked", async () => {
+    expect(await Reference.fromBlob(inner).read(scopeNotAsked)).toBe(inner);
   });
+
+  it("is what the scope holds where the reference is a link alone, as an object that has nothing at hand", async () => {
+    const scope = readerOf(inner, left);
+    const innerRead = await new Reference(inner.link).read(scope);
+    assert.instanceOf(innerRead, TaggedObject);
+    await expect(innerRead.readLinkedBlob(left.link)).rejects.toThrow(AbsentBlob);
+    expect(await innerRead.readLinkedBlob(left.link, scope)).toBe(left);
+  });
+
+  it("is absent where the reference is a link alone and the scope holds no blob for it", async () => {
+    await expect(new Reference(inner.link).read()).rejects.toThrow(AbsentBlob);
+    await expect(new Reference(inner.link).read(readerOf(left))).rejects.toThrow(AbsentBlob);
+  });
+
+  it.each([
+    ["first", [Reference.fromBlob(inner), new Reference(inner.link)]],
+    ["last", [new Reference(inner.link), Reference.fromBlob(inner)]],
+  ])(
+    "is the blob at hand in the reference given %s of two of one link, where a set holds them as one member",
+    async (_, references) => {
+      const [member, ...rest] = setOf(references);
+      assert.exists(member);
+      expect(rest).toEqual([]);
+      expect(await member.read()).toBe(inner);
+    },
+  );
 
   it("is an object and what it links to, where a set merges a reference that reads the object with one that reads the blobs it links to", async () => {
     const outerOfReader = (...blobs: Blob[]) => new DataObject(new TaggedObject(outer, readerOf(...blobs)), pointer);
@@ -468,6 +506,10 @@ describe("the links read of the data of an object", () => {
     expect(new Set((await Closure.readFrom(written)).blobs.keys())).toEqual(
       new Set([outer, inner, photo, pointer, schemaRoot].map(({ link }) => link)),
     );
+  });
+
+  it("hold the blobs that the object has at hand", async () => {
+    expect(await outer.data.to.read()).toBe(inner);
   });
 
   it("read what the object was read of, where the object is read of a reader", async () => {

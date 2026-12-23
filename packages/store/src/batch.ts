@@ -1,4 +1,4 @@
-import { AbsentBlob, type Blob, blobAt, type Link, type Reader, schemaRoot, TaggedObject } from "@estoc/object";
+import { AbsentBlob, type Blob, type Link, schemaRoot, TaggedObject } from "@estoc/object";
 import { isRecord, type RecordObject, recordOf } from "./record.ts";
 
 export interface Batch {
@@ -15,18 +15,6 @@ export function joinedBatch(...batches: readonly Batch[]): Batch {
 
 export class RefusedBatch extends Error {
   override readonly name = "RefusedBatch";
-}
-
-export function joinedReader(...readers: readonly Reader[]): Reader {
-  return {
-    async get(link) {
-      for (const reader of readers) {
-        const blob = await blobAt(reader, link);
-        if (blob !== undefined) return blob;
-      }
-      return undefined;
-    },
-  };
 }
 
 async function readLinkedBlob(object: TaggedObject, link: Link<unknown>): Promise<Blob> {

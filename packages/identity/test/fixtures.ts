@@ -1,4 +1,4 @@
-import { Blob, Closure, TaggedObject } from "@estoc/object";
+import { Blob, Closure, GivenBlobs, TaggedObject } from "@estoc/object";
 import {
   type CurveScheme,
   ed25519,
@@ -14,8 +14,7 @@ const { identities, signedIdentities } = identityKit;
 export const schemes: readonly CurveScheme[] = [ed25519, eip191, solanaOffchain];
 export const publish = (root: Signer, content: IdentityContent) =>
   signedIdentities.sign(identities.encode(root.publicKey, content), root);
-export const byLink = (blobs: Iterable<Blob>) => new Map(Array.from(blobs, (blob) => [blob.link, blob]));
-export const objectReading = (blob: Blob, ...blobs: Blob[]) => new TaggedObject(blob, byLink(blobs));
+export const objectReading = (blob: Blob, ...blobs: Blob[]) => new TaggedObject(blob, new GivenBlobs(blobs));
 export const sortedLinksOf = (blobs: Iterable<Blob>) => Array.from(blobs, (blob) => blob.link).sort();
 export const readClosureBlobs = async (object: TaggedObject) => [...(await Closure.readFrom(object)).blobs.values()];
 export const readFromClosureOf = async (object: TaggedObject) =>

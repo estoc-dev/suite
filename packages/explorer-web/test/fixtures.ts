@@ -4,6 +4,7 @@ import {
   type Blob,
   DataObject,
   encodeObject,
+  GivenBlobs,
   type Link,
   type Reader,
   readBlob,
@@ -23,7 +24,7 @@ export const entriesOf = (count: number) =>
   Array.from({ length: count }, (_, index) => ({ name: `entry ${index}`, count: index }));
 
 export function readerOf(...blobs: readonly Blob[]): Reader {
-  return new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
+  return new GivenBlobs(blobs);
 }
 
 /** why: a blob that is an object reads its closure of the reader, as one that a client reads of the store does. */

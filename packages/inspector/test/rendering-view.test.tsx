@@ -5,6 +5,7 @@ import {
   Closure,
   digestOf,
   encodeObject,
+  GivenBlobs,
   type Link,
   ObjectValue,
   objectFormat,
@@ -36,7 +37,7 @@ async function viewOf(blob: Blob): Promise<HTMLElement> {
   return root;
 }
 
-const objectOf = (bytes: Uint8Array) => new TaggedObject(new Blob(bytes), new Map());
+const objectOf = (bytes: Uint8Array) => new TaggedObject(new Blob(bytes), new GivenBlobs());
 
 function viewOfObject(
   objectSchema: SchemaObject | typeof schemaRoot,

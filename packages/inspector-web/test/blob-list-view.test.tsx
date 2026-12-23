@@ -5,6 +5,7 @@ import {
   Blob,
   Closure,
   encodeObject,
+  GivenBlobs,
   ObjectValue,
   objectFormat,
   Reference,
@@ -22,12 +23,12 @@ const photo = new Blob(Uint8Array.of(0, 10, 255));
 const albumSchema = schema("Album", { cover: link(), pages: array(link()) });
 const misfit = new TaggedObject(
   new Blob(objectFormat.encode(new ObjectValue(albumSchema.link, { cover: 7 }))),
-  new Map([albumSchema, schemaRoot].map((blob) => [blob.link, blob])),
+  new GivenBlobs([albumSchema, schemaRoot]),
 );
 const cutShort = new Blob(misfit.bytes.slice(0, -1));
 const writtenToPhoto = new TaggedObject(
   new Blob(objectFormat.encode(new ObjectValue(photo.link, {}))),
-  new Map([[photo.link, photo]]),
+  new GivenBlobs([photo]),
 );
 const album = encodeObject(albumSchema, {
   cover: Reference.fromBlob(photo),

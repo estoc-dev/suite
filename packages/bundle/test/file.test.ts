@@ -1,4 +1,13 @@
-import { BareLink, Blob, digestOf, type Link, ObjectValue, objectFormat, TaggedObject } from "@estoc/object";
+import {
+  BareLink,
+  Blob,
+  digestOf,
+  GivenBlobs,
+  type Link,
+  ObjectValue,
+  objectFormat,
+  TaggedObject,
+} from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { decodeBundle, encodeBundle } from "../src/index.ts";
 
@@ -16,7 +25,7 @@ const root = new TaggedObject(
       new ObjectValue(anything.link, { links: [new BareLink(hello.link), new BareLink(image.link)] }),
     ),
   ),
-  new Map(),
+  new GivenBlobs(),
 );
 const rootLink = root.link;
 const text = new Blob(new TextEncoder().encode('{"text":"hello"}'));
@@ -38,12 +47,12 @@ describe("the file of a bundle", () => {
     expect(hexOf(encodeBundle(rootLink, [root, hello, image]))).toBe(`${rootHex}${helloHex}${imageHex}`);
   });
 
-  it("reads back the same", () => {
+  it("reads back the same", async () => {
     const bundle = decodeBundle(encodeBundle(rootLink, [root, hello, image, anything]));
     expect(bundle.root).toEqual(root);
     expect(bundle.link).toBe(rootLink);
     expect(bundle.root.type).toBe(anything.link);
-    for (const blob of [root, hello, image, anything]) expect(bundle.get(blob.link)).toEqual(blob);
+    for (const blob of [root, hello, image, anything]) expect(await bundle.get(blob.link)).toEqual(blob);
     expect([...bundle.blobs()]).toEqual([root, hello, image, anything]);
   });
 
@@ -62,12 +71,12 @@ describe("the file of a bundle", () => {
     [256, "590100"],
     [65535, "59ffff"],
     [65536, "5a00010000"],
-  ])("writes a blob of %i bytes under the shortest head, and reads it back", (length, head) => {
+  ])("writes a blob of %i bytes under the shortest head, and reads it back", async (length, head) => {
     const blob = new Blob(new Uint8Array(length).fill(7));
     const file = encodeBundle(rootLink, [root, blob]);
     expect(hexOf(file.subarray(0, root.bytes.length + head.length / 2))).toBe(`${rootHex}${head}`);
     expect(file).toHaveLength(root.bytes.length + head.length / 2 + length);
-    expect(decodeBundle(file).get(blob.link)).toEqual(blob);
+    expect(await decodeBundle(file).get(blob.link)).toEqual(blob);
   });
 
   it("is written with its root first, wherever it is among the blobs", () => {
@@ -90,17 +99,17 @@ describe("the file of a bundle", () => {
     expect([...bundle.blobs()]).toEqual([root, image, hello]);
   });
 
-  it("reads without blobs its root links to, which it does not get", () => {
+  it("reads without blobs its root links to, which it does not get", async () => {
     const bundle = decodeHex(`${rootHex}${helloHex}`);
-    expect(bundle.get(hello.link)).toEqual(hello);
-    expect(bundle.get(image.link)).toBeUndefined();
+    expect(await bundle.get(hello.link)).toEqual(hello);
+    expect(await bundle.get(image.link)).toBeUndefined();
   });
 
-  it("does not read the blobs after its root, so one that is no object is bytes as an image is", () => {
+  it("does not read the blobs after its root, so one that is no object is bytes as an image is", async () => {
     const cut = new Blob(hello.bytes.slice(0, -1));
     const bundle = decodeBundle(encodeBundle(rootLink, [root, text, cut]));
-    expect(bundle.get(text.link)).toEqual(text);
-    expect(bundle.get(cut.link)).toEqual(cut);
+    expect(await bundle.get(text.link)).toEqual(text);
+    expect(await bundle.get(cut.link)).toEqual(cut);
   });
 
   it.each<[string, string, string | RegExp]>([
@@ -145,8 +154,8 @@ describe("the file of a bundle", () => {
   it.each([
     ["a longer head", `5808${hexOf(image.bytes)}`],
     ["chunks", `5f${imageHex}ff`],
-  ])("reads a blob written in %s as the bytes of its string", (_, blobHex) => {
-    expect(decodeHex(`${rootHex}${blobHex}`).get(image.link)).toEqual(image);
+  ])("reads a blob written in %s as the bytes of its string", async (_, blobHex) => {
+    expect(await decodeHex(`${rootHex}${blobHex}`).get(image.link)).toEqual(image);
   });
 
   it.each([
@@ -154,16 +163,16 @@ describe("the file of a bundle", () => {
     ["an array of indefinite length", (link: string) => `9f${link}ff`],
     ["an integer in a longer head", (link: string) => `821801${link}`],
     ["an integer equal to 2^53", (link: string) => `821b0020000000000000${link}`],
-  ])("reads back a root whose data is %s, as it is written, with its blobs", (_, dataHex) => {
+  ])("reads back a root whose data is %s, as it is written, with its blobs", async (_, dataHex) => {
     const writtenRoot = new TaggedObject(
       new Blob(bytesOf(objectHexHolding(dataHex(linkHexOf(image.link))))),
-      new Map(),
+      new GivenBlobs(),
     );
     expect(writtenRoot.links).toEqual([anything.link, image.link]);
     const bundle = decodeBundle(encodeBundle(writtenRoot.link, [writtenRoot, image]));
     expect(bundle.root).toEqual(writtenRoot);
     expect(bundle.root.links).toEqual([anything.link, image.link]);
-    expect(bundle.get(image.link)).toEqual(image);
+    expect(await bundle.get(image.link)).toEqual(image);
   });
 
   it.each<[string, Blob]>([

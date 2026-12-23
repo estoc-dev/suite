@@ -8,6 +8,7 @@ import {
   digestOf,
   encodeObject,
   type FieldValuesOf,
+  GivenBlobs,
   type Link,
   type LinkItem,
   ObjectValue,
@@ -1547,8 +1548,8 @@ describe("rows declared", () => {
     assert(declared.query.of === "rowsWhere");
     const notGiven = declared.query.value.object.schema.link;
     const { blobs } = await Closure.readFrom(declared.query.object);
-    const given = new Map(
-      [...blobs.values()].filter(({ link }) => link !== notGiven).map(({ link, bytes }) => [link, new Blob(bytes)]),
+    const given = new GivenBlobs(
+      [...blobs.values()].filter(({ link }) => link !== notGiven).map(({ bytes }) => new Blob(bytes)),
     );
     const read = await readCollection(new TaggedObject(new Blob(declared.query.object.bytes), given));
     requireRows(read);
@@ -1569,7 +1570,7 @@ describe("rows declared", () => {
         if (blob instanceof TaggedObject)
           for (const [link, reached] of (await Closure.readFrom(blob)).blobs) held.set(link, reached);
       for (const blob of blobs) held.set(blob.link, blob);
-      return held;
+      return new GivenBlobs(held.values());
     };
     const collectQueryObjects = (...declared: readonly RowsOfAnyFields[]) => declared.map(({ query }) => query.object);
     const writtenAs = ({ query }: RowsOfAnyFields, data: ValueMap) =>
@@ -1642,7 +1643,7 @@ describe("rows declared", () => {
       const linksRead: Link<unknown>[] = [];
       const { blobs } = await Closure.readFrom(united.query.object);
       const reader: Reader = {
-        get: (link) => {
+        get: async (link) => {
           linksRead.push(link);
           return link === late.query.object.link ? undefined : blobs.get(link);
         },

@@ -10,7 +10,7 @@ import { Blob, type Link } from "./link.ts";
 import { DataObject, fieldsWrittenTo, type MisfitObject, misfitOf } from "./object.ts";
 import { objectFormat } from "./object-format.ts";
 import { describeProblems, type Problem } from "./problem.ts";
-import { HeldBlobs, TaggedObject } from "./tagged-object.ts";
+import { heldBlobsReader, TaggedObject } from "./tagged-object.ts";
 import { ObjectValue, type ValueMap } from "./value.ts";
 
 class SchemaRoot extends Blob {
@@ -41,7 +41,7 @@ export class SchemaObject<D extends SchemaDocument = SchemaDocument> extends Tag
   // why: a document holds no link, so a schema links to the schema root alone, which is at hand whatever
   // the bytes were read from.
   constructor(object: Blob) {
-    super(object, new HeldBlobs([schemaRoot]));
+    super(object, heldBlobsReader([schemaRoot]));
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: the document that the bytes hold is what `D` labels.
     const { title, fields } = schemaRoot.validate(fieldsWrittenTo(schemaRoot, this)) as D;
     this.title = title;

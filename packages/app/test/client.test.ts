@@ -8,6 +8,7 @@ import {
   type DataOf,
   digestOf,
   encodeObject,
+  GivenBlobs,
   type Link,
   ObjectValue,
   objectFitting,
@@ -194,7 +195,7 @@ describe("a client of a runtime", () => {
     expect(bundle.link).toBe(note.link);
     const bundleFileCallMessage = sentCalls.at(-1);
     assert.exists(bundleFileCallMessage);
-    expect(decodeBundle(bundleFileCallMessage).get(note.link)).toBeUndefined();
+    expect(await decodeBundle(bundleFileCallMessage).get(note.link)).toBeUndefined();
   });
 
   it("reads a blob that is an object as one that reads its closure of the store", async () => {
@@ -458,7 +459,7 @@ describe("a client of a runtime", () => {
     const float = { title: "Float", fields: { value: { type: "float" } } };
     const misfit = new TaggedObject(
       new Blob(objectFormat.encode(new ObjectValue(schemaRoot.link, float))),
-      new Map([[schemaRoot.link, schemaRoot]]),
+      new GivenBlobs([schemaRoot]),
     );
     await queryable.store.commit({ roots: [misfit] });
     const snapshot = await snapshotOf(queryable);
@@ -469,7 +470,7 @@ describe("a client of a runtime", () => {
     const queryable = await queryableOfNote();
     const misfit = new TaggedObject(
       new Blob(objectFormat.encode(new ObjectValue(noteSchema.link, { text: 7 }))),
-      new Map([noteSchema, schemaRoot].map((blob) => [blob.link, blob])),
+      new GivenBlobs([noteSchema, schemaRoot]),
     );
     await queryable.store.commit({ roots: [misfit] });
     const snapshot = await snapshotOf(queryable);

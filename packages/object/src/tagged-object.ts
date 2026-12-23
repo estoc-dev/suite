@@ -1,6 +1,6 @@
 import { DecodedObject, tryDecodeObject } from "./decoded-object.ts";
 import type { Blob, Link } from "./link.ts";
-import { blobAt, type Reader, readBlob } from "./reader.ts";
+import { GivenBlobs, joinedReader, type Reader, readBlob } from "./reader.ts";
 
 export let readerOfObject: (object: TaggedObject) => Reader;
 
@@ -10,28 +10,12 @@ export let readerOfObject: (object: TaggedObject) => Reader;
  * - why: not exported from this package, as it reads any blob that the readers of its objects give, in the
  *   closure of those objects or not.
  */
-export class HeldBlobs implements Reader {
-  readonly #blobs: ReadonlyMap<Link<unknown>, Blob>;
-  readonly #readers: readonly Reader[];
-
-  constructor(blobs: Iterable<Blob>, readers: Iterable<Reader> = []) {
-    const heldBlobs = Array.from(blobs);
-    this.#blobs = new Map(heldBlobs.map((blob) => [blob.link, blob]));
-    this.#readers = [
-      ...heldBlobs.flatMap((blob) => (blob instanceof TaggedObject ? [readerOfObject(blob)] : [])),
-      ...readers,
-    ];
-  }
-
-  async get(link: Link<unknown>): Promise<Blob | undefined> {
-    const heldBlob = this.#blobs.get(link);
-    if (heldBlob !== undefined) return heldBlob;
-    for (const reader of this.#readers) {
-      const blob = await blobAt(reader, link);
-      if (blob !== undefined) return blob;
-    }
-    return undefined;
-  }
+export function heldBlobsReader(blobs: readonly Blob[], readers: Iterable<Reader> = []): Reader {
+  return joinedReader(
+    new GivenBlobs(blobs),
+    ...blobs.flatMap((blob) => (blob instanceof TaggedObject ? [readerOfObject(blob)] : [])),
+    ...readers,
+  );
 }
 
 export class TaggedObject extends DecodedObject {

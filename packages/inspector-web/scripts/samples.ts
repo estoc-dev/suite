@@ -5,6 +5,7 @@ import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
 import {
   Blob,
   Closure,
+  DecodedObject,
   encodeObject,
   type Link,
   ObjectValue,
@@ -12,7 +13,7 @@ import {
   Reference,
   schemaRoot,
   setOf,
-  TaggedObject,
+  type TaggedObject,
   type ValueMap,
 } from "@estoc/object";
 import { array, boolean, bytes, integer, link, optional, schema, set, string } from "@estoc/schema";
@@ -103,7 +104,7 @@ const post = encodeObject(postSchema, {
 const postWithMisfitBody = encodeObject(postSchema, {
   title: "A post whose body does not fit its schema",
   publishedOn: "2026-10-21",
-  body: Reference.fromBlob(new Closure(new TaggedObject(misfitBody, new Map()), [markdownBodySchema, schemaRoot]).root),
+  body: Reference.fromBlob(new Closure(new DecodedObject(misfitBody), [markdownBodySchema, schemaRoot]).root),
 });
 const postWithNoteBody = encodeObject(postSchema, {
   title: "A post whose body is a note, which the page does not read",

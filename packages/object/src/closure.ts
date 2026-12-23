@@ -27,7 +27,7 @@ export class Closure implements Reader {
   readonly root: TaggedObject;
   readonly #blobs: ReadonlyMap<Link<unknown>, Blob>;
 
-  constructor(root: TaggedObject, blobs: Iterable<Blob>) {
+  constructor(root: DecodedObject, blobs: Iterable<Blob>) {
     const given = new Map<Link<unknown>, Blob>();
     for (const blob of blobs) given.set(blob.link, blob);
     const collecting = collectClosure<DecodedObject>(root, tryDecodeObject);
@@ -52,7 +52,7 @@ export class Closure implements Reader {
     return this.#blobs;
   }
 
-  get(link: Link<unknown>): Blob | undefined {
+  async get(link: Link<unknown>): Promise<Blob | undefined> {
     return this.#blobs.get(link);
   }
 

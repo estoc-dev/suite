@@ -92,7 +92,7 @@ describe("a Secret Key", () => {
           ]),
         ),
       );
-      expect(closure.get(heldSecret.link)).toMatchObject({ bytes: heldSecret.bytes });
+      expect(await closure.get(heldSecret.link)).toMatchObject({ bytes: heldSecret.bytes });
     },
   );
 

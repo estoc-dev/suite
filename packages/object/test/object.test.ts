@@ -11,6 +11,7 @@ import {
   DecodedObject,
   encodeObject,
   encodeSchema,
+  GivenBlobs,
   hasObjectTag,
   type LinkItem,
   MalformedObject,
@@ -49,7 +50,7 @@ const namedSchema = encodeSchema({
   fields: { $schema: { type: "string" }, schema: { type: "link" } },
 });
 const greeting = { audience: "https://app.estoc.dev", nonce: "6f1c" };
-const readerOf = (...blobs: Blob[]) => new Map(blobs.map((blob) => [blob.link, blob] as const));
+const readerOf = (...blobs: Blob[]) => new GivenBlobs(blobs);
 const bytesOfObject = (schema: SchemaObject, data: ValueMap) =>
   new Blob(objectFormat.encode(new ObjectValue(schema.link, data)));
 const readingNothing = (blob: Blob) => new TaggedObject(blob, readerOf());

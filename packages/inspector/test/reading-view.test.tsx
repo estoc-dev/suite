@@ -4,7 +4,9 @@ import {
   AbsentBlob,
   Blob,
   Closure,
+  DecodedObject,
   encodeObject,
+  GivenBlobs,
   ObjectValue,
   objectFormat,
   Reference,
@@ -38,9 +40,9 @@ async function readReading(blob: Blob): Promise<Reading> {
 }
 
 async function readSignatureWithoutBody(): Promise<Reading> {
-  const blobs = new Map((await Closure.readFrom(signature.object)).blobs);
-  blobs.delete(body.link);
-  return readReading(new TaggedObject(signature.object, blobs));
+  const { blobs } = await Closure.readFrom(signature.object);
+  const blobsWithoutBody = Array.from(blobs.values()).filter(({ link }) => link !== body.link);
+  return readReading(new TaggedObject(signature.object, new GivenBlobs(blobsWithoutBody)));
 }
 
 function renderReading(
@@ -191,7 +193,7 @@ describe("the view of a post", () => {
 
   it("shows its title and its day still, and says why its body is not read, where a renderer takes that and its data does not fit", async () => {
     const misfit = new Blob(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
-    const misfitBody = objectWithBlobs(new TaggedObject(misfit, new Map()), markdownBodySchema, schemaRoot);
+    const misfitBody = objectWithBlobs(new DecodedObject(misfit), markdownBodySchema, schemaRoot);
     const view = viewOf(await readPost({ body: Reference.fromBlob(misfitBody) }));
     expect(textsOf(view, "p")).toEqual([
       "Read by this page as a post",

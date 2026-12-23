@@ -2156,7 +2156,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       expect(leftLinks).toEqual(leftLinks.toSorted());
     });
 
-    it("are read a page at a time as the rows they link to, whose links are read as well where no store holds any of them", async () => {
+    it("are read a page at a time as the rows they link to, which read the row given of others at their left and the object the snapshot holds at their right", async () => {
       const { snapshot, queryable } = await recordedStore();
       const joinedRows = destinations.rowsJoinedWhere(recordedParcels, (sides) => [sides.same("to", "to")]);
       const joinedInOrder = joinedRows.orderedBy(ascending("left"), ascending("right"));
@@ -2971,9 +2971,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
         const { object } = collection.query;
         await declarations.commit({ roots: [object] });
         const snapshot = await declarations.snapshot();
-        const declared = await readCollection(
-          (await Closure.readFrom(await snapshot.readObject(object.link), snapshot)).root,
-        );
+        const declared = await readCollection(await snapshot.readObject(object.link));
         expect(declared.query.object.link).toBe(object.link);
         const membersOf = async (readsOfStore: SnapshotReads, members: Blobs) =>
           (await readsOfStore.rowsOf(members.linkRows())).map(({ data }) => data.link.link).toSorted();

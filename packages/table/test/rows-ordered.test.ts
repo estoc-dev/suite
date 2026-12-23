@@ -1,5 +1,12 @@
 import { encodeObject, Reference } from "@estoc/object";
-import { ascending, descending, heldBlobs, type OrderingField, rowsInIndexOrder, rowsInOrderOf } from "@estoc/query";
+import {
+  ascending,
+  descending,
+  heldBlobs,
+  type OrderingField,
+  QueryableSnapshot,
+  rowsInIndexOrder,
+} from "@estoc/query";
 import { boolean, bytes, integer, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, type SqliteStore, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
@@ -136,7 +143,7 @@ describe("the rows a table queryable puts in order", () => {
 
     const read = async (by: readonly OrderingField<"weight">[]) =>
       [
-        await rowsInOrderOf(queryable.readsAt(snapshot), crates.orderedBy(...by)),
+        await new QueryableSnapshot(queryable, snapshot).rowsInOrderOf(crates.orderedBy(...by)),
         rowsInIndexOrder(await queryable.readsAt(snapshot).rowsOf(loadsInOrder(by))),
       ].map((rows) => rows.map(({ data }) => [data.weight, data.tier, data.aisle]));
     const byWeight = [

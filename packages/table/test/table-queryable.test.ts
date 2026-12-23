@@ -20,9 +20,9 @@ import {
   type JoinedRowSchema,
   NamedFunction,
   type OrderedRowSchema,
+  QueryableSnapshot,
   type Rows,
   recordedStatements,
-  rowsInOrderOf,
 } from "@estoc/query";
 import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, recordSchema, type Snapshot, type SqliteStore, Store } from "@estoc/store";
@@ -114,7 +114,7 @@ describe("the rows a table queryable reads", () => {
     const readsOf = async (functions?: FunctionTable) => {
       const store = newStore();
       await store.commit({ statements: namedObjects });
-      return new TableQueryable(store, memoryDatabase(), functions).readsAt(await store.snapshot());
+      return new QueryableSnapshot(new TableQueryable(store, memoryDatabase(), functions), await store.snapshot());
     };
 
     it("are those written", async () => {
@@ -143,7 +143,7 @@ describe("the rows a table queryable reads", () => {
         const numberOfGreatest = greatest.data[name];
         assert.exists(numberOfGreatest);
         expect(linksOf(await reads.rowsOf(namedRows.rowsWhere(name, numberOfGreatest)))).toEqual([greatest.link]);
-        const [first] = await rowsInOrderOf(reads, namedRows.orderedBy(descending(name)));
+        const [first] = await reads.rowsInOrderOf(namedRows.orderedBy(descending(name)));
         expect(first?.link).toBe(greatest.link);
         const firstOfEachGroup = namedRows
           .groupedBy(name)
@@ -443,10 +443,10 @@ describe("a table", () => {
     const queryable = new TableQueryable(store, memoryDatabase());
     await hold(store, ...variedCards);
     const snapshot = await store.snapshot();
-    const rows = await rowsInOrderOf(queryable.readsAt(snapshot), cards.orderedBy(ascending("at")));
-    expect(await rowsInOrderOf(queryable.readsAt(snapshot), heldBlobs.rowsOf(card).orderedBy(ascending("at")))).toEqual(
-      rows,
-    );
+    const rows = await new QueryableSnapshot(queryable, snapshot).rowsInOrderOf(cards.orderedBy(ascending("at")));
+    expect(
+      await new QueryableSnapshot(queryable, snapshot).rowsInOrderOf(heldBlobs.rowsOf(card).orderedBy(ascending("at"))),
+    ).toEqual(rows);
     expect(tablesKeptOn(store)).toHaveLength(1);
   });
 

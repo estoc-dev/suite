@@ -68,7 +68,7 @@ export function peopleIn(reading: Reading): People {
     if (current === undefined) return undefined;
     return {
       identifier,
-      current: async () => signedIdentities.read(await readObject(current.data.signedIdentity)),
+      current: async () => signedIdentities.read(await readObject(current.data.signedIdentity, reading), reading),
       hasSigned: (signature) => signature.signedIdentity.identity.identifier === identifier,
     };
   };

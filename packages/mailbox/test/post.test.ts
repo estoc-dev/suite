@@ -9,8 +9,9 @@ import {
   type Link,
   Reference,
   schemaRoot,
+  TaggedObject,
 } from "@estoc/object";
-import { heldBlobs, type Queryable, QueryableSnapshot, recordedStatements } from "@estoc/query";
+import { type Queryable, QueryableSnapshot, recordedStatements } from "@estoc/query";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch, recordSchema, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
@@ -161,12 +162,9 @@ describe("an outbox", () => {
     const network = new MemoryNetwork();
     const { queryable, post, queue, mailbox } = await prepareSender(network);
     const sourceBackend = new BlobsBackend(nodeMemoryDatabase());
-    const source = new TableQueryable(new Store(sourceBackend), nodeMemoryDatabase());
-    await source.store.commit({ roots: [mailbox] });
-    const [heldMailbox] = await new QueryableSnapshot(source, await source.store.snapshot()).rowsOf(
-      heldBlobs.rowsOf(mailboxSchema),
-    );
-    assert(heldMailbox !== undefined);
+    const source = new Store(sourceBackend);
+    await source.commit({ roots: [mailbox] });
+    const heldMailbox = new DataObject(new TaggedObject(mailbox, await source.snapshot()), mailboxSchema);
 
     const outbox = await post.outbox(heldMailbox);
     sourceBackend.close();

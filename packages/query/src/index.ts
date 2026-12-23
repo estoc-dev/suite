@@ -51,7 +51,7 @@ export {
 } from "./member-functions.ts";
 export type { MembersOf } from "./members-of.ts";
 export { type FunctionName, FunctionTable, NamedFunction } from "./named-function.ts";
-export { type IndexedRowSchema, rowsInIndexOrder, rowsInOrderOf } from "./ordered-rows.ts";
+export { type IndexedRowSchema, rowsInIndexOrder } from "./ordered-rows.ts";
 export {
   ascending,
   descending,

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { encodeObject } from "@estoc/object";
-import { ascending, heldBlobs, rowsInIndexOrder, rowsInOrderOf } from "@estoc/query";
+import { ascending, heldBlobs, QueryableSnapshot, rowsInIndexOrder } from "@estoc/query";
 import { integer, schema } from "@estoc/schema";
 import { BlobsBackend, type Snapshot, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -99,7 +99,7 @@ describe("a table kept in a file", () => {
 
     await startWritingElsewhere(folder);
 
-    const rows = await rowsInOrderOf(queryable.readsAt(await store.snapshot()), entriesInOrder);
+    const rows = await new QueryableSnapshot(queryable, await store.snapshot()).rowsInOrderOf(entriesInOrder);
     expect(rows.map(({ link }) => link)).toEqual([entryAt(1).link, entryAt(2).link]);
   });
 

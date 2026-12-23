@@ -66,7 +66,6 @@ function singleValueOf(value: CborValue, referenceTo: ReferenceTo): Value {
   throw new Error("not a value of the fields of an object");
 }
 
-/** why: a link read of the data of an object is read of what the object reads, so that data written again holds what it held. */
 export function dataMapOf(map: CborMap, referenceTo: ReferenceTo, path: Problem["path"] = []): ValueMap {
   return Object.fromEntries(
     map.entries.map(([key, value]) => {

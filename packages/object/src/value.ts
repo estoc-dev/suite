@@ -1,7 +1,7 @@
 import { tryDecodeObject } from "./decoded-object.ts";
 import { type Blob, isLink, type Link } from "./link.ts";
 import { AbsentBlob, joinedReader, noBlobs, type Reader } from "./reader.ts";
-import { blobOfScope, refusalOfObjectBytes, TaggedObject, taggedBlobAt } from "./tagged-object.ts";
+import { refusalOfObjectBytes, resolveBlob, TaggedObject } from "./tagged-object.ts";
 
 /**
  * - why: CBOR marks a link with a tag, so in memory it is a value of its own, and a string or bytes
@@ -40,8 +40,7 @@ export class Reference<T> extends BareLink {
   }
 
   async read(scope: Reader = noBlobs): Promise<Blob> {
-    const blob =
-      this.#heldBlob ?? (await taggedBlobAt(this.#reader, this.link)) ?? (await blobOfScope(scope, this.link));
+    const blob = await resolveBlob(this.link, this.#heldBlob, this.#reader, scope);
     if (blob === undefined) throw new AbsentBlob(this.link);
     return blob;
   }

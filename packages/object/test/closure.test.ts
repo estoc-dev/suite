@@ -161,7 +161,7 @@ describe("the closure read of an object", () => {
     },
   );
 
-  describe("where a set is given two members of one link", () => {
+  describe("a set built from two references to the same link", () => {
     const [left, right] = [new Blob(Uint8Array.of(1)), new Blob(Uint8Array.of(2))];
     const objectWithBoth = encodeObject(pair, { a: Reference.fromBlob(left), b: Reference.fromBlob(right) });
     const groupOf = (...members: Reference<unknown>[]) => encodeObject(group, { members: setOf(members) });
@@ -233,9 +233,9 @@ describe("a closure made of an object and blobs at hand", () => {
   });
 
   it("is refused where the blobs leave out one in the closure, by an error that has its link", () => {
-    const making = () => new Closure(readOuter, [outer, text, pointer, schemaRoot]);
-    expect(making).toThrow(AbsentBlob);
-    expect(making).toThrow(expect.objectContaining({ link: inner.link }));
+    const makeClosure = () => new Closure(readOuter, [outer, text, pointer, schemaRoot]);
+    expect(makeClosure).toThrow(AbsentBlob);
+    expect(makeClosure).toThrow(expect.objectContaining({ link: inner.link }));
   });
 
   it("gives its root as one that reads the blobs at hand, where the object reads none of them", async () => {
@@ -252,8 +252,8 @@ describe("a closure made of an object and blobs at hand", () => {
     });
 
     it("is refused where the blobs leave out one in the closure, by an error that has its link", () => {
-      const making = () => new Closure(decodedOuter, [outer, text, pointer, schemaRoot]);
-      expect(making).toThrow(expect.objectContaining({ name: "AbsentBlob", link: inner.link }));
+      const makeClosure = () => new Closure(decodedOuter, [outer, text, pointer, schemaRoot]);
+      expect(makeClosure).toThrow(expect.objectContaining({ name: "AbsentBlob", link: inner.link }));
     });
   });
 });

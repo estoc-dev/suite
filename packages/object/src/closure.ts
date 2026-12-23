@@ -1,7 +1,7 @@
 import { type DecodedObject, tryDecodeObject } from "./decoded-object.ts";
 import type { Blob, Link } from "./link.ts";
 import { AbsentBlob, noBlobs, type Reader } from "./reader.ts";
-import { TaggedObject } from "./tagged-object.ts";
+import { bindHeldBlobs, TaggedObject } from "./tagged-object.ts";
 
 type LinkOfObject<O> = readonly [object: O, targetLink: Link<unknown>];
 
@@ -54,12 +54,18 @@ export class Closure implements Reader {
       step = walk.next(blob);
     }
     // why: each object of a closure holds the blobs of the closure, so they are one map, filled once the objects are made.
-    this.root = new TaggedObject(root, noBlobs, this.#blobs);
+    this.root = this.#objectHolding(root);
     for (const [link, blob] of step.value) {
       const object = tryDecodeObject(blob);
-      const heldBlob = object === undefined ? blob : new TaggedObject(object, noBlobs, this.#blobs);
+      const heldBlob = object === undefined ? blob : this.#objectHolding(object);
       this.#blobs.set(link, link === root.link ? this.root : heldBlob);
     }
+  }
+
+  #objectHolding(object: DecodedObject): TaggedObject {
+    const heldObject = new TaggedObject(object);
+    bindHeldBlobs(heldObject, this.#blobs);
+    return heldObject;
   }
 
   get blobs(): ReadonlyMap<Link<unknown>, Blob> {

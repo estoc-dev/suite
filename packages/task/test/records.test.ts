@@ -35,14 +35,14 @@ describe("a store given a batch with roots and statements", () => {
 });
 
 describe("an index over records", () => {
-  it("gives, of the snapshot of a reading, rows that link to what the reading reads", async () => {
+  it("gives, of a reading, rows that link to what the reading reads", async () => {
     const takenStatements = rowsOverObjects(recordedStatements, takenSchema, takenSchema, ({ data }) => [data]);
     const queryable = newQueryable();
     const alice = card("Alice");
     await queryable.store.commit({ roots: [alice] });
     await queryable.store.commit(batchOf([takenCardAt(alice, 1)]));
     const reading = await readingOf(queryable);
-    const rows = await reading.snapshot.rowsInOrderOf(takenStatements.orderedBy(ascending("at")));
+    const rows = await reading.rowsInOrderOf(takenStatements.orderedBy(ascending("at")));
     const names = rows.map(
       async ({ data }) => new DataObject(await reading.readObject(data.card.link), cardSchema).data.name,
     );

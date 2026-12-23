@@ -34,7 +34,7 @@ const writtenAt = (object: Blob, at: number) =>
 
 const heldCards = heldBlobs.rowsOf(cardSchema);
 
-async function cardNamesIn(snapshot: QueryableSnapshot): Promise<string[]> {
+async function cardNamesIn(snapshot: Pick<QueryableSnapshot, "rowsInOrderOf">): Promise<string[]> {
   const names: string[] = [];
   for (const { data } of await snapshot.rowsInOrderOf(heldCards.orderedBy(ascending("name")))) names.push(data.name);
   return names;
@@ -86,7 +86,7 @@ const listCards = actionOver(
   schema("List Cards", {}),
   schema("Card List", { names: array(string()) }),
   async (_, tasks) => ({
-    names: await cardNamesIn((await tasks.reading()).snapshot),
+    names: await cardNamesIn(await tasks.reading()),
   }),
 );
 
@@ -123,7 +123,7 @@ describe("an action performed in the tasks of a store", () => {
     expect(await recordedStatementsIn(queryable)).toEqual([written.link]);
   });
 
-  it("gives no commits when it only reads, and reads the snapshot of a reading of those it is performed in", async () => {
+  it("gives no commits when it only reads, and reads rows of a reading of those it is performed in", async () => {
     const queryable = newQueryable();
     await perform(tasksOver(queryable), addCard, requestToAdd("king"));
     await perform(tasksOver(queryable), addCard, requestToAdd("ace"));
@@ -314,7 +314,7 @@ describe("an action performed in the tasks of a store", () => {
     await expect(givenTasks.run(taskProposing({ statements: [] }))).rejects.toThrow(noBatchAfterAnswer);
     await expect(givenTasks.run(taskAddingCard("ace"))).rejects.toThrow(noBatchAfterAnswer);
     expect(await givenTasks.run({ outcomeAt: async () => ({ output: "ace" }) })).toBe("ace");
-    expect(await cardNamesIn((await givenTasks.reading()).snapshot)).toEqual([]);
+    expect(await cardNamesIn(await givenTasks.reading())).toEqual([]);
     expect(commits).toEqual([]);
     expect(await heldLinksIn(queryable)).toEqual([]);
   });

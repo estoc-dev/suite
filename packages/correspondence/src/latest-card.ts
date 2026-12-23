@@ -1,5 +1,5 @@
 import type { Link } from "@estoc/object";
-import type { QueryableSnapshot } from "@estoc/query";
+import type { Reading } from "@estoc/task";
 import { contacts, type RecordedContactData } from "./contacts.ts";
 import { type GivenCardData, givenCards } from "./given-cards.ts";
 
@@ -35,11 +35,11 @@ export function latestCardGivenBy(
 export async function readLatestCardGivenBy(
   correspondent: Link<unknown>,
   recipient: Link<unknown>,
-  snapshot: QueryableSnapshot,
+  reading: Reading,
 ): Promise<CardOfCorrespondent> {
   const cards = {
-    contacts: (await snapshot.rowsOf(contacts)).map(({ data }) => data),
-    givenCards: (await snapshot.rowsOf(givenCards)).map(({ data }) => data),
+    contacts: (await reading.rowsOf(contacts)).map(({ data }) => data),
+    givenCards: (await reading.rowsOf(givenCards)).map(({ data }) => data),
   };
   const latest = latestCardGivenBy(correspondent, recipient, cards);
   if (latest === undefined)

@@ -57,7 +57,7 @@ async function conversation(reading: Reading, mine: Mailbox, theirs: Mailbox): P
   const first = async (direction: Direction, mailbox: Mailbox) => {
     const seenBundles = new Set<Link<unknown>>();
     const selectedRows = deliveries.rowsWhere("direction", direction).rowsWhere("mailbox", mailbox);
-    return (await reading.snapshot.rowsInOrderOf(selectedRows.orderedBy(ascending("at"), ascending("bundle"))))
+    return (await reading.rowsInOrderOf(selectedRows.orderedBy(ascending("at"), ascending("bundle"))))
       .map(({ data }) => data)
       .filter(({ bundle }) => {
         const isFirst = !seenBundles.has(bundle.link);

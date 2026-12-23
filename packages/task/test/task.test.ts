@@ -22,7 +22,7 @@ const listedNotes = rowsOverObjects(
 
 async function textsOfNotesListedIn(reading: Reading): Promise<string[]> {
   const texts: string[] = [];
-  for (const { data } of await reading.snapshot.rowsInOrderOf(listedNotes.orderedBy(ascending("text")))) {
+  for (const { data } of await reading.rowsInOrderOf(listedNotes.orderedBy(ascending("text")))) {
     texts.push(new DataObject(await reading.readObject(data.note.link), noteSchema).data.text);
   }
   return texts;
@@ -69,7 +69,7 @@ describe("a reading", () => {
     const reading = await new Tasks(queryable, tickingClock(1000)).reading();
     await record(queryable, "salad", reading.at);
     expect(await textsOfNotesListedIn(reading)).toEqual(["soup"]);
-    expect(await reading.snapshot.rowCountOf(listedNotes)).toBe(1);
+    expect(await reading.rowCountOf(listedNotes)).toBe(1);
   });
 
   it("gives by link the blobs the store held when it began, and none that the store came to hold since", async () => {

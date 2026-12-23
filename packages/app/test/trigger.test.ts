@@ -204,7 +204,7 @@ describe("a runtime that runs the triggers of its app", () => {
     const readRevision = Promise.withResolvers<number>();
     const grownRevisions: number[] = [];
     const watchingTrigger = new Trigger(listedAction(annotate), async (host) => {
-      const { revision } = (await host.reading()).snapshot;
+      const { revision } = await host.reading();
       readRevision.resolve(revision);
       grownRevisions.push(await host.revisionPast(revision));
     });
@@ -223,7 +223,7 @@ describe("a runtime that runs the triggers of its app", () => {
     const writeCompletion = Promise.withResolvers<void>();
     const grownRevisions: number[] = [];
     const lateTrigger = new Trigger(listedAction(annotate), async (host) => {
-      const { revision } = (await host.reading()).snapshot;
+      const { revision } = await host.reading();
       readRevision.resolve(revision);
       await writeCompletion.promise;
       grownRevisions.push(await host.revisionPast(revision));
@@ -243,7 +243,7 @@ describe("a runtime that runs the triggers of its app", () => {
     const readRevision = Promise.withResolvers<number>();
     const grownRevisions: number[] = [];
     const watchingTrigger = new Trigger(listedAction(annotate), async (host) => {
-      const { revision } = (await host.reading()).snapshot;
+      const { revision } = await host.reading();
       readRevision.resolve(revision);
       grownRevisions.push(await host.revisionPast(revision));
     });
@@ -282,7 +282,7 @@ describe("a runtime that runs the triggers of its app", () => {
     const readRevision = Promise.withResolvers<number>();
     const grownRevision = Promise.withResolvers<number>();
     const watchingTrigger = new Trigger(listedAction(annotate), async (host) => {
-      const { revision } = (await host.reading()).snapshot;
+      const { revision } = await host.reading();
       readRevision.resolve(revision);
       grownRevision.resolve(await host.revisionPast(revision));
     });
@@ -318,7 +318,7 @@ describe("a runtime that runs the triggers of its app", () => {
     const abortCompletion = Promise.withResolvers<void>();
     const askErrors: unknown[] = [];
     const lateTrigger = new Trigger(listedAction(annotate), async (host) => {
-      const { revision } = (await host.reading()).snapshot;
+      const { revision } = await host.reading();
       readRevision.resolve(revision);
       await abortCompletion.promise;
       await host.revisionPast(revision).catch((error: unknown) => askErrors.push(error));

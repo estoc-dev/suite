@@ -3,6 +3,7 @@ import {
   BareLink,
   Blob,
   Closure,
+  DataObject,
   type DataOf,
   digestOf,
   encodeObject,
@@ -82,6 +83,15 @@ describe("a store", () => {
       [outer.link, inner.link, image.link, anything.link, schemaRoot.link].sort(),
     );
     expect(await store.get(stray.link)).toBeUndefined();
+  });
+
+  it("keeps an object that reads nothing once it is read by its schema, with the schema", async () => {
+    const store = newStore();
+    const note = new DataObject(objectReading({ text: "hello" }), anything);
+    await store.commit({ roots: [note] });
+    expect((await linksOfClosureAt(store, note.link)).sort()).toEqual(
+      [note.link, anything.link, schemaRoot.link].sort(),
+    );
   });
 
   it("refuses a batch in which an object links to a blob that neither it reads nor the store holds, and keeps none of it", async () => {

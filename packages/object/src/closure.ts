@@ -5,7 +5,7 @@ import { TaggedObject } from "./tagged-object.ts";
 
 type LinkOfObject<O> = readonly [object: O, targetLink: Link<unknown>];
 
-function* collectClosure<O extends DecodedObject>(
+function* collectReachedBlobs<O extends DecodedObject>(
   root: O,
   objectOf: (blob: Blob) => O | undefined,
 ): Generator<LinkOfObject<O>, Map<Link<unknown>, Blob>, Blob | undefined> {
@@ -26,11 +26,14 @@ function* collectClosure<O extends DecodedObject>(
 
 export async function readReachedBlobs(
   root: TaggedObject,
-  readLinkedBlob: (object: TaggedObject, link: Link<unknown>) => Promise<Blob | undefined>,
+  isLeftOut: (link: Link<unknown>) => boolean | Promise<boolean> = () => false,
 ): Promise<Blob[]> {
-  const collecting = collectClosure<TaggedObject>(root, (blob) => (blob instanceof TaggedObject ? blob : undefined));
-  let step = collecting.next();
-  while (!step.done) step = collecting.next(await readLinkedBlob(...step.value));
+  const walk = collectReachedBlobs<TaggedObject>(root, (blob) => (blob instanceof TaggedObject ? blob : undefined));
+  let step = walk.next();
+  while (!step.done) {
+    const [object, targetLink] = step.value;
+    step = walk.next((await isLeftOut(targetLink)) ? undefined : await object.readLinkedBlob(targetLink));
+  }
   return [...step.value.values()];
 }
 
@@ -41,13 +44,13 @@ export class Closure implements Reader {
   constructor(root: DecodedObject, blobs: Iterable<Blob>) {
     const given = new Map<Link<unknown>, Blob>();
     for (const blob of blobs) given.set(blob.link, blob);
-    const collecting = collectClosure<DecodedObject>(root, tryDecodeObject);
-    let step = collecting.next();
+    const walk = collectReachedBlobs<DecodedObject>(root, tryDecodeObject);
+    let step = walk.next();
     while (!step.done) {
       const [, targetLink] = step.value;
       const blob = given.get(targetLink);
       if (blob === undefined) throw new AbsentBlob(targetLink);
-      step = collecting.next(blob);
+      step = walk.next(blob);
     }
     this.root = new TaggedObject(root, this);
     this.#blobs = new Map(
@@ -68,6 +71,6 @@ export class Closure implements Reader {
   }
 
   static async readFrom(root: TaggedObject): Promise<Closure> {
-    return new Closure(root, await readReachedBlobs(root, (object, link) => object.readLinkedBlob(link)));
+    return new Closure(root, await readReachedBlobs(root));
   }
 }

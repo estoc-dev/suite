@@ -1,6 +1,6 @@
 import { DecodedObject, tryDecodeObject } from "./decoded-object.ts";
 import type { Blob, Link } from "./link.ts";
-import { GivenBlobs, joinedReader, type Reader, readBlob } from "./reader.ts";
+import { AbsentBlob, blobAt, GivenBlobs, joinedReader, type Reader, readBlob } from "./reader.ts";
 
 export let readerOfObject: (object: TaggedObject) => Reader;
 
@@ -18,6 +18,15 @@ export function heldBlobsReader(blobs: readonly Blob[], readers: Iterable<Reader
   );
 }
 
+export class AbsentLinkedBlob extends AbsentBlob {
+  readonly linkingObject: Link<TaggedObject>;
+
+  constructor(linkingObject: Link<TaggedObject>, link: Link<unknown>) {
+    super(link);
+    this.linkingObject = linkingObject;
+  }
+}
+
 export class TaggedObject extends DecodedObject {
   declare readonly link: Link<TaggedObject>;
   readonly #linkedBlobs: Reader;
@@ -29,7 +38,9 @@ export class TaggedObject extends DecodedObject {
 
   async readLinkedBlob(link: Link<unknown>): Promise<Blob> {
     if (!this.links.includes(link)) throw new Error(`${this.link} does not link to ${link}`);
-    return readTaggedBlob(this.#linkedBlobs, link);
+    const blob = await blobAt(this.#linkedBlobs, link);
+    if (blob === undefined) throw new AbsentLinkedBlob(this.link, link);
+    return taggedBlob(blob, this.#linkedBlobs);
   }
 
   static {
@@ -37,10 +48,13 @@ export class TaggedObject extends DecodedObject {
   }
 }
 
-export async function readTaggedBlob(reader: Reader, link: Link<unknown>): Promise<Blob> {
-  const blob = await readBlob(reader, link);
+function taggedBlob(blob: Blob, reader: Reader): Blob {
   const object = tryDecodeObject(blob);
   return object === undefined ? blob : new TaggedObject(object, reader);
+}
+
+export async function readTaggedBlob(reader: Reader, link: Link<unknown>): Promise<Blob> {
+  return taggedBlob(await readBlob(reader, link), reader);
 }
 
 /**

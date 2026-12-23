@@ -1,4 +1,4 @@
-import { AbsentBlob, type Blob, type Link, readReachedBlobs, schemaRoot, type TaggedObject } from "@estoc/object";
+import { AbsentLinkedBlob, type Blob, type Link, readReachedBlobs, schemaRoot, type TaggedObject } from "@estoc/object";
 import { isRecord, type RecordObject, recordOf } from "./record.ts";
 
 export interface Batch {
@@ -17,22 +17,6 @@ export class RefusedBatch extends Error {
   override readonly name = "RefusedBatch";
 }
 
-async function readLinkedBlob(object: TaggedObject, link: Link<unknown>): Promise<Blob> {
-  try {
-    return await object.readLinkedBlob(link);
-  } catch (cause) {
-    if (!(cause instanceof AbsentBlob)) throw cause;
-    throw new RefusedBatch(`${object.link} links to ${link}, which it does not read and the store does not hold`, {
-      cause,
-    });
-  }
-}
-
-function refuseRecord<B extends Blob>(blob: B): B {
-  if (isRecord(blob)) throw new RefusedBatch(`${blob.link} is a Record, which a batch does not give`);
-  return blob;
-}
-
 type HeldLinks = (link: Link<unknown>) => boolean | Promise<boolean>;
 
 /**
@@ -41,9 +25,16 @@ type HeldLinks = (link: Link<unknown>) => boolean | Promise<boolean>;
  */
 async function readUnheldBlobsOf(root: TaggedObject, isHeld: HeldLinks): Promise<Blob[]> {
   if (await isHeld(root.link)) return [];
-  return readReachedBlobs(refuseRecord(root), async (object, link) =>
-    (await isHeld(link)) ? undefined : refuseRecord(await readLinkedBlob(object, link)),
-  );
+  const unheldBlobs = await readReachedBlobs(root, isHeld).catch((cause: unknown) => {
+    if (!(cause instanceof AbsentLinkedBlob)) throw cause;
+    throw new RefusedBatch(
+      `${cause.linkingObject} links to ${cause.link}, which it does not read and the store does not hold`,
+      { cause },
+    );
+  });
+  for (const blob of unheldBlobs)
+    if (isRecord(blob)) throw new RefusedBatch(`${blob.link} is a Record, which a batch does not give`);
+  return unheldBlobs;
 }
 
 /**
@@ -68,7 +59,8 @@ export async function readBlobsToPut(
   );
   const reachedBlobs = await readUnheldBlobs(
     [...roots, ...givenStatements],
-    // why: the store writes the blobs of the Records with the batch, so none of them is read of the batch.
+    // why: a Record of the batch is left out though no store holds it, as the store writes it with the batch
+    // and its statement is a root here.
     async (link) => recordBlobs.has(link) || (await isHeld(link)),
   );
   return [...reachedBlobs, ...recordBlobs.values()];

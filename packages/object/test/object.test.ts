@@ -281,6 +281,16 @@ describe("what an object links to", () => {
     expect(await schemaOfBytes.readLinkedBlob(schemaRoot.link)).toBe(schemaRoot);
   });
 
+  it("holds the schema that an object is read by, where the object it is made of reads nothing", async () => {
+    const outerRead = new DataObject(readingNothing(new Blob(outer.bytes)), pointer);
+    const schemaRead = await outerRead.readLinkedBlob(pointer.link);
+    expect(schemaRead.link).toBe(pointer.link);
+    assert.instanceOf(schemaRead, TaggedObject);
+    expect(await schemaRead.readLinkedBlob(schemaRoot.link)).toBe(schemaRoot);
+    await expect(outerRead.readLinkedBlob(inner.link)).rejects.toThrow(AbsentBlob);
+    await expect(outerRead.data.to.read()).rejects.toThrow(AbsentBlob);
+  });
+
   it("is read by an object made of another as that one reads it", async () => {
     const innerRead = await new DataObject(outer, pointer).readLinkedBlob(inner.link);
     assert.instanceOf(innerRead, TaggedObject);

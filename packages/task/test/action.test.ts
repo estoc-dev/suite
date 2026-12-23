@@ -1,5 +1,14 @@
 import { runInNewContext } from "node:vm";
-import { Blob, type DataObject, encodeObject, type Link, Reference, TaggedObject, type ValueMap } from "@estoc/object";
+import {
+  Blob,
+  type DataObject,
+  encodeObject,
+  GivenBlobs,
+  type Link,
+  Reference,
+  TaggedObject,
+  type ValueMap,
+} from "@estoc/object";
 import { ascending, heldBlobs, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { array, integer, link, schema, string } from "@estoc/schema";
 import { type Batch, BlobsBackend, joinedBatch, RefusedBatch, Store } from "@estoc/store";
@@ -140,7 +149,7 @@ describe("an action performed in the tasks of a store", () => {
 
   it("gives no commit of a batch the store refused", async () => {
     const addAfterRefusal = actionOver(addCard.requestSchema, addCard.resultSchema, async ({ name }, tasks) => {
-      const cardReadingNothing = new TaggedObject(new Blob(card("absent").bytes), new Map());
+      const cardReadingNothing = new TaggedObject(new Blob(card("absent").bytes), new GivenBlobs());
       await expect(tasks.run(taskProposing({ roots: [cardReadingNothing] }))).rejects.toThrow(RefusedBatch);
       await expect(tasks.run(taskProposing({ statements: [cardReadingNothing] }))).rejects.toThrow(RefusedBatch);
       return tasks.run(taskAddingCard(name));

@@ -6,6 +6,7 @@ import {
   type DataOf,
   encodeObject,
   type Field,
+  GivenBlobs,
   type Link,
   ObjectValue,
   objectFitting,
@@ -192,7 +193,7 @@ const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase())
 const misfitOf = (namedSchema: SchemaObject, data: ValueMap) =>
   new TaggedObject(
     new Blob(objectFormat.encode(new ObjectValue(namedSchema.link, data))),
-    new Map<Link<unknown>, Blob>([namedSchema, schemaRoot].map((blob) => [blob.link, blob])),
+    new GivenBlobs([namedSchema, schemaRoot]),
   );
 
 const hold = (store: Store, ...written: readonly TaggedObject[]) => store.commit({ roots: written });

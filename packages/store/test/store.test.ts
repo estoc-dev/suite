@@ -6,6 +6,7 @@ import {
   type DataOf,
   digestOf,
   encodeObject,
+  GivenBlobs,
   type Link,
   ObjectValue,
   objectFormat,
@@ -31,7 +32,7 @@ const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
 type Anything = DataOf<typeof anything>;
 const object = (data: Omit<Anything, "attachments"> & Partial<Pick<Anything, "attachments">>) =>
   encodeObject(anything, { attachments: [], ...data });
-const readerOf = (...blobs: Blob[]) => new Map(blobs.map((blob) => [blob.link, blob] as const));
+const readerOf = (...blobs: Blob[]) => new GivenBlobs(blobs);
 /** why: written of links alone and read of the blobs given, so that an object links to what it does not read. */
 const objectReading = (data: ValueMap, ...blobs: Blob[]) =>
   new TaggedObject(

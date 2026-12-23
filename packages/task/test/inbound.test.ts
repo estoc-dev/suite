@@ -5,6 +5,7 @@ import {
   DataObject,
   type DataOf,
   encodeObject,
+  GivenBlobs,
   Reference,
   schemaRoot,
   TaggedObject,
@@ -195,7 +196,7 @@ describe("ReceiveBundleTask", () => {
     const { queryable, receive } = sides();
     const mailbox = object({ name: "a mailbox", icon: Reference.fromBlob(utf8("not held")) });
     const mailboxReadingNoIcon = new DataObject(
-      new TaggedObject(new Blob(mailbox.bytes), new Map([anything, schemaRoot].map((blob) => [blob.link, blob]))),
+      new TaggedObject(new Blob(mailbox.bytes), new GivenBlobs([anything, schemaRoot])),
       anything,
     );
     const note = object({ text: "hello" });

@@ -4,6 +4,7 @@ import {
   DataObject,
   digestOf,
   encodeObject,
+  GivenBlobs,
   ObjectValue,
   objectFormat,
   type Reader,
@@ -44,7 +45,7 @@ import {
 } from "./fixtures.ts";
 
 const { identities, keys, signatures } = identityKit;
-const verifySignature = async (blob: Blob, blobs: Reader | Promise<Reader> = new Map()) =>
+const verifySignature = async (blob: Blob, blobs: Reader | Promise<Reader> = new GivenBlobs()) =>
   signatures.verify(new DataObject(new TaggedObject(blob, await blobs), signatureSchema));
 
 const signer = (scheme: CurveScheme, fill = 1) => SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
@@ -200,7 +201,7 @@ describe("a signature", () => {
     }
     const signature = await sign(hello, signer(ed25519));
     const unverified = rewriteSignature(signature, { object: Reference.fromBlob(goodbye) });
-    expect(new DataObject(new TaggedObject(unverified, new Map()), signatureSchema).data).toMatchObject({
+    expect(new DataObject(new TaggedObject(unverified, new GivenBlobs()), signatureSchema).data).toMatchObject({
       object: Reference.fromBlob(goodbye),
     });
     await expect(verifySignature(unverified, identityOf(signature))).rejects.toThrow(/does not verify/);
@@ -320,7 +321,7 @@ describe("what a signature signs", () => {
 });
 
 describe("the implementation of the signature schema", () => {
-  const read = async (blob: Blob, blobs: Reader | Promise<Reader> = new Map()) =>
+  const read = async (blob: Blob, blobs: Reader | Promise<Reader> = new GivenBlobs()) =>
     signatures.implementation.read(new DataObject(new TaggedObject(blob, await blobs), signatureSchema));
 
   it("reads a signature as verifying it does", async () => {

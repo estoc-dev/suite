@@ -5,6 +5,7 @@ import {
   type DataObject,
   encodeObject,
   encodeSchema,
+  GivenBlobs,
   type Implementation,
   Implementations,
   type Link,
@@ -40,7 +41,7 @@ const texts = new Implementations([plainText, quotedText]);
 
 const hello = encodeObject(plain, { text: "hello" });
 const echo = encodeObject(quote, { quotes: Reference.fromBlob(hello) });
-const blobs = (...held: Blob[]) => new Map(held.map((blob) => [blob.link, blob]));
+const blobs = (...held: Blob[]) => new GivenBlobs(held);
 
 describe("implementations", () => {
   it("read each object with the implementation of the schema it names", async () => {
@@ -77,7 +78,9 @@ describe("implementations", () => {
 
   it("refuse an object whose data does not fit its schema", async () => {
     const blob = new Blob(objectFormat.encode(new ObjectValue(plain.link, { body: "hello" })));
-    await expect(texts.read(new TaggedObject(blob, new Map()))).rejects.toThrow("the data does not fit its schema");
+    await expect(texts.read(new TaggedObject(blob, new GivenBlobs()))).rejects.toThrow(
+      "the data does not fit its schema",
+    );
   });
 
   it("report the missing link when the quoted text is absent", async () => {

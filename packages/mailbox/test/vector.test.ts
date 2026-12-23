@@ -21,7 +21,7 @@ test("a ciphertext made elsewhere opens with that key to a bundle of a root and 
   const bundle = await key.open(hex.decode(ciphertext));
   expect(hex.encode(bundle.root.bytes)).toBe(root);
   expect(bundle.link).toBe(rootLink);
-  expect(bundle.get(blob.link)).toEqual(blob);
+  expect(await bundle.get(blob.link)).toEqual(blob);
   expect([...bundle.blobs()]).toEqual([bundle.root, blob]);
 });
 

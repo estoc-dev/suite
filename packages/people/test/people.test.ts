@@ -1,5 +1,14 @@
 import { ed25519, identityKit, type SignedIdentity, SoftwareSigner } from "@estoc/identity";
-import { Blob, Closure, encodeObject, Reference, schemaRoot, TaggedObject, tryDecodeObject } from "@estoc/object";
+import {
+  Blob,
+  Closure,
+  encodeObject,
+  GivenBlobs,
+  Reference,
+  schemaRoot,
+  TaggedObject,
+  tryDecodeObject,
+} from "@estoc/object";
 import { ascending, FunctionTable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
@@ -179,7 +188,7 @@ describe("an identity version received from elsewhere", () => {
   const blobsWithoutSchemasOf = async ({ object }: SignedIdentity) => {
     const blobs = [...(await Closure.readFrom(object)).blobs.values()].map(({ bytes }) => new Blob(bytes));
     const isSchema = (blob: Blob) => blob.link === schemaRoot.link || tryDecodeObject(blob)?.type === schemaRoot.link;
-    return new Map(blobs.filter((blob) => !isSchema(blob)).map((blob) => [blob.link, blob]));
+    return new GivenBlobs(blobs.filter((blob) => !isSchema(blob)));
   };
 
   it("is held with those it follows, and is current to the people of a reading after", async () => {

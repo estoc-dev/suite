@@ -3,7 +3,7 @@ import {
   Blob,
   Closure,
   encodeObject,
-  type Link,
+  GivenBlobs,
   ObjectValue,
   objectFormat,
   Reference,
@@ -18,7 +18,7 @@ const note = schema("Note", { text: string() });
 const first = encodeObject(note, { text: "first" });
 const second = encodeObject(note, { text: "second" });
 const third = encodeObject(note, { text: "third" });
-const byLink = (blobs: readonly Blob[]) => new Map<Link<unknown>, Blob>(blobs.map((blob) => [blob.link, blob]));
+const byLink = (blobs: readonly Blob[]) => new GivenBlobs(blobs);
 const linksOf = (blobs: Iterable<Blob>) => Array.from(blobs, (blob) => blob.link);
 const readClosureBlobs = async (object: TaggedObject) => [...(await Closure.readFrom(object)).blobs.values()];
 const nodeSchemaTitled = <const T extends string>(title: T) =>
@@ -129,8 +129,7 @@ describe("reading a lineage", () => {
   it("refuses a lineage when the reader gives no blob for a node on the way", async () => {
     const middle = Lineage.startingWith(first).appending(second);
     const lineage = middle.appending(third);
-    const blobs = byLink(await readClosureBlobs(lineage.object));
-    blobs.delete(middle.link);
+    const blobs = byLink((await readClosureBlobs(lineage.object)).filter(({ link }) => link !== middle.link));
     await expect(readLineage(new TaggedObject(new Blob(lineage.object.bytes), blobs))).rejects.toThrow(
       `no blob is given for ${middle.link}`,
     );

@@ -7,9 +7,11 @@ import {
   Closure,
   encodeObject,
   encodeSchema,
+  GivenBlobs,
   type Link,
   ObjectValue,
   objectFormat,
+  type Reader,
   Reference,
   schemaRoot,
   setOf,
@@ -21,13 +23,14 @@ const pair = encodeSchema({ title: "Pair", fields: { a: { type: "link" }, b: { t
 const group = encodeSchema({ title: "Group", fields: { members: { type: "set", items: { type: "link" } } } });
 const pointerTo = (link: Link<unknown>) =>
   new Blob(objectFormat.encode(new ObjectValue(pointer.link, { to: new BareLink(link) })));
-const readerOf = (...blobs: Blob[]) => new Map(blobs.map((blob) => [blob.link, blob] as const));
+const readerOf = (...blobs: Blob[]) => new GivenBlobs(blobs);
 
 const elsewhere = pointerTo(pointer.link);
 const text = new Blob(new TextEncoder().encode(`see ${elsewhere.link}`));
 const inner = pointerTo(text.link);
 const outer = pointerTo(inner.link);
-const reader = readerOf(outer, inner, text, elsewhere, pointer, schemaRoot);
+const blobsRead = [outer, inner, text, elsewhere, pointer, schemaRoot];
+const reader = readerOf(...blobsRead);
 const readOuter = new TaggedObject(outer, reader);
 const linksOfOuter = new Set([outer, inner, text, pointer, schemaRoot].map(({ link }) => link));
 
@@ -35,14 +38,14 @@ describe("the closure of an object", () => {
   it("holds the object, what it links to and theirs in turn, its schema and the schema root", async () => {
     const closure = await Closure.readFrom(readOuter);
     expect(closure.root.link).toBe(outer.link);
-    expect(closure.get(outer.link)).toBe(closure.root);
+    expect(await closure.get(outer.link)).toBe(closure.root);
     expect(new Set(closure.blobs.keys())).toEqual(linksOfOuter);
   });
 
   it("gives a blob in it for the link, and none for a blob outside it that the object was read of", async () => {
     const closure = await Closure.readFrom(readOuter);
-    expect(closure.get(text.link)?.bytes).toEqual(text.bytes);
-    expect(closure.get(elsewhere.link)).toBeUndefined();
+    expect((await closure.get(text.link))?.bytes).toEqual(text.bytes);
+    expect(await closure.get(elsewhere.link)).toBeUndefined();
   });
 
   it("follows the links of an object whose data is not a map", async () => {
@@ -93,15 +96,16 @@ describe("the closure read of an object", () => {
       const closure = await closureOfOuter();
       const innerHeld = closure.blobs.get(inner.link);
       assert.instanceOf(innerHeld, TaggedObject);
-      expect(closure.get(inner.link)).toBe(innerHeld);
+      expect(await closure.get(inner.link)).toBe(innerHeld);
       expect((await innerHeld.readLinkedBlob(text.link)).bytes).toEqual(text.bytes);
     });
   });
 
   it("gives its root as one that reads the closure, and not what the object was read of", async () => {
-    const closingReader = readerOf(...reader.values());
+    let isClosed = false;
+    const closingReader: Reader = { get: async (link) => (isClosed ? undefined : reader.get(link)) };
     const closure = await Closure.readFrom(new TaggedObject(outer, closingReader));
-    closingReader.clear();
+    isClosed = true;
     const innerHeld = await closure.root.readLinkedBlob(inner.link);
     assert.instanceOf(innerHeld, TaggedObject);
     expect((await innerHeld.readLinkedBlob(text.link)).bytes).toEqual(text.bytes);
@@ -179,7 +183,7 @@ describe("the closure read of an object", () => {
 
 describe("a closure made of an object and blobs at hand", () => {
   it("holds those the object links to and theirs in turn, and leaves out the rest", () => {
-    const closure = new Closure(readOuter, reader.values());
+    const closure = new Closure(readOuter, blobsRead);
     expect(new Set(closure.blobs.keys())).toEqual(linksOfOuter);
   });
 
@@ -190,7 +194,7 @@ describe("a closure made of an object and blobs at hand", () => {
   });
 
   it("gives its root as one that reads the blobs at hand, where the object reads none of them", async () => {
-    const { root } = new Closure(new TaggedObject(outer, readerOf()), reader.values());
+    const { root } = new Closure(new TaggedObject(outer, readerOf()), blobsRead);
     expect((await root.readLinkedBlob(inner.link)).bytes).toEqual(inner.bytes);
   });
 });

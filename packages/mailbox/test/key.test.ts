@@ -21,7 +21,7 @@ describe("a mailbox key", () => {
     for (const bundle of [await bob.open(ciphertext), await bob.open(ciphertext)]) {
       expect(bundle.link).toBe(root.link);
       expect(new Set(Array.from(bundle.blobs(), ({ link }) => link))).toEqual(new Set(closure.blobs.keys()));
-      expect(bundle.get(blob.link)).toEqual(blob);
+      expect(await bundle.get(blob.link)).toEqual(blob);
     }
   });
 

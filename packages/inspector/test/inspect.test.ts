@@ -4,6 +4,7 @@ import {
   DataObject,
   digestOf,
   encodeObject,
+  GivenBlobs,
   type Link,
   MalformedObject,
   MisfitObject,
@@ -39,7 +40,7 @@ const note = encodeObject(noteSchema, {
 const closure = new Closure(note, [reply, photo, noteSchema, schemaRoot]);
 
 const objectOf = (schemaLink: Link<unknown>, data: ValueMap) =>
-  new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schemaLink, data))), new Map());
+  new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schemaLink, data))), new GivenBlobs());
 
 describe("the inspection of a blob", () => {
   it("is the blob where that does not say it is an object", async () => {
@@ -129,7 +130,7 @@ describe("the inspection of an object", () => {
           ...linkBytes(photo.link),
         ),
       ),
-      new Map(),
+      new GivenBlobs(),
     );
     const inspection = await inspectObject(objectWithBlobs(listing, photo, noteSchema, schemaRoot));
     assert.instanceOf(inspection, MisfitObject);

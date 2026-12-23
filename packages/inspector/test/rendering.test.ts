@@ -4,6 +4,7 @@ import {
   Blob,
   Closure,
   encodeObject,
+  GivenBlobs,
   ObjectValue,
   objectFormat,
   type Reader,
@@ -29,7 +30,7 @@ async function expectFramedBody(object: TaggedObject): Promise<void> {
   const blobs = new Closure(object, [markdownBodySchema, schemaRoot]);
   let isClosed = false;
   const source: Reader = {
-    get(link) {
+    async get(link) {
       if (isClosed) throw new Error("the source is closed");
       return blobs.get(link);
     },
@@ -79,7 +80,7 @@ describe("the reading of a blob", () => {
 
   it("is that a body does not fit its schema, where its data does not, and is left to no frame", async () => {
     const misfit = new Blob(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
-    expect(await readingOf(new TaggedObject(misfit, new Map()), markdownBodySchema, schemaRoot)).toEqual({
+    expect(await readingOf(new TaggedObject(misfit, new GivenBlobs()), markdownBodySchema, schemaRoot)).toEqual({
       kind: "unread",
       renderer: bodyRenderer,
       error: new Error('the data does not fit its schema: ["text"]: not a string'),
@@ -132,7 +133,7 @@ describe("the reading of a blob", () => {
     const laterIdentity = identities.encode(root.publicKey, { prior: signedIdentity, at: 1763164800000 });
     const later = await signedIdentities.sign(laterIdentity, root);
     const blobs = [...(await readClosureBlobs(signature.object)), ...(await readClosureBlobs(later.object))];
-    const reader = new Map(blobs.map((blob) => [blob.link, blob]));
+    const reader = new GivenBlobs(blobs);
     const { reading } = await readRendering(new TaggedObject(signature.object, reader));
     expect(reading).toMatchObject({
       kind: "read",

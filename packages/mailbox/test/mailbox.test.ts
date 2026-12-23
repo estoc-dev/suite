@@ -29,7 +29,7 @@ describe("a mailbox", () => {
     await (await mailboxTo(queue)).send(signature.object);
     const bundle = await bob.open(queue.takeOne());
     expect(bundle.link).toBe(signature.link);
-    expect(bundle.get(hello.link)).toMatchObject({ bytes: hello.bytes });
+    expect(await bundle.get(hello.link)).toMatchObject({ bytes: hello.bytes });
     expect((await signatures.read(bundle.root)).signedIdentity.identity).toEqual(
       identities.encode(alice.publicKey, { at: 0 }),
     );

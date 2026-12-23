@@ -1,4 +1,4 @@
-import { type Blob, DataObject, type Link, type Reader, type SchemaObject, TaggedObject } from "@estoc/object";
+import { DataObject, GivenBlobs, joinedReader, type SchemaObject, TaggedObject } from "@estoc/object";
 import { FunctionTable, type Queryable, type Rows, type SnapshotReads } from "@estoc/query";
 import type { Snapshot, SqliteStore, Store } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
@@ -37,10 +37,7 @@ export class TableQueryable implements Queryable {
 
   async #rowsAt<F extends SchemaObject>(snapshot: Snapshot, rowsRead: Rows<F>): Promise<DataObject<F>[]> {
     const { rows, schemas, missingBlobs } = await this.#backend.rowsOf(rowsRead, snapshot);
-    const blobsRead = new Map<Link<unknown>, Blob>(
-      [...schemas, ...rows, ...missingBlobs].map((blob) => [blob.link, blob]),
-    );
-    const linkedBlobs: Reader = { get: (link) => blobsRead.get(link) ?? snapshot.get(link) };
+    const linkedBlobs = joinedReader(new GivenBlobs([...schemas, ...rows, ...missingBlobs]), snapshot);
     return rows.map((blob) => new DataObject(new TaggedObject(blob, linkedBlobs), rowsRead.rowSchema));
   }
 }

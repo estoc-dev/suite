@@ -7,6 +7,7 @@ import {
   type Link,
   ObjectValue,
   objectFormat,
+  type Reader,
   Reference,
   schemaRoot,
   TaggedObject,
@@ -160,7 +161,7 @@ describe("an identity", () => {
     const identity = identities.encode(key(ed25519), { at: 0 });
     const other = identities.encode(key(ed25519, 2), { at: 0 });
     const signedIdentityBlob = wrapWithEmptySignature(identity.link);
-    const reader = new Map([[identity.link, other.object]]);
+    const reader: Reader = { get: async (link) => (link === identity.link ? other.object : undefined) };
     await expect(signedIdentities.read(new TaggedObject(signedIdentityBlob, reader))).rejects.toThrow(/another blob/);
   });
 });

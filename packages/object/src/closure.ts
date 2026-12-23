@@ -52,7 +52,7 @@ export class Closure implements Reader {
     return this.#blobs;
   }
 
-  get(link: Link<unknown>): Blob | undefined {
+  async get(link: Link<unknown>): Promise<Blob | undefined> {
     return this.#blobs.get(link);
   }
 

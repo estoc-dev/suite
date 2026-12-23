@@ -5,6 +5,7 @@ import {
   DataObject,
   encodeObject,
   encodeSchema,
+  GivenBlobs,
   type Link,
   type LinkItem,
   Morphism,
@@ -47,7 +48,7 @@ const linkedToTitled = new Morphism(
     ]),
 );
 const linkedToPlain = new Morphism(linked, plain, (root, closure) => {
-  const body = closure.get(root.data.body.link);
+  const body = closure.blobs.get(root.data.body.link);
   assert.exists(body);
   return new Closure(encodeObject(plain, { text: new TextDecoder().decode(body.bytes) }), [plain, schemaRoot]);
 });
@@ -122,7 +123,7 @@ describe("a morphism followed by another", () => {
 
   it("keeps a blob that the first made where the image of the second still links to it", () => {
     const image = plainToTitled.mapClosure(closureOf(hello));
-    expect(image.get(helloText.link)?.bytes).toEqual(helloText.bytes);
+    expect(image.blobs.get(helloText.link)?.bytes).toEqual(helloText.bytes);
   });
 
   it("is refused where the second maps from another schema than the target of the first, one that the compiler takes for it", () => {
@@ -149,7 +150,7 @@ describe("a morphism followed by another", () => {
 
   it("is refused at compile time where the source of the second types a link more narrowly than the target of the first does", () => {
     const linkedPlainToPlain = new Morphism(linkedPlain, plain, (root, closure) => {
-      const body = closure.get(root.data.body.link);
+      const body = closure.blobs.get(root.data.body.link);
       assert.instanceOf(body, TaggedObject);
       return new Closure(new DataObject(body, plain), closure.blobs.values());
     });
@@ -201,7 +202,7 @@ describe("morphisms", () => {
   });
 
   it("refuse an object whose data does not fit the source it names", () => {
-    const misfit = new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(linked.link, {}))), new Map());
+    const misfit = new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(linked.link, {}))), new GivenBlobs());
     expect(() => toTitled.mapClosure(new Closure(misfit, [linked, schemaRoot]))).toThrow(
       "the data does not fit its schema",
     );

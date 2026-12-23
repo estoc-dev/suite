@@ -14,11 +14,10 @@ const root = encodeObject(links, {
 });
 
 describe("a bundle", () => {
-  it("gives blobs of several kinds back by their links together", () => {
+  it("gives blobs of several kinds back by their links together", async () => {
     const bundle = decodeBundle(encodeBundle(root.link, [root, alice, hello, image]));
-    expect([alice.link, hello.link, image.link].map((link) => bundle.get(link)?.bytes)).toEqual(
-      [alice, hello, image].map(({ bytes }) => bytes),
-    );
+    const blobs = await Promise.all([alice.link, hello.link, image.link].map((link) => bundle.get(link)));
+    expect(blobs.map((blob) => blob?.bytes)).toEqual([alice, hello, image].map(({ bytes }) => bytes));
   });
 
   it("has a root that reads what it links to of the blobs after it, and not what they leave out", async () => {
@@ -30,9 +29,9 @@ describe("a bundle", () => {
     await expect(read.readLinkedBlob(alice.link)).rejects.toThrow(AbsentBlob);
   });
 
-  it("gives an object back as a blob that reads as an object of its schema and not of another", () => {
+  it("gives an object back as a blob that reads as an object of its schema and not of another", async () => {
     const bundle = decodeBundle(encodeBundle(root.link, [root, hello]));
-    const blob = bundle.get(hello.link);
+    const blob = await bundle.get(hello.link);
     assert.exists(blob);
     const object = new TaggedObject(blob, bundle);
     expect(new DataObject(object, note).data).toEqual(hello.data);

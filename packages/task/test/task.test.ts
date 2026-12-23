@@ -91,7 +91,7 @@ describe("a reading", () => {
     await queryable.store.commit({ roots: [salad] });
     const readSoup = await reading.readObject(soup.link);
     expect(readSoup).toMatchObject({ bytes: soup.bytes });
-    expect(await readSoup.readLinkedBlob(noteSchema.link, reading)).toMatchObject({ bytes: noteSchema.bytes });
+    expect(await readSoup.readLinkedBlob(noteSchema.link)).toMatchObject({ bytes: noteSchema.bytes });
     await expect(reading.readObject(salad.link)).rejects.toThrow(`no blob is given for ${salad.link}`);
   });
 

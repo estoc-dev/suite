@@ -111,7 +111,6 @@ export class TablesBackend {
         await table.sqlKeepingRowsOf({
           blob: await snapshot.readBlob(link),
           revision: firstRevision,
-          scope: snapshot,
         }),
       );
     this.#runInTransaction([table.sqlMaking, ...sqlKeepingEach.flat(), sqlNotingFilled(table.definition, revision)]);

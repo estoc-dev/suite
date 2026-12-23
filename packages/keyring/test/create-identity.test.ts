@@ -37,7 +37,6 @@ describe("Create Identity", () => {
       );
       const { identity } = await signedIdentities.read(
         await (await queryable.store.snapshot()).readObject(result.data.signedIdentity.link),
-        await queryable.store.snapshot(),
       );
       expect(identity.root.scheme).toBe(scheme);
       expect(identity.prior).toBeUndefined();
@@ -55,7 +54,6 @@ describe("Create Identity", () => {
     );
     const { link, identity } = await signedIdentities.read(
       await (await queryable.store.snapshot()).readObject(result.data.signedIdentity.link),
-      await queryable.store.snapshot(),
     );
 
     const reading = await tasksOver(queryable).reading();
@@ -93,7 +91,6 @@ describe("Create Identity", () => {
     expect(revisions).toHaveLength(1);
     const { link, identity } = await signedIdentities.read(
       await (await queryable.store.snapshot()).readObject(result.data.signedIdentity.link),
-      await queryable.store.snapshot(),
     );
     const [first, ...statements] = commits;
     expect(first).toBe(link);

@@ -4,7 +4,6 @@ import {
   encodeObject,
   type Implementation,
   Model,
-  type Reader,
   Reference,
   readObject,
   type TaggedObject,
@@ -46,7 +45,7 @@ export class SignedIdentities {
   readonly schema = signedIdentitySchema;
   readonly implementation = {
     schema: signedIdentitySchema,
-    read: (object: DataObject<typeof signedIdentitySchema>, scope?: Reader) => this.verify(object, scope),
+    read: (object: DataObject<typeof signedIdentitySchema>) => this.verify(object),
   } satisfies Implementation<SignedIdentity, typeof signedIdentitySchema>;
   readonly #identities: Identities;
 
@@ -54,17 +53,15 @@ export class SignedIdentities {
     this.#identities = identities;
   }
 
-  async verify(object: DataObject<typeof signedIdentitySchema>, scope?: Reader): Promise<SignedIdentity> {
-    const identity = new DataObject(await readObject(object.data.identity, scope), this.#identities.schema);
+  async verify(object: DataObject<typeof signedIdentitySchema>): Promise<SignedIdentity> {
+    const identity = new DataObject(await readObject(object.data.identity), this.#identities.schema);
     const prior =
-      identity.data.prior === undefined
-        ? undefined
-        : await this.read(await readObject(identity.data.prior, scope), scope);
-    return new SignedIdentity(object, await this.#identities.read(identity, prior, scope));
+      identity.data.prior === undefined ? undefined : await this.read(await readObject(identity.data.prior));
+    return new SignedIdentity(object, await this.#identities.read(identity, prior));
   }
 
-  read(object: TaggedObject, scope?: Reader): Promise<SignedIdentity> {
-    return this.verify(new DataObject(object, this.schema), scope);
+  read(object: TaggedObject): Promise<SignedIdentity> {
+    return this.verify(new DataObject(object, this.schema));
   }
 
   async sign(identity: Identity, root: Signer): Promise<SignedIdentity> {

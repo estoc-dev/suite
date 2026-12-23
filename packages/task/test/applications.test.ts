@@ -50,7 +50,7 @@ describe("a reply", () => {
     const snapshot = await aliceQueryable.store.snapshot();
     const file = encodeBundle(
       reply.link,
-      (await Closure.readFrom(await snapshot.readObject(reply.link), snapshot)).blobs.values(),
+      (await Closure.readFrom(await snapshot.readObject(reply.link))).blobs.values(),
     );
 
     const bob = newQueryable();

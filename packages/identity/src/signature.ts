@@ -7,7 +7,6 @@ import {
   type Implementation,
   type Link,
   Model,
-  type Reader,
   Reference,
   readObject,
   type TaggedObject,
@@ -76,7 +75,7 @@ export class Signatures {
   readonly schema = signatureSchema;
   readonly implementation = {
     schema: signatureSchema,
-    read: (signature: DataObject<typeof signatureSchema>, scope?: Reader) => this.verify(signature, scope),
+    read: (signature: DataObject<typeof signatureSchema>) => this.verify(signature),
   } satisfies Implementation<Signature, typeof signatureSchema>;
   readonly #signedIdentities: SignedIdentities;
 
@@ -84,13 +83,13 @@ export class Signatures {
     this.#signedIdentities = signedIdentities;
   }
 
-  async verify(signature: DataObject<typeof signatureSchema>, scope?: Reader): Promise<Signature> {
-    const signedIdentity = await readObject(signature.data.signedIdentity, scope);
-    return new Signature(signature, await this.#signedIdentities.read(signedIdentity, scope));
+  async verify(signature: DataObject<typeof signatureSchema>): Promise<Signature> {
+    const signedIdentity = await readObject(signature.data.signedIdentity);
+    return new Signature(signature, await this.#signedIdentities.read(signedIdentity));
   }
 
-  read(object: TaggedObject, scope?: Reader): Promise<Signature> {
-    return this.verify(new DataObject(object, this.schema), scope);
+  read(object: TaggedObject): Promise<Signature> {
+    return this.verify(new DataObject(object, this.schema));
   }
 
   async sign(object: Blob, signer: Signer, signedIdentity: SignedIdentity): Promise<Signature> {

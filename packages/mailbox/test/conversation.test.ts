@@ -79,12 +79,7 @@ async function handOver(from: Person, to: Person, root: Link<unknown>) {
   const bundle = decodeBundle(
     encodeBundle(
       root,
-      (
-        await Closure.readFrom(
-          await (await from.queryable.store.snapshot()).readObject(root),
-          await from.queryable.store.snapshot(),
-        )
-      ).blobs.values(),
+      (await Closure.readFrom(await (await from.queryable.store.snapshot()).readObject(root))).blobs.values(),
     ),
   );
   await to.tasks.run(new ReceiveBundleTask(bundle.root));
@@ -145,7 +140,7 @@ async function chat(faults: Faults = {}) {
       recorded: (direction: Direction) => recorded(alice, direction),
       resend: async (root: Link<unknown>) => {
         const snapshot = await alice.queryable.store.snapshot();
-        return (await outboxOf(alice, atBob.mailbox)).send(await snapshot.readObject(root), snapshot);
+        return (await outboxOf(alice, atBob.mailbox)).send(await snapshot.readObject(root));
       },
       queryable: alice.queryable,
       conversation: (reading: Reading) => conversation(reading, atAlice.mailbox, atBob.mailbox),
@@ -247,8 +242,7 @@ describe("a conversation", () => {
     const written = new Set<Link<unknown>>([...statements, ...records.map(({ link }) => link)]);
     const heldLinks = (await heldLinksIn(alice.queryable)).filter((link) => !written.has(link));
     const held = await alice.queryable.store.snapshot();
-    const closureRootAt = async (link: Link<unknown>) =>
-      (await Closure.readFrom(await held.readObject(link), held)).root;
+    const closureRootAt = async (link: Link<unknown>) => (await Closure.readFrom(await held.readObject(link))).root;
     const blobsToCopy = await Promise.all(heldLinks.map((link) => held.readBlob(link)));
     await copy.store.commit({
       roots: await Promise.all(

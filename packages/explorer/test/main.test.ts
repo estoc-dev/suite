@@ -124,10 +124,7 @@ async function openInboxAt(origin: string, database: string) {
     const { link } = (await perform(tasks, openInbox, encodeObject(openInbox.requestSchema, { offer: mailboxOffer })))
       .result.data.mailbox;
     // why: the mailbox is read of its closure, which is in hand once the store is closed.
-    const closure = await Closure.readFrom(
-      await (await queryable.store.snapshot()).readObject(link),
-      await queryable.store.snapshot(),
-    );
+    const closure = await Closure.readFrom(await (await queryable.store.snapshot()).readObject(link));
     return new DataObject(closure.root, mailboxSchema);
   } finally {
     backend.close();

@@ -30,7 +30,7 @@ async function openReceiver(network = new MemoryNetwork()) {
   const snapshot = await queryable.store.snapshot();
   const mailbox = new DataObject(await snapshot.readObject(inbox.mailbox), mailboxSchema);
   const sendToIt = async () => {
-    await (await readMailbox(mailbox, { transports: [network.transport] }, snapshot)).send(
+    await (await readMailbox(mailbox, { transports: [network.transport] })).send(
       await Closure.readFrom(signature.object),
     );
     return queue.takeOne();

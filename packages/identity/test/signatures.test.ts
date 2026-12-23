@@ -128,10 +128,10 @@ describe("a signature", () => {
     expect(sortedLinksOf(await readClosureBlobs(verified.object))).toEqual(sortedLinksOf(blobs));
   });
 
-  it("is verified with its signed identity read of the scope, where its object is given with nothing", async () => {
+  it("is verified with its signed identity read of the reader its object is given with", async () => {
     const signature = await sign(hello, signer(ed25519));
-    const scope = new GivenBlobs(await readClosureBlobs(signature.signedIdentity.object));
-    expect(await signatures.read(new TaggedObject(new Blob(signature.object.bytes)), scope)).toEqual(signature);
+    const reader = new GivenBlobs(await readClosureBlobs(signature.signedIdentity.object));
+    expect(await signatures.read(new TaggedObject(new Blob(signature.object.bytes), reader))).toEqual(signature);
   });
 
   it("over a note reads back from its object and the closure of its signed identity, with no blob of the note", async () => {

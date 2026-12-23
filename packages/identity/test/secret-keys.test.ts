@@ -79,10 +79,10 @@ describe("a Secret Key", () => {
     expect(verify(read.key, text, await read.signer.sign(text))).toBe(true);
   });
 
-  it("reads its key and its Secret of the scope, where its object is given with nothing", async () => {
+  it("reads its key and its Secret of the reader its object is given with", async () => {
     const secretKey = secretKeys.encode(ed25519, secret);
-    const scope = new GivenBlobs(await readClosureBlobs(secretKey.object));
-    const read = await secretKeys.read(new TaggedObject(new Blob(secretKey.object.bytes)), scope);
+    const reader = new GivenBlobs(await readClosureBlobs(secretKey.object));
+    const read = await secretKeys.read(new TaggedObject(new Blob(secretKey.object.bytes), reader));
     expect(read.key.link).toBe(secretKey.key.link);
     expect(verify(read.key, text, await read.signer.sign(text))).toBe(true);
   });

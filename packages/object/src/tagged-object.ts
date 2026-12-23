@@ -34,9 +34,9 @@ export class TaggedObject extends DecodedObject {
     this.#linkedBlobs = linkedBlobs;
   }
 
-  async readLinkedBlob(link: Link<unknown>, scope: Reader = noBlobs): Promise<Blob> {
+  async readLinkedBlob(link: Link<unknown>): Promise<Blob> {
     if (!this.links.includes(link)) throw new Error(`${this.link} does not link to ${link}`);
-    const blob = await resolveBlob(link, this.#heldBlobs.get(link), this.#linkedBlobs, scope);
+    const blob = await resolveBlob(link, this.#heldBlobs.get(link), this.#linkedBlobs);
     if (blob === undefined) throw new AbsentLinkedBlob(this.link, link);
     return blob;
   }
@@ -59,14 +59,10 @@ export async function resolveBlob(
   link: Link<unknown>,
   heldBlob: Blob | undefined,
   reader: Reader,
-  scope: Reader,
 ): Promise<Blob | undefined> {
   if (heldBlob !== undefined) return heldBlob;
-  const blobOfReader = await blobAt(reader, link);
-  if (blobOfReader !== undefined) return taggedBlob(blobOfReader, reader);
-  const blobOfScope = await blobAt(scope, link);
-  // why: tagged with no reader and not with the scope, as each read is given its scope, so an object does not keep the one it was read of.
-  return blobOfScope === undefined ? undefined : taggedBlob(blobOfScope, noBlobs);
+  const blob = await blobAt(reader, link);
+  return blob === undefined ? undefined : taggedBlob(blob, reader);
 }
 
 /**

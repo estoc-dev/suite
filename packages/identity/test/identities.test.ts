@@ -356,11 +356,11 @@ describe("an identity that follows another", () => {
     expect(read.identity.prior?.identity).toEqual(first.identity);
   });
 
-  it("is verified with the versions it follows read of the scope, where its object is given with nothing", async () => {
+  it("is verified with the versions it follows read of the reader its object is given with", async () => {
     const first = await publish(root, { at: 1_000 });
     const second = await publish(root, { prior: first, agents: [key(ed25519, 2)], at: 2_000 });
-    const scope = new GivenBlobs(await readClosureBlobs(second.object));
-    const read = await signedIdentities.read(new TaggedObject(new Blob(second.object.bytes)), scope);
+    const reader = new GivenBlobs(await readClosureBlobs(second.object));
+    const read = await signedIdentities.read(new TaggedObject(new Blob(second.object.bytes), reader));
     expect(read.identity.prior?.identity).toEqual(first.identity);
     expect(read.identity.agents.map(({ link }) => link)).toEqual(second.identity.agents.map(({ link }) => link));
   });

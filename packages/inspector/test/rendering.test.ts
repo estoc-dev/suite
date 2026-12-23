@@ -130,10 +130,10 @@ describe("the reading of a blob", () => {
     },
   );
 
-  it("is the signature and the body it signs, read of the scope it is given where the object has nothing at hand", async () => {
-    const scope = new GivenBlobs(await readClosureBlobs(signature.object));
-    const read = await readObject(new Reference(signature.link), scope);
-    expect((await readRendering(read, scope)).reading).toMatchObject({
+  it("is the signature and the body it signs, read of the reader the object is read of", async () => {
+    const blobs = (await readClosureBlobs(signature.object)).map(({ bytes }) => new Blob(bytes));
+    const read = await readObject(new Reference(signature.link, new GivenBlobs(blobs)));
+    expect((await readRendering(read)).reading).toMatchObject({
       kind: "read",
       renderer: signatureRenderer,
       value: {

@@ -1,6 +1,6 @@
 import { type DecodedObject, tryDecodeObject } from "./decoded-object.ts";
 import type { Blob, Link } from "./link.ts";
-import { AbsentBlob, noBlobs, type Reader } from "./reader.ts";
+import { AbsentBlob, type Reader } from "./reader.ts";
 import { bindHeldBlobs, TaggedObject } from "./tagged-object.ts";
 
 type LinkOfObject<O> = readonly [object: O, targetLink: Link<unknown>];
@@ -27,13 +27,12 @@ function* collectReachedBlobs<O extends DecodedObject>(
 export async function readReachedBlobs(
   root: TaggedObject,
   isLeftOut: (link: Link<unknown>) => boolean | Promise<boolean> = () => false,
-  scope: Reader = noBlobs,
 ): Promise<Blob[]> {
   const walk = collectReachedBlobs<TaggedObject>(root, (blob) => (blob instanceof TaggedObject ? blob : undefined));
   let step = walk.next();
   while (!step.done) {
     const [object, targetLink] = step.value;
-    step = walk.next((await isLeftOut(targetLink)) ? undefined : await object.readLinkedBlob(targetLink, scope));
+    step = walk.next((await isLeftOut(targetLink)) ? undefined : await object.readLinkedBlob(targetLink));
   }
   return [...step.value.values()];
 }
@@ -73,7 +72,7 @@ export class Closure implements Reader {
     return this.#blobs.get(link);
   }
 
-  static async readFrom(root: TaggedObject, scope: Reader = noBlobs): Promise<Closure> {
-    return new Closure(root, await readReachedBlobs(root, undefined, scope));
+  static async readFrom(root: TaggedObject): Promise<Closure> {
+    return new Closure(root, await readReachedBlobs(root));
   }
 }

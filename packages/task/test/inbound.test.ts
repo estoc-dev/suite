@@ -161,18 +161,16 @@ describe("ReceiveBundleTask", () => {
     const reply = object({ to: Reference.fromBlob(heldNote) });
     const reading = await readingOf(queryable, 1000);
     const { output, batch } = await new ReceiveBundleTask(bundleOf(reply, [])).outcomeAt(reading);
-    const links = [...(await Closure.readFrom(output, reading)).blobs.keys()].sort();
+    const links = [...(await Closure.readFrom(output)).blobs.keys()].sort();
     expect(links).toEqual(
       expect.arrayContaining([
         reply.link,
-        ...(await Closure.readFrom(await reading.readObject(heldNote.link), reading)).blobs.keys(),
+        ...(await Closure.readFrom(await reading.readObject(heldNote.link))).blobs.keys(),
       ]),
     );
     await queryable.store.commit(batch ?? {});
     const snapshot = await queryable.store.snapshot();
-    expect([...(await Closure.readFrom(await snapshot.readObject(output.link), snapshot)).blobs.keys()].sort()).toEqual(
-      links,
-    );
+    expect([...(await Closure.readFrom(await snapshot.readObject(output.link))).blobs.keys()].sort()).toEqual(links);
   });
 
   it("refuses a bundle whose root reaches a Record that the store does not hold, and takes the same bundle once it holds the Record", async () => {

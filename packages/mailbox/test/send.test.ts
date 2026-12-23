@@ -52,10 +52,7 @@ describe("Send", () => {
     });
     const bundle = await bob.open(queue.takeOne());
     expect(bundle.link).toBe(hello.link);
-    const { blobs } = await Closure.readFrom(
-      await (await queryable.store.snapshot()).readObject(hello.link),
-      await queryable.store.snapshot(),
-    );
+    const { blobs } = await Closure.readFrom(await (await queryable.store.snapshot()).readObject(hello.link));
     expect(new Set(Array.from(bundle.blobs(), ({ link }) => link))).toEqual(new Set(blobs.keys()));
   });
 

@@ -58,11 +58,12 @@ describe("the rendering of a blob by renderers", () => {
     });
   });
 
-  it("reads what an object with nothing at hand links to, and what the renderer embeds, of the scope it is given", async () => {
-    const scope = new GivenBlobs([note, reply, noteSchema, replySchema, schemaRoot]);
-    const read = await readObject(new Reference(note.link), scope);
-    await expect(renderers.readRendering(read)).rejects.toThrow(AbsentBlob);
-    expect((await renderers.readRendering(read, scope)).reading).toEqual({
+  it("reads what an object links to, and what the renderer embeds, of the reader the object is read of", async () => {
+    const reader = new GivenBlobs(
+      [note, reply, noteSchema, replySchema, schemaRoot].map(({ bytes }) => new Blob(bytes)),
+    );
+    const read = await readObject(new Reference(note.link, reader));
+    expect((await renderers.readRendering(read)).reading).toEqual({
       kind: "read",
       id: expect.any(Number),
       renderer: noteRenderer,

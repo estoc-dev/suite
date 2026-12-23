@@ -57,7 +57,7 @@ function answerEach(channel: Channel, sharedBlobs: SharedBlobs, writeResult: Wri
       (message) => {
         let call: DataObject<typeof callSchema>;
         try {
-          call = decodeMessage(message, callSchema);
+          call = decodeMessage(message, callSchema, sharedBlobs);
         } catch {
           // why: there is no telling which call a message that is not one would be answered as, so the
           // channel is closed.
@@ -90,7 +90,7 @@ export function answerCalls(
     answersBySchema.set(parametersSchema, answer);
   }
   return answerEach(channel, sharedBlobs, async (call) => {
-    const parameters = await readObject(call.data.parameters, sharedBlobs);
+    const parameters = await readObject(call.data.parameters);
     const answer = answersBySchema.get(parameters.type);
     if (answer === undefined) throw new Error(`no call takes parameters written to ${parameters.type}`);
     return answer.writeResult(parameters);

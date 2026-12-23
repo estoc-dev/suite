@@ -40,8 +40,8 @@ export interface ActionDescription {
   readonly targets: readonly { readonly field: string; readonly schema: SchemaObject }[];
 }
 
-const readSchema = async (reference: Reference<SchemaObject>, scope: Reader): Promise<SchemaObject> =>
-  new SchemaObject(await readObject(reference, scope));
+const readSchema = async (reference: Reference<SchemaObject>): Promise<SchemaObject> =>
+  new SchemaObject(await readObject(reference));
 
 export class Client implements Reader {
   readonly #caller: Caller;
@@ -67,11 +67,11 @@ export class Client implements Reader {
   }
 
   async readBlob(link: Link<unknown>): Promise<Blob> {
-    return new Reference(link).read(this);
+    return new Reference(link, this).read();
   }
 
   async readObject(link: Link<unknown>): Promise<TaggedObject> {
-    return readObject(new Reference(link), this);
+    return readObject(new Reference(link, this));
   }
 
   async bundleFileOf(root: TaggedObject): Promise<Uint8Array> {
@@ -82,13 +82,13 @@ export class Client implements Reader {
     const result = await this.#caller.call(listsCall, {});
     return Promise.all(
       result.data.lists.map(async (reference) => {
-        const list = new DataObject(await readObject(reference, this), listSchema);
+        const list = new DataObject(await readObject(reference), listSchema);
         const order = list.data.order.map(
-          async (field) => new DataObject(await readObject(field, this), orderingFieldSchema).data,
+          async (field) => new DataObject(await readObject(field), orderingFieldSchema).data,
         );
         return {
           name: list.data.name,
-          rowSchema: await readSchema(list.data.rows, this),
+          rowSchema: await readSchema(list.data.rows),
           order: await Promise.all(order),
         };
       }),
@@ -100,21 +100,21 @@ export class Client implements Reader {
   }
 
   snapshotAt(revision: number): PagedSnapshot {
-    return new RemoteSnapshot(this.#caller, this, revision);
+    return new RemoteSnapshot(this.#caller, revision);
   }
 
   async actions(): Promise<ActionDescription[]> {
     const result = await this.#caller.call(actionsCall, {});
     return Promise.all(
       result.data.actions.map(async (reference) => {
-        const action = new DataObject(await readObject(reference, this), actionSchema);
+        const action = new DataObject(await readObject(reference), actionSchema);
         const targets = action.data.targets.map(async (targetReference) => {
-          const target = new DataObject(await readObject(targetReference, this), actionTargetSchema);
-          return { field: target.data.field, schema: await readSchema(target.data.schema, this) };
+          const target = new DataObject(await readObject(targetReference), actionTargetSchema);
+          return { field: target.data.field, schema: await readSchema(target.data.schema) };
         });
         return {
-          requestSchema: await readSchema(action.data.request, this),
-          resultSchema: await readSchema(action.data.result, this),
+          requestSchema: await readSchema(action.data.request),
+          resultSchema: await readSchema(action.data.result),
           targets: await Promise.all(targets),
         };
       }),
@@ -124,7 +124,7 @@ export class Client implements Reader {
   async performEncoded(request: DataObject): Promise<{ result: TaggedObject; commits: Link<unknown>[] }> {
     const result = await this.#caller.call(performCall, { request: Reference.fromBlob(request) });
     return {
-      result: await readObject(result.data.result, this),
+      result: await readObject(result.data.result),
       commits: result.data.commits.map(({ link }) => link),
     };
   }

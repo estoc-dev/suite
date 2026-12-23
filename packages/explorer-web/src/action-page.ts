@@ -13,7 +13,7 @@ import {
   type Value,
 } from "@estoc/object";
 
-export type ActionSource = Pick<Client, "get" | "performEncoded" | "readBlob">;
+export type ActionSource = Pick<Client, "performEncoded" | "readBlob">;
 
 export interface FormField {
   readonly name: string;

@@ -1,13 +1,13 @@
 import { tryDecodeObject } from "./decoded-object.ts";
 import { type Blob, isLink, type Link } from "./link.ts";
-import { AbsentBlob, joinedReader, noBlobs, type Reader } from "./reader.ts";
+import { AbsentBlob, emptyScope, type Scope } from "./scope.ts";
 import { refusalOfObjectBytes, resolveBlob, TaggedObject } from "./tagged-object.ts";
 
 /**
  * - why: CBOR marks a link with a tag, so in memory it is a value of its own, and a string or bytes
  *   are what they are whatever they hold.
  * - why: apart from `Reference`, as encoding needs the link alone, while a field also has the blob it links to where
- *   that is at hand, and the reader that its target is read of.
+ *   that is at hand, or the scope that its target is read of.
  */
 export class BareLink {
   readonly link: Link<unknown>;
@@ -18,41 +18,35 @@ export class BareLink {
   }
 }
 
-let readerOf: (reference: Reference<unknown>) => Reader;
+let scopeOf: (reference: Reference<unknown>) => Scope;
 let heldBlobOf: (reference: Reference<unknown>) => Blob | undefined;
-let referenceHoldingEither: <T>(reference: Reference<T>, sameReference: Reference<T>) => Reference<T>;
 
 export class Reference<T> extends BareLink {
   declare readonly link: Link<T>;
-  readonly #reader: Reader;
+  readonly #scope: Scope;
   #heldBlob: Blob | undefined;
 
-  constructor(link: Link<T>, reader: Reader = noBlobs) {
+  constructor(link: Link<T>, scope: Scope) {
     super(link);
-    this.#reader = reader;
+    this.#scope = scope;
   }
 
   static fromBlob<T>(blob: Blob & { readonly link: Link<T> }): Reference<T> {
     if (!(blob instanceof TaggedObject) && tryDecodeObject(blob) !== undefined) throw refusalOfObjectBytes(blob);
-    const reference = new Reference(blob.link);
+    const reference = new Reference(blob.link, emptyScope);
     reference.#heldBlob = blob;
     return reference;
   }
 
   async read(): Promise<Blob> {
-    const blob = await resolveBlob(this.link, this.#heldBlob, this.#reader);
+    const blob = await resolveBlob(this.link, this.#heldBlob, this.#scope);
     if (blob === undefined) throw new AbsentBlob(this.link);
     return blob;
   }
 
   static {
-    readerOf = (reference) => reference.#reader;
+    scopeOf = (reference) => reference.#scope;
     heldBlobOf = (reference) => reference.#heldBlob;
-    referenceHoldingEither = (reference, sameReference) => {
-      const either = new Reference(reference.link, joinedReader(reference.#reader, sameReference.#reader));
-      either.#heldBlob = reference.#heldBlob ?? sameReference.#heldBlob;
-      return either;
-    };
   }
 }
 
@@ -115,8 +109,8 @@ export function* linksIn(value: Value): Generator<Link<unknown>> {
   for (const { link } of collectLinks(value)) yield link;
 }
 
-export function* collectReaders(value: Value): Generator<Reader> {
-  for (const link of collectLinks(value)) if (link instanceof Reference) yield readerOf(link);
+export function* collectScopes(value: Value): Generator<Scope> {
+  for (const link of collectLinks(value)) if (link instanceof Reference) yield scopeOf(link);
 }
 
 export function* collectHeldBlobs(value: Value): Generator<Blob> {
@@ -124,12 +118,4 @@ export function* collectHeldBlobs(value: Value): Generator<Blob> {
     const blob = link instanceof Reference ? heldBlobOf(link) : undefined;
     if (blob !== undefined) yield blob;
   }
-}
-
-/**
- * why: items that encode to the same bytes are one member of a set, so the member holds the blob that either holds
- * at hand, and reads what either reads. Only a link is merged, as the set of a schema holds no array or map.
- */
-export function mergeItems(item: Value, sameItem: Value): Value {
-  return item instanceof Reference && sameItem instanceof Reference ? referenceHoldingEither(item, sameItem) : item;
 }

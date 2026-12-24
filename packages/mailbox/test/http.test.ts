@@ -137,7 +137,7 @@ describe("an HTTP outbox", () => {
     expect(sentRequests.map(({ path }) => path)).toEqual(["/late-once", "/late-once"]);
     const through = sentRequests.at(-1);
     assert.exists(through);
-    expect((await bob.open(through.body)).link).toBe(hello.link);
+    expect((await bob.open(through.body)).root.link).toBe(hello.link);
   });
 });
 

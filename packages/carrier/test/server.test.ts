@@ -1,7 +1,7 @@
 import { decodeBundle } from "@estoc/bundle";
 import { answerCalls, answerTo, portChannel } from "@estoc/channel";
 import { MailboxKey } from "@estoc/mailbox";
-import { DataObject } from "@estoc/object";
+import { Closure, DataObject } from "@estoc/object";
 import { hex } from "@scure/base";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { mailboxOfferSchema } from "../src/index.ts";
@@ -17,8 +17,8 @@ const getRoot = (carrier: Carrier) => carrier.fetch(request("/"));
 const post = (carrier: Carrier, id: string, body: Uint8Array<ArrayBuffer>) =>
   carrier.fetch(request(`/${id}`, { method: "POST", body }));
 async function fetchOffer(carrier: Carrier) {
-  const { root } = decodeBundle(new Uint8Array(await (await getRoot(carrier)).arrayBuffer()));
-  return new DataObject(root, mailboxOfferSchema);
+  const { root, blobs } = decodeBundle(new Uint8Array(await (await getRoot(carrier)).arrayBuffer()));
+  return new DataObject(new Closure(root, blobs).root, mailboxOfferSchema);
 }
 
 const keyOf = (fill: number) => new Uint8Array(32).fill(fill);

@@ -6,8 +6,8 @@ import {
   Closure,
   DataObject,
   type DataOf,
+  ExtendedScope,
   encodeObject,
-  GivenBlobs,
   type Link,
   ObjectValue,
   objectFitting,
@@ -15,6 +15,7 @@ import {
   Reference,
   readObject,
   type SchemaObject,
+  type Scope,
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
@@ -58,6 +59,8 @@ import {
   queryableOfNote,
   snapshotOf,
 } from "./fixtures.ts";
+
+const noBlobs: Scope = { get: async () => undefined };
 
 const committedBlobsIn = (rows: readonly TaggedObject[]) =>
   rows.map((row) => new DataObject(row, committedBlobSchema).data);
@@ -140,7 +143,7 @@ describe("a client of a runtime", () => {
     const sentReplies: Uint8Array[] = [];
     new Runtime(queryable, appListing()).serve(channelNoting(far, sentReplies));
     const { rows } = await (await new Client(near).snapshot()).page("Blobs", 0, 10);
-    const attachedLinks = sentReplies.flatMap((reply) => Array.from(decodeBundle(reply).blobs(), ({ link }) => link));
+    const attachedLinks = sentReplies.flatMap((reply) => decodeBundle(reply).blobs.map(({ link }) => link));
     expect(attachedLinks).toEqual(expect.arrayContaining([committedBlobSchema.link, ...rows.map(({ link }) => link)]));
     const heldBlobs = await Promise.all(attachedLinks.map((link) => queryable.store.get(link)));
     expect(heldBlobs.filter((blob) => blob !== undefined)).toEqual([]);
@@ -191,10 +194,10 @@ describe("a client of a runtime", () => {
     new Runtime(await queryableOfNote(), appListing()).serve(far);
     const client = new Client(channelNoting(near, sentCalls));
     const bundle = decodeBundle(await client.bundleFileOf(await client.readObject(note.link)));
-    expect(bundle.link).toBe(note.link);
+    expect(bundle.root.link).toBe(note.link);
     const bundleFileCallMessage = sentCalls.at(-1);
     assert.exists(bundleFileCallMessage);
-    expect(await decodeBundle(bundleFileCallMessage).get(note.link)).toBeUndefined();
+    expect(decodeBundle(bundleFileCallMessage).blobs.map(({ link }) => link)).not.toContain(note.link);
   });
 
   it.each(["readBlob", "readObject"] as const)(
@@ -462,7 +465,7 @@ describe("a client of a runtime", () => {
     const float = { title: "Float", fields: { value: { type: "float" } } };
     const misfit = new TaggedObject(
       new Blob(objectFormat.encode(new ObjectValue(schemaRoot.link, float))),
-      new GivenBlobs([schemaRoot]),
+      new ExtendedScope(noBlobs, [schemaRoot]),
     );
     await queryable.store.commit({ roots: [misfit] });
     const snapshot = await snapshotOf(queryable);
@@ -473,7 +476,7 @@ describe("a client of a runtime", () => {
     const queryable = await queryableOfNote();
     const misfit = new TaggedObject(
       new Blob(objectFormat.encode(new ObjectValue(noteSchema.link, { text: 7 }))),
-      new GivenBlobs([noteSchema, schemaRoot]),
+      new ExtendedScope(noBlobs, [noteSchema, schemaRoot]),
     );
     await queryable.store.commit({ roots: [misfit] });
     const snapshot = await snapshotOf(queryable);
@@ -555,7 +558,7 @@ describe("a client of a runtime", () => {
     const { rows } = await new Client(near).snapshotAt(1).page("Notes", 0);
     const [pageReply] = sentReplies;
     assert(pageReply !== undefined);
-    expect(await decodeBundle(pageReply).get(note.link)).toBeUndefined();
+    expect(decodeBundle(pageReply).blobs.map(({ link }) => link)).not.toContain(note.link);
     expect(rows.map(({ link, bytes }) => [link, bytes])).toEqual([[note.link, note.bytes]]);
   });
 });

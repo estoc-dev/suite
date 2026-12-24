@@ -6,8 +6,8 @@ import { BlobsBackend, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table";
 import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { earliestArrivals, ReceiveBundleTask, writtenObjectsOf } from "../src/index.ts";
-import { tasksAt } from "./tasks.ts";
+import { earliestArrivals, writtenObjectsOf } from "../src/index.ts";
+import { receiveBundle, tasksAt } from "./tasks.ts";
 
 const cardSchema = schema("Card", { name: string() });
 const noteSchema = schema("Note", { text: string() });
@@ -48,7 +48,7 @@ function sides() {
     snapshot: () => snapshotOf(queryable),
     async receive(at: number, root: DataObject, ...others: readonly Blob[]) {
       const bundle = decodeBundle(encodeBundle(root.link, [root, ...blobsWith(...others)]));
-      await tasksAt(queryable, at).run(new ReceiveBundleTask(bundle.root));
+      await receiveBundle(tasksAt(queryable, at), bundle);
     },
     async record(at: number, root: DataObject) {
       await queryable.store.commit({ roots: [root] });

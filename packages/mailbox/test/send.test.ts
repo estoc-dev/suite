@@ -51,9 +51,9 @@ describe("Send", () => {
       at: 1000,
     });
     const bundle = await bob.open(queue.takeOne());
-    expect(bundle.link).toBe(hello.link);
+    expect(bundle.root.link).toBe(hello.link);
     const { blobs } = await Closure.readFrom(await (await queryable.store.snapshot()).readObject(hello.link));
-    expect(new Set(Array.from(bundle.blobs(), ({ link }) => link))).toEqual(new Set(blobs.keys()));
+    expect(new Set(bundle.blobs.map(({ link }) => link))).toEqual(new Set(blobs.keys()));
   });
 
   it("commits the Outbound it gives, and nothing else", async () => {
@@ -164,7 +164,9 @@ describe("the recorded Outbounds of a store", () => {
     );
 
     const receiver = new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
-    await tasksAt(receiver).run(new ReceiveBundleTask((await bob.open(queue.takeOne())).root));
+    const receiverTasks = tasksAt(receiver);
+    const received = (await bob.open(queue.takeOne())).rootOver(await receiverTasks.reading());
+    await receiverTasks.run(new ReceiveBundleTask(received));
     expect(
       new DataObject(await (await receiver.store.snapshot()).readObject(outbound.link), outboundSchema).data.bundle
         .link,

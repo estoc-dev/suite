@@ -6,34 +6,36 @@ import {
   Blob,
   Closure,
   DecodedObject,
+  ExtendedScope,
   encodeObject,
   encodeSchema,
-  GivenBlobs,
   type Link,
   ObjectValue,
   objectFormat,
-  type Reader,
   Reference,
   readReachedBlobs,
+  type Scope,
   schemaRoot,
   setOf,
   TaggedObject,
 } from "../src/index.ts";
+
+const noBlobs: Scope = { get: async () => undefined };
 
 const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
 const pair = encodeSchema({ title: "Pair", fields: { a: { type: "link" }, b: { type: "link" } } });
 const group = encodeSchema({ title: "Group", fields: { members: { type: "set", items: { type: "link" } } } });
 const pointerTo = (link: Link<unknown>) =>
   new Blob(objectFormat.encode(new ObjectValue(pointer.link, { to: new BareLink(link) })));
-const readerOf = (...blobs: Blob[]) => new GivenBlobs(blobs);
+const scopeOf = (...blobs: Blob[]) => new ExtendedScope(noBlobs, blobs);
 
 const elsewhere = pointerTo(pointer.link);
 const text = new Blob(new TextEncoder().encode(`see ${elsewhere.link}`));
 const inner = pointerTo(text.link);
 const outer = pointerTo(inner.link);
 const blobsRead = [outer, inner, text, elsewhere, pointer, schemaRoot];
-const reader = readerOf(...blobsRead);
-const readOuter = new TaggedObject(outer, reader);
+const scope = scopeOf(...blobsRead);
+const readOuter = new TaggedObject(outer, scope);
 const linksOfOuter = new Set([outer, inner, text, pointer, schemaRoot].map(({ link }) => link));
 
 describe("the closure of an object", () => {
@@ -54,14 +56,14 @@ describe("the closure of an object", () => {
     // why: written out by hand, as nothing in the package writes data that is not a map of fields.
     const linkHex = (link: Link<unknown>) => `da656f66215820${link.slice("sha256:".length)}`;
     const listing = new Blob(hexToBytes(`da656f663f82${linkHex(pointer.link)}81${linkHex(inner.link)}`));
-    const closure = await Closure.readFrom(new TaggedObject(listing, reader));
+    const closure = await Closure.readFrom(new TaggedObject(listing, scope));
     expect(new Set(closure.blobs.keys())).toEqual(
       new Set([listing, inner, text, pointer, schemaRoot].map(({ link }) => link)),
     );
   });
 
   it("is refused where an object in it reads no blob for a link, by an error that has the link and that object", async () => {
-    const reading = Closure.readFrom(new TaggedObject(outer, readerOf(inner, pointer, schemaRoot)));
+    const reading = Closure.readFrom(new TaggedObject(outer, scopeOf(inner, pointer, schemaRoot)));
     await expect(reading).rejects.toBeInstanceOf(AbsentBlob);
     await expect(reading).rejects.toMatchObject({ link: text.link, linkingObject: inner.link });
   });
@@ -89,7 +91,7 @@ describe("the closure read of an object", () => {
         [inner, text, pointer, schemaRoot].map(({ bytes }) => new Blob(bytes)),
       ),
     "made of objects read of what holds more than the closure": async () =>
-      new Closure(readOuter, [new TaggedObject(inner, reader), text, pointer, schemaRoot]),
+      new Closure(readOuter, [new TaggedObject(inner, scope), text, pointer, schemaRoot]),
   };
 
   describe.for(Object.entries(closuresOfOuter))("%s", ([, closureOfOuter]) => {
@@ -104,19 +106,19 @@ describe("the closure read of an object", () => {
 
   it("gives its root as one that reads the closure, and not what the object was read of", async () => {
     let isClosed = false;
-    const closingReader: Reader = { get: async (link) => (isClosed ? undefined : reader.get(link)) };
-    const closure = await Closure.readFrom(new TaggedObject(outer, closingReader));
+    const closingScope: Scope = { get: async (link) => (isClosed ? undefined : scope.get(link)) };
+    const closure = await Closure.readFrom(new TaggedObject(outer, closingScope));
     isClosed = true;
     const innerHeld = await closure.root.readLinkedBlob(inner.link);
     assert.instanceOf(innerHeld, TaggedObject);
     expect((await innerHeld.readLinkedBlob(text.link)).bytes).toEqual(text.bytes);
   });
 
-  it("holds a blob where the object that links to it is at hand twice, once with the blob and once as one that reads it of a reader", async () => {
+  it("holds a blob where the object that links to it is at hand twice, once with the blob and once as one that reads it of a scope", async () => {
     const holdingText = pointerHolding(text);
     const closure = await Closure.readFrom(
       encodeObject(pair, {
-        a: Reference.fromBlob(new TaggedObject(holdingText, readerOf(text, pointer, schemaRoot))),
+        a: Reference.fromBlob(new TaggedObject(holdingText, scopeOf(text, pointer, schemaRoot))),
         b: Reference.fromBlob(pointerHolding(holdingText)),
       }),
     );
@@ -133,11 +135,11 @@ describe("the closure read of an object", () => {
       (withText: Blob, readingText: Blob) => ({ a: Reference.fromBlob(readingText), b: Reference.fromBlob(withText) }),
     ],
   ])(
-    "holds a blob that two objects link to, where the object linked %s has it at hand and the other reads it of a reader",
+    "holds a blob that two objects link to, where the object linked %s has it at hand and the other reads it of a scope",
     async (_, dataOf) => {
       const objectReadingText = new TaggedObject(
         encodeObject(pair, { a: Reference.fromBlob(text), b: Reference.fromBlob(text) }),
-        readerOf(text, pair, schemaRoot),
+        scopeOf(text, pair, schemaRoot),
       );
       const closure = await Closure.readFrom(encodeObject(pair, dataOf(pointerHolding(text), objectReadingText)));
       expect(new Set(closure.blobs.keys())).toEqual(
@@ -156,28 +158,15 @@ describe("the closure read of an object", () => {
       ),
     );
 
-    it.each([
-      ["a link alone", new Reference(objectWithBoth.link)],
-      [
-        "the object as one that reads what it links to of a reader",
-        Reference.fromBlob(new TaggedObject(objectWithBoth, readerOf(left, right, pair, schemaRoot))),
-      ],
-    ])(
-      "holds one member and the closure of the object in either order, where one reference has the object at hand with its closure and the other is %s",
-      async (_, otherReference) => {
-        const references = [Reference.fromBlob(objectWithBoth), otherReference];
-        for (const root of [groupOf(...references), groupOf(...references.toReversed())]) {
-          expect(root.data.members).toHaveLength(1);
-          expect(new Set((await Closure.readFrom(root)).blobs.keys())).toEqual(linksOfWhole);
-        }
-      },
-    );
-
-    it("is refused where both references are links alone, by an error that has the link", async () => {
-      const references = [new Reference(objectWithBoth.link), new Reference(objectWithBoth.link)];
-      const reading = Closure.readFrom(groupOf(...references));
-      await expect(reading).rejects.toBeInstanceOf(AbsentBlob);
-      await expect(reading).rejects.toMatchObject({ link: objectWithBoth.link });
+    it("holds one member and the closure of the object in either order, where one reference has the object at hand with its closure and the other has it as one that reads what it links to of a scope", async () => {
+      const references = [
+        Reference.fromBlob(objectWithBoth),
+        Reference.fromBlob(new TaggedObject(objectWithBoth, scopeOf(left, right, pair, schemaRoot))),
+      ];
+      for (const root of [groupOf(...references), groupOf(...references.toReversed())]) {
+        expect(root.data.members).toHaveLength(1);
+        expect(new Set((await Closure.readFrom(root)).blobs.keys())).toEqual(linksOfWhole);
+      }
     });
   });
 });
@@ -199,7 +188,7 @@ describe("the blobs reached from an object", () => {
       objectFormat.encode(new ObjectValue(pair.link, { a: new BareLink(inner.link), b: new BareLink(text.link) })),
     );
     const reachedBlobs = await readReachedBlobs(
-      new TaggedObject(both, readerOf(...blobsRead, pair)),
+      new TaggedObject(both, scopeOf(...blobsRead, pair)),
       (link) => link === inner.link,
     );
     expect(linksOf(reachedBlobs)).toEqual(linksOf([both, text, pair, schemaRoot]));
@@ -219,11 +208,11 @@ describe("a closure made of an object and blobs at hand", () => {
   });
 
   it("gives its root as one that reads the blobs at hand, where the object reads none of them", async () => {
-    const { root } = new Closure(new TaggedObject(outer, readerOf()), blobsRead);
+    const { root } = new Closure(new TaggedObject(outer, scopeOf()), blobsRead);
     expect((await root.readLinkedBlob(inner.link)).bytes).toEqual(inner.bytes);
   });
 
-  describe("where the object is decoded and bound to no reader", () => {
+  describe("where the object is decoded and bound to no scope", () => {
     const decodedOuter = new DecodedObject(outer);
 
     it("gives its root as one that reads the blobs at hand", async () => {

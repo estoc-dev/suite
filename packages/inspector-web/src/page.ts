@@ -87,7 +87,7 @@ async function openBundle(name: string, bytes: Uint8Array): Promise<OpenFile | R
   }
   let closure: Closure;
   try {
-    closure = await Closure.readFrom(bundle.root);
+    closure = new Closure(bundle.root, bundle.blobs);
   } catch (error) {
     return { kind: "incomplete", name, error };
   }

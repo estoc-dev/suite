@@ -20,9 +20,9 @@ const key = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(1));
 test("a ciphertext made elsewhere opens with that key to a bundle of a root and a blob", async () => {
   const bundle = await key.open(hex.decode(ciphertext));
   expect(hex.encode(bundle.root.bytes)).toBe(root);
-  expect(bundle.link).toBe(rootLink);
-  expect(await bundle.get(blob.link)).toEqual(blob);
-  expect([...bundle.blobs()]).toEqual([bundle.root, blob]);
+  expect(bundle.root.link).toBe(rootLink);
+  expect(bundle.blobs.find(({ link }) => link === blob.link)).toEqual(blob);
+  expect(bundle.blobs).toEqual([bundle.root, blob]);
 });
 
 test("the root of that bundle is written to the schema of a note as this suite writes it", async () => {

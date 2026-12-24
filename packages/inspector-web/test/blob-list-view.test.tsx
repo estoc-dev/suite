@@ -4,11 +4,12 @@ import { type InspectorPage, InspectorPageContext } from "@estoc/inspector";
 import {
   Blob,
   Closure,
+  ExtendedScope,
   encodeObject,
-  GivenBlobs,
   ObjectValue,
   objectFormat,
   Reference,
+  type Scope,
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
@@ -18,17 +19,19 @@ import { listBlobs } from "../src/blob-list.ts";
 import { BlobListView } from "../src/blob-list-view.tsx";
 import { render } from "./fixtures.ts";
 
+const noBlobs: Scope = { get: async () => undefined };
+
 const inspectorPage: InspectorPage = { frameScript: "", blobSourceName: "the same file", addressOf: (link) => link };
 const photo = new Blob(Uint8Array.of(0, 10, 255));
 const albumSchema = schema("Album", { cover: link(), pages: array(link()) });
 const misfit = new TaggedObject(
   new Blob(objectFormat.encode(new ObjectValue(albumSchema.link, { cover: 7 }))),
-  new GivenBlobs([albumSchema, schemaRoot]),
+  new ExtendedScope(noBlobs, [albumSchema, schemaRoot]),
 );
 const cutShort = new Blob(misfit.bytes.slice(0, -1));
 const writtenToPhoto = new TaggedObject(
   new Blob(objectFormat.encode(new ObjectValue(photo.link, {}))),
-  new GivenBlobs([photo]),
+  new ExtendedScope(noBlobs, [photo]),
 );
 const album = encodeObject(albumSchema, {
   cover: Reference.fromBlob(photo),
@@ -40,7 +43,7 @@ const textsOf = (view: HTMLElement, selector: string) =>
 
 async function viewOf(blobs: readonly Blob[], shownLink = album.link) {
   const bundle = decodeBundle(encodeBundle(album.link, blobs));
-  const listedBlobs = await listBlobs(await Closure.readFrom(bundle.root));
+  const listedBlobs = await listBlobs(new Closure(bundle.root, bundle.blobs));
   return render(
     <InspectorPageContext value={inspectorPage}>
       <BlobListView blobs={listedBlobs} shownLink={shownLink} />

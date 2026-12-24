@@ -28,9 +28,9 @@ describe("a mailbox", () => {
     const queue = network.queue();
     await (await mailboxTo(queue)).send(await Closure.readFrom(signature.object));
     const bundle = await bob.open(queue.takeOne());
-    expect(bundle.link).toBe(signature.link);
-    expect(await bundle.get(hello.link)).toMatchObject({ bytes: hello.bytes });
-    expect((await signatures.read(bundle.root)).signedIdentity.identity).toEqual(
+    expect(bundle.root.link).toBe(signature.link);
+    expect(bundle.blobs.find(({ link }) => link === hello.link)).toMatchObject({ bytes: hello.bytes });
+    expect((await signatures.read(new Closure(bundle.root, bundle.blobs).root)).signedIdentity.identity).toEqual(
       identities.encode(alice.publicKey, { at: 0 }),
     );
   });

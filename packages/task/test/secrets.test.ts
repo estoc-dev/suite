@@ -7,8 +7,7 @@ import { TableQueryable } from "@estoc/table";
 import { describe, expect, it } from "vitest";
 import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { ReceiveBundleTask } from "../src/index.ts";
-import { tasksAt } from "./tasks.ts";
+import { receiveBundle, tasksAt } from "./tasks.ts";
 
 const keySchema = schema("Key", { name: string(), secret: link() });
 const secretOf = (...bytes: number[]) => encodeObject(secretSchema, { bytes: Uint8Array.from(bytes) });
@@ -25,7 +24,7 @@ describe("ReceiveBundleTask", () => {
     const secret = secretOf(7);
     const key = keyTo(secret, "a");
     const bundle = decodeBundle(encodeBundle(key.link, [key, secret, keySchema, schemaRoot, secretSchema, schemaRoot]));
-    await tasksAt(queryable).run(new ReceiveBundleTask(bundle.root));
+    await receiveBundle(tasksAt(queryable), bundle);
     expect(await queryable.store.get(secret.link)).toMatchObject({ bytes: secret.bytes });
     expect(await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(recordedKeys)).toEqual([]);
   });

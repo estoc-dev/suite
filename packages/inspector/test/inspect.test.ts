@@ -4,15 +4,14 @@ import {
   DataObject,
   digestOf,
   encodeObject,
-  GivenBlobs,
   type Link,
   MalformedObject,
   MisfitObject,
   ObjectValue,
   objectFormat,
-  type Reader,
   Reference,
   SchemaObject,
+  type Scope,
   schemaRoot,
   TaggedObject,
   type ValueMap,
@@ -29,6 +28,8 @@ import {
 } from "../src/inspection.ts";
 import { objectWithBlobs } from "./fixtures.ts";
 
+const noBlobs: Scope = { get: async () => undefined };
+
 const noteSchema = schema("Note", { text: string(), replies: array(link()), files: array(link()) });
 const photo = new Blob(new TextEncoder().encode("a photo"));
 const reply = encodeObject(noteSchema, { text: "a reply", replies: [], files: [] });
@@ -40,7 +41,7 @@ const note = encodeObject(noteSchema, {
 const closure = new Closure(note, [reply, photo, noteSchema, schemaRoot]);
 
 const objectOf = (schemaLink: Link<unknown>, data: ValueMap) =>
-  new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schemaLink, data))), new GivenBlobs());
+  new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schemaLink, data))), noBlobs);
 
 describe("the inspection of a blob", () => {
   it("is the blob where that does not say it is an object", async () => {
@@ -130,7 +131,7 @@ describe("the inspection of an object", () => {
           ...linkBytes(photo.link),
         ),
       ),
-      new GivenBlobs(),
+      noBlobs,
     );
     const inspection = await inspectObject(objectWithBlobs(listing, photo, noteSchema, schemaRoot));
     assert.instanceOf(inspection, MisfitObject);
@@ -186,11 +187,11 @@ describe("an object without a schema to check it", () => {
   });
 });
 
-describe("a reader that fails as the schema is read", () => {
-  it("fails the inspection, which reads the object once the reader gives the schema", async () => {
+describe("a scope that fails as the schema is read", () => {
+  it("fails the inspection, which reads the object once the scope gives the schema", async () => {
     const closed = new Error("the channel closed before the reply");
     let reads = 0;
-    const closing: Reader = { get: (link) => (++reads === 1 ? Promise.reject(closed) : closure.get(link)) };
+    const closing: Scope = { get: (link) => (++reads === 1 ? Promise.reject(closed) : closure.get(link)) };
     const read = new TaggedObject(note, closing);
     await expect(inspectObject(read)).rejects.toBe(closed);
     expect(await inspectObject(read)).toEqual(note);

@@ -6,12 +6,13 @@ import {
   DataObject,
   type DataOf,
   digestOf,
+  ExtendedScope,
   encodeObject,
-  GivenBlobs,
   type Link,
   ObjectValue,
   objectFormat,
   Reference,
+  type Scope,
   schemaRoot,
   TaggedObject,
   type ValueMap,
@@ -20,6 +21,8 @@ import { array, link, optional, schema, string } from "@estoc/schema";
 import { assert, describe, expect, expectTypeOf, it } from "vitest";
 import { BlobsBackend, RefusedBatch, Store } from "../src/index.ts";
 import { memoryDatabase } from "./databases.ts";
+
+const noBlobs: Scope = { get: async () => undefined };
 
 const anything = schema("Anything", {
   text: optional(string()),
@@ -33,12 +36,12 @@ const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
 type Anything = DataOf<typeof anything>;
 const object = (data: Omit<Anything, "attachments"> & Partial<Pick<Anything, "attachments">>) =>
   encodeObject(anything, { attachments: [], ...data });
-const readerOf = (...blobs: Blob[]) => new GivenBlobs(blobs);
+const scopeOf = (...blobs: Blob[]) => new ExtendedScope(noBlobs, blobs);
 /** why: written of links alone and read of the blobs given, so that an object links to what it does not read. */
 const objectReading = (data: ValueMap, ...blobs: Blob[]) =>
   new TaggedObject(
     new Blob(objectFormat.encode(new ObjectValue(anything.link, { attachments: [], ...data }))),
-    readerOf(...blobs),
+    scopeOf(...blobs),
   );
 
 const linkHex = (target: Link<unknown>) => `da656f66215820${Buffer.from(digestOf(target)).toString("hex")}`;
@@ -143,7 +146,7 @@ describe("a store", () => {
       const store = newStore();
       const deep = nested(253);
       const pointerTo = (...blobs: Blob[]) =>
-        object({ inner: Reference.fromBlob(new TaggedObject(deep, readerOf(...blobs, anything, schemaRoot))) });
+        object({ inner: Reference.fromBlob(new TaggedObject(deep, scopeOf(...blobs, anything, schemaRoot))) });
       await expect(store.commit({ roots: [pointerTo()] })).rejects.toThrow(`${deep.link} links to ${image.link}`);
       const pointer = pointerTo(image);
       await store.commit({ roots: [pointer] });
@@ -166,11 +169,11 @@ describe("a store", () => {
   it("adds no blob to a batch without statements: it refuses one that leaves out the schema root, and takes one that gives it", async () => {
     const store = newStore();
     const note = object({ text: "hello" });
-    await expect(store.commit({ roots: [new TaggedObject(note, readerOf(anything))] })).rejects.toThrow(
+    await expect(store.commit({ roots: [new TaggedObject(note, scopeOf(anything))] })).rejects.toThrow(
       `${anything.link} links to ${schemaRoot.link}, which it does not read and the store does not hold`,
     );
     expect((await store.snapshot()).revision).toBe(0);
-    await store.commit({ roots: [new TaggedObject(note, readerOf(anything, schemaRoot))] });
+    await store.commit({ roots: [new TaggedObject(note, scopeOf(anything, schemaRoot))] });
     expect((await store.snapshot()).revision).toBe(1);
   });
 

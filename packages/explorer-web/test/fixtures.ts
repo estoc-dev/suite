@@ -3,13 +3,12 @@ import {
   AbsentBlob,
   type Blob,
   DataObject,
+  ExtendedScope,
   encodeObject,
-  GivenBlobs,
-  joinedReader,
   type Link,
-  type Reader,
   Reference,
   type SchemaObject,
+  type Scope,
   schemaRoot,
   TaggedObject,
   type ValueMap,
@@ -18,20 +17,22 @@ import { integer, link, optional, schema, string } from "@estoc/schema";
 import type { ExplorerSource } from "../src/app.tsx";
 import type { PlaceSource } from "../src/place-reading.ts";
 
+const noBlobs: Scope = { get: async () => undefined };
+
 export const entrySchema = schema("Entry", { name: string(), count: integer(), to: optional(link()) });
 
 export const entriesOf = (count: number) =>
   Array.from({ length: count }, (_, index) => ({ name: `entry ${index}`, count: index }));
 
-export function readerOf(...blobs: readonly Blob[]): Reader {
-  return new GivenBlobs(blobs);
+export function scopeOf(...blobs: readonly Blob[]): Scope {
+  return new ExtendedScope(noBlobs, blobs);
 }
 
 type BlobSource = Pick<PlaceSource, "readBlob">;
 
 type SnapshotSource = Pick<PlaceSource, "snapshot" | "snapshotAt">;
 
-const blobSourceOf = (reader: Reader): BlobSource => ({ readBlob: (link) => new Reference(link, reader).read() });
+const blobSourceOf = (scope: Scope): BlobSource => ({ readBlob: (link) => new Reference(link, scope).read() });
 
 export interface GivenList {
   readonly description: ListDescription;
@@ -86,7 +87,7 @@ export function sourceOf(...lists: readonly GivenList[]): ExplorerSource {
     schemas: noLinks,
   });
   return {
-    ...blobSourceOf(readerOf()),
+    ...blobSourceOf(scopeOf()),
     lists: async () => lists.map(({ description }) => description),
     snapshot: async () => snapshotAt(Math.max(0, ...lists.map(({ rows }) => rows.length))),
     snapshotAt,
@@ -141,7 +142,7 @@ export function sourceWithLinks<S extends SnapshotSource>(
   };
 }
 
-const readerOfSource = (source: BlobSource): Reader => ({
+const scopeOfSource = (source: BlobSource): Scope => ({
   async get(link) {
     try {
       return await source.readBlob(link);
@@ -153,7 +154,7 @@ const readerOfSource = (source: BlobSource): Reader => ({
 });
 
 export function sourceHolding<S extends BlobSource>(source: S, ...blobs: readonly Blob[]): S {
-  return { ...source, ...blobSourceOf(joinedReader(readerOf(...blobs), readerOfSource(source))) };
+  return { ...source, ...blobSourceOf(new ExtendedScope(scopeOfSource(source), blobs)) };
 }
 
 export function sourceHoldingEntries<S extends BlobSource>(source: S, ...entries: readonly Blob[]): S {
@@ -189,7 +190,7 @@ export function sourceWithActions<S extends BlobSource>(
       const action = actions.find(({ requestSchema }) => requestSchema.link === request.type);
       if (action === undefined) throw new Error("no action takes that request");
       const { result, commits } = await action.perform(new DataObject(request, action.requestSchema).data);
-      const replyBlobs = joinedReader(readerOf(action.resultSchema, schemaRoot), readerOfSource(source));
+      const replyBlobs = new ExtendedScope(scopeOfSource(source), [action.resultSchema, schemaRoot]);
       const encodedResult = encodeObject(action.resultSchema, action.resultSchema.validate(result));
       return { result: new TaggedObject(encodedResult, replyBlobs), commits };
     },

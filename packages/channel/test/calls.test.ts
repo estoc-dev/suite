@@ -20,6 +20,7 @@ import { integer, link, schema } from "@estoc/schema";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { callSchema, replySchema } from "../src/call.ts";
 import { answerCalls, answerTo, Caller, type Channel, refuseCalls, type SharedBlobs } from "../src/index.ts";
+import { decodeMessage, noSharedBlobs } from "../src/message.ts";
 import { halfCall } from "./call-kinds.ts";
 import { channelEnds } from "./fixtures.ts";
 
@@ -208,7 +209,7 @@ describe("answerCalls", () => {
     answerCalls(far, [halfAnswer]);
     return new Promise<ValueMap>((resolve) => {
       near.receive(
-        (message) => resolve(new DataObject(decodeBundle(message).root, replySchema).data),
+        (message) => resolve(decodeMessage(message, replySchema, noSharedBlobs).data),
         () => {},
       );
       const call = encodedUnder(callSchema, { id: 7, parameters: new BareLink(parameters.link) });
@@ -377,7 +378,7 @@ describe("the ends of a channel that are given the blobs that both hold", () => 
     return { get: async (link) => held.get(link), isKnownToHold: (link) => held.has(link) };
   };
   const attachedLinks = (message: Uint8Array | undefined, links: readonly Link<unknown>[]) => {
-    const attachedBlobs = message === undefined ? [] : decodeBundle(message).blobs();
+    const attachedBlobs = message === undefined ? [] : decodeBundle(message).blobs;
     const attached = new Set(Array.from(attachedBlobs, ({ link }) => link));
     return links.filter((link) => attached.has(link));
   };

@@ -29,9 +29,9 @@ async function recordsOf<F extends SchemaObject>(queryable: Queryable, schema: F
 }
 
 async function receive(queryable: Queryable, file: Uint8Array) {
-  const bundle = decodeBundle(file);
-  await queryable.store.commit({ roots: [bundle.root] });
-  const receivedStatement = encodeObject(receivedSchema, { bundle: Reference.fromBlob(bundle.root) });
+  const root = decodeBundle(file).rootOver(await queryable.store.snapshot());
+  await queryable.store.commit({ roots: [root] });
+  const receivedStatement = encodeObject(receivedSchema, { bundle: Reference.fromBlob(root) });
   await queryable.store.commit({
     statements: [receivedStatement],
   });

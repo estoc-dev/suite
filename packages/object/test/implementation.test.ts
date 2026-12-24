@@ -2,9 +2,9 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   AbsentBlob,
   Blob,
+  ExtendedScope,
   encodeObject,
   encodeSchema,
-  GivenBlobs,
   type Implementation,
   Implementations,
   type Link,
@@ -12,9 +12,12 @@ import {
   objectFormat,
   Reference,
   readObject,
+  type Scope,
   TaggedObject,
 } from "../src/index.ts";
 import { schemaTaking } from "./documents.ts";
+
+const noBlobs: Scope = { get: async () => undefined };
 
 interface Text {
   readonly link: Link<unknown>;
@@ -40,7 +43,7 @@ const texts = new Implementations([plainText, quotedText]);
 
 const hello = encodeObject(plain, { text: "hello" });
 const echo = encodeObject(quote, { quotes: Reference.fromBlob(hello) });
-const blobs = (...held: Blob[]) => new GivenBlobs(held);
+const blobs = (...held: Blob[]) => new ExtendedScope(noBlobs, held);
 
 describe("implementations", () => {
   it("read each object with the implementation of the schema it names", async () => {
@@ -48,7 +51,7 @@ describe("implementations", () => {
     await expect(texts.read(echo)).resolves.toEqual({ link: echo.link, text: '"hello"' });
   });
 
-  it("read the quoted text from the same reader as the quote", async () => {
+  it("read the quoted text from the same scope as the quote", async () => {
     const read = new TaggedObject(new Blob(echo.bytes), blobs(hello, plain, quote));
     await expect(texts.read(read)).resolves.toEqual({ link: echo.link, text: '"hello"' });
   });
@@ -73,9 +76,7 @@ describe("implementations", () => {
 
   it("refuse an object whose data does not fit its schema", async () => {
     const blob = new Blob(objectFormat.encode(new ObjectValue(plain.link, { body: "hello" })));
-    await expect(texts.read(new TaggedObject(blob, new GivenBlobs()))).rejects.toThrow(
-      "the data does not fit its schema",
-    );
+    await expect(texts.read(new TaggedObject(blob, noBlobs))).rejects.toThrow("the data does not fit its schema");
   });
 
   it("report the missing link when the quoted text is absent", async () => {

@@ -5,7 +5,6 @@ import {
   DataObject,
   encodeObject,
   encodeSchema,
-  GivenBlobs,
   type Link,
   type LinkItem,
   Morphism,
@@ -14,10 +13,13 @@ import {
   objectFormat,
   Reference,
   SchemaObject,
+  type Scope,
   schemaRoot,
   TaggedObject,
 } from "../src/index.ts";
 import { schemaTaking } from "./documents.ts";
+
+const noBlobs: Scope = { get: async () => undefined };
 
 const plain = encodeSchema({ title: "Plain", fields: { text: { type: "string" } } });
 const linked = encodeSchema({ title: "Linked", fields: { body: { type: "link" } } });
@@ -202,7 +204,7 @@ describe("morphisms", () => {
   });
 
   it("refuse an object whose data does not fit the source it names", () => {
-    const misfit = new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(linked.link, {}))), new GivenBlobs());
+    const misfit = new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(linked.link, {}))), noBlobs);
     expect(() => toTitled.mapClosure(new Closure(misfit, [linked, schemaRoot]))).toThrow(
       "the data does not fit its schema",
     );

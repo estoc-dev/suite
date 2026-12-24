@@ -2,14 +2,14 @@ import { ed25519, identityKit, type SignedIdentity, SoftwareSigner } from "@esto
 import {
   Blob,
   Closure,
+  ExtendedScope,
   encodeObject,
-  GivenBlobs,
   Reference,
   schemaRoot,
   TaggedObject,
   tryDecodeObject,
 } from "@estoc/object";
-import { ascending, FunctionTable, QueryableSnapshot } from "@estoc/query";
+import { ascending, FunctionTable, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
@@ -185,10 +185,14 @@ describe("an identity version received from elsewhere", () => {
       nodeMemoryDatabase(),
       new FunctionTable(peopleFunctions),
     );
-  const blobsWithoutSchemasOf = async ({ object }: SignedIdentity) => {
+  const receivedWithoutSchemas = async ({ object }: SignedIdentity, queryable: Queryable) => {
     const blobs = [...(await Closure.readFrom(object)).blobs.values()].map(({ bytes }) => new Blob(bytes));
     const isSchema = (blob: Blob) => blob.link === schemaRoot.link || tryDecodeObject(blob)?.type === schemaRoot.link;
-    return new GivenBlobs(blobs.filter((blob) => !isSchema(blob)));
+    const blobsOverStore = new ExtendedScope(
+      await queryable.store.snapshot(),
+      blobs.filter((blob) => !isSchema(blob)),
+    );
+    return signedIdentities.read(new TaggedObject(new Blob(object.bytes), blobsOverStore));
   };
 
   it("is held with those it follows, and is current to the people of a reading after", async () => {
@@ -207,10 +211,7 @@ describe("an identity version received from elsewhere", () => {
     const later = await publish(root, { prior: first, at: 2_000 });
     const queryable = emptyQueryable();
     await tasksAt(queryable, 5).run(new ReceiveIdentityVersionTask(first));
-    const received = await signedIdentities.read(
-      new TaggedObject(new Blob(later.object.bytes), await blobsWithoutSchemasOf(later)),
-    );
-    await tasksAt(queryable, 6).run(new ReceiveIdentityVersionTask(received));
+    await tasksAt(queryable, 6).run(new ReceiveIdentityVersionTask(await receivedWithoutSchemas(later, queryable)));
 
     const person = await peopleIn(await readingOf(queryable)).personIdentifiedBy(first.identity.identifier);
     expect((await person?.current())?.link).toBe(later.link);
@@ -219,9 +220,7 @@ describe("an identity version received from elsewhere", () => {
   it("is not kept where it links to a blob that neither it nor the store holds", async () => {
     const later = await publish(root, { prior: await publish(root, { at: 1_000 }), at: 2_000 });
     const queryable = emptyQueryable();
-    const received = await signedIdentities.read(
-      new TaggedObject(new Blob(later.object.bytes), await blobsWithoutSchemasOf(later)),
-    );
+    const received = await receivedWithoutSchemas(later, queryable);
     await expect(tasksAt(queryable, 5).run(new ReceiveIdentityVersionTask(received))).rejects.toThrow(RefusedBatch);
     expect(await queryable.store.get(later.link)).toBeUndefined();
     expect(await versionsHeldIn(queryable, later)).toEqual([]);

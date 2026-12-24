@@ -1,13 +1,14 @@
 import {
   Blob,
   Closure,
+  ExtendedScope,
   encodeObject,
-  GivenBlobs,
   type Link,
   linkOf,
   ObjectValue,
   objectFormat,
   Reference,
+  type Scope,
   schemaRoot,
   TaggedObject,
   type ValueMap,
@@ -32,6 +33,8 @@ import {
 } from "../src/index.ts";
 import { SecretKey } from "../src/secret-key.ts";
 import { objectReading, readClosureBlobs, readFromClosureOf, schemes, sortedLinksOf } from "./fixtures.ts";
+
+const noBlobs: Scope = { get: async () => undefined };
 
 const { keys, secretKeys } = identityKit;
 const secret = new Uint8Array(32).fill(1);
@@ -79,10 +82,10 @@ describe("a Secret Key", () => {
     expect(verify(read.key, text, await read.signer.sign(text))).toBe(true);
   });
 
-  it("reads its key and its Secret of the reader its object is given with", async () => {
+  it("reads its key and its Secret of the scope its object is given with", async () => {
     const secretKey = secretKeys.encode(ed25519, secret);
-    const reader = new GivenBlobs(await readClosureBlobs(secretKey.object));
-    const read = await secretKeys.read(new TaggedObject(new Blob(secretKey.object.bytes), reader));
+    const scope = new ExtendedScope(noBlobs, await readClosureBlobs(secretKey.object));
+    const read = await secretKeys.read(new TaggedObject(new Blob(secretKey.object.bytes), scope));
     expect(read.key.link).toBe(secretKey.key.link);
     expect(verify(read.key, text, await read.signer.sign(text))).toBe(true);
   });

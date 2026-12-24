@@ -1,15 +1,6 @@
-import {
-  BareLink,
-  Blob,
-  digestOf,
-  GivenBlobs,
-  type Link,
-  ObjectValue,
-  objectFormat,
-  TaggedObject,
-} from "@estoc/object";
+import { BareLink, Blob, DecodedObject, digestOf, type Link, ObjectValue, objectFormat } from "@estoc/object";
 import { describe, expect, it } from "vitest";
-import { decodeBundle, encodeBundle } from "../src/index.ts";
+import { type Bundle, decodeBundle, encodeBundle } from "../src/index.ts";
 
 const bytesOf = (hex: string) => Uint8Array.from(Buffer.from(hex, "hex"));
 const hexOf = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
@@ -19,13 +10,12 @@ const hexOf = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
 const anything = new Blob(new TextEncoder().encode("Anything"));
 const hello = new Blob(objectFormat.encode(new ObjectValue(anything.link, { text: "hello" })));
 const image = new Blob(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-const root = new TaggedObject(
+const root = new DecodedObject(
   new Blob(
     objectFormat.encode(
       new ObjectValue(anything.link, { links: [new BareLink(hello.link), new BareLink(image.link)] }),
     ),
   ),
-  new GivenBlobs(),
 );
 const rootLink = root.link;
 const text = new Blob(new TextEncoder().encode('{"text":"hello"}'));
@@ -37,6 +27,7 @@ const helloHex = `5839${hexOf(hello.bytes)}`;
 const imageHex = `48${hexOf(image.bytes)}`;
 const rootAsBlobHex = `5883${rootHex}`;
 const decodeHex = (hex: string) => decodeBundle(bytesOf(hex));
+const blobIn = (bundle: Bundle, link: Link<unknown>) => bundle.blobs.find((blob) => blob.link === link);
 const linkHexOf = (link: Link<unknown>) => `da656f66215820${hexOf(digestOf(link))}`;
 const objectHexHolding = (dataHex: string) => `da656f663f82${linkHexOf(anything.link)}${dataHex}`;
 
@@ -50,17 +41,16 @@ describe("the file of a bundle", () => {
   it("reads back the same", async () => {
     const bundle = decodeBundle(encodeBundle(rootLink, [root, hello, image, anything]));
     expect(bundle.root).toEqual(root);
-    expect(bundle.link).toBe(rootLink);
+    expect(bundle.root.link).toBe(rootLink);
     expect(bundle.root.type).toBe(anything.link);
-    for (const blob of [root, hello, image, anything]) expect(await bundle.get(blob.link)).toEqual(blob);
-    expect([...bundle.blobs()]).toEqual([root, hello, image, anything]);
+    expect(bundle.blobs).toEqual([root, hello, image, anything]);
   });
 
   it("that carries no blob after its root is the bytes of that root, with its link", () => {
     const file = encodeBundle(rootLink, [root]);
     expect(file).toEqual(root.bytes);
-    expect(decodeBundle(file).link).toBe(rootLink);
-    expect([...decodeBundle(file).blobs()]).toEqual([root]);
+    expect(decodeBundle(file).root.link).toBe(rootLink);
+    expect(decodeBundle(file).blobs).toEqual([root]);
   });
 
   it.each<[number, string]>([
@@ -76,7 +66,7 @@ describe("the file of a bundle", () => {
     const file = encodeBundle(rootLink, [root, blob]);
     expect(hexOf(file.subarray(0, root.bytes.length + head.length / 2))).toBe(`${rootHex}${head}`);
     expect(file).toHaveLength(root.bytes.length + head.length / 2 + length);
-    expect(await decodeBundle(file).get(blob.link)).toEqual(blob);
+    expect(blobIn(decodeBundle(file), blob.link)).toEqual(blob);
   });
 
   it("is written with its root first, wherever it is among the blobs", () => {
@@ -95,21 +85,20 @@ describe("the file of a bundle", () => {
 
   it("reads with its blobs in any order", () => {
     const bundle = decodeHex(`${rootHex}${imageHex}${helloHex}`);
-    expect(bundle.link).toBe(rootLink);
-    expect([...bundle.blobs()]).toEqual([root, image, hello]);
+    expect(bundle.root.link).toBe(rootLink);
+    expect(bundle.blobs).toEqual([root, image, hello]);
   });
 
-  it("reads without blobs its root links to, which it does not get", async () => {
+  it("reads without blobs its root links to, which it does not hold", () => {
     const bundle = decodeHex(`${rootHex}${helloHex}`);
-    expect(await bundle.get(hello.link)).toEqual(hello);
-    expect(await bundle.get(image.link)).toBeUndefined();
+    expect(bundle.blobs).toEqual([root, hello]);
   });
 
   it("does not read the blobs after its root, so one that is no object is bytes as an image is", async () => {
     const cut = new Blob(hello.bytes.slice(0, -1));
     const bundle = decodeBundle(encodeBundle(rootLink, [root, text, cut]));
-    expect(await bundle.get(text.link)).toEqual(text);
-    expect(await bundle.get(cut.link)).toEqual(cut);
+    expect(blobIn(bundle, text.link)).toEqual(text);
+    expect(blobIn(bundle, cut.link)).toEqual(cut);
   });
 
   it.each<[string, string, string | RegExp]>([
@@ -155,7 +144,7 @@ describe("the file of a bundle", () => {
     ["a longer head", `5808${hexOf(image.bytes)}`],
     ["chunks", `5f${imageHex}ff`],
   ])("reads a blob written in %s as the bytes of its string", async (_, blobHex) => {
-    expect(await decodeHex(`${rootHex}${blobHex}`).get(image.link)).toEqual(image);
+    expect(blobIn(decodeHex(`${rootHex}${blobHex}`), image.link)).toEqual(image);
   });
 
   it.each([
@@ -164,15 +153,12 @@ describe("the file of a bundle", () => {
     ["an integer in a longer head", (link: string) => `821801${link}`],
     ["an integer equal to 2^53", (link: string) => `821b0020000000000000${link}`],
   ])("reads back a root whose data is %s, as it is written, with its blobs", async (_, dataHex) => {
-    const writtenRoot = new TaggedObject(
-      new Blob(bytesOf(objectHexHolding(dataHex(linkHexOf(image.link))))),
-      new GivenBlobs(),
-    );
+    const writtenRoot = new DecodedObject(new Blob(bytesOf(objectHexHolding(dataHex(linkHexOf(image.link))))));
     expect(writtenRoot.links).toEqual([anything.link, image.link]);
     const bundle = decodeBundle(encodeBundle(writtenRoot.link, [writtenRoot, image]));
     expect(bundle.root).toEqual(writtenRoot);
     expect(bundle.root.links).toEqual([anything.link, image.link]);
-    expect(await bundle.get(image.link)).toEqual(image);
+    expect(blobIn(bundle, image.link)).toEqual(image);
   });
 
   it.each<[string, Blob]>([

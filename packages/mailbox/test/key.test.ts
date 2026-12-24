@@ -19,9 +19,9 @@ describe("a mailbox key", () => {
   it("opens what was sealed to it to a bundle of the closure of the object, as many times as it arrives", async () => {
     const closure = await Closure.readFrom(root);
     for (const bundle of [await bob.open(ciphertext), await bob.open(ciphertext)]) {
-      expect(bundle.link).toBe(root.link);
-      expect(new Set(Array.from(bundle.blobs(), ({ link }) => link))).toEqual(new Set(closure.blobs.keys()));
-      expect(await bundle.get(blob.link)).toEqual(blob);
+      expect(bundle.root.link).toBe(root.link);
+      expect(new Set(bundle.blobs.map(({ link }) => link))).toEqual(new Set(closure.blobs.keys()));
+      expect(bundle.blobs.find(({ link }) => link === blob.link)).toEqual(blob);
     }
   });
 

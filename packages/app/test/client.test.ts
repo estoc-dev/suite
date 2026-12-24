@@ -1,3 +1,4 @@
+import { setImmediate } from "node:timers/promises";
 import { decodeBundle } from "@estoc/bundle";
 import { answerCalls, answerTo, type Channel } from "@estoc/channel";
 import {
@@ -17,12 +18,14 @@ import {
   type SchemaObject,
   type Scope,
   schemaRoot,
+  setOf,
   TaggedObject,
 } from "@estoc/object";
 import {
   ascending,
   committedBlobSchema,
   committedBlobs,
+  descending,
   heldBlobs,
   heldObjectSchema,
   NamedFunction,
@@ -34,8 +37,16 @@ import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { writtenObjectSchema, writtenObjectsOf } from "@estoc/task";
-import { assert, describe, expect, expectTypeOf, it } from "vitest";
-import { blobCall } from "../src/calls.ts";
+import { assert, describe, expect, expectTypeOf, it, onTestFinished } from "vitest";
+import {
+  actionSchema,
+  actionsCall,
+  actionTargetSchema,
+  blobsCall,
+  listSchema,
+  listsCall,
+  orderingFieldSchema,
+} from "../src/calls.ts";
 import {
   Client,
   heldLinkSchema,
@@ -542,13 +553,74 @@ describe("a client of a runtime", () => {
     await expect(snapshot.page("Nothing", 0, 1)).rejects.toThrow("there is no list named Nothing");
   });
 
-  it("is refused a blob that the runtime gives for a link that does not name it", async () => {
+  it("is given no blob for a link where the runtime answers with a blob that the link does not name", async () => {
     const [near, far] = channelEnds();
-    answerCalls(far, [answerTo(blobCall, async () => ({ bytes: image.bytes }))]);
-    await expect(new Client(near).readBlob(note.link)).rejects.toThrow(
-      `the blob given for ${note.link} is another blob`,
-    );
+    answerCalls(far, [answerTo(blobsCall, async () => ({ blobs: setOf([image.bytes]) }))]);
+    await expect(new Client(near).readBlob(note.link)).rejects.toThrow(new AbsentBlob(note.link).message);
   });
+
+  it("reads a blob the store holds that is asked for together with one it does not hold", async () => {
+    const client = clientOf(await queryableOfNote());
+    const absentLink = new Blob(new Uint8Array([1])).link;
+    const blobs = await Promise.all([client.get(absentLink), client.get(note.link)]);
+    expect(blobs.map((blob) => blob?.bytes)).toEqual([undefined, note.bytes]);
+  });
+
+  it.each([1, 20])(
+    "reads the %i rows of a page that the store holds by one call for the page and one for their blobs",
+    async (noteCount) => {
+      const notes = listOf(heldBlobs.rowsOf(noteSchema), "Notes", [descending("text")]);
+      const notesByText = Array.from({ length: noteCount }, (_, index) =>
+        encodeObject(noteSchema, { text: `note ${String(index).padStart(2, "0")}` }),
+      );
+      const queryable = emptyQueryable();
+      await queryable.store.commit({ roots: notesByText });
+      const [near, far] = channelEnds();
+      const sentCalls: Uint8Array[] = [];
+      new Runtime(queryable, appListing([notes])).serve(far);
+      const { rows } = await new Client(channelNoting(near, sentCalls)).snapshotAt(1).page("Notes", 0);
+      expect(rows.map(({ link }) => link)).toEqual(notesByText.toReversed().map(({ link }) => link));
+      expect(sentCalls).toHaveLength(2);
+    },
+  );
+
+  it.each(["lists", "actions"] as const)(
+    "fails %s() where the store fails to give what a description links to, and leaves no read of it to fail unhandled",
+    async (method) => {
+      const orderingField = encodeObject(orderingFieldSchema, { field: "text", isDescending: false });
+      const target = encodeObject(actionTargetSchema, { field: "image", schema: Reference.fromBlob(noteSchema) });
+      const list = encodeObject(listSchema, {
+        name: "Notes",
+        rows: Reference.fromBlob(noteSchema),
+        order: [Reference.fromBlob(orderingField)],
+      });
+      const action = encodeObject(actionSchema, {
+        request: Reference.fromBlob(noteSchema),
+        result: Reference.fromBlob(noteSchema),
+        targets: setOf([Reference.fromBlob(target)]),
+      });
+      const linksLeftToStore = new Set<Link<unknown>>([noteSchema.link, orderingField.link, target.link]);
+      const [near, far] = channelEnds();
+      answerCalls(
+        far,
+        [
+          answerTo(listsCall, async () => ({ lists: [Reference.fromBlob(list)] })),
+          answerTo(actionsCall, async () => ({ actions: [Reference.fromBlob(action)] })),
+          answerTo(blobsCall, async () => {
+            throw new Error("the store gave no blob");
+          }),
+        ],
+        { get: async () => undefined, isKnownToHold: (link) => linksLeftToStore.has(link) },
+      );
+      const unhandledRejections: unknown[] = [];
+      const keep = (reason: unknown) => unhandledRejections.push(reason);
+      process.on("unhandledRejection", keep);
+      onTestFinished(() => void process.off("unhandledRejection", keep));
+      await expect(new Client(near)[method]()).rejects.toThrow("the store gave no blob");
+      await setImmediate();
+      expect(unhandledRejections).toEqual([]);
+    },
+  );
 
   it("reads of the store a row of a page that the store holds and the reply does not attach", async () => {
     const notes = listOf(heldBlobs.rowsOf(noteSchema), "Notes", [ascending("text")]);

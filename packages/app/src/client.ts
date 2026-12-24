@@ -10,14 +10,16 @@ import {
   readObject,
   SchemaObject,
   type Scope,
+  setOf,
   type TaggedObject,
 } from "@estoc/object";
 import type { ActionOutcome } from "@estoc/task";
+import { BatchingScope } from "./batching-scope.ts";
 import {
   actionSchema,
   actionsCall,
   actionTargetSchema,
-  blobCall,
+  blobsCall,
   bundleFileCall,
   listSchema,
   listsCall,
@@ -49,14 +51,16 @@ export class Client implements Scope {
 
   constructor(channel: Channel) {
     const linksReadOfStore = new Set<Link<unknown>>();
-    this.#storeBlobs = {
-      get: async (link) => {
-        const { bytes } = (await this.#caller.call(blobCall, { digest: digestOf(link) })).data;
-        if (bytes === undefined) return undefined;
+    const storeScope = new BatchingScope(async (links) => {
+      const result = await this.#caller.call(blobsCall, { digests: setOf(Array.from(links, digestOf)) });
+      return result.data.blobs.map((bytes) => {
         const blob = new Blob(bytes);
         linksReadOfStore.add(blob.link);
         return blob;
-      },
+      });
+    });
+    this.#storeBlobs = {
+      get: (link) => storeScope.get(link),
       isKnownToHold: (link) => linksReadOfStore.has(link),
     };
     this.#caller = new Caller(channel, this.#storeBlobs);
@@ -83,14 +87,13 @@ export class Client implements Scope {
     return Promise.all(
       result.data.lists.map(async (reference) => {
         const list = new DataObject(await readObject(reference), listSchema);
-        const order = list.data.order.map(
-          async (field) => new DataObject(await readObject(field), orderingFieldSchema).data,
-        );
-        return {
-          name: list.data.name,
-          rowSchema: await readSchema(list.data.rows),
-          order: await Promise.all(order),
-        };
+        const [rowSchema, order] = await Promise.all([
+          readSchema(list.data.rows),
+          Promise.all(
+            list.data.order.map(async (field) => new DataObject(await readObject(field), orderingFieldSchema).data),
+          ),
+        ]);
+        return { name: list.data.name, rowSchema, order };
       }),
     );
   }
@@ -108,15 +111,17 @@ export class Client implements Scope {
     return Promise.all(
       result.data.actions.map(async (reference) => {
         const action = new DataObject(await readObject(reference), actionSchema);
-        const targets = action.data.targets.map(async (targetReference) => {
-          const target = new DataObject(await readObject(targetReference), actionTargetSchema);
-          return { field: target.data.field, schema: await readSchema(target.data.schema) };
-        });
-        return {
-          requestSchema: await readSchema(action.data.request),
-          resultSchema: await readSchema(action.data.result),
-          targets: await Promise.all(targets),
-        };
+        const [requestSchema, resultSchema, targets] = await Promise.all([
+          readSchema(action.data.request),
+          readSchema(action.data.result),
+          Promise.all(
+            action.data.targets.map(async (targetReference) => {
+              const target = new DataObject(await readObject(targetReference), actionTargetSchema);
+              return { field: target.data.field, schema: await readSchema(target.data.schema) };
+            }),
+          ),
+        ]);
+        return { requestSchema, resultSchema, targets };
       }),
     );
   }

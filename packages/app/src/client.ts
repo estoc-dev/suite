@@ -87,14 +87,13 @@ export class Client implements Scope {
     return Promise.all(
       result.data.lists.map(async (reference) => {
         const list = new DataObject(await readObject(reference), listSchema);
-        const order = list.data.order.map(
-          async (field) => new DataObject(await readObject(field), orderingFieldSchema).data,
-        );
-        return {
-          name: list.data.name,
-          rowSchema: await readSchema(list.data.rows),
-          order: await Promise.all(order),
-        };
+        const [rowSchema, order] = await Promise.all([
+          readSchema(list.data.rows),
+          Promise.all(
+            list.data.order.map(async (field) => new DataObject(await readObject(field), orderingFieldSchema).data),
+          ),
+        ]);
+        return { name: list.data.name, rowSchema, order };
       }),
     );
   }
@@ -112,15 +111,17 @@ export class Client implements Scope {
     return Promise.all(
       result.data.actions.map(async (reference) => {
         const action = new DataObject(await readObject(reference), actionSchema);
-        const targets = action.data.targets.map(async (targetReference) => {
-          const target = new DataObject(await readObject(targetReference), actionTargetSchema);
-          return { field: target.data.field, schema: await readSchema(target.data.schema) };
-        });
-        return {
-          requestSchema: await readSchema(action.data.request),
-          resultSchema: await readSchema(action.data.result),
-          targets: await Promise.all(targets),
-        };
+        const [requestSchema, resultSchema, targets] = await Promise.all([
+          readSchema(action.data.request),
+          readSchema(action.data.result),
+          Promise.all(
+            action.data.targets.map(async (targetReference) => {
+              const target = new DataObject(await readObject(targetReference), actionTargetSchema);
+              return { field: target.data.field, schema: await readSchema(target.data.schema) };
+            }),
+          ),
+        ]);
+        return { requestSchema, resultSchema, targets };
       }),
     );
   }

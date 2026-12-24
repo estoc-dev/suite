@@ -6,9 +6,8 @@ interface Batch {
 }
 
 /**
- * why: a batch takes the gets made before a microtask runs and answers them together, since what reads the
- * blobs that one object links to makes its gets together, and gets that are answered together make their
- * next gets together as well.
+ * why: a batch takes the gets made before a microtask runs, since what reads the rows of a page makes a get
+ * for each row before it waits for one of them.
  */
 export class BatchingScope implements Scope {
   readonly #readBatch: (links: ReadonlySet<Link<unknown>>) => Promise<Iterable<Blob>>;
@@ -20,12 +19,12 @@ export class BatchingScope implements Scope {
   }
 
   async get(link: Link<unknown>): Promise<Blob | undefined> {
-    this.#openBatch ??= this.#openedBatch();
+    this.#openBatch ??= this.#startBatch();
     this.#openBatch.links.add(link);
     return (await this.#openBatch.blobs).get(link);
   }
 
-  #openedBatch(): Batch {
+  #startBatch(): Batch {
     const links = new Set<Link<unknown>>();
     const blobs = Promise.resolve().then(async () => {
       this.#openBatch = undefined;

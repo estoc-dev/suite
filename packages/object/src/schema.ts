@@ -1,3 +1,4 @@
+import { DecodedObject } from "./decoded-object.ts";
 import {
   type DataOfFields,
   type FieldValues,
@@ -6,15 +7,16 @@ import {
   rootText,
   type SchemaDocument,
 } from "./document.ts";
-import { Blob, type Link } from "./link.ts";
+import type { Blob, Link } from "./link.ts";
 import { DataObject, fieldsWrittenTo, type MisfitObject, misfitOf } from "./object.ts";
 import { objectFormat } from "./object-format.ts";
+import { PlainBlob } from "./plain-blob.ts";
 import { describeProblems, type Problem } from "./problem.ts";
 import { emptyScope } from "./scope.ts";
 import { bindHeldBlobs, blobsByLink, TaggedObject } from "./tagged-object.ts";
 import { ObjectValue, type ValueMap } from "./value.ts";
 
-class SchemaRoot extends Blob {
+class SchemaRoot extends PlainBlob {
   readonly title = rootText;
 
   checkObject(object: TaggedObject): SchemaObject | MisfitObject {
@@ -79,5 +81,5 @@ type NamedFields<F> = { readonly [N in keyof F as N extends number ? `${N}` : N]
 export function encodeSchema<const D extends SchemaDocument>(
   document: D,
 ): SchemaObject<{ readonly title: D["title"]; readonly fields: NamedFields<D["fields"]> }> {
-  return new SchemaObject(new Blob(objectFormat.encode(new ObjectValue(schemaRoot.link, document))));
+  return new SchemaObject(new DecodedObject(objectFormat.encode(new ObjectValue(schemaRoot.link, document))));
 }

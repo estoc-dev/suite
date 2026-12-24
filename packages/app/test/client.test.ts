@@ -3,16 +3,18 @@ import { decodeBundle } from "@estoc/bundle";
 import { answerCalls, answerTo, type Channel } from "@estoc/channel";
 import {
   AbsentBlob,
-  Blob,
+  type Blob,
   Closure,
   DataObject,
   type DataOf,
+  DecodedObject,
   ExtendedScope,
   encodeObject,
   type Link,
   ObjectValue,
   objectFitting,
   objectFormat,
+  PlainBlob,
   Reference,
   readObject,
   type SchemaObject,
@@ -137,7 +139,7 @@ describe("a client of a runtime", () => {
     const client = clientOf(await queryableOfNote());
     expect((await client.readBlob(note.link)).bytes).toEqual(note.bytes);
     expect(await client.readBlob(image.link)).toEqual(image);
-    const absent = new Blob(new Uint8Array([1])).link;
+    const absent = new PlainBlob(new Uint8Array([1])).link;
     await expect(client.readBlob(absent)).rejects.toThrow(new AbsentBlob(absent).message);
   });
 
@@ -475,7 +477,7 @@ describe("a client of a runtime", () => {
     const queryable = await queryableOfNote();
     const float = { title: "Float", fields: { value: { type: "float" } } };
     const misfit = new TaggedObject(
-      new Blob(objectFormat.encode(new ObjectValue(schemaRoot.link, float))),
+      new DecodedObject(objectFormat.encode(new ObjectValue(schemaRoot.link, float))),
       new ExtendedScope(noBlobs, [schemaRoot]),
     );
     await queryable.store.commit({ roots: [misfit] });
@@ -486,7 +488,7 @@ describe("a client of a runtime", () => {
   it("reads the objects held that fit a schema, and leaves out those written to it that do not", async () => {
     const queryable = await queryableOfNote();
     const misfit = new TaggedObject(
-      new Blob(objectFormat.encode(new ObjectValue(noteSchema.link, { text: 7 }))),
+      new DecodedObject(objectFormat.encode(new ObjectValue(noteSchema.link, { text: 7 }))),
       new ExtendedScope(noBlobs, [noteSchema, schemaRoot]),
     );
     await queryable.store.commit({ roots: [misfit] });
@@ -561,7 +563,7 @@ describe("a client of a runtime", () => {
 
   it("reads a blob the store holds that is asked for together with one it does not hold", async () => {
     const client = clientOf(await queryableOfNote());
-    const absentLink = new Blob(new Uint8Array([1])).link;
+    const absentLink = new PlainBlob(new Uint8Array([1])).link;
     const blobs = await Promise.all([client.get(absentLink), client.get(note.link)]);
     expect(blobs.map((blob) => blob?.bytes)).toEqual([undefined, note.bytes]);
   });

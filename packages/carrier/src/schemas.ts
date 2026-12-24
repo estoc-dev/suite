@@ -1,5 +1,6 @@
-import { Blob, type DataOf, type Link } from "@estoc/object";
+import { type DataOf, type Link, linkOf } from "@estoc/object";
 import { integer, schema, string } from "@estoc/schema";
+import { sha256 } from "@noble/hashes/sha2.js";
 
 export const originSchema = schema("Origin", { origin: string() });
 
@@ -15,6 +16,6 @@ export type MailboxOfferData = DataOf<typeof mailboxOfferSchema>;
 export type MailboxTerms = Omit<MailboxOfferData, "origin">;
 
 export function computeCiphertextLink(ciphertext: Uint8Array): Link<Uint8Array> {
-  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the link is that of a blob of the ciphertext, which the type of `Blob` does not carry.
-  return new Blob(ciphertext).link as Link<Uint8Array>;
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the link is of the ciphertext, which the type that `linkOf` gives does not carry.
+  return linkOf(sha256(ciphertext)) as Link<Uint8Array>;
 }

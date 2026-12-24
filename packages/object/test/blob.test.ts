@@ -1,11 +1,21 @@
 import { createHash } from "node:crypto";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { AbsentBlob, Blob, blobAt, ExtendedScope, type Link, readBlob, type Scope } from "../src/index.ts";
+import {
+  AbsentBlob,
+  type Blob,
+  blobAt,
+  decodeBlob,
+  ExtendedScope,
+  type Link,
+  PlainBlob,
+  readBlob,
+  type Scope,
+} from "../src/index.ts";
 
 const noBlobs: Scope = { get: async () => undefined };
 
-const blob = new Blob(new TextEncoder().encode("a blob"));
-const other = new Blob(new TextEncoder().encode("another"));
+const blob = new PlainBlob(new TextEncoder().encode("a blob"));
+const other = new PlainBlob(new TextEncoder().encode("another"));
 
 describe("a blob", () => {
   it("is linked by the SHA-256 of its bytes", () => {
@@ -37,7 +47,7 @@ describe("the blob at a link", () => {
 });
 
 describe("a scope extended with blobs", () => {
-  const sameBytes = new Blob(blob.bytes);
+  const sameBytes = decodeBlob(blob.bytes);
 
   it("gives each of the blobs for its link, and does not ask the scope for it", async () => {
     const scope = new ExtendedScope(new ExtendedScope(noBlobs, [sameBytes]), [blob]);

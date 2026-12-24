@@ -1,6 +1,7 @@
 import {
-  Blob,
   Closure,
+  DecodedObject,
+  decodeBlob,
   ExtendedScope,
   encodeObject,
   type Link,
@@ -40,7 +41,7 @@ const { keys, secretKeys } = identityKit;
 const secret = new Uint8Array(32).fill(1);
 const text = SigningText.fromIdentity(linkOf(new Uint8Array(32).fill(7)));
 const encodeBlob = (schema: Link<unknown>, data: ValueMap) =>
-  new Blob(objectFormat.encode(new ObjectValue(schema, data)));
+  new DecodedObject(objectFormat.encode(new ObjectValue(schema, data)));
 const heldSecret = encodeObject(secretSchema, { bytes: secret });
 const secretBlobs = [heldSecret, secretSchema, schemaRoot];
 
@@ -85,7 +86,7 @@ describe("a Secret Key", () => {
   it("reads its key and its Secret of the scope its object is given with", async () => {
     const secretKey = secretKeys.encode(ed25519, secret);
     const scope = new ExtendedScope(noBlobs, await readClosureBlobs(secretKey.object));
-    const read = await secretKeys.read(new TaggedObject(new Blob(secretKey.object.bytes), scope));
+    const read = await secretKeys.read(new TaggedObject(decodeBlob(secretKey.object.bytes), scope));
     expect(read.key.link).toBe(secretKey.key.link);
     expect(verify(read.key, text, await read.signer.sign(text))).toBe(true);
   });

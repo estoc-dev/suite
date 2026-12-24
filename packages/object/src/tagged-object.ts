@@ -1,4 +1,4 @@
-import { DecodedObject, tryDecodeObject } from "./decoded-object.ts";
+import { DecodedObject } from "./decoded-object.ts";
 import type { Blob, Link } from "./link.ts";
 import { AbsentBlob, blobAt, type Scope } from "./scope.ts";
 
@@ -30,7 +30,7 @@ export class TaggedObject extends DecodedObject {
   #heldBlobs: BlobsByLink = noHeldBlobs;
 
   constructor(source: Blob, scope: Scope) {
-    super(source);
+    super(source.bytes);
     this.#scope = scope;
   }
 
@@ -51,8 +51,7 @@ export class TaggedObject extends DecodedObject {
 }
 
 function taggedBlob(blob: Blob, scope: Scope): Blob {
-  const object = tryDecodeObject(blob);
-  return object === undefined ? blob : new TaggedObject(object, scope);
+  return blob instanceof DecodedObject ? new TaggedObject(blob, scope) : blob;
 }
 
 export async function resolveBlob(

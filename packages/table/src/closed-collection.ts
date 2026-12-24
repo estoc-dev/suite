@@ -1,4 +1,4 @@
-import { type Blob, type Link, schemaRoot, tryDecodeObject } from "@estoc/object";
+import { type Blob, DecodedObject, type Link, schemaRoot } from "@estoc/object";
 import { type Blobs, type Grouping, isGrouping, isRows } from "@estoc/query";
 import { blobsAtRevision } from "@estoc/store";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
@@ -76,7 +76,7 @@ export class ClosedCollection<C extends Blobs = Blobs> {
 
   #sqlAvailableLinks(linksOfHeld: Sql): Sql {
     const linksOfSchemas = this.#schemas.flatMap((schema) =>
-      (tryDecodeObject(schema)?.links ?? []).map((link) => sql`VALUES (${schema.link}, ${link})`),
+      (schema instanceof DecodedObject ? schema.links : []).map((link) => sql`VALUES (${schema.link}, ${link})`),
     );
     const linksOfBlobs = this.#blobsLinking.map((blobs) => sqlLinksHeldIn(sql`(${blobs})`));
     return joined([sql`SELECT object, link FROM ${linksOfHeld}`, ...linksOfSchemas, ...linksOfBlobs], " UNION ");

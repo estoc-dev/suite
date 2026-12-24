@@ -1,7 +1,15 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Blob, type DataOf, encodeObject, Reference, type SchemaObject, schemaRoot } from "@estoc/object";
+import {
+  type Blob,
+  type DataOf,
+  encodeObject,
+  PlainBlob,
+  Reference,
+  type SchemaObject,
+  schemaRoot,
+} from "@estoc/object";
 import { FunctionTable, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
@@ -11,7 +19,7 @@ import { onTestFinished } from "vitest";
 import { explorerApp } from "../src/app.ts";
 
 export const noteSchema = schema("Note", { text: string(), image: optional(link()) });
-export const image = new Blob(new TextEncoder().encode("not an object"));
+export const image = new PlainBlob(new TextEncoder().encode("not an object"));
 export const note = encodeObject(noteSchema, { text: "with an image", image: Reference.fromBlob(image) });
 
 export const noteBlobs: readonly Blob[] = [schemaRoot, noteSchema, image, note];

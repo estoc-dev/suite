@@ -1,7 +1,7 @@
 import {
   AbsentBlob,
-  Blob,
   DecodedObject,
+  decodeBlob,
   ExtendedScope,
   encodeObject,
   ObjectValue,
@@ -64,7 +64,7 @@ describe("the rendering of a blob by renderers", () => {
   it("reads what an object links to, and what the renderer embeds, of the scope the object is read of", async () => {
     const scope = new ExtendedScope(
       noBlobs,
-      [note, reply, noteSchema, replySchema, schemaRoot].map(({ bytes }) => new Blob(bytes)),
+      [note, reply, noteSchema, replySchema, schemaRoot].map(({ bytes }) => decodeBlob(bytes)),
     );
     const read = await readObject(new Reference(note.link, scope));
     expect((await renderers.readRendering(read)).reading).toEqual({
@@ -98,8 +98,8 @@ describe("the rendering of a blob by renderers", () => {
   });
 
   it("is unread, with why, where the data does not fit the schema of its renderer", async () => {
-    const misfit = new Blob(objectFormat.encode(new ObjectValue(noteSchema.link, { text: 7 })));
-    const object = objectWithBlobs(new DecodedObject(misfit), noteSchema, schemaRoot);
+    const misfit = new DecodedObject(objectFormat.encode(new ObjectValue(noteSchema.link, { text: 7 })));
+    const object = objectWithBlobs(misfit, noteSchema, schemaRoot);
     expect((await renderers.readRendering(object)).reading).toEqual({
       kind: "unread",
       renderer: noteRenderer,

@@ -1,8 +1,8 @@
-import { Blob } from "@estoc/object";
+import { PlainBlob } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { type Address, fragmentOf, parseAddress, parseFragment } from "../src/address.ts";
 
-const { link } = new Blob(Uint8Array.of(1));
+const { link } = new PlainBlob(Uint8Array.of(1));
 const bundleUrl = "https://example.com/a%23b.eof?tag=C%26D";
 
 describe("the fragment of an address", () => {

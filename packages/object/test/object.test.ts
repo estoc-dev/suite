@@ -4,11 +4,12 @@ import { assert, describe, expect, expectTypeOf, it, test } from "vitest";
 import {
   AbsentBlob,
   type BareLink,
-  Blob,
+  type Blob,
   Closure,
   checkObject,
   DataObject,
   DecodedObject,
+  decodeBlob,
   ExtendedScope,
   encodeObject,
   encodeSchema,
@@ -19,6 +20,7 @@ import {
   objectFitting,
   objectFormat,
   objectNaming,
+  PlainBlob,
   Reference,
   readObject,
   SchemaObject,
@@ -26,7 +28,6 @@ import {
   schemaRoot,
   setOf,
   TaggedObject,
-  tryDecodeObject,
   type ValueMap,
 } from "../src/index.ts";
 import { documentHolding, schemaTaking } from "./documents.ts";
@@ -55,7 +56,7 @@ const namedSchema = encodeSchema({
 const greeting = { audience: "https://app.estoc.dev", nonce: "6f1c" };
 const scopeOf = (...blobs: Blob[]) => new ExtendedScope(noBlobs, blobs);
 const bytesOfObject = (schema: SchemaObject, data: ValueMap) =>
-  new Blob(objectFormat.encode(new ObjectValue(schema.link, data)));
+  new DecodedObject(objectFormat.encode(new ObjectValue(schema.link, data)));
 const readingNothing = (blob: Blob) => new TaggedObject(blob, scopeOf());
 const scopeNotAsked: Scope = {
   async get(link) {
@@ -63,10 +64,10 @@ const scopeNotAsked: Scope = {
   },
 };
 const malformed: [string, Blob][] = [
-  ["of no bytes", new Blob(new Uint8Array())],
-  ["that is a map under no tag", new Blob(hexToBytes("a0"))],
-  ["that is a link alone", new Blob(hexToBytes(`da656f66215820${texts.link.slice("sha256:".length)}`))],
-  ["written in JSON", new Blob(new TextEncoder().encode(`{"$schema":{"$link":"${texts.link}"},"v":1}`))],
+  ["of no bytes", new PlainBlob(new Uint8Array())],
+  ["that is a map under no tag", decodeBlob(hexToBytes("a0"))],
+  ["that is a link alone", decodeBlob(hexToBytes(`da656f66215820${texts.link.slice("sha256:".length)}`))],
+  ["written in JSON", new PlainBlob(new TextEncoder().encode(`{"$schema":{"$link":"${texts.link}"},"v":1}`))],
 ];
 
 describe("an object", () => {
@@ -137,7 +138,7 @@ describe("an object", () => {
       readonly title: "Receipt";
       readonly fields: { readonly login: LinkItem<SchemaObject> };
     }> = new SchemaObject(encodeSchema({ title: "Receipt", fields: { login: { type: "link" } } }));
-    const anything = new Blob(Uint8Array.of(1));
+    const anything = new PlainBlob(Uint8Array.of(1));
     encodeObject(receipt, { login: Reference.fromBlob(login) });
     // @ts-expect-error: the link of `login` is typed to a schema.
     encodeObject(receipt, { login: Reference.fromBlob(anything) });
@@ -160,7 +161,7 @@ describe("what a blob decodes to", () => {
     const pointing = encodeObject(pointer, {
       to: Reference.fromBlob(new TaggedObject(blob, scopeOf(login, schemaRoot))),
     });
-    expect(tryDecodeObject(blob)?.type).toBe(login.link);
+    expect(blob.type).toBe(login.link);
     expect(new DataObject(readingNothing(blob), login).data).toEqual(data);
     expect(new DataObject(await readObject(pointing.data.to), login).data).toEqual(data);
   });
@@ -174,31 +175,47 @@ describe("what a blob decodes to", () => {
 
 describe("a decoded object", () => {
   it("is read without the schema its type names, whether or not the data fits it", () => {
-    expect(new DecodedObject(new Blob(encodeObject(login, greeting).bytes)).type).toBe(login.link);
-    expect(new DecodedObject(bytesOfObject(login, { v: 1 })).type).toBe(login.link);
+    expect(new DecodedObject(encodeObject(login, greeting).bytes).type).toBe(login.link);
+    expect(bytesOfObject(login, { v: 1 }).type).toBe(login.link);
   });
 
   it.each(malformed)("is not read from a blob %s", (_, blob) => {
-    expect(() => new DecodedObject(blob)).toThrow();
-    expect(tryDecodeObject(blob)).toBeUndefined();
+    expect(() => new DecodedObject(blob.bytes)).toThrow();
   });
 
   it("is read from data that is not a map, though no schema reads it", () => {
-    const blob = new Blob(hexToBytes(`da656f663f82da656f66215820${login.link.slice("sha256:".length)}f93c00`));
+    const blob = new DecodedObject(hexToBytes(`da656f663f82da656f66215820${login.link.slice("sha256:".length)}f93c00`));
     const object = readingNothing(blob);
-    expect(new DecodedObject(blob).links).toEqual([login.link]);
+    expect(blob.links).toEqual([login.link]);
     expect(() => new DataObject(object, login)).toThrow(/map of its fields/);
     expect(objectFitting(object, login)).toBeUndefined();
   });
 
   it("has as its links its type and then each link in its data", () => {
     const object = encodeObject(namedSchema, { $schema: "named", schema: Reference.fromBlob(login) });
-    expect(new DecodedObject(new Blob(object.bytes)).links).toEqual([namedSchema.link, login.link]);
+    expect(new DecodedObject(object.bytes).links).toEqual([namedSchema.link, login.link]);
+  });
+});
+
+describe("the blob decoded of bytes", () => {
+  it("is a decoded object that reads nothing of what it links to, where the bytes are an object", () => {
+    const blob = decodeBlob(encodeObject(login, greeting).bytes);
+    assert.instanceOf(blob, DecodedObject);
+    expect(blob).not.toBeInstanceOf(TaggedObject);
+    expect(blob.type).toBe(login.link);
   });
 
-  it("is the object itself where it is asked of one", () => {
-    const object = encodeObject(login, greeting);
-    expect(tryDecodeObject(object)).toBe(object);
+  it.each(malformed)("is a plain blob where the bytes are those of a blob %s", (_, { bytes, link }) => {
+    const blob = decodeBlob(bytes);
+    expect(blob).toBeInstanceOf(PlainBlob);
+    expect(blob.link).toBe(link);
+  });
+});
+
+describe("a plain blob", () => {
+  it("is refused of the bytes of an object", () => {
+    const { bytes, link } = encodeObject(login, greeting);
+    expect(() => new PlainBlob(bytes)).toThrow(`${link} is an object, not a plain blob`);
   });
 });
 
@@ -212,7 +229,7 @@ describe("a tagged object", () => {
     const malformedObject = checkObject(blob);
     assert.instanceOf(malformedObject, MalformedObject);
     expect(malformedObject.blob).toBe(blob);
-    expect(() => new DecodedObject(blob)).toThrow(malformedObject.reason);
+    expect(() => new DecodedObject(blob.bytes)).toThrow(malformedObject.reason);
   });
 
   it("is given as it is when checked", () => {
@@ -222,8 +239,8 @@ describe("a tagged object", () => {
 
   it("is refused when checked of bytes that are an object and read nothing of what it links to", () => {
     const { bytes, link } = encodeObject(login, greeting);
-    expect(() => checkObject(new Blob(bytes))).toThrow(`${link} is an object, and is given as bytes`);
-    expect(() => objectFitting(new Blob(bytes), login)).toThrow(`${link} is an object, and is given as bytes`);
+    expect(() => checkObject(decodeBlob(bytes))).toThrow(`${link} is an object, and is given as bytes`);
+    expect(() => objectFitting(decodeBlob(bytes), login)).toThrow(`${link} is an object, and is given as bytes`);
   });
 });
 
@@ -235,16 +252,13 @@ describe("a reference made of a blob", () => {
   });
 
   it("is, to the compiler, a reference to what the link of the blob is to", () => {
-    const photo = new Blob(Uint8Array.of(1));
+    const photo = new PlainBlob(Uint8Array.of(1));
     expectTypeOf(Reference.fromBlob(object)).toEqualTypeOf<Reference<typeof object>>();
     expectTypeOf(Reference.fromBlob(photo)).toEqualTypeOf<Reference<unknown>>();
   });
 
   it("is refused of bytes that are an object and read nothing of what it links to", () => {
-    expect(() => Reference.fromBlob(new Blob(object.bytes))).toThrow(
-      `${object.link} is an object, and is given as bytes`,
-    );
-    expect(() => Reference.fromBlob(new DecodedObject(new Blob(object.bytes)))).toThrow(
+    expect(() => Reference.fromBlob(decodeBlob(object.bytes))).toThrow(
       `${object.link} is an object, and is given as bytes`,
     );
   });
@@ -267,10 +281,10 @@ describe("a reference", () => {
 describe("what an object links to", () => {
   const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
   const pair = encodeSchema({ title: "Pair", fields: { a: { type: "link" }, b: { type: "link" } } });
-  const photo = new Blob(Uint8Array.of(0x89, 0x50, 0x4e, 0x47));
+  const photo = new PlainBlob(Uint8Array.of(0x89, 0x50, 0x4e, 0x47));
   const inner = encodeObject(pointer, { to: Reference.fromBlob(photo) });
   const outer = encodeObject(pointer, { to: Reference.fromBlob(inner) });
-  const plainBlobsOf = (...blobs: Blob[]) => scopeOf(...blobs.map((blob) => new Blob(blob.bytes)));
+  const plainBlobsOf = (...blobs: Blob[]) => scopeOf(...blobs.map((blob) => decodeBlob(blob.bytes)));
 
   it("is read of an object encoded with references made of blobs, and of each object among them in turn, with nothing else given", async () => {
     const innerRead = await outer.readLinkedBlob(inner.link);
@@ -285,12 +299,12 @@ describe("what an object links to", () => {
     assert.instanceOf(schemaRead, TaggedObject);
     expect(await schemaRead.readLinkedBlob(schemaRoot.link)).toBe(schemaRoot);
     expect(await pointer.readLinkedBlob(schemaRoot.link)).toBe(schemaRoot);
-    const schemaOfBytes = new SchemaObject(new Blob(pointer.bytes));
+    const schemaOfBytes = new SchemaObject(decodeBlob(pointer.bytes));
     expect(await schemaOfBytes.readLinkedBlob(schemaRoot.link)).toBe(schemaRoot);
   });
 
   it("holds the schema that an object is read by, where the object it is made of reads nothing", async () => {
-    const outerRead = new DataObject(readingNothing(new Blob(outer.bytes)), pointer);
+    const outerRead = new DataObject(readingNothing(decodeBlob(outer.bytes)), pointer);
     const schemaRead = await outerRead.readLinkedBlob(pointer.link);
     expect(schemaRead.link).toBe(pointer.link);
     assert.instanceOf(schemaRead, TaggedObject);
@@ -314,7 +328,7 @@ describe("what an object links to", () => {
   });
 
   it("is read of the scope of the field that links to it, where two fields read of two scopes", async () => {
-    const text = new Blob(new TextEncoder().encode("a caption"));
+    const text = new PlainBlob(new TextEncoder().encode("a caption"));
     const captioned = encodeObject(pair, {
       a: new Reference(inner.link, plainBlobsOf(inner, photo, pointer, schemaRoot)),
       b: new Reference(text.link, scopeOf(text)),
@@ -409,7 +423,7 @@ describe("what an object links to", () => {
 describe("what a reference reads", () => {
   const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
   const pair = encodeSchema({ title: "Pair", fields: { a: { type: "link" }, b: { type: "link" } } });
-  const [left, right] = [new Blob(Uint8Array.of(1)), new Blob(Uint8Array.of(2))];
+  const [left, right] = [new PlainBlob(Uint8Array.of(1)), new PlainBlob(Uint8Array.of(2))];
   const inner = encodeObject(pair, { a: Reference.fromBlob(left), b: Reference.fromBlob(right) });
   const outer = encodeObject(pointer, { to: Reference.fromBlob(inner) });
 
@@ -425,7 +439,7 @@ describe("what a reference reads", () => {
   });
 
   it("is what the scope it is given holds, read of that scope in turn", async () => {
-    const scope = scopeOf(new Blob(inner.bytes), left, right, pair, schemaRoot);
+    const scope = scopeOf(decodeBlob(inner.bytes), left, right, pair, schemaRoot);
     const innerRead = await new Reference(inner.link, scope).read();
     assert.instanceOf(innerRead, TaggedObject);
     expect(await innerRead.readLinkedBlob(left.link)).toBe(left);
@@ -445,13 +459,13 @@ describe("what a reference reads", () => {
       "first",
       [
         Reference.fromBlob(inner),
-        new Reference(inner.link, scopeOf(new Blob(inner.bytes), left, right, pair, schemaRoot)),
+        new Reference(inner.link, scopeOf(decodeBlob(inner.bytes), left, right, pair, schemaRoot)),
       ],
     ],
     [
       "last",
       [
-        new Reference(inner.link, scopeOf(new Blob(inner.bytes), left, right, pair, schemaRoot)),
+        new Reference(inner.link, scopeOf(decodeBlob(inner.bytes), left, right, pair, schemaRoot)),
         Reference.fromBlob(inner),
       ],
     ],
@@ -476,7 +490,7 @@ describe("what a reference reads", () => {
 
 describe("the links read of the data of an object", () => {
   const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
-  const photo = new Blob(Uint8Array.of(0x89, 0x50, 0x4e, 0x47));
+  const photo = new PlainBlob(Uint8Array.of(0x89, 0x50, 0x4e, 0x47));
   const inner = encodeObject(pointer, { to: Reference.fromBlob(photo) });
   const outer = encodeObject(pointer, { to: Reference.fromBlob(inner) });
 
@@ -494,7 +508,7 @@ describe("the links read of the data of an object", () => {
 
   it("read what the object was read of, where the object is read of a scope", async () => {
     const outerRead = new DataObject(
-      new TaggedObject(new Blob(outer.bytes), scopeOf(inner, photo, pointer, schemaRoot)),
+      new TaggedObject(decodeBlob(outer.bytes), scopeOf(inner, photo, pointer, schemaRoot)),
       pointer,
     );
     const written = encodeObject(pointer, { to: outerRead.data.to });
@@ -512,7 +526,7 @@ describe("the links read of the data of an object", () => {
 });
 
 describe("the tag of an object", () => {
-  const tagged = (hex: string) => new Blob(hexToBytes(`da656f663f${hex}`));
+  const tagged = (hex: string) => decodeBlob(hexToBytes(`da656f663f${hex}`));
 
   it("starts the blob of an object", () => {
     expect(hasObjectTag(encodeObject(login, greeting))).toBe(true);
@@ -521,18 +535,18 @@ describe("the tag of an object", () => {
   it.each([
     ["holds no type", tagged("80")],
     ["is cut short", tagged("82")],
-    ["is followed by another item", new Blob(Uint8Array.of(...encodeObject(login, greeting).bytes, 0))],
+    ["is followed by another item", new PlainBlob(Uint8Array.of(...encodeObject(login, greeting).bytes, 0))],
   ])("starts a blob that is malformed, as what is under it %s", (_, blob) => {
     expect(hasObjectTag(blob)).toBe(true);
     expect(checkObject(blob)).toBeInstanceOf(MalformedObject);
   });
 
-  it.each([...malformed, ["that is the number of the tag under no tag", new Blob(hexToBytes("1a656f663f"))] as const])(
-    "does not start a blob %s",
-    (_, blob) => {
-      expect(hasObjectTag(blob)).toBe(false);
-    },
-  );
+  it.each([
+    ...malformed,
+    ["that is the number of the tag under no tag", decodeBlob(hexToBytes("1a656f663f"))] as const,
+  ])("does not start a blob %s", (_, blob) => {
+    expect(hasObjectTag(blob)).toBe(false);
+  });
 });
 
 describe("the object that names a schema", () => {
@@ -571,6 +585,6 @@ describe("the object that fits a schema", () => {
 
 test("an object read with a schema decoded from the same bytes keeps its link", () => {
   const object = encodeObject(login, greeting);
-  const schema = new SchemaObject(new Blob(login.bytes));
+  const schema = new SchemaObject(decodeBlob(login.bytes));
   expect(new DataObject(object, schema).link).toBe(object.link);
 });

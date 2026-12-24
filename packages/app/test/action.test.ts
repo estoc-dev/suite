@@ -1,8 +1,8 @@
 import { ed25519, identityKit } from "@estoc/identity";
 import { generateKey } from "@estoc/keyring";
 import {
-  Blob,
   DataObject,
+  DecodedObject,
   ExtendedScope,
   encodeObject,
   ObjectValue,
@@ -142,7 +142,7 @@ describe("a client of a runtime that is given actions", () => {
   it("is refused a request whose data its schema refuses, and nothing is recorded", async () => {
     const client = clientOf(emptyQueryable(), appListing([], [listedAction(generateKey)]));
     const { requestSchema } = generateKey;
-    const blob = new Blob(objectFormat.encode(new ObjectValue(requestSchema.link, { scheme: 25519 })));
+    const blob = new DecodedObject(objectFormat.encode(new ObjectValue(requestSchema.link, { scheme: 25519 })));
     const request = new TaggedObject(blob, new ExtendedScope(noBlobs, [requestSchema, schemaRoot]));
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: a caller outside TypeScript can send data that the action's schema refuses.
     await expect(client.performEncoded(request as DataObject)).rejects.toThrow('["scheme"]: not a string');

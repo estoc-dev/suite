@@ -1,4 +1,4 @@
-import { type Blob, type DataObject, encodeObject, Reference, type TaggedObject, tryDecodeObject } from "@estoc/object";
+import { type Blob, type DataObject, DecodedObject, encodeObject, Reference, type TaggedObject } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 
 /**
@@ -14,5 +14,5 @@ export function recordOf(statement: TaggedObject): RecordObject {
 }
 
 export function isRecord(blob: Blob): boolean {
-  return tryDecodeObject(blob)?.type === recordSchema.link;
+  return blob instanceof DecodedObject && blob.type === recordSchema.link;
 }

@@ -1,7 +1,8 @@
 import { runInNewContext } from "node:vm";
 import {
-  Blob,
+  type Blob,
   type DataObject,
+  decodeBlob,
   encodeObject,
   type Link,
   Reference,
@@ -151,7 +152,7 @@ describe("an action performed in the tasks of a store", () => {
 
   it("gives no commit of a batch the store refused", async () => {
     const addAfterRefusal = actionOver(addCard.requestSchema, addCard.resultSchema, async ({ name }, tasks) => {
-      const cardReadingNothing = new TaggedObject(new Blob(card("absent").bytes), noBlobs);
+      const cardReadingNothing = new TaggedObject(decodeBlob(card("absent").bytes), noBlobs);
       await expect(tasks.run(taskProposing({ roots: [cardReadingNothing] }))).rejects.toThrow(RefusedBatch);
       await expect(tasks.run(taskProposing({ statements: [cardReadingNothing] }))).rejects.toThrow(RefusedBatch);
       return tasks.run(taskAddingCard(name));

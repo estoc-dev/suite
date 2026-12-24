@@ -1,12 +1,15 @@
 import { encodeMarkdownBody, markdownBodySchema, postSchema } from "@estoc/blog";
 import { ed25519, eip191, loadIdentity, SoftwareSigner, signatureSchema, solanaOffchain } from "@estoc/identity";
 import {
-  Blob,
+  type Blob,
   Closure,
+  DecodedObject,
+  decodeBlob,
   ExtendedScope,
   encodeObject,
   ObjectValue,
   objectFormat,
+  PlainBlob,
   Reference,
   readObject,
   type Scope,
@@ -65,7 +68,7 @@ describe("the rendering of a blob", () => {
   });
 
   it("holds no reading for bytes that are not an object", async () => {
-    const blob = new Blob(Uint8Array.of(0, 10, 255));
+    const blob = new PlainBlob(Uint8Array.of(0, 10, 255));
     expect(await readRendering(blob)).toEqual({ inspection: blob, reading: undefined });
   });
 });
@@ -82,7 +85,7 @@ describe("the reading of a blob", () => {
   });
 
   it("is that a body does not fit its schema, where its data does not, and is left to no frame", async () => {
-    const misfit = new Blob(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
+    const misfit = new DecodedObject(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
     expect(await readingOf(new TaggedObject(misfit, noBlobs), markdownBodySchema, schemaRoot)).toEqual({
       kind: "unread",
       renderer: bodyRenderer,
@@ -133,7 +136,7 @@ describe("the reading of a blob", () => {
   );
 
   it("is the signature and the body it signs, read of the scope the object is read of", async () => {
-    const blobs = (await readClosureBlobs(signature.object)).map(({ bytes }) => new Blob(bytes));
+    const blobs = (await readClosureBlobs(signature.object)).map(({ bytes }) => decodeBlob(bytes));
     const read = await readObject(new Reference(signature.link, new ExtendedScope(noBlobs, blobs)));
     expect((await readRendering(read)).reading).toMatchObject({
       kind: "read",

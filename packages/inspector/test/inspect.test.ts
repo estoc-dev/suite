@@ -1,7 +1,9 @@
 import {
-  Blob,
+  type Blob,
   Closure,
   DataObject,
+  DecodedObject,
+  decodeBlob,
   digestOf,
   encodeObject,
   type Link,
@@ -9,6 +11,7 @@ import {
   MisfitObject,
   ObjectValue,
   objectFormat,
+  PlainBlob,
   Reference,
   SchemaObject,
   type Scope,
@@ -31,7 +34,7 @@ import { objectWithBlobs } from "./fixtures.ts";
 const noBlobs: Scope = { get: async () => undefined };
 
 const noteSchema = schema("Note", { text: string(), replies: array(link()), files: array(link()) });
-const photo = new Blob(new TextEncoder().encode("a photo"));
+const photo = new PlainBlob(new TextEncoder().encode("a photo"));
 const reply = encodeObject(noteSchema, { text: "a reply", replies: [], files: [] });
 const note = encodeObject(noteSchema, {
   text: "a note",
@@ -41,7 +44,7 @@ const note = encodeObject(noteSchema, {
 const closure = new Closure(note, [reply, photo, noteSchema, schemaRoot]);
 
 const objectOf = (schemaLink: Link<unknown>, data: ValueMap) =>
-  new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schemaLink, data))), noBlobs);
+  new TaggedObject(new DecodedObject(objectFormat.encode(new ObjectValue(schemaLink, data))), noBlobs);
 
 describe("the inspection of a blob", () => {
   it("is the blob where that does not say it is an object", async () => {
@@ -53,7 +56,7 @@ describe("the inspection of a blob", () => {
   });
 
   it("is malformed where the blob says it is an object and is not read as one", async () => {
-    const cutShort = new Blob(note.bytes.slice(0, -1));
+    const cutShort = new PlainBlob(note.bytes.slice(0, -1));
     const inspection = await inspectBlob(cutShort);
     assert.instanceOf(inspection, MalformedObject);
     expect(inspection.blob).toBe(cutShort);
@@ -65,7 +68,7 @@ describe("the inspection of a blob", () => {
   });
 
   it("leads to what the object links to through what the object reads", async () => {
-    const inspection = await inspectBlob(new TaggedObject(new Blob(note.bytes), closure));
+    const inspection = await inspectBlob(new TaggedObject(decodeBlob(note.bytes), closure));
     assert(isObjectInspection(inspection));
     const inspected = inspectedObjectOf(inspection);
     const linkedBlobs = await Promise.all(inspected.links.map((link) => inspected.readLinkedBlob(link)));
@@ -75,7 +78,7 @@ describe("the inspection of a blob", () => {
   });
 
   it("is refused of the bytes of an object, which read nothing of what they link to", async () => {
-    await expect(inspectBlob(new Blob(note.bytes))).rejects.toThrow(
+    await expect(inspectBlob(decodeBlob(note.bytes))).rejects.toThrow(
       `${note.link} is an object, and is given as bytes with nothing that reads what it links to`,
     );
   });
@@ -123,7 +126,7 @@ describe("the inspection of an object", () => {
     const linkBytes = (link: Link<unknown>) => [0xda, 0x65, 0x6f, 0x66, 0x21, 0x58, 0x20, ...digestOf(link)];
     // why: written out by hand, as nothing in the packages writes data that is not a map of fields.
     const listing = new TaggedObject(
-      new Blob(
+      decodeBlob(
         Uint8Array.of(
           ...[0xda, 0x65, 0x6f, 0x66, 0x3f, 0x82],
           ...linkBytes(noteSchema.link),

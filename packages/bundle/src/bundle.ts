@@ -1,9 +1,10 @@
 import {
-  Blob,
+  type Blob,
   bytesReadFor,
   CborSequence,
   type CborValue,
   DecodedObject,
+  decodeBlob,
   ExtendedScope,
   type Link,
   objectFormat,
@@ -26,14 +27,6 @@ export class Bundle {
   /** must: `scope` gives what the closure of the root holds and the file leaves out. */
   rootOver(scope: Scope): TaggedObject {
     return new TaggedObject(this.root, new ExtendedScope(scope, selectReachedBlobs(this.root, this.blobs)));
-  }
-}
-
-function checkRoot(root: Blob): void {
-  try {
-    new DecodedObject(root);
-  } catch (cause) {
-    throw new Error("the root of a bundle is an object", { cause });
   }
 }
 
@@ -66,7 +59,7 @@ export function encodeBundle(root: Link<unknown>, blobs: Iterable<Blob>): Uint8A
     else otherBlobs.push(byteStringOf(blob.bytes));
   }
   if (rootBlob === undefined) throw new Error(`the blobs of a bundle hold its root, and ${root} is not among them`);
-  checkRoot(rootBlob);
+  if (!(rootBlob instanceof DecodedObject)) throw new Error("the root of a bundle is an object");
   return joined([rootBlob.bytes, ...otherBlobs]);
 }
 
@@ -81,7 +74,7 @@ function parseRoot(items: readonly CborValue[]): DecodedObject {
 
 function parseBlob(item: CborValue): Blob {
   if (!(item instanceof Uint8Array)) throw new Error("a blob after the root is a byte string");
-  return new Blob(item);
+  return decodeBlob(item);
 }
 
 function indexBlobs(root: DecodedObject, others: readonly Blob[]): ReadonlyMap<Link<unknown>, Blob> {

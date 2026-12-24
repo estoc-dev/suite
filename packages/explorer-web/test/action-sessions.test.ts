@@ -1,4 +1,4 @@
-import { Blob, encodeObject, Reference } from "@estoc/object";
+import { decodeBlob, encodeObject, PlainBlob, Reference } from "@estoc/object";
 import { link, optional, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it, vi } from "vitest";
 import { type ActionForm, readActionForms } from "../src/action-page.ts";
@@ -20,7 +20,7 @@ const tick: GivenAction = {
 };
 
 const entry = encodeObject(entrySchema, { name: "alone", count: 7 });
-const other = new Blob(Uint8Array.of(1)).link;
+const other = new PlainBlob(Uint8Array.of(1)).link;
 
 async function startSession(action: GivenAction): Promise<{ session: ActionSession; form: ActionForm }> {
   const source = sourceWithActions(sourceHoldingEntries(sourceOf(), entry), action);
@@ -93,7 +93,7 @@ describe("the session of an action", () => {
     session.setText("to", entry.link);
     await session.perform(form);
     const { bytes } = encodeObject(greetingSchema, { text: "hello!", to: Reference.fromBlob(entry) });
-    expect(session.state).toMatchObject({ kind: "performed", result: new Blob(bytes), commits });
+    expect(session.state).toMatchObject({ kind: "performed", result: decodeBlob(bytes), commits });
   });
 
   it("has the runtime perform the action on the texts set when it was asked to, and keeps those set since", async () => {

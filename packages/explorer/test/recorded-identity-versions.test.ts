@@ -1,5 +1,5 @@
 import { ed25519, identityKit, SigningText, SoftwareSigner } from "@estoc/identity";
-import { Blob, ObjectValue, objectFormat, Reference, type TaggedObject } from "@estoc/object";
+import { type Blob, decodeBlob, ObjectValue, objectFormat, Reference, type TaggedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
@@ -43,7 +43,7 @@ describe("the recorded identity versions", () => {
   it("hold none of a Signed Identity written that another key signed", async () => {
     const { identity } = await publish(signer(64), { at: 1_000 });
     const forged = await objectLinkingTo(
-      new Blob(
+      decodeBlob(
         objectFormat.encode(
           new ObjectValue(signedIdentities.schema.link, {
             identity: Reference.fromBlob(identity.object),

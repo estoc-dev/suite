@@ -1,9 +1,12 @@
 import {
-  Blob,
+  type Blob,
+  DecodedObject,
+  decodeBlob,
   type Link,
   MisfitObject,
   ObjectValue,
   objectFormat,
+  PlainBlob,
   Reference,
   type Scope,
   schemaRoot,
@@ -25,11 +28,11 @@ const noteSchema = schema("Note", {
   more: optional(string()),
   at: optional(integer()),
 });
-const photoBlob = new Blob(new TextEncoder().encode("a photo"));
+const photoBlob = new PlainBlob(new TextEncoder().encode("a photo"));
 const photo = Reference.fromBlob(photoBlob);
 
 async function inspectionOf(data: ValueMap, schemaLink: Link<unknown> = noteSchema.link, ...others: readonly Blob[]) {
-  const object = new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(schemaLink, data))), noBlobs);
+  const object = new TaggedObject(new DecodedObject(objectFormat.encode(new ObjectValue(schemaLink, data))), noBlobs);
   return inspectObject(objectWithBlobs(object, photoBlob, noteSchema, schemaRoot, ...others));
 }
 
@@ -257,12 +260,14 @@ describe("an object whose data is not read as fields", () => {
     `da656f663f82da656f66215820${noteSchema.link.slice("sha256:".length)}${data}`;
 
   it("has no table when what it names as its schema is not one", async () => {
-    const notSchema = new Blob(objectFormat.encode(new ObjectValue(noteSchema.link, { text: "a note", replies: [] })));
+    const notSchema = new DecodedObject(
+      objectFormat.encode(new ObjectValue(noteSchema.link, { text: "a note", replies: [] })),
+    );
     expect(fieldTableOf(await inspectionOf({ text: 7 }, notSchema.link, notSchema))).toBeUndefined();
   });
 
   it("has no table when its data is not a map", async () => {
-    const listing = new TaggedObject(new Blob(Uint8Array.from(Buffer.from(objectBytesHex("80"), "hex"))), noBlobs);
+    const listing = new TaggedObject(decodeBlob(Uint8Array.from(Buffer.from(objectBytesHex("80"), "hex"))), noBlobs);
     expect(fieldTableOf(await inspectObject(objectWithBlobs(listing, noteSchema, schemaRoot)))).toBeUndefined();
   });
 });

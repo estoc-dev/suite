@@ -1,8 +1,9 @@
 import { Caller, type Channel, type SharedBlobs } from "@estoc/channel";
 import {
-  Blob,
+  type Blob,
   DataObject,
   type DataOf,
+  decodeBlob,
   digestOf,
   encodeObject,
   type Link,
@@ -54,7 +55,7 @@ export class Client implements Scope {
     const storeScope = new BatchingScope(async (links) => {
       const result = await this.#caller.call(blobsCall, { digests: setOf(Array.from(links, digestOf)) });
       return result.data.blobs.map((bytes) => {
-        const blob = new Blob(bytes);
+        const blob = decodeBlob(bytes);
         linksReadOfStore.add(blob.link);
         return blob;
       });

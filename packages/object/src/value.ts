@@ -1,4 +1,4 @@
-import { tryDecodeObject } from "./decoded-object.ts";
+import { DecodedObject } from "./decoded-object.ts";
 import { type Blob, isLink, type Link } from "./link.ts";
 import { AbsentBlob, emptyScope, type Scope } from "./scope.ts";
 import { refusalOfObjectBytes, resolveBlob, TaggedObject } from "./tagged-object.ts";
@@ -32,7 +32,7 @@ export class Reference<T> extends BareLink {
   }
 
   static fromBlob<T>(blob: Blob & { readonly link: Link<T> }): Reference<T> {
-    if (!(blob instanceof TaggedObject) && tryDecodeObject(blob) !== undefined) throw refusalOfObjectBytes(blob);
+    if (blob instanceof DecodedObject && !(blob instanceof TaggedObject)) throw refusalOfObjectBytes(blob);
     const reference = new Reference(blob.link, emptyScope);
     reference.#heldBlob = blob;
     return reference;

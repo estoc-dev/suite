@@ -1,4 +1,4 @@
-import { Blob, DataObject, encodeObject, Reference } from "@estoc/object";
+import { type Blob, DataObject, encodeObject, PlainBlob, Reference } from "@estoc/object";
 import { ascending, type Queryable, QueryableSnapshot, recordedStatements } from "@estoc/query";
 import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, joinedBatch, Store } from "@estoc/store";
@@ -15,7 +15,7 @@ const takenSchema = schema("Taken", { card: link(), at: integer() });
 const namedSchema = schema("Named", { name: string(), at: integer() });
 const card = (name: string) => encodeObject(cardSchema, { name });
 const takenCardAt = (of: Blob, at: number) => encodeObject(takenSchema, { card: Reference.fromBlob(of), at });
-const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
+const utf8 = (text: string) => new PlainBlob(new TextEncoder().encode(text));
 const batchOf = (statements: readonly DataObject[]) => ({ statements });
 
 const newQueryable = () =>

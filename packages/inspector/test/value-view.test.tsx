@@ -1,11 +1,11 @@
-import { BareLink, Blob, Reference, type Value } from "@estoc/object";
+import { BareLink, PlainBlob, Reference, type Value } from "@estoc/object";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { InspectorPageContext, ValueView } from "../src/index.ts";
 import { inspectorPage } from "./fixtures.ts";
 
-const photo = new Blob(Uint8Array.of(0, 10, 255));
+const photo = new PlainBlob(Uint8Array.of(0, 10, 255));
 
 function viewOf(value: Value): HTMLElement {
   const view = document.createElement("div");

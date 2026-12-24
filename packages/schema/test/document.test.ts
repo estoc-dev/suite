@@ -1,4 +1,4 @@
-import { Blob, SchemaObject, schemaRoot } from "@estoc/object";
+import { decodeBlob, SchemaObject, schemaRoot } from "@estoc/object";
 import { expect, test } from "vitest";
 import { array, date, integer, link, optional, schema, set, string, unixMilliseconds } from "../src/index.ts";
 
@@ -13,7 +13,7 @@ test("a schema is the object of its title and its fields, of the schema root", (
     size: integer(),
   });
   expect(note.type).toBe(schemaRoot.link);
-  const { title, fields } = new SchemaObject(new Blob(note.bytes));
+  const { title, fields } = new SchemaObject(decodeBlob(note.bytes));
   expect({ title, fields }).toEqual({
     title: "Note",
     fields: {

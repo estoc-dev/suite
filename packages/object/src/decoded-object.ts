@@ -52,7 +52,7 @@ export class DecodedObject extends Blob {
   readonly links: readonly Link<unknown>[];
   readonly #data: CborValue;
 
-  constructor({ bytes }: Blob) {
+  constructor(bytes: Uint8Array) {
     super(bytes);
     const tag = parseObjectTag(new CborSequence(bytes).onlyItem);
     const { type, data } = parseTypeAndData(tag);
@@ -67,12 +67,3 @@ export class DecodedObject extends Blob {
 }
 
 export const hasObjectTag = (blob: Blob): boolean => startsWithTag(blob.bytes, objectTag);
-
-export function tryDecodeObject(blob: Blob): DecodedObject | undefined {
-  if (blob instanceof DecodedObject) return blob;
-  try {
-    return new DecodedObject(blob);
-  } catch {
-    return undefined;
-  }
-}

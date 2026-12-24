@@ -1,6 +1,6 @@
 import { encodeMarkdownBody, postSchema } from "@estoc/blog";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { Blob, type DataObject, encodeObject, Reference } from "@estoc/object";
+import { type DataObject, encodeObject, PlainBlob, Reference } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, joinedBatch, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -43,7 +43,7 @@ async function writeSample(store: Store): Promise<void> {
     120,
     Array.from({ length: 40 }, (_, at) => `Paragraph ${at + 1} of a post longer than a page.`).join("\n\n"),
   );
-  const image = new Blob(
+  const image = new PlainBlob(
     new TextEncoder().encode(
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="3"/></svg>',
     ),

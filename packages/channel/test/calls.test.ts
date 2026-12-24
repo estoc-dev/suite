@@ -2,14 +2,17 @@ import { setImmediate } from "node:timers/promises";
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import {
   BareLink,
-  Blob,
+  type Blob,
   Closure,
   DataObject,
   type DataOf,
+  DecodedObject,
+  decodeBlob,
   encodeObject,
   type Link,
   ObjectValue,
   objectFormat,
+  PlainBlob,
   Reference,
   readObject,
   type SchemaObject,
@@ -36,7 +39,7 @@ const reversalCall = {
   result: schema("Reversal Result", { reversedBlob: link() }),
 };
 
-const reverseBlob = ({ bytes }: Blob) => new Blob(bytes.toReversed());
+const reverseBlob = ({ bytes }: Blob) => decodeBlob(bytes.toReversed());
 
 const reversalAnswer = answerTo(reversalCall, async ({ data }) => ({
   reversedBlob: Reference.fromBlob(reverseBlob(await data.blob.read())),
@@ -106,9 +109,9 @@ describe("a caller", () => {
   it("gives the far end the blob that a reference of its parameters reads, and is given the blob that a reference of the result reads", async () => {
     const [near, far] = channelEnds();
     answerCalls(far, [reversalAnswer]);
-    const blob = new Blob(Uint8Array.of(1, 2, 3));
+    const blob = new PlainBlob(Uint8Array.of(1, 2, 3));
     const { data } = await new Caller(near).call(reversalCall, { blob: Reference.fromBlob(blob) });
-    expect(await data.reversedBlob.read()).toEqual(new Blob(Uint8Array.of(3, 2, 1)));
+    expect(await data.reversedBlob.read()).toEqual(new PlainBlob(Uint8Array.of(3, 2, 1)));
   });
 
   it("gives the far end the closure of its parameters, with that of an object which a reference of them reads", async () => {
@@ -202,7 +205,7 @@ describe("a caller", () => {
 
 describe("answerCalls", () => {
   const encodedUnder = (schema: SchemaObject, data: ValueMap) =>
-    new Blob(objectFormat.encode(new ObjectValue(schema.link, data)));
+    new DecodedObject(objectFormat.encode(new ObjectValue(schema.link, data)));
 
   async function replyTo(parameters: Blob, attachments: readonly Blob[]) {
     const [near, far] = channelEnds();
@@ -223,7 +226,7 @@ describe("answerCalls", () => {
       encodedUnder(pauseCall.parameters, {}),
       `no call takes parameters written to ${pauseCall.parameters.link}`,
     ],
-    ["whose parameters are not an object", new Blob(Uint8Array.of(1)), "not an object"],
+    ["whose parameters are not an object", new PlainBlob(Uint8Array.of(1)), "not an object"],
     ["whose parameters do not fit it", encodedUnder(halfCall.parameters, {}), '["dividend"]: left out'],
     ["whose result cannot be written", encodedUnder(halfCall.parameters, { dividend: 3 }), "a number is an integer"],
   ])("answers a call %s with why it failed", async (_, parameters, reason) => {

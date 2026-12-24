@@ -1,4 +1,4 @@
-import { Blob, type Link, type SchemaObject } from "@estoc/object";
+import { type Blob, decodeBlob, type Link, type SchemaObject } from "@estoc/object";
 import type { Blobs, FunctionTable, Rows } from "@estoc/query";
 import { blobsAtRevision, type Snapshot, type SqliteStore } from "@estoc/store";
 import {
@@ -27,7 +27,7 @@ export interface RowsRead {
 }
 
 function readBlobKept({ link, bytes }: Record<string, SqliteValue>): Blob {
-  const blob = new Blob(readBytes(bytes));
+  const blob = decodeBlob(readBytes(bytes));
   if (blob.link !== link) throw new Error(`the row kept under ${readLink(link)} is another object`);
   return blob;
 }

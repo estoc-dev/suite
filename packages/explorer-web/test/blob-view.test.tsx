@@ -1,5 +1,13 @@
 import { InspectorPageContext } from "@estoc/inspector";
-import { Blob, encodeObject, type Link, ObjectValue, objectFormat, schemaRoot } from "@estoc/object";
+import {
+  DecodedObject,
+  encodeObject,
+  type Link,
+  ObjectValue,
+  objectFormat,
+  PlainBlob,
+  schemaRoot,
+} from "@estoc/object";
 import { array, link, schema, string } from "@estoc/schema";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -31,14 +39,14 @@ const textsOf = (view: HTMLElement, selector: string) =>
 const hrefsOf = (view: HTMLElement, selector: string) =>
   Array.from(view.querySelectorAll(selector), (node) => node.getAttribute("href"));
 
-const photo = new Blob(Uint8Array.of(0, 10, 255));
+const photo = new PlainBlob(Uint8Array.of(0, 10, 255));
 
 describe("what links to a blob, under its view", () => {
   const target = photo.link;
-  const sourcesOf = (count: number) => Array.from({ length: count }, (_, at) => new Blob(Uint8Array.of(at)).link);
+  const sourcesOf = (count: number) => Array.from({ length: count }, (_, at) => new PlainBlob(Uint8Array.of(at)).link);
   const linkedFrom = (...sources: readonly Link<unknown>[]) =>
     sourceWithLinks(sourceHolding(sourceOf(), photo), {
-      links: [[new Blob(Uint8Array.of(255)).link, target], ...sources.map((source) => [target, source] as const)],
+      links: [[new PlainBlob(Uint8Array.of(255)).link, target], ...sources.map((source) => [target, source] as const)],
     });
   const sectionOf = (view: HTMLElement) => {
     const section = view.querySelector("section:last-of-type");
@@ -117,7 +125,7 @@ describe("the actions that take an object, under its view", () => {
   });
 
   it("are not listed for an object whose data does not fit the schema it is written to", async () => {
-    const misfit = new Blob(objectFormat.encode(new ObjectValue(noteSchema.link, { text: 7 })));
+    const misfit = new DecodedObject(objectFormat.encode(new ObjectValue(noteSchema.link, { text: 7 })));
     const view = await viewOver(sourceHolding(holding(send, keep), misfit), misfit.link);
     expect(textsOf(view, "section:last-of-type .note")).toHaveLength(1);
     expect(textsOf(view, ".head .problem")).toEqual(["The data does not fit it: 1 problem."]);

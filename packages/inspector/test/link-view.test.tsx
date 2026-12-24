@@ -1,11 +1,11 @@
-import { Blob, type Link } from "@estoc/object";
+import { type Link, PlainBlob } from "@estoc/object";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { type InspectorPage, InspectorPageContext, LinkView } from "../src/index.ts";
 import { inspectorPage } from "./fixtures.ts";
 
-const { link } = new Blob(Uint8Array.of(0, 10, 255));
+const { link } = new PlainBlob(Uint8Array.of(0, 10, 255));
 
 function clickOn(page: InspectorPage, modifiers: MouseEventInit = {}): MouseEvent {
   const view = document.createElement("div");

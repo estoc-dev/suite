@@ -12,7 +12,7 @@ export type Link<T> = `sha256:${string}` & { readonly [target]?: T };
  * - why: holds a `Uint8Array` and does not extend it, as a slice of a subclass is an instance of that
  *   subclass too, and part of a blob is not that blob.
  */
-export class Blob {
+export abstract class Blob {
   // why: private rather than a public symbol, which would survive spreading a value typed `Blob` with another link.
   declare private readonly [marksBlob]: true;
   readonly bytes: Uint8Array;

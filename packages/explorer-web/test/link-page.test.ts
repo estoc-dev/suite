@@ -1,4 +1,4 @@
-import { AbsentBlob, Blob, schemaRoot } from "@estoc/object";
+import { AbsentBlob, PlainBlob, schemaRoot } from "@estoc/object";
 import { schema } from "@estoc/schema";
 import { describe, expect, it, vi } from "vitest";
 import { readLinkSetPage } from "../src/link-page.ts";
@@ -10,11 +10,11 @@ const readLatestPage = async (source: PlaceSource, set: LinkSet, from?: number) 
   readLinkSetPage(source, await source.snapshot(), set, from);
 
 describe("a page of a set of links", () => {
-  const targetBlob = new Blob(Uint8Array.of(1));
+  const targetBlob = new PlainBlob(Uint8Array.of(1));
   const target = targetBlob.link;
   const noteSchemaObject = schema("Note", {});
   const noteSchema = noteSchemaObject.link;
-  const heldBlobs = Array.from({ length: 120 }, (_, at) => new Blob(Uint8Array.of(2, at)));
+  const heldBlobs = Array.from({ length: 120 }, (_, at) => new PlainBlob(Uint8Array.of(2, at)));
   const held = heldBlobs.map(({ link }) => link);
   const source = sourceWithLinks(sourceHolding(sourceOf(), targetBlob, noteSchemaObject, ...heldBlobs), {
     objects: [[target, noteSchema], ...held.map((object) => [noteSchema, object] as const)],
@@ -55,7 +55,7 @@ describe("a page of a set of links", () => {
   });
 
   it("holds the schemas held, read as one page of the runtime", async () => {
-    const schemaHeld = new Blob(Uint8Array.of(4)).link;
+    const schemaHeld = new PlainBlob(Uint8Array.of(4)).link;
     const withSchema = sourceWithLinks(sourceOf(), { objects: [[schemaRoot.link, schemaHeld]] });
     const snapshot = await withSchema.snapshot();
     const schemas = vi.spyOn(snapshot, "schemas");
@@ -79,7 +79,7 @@ describe("a page of a set of links", () => {
   });
 
   it("is not read for the objects of a schema, or for what links to a blob, that the source does not hold", async () => {
-    const absent = new Blob(Uint8Array.of(3)).link;
+    const absent = new PlainBlob(Uint8Array.of(3)).link;
     const absentSchema = schema("Absent", {}).link;
     await expect(readLatestPage(source, { sourcesOf: absent })).rejects.toThrow(new AbsentBlob(absent));
     await expect(readLatestPage(source, { objectsOf: absentSchema })).rejects.toThrow(new AbsentBlob(absentSchema));

@@ -1,9 +1,10 @@
 import {
   BareLink,
-  Blob,
+  type Blob,
   Closure,
   DataObject,
   type DataOf,
+  DecodedObject,
   ExtendedScope,
   encodeObject,
   type Field,
@@ -11,6 +12,7 @@ import {
   ObjectValue,
   objectFitting,
   objectFormat,
+  PlainBlob,
   Reference,
   readObject,
   SchemaObject,
@@ -53,7 +55,7 @@ import {
 
 const noBlobs: Scope = { get: async () => undefined };
 
-const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
+const utf8 = (text: string) => new PlainBlob(new TextEncoder().encode(text));
 const [here, there] = [utf8("here"), utf8("there")];
 const [toHere, toThere] = [Reference.fromBlob(here), Reference.fromBlob(there)];
 
@@ -150,7 +152,7 @@ type RowReference = { readonly link: Link<unknown> };
 
 /** why: a row that is read is told by its link, which is that of its bytes, so one expected is written of links alone. */
 const rowWrittenOf = (rowSchema: SchemaObject, data: ValueMap): RowReference =>
-  new Blob(objectFormat.encode(new ObjectValue(rowSchema.link, data)));
+  new DecodedObject(objectFormat.encode(new ObjectValue(rowSchema.link, data)));
 
 const joinedRowOf = (left: RowReference, right: RowReference) => ({
   link: rowWrittenOf(joinedRowSchema(), { left: new BareLink(left.link), right: new BareLink(right.link) }).link,
@@ -195,7 +197,7 @@ const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase())
 
 const misfitOf = (namedSchema: SchemaObject, data: ValueMap) =>
   new TaggedObject(
-    new Blob(objectFormat.encode(new ObjectValue(namedSchema.link, data))),
+    new DecodedObject(objectFormat.encode(new ObjectValue(namedSchema.link, data))),
     new ExtendedScope(noBlobs, [namedSchema, schemaRoot]),
   );
 

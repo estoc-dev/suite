@@ -1,4 +1,13 @@
-import { Blob, Closure, ObjectValue, objectFormat, schemaRoot, type ValueMap } from "@estoc/object";
+import {
+  type Blob,
+  Closure,
+  DecodedObject,
+  decodeBlob,
+  ObjectValue,
+  objectFormat,
+  schemaRoot,
+  type ValueMap,
+} from "@estoc/object";
 import { bytes, schema } from "@estoc/schema";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
@@ -21,7 +30,7 @@ const publicKeyOf = (scheme: CurveScheme) => SoftwareSigner.fromSecretKey(scheme
 const ed25519Key = publicKeyOf(ed25519);
 const eip191Key = publicKeyOf(eip191);
 const encodeKeyBlob = (scheme: CurveScheme, data: ValueMap) =>
-  new Blob(
+  decodeBlob(
     objectFormat.encode(
       new ObjectValue(keys.encode(SoftwareSigner.fromSecretKey(scheme, secretKey).publicKey).object.type, data),
     ),
@@ -79,7 +88,9 @@ describe("a key", () => {
 
   it("is refused written to the schema of a scheme it does not support, though shaped the same", async () => {
     const lookalike = schema("ed25519ctx", { publicKey: bytes() });
-    const lookalikeBlob = new Blob(objectFormat.encode(new ObjectValue(lookalike.link, { publicKey: ed25519Key })));
+    const lookalikeBlob = new DecodedObject(
+      objectFormat.encode(new ObjectValue(lookalike.link, { publicKey: ed25519Key })),
+    );
     await expect(readKey(lookalikeBlob)).rejects.toThrow(`${lookalike.link} is not a schema read here`);
   });
 });

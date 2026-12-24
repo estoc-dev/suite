@@ -2,12 +2,14 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { type InspectorPage, InspectorPageContext } from "@estoc/inspector";
 import {
-  Blob,
+  type Blob,
   Closure,
+  DecodedObject,
   ExtendedScope,
   encodeObject,
   ObjectValue,
   objectFormat,
+  PlainBlob,
   Reference,
   type Scope,
   schemaRoot,
@@ -22,15 +24,15 @@ import { render } from "./fixtures.ts";
 const noBlobs: Scope = { get: async () => undefined };
 
 const inspectorPage: InspectorPage = { frameScript: "", blobSourceName: "the same file", addressOf: (link) => link };
-const photo = new Blob(Uint8Array.of(0, 10, 255));
+const photo = new PlainBlob(Uint8Array.of(0, 10, 255));
 const albumSchema = schema("Album", { cover: link(), pages: array(link()) });
 const misfit = new TaggedObject(
-  new Blob(objectFormat.encode(new ObjectValue(albumSchema.link, { cover: 7 }))),
+  new DecodedObject(objectFormat.encode(new ObjectValue(albumSchema.link, { cover: 7 }))),
   new ExtendedScope(noBlobs, [albumSchema, schemaRoot]),
 );
-const cutShort = new Blob(misfit.bytes.slice(0, -1));
+const cutShort = new PlainBlob(misfit.bytes.slice(0, -1));
 const writtenToPhoto = new TaggedObject(
-  new Blob(objectFormat.encode(new ObjectValue(photo.link, {}))),
+  new DecodedObject(objectFormat.encode(new ObjectValue(photo.link, {}))),
   new ExtendedScope(noBlobs, [photo]),
 );
 const album = encodeObject(albumSchema, {

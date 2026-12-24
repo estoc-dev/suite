@@ -1,4 +1,4 @@
-import { Blob, DataObject, encodeObject, Reference, type Scope, TaggedObject } from "@estoc/object";
+import { type Blob, DataObject, decodeBlob, encodeObject, Reference, type Scope, TaggedObject } from "@estoc/object";
 import { ascending, type Queryable } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, joinedBatch, RefusedBatch, Store } from "@estoc/store";
@@ -39,7 +39,7 @@ const tickingClock = (start: number) => {
 };
 
 const note = (text: string) => encodeObject(noteSchema, { text });
-const noteReadingNothing = (text: string) => new TaggedObject(new Blob(note(text).bytes), noBlobs);
+const noteReadingNothing = (text: string) => new TaggedObject(decodeBlob(note(text).bytes), noBlobs);
 
 const taskWritingNote = (text: string): Task<ReturnType<typeof note>> => ({
   async outcomeAt({ at }) {

@@ -1,10 +1,12 @@
 import { ed25519, type Signature } from "@estoc/identity";
 import {
-  Blob,
+  type Blob,
+  DecodedObject,
   ExtendedScope,
   encodeObject,
   ObjectValue,
   objectFormat,
+  PlainBlob,
   Reference,
   type Scope,
   schemaRoot,
@@ -30,15 +32,15 @@ const noBlobs: Scope = { get: async () => undefined };
 
 const noteSchema = schema("Note", { text: string() });
 const note = encodeObject(noteSchema, { text: "signed" });
-const image = new Blob(new TextEncoder().encode("an image"));
+const image = new PlainBlob(new TextEncoder().encode("an image"));
 const cardSchema = schema("Card", { name: string() });
 const card = encodeObject(cardSchema, { name: "signed" });
 const misfitNote = new TaggedObject(
-  new Blob(objectFormat.encode(new ObjectValue(noteSchema.link, { text: 1 }))),
+  new DecodedObject(objectFormat.encode(new ObjectValue(noteSchema.link, { text: 1 }))),
   new ExtendedScope(noBlobs, [noteSchema, schemaRoot]),
 );
 const misfitSignature = new TaggedObject(
-  new Blob(objectFormat.encode(new ObjectValue(signatures.schema.link, { object: 1 }))),
+  new DecodedObject(objectFormat.encode(new ObjectValue(signatures.schema.link, { object: 1 }))),
   new ExtendedScope(noBlobs, [signatures.schema, schemaRoot]),
 );
 

@@ -2,13 +2,13 @@ import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
 import {
   BareLink,
-  Blob,
   isLink,
   type Link,
   linksIn,
   memberOf,
   ObjectValue,
   objectFormat,
+  PlainBlob,
   type Scope,
   TaggedObject,
   type Value,
@@ -18,9 +18,9 @@ import { readFields } from "../src/object-format.ts";
 
 const noBlobs: Scope = { get: async () => undefined };
 
-const type = new Blob(new TextEncoder().encode("type")).link;
-const a = new Blob(new TextEncoder().encode("a")).link;
-const b = new Blob(new TextEncoder().encode("b")).link;
+const type = new PlainBlob(new TextEncoder().encode("type")).link;
+const a = new PlainBlob(new TextEncoder().encode("a")).link;
+const b = new PlainBlob(new TextEncoder().encode("b")).link;
 
 // why: the bytes of the tests are written out by hand, in hex, so that they do not turn on the
 // encoder they test.

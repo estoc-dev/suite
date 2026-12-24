@@ -1,16 +1,19 @@
 import {
   AbsentBlob,
   BareLink,
-  Blob,
+  type Blob,
   Closure,
   DataObject,
   type DataOf,
+  DecodedObject,
+  decodeBlob,
   digestOf,
   ExtendedScope,
   encodeObject,
   type Link,
   ObjectValue,
   objectFormat,
+  PlainBlob,
   Reference,
   type Scope,
   schemaRoot,
@@ -32,7 +35,7 @@ const anything = schema("Anything", {
   received: optional(link()),
   attachments: array(link()),
 });
-const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
+const utf8 = (text: string) => new PlainBlob(new TextEncoder().encode(text));
 type Anything = DataOf<typeof anything>;
 const object = (data: Omit<Anything, "attachments"> & Partial<Pick<Anything, "attachments">>) =>
   encodeObject(anything, { attachments: [], ...data });
@@ -40,12 +43,12 @@ const scopeOf = (...blobs: Blob[]) => new ExtendedScope(noBlobs, blobs);
 /** why: written of links alone and read of the blobs given, so that an object links to what it does not read. */
 const objectReading = (data: ValueMap, ...blobs: Blob[]) =>
   new TaggedObject(
-    new Blob(objectFormat.encode(new ObjectValue(anything.link, { attachments: [], ...data }))),
+    new DecodedObject(objectFormat.encode(new ObjectValue(anything.link, { attachments: [], ...data }))),
     scopeOf(...blobs),
   );
 
 const linkHex = (target: Link<unknown>) => `da656f66215820${Buffer.from(digestOf(target)).toString("hex")}`;
-const blobOfHex = (hex: string) => new Blob(Uint8Array.from(Buffer.from(hex, "hex")));
+const blobOfHex = (hex: string) => decodeBlob(Uint8Array.from(Buffer.from(hex, "hex")));
 
 const newStore = (backend = new BlobsBackend(memoryDatabase())) => new Store(backend);
 const linksOfClosureAt = async (store: Store, link: Link<unknown>) => [
@@ -407,7 +410,7 @@ describe("the closure of an object read of a store", () => {
       utf8(`see ${target.link}`),
       blobOfHex(linkHex(target.link)),
       blobOfHex(`81${linkHex(target.link)}`),
-      new Blob(Uint8Array.of(...object({ received: Reference.fromBlob(target) }).bytes, 0)),
+      new PlainBlob(Uint8Array.of(...object({ received: Reference.fromBlob(target) }).bytes, 0)),
     ];
     const outer = object({ attachments: blobs.map((blob) => Reference.fromBlob(blob)) });
     await store.commit({ roots: [outer] });

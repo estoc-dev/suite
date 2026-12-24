@@ -7,12 +7,14 @@ import { encodeMarkdownBody, markdownBodySchema, postSchema } from "@estoc/blog"
 import { encodeBundle } from "@estoc/bundle";
 import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
 import {
-  Blob,
   Closure,
+  DecodedObject,
+  decodeBlob,
   encodeObject,
   type Link,
   ObjectValue,
   objectFormat,
+  PlainBlob,
   Reference,
   schemaRoot,
 } from "@estoc/object";
@@ -24,7 +26,7 @@ import { fragmentOf } from "../../src/address.ts";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
-const photo = new Blob(Uint8Array.of(0, 10, 255));
+const photo = new PlainBlob(Uint8Array.of(0, 10, 255));
 const albumSchema = schema("Album", { cover: link() });
 const album = encodeObject(albumSchema, { cover: Reference.fromBlob(photo) });
 const albumBytes = encodeBundle(album.link, (await Closure.readFrom(album)).blobs.values());
@@ -39,10 +41,10 @@ const signer = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1))
 const signedIdentity = await signedIdentities.sign(identities.encode(signer.publicKey, { at: 0 }), signer);
 const signature = await signatures.sign(post, signer, signedIdentity);
 const signatureBytes = encodeBundle(signature.link, (await Closure.readFrom(signature.object)).blobs.values());
-const misfitBody = new Blob(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
+const misfitBody = new DecodedObject(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
 const misfitBodyBytes = encodeBundle(misfitBody.link, [misfitBody, markdownBodySchema, schemaRoot]);
 const invoiceSchema = schema("Invoice", { "Net total": integer() });
-const misnamedInvoice = new Blob(
+const misnamedInvoice = decodeBlob(
   objectFormat.encode(new ObjectValue(invoiceSchema.link, { "Net  total": 7, more: { "Net  total": 7 } })),
 );
 const misnamedInvoiceBytes = encodeBundle(misnamedInvoice.link, [misnamedInvoice, invoiceSchema, schemaRoot]);

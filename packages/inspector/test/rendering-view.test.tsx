@@ -1,8 +1,10 @@
 import { encodeMarkdownBody, markdownBodySchema } from "@estoc/blog";
 import { ed25519, loadIdentity, SoftwareSigner, signatureSchema } from "@estoc/identity";
 import {
-  Blob,
+  type Blob,
   Closure,
+  DecodedObject,
+  decodeBlob,
   digestOf,
   encodeObject,
   type Link,
@@ -39,7 +41,7 @@ async function viewOf(blob: Blob): Promise<HTMLElement> {
   return root;
 }
 
-const objectOf = (bytes: Uint8Array) => new TaggedObject(new Blob(bytes), noBlobs);
+const objectOf = (bytes: Uint8Array) => new TaggedObject(new DecodedObject(bytes), noBlobs);
 
 function viewOfObject(
   objectSchema: SchemaObject | typeof schemaRoot,
@@ -59,7 +61,7 @@ const hrefsOf = (view: HTMLElement, selector: string) =>
 
 const partsOf = (view: HTMLElement) => Array.from(view.children, ({ className, tagName }) => className || tagName);
 
-const photo = new Blob(Uint8Array.of(0, 10, 255));
+const photo = decodeBlob(Uint8Array.of(0, 10, 255));
 const noteSchema = schema("Note", { text: string(), tags: array(string()), more: optional(bytes()) });
 
 describe("the view of a rendering", () => {
@@ -71,13 +73,13 @@ describe("the view of a rendering", () => {
 
   it("shows bytes that are text as that text", async () => {
     const text = "a line\nand another";
-    const blob = new Blob(new TextEncoder().encode(text));
+    const blob = decodeBlob(new TextEncoder().encode(text));
     const view = await viewOf(blob);
     expect(textsOf(view, ".dump")).toEqual([text]);
   });
 
   it("says why a blob that starts as an object is not one", async () => {
-    const cutShort = new Blob(noteSchema.bytes.slice(0, 6));
+    const cutShort = decodeBlob(noteSchema.bytes.slice(0, 6));
     const view = await viewOf(cutShort);
     expect(textsOf(view, ":scope > .problem")).toEqual([
       "Starts as an object of the Estoc Object Format, and is not one: the bytes are not a CBOR sequence.",
@@ -87,7 +89,7 @@ describe("the view of a rendering", () => {
 
   it("leads from an object to the schema it names and to each link in its data", async () => {
     const albumSchema = schema("Album", { cover: link(), more: array(link()) });
-    const other = new Blob(Uint8Array.of(1));
+    const other = decodeBlob(Uint8Array.of(1));
     const view = await viewOfObject(
       albumSchema,
       { cover: Reference.fromBlob(photo), more: [Reference.fromBlob(other)] },
@@ -179,7 +181,7 @@ describe("the view of a rendering", () => {
   });
 
   describe("of an object whose data is not read as fields", () => {
-    const caption = new Blob(new TextEncoder().encode("a caption"));
+    const caption = decodeBlob(new TextEncoder().encode("a caption"));
     const linkHex = (link: Link<unknown>) => `da656f66215820${Buffer.from(digestOf(link)).toString("hex")}`;
     const album = schema("Album", { title: string() });
     const object = objectOf(

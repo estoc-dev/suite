@@ -2,13 +2,13 @@ import {
   type Blob,
   Closure,
   DataObject,
+  DecodedObject,
   encodeObject,
   type Link,
   memberOf,
   Reference,
   type SchemaObject,
   TaggedObject,
-  tryDecodeObject,
 } from "@estoc/object";
 import {
   type Blobs,
@@ -163,7 +163,7 @@ export const linksOfObjectsTable: FilledTable = {
       PRIMARY KEY (object, link)
     ) WITHOUT ROWID`,
   async sqlKeepingRowsOf({ blob }) {
-    const links = tryDecodeObject(blob)?.links ?? [];
+    const links = blob instanceof DecodedObject ? blob.links : [];
     return links.map((heldLink) => sql`INSERT OR IGNORE INTO ${linksOfObjectsName} VALUES (${blob.link}, ${heldLink})`);
   },
 };

@@ -1,6 +1,6 @@
 import { encodeMarkdownBody, markdownBodySchema } from "@estoc/blog";
 import { ed25519, loadIdentity, SoftwareSigner, signatureSchema } from "@estoc/identity";
-import { Blob, encodeObject, type Link, Reference, schemaRoot, setOf, type ValueMap } from "@estoc/object";
+import { decodeBlob, encodeObject, type Link, Reference, schemaRoot, setOf, type ValueMap } from "@estoc/object";
 import { array, boolean, bytes, integer, link, optional, schema, set, string, unixMilliseconds } from "@estoc/schema";
 import { assert, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { readClosureBlobs } from "../../identity/test/fixtures.ts";
@@ -259,7 +259,7 @@ describe("the page", () => {
       d: array(string()),
       e: set(integer()),
     });
-    const targetBlob = new Blob(new Uint8Array([1]));
+    const targetBlob = decodeBlob(new Uint8Array([1]));
     const target = targetBlob.link;
     const values = {
       a: "<b>text</b>",
@@ -301,7 +301,7 @@ describe("the page", () => {
   it("shows another blob once the fragment names it", async () => {
     const [first, second] = [
       encodeObject(entrySchema, { name: "first", count: 1 }),
-      new Blob(Uint8Array.of(0, 10, 255)),
+      decodeBlob(Uint8Array.of(0, 10, 255)),
     ];
     location.hash = `#${first.link}`;
     const root = show(sourceHoldingEntries(sourceOf(), first, second));
@@ -430,7 +430,7 @@ describe("the page", () => {
   });
 
   it("shows why a blob was not read", async () => {
-    location.hash = `#${new Blob(Uint8Array.of(1)).link}`;
+    location.hash = `#${decodeBlob(Uint8Array.of(1)).link}`;
     const root = show({ ...sourceOf(), readBlob: () => Promise.reject(new Error("the channel is closed")) });
     await vi.waitFor(() => expect(textsOf(root, "main [role=alert]")).toEqual(["the channel is closed"]));
   });
@@ -440,7 +440,7 @@ describe("the page", () => {
     const root = show(sourceOf(listOf("Entries", entriesOf(1))));
     await vi.waitFor(() => expect(textsOf(root, ".head dd")[0]).toBe(entrySchema.link));
     expect(textsOf(root, "tbody tr")[0]).toBe('title"Entry"');
-    const absent = new Blob(Uint8Array.of(1)).link;
+    const absent = decodeBlob(Uint8Array.of(1)).link;
     await open(`#${absent}`);
     expect(textsOf(root, "main [role=alert]")).toEqual([`no blob is given for ${absent}`]);
   });
@@ -566,7 +566,7 @@ describe("the page of the actions", () => {
 
 describe("the page of an action", () => {
   const entry = encodeObject(entrySchema, { name: "alone", count: 7 });
-  const otherBlob = new Blob(Uint8Array.of(1));
+  const otherBlob = decodeBlob(Uint8Array.of(1));
   const other = otherBlob.link;
   const fragmentFilledWith = (link: string) => `${placeOf(greet)}&field=to&link=${encodeURIComponent(link)}`;
 
@@ -945,7 +945,7 @@ describe("the page of an action", () => {
 
   it("leads to the page of the objects it counted where more are held than it lists, whatever was written since", async () => {
     location.hash = placeOf(greet);
-    const objects = Array.from({ length: 12 }, (_, at) => new Blob(Uint8Array.of(at)).link);
+    const objects = Array.from({ length: 12 }, (_, at) => decodeBlob(Uint8Array.of(at)).link);
     const holding = (...held: readonly Link<unknown>[]) =>
       sourceWithLinks(sourceHolding(sourceOf(), entrySchema, schemaRoot), {
         objects: held.map((object): ObjectPair => [entrySchema.link, object]),
@@ -965,7 +965,7 @@ describe("the page of an action", () => {
     expect(textsOf(root, ".candidates a")).toEqual(objects.slice(0, 10));
     const place = `#objects=${encodeURIComponent(entrySchema.link)}&revision=12`;
     expect(hrefsOf(root, ".remaining a")).toEqual([["12 objects", place]]);
-    source = holding(...objects, new Blob(Uint8Array.of(12)).link);
+    source = holding(...objects, decodeBlob(Uint8Array.of(12)).link);
     await open(place);
     expect(textsOf(root, "h1")).toEqual(["Objects"]);
     expect(textsOf(root, ".sources a")).toEqual(objects);
@@ -1119,7 +1119,7 @@ describe("the page of an action", () => {
 
 describe("the page of a blob", () => {
   const entry = encodeObject(entrySchema, { name: "alone", count: 7 });
-  const sourceBlob = new Blob(Uint8Array.of(1));
+  const sourceBlob = decodeBlob(Uint8Array.of(1));
   const source = sourceBlob.link;
 
   it("leads to the form of an action that takes the object, with the field filled in, and to what links to it", async () => {
@@ -1227,11 +1227,11 @@ describe("the page of a blob", () => {
 const heldSchema = schema("Held", {});
 
 describe("the page of a set of links", () => {
-  const targetBlob = new Blob(Uint8Array.of(1));
+  const targetBlob = decodeBlob(Uint8Array.of(1));
   const target = targetBlob.link;
   const schema = heldSchema.link;
-  const held = Array.from({ length: 120 }, (_, at) => new Blob(Uint8Array.of(2, at)).link);
-  const other = new Blob(Uint8Array.of(0)).link;
+  const held = Array.from({ length: 120 }, (_, at) => decodeBlob(Uint8Array.of(2, at)).link);
+  const other = decodeBlob(Uint8Array.of(0)).link;
   const source = sourceWithLinks(sourceHolding(sourceOf(listOf("Entries", entriesOf(1))), targetBlob, heldSchema), {
     objects: [[other, target], ...held.map((object) => [schema, object] as const)],
     links: [[other, target], ...held.map((source) => [target, source] as const)],

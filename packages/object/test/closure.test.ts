@@ -3,9 +3,10 @@ import { assert, describe, expect, expectTypeOf, it } from "vitest";
 import {
   AbsentBlob,
   BareLink,
-  Blob,
+  type Blob,
   Closure,
   DecodedObject,
+  decodeBlob,
   ExtendedScope,
   encodeObject,
   encodeSchema,
@@ -27,11 +28,11 @@ const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } 
 const pair = encodeSchema({ title: "Pair", fields: { a: { type: "link" }, b: { type: "link" } } });
 const group = encodeSchema({ title: "Group", fields: { members: { type: "set", items: { type: "link" } } } });
 const pointerTo = (link: Link<unknown>) =>
-  new Blob(objectFormat.encode(new ObjectValue(pointer.link, { to: new BareLink(link) })));
+  new DecodedObject(objectFormat.encode(new ObjectValue(pointer.link, { to: new BareLink(link) })));
 const scopeOf = (...blobs: Blob[]) => new ExtendedScope(noBlobs, blobs);
 
 const elsewhere = pointerTo(pointer.link);
-const text = new Blob(new TextEncoder().encode(`see ${elsewhere.link}`));
+const text = decodeBlob(new TextEncoder().encode(`see ${elsewhere.link}`));
 const inner = pointerTo(text.link);
 const outer = pointerTo(inner.link);
 const blobsRead = [outer, inner, text, elsewhere, pointer, schemaRoot];
@@ -56,7 +57,7 @@ describe("the closure of an object", () => {
   it("follows the links of an object whose data is not a map", async () => {
     // why: written out by hand, as nothing in the package writes data that is not a map of fields.
     const linkHex = (link: Link<unknown>) => `da656f66215820${link.slice("sha256:".length)}`;
-    const listing = new Blob(hexToBytes(`da656f663f82${linkHex(pointer.link)}81${linkHex(inner.link)}`));
+    const listing = new DecodedObject(hexToBytes(`da656f663f82${linkHex(pointer.link)}81${linkHex(inner.link)}`));
     const closure = await Closure.readFrom(new TaggedObject(listing, scope));
     expect(new Set(closure.blobs.keys())).toEqual(
       new Set([listing, inner, text, pointer, schemaRoot].map(({ link }) => link)),
@@ -89,7 +90,7 @@ describe("the closure read of an object", () => {
     "made of bytes": async () =>
       new Closure(
         readOuter,
-        [inner, text, pointer, schemaRoot].map(({ bytes }) => new Blob(bytes)),
+        [inner, text, pointer, schemaRoot].map(({ bytes }) => decodeBlob(bytes)),
       ),
     "made of objects read of what holds more than the closure": async () =>
       new Closure(readOuter, [new TaggedObject(inner, scope), text, pointer, schemaRoot]),
@@ -150,7 +151,7 @@ describe("the closure read of an object", () => {
   );
 
   describe("a set built from two references to the same link", () => {
-    const [left, right] = [new Blob(Uint8Array.of(1)), new Blob(Uint8Array.of(2))];
+    const [left, right] = [decodeBlob(Uint8Array.of(1)), decodeBlob(Uint8Array.of(2))];
     const objectWithBoth = encodeObject(pair, { a: Reference.fromBlob(left), b: Reference.fromBlob(right) });
     const groupOf = (...members: Reference<unknown>[]) => encodeObject(group, { members: setOf(members) });
     const linksOfWhole = new Set(
@@ -185,7 +186,7 @@ describe("the blobs reached from an object", () => {
   });
 
   it("hold what another path reaches behind a link that is left out", async () => {
-    const both = new Blob(
+    const both = new DecodedObject(
       objectFormat.encode(new ObjectValue(pair.link, { a: new BareLink(inner.link), b: new BareLink(text.link) })),
     );
     const reachedBlobs = await readReachedBlobs(
@@ -214,7 +215,7 @@ describe("a closure made of an object and blobs at hand", () => {
   });
 
   describe("where the object is decoded and bound to no scope", () => {
-    const decodedOuter = new DecodedObject(outer);
+    const decodedOuter = new DecodedObject(outer.bytes);
 
     it("gives its root as one that reads the blobs at hand", async () => {
       const { root } = new Closure(decodedOuter, blobsRead);
@@ -230,7 +231,7 @@ describe("a closure made of an object and blobs at hand", () => {
 
 describe("selectReachedBlobs", () => {
   const linksReachedAmong = (...blobs: Blob[]) =>
-    selectReachedBlobs(new DecodedObject(outer), blobs)
+    selectReachedBlobs(new DecodedObject(outer.bytes), blobs)
       .map(({ link }) => link)
       .sort();
   const sortedLinksOf = (...blobs: Blob[]) => blobs.map(({ link }) => link).sort();

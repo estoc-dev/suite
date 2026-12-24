@@ -1,3 +1,4 @@
+import { DecodedObject } from "./decoded-object.ts";
 import {
   type DataOfFields,
   type FieldValues,
@@ -42,7 +43,7 @@ export class SchemaObject<D extends SchemaDocument = SchemaDocument> extends Tag
 
   // why: a document holds no link, so a schema links to the schema root alone, which is at hand whatever
   // the bytes were read from.
-  constructor(object: Blob) {
+  constructor(object: DecodedObject) {
     super(object, emptyScope);
     bindHeldBlobs(this, blobsHeldBySchema);
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: the document that the bytes hold is what `D` labels.
@@ -79,5 +80,5 @@ type NamedFields<F> = { readonly [N in keyof F as N extends number ? `${N}` : N]
 export function encodeSchema<const D extends SchemaDocument>(
   document: D,
 ): SchemaObject<{ readonly title: D["title"]; readonly fields: NamedFields<D["fields"]> }> {
-  return new SchemaObject(new Blob(objectFormat.encode(new ObjectValue(schemaRoot.link, document))));
+  return new SchemaObject(new DecodedObject(objectFormat.encode(new ObjectValue(schemaRoot.link, document))));
 }

@@ -3,9 +3,9 @@ import { encodeMarkdownBody, markdownBodySchema, postSchema } from "@estoc/blog"
 import { encodeBundle } from "@estoc/bundle";
 import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
 import {
-  Blob,
   Closure,
   DecodedObject,
+  decodeBlob,
   encodeObject,
   type Link,
   ObjectValue,
@@ -31,8 +31,8 @@ const noteSchema = schema("Note", {
   summary: optional(string()),
 });
 const encodeUncheckedObject = (schema: Link<unknown>, data: ValueMap) =>
-  new Blob(objectFormat.encode(new ObjectValue(schema, data)));
-const photo = new Blob(new TextEncoder().encode("a photo"));
+  new DecodedObject(objectFormat.encode(new ObjectValue(schema, data)));
+const photo = decodeBlob(new TextEncoder().encode("a photo"));
 const reply = encodeObject(noteSchema, {
   text: "a reply",
   at: 1763078400001,
@@ -50,7 +50,7 @@ const note = encodeObject(noteSchema, {
   tags: setOf(["second", "first", "third"]),
   photo: Reference.fromBlob(photo),
 });
-const cutReply = new Blob(reply.bytes.slice(0, -1));
+const cutReply = decodeBlob(reply.bytes.slice(0, -1));
 const noteWithCutReply = encodeObject(noteSchema, {
   text: "a note whose reply is cut short",
   at: 1763078400002,
@@ -104,7 +104,7 @@ const post = encodeObject(postSchema, {
 const postWithMisfitBody = encodeObject(postSchema, {
   title: "A post whose body does not fit its schema",
   publishedOn: "2026-10-21",
-  body: Reference.fromBlob(new Closure(new DecodedObject(misfitBody), [markdownBodySchema, schemaRoot]).root),
+  body: Reference.fromBlob(new Closure(misfitBody, [markdownBodySchema, schemaRoot]).root),
 });
 const postWithNoteBody = encodeObject(postSchema, {
   title: "A post whose body is a note, which the page does not read",

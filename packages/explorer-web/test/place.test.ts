@@ -1,11 +1,11 @@
-import { Blob } from "@estoc/object";
+import { decodeBlob } from "@estoc/object";
 import { schema } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { fragmentOf, placeIn } from "../src/place.ts";
 
-const blob = new Blob(Uint8Array.of(0, 10, 255)).link;
+const blob = decodeBlob(Uint8Array.of(0, 10, 255)).link;
 const noteSchema = schema("Note", {}).link;
-const other = new Blob(Uint8Array.of(1)).link;
+const other = decodeBlob(Uint8Array.of(1)).link;
 
 describe("the fragment of a place", () => {
   it.each([

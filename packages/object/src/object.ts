@@ -1,5 +1,5 @@
 import { DecodedObject } from "./decoded-object.ts";
-import { Blob, type Link } from "./link.ts";
+import type { Blob, Link } from "./link.ts";
 import { objectFormat, readFields } from "./object-format.ts";
 import { describeProblems, type Problem } from "./problem.ts";
 import type { DataOf, Schema, SchemaObject } from "./schema.ts";
@@ -73,7 +73,7 @@ export function misfitOf(
 export function checkObject(blob: Blob): TaggedObject | MalformedObject {
   if (blob instanceof TaggedObject) return blob;
   try {
-    new DecodedObject(blob);
+    new DecodedObject(blob.bytes);
   } catch (error) {
     return new MalformedObject(blob, reasonOf(error));
   }
@@ -94,8 +94,8 @@ export class DataObject<S extends SchemaObject = SchemaObject> extends TaggedObj
 }
 
 export function encodeObject<S extends SchemaObject>(schema: S, data: NoInfer<DataOf<S>>): DataObject<S> {
-  const blob = new Blob(objectFormat.encode(new ObjectValue(schema.link, data)));
-  const object = new TaggedObject(blob, joinedScope(...collectScopes(data)));
+  const bytes = objectFormat.encode(new ObjectValue(schema.link, data));
+  const object = new TaggedObject(new DecodedObject(bytes), joinedScope(...collectScopes(data)));
   bindHeldBlobs(object, blobsByLink(collectHeldBlobs(data)));
   return new DataObject(object, schema);
 }

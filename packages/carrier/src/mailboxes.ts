@@ -1,6 +1,6 @@
-import type { Link } from "@estoc/object";
+import { computeLink, type Link } from "@estoc/object";
 import type { UnixMilliseconds } from "@estoc/schema";
-import { computeCiphertextLink, type MailboxTerms } from "./schemas.ts";
+import type { MailboxTerms } from "./schemas.ts";
 
 export interface OpenMailbox {
   readonly hexKey: string;
@@ -43,7 +43,7 @@ export interface Mailboxes {
 }
 
 type HeldMessage = { readonly ciphertext: Uint8Array; readonly at: UnixMilliseconds };
-type MessageQueue = Map<Link<Uint8Array>, HeldMessage>;
+type MessageQueue = Map<Link<unknown>, HeldMessage>;
 
 export class MemoryMailboxes implements Mailboxes {
   readonly #entries = new Map<string, { readonly mailbox: OpenMailbox; readonly queue: MessageQueue }>();
@@ -66,7 +66,7 @@ export class MemoryMailboxes implements Mailboxes {
     }: { readonly at: UnixMilliseconds; readonly since: UnixMilliseconds; readonly quotaBytes: number },
   ): Promise<boolean> {
     const queue = this.#removeExpired(hexKey, since);
-    const link = computeCiphertextLink(ciphertext);
+    const link = computeLink(ciphertext);
     if (queue.has(link)) return true;
     let bytes = ciphertext.length;
     for (const held of queue.values()) bytes += held.ciphertext.length;

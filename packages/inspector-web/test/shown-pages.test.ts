@@ -1,13 +1,13 @@
 import { createServer, type ServerResponse } from "node:http";
 import { encodeBundle } from "@estoc/bundle";
-import { Blob, Closure, encodeObject, Reference } from "@estoc/object";
+import { Closure, decodeBlob, encodeObject, Reference } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { afterAll, describe, expect, it } from "vitest";
 import { Loads } from "../src/loads.ts";
 import type { Page } from "../src/page.ts";
 import { ShownPages } from "../src/shown-pages.ts";
 
-const photo = new Blob(Uint8Array.of(0, 10, 255));
+const photo = decodeBlob(Uint8Array.of(0, 10, 255));
 const albumSchema = schema("Album", { cover: link() });
 const album = encodeObject(albumSchema, { cover: Reference.fromBlob(photo) });
 const albumBytes = encodeBundle(album.link, (await Closure.readFrom(album)).blobs.values());

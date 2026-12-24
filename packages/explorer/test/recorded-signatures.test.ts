@@ -1,6 +1,7 @@
 import { signatureSchema } from "@estoc/identity";
 import {
-  Blob,
+  DecodedObject,
+  decodeBlob,
   ExtendedScope,
   encodeObject,
   ObjectValue,
@@ -50,7 +51,7 @@ describe("the recorded signatures", () => {
   });
 
   it("are none of what was written that is not a Signature", async () => {
-    const image = new Blob(new TextEncoder().encode("an image"));
+    const image = decodeBlob(new TextEncoder().encode("an image"));
     const queryable = await queryableHolding();
     await queryable.store.commit(writtenObjectsOf([note, image], 1));
     expect(await dataIn(queryable, recordedSignatures)).toEqual([]);
@@ -58,7 +59,7 @@ describe("the recorded signatures", () => {
 
   it("are none of a Signature written that does not fit its schema", async () => {
     const misfit = new TaggedObject(
-      new Blob(objectFormat.encode(new ObjectValue(signatureSchema.link, { object: 1 }))),
+      new DecodedObject(objectFormat.encode(new ObjectValue(signatureSchema.link, { object: 1 }))),
       new ExtendedScope(noBlobs, [signatureSchema, schemaRoot]),
     );
     const queryable = await queryableHolding();

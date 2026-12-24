@@ -1,7 +1,8 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   AbsentBlob,
-  Blob,
+  type Blob,
+  DecodedObject,
   ExtendedScope,
   encodeObject,
   encodeSchema,
@@ -53,7 +54,7 @@ describe("implementations", () => {
   });
 
   it("read the quoted text from the same scope as the quote", async () => {
-    const read = new TaggedObject(new Blob(echo.bytes), blobs(hello, plain, quote, schemaRoot));
+    const read = new TaggedObject(new DecodedObject(echo.bytes), blobs(hello, plain, quote, schemaRoot));
     await expect(texts.read(read)).resolves.toEqual({ link: echo.link, text: '"hello"' });
   });
 
@@ -76,12 +77,12 @@ describe("implementations", () => {
   });
 
   it("refuse an object whose data does not fit its schema", async () => {
-    const blob = new Blob(objectFormat.encode(new ObjectValue(plain.link, { body: "hello" })));
+    const blob = new DecodedObject(objectFormat.encode(new ObjectValue(plain.link, { body: "hello" })));
     await expect(texts.read(new TaggedObject(blob, noBlobs))).rejects.toThrow("the data does not fit its schema");
   });
 
   it("report the missing link when the quoted text is absent", async () => {
-    const reading = texts.read(new TaggedObject(new Blob(echo.bytes), blobs(plain, quote)));
+    const reading = texts.read(new TaggedObject(new DecodedObject(echo.bytes), blobs(plain, quote)));
     await expect(reading).rejects.toBeInstanceOf(AbsentBlob);
     await expect(reading).rejects.toMatchObject({ link: hello.link });
   });

@@ -1,12 +1,12 @@
 import type { ChatMessageData } from "@estoc/chat";
 import type { GivenCardData, RecordedContactData } from "@estoc/correspondence";
-import { Blob, type Link, Reference } from "@estoc/object";
+import { type Blob, decodeBlob, type Link, Reference } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { conversationsOf } from "../src/conversations.ts";
 
 const referenceNamed = <T>(name: string): Reference<T> =>
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: the conversations are told from the links alone, and what they name is not read.
-  Reference.fromBlob(new Blob(new TextEncoder().encode(name)) as Blob & { readonly link: Link<T> });
+  Reference.fromBlob(decodeBlob(new TextEncoder().encode(name)) as Blob & { readonly link: Link<T> });
 
 const [self, friend, stranger, third] = [
   referenceNamed<unknown>("self"),

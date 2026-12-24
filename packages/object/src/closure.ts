@@ -1,4 +1,4 @@
-import { type DecodedObject, tryDecodeObject } from "./decoded-object.ts";
+import { DecodedObject } from "./decoded-object.ts";
 import type { Blob, Link } from "./link.ts";
 import { AbsentBlob, emptyScope, type Scope } from "./scope.ts";
 import { bindHeldBlobs, TaggedObject } from "./tagged-object.ts";
@@ -24,6 +24,8 @@ function* collectReachedBlobs<O extends DecodedObject>(
   return blobs;
 }
 
+const decodedObjectOf = (blob: Blob): DecodedObject | undefined => (blob instanceof DecodedObject ? blob : undefined);
+
 export async function readReachedBlobs(
   root: TaggedObject,
   isLeftOut: (link: Link<unknown>) => boolean | Promise<boolean> = () => false,
@@ -40,7 +42,7 @@ export async function readReachedBlobs(
 export function selectReachedBlobs(root: DecodedObject, blobs: Iterable<Blob>): Blob[] {
   const givenBlobs = new Map<Link<unknown>, Blob>();
   for (const blob of blobs) givenBlobs.set(blob.link, blob);
-  const walk = collectReachedBlobs<DecodedObject>(root, tryDecodeObject);
+  const walk = collectReachedBlobs(root, decodedObjectOf);
   let step = walk.next();
   while (!step.done) step = walk.next(givenBlobs.get(step.value[1]));
   return [...step.value.values()];
@@ -53,7 +55,7 @@ export class Closure implements Scope {
   constructor(root: DecodedObject, blobs: Iterable<Blob>) {
     const givenBlobs = new Map<Link<unknown>, Blob>();
     for (const blob of blobs) givenBlobs.set(blob.link, blob);
-    const walk = collectReachedBlobs<DecodedObject>(root, tryDecodeObject);
+    const walk = collectReachedBlobs(root, decodedObjectOf);
     let step = walk.next();
     while (!step.done) {
       const [, targetLink] = step.value;
@@ -65,8 +67,7 @@ export class Closure implements Scope {
     this.#blobs.set(root.link, this.root);
     for (const [link, blob] of step.value) {
       if (link === root.link) continue;
-      const object = tryDecodeObject(blob);
-      this.#blobs.set(link, object === undefined ? blob : new TaggedObject(object, emptyScope));
+      this.#blobs.set(link, blob instanceof DecodedObject ? new TaggedObject(blob, emptyScope) : blob);
     }
     for (const blob of this.#blobs.values()) {
       if (blob instanceof TaggedObject) bindHeldBlobs(blob, this.#blobs);

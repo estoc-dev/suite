@@ -1,10 +1,10 @@
-import { Blob, type DataObject, type DataOf, encodeObject, Reference, type SchemaObject } from "@estoc/object";
+import { type DataObject, type DataOf, decodeBlob, encodeObject, Reference, type SchemaObject } from "@estoc/object";
 import { BlobsBackend, type SqliteStore, Store } from "@estoc/store";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { heldBlobs, type OrderingField, type Queryable, QueryableSnapshot } from "../src/index.ts";
 
 const encoder = new TextEncoder();
-const [here, there] = [new Blob(encoder.encode("here")), new Blob(encoder.encode("there"))];
+const [here, there] = [decodeBlob(encoder.encode("here")), decodeBlob(encoder.encode("there"))];
 
 export const [toHere, toThere] = [Reference.fromBlob(here), Reference.fromBlob(there)];
 

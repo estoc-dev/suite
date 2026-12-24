@@ -1,8 +1,8 @@
 import {
   AbsentBlob,
-  Blob,
   Closure,
   DataObject,
+  decodeBlob,
   ExtendedScope,
   encodeObject,
   Reference,
@@ -21,7 +21,7 @@ const card = schema("Card", { name: string() });
 const links = schema("Links", { links: array(link()) });
 const hello = encodeObject(note, { text: "hello" });
 const alice = encodeObject(card, { name: "Alice" });
-const image = new Blob(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+const image = decodeBlob(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
 const root = encodeObject(links, {
   links: [Reference.fromBlob(alice), Reference.fromBlob(hello), Reference.fromBlob(image)],
 });

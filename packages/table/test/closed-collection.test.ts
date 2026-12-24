@@ -1,4 +1,4 @@
-import { Blob, Closure, encodeObject, type Link, Reference, type TaggedObject } from "@estoc/object";
+import { type Blob, Closure, decodeBlob, encodeObject, type Link, Reference, type TaggedObject } from "@estoc/object";
 import { heldObjects } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
 import { joined, runOn, type Sql, sql } from "@estoc/store/sqlite";
@@ -20,7 +20,7 @@ const closureOf = async (object: TaggedObject): Promise<LinkOfObject[]> =>
 const valuesOf = (rows: readonly Sql[]) => sql`(VALUES ${joined(rows, ", ")})`;
 
 describe("a closed collection of objects of no one schema", () => {
-  const first = pointerTo(new Blob(Uint8Array.of(1)));
+  const first = pointerTo(decodeBlob(Uint8Array.of(1)));
   const members = [pointer, first];
   const objectsHeldSince = [pointerTo(first)];
 

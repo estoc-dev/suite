@@ -1,5 +1,5 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { Blob, type DataObject, encodeObject, type Link, Reference, schemaRoot } from "@estoc/object";
+import { type Blob, type DataObject, decodeBlob, encodeObject, type Link, Reference, schemaRoot } from "@estoc/object";
 import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import { link, optional, schema, secretSchema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
@@ -115,7 +115,7 @@ describe("when something came to a user's devices, by the records of a store", (
   it("is that of the root, for a blob in its closure that is not an object", async () => {
     const { queryable, snapshot } = sides();
     const ada = card("Ada");
-    const image = new Blob(new TextEncoder().encode("an image"));
+    const image = decodeBlob(new TextEncoder().encode("an image"));
     const hello = encodeObject(letterSchema, {
       text: "hello",
       from: Reference.fromBlob(ada),
@@ -129,7 +129,7 @@ describe("when something came to a user's devices, by the records of a store", (
 
   it("is when it was recorded, for a blob recorded that is not an object", async () => {
     const { queryable, snapshot } = sides();
-    const image = new Blob(new TextEncoder().encode("an image"));
+    const image = decodeBlob(new TextEncoder().encode("an image"));
     await queryable.store.commit({
       roots: [encodeObject(letterSchema, { text: "an image", from: Reference.fromBlob(image) })],
     });
@@ -143,7 +143,7 @@ describe("when something came to a user's devices, by the records of a store", (
   it("is the earliest, for a blob that is not an object, recorded and then in the closure of a root", async () => {
     const { queryable, receive, snapshot } = sides();
     const ada = card("Ada");
-    const image = new Blob(new TextEncoder().encode("an image"));
+    const image = decodeBlob(new TextEncoder().encode("an image"));
     const hello = encodeObject(letterSchema, {
       text: "hello",
       from: Reference.fromBlob(ada),

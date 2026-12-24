@@ -1,5 +1,5 @@
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { Blob, Closure, type DataObject, encodeObject, Reference } from "@estoc/object";
+import { Closure, type DataObject, decodeBlob, encodeObject, Reference } from "@estoc/object";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { DeserializeError } from "@hpke/core";
 import { describe, expect, it } from "vitest";
@@ -40,12 +40,12 @@ describe("a mailbox", () => {
     const mailbox = await mailboxTo(queue);
     const pointer = schema("Pointer", { file: link() });
     await mailbox.send(
-      await Closure.readFrom(encodeObject(pointer, { file: Reference.fromBlob(new Blob(new Uint8Array(4096))) })),
+      await Closure.readFrom(encodeObject(pointer, { file: Reference.fromBlob(decodeBlob(new Uint8Array(4096))) })),
     );
     const repeating = queue.takeOne();
     const randomBytes = crypto.getRandomValues(new Uint8Array(4096));
     await mailbox.send(
-      await Closure.readFrom(encodeObject(pointer, { file: Reference.fromBlob(new Blob(randomBytes)) })),
+      await Closure.readFrom(encodeObject(pointer, { file: Reference.fromBlob(decodeBlob(randomBytes)) })),
     );
     const random = queue.takeOne();
     expect(repeating.length).toBe(random.length);

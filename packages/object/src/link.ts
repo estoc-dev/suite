@@ -12,7 +12,7 @@ export type Link<T> = `sha256:${string}` & { readonly [target]?: T };
  * - why: holds a `Uint8Array` and does not extend it, as a slice of a subclass is an instance of that
  *   subclass too, and part of a blob is not that blob.
  */
-export class Blob {
+export abstract class Blob {
   // why: private rather than a public symbol, which would survive spreading a value typed `Blob` with another link.
   declare private readonly [marksBlob]: true;
   readonly bytes: Uint8Array;
@@ -20,7 +20,7 @@ export class Blob {
 
   constructor(bytes: Uint8Array) {
     this.bytes = bytes;
-    this.link = `sha256:${bytesToHex(sha256(bytes))}` as const;
+    this.link = computeLink(bytes);
   }
 }
 
@@ -32,6 +32,10 @@ export function isLink(value: unknown): value is Link<unknown> {
 
 export function digestOf(link: Link<unknown>): Uint8Array {
   return hexToBytes(link.slice("sha256:".length));
+}
+
+export function computeLink(bytes: Uint8Array): Link<unknown> {
+  return linkOf(sha256(bytes));
 }
 
 export function linkOf(digest: unknown): Link<unknown> {

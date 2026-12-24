@@ -1,7 +1,7 @@
 import { ed25519, eip191, type SignedIdentity, SigningText } from "@estoc/identity";
 import {
   BareLink,
-  Blob,
+  DecodedObject,
   type Link,
   ObjectValue,
   objectFormat,
@@ -26,7 +26,7 @@ import { type People, peopleFunctions } from "../src/index.ts";
 import { key, keys, objectLinkingTo, peopleHavingSeen, publish, signedIdentities, signer } from "./fixtures.ts";
 
 const writtenSigned = (data: ValueMap) =>
-  new Blob(objectFormat.encode(new ObjectValue(signedIdentities.schema.link, data)));
+  new DecodedObject(objectFormat.encode(new ObjectValue(signedIdentities.schema.link, data)));
 const unsignedOf = (identity: Link<unknown>) =>
   writtenSigned({ identity: new BareLink(identity), signature: new Uint8Array() });
 

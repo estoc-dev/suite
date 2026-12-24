@@ -1,8 +1,10 @@
 import {
   AbsentBlob,
   BareLink,
-  Blob,
+  type Blob,
   DataObject,
+  DecodedObject,
+  decodeBlob,
   ExtendedScope,
   encodeObject,
   type Link,
@@ -42,9 +44,9 @@ const { keys, identities, signedIdentities } = identityKit;
 const signer = (scheme: CurveScheme, fill = 1) => SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 const key = (scheme: CurveScheme, fill = 1) => signer(scheme, fill).publicKey;
 const encodeIdentityBlob = (data: ValueMap) =>
-  new Blob(objectFormat.encode(new ObjectValue(identities.schema.link, data)));
+  new DecodedObject(objectFormat.encode(new ObjectValue(identities.schema.link, data)));
 const encodeSignedIdentityBlob = (data: ValueMap) =>
-  new Blob(objectFormat.encode(new ObjectValue(signedIdentities.schema.link, data)));
+  new DecodedObject(objectFormat.encode(new ObjectValue(signedIdentities.schema.link, data)));
 // why: a signed identity's identity is read before its root's signature is verified, so one that
 // names an identity that does not read is refused for the identity, whatever its signature.
 const wrapWithEmptySignature = (identity: Link<unknown>) =>
@@ -162,7 +164,7 @@ describe("an identity", () => {
 });
 
 describe("a signed identity", () => {
-  const readSignedFrom = async (blob: Blob, ...blobs: readonly Blob[]) =>
+  const readSignedFrom = async (blob: DecodedObject, ...blobs: readonly Blob[]) =>
     signedIdentities.read(objectReading(blob, ...blobs));
   const signedBy = async (by: SoftwareSigner, identity = identities.encode(by.publicKey, { at: 0 })) => ({
     identity: Reference.fromBlob(identity.object),
@@ -179,7 +181,7 @@ describe("a signed identity", () => {
       prior: await publish(signer(ed25519), { at: 500 }),
       at: 1_000,
     });
-    const blobs = (await readClosureBlobs(signedIdentity.object)).map(({ bytes }) => new Blob(bytes));
+    const blobs = (await readClosureBlobs(signedIdentity.object)).map(({ bytes }) => decodeBlob(bytes));
     const object = new DataObject(
       new TaggedObject(signedIdentity.object, new ExtendedScope(noBlobs, blobs)),
       signedIdentitySchema,
@@ -365,7 +367,7 @@ describe("an identity that follows another", () => {
     const first = await publish(root, { at: 1_000 });
     const second = await publish(root, { prior: first, agents: [key(ed25519, 2)], at: 2_000 });
     const scope = new ExtendedScope(noBlobs, await readClosureBlobs(second.object));
-    const read = await signedIdentities.read(new TaggedObject(new Blob(second.object.bytes), scope));
+    const read = await signedIdentities.read(new TaggedObject(new DecodedObject(second.object.bytes), scope));
     expect(read.identity.prior?.identity).toEqual(first.identity);
     expect(read.identity.agents.map(({ link }) => link)).toEqual(second.identity.agents.map(({ link }) => link));
   });
@@ -451,7 +453,7 @@ describe("an identity that follows another", () => {
 
 describe("the implementation of the signed identity schema", () => {
   const root = signer(ed25519, 4);
-  const read = async (blob: Blob, blobs: readonly Blob[]) =>
+  const read = async (blob: DecodedObject, blobs: readonly Blob[]) =>
     signedIdentities.implementation.read(
       new DataObject(new TaggedObject(blob, new ExtendedScope(noBlobs, blobs)), signedIdentitySchema),
     );

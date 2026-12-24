@@ -1,8 +1,8 @@
 import {
-  Blob,
   Closure,
   type DataObject,
   type DataOf,
+  decodeBlob,
   encodeObject,
   type Link,
   objectFitting,
@@ -45,7 +45,7 @@ const other = schema("Other", { at: integer() });
 
 type Card = DataObject<typeof card>;
 
-const here = new Blob(new TextEncoder().encode("here"));
+const here = decodeBlob(new TextEncoder().encode("here"));
 
 const cardOf = (data: Partial<DataOf<typeof card>>): Card =>
   encodeObject(card, { at: 0, to: Reference.fromBlob(here), name: "", ...data });

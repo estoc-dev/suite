@@ -1,4 +1,4 @@
-import { Blob, DecodedObject, ObjectValue, objectFormat, type SchemaObject } from "@estoc/object";
+import { DecodedObject, ObjectValue, objectFormat, type SchemaObject } from "@estoc/object";
 import { type Blobs, requireRows } from "@estoc/query";
 import {
   joined,
@@ -14,14 +14,14 @@ import {
 import { columnOf, fieldNamesOf } from "./columns.ts";
 import { valueKeptAs } from "./field-value.ts";
 
-function encodeRow([schemaLink, fieldsText, ...fieldValues]: readonly SqliteValue[]): Blob {
+function encodeRow([schemaLink, fieldsText, ...fieldValues]: readonly SqliteValue[]): DecodedObject {
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: `sqlOfRow` writes the fields of a schema here.
   const fields = JSON.parse(readText(fieldsText)) as SchemaObject["fields"];
   const members = Object.entries(fields).flatMap(([fieldName, field], at) => {
     const fieldValue = fieldValues[at] ?? null;
     return fieldValue === null ? [] : [[fieldName, valueKeptAs(field, fieldValue)] as const];
   });
-  return new Blob(objectFormat.encode(new ObjectValue(readLink(schemaLink), Object.fromEntries(members))));
+  return new DecodedObject(objectFormat.encode(new ObjectValue(readLink(schemaLink), Object.fromEntries(members))));
 }
 
 const [linkOfObject, bytesOfObject, linksOfBytes] = ["link_of_object", "bytes_of_object", "links_of_bytes"] as const;
@@ -29,9 +29,7 @@ const [linkOfObject, bytesOfObject, linksOfBytes] = ["link_of_object", "bytes_of
 export function defineObjectFunctionsOn(connection: SqliteConnection): void {
   connection.defineFunctionNamed(linkOfObject, (values) => encodeRow(values).link);
   connection.defineFunctionNamed(bytesOfObject, (values) => encodeRow(values).bytes);
-  connection.defineFunctionNamed(linksOfBytes, ([bytes]) =>
-    JSON.stringify(new DecodedObject(new Blob(readBytes(bytes))).links),
-  );
+  connection.defineFunctionNamed(linksOfBytes, ([bytes]) => JSON.stringify(new DecodedObject(readBytes(bytes)).links));
 }
 
 function sqlOfRow(functionName: string, rowSchema: SchemaObject, row: Sql): Sql {

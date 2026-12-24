@@ -1,5 +1,14 @@
 import { type Channel, portChannel } from "@estoc/channel";
-import { Blob, DataObject, encodeObject, type Link, Reference, type SchemaObject, schemaRoot } from "@estoc/object";
+import {
+  type Blob,
+  DataObject,
+  decodeBlob,
+  encodeObject,
+  type Link,
+  Reference,
+  type SchemaObject,
+  schemaRoot,
+} from "@estoc/object";
 import { FunctionTable, type NamedFunction, type Queryable } from "@estoc/query";
 import { integer, link, optional, schema, string } from "@estoc/schema";
 import { type Batch, BlobsBackend, Store } from "@estoc/store";
@@ -19,7 +28,7 @@ import {
 } from "../src/index.ts";
 
 export const noteSchema = schema("Note", { text: string(), image: optional(link()) });
-export const image = new Blob(new TextEncoder().encode("not an object"));
+export const image = decodeBlob(new TextEncoder().encode("not an object"));
 export const note = encodeObject(noteSchema, { text: "with an image", image: Reference.fromBlob(image) });
 
 export const noteBlobs: readonly Blob[] = [schemaRoot, noteSchema, image, note];

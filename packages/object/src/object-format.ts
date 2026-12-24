@@ -1,7 +1,7 @@
 import { Tag } from "cbor2";
 import { CborMap } from "./cbor.ts";
 import { DecodedObject, dataOfObject, linkTag, objectTag } from "./decoded-object.ts";
-import { Blob, digestOf } from "./link.ts";
+import { digestOf } from "./link.ts";
 import { heldBlobsOfObject, scopeOfObject, type TaggedObject } from "./tagged-object.ts";
 import { ObjectValue, Reference, type ValueMap } from "./value.ts";
 import { bytesOf, cborMapOf, dataMapOf } from "./value-encoding.ts";
@@ -19,23 +19,19 @@ function refuseUnlessWritten(bytes: Uint8Array, written: Uint8Array): void {
   if (!isSame(written, bytes)) throw new Error("not in the deterministic encoding of RFC 8949");
 }
 
-function decodeObject(bytes: Uint8Array): DecodedObject {
-  return new DecodedObject(new Blob(bytes));
-}
-
 export const objectFormat = {
   encode(object: ObjectValue): Uint8Array<ArrayBuffer> {
     const bytes = bytesOf(new Tag(objectTag, [new Tag(linkTag, digestOf(object.type)), cborMapOf(object.data)]));
     // why: what is written is read back rather than measured as it is written, so that one reading decides what an object is.
     try {
-      decodeObject(bytes);
+      new DecodedObject(bytes);
     } catch (cause) {
       throw new Error("the object nests too deep to be read", { cause });
     }
     return bytes;
   },
   decode(bytes: Uint8Array): DecodedObject {
-    return decodeObject(bytes);
+    return new DecodedObject(bytes);
   },
 };
 

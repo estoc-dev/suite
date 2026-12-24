@@ -1,8 +1,8 @@
 import { DatabaseSync, type SQLTagStore } from "node:sqlite";
+import { computeLink } from "@estoc/object";
 import type { UnixMilliseconds } from "@estoc/schema";
 import { readBytes, readNumber, readText } from "@estoc/store/sqlite";
 import type { Mailboxes, OpenMailbox, WaitingCiphertext } from "./mailboxes.ts";
-import { computeCiphertextLink } from "./schemas.ts";
 
 export class SqliteMailboxes implements Mailboxes {
   readonly #database: DatabaseSync;
@@ -62,7 +62,7 @@ export class SqliteMailboxes implements Mailboxes {
       quotaBytes,
     }: { readonly at: UnixMilliseconds; readonly since: UnixMilliseconds; readonly quotaBytes: number },
   ): Promise<boolean> {
-    const link = computeCiphertextLink(ciphertext);
+    const link = computeLink(ciphertext);
     return this.#transaction(() => {
       this.#removeExpired(hexKey, since);
       if (this.#sql.get`SELECT 1 FROM messages WHERE key = ${hexKey} AND link = ${link}` !== undefined) return true;

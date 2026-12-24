@@ -1,8 +1,10 @@
 import { assert, describe, expect, expectTypeOf, it } from "vitest";
 import {
-  Blob,
+  type Blob,
   Closure,
   DataObject,
+  DecodedObject,
+  decodeBlob,
   encodeObject,
   encodeSchema,
   type Link,
@@ -33,7 +35,7 @@ const linkedNoted = encodeSchema({
 });
 const titled = encodeSchema({ title: "Titled", fields: { title: { type: "string" }, body: { type: "link" } } });
 
-const textBlob = (text: string) => new Blob(new TextEncoder().encode(text));
+const textBlob = (text: string) => decodeBlob(new TextEncoder().encode(text));
 
 const plainToLinked = new Morphism(plain, linked, (root) => {
   const body = textBlob(root.data.text);
@@ -204,7 +206,7 @@ describe("morphisms", () => {
   });
 
   it("refuse an object whose data does not fit the source it names", () => {
-    const misfit = new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(linked.link, {}))), noBlobs);
+    const misfit = new TaggedObject(new DecodedObject(objectFormat.encode(new ObjectValue(linked.link, {}))), noBlobs);
     expect(() => toTitled.mapClosure(new Closure(misfit, [linked, schemaRoot]))).toThrow(
       "the data does not fit its schema",
     );
@@ -228,7 +230,7 @@ describe("morphisms", () => {
   });
 
   it("refuse, at compile time, a morphism to a target whose type lacks a field their target requires", () => {
-    const readTitled = new SchemaObject(new Blob(titled.bytes));
+    const readTitled = new SchemaObject(new DecodedObject(titled.bytes));
     const toReadTitled = new Morphism(
       linked,
       readTitled,

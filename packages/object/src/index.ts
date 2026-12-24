@@ -1,6 +1,6 @@
 export { bytesReadFor, CborSequence, type CborValue } from "./cbor.ts";
 export { Closure, readReachedBlobs, selectReachedBlobs } from "./closure.ts";
-export { DecodedObject, hasObjectTag, tryDecodeObject } from "./decoded-object.ts";
+export { DecodedObject, decodeBlob, hasObjectTag } from "./decoded-object.ts";
 export {
   type Field,
   type FieldValues,
@@ -12,7 +12,7 @@ export {
   typeNameOf,
 } from "./document.ts";
 export { type Implementation, Implementations } from "./implementation.ts";
-export { Blob, digestOf, isLink, type Link, linkOf } from "./link.ts";
+export { Blob, computeLink, digestOf, isLink, type Link, linkOf } from "./link.ts";
 export { Model } from "./model.ts";
 export { Morphism, Morphisms } from "./morphism.ts";
 export {

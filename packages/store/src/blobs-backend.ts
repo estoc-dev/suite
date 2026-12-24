@@ -1,4 +1,4 @@
-import { Blob, type Link } from "@estoc/object";
+import { type Blob, decodeBlob, type Link } from "@estoc/object";
 import {
   readBytes,
   readNumber,
@@ -60,7 +60,7 @@ export class BlobsBackend {
 
   async get(link: Link<unknown>): Promise<Blob | undefined> {
     const [blobRow] = this.#run(sql`SELECT bytes FROM blobs WHERE link = ${link}`);
-    return blobRow && new Blob(readBytes(blobRow.bytes));
+    return blobRow && decodeBlob(readBytes(blobRow.bytes));
   }
 
   async has(link: Link<unknown>): Promise<boolean> {

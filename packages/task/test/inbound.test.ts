@@ -1,9 +1,11 @@
 import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
 import {
-  Blob,
+  type Blob,
   Closure,
   DataObject,
   type DataOf,
+  DecodedObject,
+  decodeBlob,
   ExtendedScope,
   encodeObject,
   Reference,
@@ -32,7 +34,7 @@ const anything = schema("Anything", {
   icon: optional(link()),
   to: optional(link()),
 });
-const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
+const utf8 = (text: string) => decodeBlob(new TextEncoder().encode(text));
 const object = (data: DataOf<typeof anything>) => encodeObject(anything, data);
 const bundleOf = (root: DataObject, blobs: Iterable<Blob> = [anything, schemaRoot]) =>
   decodeBundle(encodeBundle(root.link, [root, ...blobs]));
@@ -192,7 +194,7 @@ describe("ReceiveBundleTask", () => {
     const { queryable, receive } = sides();
     const mailbox = object({ name: "a mailbox", icon: Reference.fromBlob(utf8("not held")) });
     const mailboxReadingNoIcon = new DataObject(
-      new TaggedObject(new Blob(mailbox.bytes), new ExtendedScope(noBlobs, [anything, schemaRoot])),
+      new TaggedObject(new DecodedObject(mailbox.bytes), new ExtendedScope(noBlobs, [anything, schemaRoot])),
       anything,
     );
     const note = object({ text: "hello" });

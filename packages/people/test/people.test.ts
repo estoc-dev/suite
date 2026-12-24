@@ -1,6 +1,6 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { ed25519, identityKit, type SignedIdentity, SoftwareSigner } from "@estoc/identity";
-import { type Blob, Closure, encodeObject, Reference, schemaRoot, tryDecodeObject } from "@estoc/object";
+import { type Blob, Closure, DecodedObject, encodeObject, Reference, schemaRoot } from "@estoc/object";
 import { ascending, FunctionTable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
@@ -177,7 +177,8 @@ describe("an identity version received from elsewhere", () => {
       nodeMemoryDatabase(),
       new FunctionTable(peopleFunctions),
     );
-  const isSchema = (blob: Blob) => blob.link === schemaRoot.link || tryDecodeObject(blob)?.type === schemaRoot.link;
+  const isSchema = (blob: Blob) =>
+    blob.link === schemaRoot.link || (blob instanceof DecodedObject && blob.type === schemaRoot.link);
   const bundleOf = async ({ object }: SignedIdentity, isLeftOut: (blob: Blob) => boolean = () => false) => {
     const blobs = [...(await Closure.readFrom(object)).blobs.values()];
     return decodeBundle(

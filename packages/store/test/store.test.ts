@@ -1,10 +1,12 @@
 import {
   AbsentBlob,
   BareLink,
-  Blob,
+  type Blob,
   Closure,
   DataObject,
   type DataOf,
+  DecodedObject,
+  decodeBlob,
   digestOf,
   ExtendedScope,
   encodeObject,
@@ -32,7 +34,7 @@ const anything = schema("Anything", {
   received: optional(link()),
   attachments: array(link()),
 });
-const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
+const utf8 = (text: string) => decodeBlob(new TextEncoder().encode(text));
 type Anything = DataOf<typeof anything>;
 const object = (data: Omit<Anything, "attachments"> & Partial<Pick<Anything, "attachments">>) =>
   encodeObject(anything, { attachments: [], ...data });
@@ -40,12 +42,14 @@ const scopeOf = (...blobs: Blob[]) => new ExtendedScope(noBlobs, blobs);
 /** why: written of links alone and read of the blobs given, so that an object links to what it does not read. */
 const objectReading = (data: ValueMap, ...blobs: Blob[]) =>
   new TaggedObject(
-    new Blob(objectFormat.encode(new ObjectValue(anything.link, { attachments: [], ...data }))),
+    new DecodedObject(objectFormat.encode(new ObjectValue(anything.link, { attachments: [], ...data }))),
     scopeOf(...blobs),
   );
 
 const linkHex = (target: Link<unknown>) => `da656f66215820${Buffer.from(digestOf(target)).toString("hex")}`;
-const blobOfHex = (hex: string) => new Blob(Uint8Array.from(Buffer.from(hex, "hex")));
+const bytesOfHex = (hex: string) => Uint8Array.from(Buffer.from(hex, "hex"));
+const blobOfHex = (hex: string) => decodeBlob(bytesOfHex(hex));
+const objectOfHex = (hex: string) => new DecodedObject(bytesOfHex(hex));
 
 const newStore = (backend = new BlobsBackend(memoryDatabase())) => new Store(backend);
 const linksOfClosureAt = async (store: Store, link: Link<unknown>) => [
@@ -139,12 +143,12 @@ describe("a store", () => {
 
   describe("given an object whose data is in many arrays", () => {
     const image = utf8("an image");
-    const nested = (depth: number) =>
-      blobOfHex(`da656f663f82${linkHex(anything.link)}${"81".repeat(depth)}${linkHex(image.link)}`);
+    const hexNestedBy = (depth: number) =>
+      `da656f663f82${linkHex(anything.link)}${"81".repeat(depth)}${linkHex(image.link)}`;
 
     it("refuses a batch without what it links to where it reads as an object, and keeps that in its closure", async () => {
       const store = newStore();
-      const deep = nested(253);
+      const deep = objectOfHex(hexNestedBy(253));
       const pointerTo = (...blobs: Blob[]) =>
         object({ inner: Reference.fromBlob(new TaggedObject(deep, scopeOf(...blobs, anything, schemaRoot))) });
       await expect(store.commit({ roots: [pointerTo()] })).rejects.toThrow(`${deep.link} links to ${image.link}`);
@@ -155,7 +159,7 @@ describe("a store", () => {
 
     it("keeps it as bytes, without what it links to, where it nests too deep to read as an object, each time it is read", async () => {
       const store = newStore();
-      const deep = nested(10_000);
+      const deep = blobOfHex(hexNestedBy(10_000));
       const pointer = object({ inner: Reference.fromBlob(deep) });
       await store.commit({ roots: [pointer] });
       for (let read = 0; read < 2; read++) {
@@ -407,7 +411,7 @@ describe("the closure of an object read of a store", () => {
       utf8(`see ${target.link}`),
       blobOfHex(linkHex(target.link)),
       blobOfHex(`81${linkHex(target.link)}`),
-      new Blob(Uint8Array.of(...object({ received: Reference.fromBlob(target) }).bytes, 0)),
+      decodeBlob(Uint8Array.of(...object({ received: Reference.fromBlob(target) }).bytes, 0)),
     ];
     const outer = object({ attachments: blobs.map((blob) => Reference.fromBlob(blob)) });
     await store.commit({ roots: [outer] });

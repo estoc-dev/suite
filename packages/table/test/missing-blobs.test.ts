@@ -1,4 +1,13 @@
-import { Blob, Closure, encodeObject, type Link, Reference, type SchemaObject, type TaggedObject } from "@estoc/object";
+import {
+  type Blob,
+  Closure,
+  decodeBlob,
+  encodeObject,
+  type Link,
+  Reference,
+  type SchemaObject,
+  type TaggedObject,
+} from "@estoc/object";
 import { ascending, type Blobs, heldBlobs, linkSchema, orderedRowSchema, type Rows } from "@estoc/query";
 import { array, integer, link, optional, schema } from "@estoc/schema";
 import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
@@ -26,8 +35,8 @@ const cards = heldBlobs.rowsOf(card);
 const pointers = cards.rowsTaking(pointer, (taking) => [taking.field("to", "to")]);
 const pointersInOrder = pointers.orderedBy(ascending("to"));
 
-const [here, there] = [new Blob(Uint8Array.of(1)), new Blob(Uint8Array.of(2))];
-const inOrder = [here, there, new Blob(Uint8Array.of(3))].toSorted((one, other) => (one.link < other.link ? -1 : 1));
+const [here, there] = [decodeBlob(Uint8Array.of(1)), decodeBlob(Uint8Array.of(2))];
+const inOrder = [here, there, decodeBlob(Uint8Array.of(3))].toSorted((one, other) => (one.link < other.link ? -1 : 1));
 const cardOf = (at: number, to: Blob) =>
   encodeObject(card, { at, to: Reference.fromBlob(to), others: [Reference.fromBlob(to)] });
 const pointerTo = (to: Blob) => encodeObject(pointer, { to: Reference.fromBlob(to) });

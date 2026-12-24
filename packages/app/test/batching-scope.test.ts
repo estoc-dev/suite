@@ -1,8 +1,8 @@
-import { Blob, type Link } from "@estoc/object";
+import { type Blob, decodeBlob, type Link } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { BatchingScope } from "../src/batching-scope.ts";
 
-const blobOf = (text: string) => new Blob(new TextEncoder().encode(text));
+const blobOf = (text: string) => decodeBlob(new TextEncoder().encode(text));
 
 function scopeNotingBatches(heldBlobs: readonly Blob[]): { scope: BatchingScope; batches: Link<unknown>[][] } {
   const batches: Link<unknown>[][] = [];

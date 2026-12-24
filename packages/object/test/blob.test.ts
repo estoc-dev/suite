@@ -1,15 +1,27 @@
 import { createHash } from "node:crypto";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { AbsentBlob, Blob, blobAt, ExtendedScope, type Link, readBlob, type Scope } from "../src/index.ts";
+import {
+  AbsentBlob,
+  type Blob,
+  blobAt,
+  computeLink,
+  decodeBlob,
+  ExtendedScope,
+  type Link,
+  readBlob,
+  type Scope,
+} from "../src/index.ts";
 
 const noBlobs: Scope = { get: async () => undefined };
 
-const blob = new Blob(new TextEncoder().encode("a blob"));
-const other = new Blob(new TextEncoder().encode("another"));
+const blob = decodeBlob(new TextEncoder().encode("a blob"));
+const other = decodeBlob(new TextEncoder().encode("another"));
 
 describe("a blob", () => {
-  it("is linked by the SHA-256 of its bytes", () => {
-    expect(blob.link).toBe(`sha256:${createHash("sha256").update(blob.bytes).digest("hex")}`);
+  it("is linked by the SHA-256 of its bytes, which is the link computed of bytes in no blob", () => {
+    const link = `sha256:${createHash("sha256").update(blob.bytes).digest("hex")}`;
+    expect(blob.link).toBe(link);
+    expect(computeLink(blob.bytes)).toBe(link);
   });
 
   it("is, to the compiler, neither an array alone, nor a link written beside one, nor a value typed `Blob` spread with another link", () => {
@@ -37,7 +49,7 @@ describe("the blob at a link", () => {
 });
 
 describe("a scope extended with blobs", () => {
-  const sameBytes = new Blob(blob.bytes);
+  const sameBytes = decodeBlob(blob.bytes);
 
   it("gives each of the blobs for its link, and does not ask the scope for it", async () => {
     const scope = new ExtendedScope(new ExtendedScope(noBlobs, [sameBytes]), [blob]);

@@ -1,6 +1,6 @@
 import { signedIdentitySchema } from "@estoc/identity";
 import { DataObject, decodeBlob, encodeObject, objectFitting, Reference, type TaggedObject } from "@estoc/object";
-import { perform, writtenObjectSchema, writtenObjectsOf } from "@estoc/task";
+import { writtenObjectSchema, writtenObjectsOf } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
 import { messageSchema, writeMessage } from "../src/index.ts";
@@ -14,7 +14,7 @@ async function aliceWithContactBob(correspondents = new Correspondents()) {
 }
 
 const writeFrom = (from: Correspondent, request: ReturnType<typeof writeRequestOf>) =>
-  perform(from.tasks, writeMessage, request);
+  writeMessage.perform(from.tasks, request);
 
 describe("Write Message", () => {
   it("gives a Signature by the actor over a Message of the body to the identifier it is asked for", async () => {
@@ -87,8 +87,8 @@ describe("Write Message", () => {
     const { alice, bob, body } = await aliceWithContactBob();
     const request = writeRequestOf(alice, bob, body);
     const [first, second] = [
-      await perform(tasksOver(alice.queryable), writeMessage, request),
-      await perform(tasksOver(alice.queryable), writeMessage, request),
+      await writeMessage.perform(tasksOver(alice.queryable), request),
+      await writeMessage.perform(tasksOver(alice.queryable), request),
     ];
     expect(second.result.data.message.link).toBe(first.result.data.message.link);
     expect((await messagesIn(alice.queryable)).map(({ message }) => message)).toEqual([first.result.data.message.link]);

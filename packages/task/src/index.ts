@@ -2,7 +2,6 @@ export {
   type Action,
   type ActionOutcome,
   actionOver,
-  perform,
   type UnboundAction,
   unboundActionOver,
 } from "./action.ts";

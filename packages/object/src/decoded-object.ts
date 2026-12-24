@@ -36,9 +36,6 @@ function parseTypeAndData({ contents }: Tag): { type: Link<unknown>; data: CborV
   return { type: linkOf(contents[0].contents), data: contents[1] };
 }
 
-/** why: not exported from this package, so that the data of an object is read as fields by its schema alone. */
-export let dataOfObject: (object: DecodedObject) => CborValue;
-
 /**
  * why: the data is held to deterministic CBOR only once it is read as fields. Until a schema reads it,
  * the data, whatever CBOR item it is, is read for its links alone, and a link names the bytes whatever item they encode.
@@ -50,20 +47,21 @@ export class DecodedObject extends Blob {
    * by them also when it cannot read the data as fields.
    */
   readonly links: readonly Link<unknown>[];
-  readonly #data: CborValue;
 
   constructor(bytes: Uint8Array) {
     super(bytes);
     const tag = parseObjectTag(new CborSequence(bytes).onlyItem);
-    const { type, data } = parseTypeAndData(tag);
-    this.type = type;
+    this.type = parseTypeAndData(tag).type;
     this.links = [...parseLinks(tag)];
-    this.#data = data;
   }
+}
 
-  static {
-    dataOfObject = (object) => object.#data;
-  }
+/**
+ * why: parsed of the bytes here and not kept by the object, as this is not exported from this package, so that
+ * the data of an object is read as fields by its schema alone.
+ */
+export function parseData({ bytes }: DecodedObject): CborValue {
+  return parseTypeAndData(parseObjectTag(new CborSequence(bytes).onlyItem)).data;
 }
 
 export const hasObjectTag = (blob: Blob): boolean => startsWithTag(blob.bytes, objectTag);

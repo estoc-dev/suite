@@ -1,7 +1,7 @@
 import { DecodedObject } from "./decoded-object.ts";
 import type { Blob, Link } from "./link.ts";
 import { AbsentBlob, emptyScope, type Scope } from "./scope.ts";
-import { bindHeldBlobs, TaggedObject } from "./tagged-object.ts";
+import { TaggedObject } from "./tagged-object.ts";
 
 type LinkOfObject<O> = readonly [object: O, targetLink: Link<unknown>];
 
@@ -70,7 +70,7 @@ export class Closure implements Scope {
       this.#blobs.set(link, blob instanceof DecodedObject ? new TaggedObject(blob, emptyScope) : blob);
     }
     for (const blob of this.#blobs.values()) {
-      if (blob instanceof TaggedObject) bindHeldBlobs(blob, this.#blobs);
+      if (blob instanceof TaggedObject) blob.bindHeldBlobs(this.#blobs);
     }
   }
 

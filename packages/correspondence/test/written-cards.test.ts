@@ -1,6 +1,5 @@
 import { encodeObject, Reference } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
-import { perform } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { makeCard, writtenCards } from "../src/index.ts";
 import { Correspondents, recordCardOf, say } from "./correspondents.ts";
@@ -28,9 +27,8 @@ async function aliceQueryable(signedIdentity = alice): Promise<Queryable> {
 
 const makeCardIn = async (queryable: Queryable, name: string, mailbox = home, at = 1_000) =>
   (
-    await perform(
+    await makeCard.perform(
       tasksOver(queryable, at),
-      makeCard,
       encodeObject(makeCard.requestSchema, {
         actor: Reference.fromBlob(alice.object),
         name,
@@ -74,9 +72,8 @@ describe("the written cards of a store", () => {
     const queryable = await queryableHolding(withDevice, home);
     await recordSecretKey(queryable.store, deviceKey);
     const { card } = (
-      await perform(
+      await makeCard.perform(
         tasksOver(queryable),
-        makeCard,
         encodeObject(makeCard.requestSchema, {
           actor: Reference.fromBlob(withDevice.object),
           name: "Alice",

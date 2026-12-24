@@ -18,11 +18,10 @@ export class BareLink {
   }
 }
 
-let scopeOf: (reference: Reference<unknown>) => Scope;
-let heldBlobOf: (reference: Reference<unknown>) => Blob | undefined;
-
 export class Reference<T> extends BareLink {
   declare readonly link: Link<T>;
+  // why: private under a getter each and not properties, so that what compares or copies a reference by its
+  // properties takes its link, and not what the link is read of.
   readonly #scope: Scope;
   #heldBlob: Blob | undefined;
 
@@ -44,9 +43,12 @@ export class Reference<T> extends BareLink {
     return blob;
   }
 
-  static {
-    scopeOf = (reference) => reference.#scope;
-    heldBlobOf = (reference) => reference.#heldBlob;
+  get scope(): Scope {
+    return this.#scope;
+  }
+
+  get heldBlob(): Blob | undefined {
+    return this.#heldBlob;
   }
 }
 
@@ -110,12 +112,12 @@ export function* linksIn(value: Value): Generator<Link<unknown>> {
 }
 
 export function* collectScopes(value: Value): Generator<Scope> {
-  for (const link of collectLinks(value)) if (link instanceof Reference) yield scopeOf(link);
+  for (const link of collectLinks(value)) if (link instanceof Reference) yield link.scope;
 }
 
 export function* collectHeldBlobs(value: Value): Generator<Blob> {
   for (const link of collectLinks(value)) {
-    const blob = link instanceof Reference ? heldBlobOf(link) : undefined;
+    const blob = link instanceof Reference ? link.heldBlob : undefined;
     if (blob !== undefined) yield blob;
   }
 }

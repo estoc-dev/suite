@@ -12,7 +12,7 @@ import { DataObject, fieldsWrittenTo, type MisfitObject, misfitOf } from "./obje
 import { objectFormat } from "./object-format.ts";
 import { describeProblems, type Problem } from "./problem.ts";
 import { emptyScope } from "./scope.ts";
-import { bindHeldBlobs, blobsByLink, TaggedObject } from "./tagged-object.ts";
+import { blobsByLink, TaggedObject } from "./tagged-object.ts";
 import { ObjectValue, type ValueMap } from "./value.ts";
 
 class SchemaRoot extends Blob {
@@ -45,7 +45,7 @@ export class SchemaObject<D extends SchemaDocument = SchemaDocument> extends Tag
   // the bytes were read from.
   constructor(object: DecodedObject) {
     super(object, emptyScope);
-    bindHeldBlobs(this, blobsHeldBySchema);
+    this.bindHeldBlobs(blobsHeldBySchema);
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: the document that the bytes hold is what `D` labels.
     const { title, fields } = schemaRoot.validate(fieldsWrittenTo(schemaRoot, this)) as D;
     this.title = title;

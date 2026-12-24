@@ -1,6 +1,6 @@
 import { DataObject, encodeObject, objectFitting, Reference } from "@estoc/object";
 import { QueryableSnapshot } from "@estoc/query";
-import { earliestArrivals, perform, writtenObjectSchema } from "@estoc/task";
+import { earliestArrivals, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
 import { cardSchema, makeCard } from "../src/index.ts";
@@ -34,7 +34,7 @@ async function aliceQueryable(...held: readonly HeldObject[]) {
 describe("Make Card", () => {
   it("gives a Signature by the actor over a Card of the name and the mailbox it is asked for, at the time of the reading", async () => {
     const queryable = await aliceQueryable(mailbox);
-    const { result } = await perform(tasksOver(queryable, 2_000), makeCard, request);
+    const { result } = await makeCard.perform(tasksOver(queryable, 2_000), request);
     const signature = await signatures.read(await (await queryable.store.snapshot()).readObject(result.data.card.link));
     expect(signature.signedIdentity.link).toBe(alice.link);
     expect(
@@ -49,7 +49,7 @@ describe("Make Card", () => {
   it("signs by the current version of the identity, asked with an earlier one", async () => {
     const laterAlice = await publish(aliceKey.signer, { prior: alice, at: 500 });
     const queryable = await aliceQueryable(laterAlice, mailbox);
-    const { result } = await perform(tasksOver(queryable), makeCard, request);
+    const { result } = await makeCard.perform(tasksOver(queryable), request);
     expect(
       (await signatures.read(await (await queryable.store.snapshot()).readObject(result.data.card.link))).signedIdentity
         .link,
@@ -59,7 +59,7 @@ describe("Make Card", () => {
   it("commits the Signature and a Written Object of it at the time of the reading, and nothing else", async () => {
     const queryable = await aliceQueryable(mailbox);
     const recordedBefore = await recordedStatementsIn(queryable);
-    const { result, commits } = await perform(tasksOver(queryable, 2_000), makeCard, request);
+    const { result, commits } = await makeCard.perform(tasksOver(queryable, 2_000), request);
     const [first, ...statements] = commits;
     expect(first).toBe(result.data.card.link);
     expect(statements).toHaveLength(1);
@@ -75,7 +75,7 @@ describe("Make Card", () => {
 
   it("gives a Signature whose earliest arrival is at the time of the reading", async () => {
     const queryable = await aliceQueryable(mailbox);
-    const { result } = await perform(tasksOver(queryable, 2_000), makeCard, request);
+    const { result } = await makeCard.perform(tasksOver(queryable, 2_000), request);
     const arrivals = earliestArrivals.rowsWhere("object", result.data.card.link);
     const times: number[] = [];
     for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(arrivals))
@@ -91,21 +91,21 @@ describe("Make Card", () => {
     const revision = await revisionOf(queryable);
     const { requestSchema } = makeCard;
     const misfitRequest = encodeObject(requestSchema, requestSchema.validate({ ...request.data, ...misfit }));
-    await expect(perform(tasksOver(queryable), makeCard, misfitRequest)).rejects.toThrow("the object is written to");
+    await expect(makeCard.perform(tasksOver(queryable), misfitRequest)).rejects.toThrow("the object is written to");
     expect(await revisionOf(queryable)).toBe(revision);
   });
 
   it("fails for a mailbox the store does not hold, and writes nothing", async () => {
     const queryable = await aliceQueryable();
     const revision = await revisionOf(queryable);
-    await expect(perform(tasksOver(queryable), makeCard, request)).rejects.toThrow(mailbox.link);
+    await expect(makeCard.perform(tasksOver(queryable), request)).rejects.toThrow(mailbox.link);
     expect(await revisionOf(queryable)).toBe(revision);
   });
 
   it("fails for an actor of whose keys the store records no Secret Key, and writes nothing", async () => {
     const queryable = await queryableHolding(alice, mailbox);
     const revision = await revisionOf(queryable);
-    await expect(perform(tasksOver(queryable), makeCard, request)).rejects.toThrow(alice.link);
+    await expect(makeCard.perform(tasksOver(queryable), request)).rejects.toThrow(alice.link);
     expect(await revisionOf(queryable)).toBe(revision);
   });
 });

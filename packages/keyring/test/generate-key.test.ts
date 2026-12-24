@@ -4,7 +4,7 @@ import type { Queryable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
-import { perform, Tasks } from "@estoc/task";
+import { Tasks } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
 import { generateKey, signerFor } from "../src/index.ts";
@@ -21,9 +21,8 @@ describe("Generate Key", () => {
     "gives a key in the scheme named $name, whose signer a later reading of the store gives",
     async (scheme) => {
       const queryable = newQueryable();
-      const { result } = await perform(
+      const { result } = await generateKey.perform(
         tasksOver(queryable),
-        generateKey,
         encodeObject(generateKey.requestSchema, { scheme: scheme.name }),
       );
       const key = await keys.read(await (await queryable.store.snapshot()).readObject(result.data.key.link));
@@ -36,9 +35,8 @@ describe("Generate Key", () => {
 
   it("commits the Secret Key of the key it gives, and nothing else", async () => {
     const queryable = newQueryable();
-    const { result, commits } = await perform(
+    const { result, commits } = await generateKey.perform(
       tasksOver(queryable),
-      generateKey,
       encodeObject(generateKey.requestSchema, { scheme: ed25519.name }),
     );
     expect(commits).toEqual(await recordedStatementsIn(queryable));
@@ -52,7 +50,7 @@ describe("Generate Key", () => {
   it("fails for a name no scheme has, and records nothing", async () => {
     const queryable = newQueryable();
     await expect(
-      perform(tasksOver(queryable), generateKey, encodeObject(generateKey.requestSchema, { scheme: "ed448" })),
+      generateKey.perform(tasksOver(queryable), encodeObject(generateKey.requestSchema, { scheme: "ed448" })),
     ).rejects.toThrow(/ed448/);
     expect(await recordedStatementsIn(queryable)).toEqual([]);
   });

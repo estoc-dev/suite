@@ -2,7 +2,6 @@ import type { Signature, signatureSchema } from "@estoc/identity";
 import { DataObject, encodeObject, Reference, type TaggedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
-import { perform } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { cardSchema, contacts, makeCard, recordCard } from "../src/index.ts";
 import { readHeldObject } from "./correspondents.ts";
@@ -36,7 +35,7 @@ const signedBy = (card: TaggedObject, by = aliceKey, signedIdentity = alice) =>
   signatures.sign(card, by.signer, signedIdentity);
 
 const record = (card: DataObject<typeof signatureSchema>, queryable: Queryable) =>
-  perform(tasksOver(queryable), recordCard, encodeObject(recordCard.requestSchema, { card: Reference.fromBlob(card) }));
+  recordCard.perform(tasksOver(queryable), encodeObject(recordCard.requestSchema, { card: Reference.fromBlob(card) }));
 
 describe("the contacts of a store", () => {
   const { identifier } = alice.identity;
@@ -49,7 +48,7 @@ describe("the contacts of a store", () => {
       name: "Alice",
       mailbox: Reference.fromBlob(home),
     });
-    const written = (await perform(tasksOver(aliceQueryable), makeCard, request)).result.data.card;
+    const written = (await makeCard.perform(tasksOver(aliceQueryable), request)).result.data.card;
     const card = new DataObject(await readHeldObject(aliceQueryable, written.link), signatures.schema);
     await receive(card, bobQueryable);
     await record(card, bobQueryable);

@@ -2,7 +2,6 @@ import type { SignedIdentity } from "@estoc/identity";
 import { outboundSchema, send, UndeliveredMessage } from "@estoc/mailbox";
 import { DataObject, type DataOf, encodeObject, Reference, type TaggedObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { perform } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { messageSchema, messages, writeMessage } from "../src/index.ts";
 import {
@@ -121,7 +120,7 @@ describe("the messages of a store, as to whether it records an Outbound of each"
 
   async function write(from: Correspondent, to: Correspondent, text = "hello") {
     const body = await writeNote(from, text);
-    return (await perform(from.tasks, writeMessage, writeRequestOf(from, to, body))).result.data.message;
+    return (await writeMessage.perform(from.tasks, writeRequestOf(from, to, body))).result.data.message;
   }
 
   const sendRequestOf = (message: DataOf<typeof send.requestSchema>["root"], to: Correspondent) =>
@@ -132,7 +131,7 @@ describe("the messages of a store, as to whether it records an Outbound of each"
     const message = await write(alice, bob);
     expect(await messagesWithOutboundIn(alice.queryable)).toEqual([[message.link, undefined]]);
 
-    await perform(alice.tasks, send.boundTo(alice.environment), sendRequestOf(message, bob));
+    await send.boundTo(alice.environment).perform(alice.tasks, sendRequestOf(message, bob));
     expect(await messagesWithOutboundIn(alice.queryable)).toEqual([[message.link, message.link]]);
     await receiveWhatWaits(bob);
     expect(await messagesWithOutboundIn(bob.queryable)).toEqual([[message.link, undefined]]);
@@ -141,9 +140,9 @@ describe("the messages of a store, as to whether it records an Outbound of each"
   it("list a message that came in as with none when the Outbound that its sender recorded came in too", async () => {
     const { alice, bob } = await aliceWithContactBob();
     const message = await write(alice, bob);
-    const { outbound } = (await perform(alice.tasks, send.boundTo(alice.environment), sendRequestOf(message, bob)))
+    const { outbound } = (await send.boundTo(alice.environment).perform(alice.tasks, sendRequestOf(message, bob)))
       .result.data;
-    await perform(alice.tasks, send.boundTo(alice.environment), sendRequestOf(outbound, bob));
+    await send.boundTo(alice.environment).perform(alice.tasks, sendRequestOf(outbound, bob));
     await receiveWhatWaits(bob);
 
     expect(
@@ -159,10 +158,10 @@ describe("the messages of a store, as to whether it records an Outbound of each"
     const carol = await correspondents.join("Carol");
     await recordCardOf(carol, bob);
     const message = await write(alice, bob);
-    await perform(alice.tasks, send.boundTo(alice.environment), sendRequestOf(message, bob));
+    await send.boundTo(alice.environment).perform(alice.tasks, sendRequestOf(message, bob));
     await receiveWhatWaits(bob);
 
-    await perform(bob.tasks, send.boundTo(bob.environment), sendRequestOf(message, carol));
+    await send.boundTo(bob.environment).perform(bob.tasks, sendRequestOf(message, carol));
     await receiveWhatWaits(carol);
     expect(await messagesWithOutboundIn(bob.queryable)).toEqual([[message.link, message.link]]);
     expect(await messagesWithOutboundIn(carol.queryable)).toEqual([[message.link, undefined]]);
@@ -172,7 +171,7 @@ describe("the messages of a store, as to whether it records an Outbound of each"
     const { alice, bob } = await aliceWithContactBob();
     const message = await write(alice, bob);
     bob.queue.turnBack("gone");
-    await expect(perform(alice.tasks, send.boundTo(alice.environment), sendRequestOf(message, bob))).rejects.toThrow(
+    await expect(send.boundTo(alice.environment).perform(alice.tasks, sendRequestOf(message, bob))).rejects.toThrow(
       UndeliveredMessage,
     );
     expect(await messagesWithOutboundIn(alice.queryable)).toEqual([[message.link, undefined]]);
@@ -181,8 +180,8 @@ describe("the messages of a store, as to whether it records an Outbound of each"
   it("list once a message that the store sent twice, next to one that it wrote and did not send", async () => {
     const { alice, bob } = await aliceWithContactBob();
     const sent = await write(alice, bob, "hi Bob");
-    await perform(alice.tasks, send.boundTo(alice.environment), sendRequestOf(sent, bob));
-    await perform(alice.tasks, send.boundTo(alice.environment), sendRequestOf(sent, bob));
+    await send.boundTo(alice.environment).perform(alice.tasks, sendRequestOf(sent, bob));
+    await send.boundTo(alice.environment).perform(alice.tasks, sendRequestOf(sent, bob));
     const unsent = await write(alice, bob, "lunch at noon?");
     expect(await messagesWithOutboundIn(alice.queryable)).toEqual([
       [sent.link, sent.link],

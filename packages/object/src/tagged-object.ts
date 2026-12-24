@@ -10,11 +10,6 @@ export function blobsByLink(blobs: Iterable<Blob>): BlobsByLink {
   return new Map(Array.from(blobs, (blob) => [blob.link, blob]));
 }
 
-export let scopeOfObject: (object: TaggedObject) => Scope;
-export let heldBlobsOfObject: (object: TaggedObject) => BlobsByLink;
-// why: kept inside this package because `readReachedBlobs` follows the links of `TaggedObject` instances alone.
-export let bindHeldBlobs: (object: TaggedObject, heldBlobs: BlobsByLink) => void;
-
 export class AbsentLinkedBlob extends AbsentBlob {
   readonly linkingObject: Link<TaggedObject>;
 
@@ -26,6 +21,8 @@ export class AbsentLinkedBlob extends AbsentBlob {
 
 export class TaggedObject extends DecodedObject {
   declare readonly link: Link<TaggedObject>;
+  // why: private under a getter each and not properties, so that what compares or copies an object by its
+  // properties takes its bytes and what is parsed of them, and not what it is read of.
   readonly #scope: Scope;
   #heldBlobs: BlobsByLink = noHeldBlobs;
 
@@ -41,12 +38,16 @@ export class TaggedObject extends DecodedObject {
     return blob;
   }
 
-  static {
-    scopeOfObject = (object) => object.#scope;
-    heldBlobsOfObject = (object) => object.#heldBlobs;
-    bindHeldBlobs = (object, heldBlobs) => {
-      object.#heldBlobs = heldBlobs;
-    };
+  get scope(): Scope {
+    return this.#scope;
+  }
+
+  get heldBlobs(): BlobsByLink {
+    return this.#heldBlobs;
+  }
+
+  bindHeldBlobs(heldBlobs: BlobsByLink): void {
+    this.#heldBlobs = heldBlobs;
   }
 }
 

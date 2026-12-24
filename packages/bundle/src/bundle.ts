@@ -21,7 +21,7 @@ export class Bundle {
 
   constructor({ items }: CborSequence) {
     this.root = parseRoot(items);
-    this.blobs = [...indexBlobs(this.root, items.slice(1).map(parseBlob)).values()];
+    this.blobs = [...indexBlobs(this.root, items.slice(1).map(parseAttachment)).values()];
   }
 
   /** must: `scope` gives what the closure of the root holds and the file leaves out. */
@@ -33,6 +33,10 @@ export class Bundle {
 // why: cbor2 writes a Node Buffer as a map of its JSON.
 function byteStringOf(bytes: Uint8Array): Uint8Array {
   return encode(new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+}
+
+function encodeAttachment(blob: Blob): Uint8Array {
+  return blob instanceof DecodedObject ? blob.bytes : byteStringOf(blob.bytes);
 }
 
 function joined(chunks: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
@@ -49,32 +53,40 @@ export const bundleExtension = ".eof";
 
 export function encodeBundle(root: Link<unknown>, blobs: Iterable<Blob>): Uint8Array<ArrayBuffer> {
   const givenLinks = new Set<Link<unknown>>();
-  const otherBlobs: Uint8Array[] = [];
+  const attachments: Uint8Array[] = [];
   let rootBlob: Blob | undefined;
   for (const blob of blobs) {
     const { link } = blob;
     if (givenLinks.has(link)) continue;
     givenLinks.add(link);
     if (link === root) rootBlob = blob;
-    else otherBlobs.push(byteStringOf(blob.bytes));
+    else attachments.push(encodeAttachment(blob));
   }
   if (rootBlob === undefined) throw new Error(`the blobs of a bundle hold its root, and ${root} is not among them`);
   if (!(rootBlob instanceof DecodedObject)) throw new Error("the root of a bundle is an object");
-  return joined([rootBlob.bytes, ...otherBlobs]);
+  return joined([rootBlob.bytes, ...attachments]);
+}
+
+function parseObject(item: CborValue): DecodedObject {
+  return objectFormat.decode(bytesReadFor(item));
 }
 
 function parseRoot(items: readonly CborValue[]): DecodedObject {
   if (items.length === 0) throw new Error("the root of a bundle is an object, and the file holds none");
   try {
-    return objectFormat.decode(bytesReadFor(items[0]));
+    return parseObject(items[0]);
   } catch (cause) {
     throw new Error("the root of a bundle is an object", { cause });
   }
 }
 
-function parseBlob(item: CborValue): Blob {
-  if (!(item instanceof Uint8Array)) throw new Error("a blob after the root is a byte string");
-  return decodeBlob(item);
+function parseAttachment(item: CborValue): Blob {
+  if (item instanceof Uint8Array) return decodeBlob(item);
+  try {
+    return parseObject(item);
+  } catch (cause) {
+    throw new Error("a blob after the root is a byte string that holds its bytes, or an object", { cause });
+  }
 }
 
 function indexBlobs(root: DecodedObject, others: readonly Blob[]): ReadonlyMap<Link<unknown>, Blob> {

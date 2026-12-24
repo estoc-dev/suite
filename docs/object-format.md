@@ -47,8 +47,15 @@ of it.
 
 A bundle is encoded as a CBOR sequence [RFC 8742]. The first item is the
 root itself, its bytes unchanged. The attachments follow in any order,
-each once, as a byte string holding its bytes. A bundle file has the
-extension `.eof`.
+each once.
+
+```cddl
+attachment = bstr    ; holds the bytes of the attachment
+           / object  ; an object itself, its bytes unchanged
+```
+
+An attachment that is an object can be written either way. A bundle file
+has the extension `.eof`.
 
 ## 4. Example
 

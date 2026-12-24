@@ -8,6 +8,7 @@ import {
   ObjectValue,
   objectFormat,
 } from "@estoc/object";
+import { encode } from "cbor2";
 import { describe, expect, it } from "vitest";
 import { type Bundle, decodeBundle, encodeBundle } from "../src/index.ts";
 
@@ -28,16 +29,17 @@ const text = decodeBlob(new TextEncoder().encode('{"text":"hello"}'));
 // why: the files of the tests are written out by hand, in hex, so that they do not turn on the
 // writer they test.
 const rootHex = hexOf(root.bytes);
-const helloHex = `5839${hexOf(hello.bytes)}`;
+const helloHex = hexOf(hello.bytes);
+const helloInByteStringHex = `5839${helloHex}`;
 const imageHex = `48${hexOf(image.bytes)}`;
-const rootAsBlobHex = `5883${rootHex}`;
+const rootInByteStringHex = `5883${rootHex}`;
 const decodeHex = (hex: string) => decodeBundle(bytesOf(hex));
 const blobIn = (bundle: Bundle, link: Link<unknown>) => bundle.blobs.find((blob) => blob.link === link);
 const linkHexOf = (link: Link<unknown>) => `da656f66215820${hexOf(digestOf(link))}`;
 const objectHexHolding = (dataHex: string) => `da656f663f82${linkHexOf(anything.link)}${dataHex}`;
 
 describe("the file of a bundle", () => {
-  it("is the bytes of its root, then each blob as a byte string", () => {
+  it("is the bytes of its root, then each object as its bytes and each other blob as a byte string", () => {
     expect(hello.bytes).toHaveLength(0x39);
     expect(root.bytes).toHaveLength(0x83);
     expect(hexOf(encodeBundle(rootLink, [root, hello, image]))).toBe(`${rootHex}${helloHex}${imageHex}`);
@@ -94,16 +96,25 @@ describe("the file of a bundle", () => {
     expect(bundle.blobs).toEqual([root, image, hello]);
   });
 
+  it("reads an object after its root that is in a byte string as the same object", () => {
+    const bundle = decodeHex(`${rootHex}${helloInByteStringHex}${imageHex}`);
+    expect(bundle.blobs).toEqual([root, hello, image]);
+    expect(blobIn(bundle, hello.link)).toBeInstanceOf(DecodedObject);
+  });
+
   it("reads without blobs its root links to, which it does not hold", () => {
     const bundle = decodeHex(`${rootHex}${helloHex}`);
     expect(bundle.blobs).toEqual([root, hello]);
   });
 
-  it("keeps a blob after its root that is no object, text or an object cut short, as the blob it is written of", async () => {
-    const cut = decodeBlob(hello.bytes.slice(0, -1));
-    const bundle = decodeBundle(encodeBundle(rootLink, [root, text, cut]));
-    expect(blobIn(bundle, text.link)).toEqual(text);
-    expect(blobIn(bundle, cut.link)).toEqual(cut);
+  it.each<[string, Blob]>([
+    ["text", text],
+    ["an object cut short", decodeBlob(hello.bytes.slice(0, -1))],
+    ["an array under the tag of an object that is none", decodeBlob(bytesOf("da656f663f80"))],
+  ])("keeps a blob after its root that is no object, %s, in a byte string, as the blob it is written of", (_, blob) => {
+    const file = encodeBundle(rootLink, [root, blob]);
+    expect(hexOf(file)).toBe(`${rootHex}${hexOf(encode(blob.bytes))}`);
+    expect(blobIn(decodeBundle(file), blob.link)).toEqual(blob);
   });
 
   it.each<[string, string, string | RegExp]>([
@@ -111,7 +122,7 @@ describe("the file of a bundle", () => {
     ["a root that is undefined", "f7", /^the root of a bundle is an object$/],
     ["a root that is JSON", hexOf(text.bytes), /the bytes are not a CBOR sequence/],
     ["a root that is a map under no tag", "a0", /the root of a bundle is an object/],
-    ["a root that is a byte string, as a blob is", helloHex, /the root of a bundle is an object/],
+    ["a root that is a byte string, as a blob is", helloInByteStringHex, /the root of a bundle is an object/],
     ["a root cut short", rootHex.slice(0, -2), /the bytes are not a CBOR sequence/],
     [
       "a root whose array of indefinite length has no break",
@@ -128,15 +139,22 @@ describe("the file of a bundle", () => {
       `${objectHexHolding(`bf${linkHexOf(image.link)}ff`)}${imageHex}`,
       /the bytes are not a CBOR sequence/,
     ],
-    ["a blob twice", `${rootHex}${helloHex}${imageHex}${helloHex}`, `holds the blob ${hello.link} twice`],
-    ["its root again as a blob", `${rootHex}${rootAsBlobHex}`, `holds the blob ${rootLink} twice`],
+    ["a blob twice", `${rootHex}${imageHex}${helloHex}${imageHex}`, `holds the blob ${image.link} twice`],
+    ["an object twice", `${rootHex}${helloHex}${imageHex}${helloHex}`, `holds the blob ${hello.link} twice`],
+    [
+      "an object twice, once in a byte string",
+      `${rootHex}${helloHex}${helloInByteStringHex}`,
+      `holds the blob ${hello.link} twice`,
+    ],
+    ["its root again", `${rootHex}${rootHex}`, `holds the blob ${rootLink} twice`],
+    ["its root again in a byte string", `${rootHex}${rootInByteStringHex}`, `holds the blob ${rootLink} twice`],
     [
       "a blob whose length runs past the end of the file",
       `${rootHex}49${hexOf(image.bytes)}`,
       /the bytes are not a CBOR sequence/,
     ],
     ["a blob cut short in its head", `${rootHex}58`, /the bytes are not a CBOR sequence/],
-    ["an object after the root that is not in a byte string", `${rootHex}${hexOf(hello.bytes)}`, /is a byte string/],
+    ["an array under the tag of an object that is none", `${rootHex}da656f663f80`, /is a byte string/],
     ["a string after the root", `${rootHex}6568656c6c6f`, /is a byte string/],
     ["an integer after the root", `${rootHex}00`, /is a byte string/],
     ["an array of blobs after the root", `${rootHex}81${imageHex}`, /is a byte string/],

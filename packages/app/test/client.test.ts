@@ -25,6 +25,7 @@ import {
   ascending,
   committedBlobSchema,
   committedBlobs,
+  descending,
   heldBlobs,
   heldObjectSchema,
   NamedFunction,
@@ -568,7 +569,7 @@ describe("a client of a runtime", () => {
   it.each([1, 20])(
     "reads the %i rows of a page that the store holds by one call for the page and one for their blobs",
     async (noteCount) => {
-      const notes = listOf(heldBlobs.rowsOf(noteSchema), "Notes", [ascending("text")]);
+      const notes = listOf(heldBlobs.rowsOf(noteSchema), "Notes", [descending("text")]);
       const notesByText = Array.from({ length: noteCount }, (_, index) =>
         encodeObject(noteSchema, { text: `note ${String(index).padStart(2, "0")}` }),
       );
@@ -578,14 +579,14 @@ describe("a client of a runtime", () => {
       const sentCalls: Uint8Array[] = [];
       new Runtime(queryable, appListing([notes])).serve(far);
       const { rows } = await new Client(channelNoting(near, sentCalls)).snapshotAt(1).page("Notes", 0);
-      expect(rows.map(({ link }) => link)).toEqual(notesByText.map(({ link }) => link));
+      expect(rows.map(({ link }) => link)).toEqual(notesByText.toReversed().map(({ link }) => link));
       expect(sentCalls).toHaveLength(2);
     },
   );
 
   it.each(["lists", "actions"] as const)(
     "fails %s() where the store fails to give what a description links to, and leaves no read of it to fail unhandled",
-    async (describeAll) => {
+    async (method) => {
       const orderingField = encodeObject(orderingFieldSchema, { field: "text", isDescending: false });
       const target = encodeObject(actionTargetSchema, { field: "image", schema: Reference.fromBlob(noteSchema) });
       const list = encodeObject(listSchema, {
@@ -615,7 +616,7 @@ describe("a client of a runtime", () => {
       const keep = (reason: unknown) => unhandledRejections.push(reason);
       process.on("unhandledRejection", keep);
       onTestFinished(() => void process.off("unhandledRejection", keep));
-      await expect(new Client(near)[describeAll]()).rejects.toThrow("the store gave no blob");
+      await expect(new Client(near)[method]()).rejects.toThrow("the store gave no blob");
       await setImmediate();
       expect(unhandledRejections).toEqual([]);
     },

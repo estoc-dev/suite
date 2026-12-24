@@ -2,14 +2,14 @@ import type { DataObject, DataOf, SchemaObject } from "@estoc/object";
 import { array, boolean, bytes, integer, link, optional, schema, set, string } from "@estoc/schema";
 
 /**
- * - why: the blob is asked for by its digest and not by a link, as the parameters would then link to the blob,
+ * - why: a blob is asked for by its digest and not by a link, as the parameters would then link to the blob,
  *   and what asks for it does not hold it.
- * - why: a store that holds no blob for the digest answers with no bytes and does not fail the call, as
+ * - why: a store that holds no blob for a digest leaves it out of the answer and does not fail the call, as
  *   what reads a message asks the store for a blob only where the message attaches none.
  */
-export const blobCall = {
-  parameters: schema("Blob Parameters", { digest: bytes() }),
-  result: schema("Blob Result", { bytes: optional(bytes()) }),
+export const blobsCall = {
+  parameters: schema("Blobs Parameters", { digests: set(bytes()) }),
+  result: schema("Blobs Result", { blobs: set(bytes()) }),
 };
 
 export const bundleFileCall = {

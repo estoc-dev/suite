@@ -30,7 +30,7 @@ import {
   actionSchema,
   actionsCall,
   actionTargetSchema,
-  blobCall,
+  blobsCall,
   bundleFileCall,
   growthCall,
   type LinkPageData,
@@ -146,9 +146,9 @@ export class Runtime {
     });
     this.#tasks = tasks;
     this.#answers = [
-      answerTo(blobCall, async ({ data: { digest } }) => {
-        const blob = await blobAt(store, linkOf(digest));
-        return blob === undefined ? {} : { bytes: blob.bytes };
+      answerTo(blobsCall, async ({ data: { digests } }) => {
+        const blobs = await Promise.all(digests.map((digest) => blobAt(store, linkOf(digest))));
+        return { blobs: setOf(blobs.flatMap((blob) => (blob === undefined ? [] : [blob.bytes]))) };
       }),
       // why: a page asks for the file to hand it to another party, so it is refused what is not sent,
       // though the page reads each of those blobs by the call above.

@@ -17,6 +17,7 @@ import {
   type SchemaObject,
   type Scope,
   schemaRoot,
+  setOf,
   TaggedObject,
 } from "@estoc/object";
 import {
@@ -35,7 +36,7 @@ import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { writtenObjectSchema, writtenObjectsOf } from "@estoc/task";
 import { assert, describe, expect, expectTypeOf, it } from "vitest";
-import { blobCall } from "../src/calls.ts";
+import { blobsCall } from "../src/calls.ts";
 import {
   Client,
   heldLinkSchema,
@@ -542,12 +543,31 @@ describe("a client of a runtime", () => {
     await expect(snapshot.page("Nothing", 0, 1)).rejects.toThrow("there is no list named Nothing");
   });
 
-  it("is refused a blob that the runtime gives for a link that does not name it", async () => {
+  it("is given no blob for a link where the runtime answers with a blob that the link does not name", async () => {
     const [near, far] = channelEnds();
-    answerCalls(far, [answerTo(blobCall, async () => ({ bytes: image.bytes }))]);
-    await expect(new Client(near).readBlob(note.link)).rejects.toThrow(
-      `the blob given for ${note.link} is another blob`,
-    );
+    answerCalls(far, [answerTo(blobsCall, async () => ({ blobs: setOf([image.bytes]) }))]);
+    await expect(new Client(near).readBlob(note.link)).rejects.toThrow(new AbsentBlob(note.link).message);
+  });
+
+  it("reads a blob the store holds that is asked for together with one it does not hold", async () => {
+    const client = clientOf(await queryableOfNote());
+    const absentLink = new Blob(new Uint8Array([1])).link;
+    const blobs = await Promise.all([client.get(absentLink), client.get(note.link)]);
+    expect(blobs.map((blob) => blob?.bytes)).toEqual([undefined, note.bytes]);
+  });
+
+  it.each([1, 20])("reads the %i rows of a page that the store holds by one call", async (noteCount) => {
+    const notes = listOf(heldBlobs.rowsOf(noteSchema), "Notes", [ascending("text")]);
+    const queryable = emptyQueryable();
+    await queryable.store.commit({
+      roots: Array.from({ length: noteCount }, (_, index) => encodeObject(noteSchema, { text: `note ${index}` })),
+    });
+    const [near, far] = channelEnds();
+    const sentCalls: Uint8Array[] = [];
+    new Runtime(queryable, appListing([notes])).serve(far);
+    const { rows } = await new Client(channelNoting(near, sentCalls)).snapshotAt(1).page("Notes", 0);
+    expect(rows).toHaveLength(noteCount);
+    expect(sentCalls).toHaveLength(2);
   });
 
   it("reads of the store a row of a page that the store holds and the reply does not attach", async () => {

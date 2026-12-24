@@ -10,14 +10,16 @@ import {
   readObject,
   SchemaObject,
   type Scope,
+  setOf,
   type TaggedObject,
 } from "@estoc/object";
 import type { ActionOutcome } from "@estoc/task";
+import { BatchingScope } from "./batching-scope.ts";
 import {
   actionSchema,
   actionsCall,
   actionTargetSchema,
-  blobCall,
+  blobsCall,
   bundleFileCall,
   listSchema,
   listsCall,
@@ -49,14 +51,16 @@ export class Client implements Scope {
 
   constructor(channel: Channel) {
     const linksReadOfStore = new Set<Link<unknown>>();
-    this.#storeBlobs = {
-      get: async (link) => {
-        const { bytes } = (await this.#caller.call(blobCall, { digest: digestOf(link) })).data;
-        if (bytes === undefined) return undefined;
+    const storeScope = new BatchingScope(async (links) => {
+      const result = await this.#caller.call(blobsCall, { digests: setOf(Array.from(links, digestOf)) });
+      return result.data.blobs.map((bytes) => {
         const blob = new Blob(bytes);
         linksReadOfStore.add(blob.link);
         return blob;
-      },
+      });
+    });
+    this.#storeBlobs = {
+      get: (link) => storeScope.get(link),
       isKnownToHold: (link) => linksReadOfStore.has(link),
     };
     this.#caller = new Caller(channel, this.#storeBlobs);

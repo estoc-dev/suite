@@ -67,7 +67,7 @@ describe("the inspection of a blob", () => {
   });
 
   it("leads to what the object links to through what the object reads", async () => {
-    const inspection = await inspectBlob(new TaggedObject(decodeBlob(note.bytes), closure));
+    const inspection = await inspectBlob(new TaggedObject(new DecodedObject(note.bytes), closure));
     assert(isObjectInspection(inspection));
     const inspected = inspectedObjectOf(inspection);
     const linkedBlobs = await Promise.all(inspected.links.map((link) => inspected.readLinkedBlob(link)));
@@ -125,7 +125,7 @@ describe("the inspection of an object", () => {
     const linkBytes = (link: Link<unknown>) => [0xda, 0x65, 0x6f, 0x66, 0x21, 0x58, 0x20, ...digestOf(link)];
     // why: written out by hand, as nothing in the packages writes data that is not a map of fields.
     const listing = new TaggedObject(
-      decodeBlob(
+      new DecodedObject(
         Uint8Array.of(
           ...[0xda, 0x65, 0x6f, 0x66, 0x3f, 0x82],
           ...linkBytes(noteSchema.link),

@@ -266,7 +266,10 @@ describe("an object whose data is not read as fields", () => {
   });
 
   it("has no table when its data is not a map", async () => {
-    const listing = new TaggedObject(decodeBlob(Uint8Array.from(Buffer.from(objectBytesHex("80"), "hex"))), noBlobs);
+    const listing = new TaggedObject(
+      new DecodedObject(Uint8Array.from(Buffer.from(objectBytesHex("80"), "hex"))),
+      noBlobs,
+    );
     expect(fieldTableOf(await inspectObject(objectWithBlobs(listing, noteSchema, schemaRoot)))).toBeUndefined();
   });
 });

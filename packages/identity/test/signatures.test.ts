@@ -41,7 +41,7 @@ import { objectReading, publish, readClosureBlobs, readFromClosureOf, schemes, s
 const noBlobs: Scope = { get: async () => undefined };
 
 const { identities, keys, signatures } = identityKit;
-const verifySignature = async (blob: Blob, blobs: Scope | Promise<Scope> = noBlobs) =>
+const verifySignature = async (blob: DecodedObject, blobs: Scope | Promise<Scope> = noBlobs) =>
   signatures.verify(new DataObject(new TaggedObject(blob, await blobs), signatureSchema));
 
 const signer = (scheme: CurveScheme, fill = 1) => SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
@@ -136,7 +136,9 @@ describe("a signature", () => {
   it("is verified with its signed identity read of the scope its object is given with", async () => {
     const signature = await sign(hello, signer(ed25519));
     const scope = new ExtendedScope(noBlobs, await readClosureBlobs(signature.signedIdentity.object));
-    expect(await signatures.read(new TaggedObject(decodeBlob(signature.object.bytes), scope))).toEqual(signature);
+    expect(await signatures.read(new TaggedObject(new DecodedObject(signature.object.bytes), scope))).toEqual(
+      signature,
+    );
   });
 
   it("over a note reads back from its object and the closure of its signed identity, with no blob of the note", async () => {
@@ -175,7 +177,7 @@ describe("a signature", () => {
     ).rejects.toThrow();
   });
 
-  it.each<[string, (signature: Signature) => Blob]>([
+  it.each<[string, (signature: Signature) => DecodedObject]>([
     [
       "written to another schema",
       (signature) => new DecodedObject(objectFormat.encode(new ObjectValue(note.link, signature.object.data))),
@@ -188,13 +190,6 @@ describe("a signature", () => {
   it("is not verified of an object written to another schema of the same fields, which the compiler checks", () => {
     const otherSchema = schema("Another", { signedIdentity: link(), object: link(), signature: bytes() });
     expectTypeOf<DataObject<typeof otherSchema>>().not.toExtend<Parameters<typeof signatures.verify>[0]>();
-  });
-
-  it("is refused with a byte after it", async () => {
-    const signature = await sign(hello, signer(ed25519));
-    await expect(
-      verifySignature(decodeBlob(Uint8Array.of(...signature.object.bytes, 0)), identityOf(signature)),
-    ).rejects.toThrow();
   });
 
   it("reads as an object written to the signature schema, which does not verify it", async () => {
@@ -324,7 +319,7 @@ describe("what a signature signs", () => {
 });
 
 describe("the implementation of the signature schema", () => {
-  const read = async (blob: Blob, blobs: Scope | Promise<Scope> = noBlobs) =>
+  const read = async (blob: DecodedObject, blobs: Scope | Promise<Scope> = noBlobs) =>
     signatures.implementation.read(new DataObject(new TaggedObject(blob, await blobs), signatureSchema));
 
   it("reads a signature as verifying it does", async () => {

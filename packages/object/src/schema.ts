@@ -43,7 +43,7 @@ export class SchemaObject<D extends SchemaDocument = SchemaDocument> extends Tag
 
   // why: a document holds no link, so a schema links to the schema root alone, which is at hand whatever
   // the bytes were read from.
-  constructor(object: Blob) {
+  constructor(object: DecodedObject) {
     super(object, emptyScope);
     bindHeldBlobs(this, blobsHeldBySchema);
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: the document that the bytes hold is what `D` labels.

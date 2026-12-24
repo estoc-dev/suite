@@ -2,7 +2,7 @@ import {
   BareLink,
   type Blob,
   Closure,
-  decodeBlob,
+  DecodedObject,
   ExtendedScope,
   encodeObject,
   ObjectValue,
@@ -136,13 +136,13 @@ describe("reading a lineage", () => {
       noBlobs,
       (await readClosureBlobs(lineage.object)).filter(({ link }) => link !== middle.link),
     );
-    await expect(readLineage(new TaggedObject(decodeBlob(lineage.object.bytes), blobs))).rejects.toThrow(
+    await expect(readLineage(new TaggedObject(new DecodedObject(lineage.object.bytes), blobs))).rejects.toThrow(
       `no blob is given for ${middle.link}`,
     );
   });
 
   it("refuses a lineage whose previous names an object of another schema", async () => {
-    const head = decodeBlob(
+    const head = new DecodedObject(
       objectFormat.encode(
         new ObjectValue(lineageNodeSchema.link, {
           previous: new BareLink(first.link),

@@ -3,7 +3,6 @@ import {
   AbsentBlob,
   type Blob,
   DecodedObject,
-  decodeBlob,
   ExtendedScope,
   encodeObject,
   encodeSchema,
@@ -55,7 +54,7 @@ describe("implementations", () => {
   });
 
   it("read the quoted text from the same scope as the quote", async () => {
-    const read = new TaggedObject(decodeBlob(echo.bytes), blobs(hello, plain, quote, schemaRoot));
+    const read = new TaggedObject(new DecodedObject(echo.bytes), blobs(hello, plain, quote, schemaRoot));
     await expect(texts.read(read)).resolves.toEqual({ link: echo.link, text: '"hello"' });
   });
 
@@ -83,7 +82,7 @@ describe("implementations", () => {
   });
 
   it("report the missing link when the quoted text is absent", async () => {
-    const reading = texts.read(new TaggedObject(decodeBlob(echo.bytes), blobs(plain, quote)));
+    const reading = texts.read(new TaggedObject(new DecodedObject(echo.bytes), blobs(plain, quote)));
     await expect(reading).rejects.toBeInstanceOf(AbsentBlob);
     await expect(reading).rejects.toMatchObject({ link: hello.link });
   });

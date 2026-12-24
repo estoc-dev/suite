@@ -1,4 +1,4 @@
-import { decodeBlob, ExtendedScope, encodeObject, Reference, type Scope, TaggedObject } from "@estoc/object";
+import { DecodedObject, ExtendedScope, encodeObject, Reference, type Scope, TaggedObject } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import {
   type CurveScheme,
@@ -31,7 +31,7 @@ describe("a Wallet Key", () => {
   it("reads its key of the scope its object is given with", async () => {
     const walletKey = walletKeys.encode(key(ed25519));
     const scope = new ExtendedScope(noBlobs, await readClosureBlobs(walletKey.object));
-    const read = await walletKeys.read(new TaggedObject(decodeBlob(walletKey.object.bytes), scope));
+    const read = await walletKeys.read(new TaggedObject(new DecodedObject(walletKey.object.bytes), scope));
     expect(read.key.link).toBe(walletKey.key.link);
   });
 

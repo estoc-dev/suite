@@ -4,6 +4,7 @@ import {
   Closure,
   DataObject,
   type DataOf,
+  DecodedObject,
   decodeBlob,
   ExtendedScope,
   encodeObject,
@@ -193,7 +194,7 @@ describe("ReceiveBundleTask", () => {
     const { queryable, receive } = sides();
     const mailbox = object({ name: "a mailbox", icon: Reference.fromBlob(utf8("not held")) });
     const mailboxReadingNoIcon = new DataObject(
-      new TaggedObject(decodeBlob(mailbox.bytes), new ExtendedScope(noBlobs, [anything, schemaRoot])),
+      new TaggedObject(new DecodedObject(mailbox.bytes), new ExtendedScope(noBlobs, [anything, schemaRoot])),
       anything,
     );
     const note = object({ text: "hello" });

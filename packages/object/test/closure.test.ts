@@ -57,7 +57,7 @@ describe("the closure of an object", () => {
   it("follows the links of an object whose data is not a map", async () => {
     // why: written out by hand, as nothing in the package writes data that is not a map of fields.
     const linkHex = (link: Link<unknown>) => `da656f66215820${link.slice("sha256:".length)}`;
-    const listing = decodeBlob(hexToBytes(`da656f663f82${linkHex(pointer.link)}81${linkHex(inner.link)}`));
+    const listing = new DecodedObject(hexToBytes(`da656f663f82${linkHex(pointer.link)}81${linkHex(inner.link)}`));
     const closure = await Closure.readFrom(new TaggedObject(listing, scope));
     expect(new Set(closure.blobs.keys())).toEqual(
       new Set([listing, inner, text, pointer, schemaRoot].map(({ link }) => link)),
@@ -186,7 +186,7 @@ describe("the blobs reached from an object", () => {
   });
 
   it("hold what another path reaches behind a link that is left out", async () => {
-    const both = decodeBlob(
+    const both = new DecodedObject(
       objectFormat.encode(new ObjectValue(pair.link, { a: new BareLink(inner.link), b: new BareLink(text.link) })),
     );
     const reachedBlobs = await readReachedBlobs(

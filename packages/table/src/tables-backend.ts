@@ -1,4 +1,4 @@
-import { type Blob, decodeBlob, type Link, type SchemaObject } from "@estoc/object";
+import { type Blob, DecodedObject, decodeBlob, type Link, type SchemaObject } from "@estoc/object";
 import type { Blobs, FunctionTable, Rows } from "@estoc/query";
 import { blobsAtRevision, type Snapshot, type SqliteStore } from "@estoc/store";
 import {
@@ -21,16 +21,21 @@ import { defineObjectFunctionsOn } from "./object-functions.ts";
 import { type RevisionRange, type RowsNarrowed, Statement } from "./statement.ts";
 
 export interface RowsRead {
-  readonly rows: readonly Blob[];
+  readonly rows: readonly DecodedObject[];
   readonly schemas: readonly Blob[];
   readonly missingBlobs: readonly Blob[];
 }
 
-function readBlobKept({ link, bytes }: Record<string, SqliteValue>): Blob {
-  const blob = decodeBlob(readBytes(bytes));
+function checkBlobKept<B extends Blob>(blob: B, link: SqliteValue | undefined): B {
   if (blob.link !== link) throw new Error(`the row kept under ${readLink(link)} is another object`);
   return blob;
 }
+
+const readRowKept = ({ link, bytes }: Record<string, SqliteValue>): DecodedObject =>
+  checkBlobKept(new DecodedObject(readBytes(bytes)), link);
+
+const readBlobKept = ({ link, bytes }: Record<string, SqliteValue>): Blob =>
+  checkBlobKept(decodeBlob(readBytes(bytes)), link);
 
 const sqlNotingFilled = (definition: Link<unknown>, revision: number): Sql => sql`
   INSERT INTO tables.filled VALUES (${definition}, ${revision})
@@ -72,7 +77,7 @@ export class TablesBackend {
       this.#sqlReadingClosedCollection(statement, rows),
     );
     return {
-      rows: blobsRead.filter(({ isRow }) => isRow === 1).map(readBlobKept),
+      rows: blobsRead.filter(({ isRow }) => isRow === 1).map(readRowKept),
       schemas: collectSchemas(rows),
       missingBlobs: blobsRead.filter(({ isRow }) => isRow === 0).map(readBlobKept),
     };

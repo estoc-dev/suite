@@ -29,7 +29,7 @@ export class TaggedObject extends DecodedObject {
   readonly #scope: Scope;
   #heldBlobs: BlobsByLink = noHeldBlobs;
 
-  constructor(source: Blob, scope: Scope) {
+  constructor(source: DecodedObject, scope: Scope) {
     super(source.bytes);
     this.#scope = scope;
   }

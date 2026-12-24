@@ -1556,13 +1556,13 @@ describe("rows declared", () => {
       noBlobs,
       [...blobs.values()].filter(({ link }) => link !== notGiven).map(({ bytes }) => decodeBlob(bytes)),
     );
-    const read = await readCollection(new TaggedObject(decodeBlob(declared.query.object.bytes), given));
+    const read = await readCollection(new TaggedObject(new DecodedObject(declared.query.object.bytes), given));
     requireRows(read);
     for (const together of [declared.union(read), read.union(declared)]) {
       expect(together.query.dependencies).toHaveLength(1);
       const closure = await Closure.readFrom(together.query.object);
       expect(closure.blobs.has(notGiven)).toBe(true);
-      const readOfClosure = new TaggedObject(decodeBlob(together.query.object.bytes), closure);
+      const readOfClosure = new TaggedObject(new DecodedObject(together.query.object.bytes), closure);
       expect(linkTo(await readCollection(readOfClosure))).toEqual(linkTo(together));
     }
   });
@@ -1587,7 +1587,7 @@ describe("rows declared", () => {
     const functionWrittenAs = (declared: RowsOfAnyFields, data: ValueMap) =>
       new DecodedObject(objectFormat.encode(new ObjectValue(functionOf(declared).object.schema.link, data)));
     const declaredBy = async (blob: Blob, ...others: readonly Blob[]) =>
-      readCollection(new TaggedObject(decodeBlob(blob.bytes), await scopeOf(...others)));
+      readCollection(new TaggedObject(new DecodedObject(blob.bytes), await scopeOf(...others)));
     const linkOfBlob = ({ link }: Blob) => new BareLink(link);
 
     const aParcel = encodeObject(parcel, { at: 1, to: Reference.fromBlob(parcel), note: "", stops: [] });
@@ -1608,7 +1608,7 @@ describe("rows declared", () => {
       for (const declared of [...rowsOfEachKind(), firstReceiptOfEach, toThere, ofNoFields]) {
         const { query } = declared;
         const closure = await Closure.readFrom(query.object);
-        const read = await readCollection(new TaggedObject(decodeBlob(query.object.bytes), closure));
+        const read = await readCollection(new TaggedObject(new DecodedObject(query.object.bytes), closure));
         expect(read.query.constructor).toBe(query.constructor);
         expect(read.constructor).toBe(declared.constructor);
         // why: compared with `===` and by link, as `toEqual`, and `toBe` of two that are not the same one, walk
@@ -1653,9 +1653,9 @@ describe("rows declared", () => {
           return link === late.query.object.link ? undefined : blobs.get(link);
         },
       };
-      await expect(readCollection(new TaggedObject(decodeBlob(united.query.object.bytes), scope))).rejects.toThrow(
-        `no blob is given for ${late.query.object.link}`,
-      );
+      await expect(
+        readCollection(new TaggedObject(new DecodedObject(united.query.object.bytes), scope)),
+      ).rejects.toThrow(`no blob is given for ${late.query.object.link}`);
       const readsAtRefusal = linksRead.length;
       await new Promise((resolve) => setTimeout(resolve));
       expect(linksRead).toHaveLength(readsAtRefusal);

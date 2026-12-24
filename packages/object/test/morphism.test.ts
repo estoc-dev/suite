@@ -230,7 +230,7 @@ describe("morphisms", () => {
   });
 
   it("refuse, at compile time, a morphism to a target whose type lacks a field their target requires", () => {
-    const readTitled = new SchemaObject(decodeBlob(titled.bytes));
+    const readTitled = new SchemaObject(new DecodedObject(titled.bytes));
     const toReadTitled = new Morphism(
       linked,
       readTitled,

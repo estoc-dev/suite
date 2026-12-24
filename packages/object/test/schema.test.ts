@@ -1,11 +1,9 @@
 import { hexToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
-  type Blob,
   Closure,
   DataObject,
   DecodedObject,
-  decodeBlob,
   encodeObject,
   encodeSchema,
   itemsOf,
@@ -34,7 +32,7 @@ const objectOfDocument = (data: ValueMap) =>
 
 describe("a schema object", () => {
   it("reads back what encodeSchema wrote, an object of its document whose type links to the schema root", () => {
-    const read = new SchemaObject(decodeBlob(login.bytes));
+    const read = new SchemaObject(new DecodedObject(login.bytes));
     expect(read).toEqual(login);
     expect(read.link).toBe(login.link);
     expect({ title: read.title, fields: read.fields }).toEqual(loginDocument);
@@ -59,15 +57,9 @@ describe("a schema object", () => {
     expect(new SchemaObject(object).bytes).toEqual(object.bytes);
   });
 
-  it.each<[string, Blob, RegExp]>([
-    ["bytes that are no object", decodeBlob(new TextEncoder().encode('{"title":"Login","fields":{}}')), /./],
-    [
-      "an object of another type, though its data is a title and fields",
-      new DecodedObject(objectFormat.encode(new ObjectValue(login.link, loginDocument))),
-      /is written to/,
-    ],
-  ])("is not read of %s", (_, blob, reason) => {
-    expect(() => new SchemaObject(blob)).toThrow(reason);
+  it("is not read of an object of another type, though its data is a title and fields", () => {
+    const object = new DecodedObject(objectFormat.encode(new ObjectValue(login.link, loginDocument)));
+    expect(() => new SchemaObject(object)).toThrow(/is written to/);
   });
 
   it("links to the schema root alone, so its closure is the two of them", async () => {
@@ -305,7 +297,7 @@ describe("an object checked against a schema", () => {
 
   it("is a misfit without data where its data is not a map of fields", () => {
     const listing = new TaggedObject(
-      decodeBlob(hexToBytes(`da656f663f82da656f66215820${login.link.slice("sha256:".length)}80`)),
+      new DecodedObject(hexToBytes(`da656f663f82da656f66215820${login.link.slice("sha256:".length)}80`)),
       noBlobs,
     );
     expect(login.checkObject(listing)).toMatchObject({
@@ -322,7 +314,9 @@ describe("an object checked against a schema", () => {
     ["a map with a key that is no string", "a10000", "the keys of a map are strings"],
   ])("is a misfit without data where a value in it is %s, with the path to that value", (_, hex, message) => {
     const tagged = new TaggedObject(
-      decodeBlob(hexToBytes(`da656f663f82da656f66215820${login.link.slice("sha256:".length)}a1656e6f6e63658200${hex}`)),
+      new DecodedObject(
+        hexToBytes(`da656f663f82da656f66215820${login.link.slice("sha256:".length)}a1656e6f6e63658200${hex}`),
+      ),
       noBlobs,
     );
     const problems = [{ path: ["nonce", "1"], message }];

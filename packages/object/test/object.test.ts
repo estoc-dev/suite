@@ -56,7 +56,7 @@ const greeting = { audience: "https://app.estoc.dev", nonce: "6f1c" };
 const scopeOf = (...blobs: Blob[]) => new ExtendedScope(noBlobs, blobs);
 const bytesOfObject = (schema: SchemaObject, data: ValueMap) =>
   new DecodedObject(objectFormat.encode(new ObjectValue(schema.link, data)));
-const readingNothing = (blob: Blob) => new TaggedObject(blob, scopeOf());
+const readingNothing = (blob: DecodedObject) => new TaggedObject(blob, scopeOf());
 const scopeNotAsked: Scope = {
   async get(link) {
     throw new Error(`${link} is asked of the scope`);
@@ -145,10 +145,6 @@ describe("an object", () => {
 
   it("is refused when read with a schema other than its own, even one its data fits", () => {
     expect(() => new DataObject(encodeObject(login, greeting), texts)).toThrow();
-  });
-
-  it.each(malformed)("is refused %s", (_, blob) => {
-    expect(() => new TaggedObject(blob, scopeOf())).toThrow();
   });
 });
 
@@ -291,12 +287,12 @@ describe("what an object links to", () => {
     assert.instanceOf(schemaRead, TaggedObject);
     expect(await schemaRead.readLinkedBlob(schemaRoot.link)).toBe(schemaRoot);
     expect(await pointer.readLinkedBlob(schemaRoot.link)).toBe(schemaRoot);
-    const schemaOfBytes = new SchemaObject(decodeBlob(pointer.bytes));
+    const schemaOfBytes = new SchemaObject(new DecodedObject(pointer.bytes));
     expect(await schemaOfBytes.readLinkedBlob(schemaRoot.link)).toBe(schemaRoot);
   });
 
   it("holds the schema that an object is read by, where the object it is made of reads nothing", async () => {
-    const outerRead = new DataObject(readingNothing(decodeBlob(outer.bytes)), pointer);
+    const outerRead = new DataObject(readingNothing(new DecodedObject(outer.bytes)), pointer);
     const schemaRead = await outerRead.readLinkedBlob(pointer.link);
     expect(schemaRead.link).toBe(pointer.link);
     assert.instanceOf(schemaRead, TaggedObject);
@@ -500,7 +496,7 @@ describe("the links read of the data of an object", () => {
 
   it("read what the object was read of, where the object is read of a scope", async () => {
     const outerRead = new DataObject(
-      new TaggedObject(decodeBlob(outer.bytes), scopeOf(inner, photo, pointer, schemaRoot)),
+      new TaggedObject(new DecodedObject(outer.bytes), scopeOf(inner, photo, pointer, schemaRoot)),
       pointer,
     );
     const written = encodeObject(pointer, { to: outerRead.data.to });
@@ -577,6 +573,6 @@ describe("the object that fits a schema", () => {
 
 test("an object read with a schema decoded from the same bytes keeps its link", () => {
   const object = encodeObject(login, greeting);
-  const schema = new SchemaObject(decodeBlob(login.bytes));
+  const schema = new SchemaObject(new DecodedObject(login.bytes));
   expect(new DataObject(object, schema).link).toBe(object.link);
 });

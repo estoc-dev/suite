@@ -1,13 +1,4 @@
-import {
-  type Blob,
-  Closure,
-  DecodedObject,
-  decodeBlob,
-  ObjectValue,
-  objectFormat,
-  schemaRoot,
-  type ValueMap,
-} from "@estoc/object";
+import { Closure, DecodedObject, ObjectValue, objectFormat, schemaRoot, type ValueMap } from "@estoc/object";
 import { bytes, schema } from "@estoc/schema";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
@@ -23,14 +14,14 @@ import {
 import { objectReading, readFromClosureOf, schemes, sortedLinksOf } from "./fixtures.ts";
 
 const { keys } = identityKit;
-const readKey = async (blob: Blob) => keys.read(objectReading(blob));
+const readKey = async (blob: DecodedObject) => keys.read(objectReading(blob));
 
 const secretKey = new Uint8Array(32).fill(1);
 const publicKeyOf = (scheme: CurveScheme) => SoftwareSigner.fromSecretKey(scheme, secretKey).publicKey.bytes;
 const ed25519Key = publicKeyOf(ed25519);
 const eip191Key = publicKeyOf(eip191);
 const encodeKeyBlob = (scheme: CurveScheme, data: ValueMap) =>
-  decodeBlob(
+  new DecodedObject(
     objectFormat.encode(
       new ObjectValue(keys.encode(SoftwareSigner.fromSecretKey(scheme, secretKey).publicKey).object.type, data),
     ),

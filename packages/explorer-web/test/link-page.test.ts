@@ -1,4 +1,4 @@
-import { AbsentBlob, decodeBlob, schemaRoot } from "@estoc/object";
+import { AbsentBlob, decodeBlob, type Link, type SchemaObject, schemaRoot } from "@estoc/object";
 import { schema } from "@estoc/schema";
 import { describe, expect, it, vi } from "vitest";
 import { readLinkSetPage } from "../src/link-page.ts";
@@ -83,6 +83,14 @@ describe("a page of a set of links", () => {
     const absentSchema = schema("Absent", {}).link;
     await expect(readLatestPage(source, { sourcesOf: absent })).rejects.toThrow(new AbsentBlob(absent));
     await expect(readLatestPage(source, { objectsOf: absentSchema })).rejects.toThrow(new AbsentBlob(absentSchema));
+  });
+
+  it("is not read for the objects of a blob that is no object", async () => {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: an address names any link as a schema, and this one is of a blob that is none.
+    const objectsOf = target as Link<SchemaObject>;
+    await expect(readLatestPage(source, { objectsOf })).rejects.toThrow(
+      `${target} is not a schema, as it is not an object`,
+    );
   });
 
   it("holds no link where the set has none", async () => {

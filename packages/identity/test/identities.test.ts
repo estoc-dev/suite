@@ -164,7 +164,7 @@ describe("an identity", () => {
 });
 
 describe("a signed identity", () => {
-  const readSignedFrom = async (blob: Blob, ...blobs: readonly Blob[]) =>
+  const readSignedFrom = async (blob: DecodedObject, ...blobs: readonly Blob[]) =>
     signedIdentities.read(objectReading(blob, ...blobs));
   const signedBy = async (by: SoftwareSigner, identity = identities.encode(by.publicKey, { at: 0 })) => ({
     identity: Reference.fromBlob(identity.object),
@@ -367,7 +367,7 @@ describe("an identity that follows another", () => {
     const first = await publish(root, { at: 1_000 });
     const second = await publish(root, { prior: first, agents: [key(ed25519, 2)], at: 2_000 });
     const scope = new ExtendedScope(noBlobs, await readClosureBlobs(second.object));
-    const read = await signedIdentities.read(new TaggedObject(decodeBlob(second.object.bytes), scope));
+    const read = await signedIdentities.read(new TaggedObject(new DecodedObject(second.object.bytes), scope));
     expect(read.identity.prior?.identity).toEqual(first.identity);
     expect(read.identity.agents.map(({ link }) => link)).toEqual(second.identity.agents.map(({ link }) => link));
   });
@@ -453,7 +453,7 @@ describe("an identity that follows another", () => {
 
 describe("the implementation of the signed identity schema", () => {
   const root = signer(ed25519, 4);
-  const read = async (blob: Blob, blobs: readonly Blob[]) =>
+  const read = async (blob: DecodedObject, blobs: readonly Blob[]) =>
     signedIdentities.implementation.read(
       new DataObject(new TaggedObject(blob, new ExtendedScope(noBlobs, blobs)), signedIdentitySchema),
     );

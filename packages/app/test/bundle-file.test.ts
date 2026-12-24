@@ -3,7 +3,7 @@ import {
   type Blob,
   Closure,
   DataObject,
-  decodeBlob,
+  DecodedObject,
   ExtendedScope,
   encodeObject,
   Reference,
@@ -79,7 +79,7 @@ describe("a client of a runtime", () => {
   it("is refused the bundle file of a root that links to a blob which neither it nor the store holds", async () => {
     const client = clientOf(emptyQueryable());
     const noteReadingNoImage = new TaggedObject(
-      decodeBlob(note.bytes),
+      new DecodedObject(note.bytes),
       new ExtendedScope(noBlobs, [noteSchema, schemaRoot]),
     );
     await expect(client.bundleFileOf(noteReadingNoImage)).rejects.toThrow(`no blob is given for ${image.link}`);

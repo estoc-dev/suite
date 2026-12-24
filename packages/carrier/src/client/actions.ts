@@ -5,15 +5,16 @@ import { link, schema, string } from "@estoc/schema";
 import { actionOver, ReceiveBundleTask } from "@estoc/task";
 import { CarrierOrigin } from "../carrier-origin.ts";
 import { mailboxOfferSchema } from "../schemas.ts";
-import { fetchMailboxOfferAt, MailboxOffer } from "./mailbox-offer.ts";
+import { decodeMailboxOffer, fetchMailboxOfferAnswerAt, MailboxOffer } from "./mailbox-offer.ts";
 
 export const fetchMailboxOffer = actionOver(
   schema("Fetch Mailbox Offer", { origin: string() }),
   schema("Fetched Mailbox Offer", { mailboxOffer: link<DataObject<typeof mailboxOfferSchema>>() }),
   async ({ origin }, tasks) => {
     const carrierOrigin = new CarrierOrigin(origin);
-    const offer = await fetchMailboxOfferAt(carrierOrigin);
-    await tasks.run(new ReceiveBundleTask(offer.object, carrierOrigin.object));
+    const answer = await fetchMailboxOfferAnswerAt(carrierOrigin);
+    const offer = decodeMailboxOffer(answer, carrierOrigin);
+    await tasks.run(new ReceiveBundleTask(answer, carrierOrigin.object));
     return { mailboxOffer: Reference.fromBlob(offer.object) };
   },
 );

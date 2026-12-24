@@ -143,6 +143,28 @@ describe("Receive Bundle File", () => {
     );
   });
 
+  it("gives a root that reads its closure, where the store comes to hold what the file leaves out once the action has begun", async () => {
+    const queryable = emptyQueryable();
+    const tasks = new Tasks(queryable, () => 7_000);
+    const tasksAfterTheNoteIsKept: Tasks = {
+      reading: () => tasks.reading(),
+      run: (task) => queryable.store.commit({ roots: [note] }).then(() => tasks.run(task)),
+    };
+    const laterNote = encodeObject(noteSchema, {
+      text: "with the image of the store",
+      image: Reference.fromBlob(image),
+    });
+
+    const { result } = await perform(
+      tasksAfterTheNoteIsKept,
+      receiveBundleFile,
+      encodeObject(receiveBundleFile.requestSchema, { file: encodeBundle(laterNote.link, [laterNote]) }),
+    );
+    expect(sortedLinksOf((await Closure.readFrom(result)).blobs.values())).toEqual(
+      expect.arrayContaining(sortedLinksOf([laterNote, noteSchema, schemaRoot, image])),
+    );
+  });
+
   it("takes the file that a client read of another runtime, and its own client then reads the closure of the root", async () => {
     const giver = clientOf(await queryableOfNote());
     const taker = clientOf(emptyQueryable(), appListing([], [listedAction(receiveBundleFile)]));

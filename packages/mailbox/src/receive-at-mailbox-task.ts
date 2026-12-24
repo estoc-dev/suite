@@ -15,9 +15,7 @@ export class ReceiveAtMailboxTask implements Task<Delivery> {
 
   async outcomeAt(reading: Reading): Promise<TaskOutcome<Delivery>> {
     const [mailbox, bundle] = [this.#mailbox, this.#bundle];
-    const { output: inbound, batch } = await new ReceiveBundleTask(bundle.rootOver(reading), mailbox).outcomeAt(
-      reading,
-    );
+    const { output: inbound, batch } = await new ReceiveBundleTask(bundle, mailbox).outcomeAt(reading);
     return { output: new Delivery(inbound, mailbox.link), batch };
   }
 }

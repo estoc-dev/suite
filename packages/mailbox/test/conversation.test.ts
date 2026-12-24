@@ -82,7 +82,7 @@ async function handOver(from: Person, to: Person, root: Link<unknown>) {
       (await Closure.readFrom(await (await from.queryable.store.snapshot()).readObject(root))).blobs.values(),
     ),
   );
-  await to.tasks.run(new ReceiveBundleTask(bundle.rootOver(await to.tasks.reading())));
+  await to.tasks.run(new ReceiveBundleTask(bundle));
 }
 
 async function chat(faults: Faults = {}) {

@@ -1,4 +1,6 @@
-import type { SignedIdentity } from "@estoc/identity";
+import type { Bundle } from "@estoc/bundle";
+import { identityKit } from "@estoc/identity";
+import { readObject } from "@estoc/object";
 import { type Reading, ReceiveBundleTask, type Task, type TaskOutcome } from "@estoc/task";
 
 /**
@@ -7,14 +9,15 @@ import { type Reading, ReceiveBundleTask, type Task, type TaskOutcome } from "@e
  * a signature that carries it is honored.
  */
 export class ReceiveIdentityVersionTask implements Task<void> {
-  readonly #signedIdentity: SignedIdentity;
+  readonly #bundle: Bundle;
 
-  constructor(signedIdentity: SignedIdentity) {
-    this.#signedIdentity = signedIdentity;
+  constructor(bundle: Bundle) {
+    this.#bundle = bundle;
   }
 
   async outcomeAt(reading: Reading): Promise<TaskOutcome<void>> {
-    const { batch } = await new ReceiveBundleTask(this.#signedIdentity.object).outcomeAt(reading);
+    const { output: inbound, batch } = await new ReceiveBundleTask(this.#bundle).outcomeAt(reading);
+    await identityKit.signedIdentities.read(await readObject(inbound.data.bundle));
     return { output: undefined, batch };
   }
 }

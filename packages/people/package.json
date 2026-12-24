@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@estoc/bundle": "workspace:*",
     "@estoc/identity": "workspace:*",
     "@estoc/object": "workspace:*",
     "@estoc/query": "workspace:*",

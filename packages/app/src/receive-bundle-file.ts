@@ -11,8 +11,7 @@ export const receiveBundleFile = actionOver(
   schema("Receive Bundle File", { file: bytes() }),
   schema("Received Bundle File", { root: link<TaggedObject>(), inbound: link<InboundObject>() }),
   async ({ file }, tasks) => {
-    const root = decodeBundle(file).rootOver(await tasks.reading());
-    const inbound = await tasks.run(new ReceiveBundleTask(root));
-    return { root: Reference.fromBlob(root), inbound: Reference.fromBlob(inbound) };
+    const inbound = await tasks.run(new ReceiveBundleTask(decodeBundle(file)));
+    return { root: inbound.data.bundle, inbound: Reference.fromBlob(inbound) };
   },
 );

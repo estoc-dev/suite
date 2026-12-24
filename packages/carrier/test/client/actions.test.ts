@@ -1,7 +1,7 @@
 import { encodeBundle } from "@estoc/bundle";
 import { mailboxKeySchema, mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { DataObject, encodeObject, type Link, type Reference } from "@estoc/object";
+import { AbsentBlob, DataObject, encodeObject, type Link, type Reference } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { inboundSchema, perform, Tasks, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
@@ -90,16 +90,16 @@ describe("Fetch Mailbox Offer", () => {
     await expect(fetchOffer(origin, memoryQueryable())).rejects.toThrow();
   });
 
-  it("takes an offer that the carrier gives without its schema into a store that lacks the schema", async () => {
+  it("refuses an offer that the carrier gives without its schema, and commits nothing", async () => {
     let answer = new Uint8Array();
     const { origin } = await startServer(async () => new Response(answer));
     const offer = offerAt(origin);
     answer = encodeBundle(offer.link, [offer]);
     const queryable = memoryQueryable();
-    expect((await fetchOffer(origin, queryable)).link).toBe(offer.link);
-    expect(
-      new DataObject(await (await queryable.store.snapshot()).readObject(offer.link), mailboxOfferSchema).data,
-    ).toEqual(offer.data);
+    const heldBefore = await heldLinksIn(queryable);
+
+    await expect(fetchOffer(origin, queryable)).rejects.toThrow(new AbsentBlob(mailboxOfferSchema.link));
+    expect(await heldLinksIn(queryable)).toEqual(heldBefore);
   });
 
   it("refuses an offer that names another origin, and commits nothing", async () => {

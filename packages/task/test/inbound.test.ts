@@ -72,10 +72,10 @@ describe("inboundSchema", () => {
 });
 
 describe("ReceiveBundleTask", () => {
-  it("is refused by the compiler where it is given a blob, which may hold no object", () => {
+  it("is refused by the compiler where it is given an object, which reads its links of what it was made with", () => {
+    new ReceiveBundleTask(bundleOf(object({ text: "a note" })));
+    // @ts-expect-error: the task makes the object of a bundle over its own reading.
     new ReceiveBundleTask(object({ text: "a note" }));
-    // @ts-expect-error: a blob says nothing of what its bytes hold.
-    new ReceiveBundleTask(utf8("an image"));
   });
 
   it("keeps a bundle in the store, and records that it came in at the time of the task", async () => {
@@ -160,7 +160,7 @@ describe("ReceiveBundleTask", () => {
     await queryable.store.commit({ roots: [heldNote] });
     const reply = object({ to: Reference.fromBlob(heldNote) });
     const reading = await readingOf(queryable, 1000);
-    const { output, batch } = await new ReceiveBundleTask(bundleOf(reply, []).rootOver(reading)).outcomeAt(reading);
+    const { output, batch } = await new ReceiveBundleTask(bundleOf(reply, [])).outcomeAt(reading);
     const links = [...(await Closure.readFrom(output)).blobs.keys()].sort();
     expect(links).toEqual(
       expect.arrayContaining([

@@ -18,7 +18,7 @@ import { link, schema, secretSchema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch, recordSchema, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
-import { inboundSchema, ReceiveBundleTask, Tasks } from "@estoc/task";
+import { inboundSchema, Tasks } from "@estoc/task";
 import { assert, describe, expect, expectTypeOf, it } from "vitest";
 import { publish, readClosureBlobs } from "../../identity/test/fixtures.ts";
 import { httpTransport } from "../src/http.ts";
@@ -34,7 +34,7 @@ import {
 import { MemoryNetwork } from "./memory-network.ts";
 import { recordedIn } from "./recorded.ts";
 import { sealBytes } from "./sealed-bytes.ts";
-import { tasksAt } from "./task.ts";
+import { receiveObject, tasksAt } from "./task.ts";
 
 const { signatures } = identityKit;
 const note = schema("Note", { text: string() });
@@ -53,7 +53,7 @@ async function postAt(
 }
 
 async function handOver({ queryable }: { readonly queryable: Queryable }, mailbox: DataObject<typeof mailboxSchema>) {
-  await tasksAt(queryable).run(new ReceiveBundleTask(mailbox));
+  await receiveObject(tasksAt(queryable), mailbox);
 }
 
 async function prepareSender(network: MemoryNetwork, backend = new BlobsBackend(nodeMemoryDatabase())) {

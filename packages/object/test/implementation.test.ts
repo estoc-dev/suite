@@ -13,6 +13,7 @@ import {
   Reference,
   readObject,
   type Scope,
+  schemaRoot,
   TaggedObject,
 } from "../src/index.ts";
 import { schemaTaking } from "./documents.ts";
@@ -52,7 +53,7 @@ describe("implementations", () => {
   });
 
   it("read the quoted text from the same scope as the quote", async () => {
-    const read = new TaggedObject(new Blob(echo.bytes), blobs(hello, plain, quote));
+    const read = new TaggedObject(new Blob(echo.bytes), blobs(hello, plain, quote, schemaRoot));
     await expect(texts.read(read)).resolves.toEqual({ link: echo.link, text: '"hello"' });
   });
 

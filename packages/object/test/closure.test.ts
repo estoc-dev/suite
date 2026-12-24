@@ -16,6 +16,7 @@ import {
   readReachedBlobs,
   type Scope,
   schemaRoot,
+  selectReachedBlobs,
   setOf,
   TaggedObject,
 } from "../src/index.ts";
@@ -224,5 +225,21 @@ describe("a closure made of an object and blobs at hand", () => {
       const makeClosure = () => new Closure(decodedOuter, [outer, text, pointer, schemaRoot]);
       expect(makeClosure).toThrow(expect.objectContaining({ name: "AbsentBlob", link: inner.link }));
     });
+  });
+});
+
+describe("the blobs that an object reaches among given blobs", () => {
+  const linksReachedAmong = (...blobs: Blob[]) =>
+    selectReachedBlobs(new DecodedObject(outer), blobs)
+      .map(({ link }) => link)
+      .sort();
+  const sortedLinksOf = (...blobs: Blob[]) => blobs.map(({ link }) => link).sort();
+
+  it("are the object and what it links to through those of them that are objects, and none of them that it does not link to", () => {
+    expect(linksReachedAmong(...blobsRead)).toEqual([...linksOfOuter].sort());
+  });
+
+  it("end at a link that none of them is at, whatever they hold past it", () => {
+    expect(linksReachedAmong(text, pointer)).toEqual(sortedLinksOf(outer, pointer));
   });
 });

@@ -16,7 +16,7 @@ import {
 } from "../src/index.ts";
 import { MemoryNetwork } from "./memory-network.ts";
 import { recordedIn } from "./recorded.ts";
-import { tasksAt } from "./task.ts";
+import { receiveObject, tasksAt } from "./task.ts";
 
 const note = schema("Note", { text: string() });
 const hello = encodeObject(note, { text: "hello, Bob" });
@@ -27,7 +27,7 @@ async function prepareSender() {
   const queryable = new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
   const queue = network.queue();
   const mailbox = queue.mailbox(bob.publicKey);
-  await tasksAt(queryable).run(new ReceiveBundleTask(mailbox));
+  await receiveObject(tasksAt(queryable), mailbox);
   await queryable.store.commit({ roots: [hello] });
   const environment = { transports: [network.transport] };
   return { queryable, tasks: new Tasks(queryable, () => 1000), queue, mailbox, environment };
@@ -165,8 +165,7 @@ describe("the recorded Outbounds of a store", () => {
 
     const receiver = new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
     const receiverTasks = tasksAt(receiver);
-    const received = (await bob.open(queue.takeOne())).rootOver(await receiverTasks.reading());
-    await receiverTasks.run(new ReceiveBundleTask(received));
+    await receiverTasks.run(new ReceiveBundleTask(await bob.open(queue.takeOne())));
     expect(
       new DataObject(await (await receiver.store.snapshot()).readObject(outbound.link), outboundSchema).data.bundle
         .link,

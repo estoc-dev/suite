@@ -367,7 +367,7 @@ describe("what an object links to", () => {
   });
 
   it("is read of the scope of an object, whatever the objects that the scope gives read themselves", async () => {
-    const outerRead = new TaggedObject(outer, scopeOf(readingNothing(inner), photo));
+    const outerRead = new TaggedObject(outer, scopeOf(readingNothing(inner), photo, pointer, schemaRoot));
     const innerRead = await outerRead.readLinkedBlob(inner.link);
     assert.instanceOf(innerRead, TaggedObject);
     expect(await innerRead.readLinkedBlob(photo.link)).toBe(photo);
@@ -425,7 +425,7 @@ describe("what a reference reads", () => {
   });
 
   it("is what the scope it is given holds, read of that scope in turn", async () => {
-    const scope = scopeOf(new Blob(inner.bytes), left);
+    const scope = scopeOf(new Blob(inner.bytes), left, right, pair, schemaRoot);
     const innerRead = await new Reference(inner.link, scope).read();
     assert.instanceOf(innerRead, TaggedObject);
     expect(await innerRead.readLinkedBlob(left.link)).toBe(left);

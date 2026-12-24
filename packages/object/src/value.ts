@@ -19,8 +19,7 @@ export class BareLink {
 
 export class Reference<T> extends BareLink {
   declare readonly link: Link<T>;
-  // why: private under a getter and not a property, so that what compares or copies a reference by its own
-  // enumerable properties takes its link, and not what the link is read of.
+  // why: a getter keeps the scope out of copies and comparisons based on own enumerable properties.
   readonly #scope: Scope;
 
   constructor(link: Link<T>, scope: Scope) {

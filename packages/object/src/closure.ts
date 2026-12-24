@@ -39,15 +39,6 @@ export async function readReachedBlobs(
   return [...step.value.values()];
 }
 
-export function selectReachedBlobs(root: DecodedObject, blobs: Iterable<Blob>): Blob[] {
-  const givenBlobs = new Map<Link<unknown>, Blob>();
-  for (const blob of blobs) givenBlobs.set(blob.link, blob);
-  const walk = collectReachedBlobs(root, decodedObjectOf);
-  let step = walk.next();
-  while (!step.done) step = walk.next(givenBlobs.get(step.value[1]));
-  return [...step.value.values()];
-}
-
 export class Closure implements Scope {
   readonly root: TaggedObject;
   readonly #blobs = new Map<Link<unknown>, Blob>();

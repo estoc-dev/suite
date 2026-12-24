@@ -1,9 +1,6 @@
 import type { Blob, Link } from "./link.ts";
 
-/**
- * - must: a scope that gives an object gives every blob of its closure.
- * - must: what reads from a scope asks `blobAt` or `readBlob`.
- */
+/** must: what reads from a scope asks `blobAt` or `readBlob`. */
 export interface Scope {
   get(link: Link<unknown>): Promise<Blob | undefined>;
 }
@@ -20,7 +17,6 @@ export class AbsentBlob extends Error {
 
 export const emptyScope: Scope = { get: async () => undefined };
 
-/** must: an object among `blobs` links to blobs that are among them or that `scope` gives. */
 export class ExtendedScope implements Scope {
   readonly #scope: Scope;
   readonly #blobs: ReadonlyMap<Link<unknown>, Blob>;

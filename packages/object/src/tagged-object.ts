@@ -13,8 +13,7 @@ export class AbsentLinkedBlob extends AbsentBlob {
 
 export class TaggedObject extends DecodedObject {
   declare readonly link: Link<TaggedObject>;
-  // why: private under a getter and not a property, so that what compares or copies an object by its own
-  // enumerable properties takes its bytes and what is parsed of them, and not what it is read of.
+  // why: a getter keeps the scope out of copies and comparisons based on own enumerable properties.
   readonly #scope: Scope;
 
   constructor(source: DecodedObject, scope: Scope) {

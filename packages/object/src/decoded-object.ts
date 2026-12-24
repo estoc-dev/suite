@@ -57,8 +57,8 @@ export class DecodedObject extends Blob {
 }
 
 /**
- * why: parsed of the bytes here and not kept by the object, as this is not exported from this package, so that
- * the data of an object is read as fields by its schema alone.
+ * why: parsed by a function that this package does not export, and not kept as a property of the object, which
+ * would give with every object data that no schema has read.
  */
 export function parseData({ bytes }: DecodedObject): CborValue {
   return parseTypeAndData(parseObjectTag(new CborSequence(bytes).onlyItem)).data;

@@ -436,7 +436,7 @@ describe("an action performed in the tasks of a store", () => {
     expect(await heldLinksIn(queryable)).toEqual([]);
   });
 
-  it("is refused by the compiler a request of another action, and the data of a request that is not encoded", () => {
+  test("the compiler rejects a List Cards request and unencoded data passed to addCard", () => {
     const tasks = tasksOver(newQueryable());
     // @ts-expect-error: the request is one of `listCards`.
     () => addCard.perform(tasks, encodeObject(listCards.requestSchema, {}));

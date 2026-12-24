@@ -8,10 +8,6 @@ import { refusalOfObjectBytes, scopeHolding, TaggedObject } from "./tagged-objec
 import { collectScopes, ObjectValue, type Reference, type ValueMap } from "./value.ts";
 import { UnreadableData } from "./value-encoding.ts";
 
-/**
- * why: given to the schemas of this package and not exported from it, so that the data of an object is read as
- * fields by its schema alone.
- */
 export function fieldsWrittenTo(schema: Schema, object: TaggedObject): ValueMap {
   if (object.type !== schema.link) throw new Error(`the object is written to ${object.type}, not to ${schema.link}`);
   return readFields(object);

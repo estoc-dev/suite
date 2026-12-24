@@ -1,13 +1,12 @@
-import { DecodedObject } from "./decoded-object.ts";
 import { type Blob, isLink, type Link } from "./link.ts";
-import { AbsentBlob, emptyScope, type Scope } from "./scope.ts";
-import { refusalOfObjectBytes, resolveBlob, TaggedObject } from "./tagged-object.ts";
+import { AbsentBlob, type Scope } from "./scope.ts";
+import { resolveBlob, scopeHolding } from "./tagged-object.ts";
 
 /**
  * - why: CBOR marks a link with a tag, so in memory it is a value of its own, and a string or bytes
  *   are what they are whatever they hold.
- * - why: apart from `Reference`, as encoding needs the link alone, while a field also has the blob it links to where
- *   that is at hand, or the scope that its target is read of.
+ * - why: apart from `Reference`, as encoding needs the link alone, while a field also has the scope that its target
+ *   is read of.
  */
 export class BareLink {
   readonly link: Link<unknown>;
@@ -18,13 +17,10 @@ export class BareLink {
   }
 }
 
-let scopeOf: (reference: Reference<unknown>) => Scope;
-let heldBlobOf: (reference: Reference<unknown>) => Blob | undefined;
-
 export class Reference<T> extends BareLink {
   declare readonly link: Link<T>;
+  // why: a getter keeps the scope out of copies and comparisons based on own enumerable properties.
   readonly #scope: Scope;
-  #heldBlob: Blob | undefined;
 
   constructor(link: Link<T>, scope: Scope) {
     super(link);
@@ -32,21 +28,17 @@ export class Reference<T> extends BareLink {
   }
 
   static fromBlob<T>(blob: Blob & { readonly link: Link<T> }): Reference<T> {
-    if (blob instanceof DecodedObject && !(blob instanceof TaggedObject)) throw refusalOfObjectBytes(blob);
-    const reference = new Reference(blob.link, emptyScope);
-    reference.#heldBlob = blob;
-    return reference;
+    return new Reference(blob.link, scopeHolding(blob));
   }
 
   async read(): Promise<Blob> {
-    const blob = await resolveBlob(this.link, this.#heldBlob, this.#scope);
+    const blob = await resolveBlob(this.link, this.#scope);
     if (blob === undefined) throw new AbsentBlob(this.link);
     return blob;
   }
 
-  static {
-    scopeOf = (reference) => reference.#scope;
-    heldBlobOf = (reference) => reference.#heldBlob;
+  get scope(): Scope {
+    return this.#scope;
   }
 }
 
@@ -110,12 +102,5 @@ export function* linksIn(value: Value): Generator<Link<unknown>> {
 }
 
 export function* collectScopes(value: Value): Generator<Scope> {
-  for (const link of collectLinks(value)) if (link instanceof Reference) yield scopeOf(link);
-}
-
-export function* collectHeldBlobs(value: Value): Generator<Blob> {
-  for (const link of collectLinks(value)) {
-    const blob = link instanceof Reference ? heldBlobOf(link) : undefined;
-    if (blob !== undefined) yield blob;
-  }
+  for (const link of collectLinks(value)) if (link instanceof Reference) yield link.scope;
 }

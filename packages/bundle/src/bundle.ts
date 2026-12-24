@@ -9,7 +9,6 @@ import {
   type Link,
   objectFormat,
   type Scope,
-  selectReachedBlobs,
   TaggedObject,
 } from "@estoc/object";
 import { encode } from "cbor2";
@@ -24,9 +23,8 @@ export class Bundle {
     this.blobs = [...indexBlobs(this.root, items.slice(1).map(parseBlob)).values()];
   }
 
-  /** must: `scope` gives what the closure of the root holds and the file leaves out. */
   rootOver(scope: Scope): TaggedObject {
-    return new TaggedObject(this.root, new ExtendedScope(scope, selectReachedBlobs(this.root, this.blobs)));
+    return new TaggedObject(this.root, new ExtendedScope(scope, this.blobs));
   }
 }
 

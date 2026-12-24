@@ -4,7 +4,6 @@ import { ascending, FunctionTable, type Queryable, QueryableSnapshot } from "@es
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
-import { perform } from "@estoc/task";
 import { type Correspondent, Correspondents } from "../../correspondence/test/correspondents.ts";
 import { chatApp } from "../src/app.ts";
 import { chatMessages, writeTextMessage } from "../src/index.ts";
@@ -28,12 +27,8 @@ export const textRequestOf = (from: Correspondent, to: Correspondent, text: stri
   });
 
 export async function sayText(from: Correspondent, to: Correspondent, text: string): Promise<void> {
-  const { result } = await perform(from.tasks, writeTextMessage, textRequestOf(from, to, text));
-  await perform(
-    from.tasks,
-    sendMessage.boundTo(from.environment),
-    encodeObject(sendMessage.requestSchema, result.data),
-  );
+  const { result } = await writeTextMessage.perform(from.tasks, textRequestOf(from, to, text));
+  await sendMessage.boundTo(from.environment).perform(from.tasks, encodeObject(sendMessage.requestSchema, result.data));
 }
 
 export type ListedChatMessage = [from: Link<unknown>, to: Link<unknown>, text: string, hasOutbound: boolean];

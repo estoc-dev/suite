@@ -5,7 +5,7 @@ import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
-import { inboundSchema, perform, Tasks } from "@estoc/task";
+import { inboundSchema, Tasks } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { publish, readClosureBlobs } from "../../identity/test/fixtures.ts";
 import { MailboxKey, mailboxKeySchema, mailboxSchema, Post, readMailbox, receive } from "../src/index.ts";
@@ -54,7 +54,7 @@ describe("Receive", () => {
     const { queryable, tasks, inbox, mailboxKey, sendToIt, latestTime } = await openReceiver();
     const ciphertext = await sendToIt();
 
-    const { result } = await perform(tasks, receive, encodeObject(receive.requestSchema, { mailboxKey, ciphertext }));
+    const { result } = await receive.perform(tasks, encodeObject(receive.requestSchema, { mailboxKey, ciphertext }));
     assert.exists(result.data.inbound);
     expect(
       new DataObject(await (await queryable.store.snapshot()).readObject(result.data.inbound.link), inboundSchema).data,
@@ -71,9 +71,8 @@ describe("Receive", () => {
     const ciphertext = await sendToIt();
     const recordedBefore = await recordedIn(queryable);
 
-    const { result, commits } = await perform(
+    const { result, commits } = await receive.perform(
       tasks,
-      receive,
       encodeObject(receive.requestSchema, { mailboxKey, ciphertext }),
     );
     expect(commits).toEqual([signature.link, result.data.inbound?.link]);
@@ -85,9 +84,8 @@ describe("Receive", () => {
     const other = await openReceiver(network);
     const ciphertext = await other.sendToIt();
 
-    const { result, commits } = await perform(
+    const { result, commits } = await receive.perform(
       tasks,
-      receive,
       encodeObject(receive.requestSchema, { mailboxKey, ciphertext }),
     );
     expect(result.data).toEqual({});
@@ -99,9 +97,8 @@ describe("Receive", () => {
     const sentBlobs = signatureBlobs.filter(({ link }) => link !== hello.link);
     const ciphertext = await sealToIt(encodeBundle(signature.link, sentBlobs));
 
-    const { result, commits } = await perform(
+    const { result, commits } = await receive.perform(
       tasks,
-      receive,
       encodeObject(receive.requestSchema, { mailboxKey, ciphertext }),
     );
     expect(result.data).toEqual({});
@@ -124,7 +121,7 @@ describe("Receive", () => {
       requestSchema,
       requestSchema.validate({ mailboxKey: Reference.fromBlob(mailbox), ciphertext }),
     );
-    await expect(perform(tasks, receive, request)).rejects.toThrow(mailboxKeySchema.link);
+    await expect(receive.perform(tasks, request)).rejects.toThrow(mailboxKeySchema.link);
     expect(await recordedIn(queryable)).toEqual(recordedBefore);
   });
 });

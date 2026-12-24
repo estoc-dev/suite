@@ -4,21 +4,10 @@ import { objectFormat, readFields } from "./object-format.ts";
 import { describeProblems, type Problem } from "./problem.ts";
 import type { DataOf, Schema, SchemaObject } from "./schema.ts";
 import { joinedScope } from "./scope.ts";
-import {
-  bindHeldBlobs,
-  blobsByLink,
-  heldBlobsOfObject,
-  refusalOfObjectBytes,
-  scopeOfObject,
-  TaggedObject,
-} from "./tagged-object.ts";
-import { collectHeldBlobs, collectScopes, ObjectValue, type Reference, type ValueMap } from "./value.ts";
+import { refusalOfObjectBytes, scopeHolding, TaggedObject } from "./tagged-object.ts";
+import { collectScopes, ObjectValue, type Reference, type ValueMap } from "./value.ts";
 import { UnreadableData } from "./value-encoding.ts";
 
-/**
- * why: given to the schemas of this package and not exported from it, so that the data of an object is read as
- * fields by its schema alone.
- */
 export function fieldsWrittenTo(schema: Schema, object: TaggedObject): ValueMap {
   if (object.type !== schema.link) throw new Error(`the object is written to ${object.type}, not to ${schema.link}`);
   return readFields(object);
@@ -86,8 +75,7 @@ export class DataObject<S extends SchemaObject = SchemaObject> extends TaggedObj
   readonly schema: S;
 
   constructor(object: TaggedObject, schema: S) {
-    super(object, scopeOfObject(object));
-    bindHeldBlobs(this, new Map([...heldBlobsOfObject(object), [schema.link, schema]]));
+    super(object, joinedScope(scopeHolding(schema), object.scope));
     this.data = schema.validate(fieldsWrittenTo(schema, this));
     this.schema = schema;
   }
@@ -95,9 +83,7 @@ export class DataObject<S extends SchemaObject = SchemaObject> extends TaggedObj
 
 export function encodeObject<S extends SchemaObject>(schema: S, data: NoInfer<DataOf<S>>): DataObject<S> {
   const bytes = objectFormat.encode(new ObjectValue(schema.link, data));
-  const object = new TaggedObject(new DecodedObject(bytes), joinedScope(...collectScopes(data)));
-  bindHeldBlobs(object, blobsByLink(collectHeldBlobs(data)));
-  return new DataObject(object, schema);
+  return new DataObject(new TaggedObject(new DecodedObject(bytes), joinedScope(...collectScopes(data))), schema);
 }
 
 export async function readObject(reference: Reference<unknown>): Promise<TaggedObject> {

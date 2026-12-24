@@ -24,7 +24,7 @@ import {
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase, nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
-import { earliestArrivals, perform, Tasks, writtenObjectsOf } from "@estoc/task";
+import { earliestArrivals, Tasks, writtenObjectsOf } from "@estoc/task";
 import { socketChannel } from "@estoc/websocket";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket } from "ws";
@@ -119,9 +119,9 @@ async function openInboxAt(origin: string, database: string) {
     );
     const tasks = new Tasks(queryable, Date.now);
     const { mailboxOffer } = (
-      await perform(tasks, fetchMailboxOffer, encodeObject(fetchMailboxOffer.requestSchema, { origin }))
+      await fetchMailboxOffer.perform(tasks, encodeObject(fetchMailboxOffer.requestSchema, { origin }))
     ).result.data;
-    const { link } = (await perform(tasks, openInbox, encodeObject(openInbox.requestSchema, { offer: mailboxOffer })))
+    const { link } = (await openInbox.perform(tasks, encodeObject(openInbox.requestSchema, { offer: mailboxOffer })))
       .result.data.mailbox;
     // why: the mailbox is read of its closure, which is in hand once the store is closed.
     const closure = await Closure.readFrom(await (await queryable.store.snapshot()).readObject(link));

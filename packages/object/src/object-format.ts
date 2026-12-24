@@ -1,13 +1,13 @@
 import { Tag } from "cbor2";
 import { CborMap } from "./cbor.ts";
-import { DecodedObject, dataOfObject, linkTag, objectTag } from "./decoded-object.ts";
+import { DecodedObject, linkTag, objectTag, parseData } from "./decoded-object.ts";
 import { digestOf } from "./link.ts";
-import { heldBlobsOfObject, scopeOfObject, type TaggedObject } from "./tagged-object.ts";
+import type { TaggedObject } from "./tagged-object.ts";
 import { ObjectValue, Reference, type ValueMap } from "./value.ts";
 import { bytesOf, cborMapOf, dataMapOf } from "./value-encoding.ts";
 
 function isSame(a: Uint8Array, b: Uint8Array): boolean {
-  return a.length === b.length && a.every((byte, at) => byte === b[at]);
+  return a.length === b.length && a.every((byte, index) => byte === b[index]);
 }
 
 /**
@@ -36,12 +36,9 @@ export const objectFormat = {
 };
 
 export function readFields(object: TaggedObject): ValueMap {
-  const data = dataOfObject(object);
+  const data = parseData(object);
   if (!(data instanceof CborMap)) throw new Error("the data of an object read by a schema is a map of its fields");
-  const fields = dataMapOf(data, (link) => {
-    const blob = heldBlobsOfObject(object).get(link);
-    return blob === undefined ? new Reference(link, scopeOfObject(object)) : Reference.fromBlob(blob);
-  });
+  const fields = dataMapOf(data, (link) => new Reference(link, object.scope));
   refuseUnlessWritten(object.bytes, objectFormat.encode(new ObjectValue(object.type, fields)));
   return fields;
 }

@@ -14,7 +14,8 @@ const cardSchema = schema("Card", { name: string() });
 const takenSchema = schema("Taken", { card: link(), at: integer() });
 const namedSchema = schema("Named", { name: string(), at: integer() });
 const card = (name: string) => encodeObject(cardSchema, { name });
-const takenCardAt = (of: Blob, at: number) => encodeObject(takenSchema, { card: Reference.fromBlob(of), at });
+const takenCardAt = (card: Blob, time: number) =>
+  encodeObject(takenSchema, { card: Reference.fromBlob(card), at: time });
 const utf8 = (text: string) => decodeBlob(new TextEncoder().encode(text));
 const batchOf = (statements: readonly DataObject[]) => ({ statements });
 

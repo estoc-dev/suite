@@ -1,7 +1,6 @@
 import { sendMessage } from "@estoc/correspondence";
 import { encodeObject } from "@estoc/object";
 import { QueryableSnapshot } from "@estoc/query";
-import { perform } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { readHeldObject, receiveWhatWaits, recordCardOf, say } from "../../correspondence/test/correspondents.ts";
 import { messagesIn, receive } from "../../correspondence/test/fixtures.ts";
@@ -39,13 +38,11 @@ describe("the chat messages of a store", () => {
 
   it("list a text that the store wrote as with no Outbound until the store sends it, and then with the message as the bundle that its Outbound names", async () => {
     const { alice, bob, a, b } = await aliceAndBob();
-    const { result } = await perform(alice.tasks, writeTextMessage, textRequestOf(alice, bob, "hi Bob"));
+    const { result } = await writeTextMessage.perform(alice.tasks, textRequestOf(alice, bob, "hi Bob"));
     expect(await chatMessagesIn(alice)).toEqual([[a, b, "hi Bob", false]]);
-    await perform(
-      alice.tasks,
-      sendMessage.boundTo(alice.environment),
-      encodeObject(sendMessage.requestSchema, result.data),
-    );
+    await sendMessage
+      .boundTo(alice.environment)
+      .perform(alice.tasks, encodeObject(sendMessage.requestSchema, result.data));
     expect(await chatMessagesIn(alice)).toEqual([[a, b, "hi Bob", true]]);
     const rows = await new QueryableSnapshot(alice.queryable, await alice.queryable.store.snapshot()).rowsOf(
       chatMessages,

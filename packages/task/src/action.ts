@@ -34,18 +34,11 @@ type TargetSchemas<Q extends SchemaObject> = {
     : never;
 };
 
-// why: exposing what an action runs would let a caller skip the check of its targets and the record of its commits.
-let runOf: <Q extends SchemaObject, R extends SchemaObject>(action: Action<Q, R>) => Run<Q, R>;
-
 export class Action<Q extends SchemaObject, R extends SchemaObject> {
   readonly requestSchema: Q;
   readonly resultSchema: R;
   readonly targetSchemas: TargetSchemas<Q>;
   readonly #run: Run<Q, R>;
-
-  static {
-    runOf = (action) => action.#run;
-  }
 
   constructor(requestSchema: Q, resultSchema: R, run: Run<Q, R>, targetSchemas: TargetSchemas<Q> = {}) {
     this.requestSchema = requestSchema;
@@ -56,6 +49,27 @@ export class Action<Q extends SchemaObject, R extends SchemaObject> {
 
   taking<K extends keyof DataOf<Q>>(field: K, schema: NonNullable<TargetSchemas<Q>[K]>): Action<Q, R> {
     return new Action(this.requestSchema, this.resultSchema, this.#run, { ...this.targetSchemas, [field]: schema });
+  }
+
+  async perform(tasks: Tasks, request: DataObject<Q>): Promise<ActionOutcome<R>> {
+    const targetSchemas: { readonly [field: string]: SchemaObject | undefined } = this.targetSchemas;
+    const reading = await tasks.reading();
+    for (const [field, schema] of Object.entries(targetSchemas)) {
+      if (schema === undefined) continue;
+      for (const link of linksAt(request.data[field])) new DataObject(await reading.readObject(link), schema);
+    }
+    const notingTasks = new NotingTasks(tasks);
+    let data: DataOf<R>;
+    let commits: readonly Link<unknown>[];
+    try {
+      data = await this.#run(request.data, notingTasks);
+    } finally {
+      notingTasks.close();
+      // why: an action that throws waits as one that answers does, so once either is given back, no
+      // run begun before it still has a batch to put.
+      commits = await notingTasks.settledLinks();
+    }
+    return { result: encodeObject(this.resultSchema, data), commits };
   }
 }
 
@@ -103,31 +117,6 @@ export function unboundActionOver<Q extends SchemaObject, R extends SchemaObject
   run: (request: DataOf<Q>, tasks: Tasks, environment: E) => NoInfer<DataOf<R>> | Promise<NoInfer<DataOf<R>>>,
 ): UnboundAction<Q, R, E> {
   return new UnboundAction(requestSchema, resultSchema, run);
-}
-
-export async function perform<Q extends SchemaObject, R extends SchemaObject>(
-  tasks: Tasks,
-  action: Action<Q, R>,
-  request: DataObject<Q>,
-): Promise<ActionOutcome<R>> {
-  const targetSchemas: { readonly [field: string]: SchemaObject | undefined } = action.targetSchemas;
-  const reading = await tasks.reading();
-  for (const [field, schema] of Object.entries(targetSchemas)) {
-    if (schema === undefined) continue;
-    for (const link of linksAt(request.data[field])) new DataObject(await reading.readObject(link), schema);
-  }
-  const notingTasks = new NotingTasks(tasks);
-  let data: DataOf<R>;
-  let commits: readonly Link<unknown>[];
-  try {
-    data = await runOf(action)(request.data, notingTasks);
-  } finally {
-    notingTasks.close();
-    // why: an action that throws waits as one that answers does, so once either is given back, no
-    // run begun before it still has a batch to put.
-    commits = await notingTasks.settledLinks();
-  }
-  return { result: encodeObject(action.resultSchema, data), commits };
 }
 
 function linksAt(value: Value | undefined): Link<unknown>[] {

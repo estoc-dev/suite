@@ -52,21 +52,28 @@ describe("a bundle", () => {
     await expect(bundle.rootOver(withoutAlice).readLinkedBlob(alice.link)).rejects.toThrow(AbsentBlob);
   });
 
-  it("lists a blob that its root does not reach, and gives a root whose links do not read it", async () => {
+  it("gives a root that reads a blob after it through an object that the scope alone gives", async () => {
+    const album = encodeObject(links, { links: [Reference.fromBlob(image)] });
+    const shelf = encodeObject(links, { links: [Reference.fromBlob(album)] });
+    const bundle = decodeBundle(encodeBundle(shelf.link, [shelf, links, schemaRoot, image]));
+    const read = bundle.rootOver(new ExtendedScope(noBlobs, [album]));
+    const albumRead = await read.readLinkedBlob(album.link);
+    assert.instanceOf(albumRead, TaggedObject);
+    expect((await albumRead.readLinkedBlob(image.link)).bytes).toEqual(image.bytes);
+    expect([...(await Closure.readFrom(read)).blobs.keys()].sort()).toEqual(
+      [shelf, album, image, links, schemaRoot].map(({ link }) => link).sort(),
+    );
+  });
+
+  it("lists a blob that its root does not reach, and gives a root whose closure is without it", async () => {
     const stray = encodeObject(links, { links: [Reference.fromBlob(image)] });
     const plainRoot = encodeObject(links, { links: [Reference.fromBlob(alice)] });
     const closureBlobs = [plainRoot, alice, card, links, schemaRoot];
     const bundle = decodeBundle(encodeBundle(plainRoot.link, [...closureBlobs, stray]));
     expect(bundle.blobs.map(({ link }) => link)).toContain(stray.link);
-
-    const read = bundle.rootOver(noBlobs);
-    expect([...(await Closure.readFrom(read)).blobs.keys()].sort()).toEqual(
+    expect([...(await Closure.readFrom(bundle.rootOver(noBlobs))).blobs.keys()].sort()).toEqual(
       closureBlobs.map(({ link }) => link).sort(),
     );
-    const [toAlice] = new DataObject(read, links).data.links;
-    assert.exists(toAlice);
-    const besideStray = encodeObject(links, { links: [toAlice, new Reference(stray.link, noBlobs)] });
-    await expect(besideStray.data.links[1]?.read()).rejects.toThrow(new AbsentBlob(stray.link));
   });
 
   it("gives an object back as a blob that reads as an object of its schema and not of another", async () => {

@@ -14,7 +14,7 @@ import {
 } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { link, schema, secretSchema, string } from "@estoc/schema";
-import { inboundSchema, perform, Tasks } from "@estoc/task";
+import { inboundSchema, Tasks } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
 import { listedAction, receiveBundleFile } from "../src/index.ts";
@@ -104,9 +104,8 @@ describe("Receive Bundle File", () => {
     const queryable = emptyQueryable();
     const file = encodeBundle(note.link, noteBlobs);
 
-    const { result, commits } = await perform(
+    const { result, commits } = await receiveBundleFile.perform(
       new Tasks(queryable, () => 7_000),
-      receiveBundleFile,
       encodeObject(receiveBundleFile.requestSchema, { file }),
     );
     expect(result.data.root.link).toBe(note.link);
@@ -131,9 +130,8 @@ describe("Receive Bundle File", () => {
       image: Reference.fromBlob(image),
     });
 
-    const { result } = await perform(
+    const { result } = await receiveBundleFile.perform(
       new Tasks(queryable, () => 7_000),
-      receiveBundleFile,
       encodeObject(receiveBundleFile.requestSchema, { file: encodeBundle(laterNote.link, [laterNote]) }),
     );
     const root = await readObject(result.data.root);
@@ -156,9 +154,8 @@ describe("Receive Bundle File", () => {
       image: Reference.fromBlob(image),
     });
 
-    const { result } = await perform(
+    const { result } = await receiveBundleFile.perform(
       tasksAfterTheNoteIsKept,
-      receiveBundleFile,
       encodeObject(receiveBundleFile.requestSchema, { file: encodeBundle(laterNote.link, [laterNote]) }),
     );
     expect(sortedLinksOf((await Closure.readFrom(result)).blobs.values())).toEqual(
@@ -179,9 +176,8 @@ describe("Receive Bundle File", () => {
 
   it("fails for a file that is not a bundle, and writes nothing", async () => {
     const queryable = emptyQueryable();
-    const performed = perform(
+    const performed = receiveBundleFile.perform(
       new Tasks(queryable, () => 7_000),
-      receiveBundleFile,
       encodeObject(receiveBundleFile.requestSchema, { file: image.bytes }),
     );
     await expect(performed).rejects.toThrow("the bytes are not a CBOR sequence");
@@ -191,9 +187,8 @@ describe("Receive Bundle File", () => {
   it("fails for a file that leaves out a blob that its root links to and the store does not hold, and writes nothing", async () => {
     const queryable = emptyQueryable();
     const file = encodeBundle(note.link, [note, noteSchema, schemaRoot]);
-    const performed = perform(
+    const performed = receiveBundleFile.perform(
       new Tasks(queryable, () => 7_000),
-      receiveBundleFile,
       encodeObject(receiveBundleFile.requestSchema, { file }),
     );
     await expect(performed).rejects.toThrow(

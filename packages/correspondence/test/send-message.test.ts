@@ -1,7 +1,6 @@
 import { signatureSchema } from "@estoc/identity";
 import { type Options, outboundSchema, UndeliveredMessage } from "@estoc/mailbox";
 import { DataObject, encodeObject, type Link, Reference } from "@estoc/object";
-import { perform } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
 import { receiveObject } from "../../task/test/tasks.ts";
@@ -27,11 +26,11 @@ async function aliceWithContactBob(correspondents = new Correspondents()) {
 
 async function write(from: Correspondent, to: Correspondent, text = "hello") {
   const body = await writeNote(from, text);
-  return (await perform(from.tasks, writeMessage, writeRequestOf(from, to, body))).result.data;
+  return (await writeMessage.perform(from.tasks, writeRequestOf(from, to, body))).result.data;
 }
 
 const send = (from: Correspondent, written: Awaited<ReturnType<typeof write>>, environment = from.environment) =>
-  perform(from.tasks, sendMessage.boundTo(environment), encodeObject(sendMessage.requestSchema, written));
+  sendMessage.boundTo(environment).perform(from.tasks, encodeObject(sendMessage.requestSchema, written));
 
 async function take(message: Link<unknown>, from: Correspondent, at: Correspondent): Promise<void> {
   await receiveObject(at.tasks, await readHeldObject(from.queryable, message));

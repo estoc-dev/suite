@@ -1,19 +1,6 @@
 import { DecodedObject } from "./decoded-object.ts";
 import type { Blob, Link } from "./link.ts";
-import { AbsentBlob, blobAt, type Scope } from "./scope.ts";
-
-type BlobsByLink = ReadonlyMap<Link<unknown>, Blob>;
-
-const noHeldBlobs: BlobsByLink = new Map();
-
-export function blobsByLink(blobs: Iterable<Blob>): BlobsByLink {
-  return new Map(Array.from(blobs, (blob) => [blob.link, blob]));
-}
-
-export let scopeOfObject: (object: TaggedObject) => Scope;
-export let heldBlobsOfObject: (object: TaggedObject) => BlobsByLink;
-// why: kept inside this package because `readReachedBlobs` follows the links of `TaggedObject` instances alone.
-export let bindHeldBlobs: (object: TaggedObject, heldBlobs: BlobsByLink) => void;
+import { AbsentBlob, blobAt, ExtendedScope, emptyScope, type Scope } from "./scope.ts";
 
 export class AbsentLinkedBlob extends AbsentBlob {
   readonly linkingObject: Link<TaggedObject>;
@@ -26,8 +13,8 @@ export class AbsentLinkedBlob extends AbsentBlob {
 
 export class TaggedObject extends DecodedObject {
   declare readonly link: Link<TaggedObject>;
+  // why: a getter keeps the scope out of copies and comparisons based on own enumerable properties.
   readonly #scope: Scope;
-  #heldBlobs: BlobsByLink = noHeldBlobs;
 
   constructor(source: DecodedObject, scope: Scope) {
     super(source.bytes);
@@ -36,32 +23,30 @@ export class TaggedObject extends DecodedObject {
 
   async readLinkedBlob(link: Link<unknown>): Promise<Blob> {
     if (!this.links.includes(link)) throw new Error(`${this.link} does not link to ${link}`);
-    const blob = await resolveBlob(link, this.#heldBlobs.get(link), this.#scope);
+    const blob = await resolveBlob(link, this.#scope);
     if (blob === undefined) throw new AbsentLinkedBlob(this.link, link);
     return blob;
   }
 
-  static {
-    scopeOfObject = (object) => object.#scope;
-    heldBlobsOfObject = (object) => object.#heldBlobs;
-    bindHeldBlobs = (object, heldBlobs) => {
-      object.#heldBlobs = heldBlobs;
-    };
+  get scope(): Scope {
+    return this.#scope;
   }
 }
 
+// why: an object that the scope gives with a scope of its own is read of this scope all the same, so that a scope
+// that leaves out a blob is not made whole by what its objects were read of.
 function taggedBlob(blob: Blob, scope: Scope): Blob {
   return blob instanceof DecodedObject ? new TaggedObject(blob, scope) : blob;
 }
 
-export async function resolveBlob(
-  link: Link<unknown>,
-  heldBlob: Blob | undefined,
-  scope: Scope,
-): Promise<Blob | undefined> {
-  if (heldBlob !== undefined) return heldBlob;
+export async function resolveBlob(link: Link<unknown>, scope: Scope): Promise<Blob | undefined> {
   const blob = await blobAt(scope, link);
   return blob === undefined ? undefined : taggedBlob(blob, scope);
+}
+
+export function scopeHolding(blob: Blob): Scope {
+  if (blob instanceof DecodedObject && !(blob instanceof TaggedObject)) throw refusalOfObjectBytes(blob);
+  return new ExtendedScope(blob instanceof TaggedObject ? blob.scope : emptyScope, [blob]);
 }
 
 /**

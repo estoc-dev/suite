@@ -23,7 +23,6 @@ export class Bundle {
     this.blobs = [...indexBlobs(this.root, items.slice(1).map(parseBlob)).values()];
   }
 
-  /** must: `scope` gives what the closure of the root holds and the file leaves out. */
   rootOver(scope: Scope): TaggedObject {
     return new TaggedObject(this.root, new ExtendedScope(scope, this.blobs));
   }

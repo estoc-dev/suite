@@ -12,7 +12,7 @@ export {
   typeNameOf,
 } from "./document.ts";
 export { type Implementation, Implementations } from "./implementation.ts";
-export { Blob, digestOf, isLink, type Link, linkOf } from "./link.ts";
+export { Blob, computeLink, digestOf, isLink, type Link, linkOf } from "./link.ts";
 export { Model } from "./model.ts";
 export { Morphism, Morphisms } from "./morphism.ts";
 export {

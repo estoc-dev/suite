@@ -20,7 +20,7 @@ export abstract class Blob {
 
   constructor(bytes: Uint8Array) {
     this.bytes = bytes;
-    this.link = `sha256:${bytesToHex(sha256(bytes))}` as const;
+    this.link = computeLink(bytes);
   }
 }
 
@@ -32,6 +32,10 @@ export function isLink(value: unknown): value is Link<unknown> {
 
 export function digestOf(link: Link<unknown>): Uint8Array {
   return hexToBytes(link.slice("sha256:".length));
+}
+
+export function computeLink(bytes: Uint8Array): Link<unknown> {
+  return linkOf(sha256(bytes));
 }
 
 export function linkOf(digest: unknown): Link<unknown> {

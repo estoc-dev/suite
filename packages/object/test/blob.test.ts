@@ -4,6 +4,7 @@ import {
   AbsentBlob,
   type Blob,
   blobAt,
+  computeLink,
   decodeBlob,
   ExtendedScope,
   type Link,
@@ -17,8 +18,10 @@ const blob = decodeBlob(new TextEncoder().encode("a blob"));
 const other = decodeBlob(new TextEncoder().encode("another"));
 
 describe("a blob", () => {
-  it("is linked by the SHA-256 of its bytes", () => {
-    expect(blob.link).toBe(`sha256:${createHash("sha256").update(blob.bytes).digest("hex")}`);
+  it("is linked by the SHA-256 of its bytes, which is the link computed of bytes in no blob", () => {
+    const link = `sha256:${createHash("sha256").update(blob.bytes).digest("hex")}`;
+    expect(blob.link).toBe(link);
+    expect(computeLink(blob.bytes)).toBe(link);
   });
 
   it("is, to the compiler, neither an array alone, nor a link written beside one, nor a value typed `Blob` spread with another link", () => {

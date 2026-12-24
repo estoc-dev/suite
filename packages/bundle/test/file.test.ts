@@ -99,7 +99,7 @@ describe("the file of a bundle", () => {
     expect(bundle.blobs).toEqual([root, hello]);
   });
 
-  it("does not read the blobs after its root, so one that is no object is bytes as an image is", async () => {
+  it("keeps a blob after its root that is no object, text or an object cut short, as the blob it is written of", async () => {
     const cut = decodeBlob(hello.bytes.slice(0, -1));
     const bundle = decodeBundle(encodeBundle(rootLink, [root, text, cut]));
     expect(blobIn(bundle, text.link)).toEqual(text);

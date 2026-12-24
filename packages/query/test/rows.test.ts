@@ -1586,8 +1586,8 @@ describe("rows declared", () => {
     };
     const functionWrittenAs = (declared: RowsOfAnyFields, data: ValueMap) =>
       new DecodedObject(objectFormat.encode(new ObjectValue(functionOf(declared).object.schema.link, data)));
-    const declaredBy = async (blob: Blob, ...others: readonly Blob[]) =>
-      readCollection(new TaggedObject(new DecodedObject(blob.bytes), await scopeOf(...others)));
+    const declaredBy = async (object: DecodedObject, ...others: readonly Blob[]) =>
+      readCollection(new TaggedObject(object, await scopeOf(...others)));
     const linkOfBlob = ({ link }: Blob) => new BareLink(link);
 
     const aParcel = encodeObject(parcel, { at: 1, to: Reference.fromBlob(parcel), note: "", stops: [] });
@@ -1636,9 +1636,8 @@ describe("rows declared", () => {
       expect(read.query.groupsRead).toEqual([]);
     });
 
-    it("are refused at a blob that is no object of a schema that declares rows, and where a blob they link to is not at hand", async () => {
+    it("are refused at an object of a schema that declares no rows, and where a blob they link to is not at hand", async () => {
       await expect(declaredBy(aParcel, parcel, schemaRoot)).rejects.toThrow(`${parcel.link} is not a schema read here`);
-      await expect(declaredBy(decodeBlob(new TextEncoder().encode("there")))).rejects.toThrow();
       await expect(declaredBy(parcel, schemaRoot)).rejects.toThrow(`${schemaRoot.link} is not a schema read here`);
       await expect(declaredBy(light.query.object)).rejects.toThrow(AbsentBlob);
     });

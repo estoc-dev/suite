@@ -94,8 +94,8 @@ export class DataObject<S extends SchemaObject = SchemaObject> extends TaggedObj
 }
 
 export function encodeObject<S extends SchemaObject>(schema: S, data: NoInfer<DataOf<S>>): DataObject<S> {
-  const written = new DecodedObject(objectFormat.encode(new ObjectValue(schema.link, data)));
-  const object = new TaggedObject(written, joinedScope(...collectScopes(data)));
+  const bytes = objectFormat.encode(new ObjectValue(schema.link, data));
+  const object = new TaggedObject(new DecodedObject(bytes), joinedScope(...collectScopes(data)));
   bindHeldBlobs(object, blobsByLink(collectHeldBlobs(data)));
   return new DataObject(object, schema);
 }

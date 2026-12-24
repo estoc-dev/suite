@@ -1,4 +1,5 @@
-import { type DataObject, encodeObject, GivenBlobs, joinedReader, Reference, TaggedObject } from "@estoc/object";
+import type { Bundle } from "@estoc/bundle";
+import { type DataObject, encodeObject, Reference } from "@estoc/object";
 import { type InboundData, type InboundObject, inboundSchema } from "./inbound.ts";
 import type { Reading, Task, TaskOutcome } from "./task.ts";
 
@@ -9,22 +10,20 @@ import type { Reading, Task, TaskOutcome } from "./task.ts";
  *   not enforce.
  */
 export class ReceiveBundleTask implements Task<InboundObject> {
-  readonly #bundle: TaggedObject;
+  readonly #bundle: Bundle;
   readonly #via: DataObject | undefined;
 
-  constructor(bundle: TaggedObject, via?: DataObject) {
+  constructor(bundle: Bundle, via?: DataObject) {
     this.#bundle = bundle;
     this.#via = via;
   }
 
   async outcomeAt(reading: Reading): Promise<TaskOutcome<InboundObject>> {
-    const [bundle, via] = [this.#bundle, this.#via];
+    const [root, via] = [this.#bundle.rootOver(reading), this.#via];
     // why: asked here and not left to the commit, which takes a bundle that leaves out a blob written with the Record.
-    const unheldBlobs = await reading.readUnheldBlobs(bundle);
-    // why: a bundle may leave out what the store holds, so the Inbound links to its root as one that reads those of the reading.
-    const receivedRoot = new TaggedObject(bundle, joinedReader(new GivenBlobs(unheldBlobs), reading));
-    const data: InboundData = { bundle: Reference.fromBlob(receivedRoot), at: reading.at };
+    await reading.readUnheldBlobs(root);
+    const data: InboundData = { bundle: Reference.fromBlob(root), at: reading.at };
     const inbound = encodeObject(inboundSchema, via === undefined ? data : { ...data, via: Reference.fromBlob(via) });
-    return { output: inbound, batch: { roots: [bundle], statements: [inbound] } };
+    return { output: inbound, batch: { roots: [root], statements: [inbound] } };
   }
 }

@@ -12,7 +12,7 @@ const stray = new Blob(new TextEncoder().encode("a stray blob"));
 
 const listOf = async (root: DataObject, blobs: Iterable<Blob>) => {
   const bundle = decodeBundle(encodeBundle(root.link, [root, ...blobs]));
-  return listBlobs(await Closure.readFrom(bundle.root));
+  return listBlobs(new Closure(bundle.root, bundle.blobs));
 };
 
 describe("the blob list of a closure", () => {

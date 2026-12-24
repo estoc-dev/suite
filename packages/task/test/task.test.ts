@@ -1,4 +1,4 @@
-import { Blob, DataObject, encodeObject, GivenBlobs, Reference, TaggedObject } from "@estoc/object";
+import { Blob, DataObject, encodeObject, Reference, type Scope, TaggedObject } from "@estoc/object";
 import { ascending, type Queryable } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, joinedBatch, RefusedBatch, Store } from "@estoc/store";
@@ -8,6 +8,8 @@ import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
 import { heldLinksIn } from "../../query/test/links-read.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { type Reading, recordedWrittenObjects, type Task, Tasks, writtenObjectsOf } from "../src/index.ts";
+
+const noBlobs: Scope = { get: async () => undefined };
 
 const noteSchema = schema("Note", { text: string() });
 
@@ -37,7 +39,7 @@ const tickingClock = (start: number) => {
 };
 
 const note = (text: string) => encodeObject(noteSchema, { text });
-const noteReadingNothing = (text: string) => new TaggedObject(new Blob(note(text).bytes), new GivenBlobs());
+const noteReadingNothing = (text: string) => new TaggedObject(new Blob(note(text).bytes), noBlobs);
 
 const taskWritingNote = (text: string): Task<ReturnType<typeof note>> => ({
   async outcomeAt({ at }) {

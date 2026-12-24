@@ -5,11 +5,12 @@ import {
   Blob,
   Closure,
   DecodedObject,
+  ExtendedScope,
   encodeObject,
-  GivenBlobs,
   ObjectValue,
   objectFormat,
   Reference,
+  type Scope,
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
@@ -24,6 +25,8 @@ import type { Reading, Renderer } from "../src/renderer.ts";
 import { readRendering } from "../src/rendering.ts";
 import { signatureRenderer } from "../src/signature-renderer.tsx";
 import { inspectorPage, objectWithBlobs } from "./fixtures.ts";
+
+const noBlobs: Scope = { get: async () => undefined };
 
 const { identities, signatures, signedIdentities } = loadIdentity([ed25519]);
 const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
@@ -42,7 +45,7 @@ async function readReading(blob: Blob): Promise<Reading> {
 async function readSignatureWithoutBody(): Promise<Reading> {
   const { blobs } = await Closure.readFrom(signature.object);
   const blobsWithoutBody = Array.from(blobs.values()).filter(({ link }) => link !== body.link);
-  return readReading(new TaggedObject(signature.object, new GivenBlobs(blobsWithoutBody)));
+  return readReading(new TaggedObject(signature.object, new ExtendedScope(noBlobs, blobsWithoutBody)));
 }
 
 function renderReading(

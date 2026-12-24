@@ -2,15 +2,17 @@ import {
   Blob,
   Closure,
   encodeObject,
-  GivenBlobs,
   type Implementation,
   ObjectValue,
   objectFormat,
+  type Scope,
   TaggedObject,
 } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { Lineage, SchemaLineage } from "../src/index.ts";
+
+const noBlobs: Scope = { get: async () => undefined };
 
 interface Note {
   readonly title?: string;
@@ -81,8 +83,6 @@ describe("reading with a schema lineage", () => {
 
   it("refuses an object of a version whose data does not fit its schema", async () => {
     const blob = new Blob(objectFormat.encode(new ObjectValue(noteV1.link, { body: "hello" })));
-    await expect(notes.read(new TaggedObject(blob, new GivenBlobs()))).rejects.toThrow(
-      "the data does not fit its schema",
-    );
+    await expect(notes.read(new TaggedObject(blob, noBlobs))).rejects.toThrow("the data does not fit its schema");
   });
 });

@@ -1,5 +1,5 @@
 export { bytesReadFor, CborSequence, type CborValue } from "./cbor.ts";
-export { Closure, readReachedBlobs } from "./closure.ts";
+export { Closure, readReachedBlobs, selectReachedBlobs } from "./closure.ts";
 export { DecodedObject, hasObjectTag, tryDecodeObject } from "./decoded-object.ts";
 export {
   type Field,
@@ -27,8 +27,8 @@ export {
 } from "./object.ts";
 export { objectFormat } from "./object-format.ts";
 export type { Problem } from "./problem.ts";
-export { AbsentBlob, blobAt, GivenBlobs, joinedReader, type Reader, readBlob } from "./reader.ts";
 export { type DataOf, encodeSchema, type FieldValuesOf, type Schema, SchemaObject, schemaRoot } from "./schema.ts";
+export { AbsentBlob, blobAt, ExtendedScope, readBlob, type Scope } from "./scope.ts";
 export { encodedOrderOf, type SetValue, setOf } from "./set.ts";
 export { AbsentLinkedBlob, TaggedObject } from "./tagged-object.ts";
 export {

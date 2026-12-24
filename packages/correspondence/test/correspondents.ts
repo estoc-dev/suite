@@ -3,8 +3,9 @@ import { type Inbox, MailboxKey, mailboxSchema, type Options, Post } from "@esto
 import { DataObject, encodeObject, type Link, objectFitting, Reference, type TaggedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
-import { perform, ReceiveBundleTask, Tasks } from "@estoc/task";
+import { perform, Tasks } from "@estoc/task";
 import { type Faults, MemoryNetwork, type Queue } from "../../mailbox/test/memory-network.ts";
+import { receiveObject } from "../../task/test/tasks.ts";
 import { makeCard, recordCard, sendMessage, writeMessage } from "../src/index.ts";
 import { messagesIn, newQueryable, publish, recordSecretKey, secretKey } from "./fixtures.ts";
 
@@ -68,7 +69,7 @@ export class Correspondents {
 }
 
 export async function recordCardOf({ card }: Correspondent, at: Correspondent): Promise<void> {
-  await at.tasks.run(new ReceiveBundleTask(card));
+  await receiveObject(at.tasks, card);
   await perform(at.tasks, recordCard, encodeObject(recordCard.requestSchema, { card: Reference.fromBlob(card) }));
 }
 

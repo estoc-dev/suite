@@ -2,12 +2,13 @@ import {
   AbsentBlob,
   Blob,
   DecodedObject,
+  ExtendedScope,
   encodeObject,
-  GivenBlobs,
   ObjectValue,
   objectFormat,
   Reference,
   readObject,
+  type Scope,
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
@@ -15,6 +16,8 @@ import { link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { type Embedding, type Renderer, Renderers } from "../src/renderer.ts";
 import { objectWithBlobs } from "./fixtures.ts";
+
+const noBlobs: Scope = { get: async () => undefined };
 
 const replySchema = schema("Reply", { text: string() });
 const noteSchema = schema("Note", { text: string(), reply: link() });
@@ -58,11 +61,12 @@ describe("the rendering of a blob by renderers", () => {
     });
   });
 
-  it("reads what an object links to, and what the renderer embeds, of the reader the object is read of", async () => {
-    const reader = new GivenBlobs(
+  it("reads what an object links to, and what the renderer embeds, of the scope the object is read of", async () => {
+    const scope = new ExtendedScope(
+      noBlobs,
       [note, reply, noteSchema, replySchema, schemaRoot].map(({ bytes }) => new Blob(bytes)),
     );
-    const read = await readObject(new Reference(note.link, reader));
+    const read = await readObject(new Reference(note.link, scope));
     expect((await renderers.readRendering(read)).reading).toEqual({
       kind: "read",
       id: expect.any(Number),
@@ -75,8 +79,8 @@ describe("the rendering of a blob by renderers", () => {
   });
 
   it("holds why what the renderer embeds could not be read, and is read still", async () => {
-    const reader = new GivenBlobs([noteSchema, schemaRoot]);
-    expect((await renderers.readRendering(new TaggedObject(note, reader))).reading).toEqual({
+    const scope = new ExtendedScope(noBlobs, [noteSchema, schemaRoot]);
+    expect((await renderers.readRendering(new TaggedObject(note, scope))).reading).toEqual({
       kind: "read",
       id: expect.any(Number),
       renderer: noteRenderer,

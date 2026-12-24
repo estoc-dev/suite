@@ -1,12 +1,13 @@
-import { decodeBundle, encodeBundle } from "@estoc/bundle";
+import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
 import {
   Blob,
   Closure,
   DataObject,
   type DataOf,
+  ExtendedScope,
   encodeObject,
-  GivenBlobs,
   Reference,
+  type Scope,
   schemaRoot,
   TaggedObject,
   type ValueMap,
@@ -20,7 +21,9 @@ import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { inboundSchema, ReceiveBundleTask } from "../src/index.ts";
-import { readingOf, tasksAt } from "./tasks.ts";
+import { readingOf, receiveBundle, tasksAt } from "./tasks.ts";
+
+const noBlobs: Scope = { get: async () => undefined };
 
 const anything = schema("Anything", {
   text: optional(string()),
@@ -32,7 +35,7 @@ const anything = schema("Anything", {
 const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
 const object = (data: DataOf<typeof anything>) => encodeObject(anything, data);
 const bundleOf = (root: DataObject, blobs: Iterable<Blob> = [anything, schemaRoot]) =>
-  decodeBundle(encodeBundle(root.link, [root, ...blobs])).root;
+  decodeBundle(encodeBundle(root.link, [root, ...blobs]));
 
 function sides() {
   const queryable = new TableQueryable(
@@ -42,8 +45,7 @@ function sides() {
   );
   return {
     queryable,
-    receive: async (bundle: TaggedObject, at: number, via?: DataObject) =>
-      tasksAt(queryable, at).run(new ReceiveBundleTask(bundle, via)),
+    receive: async (bundle: Bundle, at: number, via?: DataObject) => receiveBundle(tasksAt(queryable, at), bundle, via),
   };
 }
 
@@ -70,12 +72,10 @@ describe("inboundSchema", () => {
 });
 
 describe("ReceiveBundleTask", () => {
-  it("is refused by the compiler where it is given a blob, which may hold no object", () => {
-    const note = object({ text: "a note" });
-    new ReceiveBundleTask(bundleOf(note));
-    new ReceiveBundleTask(note);
-    // @ts-expect-error: a blob says nothing of what its bytes hold.
-    new ReceiveBundleTask(utf8("an image"));
+  it("is refused by the compiler where it is given an object, which reads its links of what it was made with", () => {
+    new ReceiveBundleTask(bundleOf(object({ text: "a note" })));
+    // @ts-expect-error: the task makes the object of a bundle over its own reading.
+    new ReceiveBundleTask(object({ text: "a note" }));
   });
 
   it("keeps a bundle in the store, and records that it came in at the time of the task", async () => {
@@ -179,7 +179,7 @@ describe("ReceiveBundleTask", () => {
     const pointer = object({
       to: Reference.fromBlob(encodeObject(recordSchema, { object: Reference.fromBlob(note) })),
     });
-    const bundle = decodeBundle(encodeBundle(pointer.link, (await Closure.readFrom(pointer)).blobs.values())).root;
+    const bundle = decodeBundle(encodeBundle(pointer.link, (await Closure.readFrom(pointer)).blobs.values()));
     await expect(receive(bundle, 1000)).rejects.toThrow(RefusedBatch);
     expect(await recordedStatementsIn(queryable)).toEqual([]);
     await queryable.store.commit({ statements: [note] });
@@ -192,7 +192,7 @@ describe("ReceiveBundleTask", () => {
     const { queryable, receive } = sides();
     const mailbox = object({ name: "a mailbox", icon: Reference.fromBlob(utf8("not held")) });
     const mailboxReadingNoIcon = new DataObject(
-      new TaggedObject(new Blob(mailbox.bytes), new GivenBlobs([anything, schemaRoot])),
+      new TaggedObject(new Blob(mailbox.bytes), new ExtendedScope(noBlobs, [anything, schemaRoot])),
       anything,
     );
     const note = object({ text: "hello" });
@@ -214,7 +214,7 @@ describe("what ReceiveBundleTask records", () => {
     await receive(bundle, 1000);
     await receive(bundle, 1001);
     const rows = await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(
-      cameIn.rowsWhere("bundle", bundle.link).orderedBy(ascending("at")),
+      cameIn.rowsWhere("bundle", bundle.root.link).orderedBy(ascending("at")),
     );
     expect(rows.map(({ data }) => data.at)).toEqual([1000, 1001]);
   });

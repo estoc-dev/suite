@@ -1,11 +1,12 @@
 import { signatureSchema } from "@estoc/identity";
 import {
   Blob,
+  ExtendedScope,
   encodeObject,
-  GivenBlobs,
   ObjectValue,
   objectFormat,
   Reference,
+  type Scope,
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
@@ -15,6 +16,8 @@ import { writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { recordedSignatures } from "../src/recorded-signatures.ts";
 import { dataIn, memoryQueryable } from "./fixtures.ts";
+
+const noBlobs: Scope = { get: async () => undefined };
 
 const noteSchema = schema("Note", { text: string() });
 const note = encodeObject(noteSchema, { text: "signed" });
@@ -56,7 +59,7 @@ describe("the recorded signatures", () => {
   it("are none of a Signature written that does not fit its schema", async () => {
     const misfit = new TaggedObject(
       new Blob(objectFormat.encode(new ObjectValue(signatureSchema.link, { object: 1 }))),
-      new GivenBlobs([signatureSchema, schemaRoot]),
+      new ExtendedScope(noBlobs, [signatureSchema, schemaRoot]),
     );
     const queryable = await queryableHolding();
     await queryable.store.commit(writtenObjectsOf([signature, misfit], 1));

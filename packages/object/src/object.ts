@@ -2,17 +2,17 @@ import { DecodedObject } from "./decoded-object.ts";
 import { Blob, type Link } from "./link.ts";
 import { objectFormat, readFields } from "./object-format.ts";
 import { describeProblems, type Problem } from "./problem.ts";
-import { joinedReader } from "./reader.ts";
 import type { DataOf, Schema, SchemaObject } from "./schema.ts";
+import { joinedScope } from "./scope.ts";
 import {
   bindHeldBlobs,
   blobsByLink,
   heldBlobsOfObject,
-  readerOfObject,
   refusalOfObjectBytes,
+  scopeOfObject,
   TaggedObject,
 } from "./tagged-object.ts";
-import { collectHeldBlobs, collectReaders, ObjectValue, type Reference, type ValueMap } from "./value.ts";
+import { collectHeldBlobs, collectScopes, ObjectValue, type Reference, type ValueMap } from "./value.ts";
 import { UnreadableData } from "./value-encoding.ts";
 
 /**
@@ -86,7 +86,7 @@ export class DataObject<S extends SchemaObject = SchemaObject> extends TaggedObj
   readonly schema: S;
 
   constructor(object: TaggedObject, schema: S) {
-    super(object, readerOfObject(object));
+    super(object, scopeOfObject(object));
     bindHeldBlobs(this, new Map([...heldBlobsOfObject(object), [schema.link, schema]]));
     this.data = schema.validate(fieldsWrittenTo(schema, this));
     this.schema = schema;
@@ -95,7 +95,7 @@ export class DataObject<S extends SchemaObject = SchemaObject> extends TaggedObj
 
 export function encodeObject<S extends SchemaObject>(schema: S, data: NoInfer<DataOf<S>>): DataObject<S> {
   const blob = new Blob(objectFormat.encode(new ObjectValue(schema.link, data)));
-  const object = new TaggedObject(blob, joinedReader(...collectReaders(data)));
+  const object = new TaggedObject(blob, joinedScope(...collectScopes(data)));
   bindHeldBlobs(object, blobsByLink(collectHeldBlobs(data)));
   return new DataObject(object, schema);
 }

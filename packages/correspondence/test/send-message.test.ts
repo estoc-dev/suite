@@ -1,9 +1,10 @@
 import { signatureSchema } from "@estoc/identity";
 import { type Options, outboundSchema, UndeliveredMessage } from "@estoc/mailbox";
 import { DataObject, encodeObject, type Link, Reference } from "@estoc/object";
-import { perform, ReceiveBundleTask } from "@estoc/task";
+import { perform } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
+import { receiveObject } from "../../task/test/tasks.ts";
 import { sendMessage, writeMessage } from "../src/index.ts";
 import {
   type Correspondent,
@@ -33,7 +34,7 @@ const send = (from: Correspondent, written: Awaited<ReturnType<typeof write>>, e
   perform(from.tasks, sendMessage.boundTo(environment), encodeObject(sendMessage.requestSchema, written));
 
 async function take(message: Link<unknown>, from: Correspondent, at: Correspondent): Promise<void> {
-  await at.tasks.run(new ReceiveBundleTask(await readHeldObject(from.queryable, message)));
+  await receiveObject(at.tasks, await readHeldObject(from.queryable, message));
 }
 
 describe("Send Message", () => {

@@ -2,16 +2,7 @@ import { createServer } from "node:http";
 import { encodeMarkdownBody, markdownBodySchema, postSchema } from "@estoc/blog";
 import { encodeBundle } from "@estoc/bundle";
 import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
-import {
-  AbsentBlob,
-  AbsentLinkedBlob,
-  Blob,
-  Closure,
-  encodeObject,
-  Reference,
-  schemaRoot,
-  TaggedObject,
-} from "@estoc/object";
+import { AbsentBlob, Blob, Closure, encodeObject, Reference, schemaRoot, TaggedObject } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { afterAll, assert, describe, expect, it } from "vitest";
 import { readClosureBlobs } from "../../identity/test/fixtures.ts";
@@ -71,7 +62,7 @@ describe("reading a file", () => {
     expect(file).toEqual({
       kind: "incomplete",
       name: "album.eof",
-      error: new AbsentLinkedBlob(album.link, photo.link),
+      error: new AbsentBlob(photo.link),
     });
   });
 

@@ -2,13 +2,14 @@ import {
   BareLink,
   Blob,
   Closure,
+  ExtendedScope,
   encodeObject,
-  GivenBlobs,
   type Link,
   ObjectValue,
   objectFormat,
   Reference,
   type SchemaObject,
+  type Scope,
   schemaRoot,
   TaggedObject,
   type ValueMap,
@@ -18,6 +19,8 @@ import { describe, expect, it } from "vitest";
 import { BlobsBackend, RefusedBatch, recordSchema, Store, sendableBlobs } from "../src/index.ts";
 import { memoryDatabase } from "./databases.ts";
 
+const noBlobs: Scope = { get: async () => undefined };
+
 const cardSchema = schema("Card", { name: string() });
 const takenSchema = schema("Taken", { card: link(), at: integer() });
 const shownSchema = schema("Shown", { card: link() });
@@ -26,10 +29,10 @@ const encodeTaken = (takenCard: Blob, timestamp: number) =>
   encodeObject(takenSchema, { card: Reference.fromBlob(takenCard), at: timestamp });
 const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
 const recordOf = (statement: TaggedObject) => encodeObject(recordSchema, { object: Reference.fromBlob(statement) });
-const readerOf = (...blobs: Blob[]) => new GivenBlobs(blobs);
+const scopeOf = (...blobs: Blob[]) => new ExtendedScope(noBlobs, blobs);
 /** why: written of links alone and read of the blobs given, so that an object links to what it does not read. */
 const objectReading = (objectSchema: SchemaObject, data: ValueMap, ...blobs: Blob[]) =>
-  new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(objectSchema.link, data))), readerOf(...blobs));
+  new TaggedObject(new Blob(objectFormat.encode(new ObjectValue(objectSchema.link, data))), scopeOf(...blobs));
 const shownReading = (shownCard: Link<unknown>, ...blobs: Blob[]) =>
   objectReading(shownSchema, { card: new BareLink(shownCard) }, shownSchema, schemaRoot, ...blobs);
 
@@ -48,7 +51,7 @@ describe("a store given a batch with statements", () => {
   it("keeps the closure of a statement, and no other blob that the statement reads", async () => {
     const { backend, store } = sides();
     const stray = utf8("not in the closure");
-    const read = new TaggedObject(statement, readerOf(alice, cardSchema, takenSchema, schemaRoot, stray));
+    const read = new TaggedObject(statement, scopeOf(alice, cardSchema, takenSchema, schemaRoot, stray));
     await store.commit({ statements: [read] });
     expect(await backend.has(alice.link)).toBe(true);
     expect(await backend.has(takenSchema.link)).toBe(true);
@@ -105,7 +108,7 @@ describe("a store given a batch with statements", () => {
 
   it("refuses a statement that links to a blob that neither it reads nor the store holds, and writes no Record", async () => {
     const { backend, store } = sides();
-    const unread = new TaggedObject(statement, readerOf(takenSchema, schemaRoot));
+    const unread = new TaggedObject(statement, scopeOf(takenSchema, schemaRoot));
     await expect(store.commit({ statements: [unread] })).rejects.toThrow(
       `${statement.link} links to ${alice.link}, which it does not read and the store does not hold`,
     );
@@ -153,7 +156,7 @@ describe("a store given a batch that links to what it writes with a Record", () 
   it("takes a statement that reads its schemas and not the schema root", async () => {
     const { store } = sides();
     const alice = card("Alice");
-    const read = new TaggedObject(statement, readerOf(alice, cardSchema, takenSchema));
+    const read = new TaggedObject(statement, scopeOf(alice, cardSchema, takenSchema));
     await store.commit({ statements: [read] });
     expect([...(await closureAt(store, statement.link)).blobs.keys()]).toEqual(
       expect.arrayContaining([alice.link, cardSchema.link, takenSchema.link, schemaRoot.link]),
@@ -195,7 +198,7 @@ describe("a store given a batch with roots and statements", () => {
 
   it("keeps none of the roots where it refuses a statement", async () => {
     const { backend, store } = sides();
-    const unread = new TaggedObject(statement, readerOf(takenSchema, schemaRoot));
+    const unread = new TaggedObject(statement, scopeOf(takenSchema, schemaRoot));
     await expect(store.commit({ roots: [alice], statements: [unread] })).rejects.toThrow(RefusedBatch);
     expect(await backend.revision()).toBe(0);
   });

@@ -3,10 +3,11 @@ import {
   Blob,
   Closure,
   DataObject,
+  ExtendedScope,
   encodeObject,
-  GivenBlobs,
   Reference,
   readObject,
+  type Scope,
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
@@ -28,6 +29,8 @@ import {
   readStoreObject,
 } from "./fixtures.ts";
 
+const noBlobs: Scope = { get: async () => undefined };
+
 const sortedLinksOf = (blobs: Iterable<Blob>) => Array.from(blobs, (blob) => blob.link).sort();
 
 const revisionOf = async (queryable: Queryable) => (await queryable.store.snapshot()).revision;
@@ -40,15 +43,15 @@ describe("a client of a runtime", () => {
 
     const client = clientOf(queryable);
     const bundle = decodeBundle(await client.bundleFileOf(await readStoreObject(client, plainNote.link, noteSchema)));
-    expect(bundle.link).toBe(plainNote.link);
-    expect(sortedLinksOf(bundle.blobs())).toEqual(sortedLinksOf([plainNote, noteSchema, schemaRoot]));
+    expect(bundle.root.link).toBe(plainNote.link);
+    expect(sortedLinksOf(bundle.blobs)).toEqual(sortedLinksOf([plainNote, noteSchema, schemaRoot]));
   });
 
   it("reads the bundle file of a root that it holds with its closure, though the store does not hold it", async () => {
     const plainNote = encodeObject(noteSchema, { text: "with no image" });
     const bundle = decodeBundle(await clientOf(emptyQueryable()).bundleFileOf(plainNote));
-    expect(bundle.link).toBe(plainNote.link);
-    expect(sortedLinksOf(bundle.blobs())).toEqual(sortedLinksOf([plainNote, noteSchema, schemaRoot]));
+    expect(bundle.root.link).toBe(plainNote.link);
+    expect(sortedLinksOf(bundle.blobs)).toEqual(sortedLinksOf([plainNote, noteSchema, schemaRoot]));
   });
 
   it("reads the bundle file of a root that links to an object read of the store and to one that it wrote, whichever of the two fields is written first", async () => {
@@ -65,8 +68,8 @@ describe("a client of a runtime", () => {
     ]) {
       const pair = encodeObject(pairSchema, data);
       const bundle = decodeBundle(await client.bundleFileOf(pair));
-      expect(bundle.link).toBe(pair.link);
-      expect(sortedLinksOf(bundle.blobs())).toEqual(
+      expect(bundle.root.link).toBe(pair.link);
+      expect(sortedLinksOf(bundle.blobs)).toEqual(
         sortedLinksOf([pair, pairSchema, writtenObject, writtenSchema, ...noteBlobs]),
       );
     }
@@ -74,7 +77,10 @@ describe("a client of a runtime", () => {
 
   it("is refused the bundle file of a root that links to a blob which neither it nor the store holds", async () => {
     const client = clientOf(emptyQueryable());
-    const noteReadingNoImage = new TaggedObject(new Blob(note.bytes), new GivenBlobs([noteSchema, schemaRoot]));
+    const noteReadingNoImage = new TaggedObject(
+      new Blob(note.bytes),
+      new ExtendedScope(noBlobs, [noteSchema, schemaRoot]),
+    );
     await expect(client.bundleFileOf(noteReadingNoImage)).rejects.toThrow(`no blob is given for ${image.link}`);
   });
 
@@ -132,6 +138,28 @@ describe("Receive Bundle File", () => {
     const root = await readObject(result.data.root);
     expect(root.link).toBe(laterNote.link);
     expect((await root.readLinkedBlob(image.link)).bytes).toEqual(image.bytes);
+    expect(sortedLinksOf((await Closure.readFrom(result)).blobs.values())).toEqual(
+      expect.arrayContaining(sortedLinksOf([laterNote, noteSchema, schemaRoot, image])),
+    );
+  });
+
+  it("gives a root that reads its closure, where the store comes to hold what the file leaves out once the action has begun", async () => {
+    const queryable = emptyQueryable();
+    const tasks = new Tasks(queryable, () => 7_000);
+    const tasksAfterTheNoteIsKept: Tasks = {
+      reading: () => tasks.reading(),
+      run: (task) => queryable.store.commit({ roots: [note] }).then(() => tasks.run(task)),
+    };
+    const laterNote = encodeObject(noteSchema, {
+      text: "with the image of the store",
+      image: Reference.fromBlob(image),
+    });
+
+    const { result } = await perform(
+      tasksAfterTheNoteIsKept,
+      receiveBundleFile,
+      encodeObject(receiveBundleFile.requestSchema, { file: encodeBundle(laterNote.link, [laterNote]) }),
+    );
     expect(sortedLinksOf((await Closure.readFrom(result)).blobs.values())).toEqual(
       expect.arrayContaining(sortedLinksOf([laterNote, noteSchema, schemaRoot, image])),
     );

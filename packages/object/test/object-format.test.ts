@@ -3,18 +3,20 @@ import { describe, expect, it } from "vitest";
 import {
   BareLink,
   Blob,
-  GivenBlobs,
   isLink,
   type Link,
   linksIn,
   memberOf,
   ObjectValue,
   objectFormat,
+  type Scope,
   TaggedObject,
   type Value,
   type ValueMap,
 } from "../src/index.ts";
 import { readFields } from "../src/object-format.ts";
+
+const noBlobs: Scope = { get: async () => undefined };
 
 const type = new Blob(new TextEncoder().encode("type")).link;
 const a = new Blob(new TextEncoder().encode("a")).link;
@@ -28,7 +30,7 @@ const objectHex = (fields: string, typeHex = linkHex(type)) => `${objectHead}${t
 const objectHexHolding = (value: string) => objectHex(`a16176${value}`);
 
 const decodeHex = (hex: string) => objectFormat.decode(hexToBytes(hex));
-const fieldsOfBytes = (bytes: Uint8Array) => readFields(new TaggedObject(objectFormat.decode(bytes), new GivenBlobs()));
+const fieldsOfBytes = (bytes: Uint8Array) => readFields(new TaggedObject(objectFormat.decode(bytes), noBlobs));
 const fieldsOfHex = (hex: string) => fieldsOfBytes(hexToBytes(hex));
 const encodeFields = (data: ValueMap) => objectFormat.encode(new ObjectValue(type, data));
 

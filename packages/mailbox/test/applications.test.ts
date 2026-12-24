@@ -27,7 +27,7 @@ const sendSigned = async (mailbox: Mailbox, object: DataObject, by: SoftwareSign
 };
 
 async function readSigned<F extends SchemaObject>(bundle: Bundle, schema: F) {
-  const signature = await signatures.read(bundle.root);
+  const signature = await signatures.read(new Closure(bundle.root, bundle.blobs).root);
   return {
     signature,
     identity: signature.signedIdentity.identity,
@@ -77,7 +77,7 @@ describe("a chat line", () => {
 
   it("that Bob passes on reads at Carol's as Alice's, and nothing in it shows that Bob sent it", async () => {
     const { sentSignature, passedBundle } = await passOn(encodeObject(chat, { text: "lunch at noon?" }));
-    expect(passedBundle.link).toBe(sentSignature.link);
+    expect(passedBundle.root.link).toBe(sentSignature.link);
     expect(await readChat(passedBundle, identities.encode(carol.publicKey, { at: 0 }))).toEqual({
       author: identities.encode(alice.publicKey, { at: 0 }),
       text: "lunch at noon?",

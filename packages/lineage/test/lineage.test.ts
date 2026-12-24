@@ -2,17 +2,20 @@ import {
   BareLink,
   Blob,
   Closure,
+  ExtendedScope,
   encodeObject,
-  GivenBlobs,
   ObjectValue,
   objectFormat,
   Reference,
+  type Scope,
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
 import { link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { Lineage, type LineageNodeObject, lineageNodeSchema, readLineage } from "../src/index.ts";
+
+const noBlobs: Scope = { get: async () => undefined };
 
 const note = schema("Note", { text: string() });
 const first = encodeObject(note, { text: "first" });
@@ -125,10 +128,13 @@ describe("reading a lineage", () => {
     expect(loadedLineage.items).toEqual(builtLineage.items);
   });
 
-  it("refuses a lineage when the reader gives no blob for a node on the way", async () => {
+  it("refuses a lineage when the scope gives no blob for a node on the way", async () => {
     const middle = Lineage.startingWith(first).appending(second);
     const lineage = middle.appending(third);
-    const blobs = new GivenBlobs((await readClosureBlobs(lineage.object)).filter(({ link }) => link !== middle.link));
+    const blobs = new ExtendedScope(
+      noBlobs,
+      (await readClosureBlobs(lineage.object)).filter(({ link }) => link !== middle.link),
+    );
     await expect(readLineage(new TaggedObject(new Blob(lineage.object.bytes), blobs))).rejects.toThrow(
       `no blob is given for ${middle.link}`,
     );
@@ -143,7 +149,7 @@ describe("reading a lineage", () => {
         }),
       ),
     );
-    const blobs = new GivenBlobs([lineageNodeSchema, schemaRoot, first, note]);
+    const blobs = new ExtendedScope(noBlobs, [lineageNodeSchema, schemaRoot, first, note]);
     await expect(readLineage(new TaggedObject(head, blobs))).rejects.toThrow(
       `the object is written to ${note.link}, not to ${lineageNodeSchema.link}`,
     );

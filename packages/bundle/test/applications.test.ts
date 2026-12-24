@@ -1,10 +1,12 @@
 import {
   type Blob,
   DataObject,
+  ExtendedScope,
   encodeObject,
   type Link,
   Reference,
   readObject,
+  schemaRoot,
   type TaggedObject,
 } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
@@ -17,6 +19,9 @@ const card = schema("Card", { mailbox: link(), name: link() });
 const contact = schema("Contact", { displayName: link(), inbox: link() });
 const mailbox = schema("Mailbox", { url: string() });
 const name = schema("Name", { name: string() });
+
+// why: an application holds the schemas it reads by, which a bundle may leave out.
+const heldSchemas = new ExtendedScope({ get: async () => undefined }, [card, contact, mailbox, name, schemaRoot]);
 
 type Card = { readonly mailbox: Reference<unknown>; readonly name: Reference<unknown> };
 
@@ -36,7 +41,7 @@ function cardOf(root: TaggedObject): Card {
 }
 
 async function readCard(bundle: Bundle) {
-  const cardRead = cardOf(bundle.root);
+  const cardRead = cardOf(bundle.rootOver(heldSchemas));
   return {
     mailbox: new DataObject(await readObject(cardRead.mailbox), mailbox).data,
     name: new DataObject(await readObject(cardRead.name), name).data.name,

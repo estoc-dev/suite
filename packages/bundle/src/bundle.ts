@@ -4,33 +4,28 @@ import {
   CborSequence,
   type CborValue,
   DecodedObject,
+  ExtendedScope,
   type Link,
   objectFormat,
+  type Scope,
+  selectReachedBlobs,
   TaggedObject,
 } from "@estoc/object";
 import { encode } from "cbor2";
 
 /** must: a reader validates an object before relying on its fields and verifies a signature before relying on its signer. */
 export class Bundle {
-  readonly root: TaggedObject;
-  readonly #blobs: ReadonlyMap<Link<unknown>, Blob>;
+  readonly root: DecodedObject;
+  readonly blobs: readonly Blob[];
 
   constructor({ items }: CborSequence) {
-    const root = parseRoot(items);
-    this.#blobs = indexBlobs(root, items.slice(1).map(parseBlob));
-    this.root = new TaggedObject(root, this);
+    this.root = parseRoot(items);
+    this.blobs = [...indexBlobs(this.root, items.slice(1).map(parseBlob)).values()];
   }
 
-  get link(): Link<TaggedObject> {
-    return this.root.link;
-  }
-
-  async get(link: Link<unknown>): Promise<Blob | undefined> {
-    return this.#blobs.get(link);
-  }
-
-  blobs(): Iterable<Blob> {
-    return this.#blobs.values();
+  /** must: `scope` gives what the closure of the root holds and the file leaves out. */
+  rootOver(scope: Scope): TaggedObject {
+    return new TaggedObject(this.root, new ExtendedScope(scope, selectReachedBlobs(this.root, this.blobs)));
   }
 }
 

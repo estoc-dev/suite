@@ -4,9 +4,9 @@ import {
   Closure,
   DataObject,
   type DataOf,
+  ExtendedScope,
   encodeObject,
   type Field,
-  GivenBlobs,
   type Link,
   ObjectValue,
   objectFitting,
@@ -14,6 +14,7 @@ import {
   Reference,
   readObject,
   SchemaObject,
+  type Scope,
   schemaRoot,
   setOf,
   TaggedObject,
@@ -49,6 +50,8 @@ import {
   type SnapshotReads,
   unnestedRowSchema,
 } from "../src/index.ts";
+
+const noBlobs: Scope = { get: async () => undefined };
 
 const utf8 = (text: string) => new Blob(new TextEncoder().encode(text));
 const [here, there] = [utf8("here"), utf8("there")];
@@ -193,7 +196,7 @@ const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase())
 const misfitOf = (namedSchema: SchemaObject, data: ValueMap) =>
   new TaggedObject(
     new Blob(objectFormat.encode(new ObjectValue(namedSchema.link, data))),
-    new GivenBlobs([namedSchema, schemaRoot]),
+    new ExtendedScope(noBlobs, [namedSchema, schemaRoot]),
   );
 
 const hold = (store: Store, ...written: readonly TaggedObject[]) => store.commit({ roots: written });

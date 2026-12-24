@@ -6,16 +6,16 @@ import {
   type DataObject,
   type DataOf,
   digestOf,
+  ExtendedScope,
   encodeObject,
   type FieldValuesOf,
-  GivenBlobs,
   type Link,
   type LinkItem,
   ObjectValue,
   objectFormat,
-  type Reader,
   Reference,
   SchemaObject,
+  type Scope,
   schemaRoot,
   setOf,
   TaggedObject,
@@ -67,6 +67,8 @@ import {
   type UnnestedRowSchema,
   unnestedRowSchema,
 } from "../src/index.ts";
+
+const noBlobs: Scope = { get: async () => undefined };
 
 const parcel = schema("Parcel", {
   at: integer(),
@@ -1548,7 +1550,8 @@ describe("rows declared", () => {
     assert(declared.query.of === "rowsWhere");
     const notGiven = declared.query.value.object.schema.link;
     const { blobs } = await Closure.readFrom(declared.query.object);
-    const given = new GivenBlobs(
+    const given = new ExtendedScope(
+      noBlobs,
       [...blobs.values()].filter(({ link }) => link !== notGiven).map(({ bytes }) => new Blob(bytes)),
     );
     const read = await readCollection(new TaggedObject(new Blob(declared.query.object.bytes), given));
@@ -1564,13 +1567,13 @@ describe("rows declared", () => {
 
   describe("at a link", () => {
     /** why: an object among the blobs is given with its closure, and a blob given itself is read before one of a closure. */
-    const readerOf = async (...blobs: readonly Blob[]): Promise<Reader> => {
+    const scopeOf = async (...blobs: readonly Blob[]): Promise<Scope> => {
       const held = new Map<Link<unknown>, Blob>();
       for (const blob of blobs)
         if (blob instanceof TaggedObject)
           for (const [link, reached] of (await Closure.readFrom(blob)).blobs) held.set(link, reached);
       for (const blob of blobs) held.set(blob.link, blob);
-      return new GivenBlobs(held.values());
+      return new ExtendedScope(noBlobs, held.values());
     };
     const collectQueryObjects = (...declared: readonly RowsOfAnyFields[]) => declared.map(({ query }) => query.object);
     const writtenAs = ({ query }: RowsOfAnyFields, data: ValueMap) =>
@@ -1582,7 +1585,7 @@ describe("rows declared", () => {
     const functionWrittenAs = (declared: RowsOfAnyFields, data: ValueMap) =>
       new Blob(objectFormat.encode(new ObjectValue(functionOf(declared).object.schema.link, data)));
     const declaredBy = async (blob: Blob, ...others: readonly Blob[]) =>
-      readCollection(new TaggedObject(new Blob(blob.bytes), await readerOf(...others)));
+      readCollection(new TaggedObject(new Blob(blob.bytes), await scopeOf(...others)));
     const linkOfBlob = ({ link }: Blob) => new BareLink(link);
 
     const aParcel = encodeObject(parcel, { at: 1, to: Reference.fromBlob(parcel), note: "", stops: [] });
@@ -1642,13 +1645,13 @@ describe("rows declared", () => {
       const united = light.union(late);
       const linksRead: Link<unknown>[] = [];
       const { blobs } = await Closure.readFrom(united.query.object);
-      const reader: Reader = {
+      const scope: Scope = {
         get: async (link) => {
           linksRead.push(link);
           return link === late.query.object.link ? undefined : blobs.get(link);
         },
       };
-      await expect(readCollection(new TaggedObject(new Blob(united.query.object.bytes), reader))).rejects.toThrow(
+      await expect(readCollection(new TaggedObject(new Blob(united.query.object.bytes), scope))).rejects.toThrow(
         `no blob is given for ${late.query.object.link}`,
       );
       const readsAtRefusal = linksRead.length;

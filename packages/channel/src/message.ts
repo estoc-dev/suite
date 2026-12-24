@@ -1,12 +1,11 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import {
   DataObject,
-  joinedReader,
   type Link,
-  type Reader,
   readReachedBlobs,
   type SchemaObject,
-  TaggedObject,
+  type Scope,
+  type TaggedObject,
 } from "@estoc/object";
 
 /**
@@ -14,7 +13,7 @@ import {
  *   object there, of what it holds, with no message that attaches them.
  * - must: `get` gives the blobs that the other end leaves out of its messages as this end holds them.
  */
-export interface SharedBlobs extends Reader {
+export interface SharedBlobs extends Scope {
   isKnownToHold(link: Link<unknown>): boolean | Promise<boolean>;
 }
 
@@ -30,6 +29,5 @@ export function decodeMessage<F extends SchemaObject>(
   schema: F,
   sharedBlobs: SharedBlobs,
 ): DataObject<F> {
-  const bundle = decodeBundle(message);
-  return new DataObject(new TaggedObject(bundle.root, joinedReader(bundle, sharedBlobs)), schema);
+  return new DataObject(decodeBundle(message).rootOver(sharedBlobs), schema);
 }

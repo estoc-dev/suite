@@ -1,7 +1,20 @@
-import { AbsentBlob, Blob, DataObject, encodeObject, Reference, TaggedObject } from "@estoc/object";
+import {
+  AbsentBlob,
+  Blob,
+  Closure,
+  DataObject,
+  ExtendedScope,
+  encodeObject,
+  Reference,
+  type Scope,
+  schemaRoot,
+  TaggedObject,
+} from "@estoc/object";
 import { array, link, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
 import { decodeBundle, encodeBundle } from "../src/index.ts";
+
+const noBlobs: Scope = { get: async () => undefined };
 
 const note = schema("Note", { text: string() });
 const card = schema("Card", { name: string() });
@@ -14,26 +27,53 @@ const root = encodeObject(links, {
 });
 
 describe("a bundle", () => {
-  it("gives blobs of several kinds back by their links together", async () => {
+  it("gives blobs of several kinds back together", () => {
     const bundle = decodeBundle(encodeBundle(root.link, [root, alice, hello, image]));
-    const blobs = await Promise.all([alice.link, hello.link, image.link].map((link) => bundle.get(link)));
-    expect(blobs.map((blob) => blob?.bytes)).toEqual([alice, hello, image].map(({ bytes }) => bytes));
+    expect(bundle.blobs.map(({ bytes }) => bytes)).toEqual([root, alice, hello, image].map(({ bytes }) => bytes));
   });
 
-  it("has a root that reads what it links to of the blobs after it, and not what they leave out", async () => {
-    const { root: read } = decodeBundle(encodeBundle(root.link, [root, hello, image]));
+  it("gives its root over a scope as one that reads its closure, of the blobs after it and of the scope what they leave out", async () => {
+    const bundle = decodeBundle(encodeBundle(root.link, [root, hello, image]));
+    const leftOut = [alice, card, links, note, schemaRoot];
+    const read = bundle.rootOver(new ExtendedScope(noBlobs, leftOut));
     expect((await read.readLinkedBlob(image.link)).bytes).toEqual(image.bytes);
-    const note = await read.readLinkedBlob(hello.link);
-    expect(note).toBeInstanceOf(TaggedObject);
-    expect(note.bytes).toEqual(hello.bytes);
-    await expect(read.readLinkedBlob(alice.link)).rejects.toThrow(AbsentBlob);
+    const readNote = await read.readLinkedBlob(hello.link);
+    expect(readNote).toBeInstanceOf(TaggedObject);
+    expect(readNote.bytes).toEqual(hello.bytes);
+    expect((await read.readLinkedBlob(alice.link)).bytes).toEqual(alice.bytes);
+    expect([...(await Closure.readFrom(read)).blobs.keys()].sort()).toEqual(
+      [root, hello, image, ...leftOut].map(({ link }) => link).sort(),
+    );
+  });
+
+  it("gives a root that does not read a blob that neither the blobs after it nor the scope holds", async () => {
+    const bundle = decodeBundle(encodeBundle(root.link, [root, hello, image]));
+    const withoutAlice = new ExtendedScope(noBlobs, [card, links, note, schemaRoot]);
+    await expect(bundle.rootOver(withoutAlice).readLinkedBlob(alice.link)).rejects.toThrow(AbsentBlob);
+  });
+
+  it("lists a blob that its root does not reach, and gives a root whose links do not read it", async () => {
+    const stray = encodeObject(links, { links: [Reference.fromBlob(image)] });
+    const plainRoot = encodeObject(links, { links: [Reference.fromBlob(alice)] });
+    const closureBlobs = [plainRoot, alice, card, links, schemaRoot];
+    const bundle = decodeBundle(encodeBundle(plainRoot.link, [...closureBlobs, stray]));
+    expect(bundle.blobs.map(({ link }) => link)).toContain(stray.link);
+
+    const read = bundle.rootOver(noBlobs);
+    expect([...(await Closure.readFrom(read)).blobs.keys()].sort()).toEqual(
+      closureBlobs.map(({ link }) => link).sort(),
+    );
+    const [toAlice] = new DataObject(read, links).data.links;
+    assert.exists(toAlice);
+    const besideStray = encodeObject(links, { links: [toAlice, new Reference(stray.link, noBlobs)] });
+    await expect(besideStray.data.links[1]?.read()).rejects.toThrow(new AbsentBlob(stray.link));
   });
 
   it("gives an object back as a blob that reads as an object of its schema and not of another", async () => {
-    const bundle = decodeBundle(encodeBundle(root.link, [root, hello]));
-    const blob = await bundle.get(hello.link);
-    assert.exists(blob);
-    const object = new TaggedObject(blob, bundle);
+    const closureBlobs = (await Closure.readFrom(root)).blobs.values();
+    const bundle = decodeBundle(encodeBundle(root.link, closureBlobs));
+    const object = await new Closure(bundle.root, bundle.blobs).root.readLinkedBlob(hello.link);
+    assert.instanceOf(object, TaggedObject);
     expect(new DataObject(object, note).data).toEqual(hello.data);
     expect(() => new DataObject(object, links)).toThrow(`not to ${links.link}`);
   });

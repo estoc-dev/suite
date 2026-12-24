@@ -6,10 +6,10 @@ import {
   digestOf,
   encodeObject,
   type Link,
-  type Reader,
   Reference,
   readObject,
   SchemaObject,
+  type Scope,
   type TaggedObject,
 } from "@estoc/object";
 import type { ActionOutcome } from "@estoc/task";
@@ -43,7 +43,7 @@ export interface ActionDescription {
 const readSchema = async (reference: Reference<SchemaObject>): Promise<SchemaObject> =>
   new SchemaObject(await readObject(reference));
 
-export class Client implements Reader {
+export class Client implements Scope {
   readonly #caller: Caller;
   readonly #storeBlobs: SharedBlobs;
 

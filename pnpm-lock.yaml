@@ -879,6 +879,9 @@ importers:
 
   packages/people:
     dependencies:
+      '@estoc/bundle':
+        specifier: workspace:*
+        version: link:../bundle
       '@estoc/identity':
         specifier: workspace:*
         version: link:../identity
@@ -1044,6 +1047,9 @@ importers:
 
   packages/task:
     dependencies:
+      '@estoc/bundle':
+        specifier: workspace:*
+        version: link:../bundle
       '@estoc/object':
         specifier: workspace:*
         version: link:../object
@@ -1057,9 +1063,6 @@ importers:
         specifier: workspace:*
         version: link:../store
     devDependencies:
-      '@estoc/bundle':
-        specifier: workspace:*
-        version: link:../bundle
       '@estoc/table':
         specifier: workspace:*
         version: link:../table

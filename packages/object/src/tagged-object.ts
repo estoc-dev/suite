@@ -1,6 +1,6 @@
 import { DecodedObject, tryDecodeObject } from "./decoded-object.ts";
 import type { Blob, Link } from "./link.ts";
-import { AbsentBlob, blobAt, noBlobs, type Reader } from "./reader.ts";
+import { AbsentBlob, blobAt, type Scope } from "./scope.ts";
 
 type BlobsByLink = ReadonlyMap<Link<unknown>, Blob>;
 
@@ -10,7 +10,7 @@ export function blobsByLink(blobs: Iterable<Blob>): BlobsByLink {
   return new Map(Array.from(blobs, (blob) => [blob.link, blob]));
 }
 
-export let readerOfObject: (object: TaggedObject) => Reader;
+export let scopeOfObject: (object: TaggedObject) => Scope;
 export let heldBlobsOfObject: (object: TaggedObject) => BlobsByLink;
 // why: kept inside this package because `readReachedBlobs` follows the links of `TaggedObject` instances alone.
 export let bindHeldBlobs: (object: TaggedObject, heldBlobs: BlobsByLink) => void;
@@ -26,23 +26,23 @@ export class AbsentLinkedBlob extends AbsentBlob {
 
 export class TaggedObject extends DecodedObject {
   declare readonly link: Link<TaggedObject>;
-  readonly #linkedBlobs: Reader;
+  readonly #scope: Scope;
   #heldBlobs: BlobsByLink = noHeldBlobs;
 
-  constructor(source: Blob, linkedBlobs: Reader = noBlobs) {
+  constructor(source: Blob, scope: Scope) {
     super(source);
-    this.#linkedBlobs = linkedBlobs;
+    this.#scope = scope;
   }
 
   async readLinkedBlob(link: Link<unknown>): Promise<Blob> {
     if (!this.links.includes(link)) throw new Error(`${this.link} does not link to ${link}`);
-    const blob = await resolveBlob(link, this.#heldBlobs.get(link), this.#linkedBlobs);
+    const blob = await resolveBlob(link, this.#heldBlobs.get(link), this.#scope);
     if (blob === undefined) throw new AbsentLinkedBlob(this.link, link);
     return blob;
   }
 
   static {
-    readerOfObject = (object) => object.#linkedBlobs;
+    scopeOfObject = (object) => object.#scope;
     heldBlobsOfObject = (object) => object.#heldBlobs;
     bindHeldBlobs = (object, heldBlobs) => {
       object.#heldBlobs = heldBlobs;
@@ -50,19 +50,19 @@ export class TaggedObject extends DecodedObject {
   }
 }
 
-function taggedBlob(blob: Blob, reader: Reader): Blob {
+function taggedBlob(blob: Blob, scope: Scope): Blob {
   const object = tryDecodeObject(blob);
-  return object === undefined ? blob : new TaggedObject(object, reader);
+  return object === undefined ? blob : new TaggedObject(object, scope);
 }
 
 export async function resolveBlob(
   link: Link<unknown>,
   heldBlob: Blob | undefined,
-  reader: Reader,
+  scope: Scope,
 ): Promise<Blob | undefined> {
   if (heldBlob !== undefined) return heldBlob;
-  const blob = await blobAt(reader, link);
-  return blob === undefined ? undefined : taggedBlob(blob, reader);
+  const blob = await blobAt(scope, link);
+  return blob === undefined ? undefined : taggedBlob(blob, scope);
 }
 
 /**

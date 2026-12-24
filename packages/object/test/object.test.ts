@@ -307,12 +307,15 @@ describe("what an object links to", () => {
     expect(await innerRead.readLinkedBlob(photo.link)).toBe(photo);
   });
 
-  it("is the blob at hand, and the scope of the object is not asked", async () => {
+  it("is read of the blob that a reference is made of, and the scope of a later reference to the same link is not asked", async () => {
     const holdingInner = encodeObject(pair, {
       a: Reference.fromBlob(inner),
       b: new Reference(inner.link, scopeNotAsked),
     });
-    expect(await holdingInner.readLinkedBlob(inner.link)).toBe(inner);
+    const innerRead = await holdingInner.readLinkedBlob(inner.link);
+    expect(innerRead.link).toBe(inner.link);
+    assert.instanceOf(innerRead, TaggedObject);
+    expect(await innerRead.readLinkedBlob(photo.link)).toBe(photo);
   });
 
   it("is read of the scope of the field that links to it, where two fields read of two scopes", async () => {
@@ -490,8 +493,11 @@ describe("the links read of the data of an object", () => {
     );
   });
 
-  it("hold the blobs that the object has at hand", async () => {
-    expect(await outer.data.to.read()).toBe(inner);
+  it("read the blobs that the references of the object were made of", async () => {
+    const innerRead = await outer.data.to.read();
+    expect(innerRead.link).toBe(inner.link);
+    assert.instanceOf(innerRead, TaggedObject);
+    expect(await innerRead.readLinkedBlob(photo.link)).toBe(photo);
   });
 
   it("read what the object was read of, where the object is read of a scope", async () => {

@@ -38,10 +38,7 @@ export const objectFormat = {
 export function readFields(object: TaggedObject): ValueMap {
   const data = parseData(object);
   if (!(data instanceof CborMap)) throw new Error("the data of an object read by a schema is a map of its fields");
-  const fields = dataMapOf(data, (link) => {
-    const blob = object.heldBlobs.get(link);
-    return blob === undefined ? new Reference(link, object.scope) : Reference.fromBlob(blob);
-  });
+  const fields = dataMapOf(data, (link) => new Reference(link, object.scope));
   refuseUnlessWritten(object.bytes, objectFormat.encode(new ObjectValue(object.type, fields)));
   return fields;
 }

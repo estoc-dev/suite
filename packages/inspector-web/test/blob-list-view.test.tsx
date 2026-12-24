@@ -5,11 +5,11 @@ import {
   type Blob,
   Closure,
   DecodedObject,
+  decodeBlob,
   ExtendedScope,
   encodeObject,
   ObjectValue,
   objectFormat,
-  PlainBlob,
   Reference,
   type Scope,
   schemaRoot,
@@ -24,13 +24,13 @@ import { render } from "./fixtures.ts";
 const noBlobs: Scope = { get: async () => undefined };
 
 const inspectorPage: InspectorPage = { frameScript: "", blobSourceName: "the same file", addressOf: (link) => link };
-const photo = new PlainBlob(Uint8Array.of(0, 10, 255));
+const photo = decodeBlob(Uint8Array.of(0, 10, 255));
 const albumSchema = schema("Album", { cover: link(), pages: array(link()) });
 const misfit = new TaggedObject(
   new DecodedObject(objectFormat.encode(new ObjectValue(albumSchema.link, { cover: 7 }))),
   new ExtendedScope(noBlobs, [albumSchema, schemaRoot]),
 );
-const cutShort = new PlainBlob(misfit.bytes.slice(0, -1));
+const cutShort = decodeBlob(misfit.bytes.slice(0, -1));
 const writtenToPhoto = new TaggedObject(
   new DecodedObject(objectFormat.encode(new ObjectValue(photo.link, {}))),
   new ExtendedScope(noBlobs, [photo]),

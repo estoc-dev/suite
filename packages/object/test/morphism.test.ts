@@ -13,7 +13,6 @@ import {
   Morphisms,
   ObjectValue,
   objectFormat,
-  PlainBlob,
   Reference,
   SchemaObject,
   type Scope,
@@ -36,7 +35,7 @@ const linkedNoted = encodeSchema({
 });
 const titled = encodeSchema({ title: "Titled", fields: { title: { type: "string" }, body: { type: "link" } } });
 
-const textBlob = (text: string) => new PlainBlob(new TextEncoder().encode(text));
+const textBlob = (text: string) => decodeBlob(new TextEncoder().encode(text));
 
 const plainToLinked = new Morphism(plain, linked, (root) => {
   const body = textBlob(root.data.text);

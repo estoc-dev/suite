@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { encodeMarkdownBody, markdownBodySchema, postSchema } from "@estoc/blog";
 import { encodeBundle } from "@estoc/bundle";
 import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
-import { AbsentBlob, Closure, encodeObject, PlainBlob, Reference, schemaRoot, TaggedObject } from "@estoc/object";
+import { AbsentBlob, Closure, decodeBlob, encodeObject, Reference, schemaRoot, TaggedObject } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { afterAll, assert, describe, expect, it } from "vitest";
 import { readClosureBlobs } from "../../identity/test/fixtures.ts";
@@ -11,7 +11,7 @@ import { Loads } from "../src/loads.ts";
 import { fetchFile, type Page, readFile, readPage } from "../src/page.ts";
 
 const photoBytes = Uint8Array.of(0, 10, 255);
-const photo = new PlainBlob(photoBytes);
+const photo = decodeBlob(photoBytes);
 const albumSchema = schema("Album", { cover: link() });
 const album = encodeObject(albumSchema, { cover: Reference.fromBlob(photo) });
 const albumFile = new File([encodeBundle(album.link, [album, photo, albumSchema, schemaRoot])], "album.eof");

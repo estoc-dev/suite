@@ -5,6 +5,7 @@ import {
   DataObject,
   type DataOf,
   DecodedObject,
+  decodeBlob,
   ExtendedScope,
   encodeObject,
   type Field,
@@ -12,7 +13,6 @@ import {
   ObjectValue,
   objectFitting,
   objectFormat,
-  PlainBlob,
   Reference,
   readObject,
   SchemaObject,
@@ -55,7 +55,7 @@ import {
 
 const noBlobs: Scope = { get: async () => undefined };
 
-const utf8 = (text: string) => new PlainBlob(new TextEncoder().encode(text));
+const utf8 = (text: string) => decodeBlob(new TextEncoder().encode(text));
 const [here, there] = [utf8("here"), utf8("there")];
 const [toHere, toThere] = [Reference.fromBlob(here), Reference.fromBlob(there)];
 

@@ -13,7 +13,6 @@ import {
   type Link,
   ObjectValue,
   objectFormat,
-  PlainBlob,
   Reference,
   readReachedBlobs,
   type Scope,
@@ -33,7 +32,7 @@ const pointerTo = (link: Link<unknown>) =>
 const scopeOf = (...blobs: Blob[]) => new ExtendedScope(noBlobs, blobs);
 
 const elsewhere = pointerTo(pointer.link);
-const text = new PlainBlob(new TextEncoder().encode(`see ${elsewhere.link}`));
+const text = decodeBlob(new TextEncoder().encode(`see ${elsewhere.link}`));
 const inner = pointerTo(text.link);
 const outer = pointerTo(inner.link);
 const blobsRead = [outer, inner, text, elsewhere, pointer, schemaRoot];
@@ -152,7 +151,7 @@ describe("the closure read of an object", () => {
   );
 
   describe("a set built from two references to the same link", () => {
-    const [left, right] = [new PlainBlob(Uint8Array.of(1)), new PlainBlob(Uint8Array.of(2))];
+    const [left, right] = [decodeBlob(Uint8Array.of(1)), decodeBlob(Uint8Array.of(2))];
     const objectWithBoth = encodeObject(pair, { a: Reference.fromBlob(left), b: Reference.fromBlob(right) });
     const groupOf = (...members: Reference<unknown>[]) => encodeObject(group, { members: setOf(members) });
     const linksOfWhole = new Set(

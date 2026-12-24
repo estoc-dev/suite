@@ -1,9 +1,9 @@
 import {
   type Blob,
   Closure,
+  decodeBlob,
   encodeObject,
   type Link,
-  PlainBlob,
   Reference,
   type SchemaObject,
   type TaggedObject,
@@ -35,10 +35,8 @@ const cards = heldBlobs.rowsOf(card);
 const pointers = cards.rowsTaking(pointer, (taking) => [taking.field("to", "to")]);
 const pointersInOrder = pointers.orderedBy(ascending("to"));
 
-const [here, there] = [new PlainBlob(Uint8Array.of(1)), new PlainBlob(Uint8Array.of(2))];
-const inOrder = [here, there, new PlainBlob(Uint8Array.of(3))].toSorted((one, other) =>
-  one.link < other.link ? -1 : 1,
-);
+const [here, there] = [decodeBlob(Uint8Array.of(1)), decodeBlob(Uint8Array.of(2))];
+const inOrder = [here, there, decodeBlob(Uint8Array.of(3))].toSorted((one, other) => (one.link < other.link ? -1 : 1));
 const cardOf = (at: number, to: Blob) =>
   encodeObject(card, { at, to: Reference.fromBlob(to), others: [Reference.fromBlob(to)] });
 const pointerTo = (to: Blob) => encodeObject(pointer, { to: Reference.fromBlob(to) });

@@ -7,15 +7,14 @@ import {
   decodeBlob,
   ExtendedScope,
   type Link,
-  PlainBlob,
   readBlob,
   type Scope,
 } from "../src/index.ts";
 
 const noBlobs: Scope = { get: async () => undefined };
 
-const blob = new PlainBlob(new TextEncoder().encode("a blob"));
-const other = new PlainBlob(new TextEncoder().encode("another"));
+const blob = decodeBlob(new TextEncoder().encode("a blob"));
+const other = decodeBlob(new TextEncoder().encode("another"));
 
 describe("a blob", () => {
   it("is linked by the SHA-256 of its bytes", () => {

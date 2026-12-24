@@ -6,7 +6,6 @@ import {
   MisfitObject,
   ObjectValue,
   objectFormat,
-  PlainBlob,
   Reference,
   type Scope,
   schemaRoot,
@@ -28,7 +27,7 @@ const noteSchema = schema("Note", {
   more: optional(string()),
   at: optional(integer()),
 });
-const photoBlob = new PlainBlob(new TextEncoder().encode("a photo"));
+const photoBlob = decodeBlob(new TextEncoder().encode("a photo"));
 const photo = Reference.fromBlob(photoBlob);
 
 async function inspectionOf(data: ValueMap, schemaLink: Link<unknown> = noteSchema.link, ...others: readonly Blob[]) {

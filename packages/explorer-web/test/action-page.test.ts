@@ -1,4 +1,4 @@
-import { BareLink, DataObject, encodeObject, PlainBlob, Reference } from "@estoc/object";
+import { BareLink, DataObject, decodeBlob, encodeObject, Reference } from "@estoc/object";
 import { array, boolean, integer, link, optional, schema, set, string } from "@estoc/schema";
 import { assert, describe, expect, it, vi } from "vitest";
 import { ActionForms, fieldsTaking, readActionForms, readRequestOf } from "../src/action-page.ts";
@@ -32,7 +32,7 @@ const count: GivenAction = {
 };
 
 const entry = encodeObject(entrySchema, { name: "alone", count: 7 });
-const otherBlob = new PlainBlob(Uint8Array.of(1));
+const otherBlob = decodeBlob(Uint8Array.of(1));
 const other = otherBlob.link;
 const sourceOfLinked = sourceHoldingEntries(sourceHolding(sourceOf(), otherBlob), entry);
 

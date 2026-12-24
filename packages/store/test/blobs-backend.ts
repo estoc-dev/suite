@@ -1,9 +1,9 @@
-import { type Blob, type Link, PlainBlob } from "@estoc/object";
+import { type Blob, decodeBlob, type Link } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { type BlobsBackend, blobsAtRevision } from "../src/index.ts";
 import { readLink, runOn } from "../src/sqlite.ts";
 
-export const utf8 = (text: string) => new PlainBlob(new TextEncoder().encode(text));
+export const utf8 = (text: string) => decodeBlob(new TextEncoder().encode(text));
 export const blobsOf = (...texts: string[]): Blob[] => texts.map(utf8);
 
 export const sortedLinksOf = (blobs: readonly Blob[]) => blobs.map(({ link }) => link).sort();

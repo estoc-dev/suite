@@ -1,5 +1,5 @@
 import { signedIdentitySchema } from "@estoc/identity";
-import { DataObject, encodeObject, objectFitting, PlainBlob, Reference, type TaggedObject } from "@estoc/object";
+import { DataObject, decodeBlob, encodeObject, objectFitting, Reference, type TaggedObject } from "@estoc/object";
 import { perform, writtenObjectSchema, writtenObjectsOf } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
@@ -72,7 +72,7 @@ describe("Write Message", () => {
 
   it("writes no message of a body that is not an object", async () => {
     const { alice, bob } = await aliceWithContactBob();
-    const bytes = new PlainBlob(new Uint8Array([1, 2, 3]));
+    const bytes = decodeBlob(new Uint8Array([1, 2, 3]));
     await alice.queryable.store.commit(writtenObjectsOf([bytes], 0));
     const request = encodeObject(writeMessage.requestSchema, {
       ...writeRequestOf(alice, bob, alice.card).data,

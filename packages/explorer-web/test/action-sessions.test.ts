@@ -1,4 +1,4 @@
-import { decodeBlob, encodeObject, PlainBlob, Reference } from "@estoc/object";
+import { decodeBlob, encodeObject, Reference } from "@estoc/object";
 import { link, optional, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it, vi } from "vitest";
 import { type ActionForm, readActionForms } from "../src/action-page.ts";
@@ -20,7 +20,7 @@ const tick: GivenAction = {
 };
 
 const entry = encodeObject(entrySchema, { name: "alone", count: 7 });
-const other = new PlainBlob(Uint8Array.of(1)).link;
+const other = decodeBlob(Uint8Array.of(1)).link;
 
 async function startSession(action: GivenAction): Promise<{ session: ActionSession; form: ActionForm }> {
   const source = sourceWithActions(sourceHoldingEntries(sourceOf(), entry), action);

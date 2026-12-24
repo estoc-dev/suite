@@ -8,13 +8,13 @@ import {
   DataObject,
   type DataOf,
   DecodedObject,
+  decodeBlob,
   ExtendedScope,
   encodeObject,
   type Link,
   ObjectValue,
   objectFitting,
   objectFormat,
-  PlainBlob,
   Reference,
   readObject,
   type SchemaObject,
@@ -139,7 +139,7 @@ describe("a client of a runtime", () => {
     const client = clientOf(await queryableOfNote());
     expect((await client.readBlob(note.link)).bytes).toEqual(note.bytes);
     expect(await client.readBlob(image.link)).toEqual(image);
-    const absent = new PlainBlob(new Uint8Array([1])).link;
+    const absent = decodeBlob(new Uint8Array([1])).link;
     await expect(client.readBlob(absent)).rejects.toThrow(new AbsentBlob(absent).message);
   });
 
@@ -563,7 +563,7 @@ describe("a client of a runtime", () => {
 
   it("reads a blob the store holds that is asked for together with one it does not hold", async () => {
     const client = clientOf(await queryableOfNote());
-    const absentLink = new PlainBlob(new Uint8Array([1])).link;
+    const absentLink = decodeBlob(new Uint8Array([1])).link;
     const blobs = await Promise.all([client.get(absentLink), client.get(note.link)]);
     expect(blobs.map((blob) => blob?.bytes)).toEqual([undefined, note.bytes]);
   });

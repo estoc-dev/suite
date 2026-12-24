@@ -14,7 +14,6 @@ import {
   type Link,
   ObjectValue,
   objectFormat,
-  PlainBlob,
   Reference,
   schemaRoot,
 } from "@estoc/object";
@@ -26,7 +25,7 @@ import { fragmentOf } from "../../src/address.ts";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 
-const photo = new PlainBlob(Uint8Array.of(0, 10, 255));
+const photo = decodeBlob(Uint8Array.of(0, 10, 255));
 const albumSchema = schema("Album", { cover: link() });
 const album = encodeObject(albumSchema, { cover: Reference.fromBlob(photo) });
 const albumBytes = encodeBundle(album.link, (await Closure.readFrom(album)).blobs.values());

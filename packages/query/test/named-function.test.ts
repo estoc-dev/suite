@@ -1,8 +1,8 @@
 import {
   Closure,
   DataObject,
+  decodeBlob,
   encodeObject,
-  PlainBlob,
   Reference,
   readObject,
   type Scope,
@@ -82,7 +82,7 @@ describe("a named function", () => {
 
   it("throws on an object where a row it gives links outside its closure", async () => {
     const pointer = schema("Pointer", { to: link() });
-    const elsewhere = new PlainBlob(new TextEncoder().encode("elsewhere"));
+    const elsewhere = decodeBlob(new TextEncoder().encode("elsewhere"));
     const pointing = new NamedFunction(crypto.randomUUID(), "pointing", pointer, () => [
       { to: Reference.fromBlob(elsewhere) },
     ]);

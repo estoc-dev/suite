@@ -1,11 +1,11 @@
 import { InspectorPageContext } from "@estoc/inspector";
 import {
   DecodedObject,
+  decodeBlob,
   encodeObject,
   type Link,
   ObjectValue,
   objectFormat,
-  PlainBlob,
   schemaRoot,
 } from "@estoc/object";
 import { array, link, schema, string } from "@estoc/schema";
@@ -39,14 +39,14 @@ const textsOf = (view: HTMLElement, selector: string) =>
 const hrefsOf = (view: HTMLElement, selector: string) =>
   Array.from(view.querySelectorAll(selector), (node) => node.getAttribute("href"));
 
-const photo = new PlainBlob(Uint8Array.of(0, 10, 255));
+const photo = decodeBlob(Uint8Array.of(0, 10, 255));
 
 describe("what links to a blob, under its view", () => {
   const target = photo.link;
-  const sourcesOf = (count: number) => Array.from({ length: count }, (_, at) => new PlainBlob(Uint8Array.of(at)).link);
+  const sourcesOf = (count: number) => Array.from({ length: count }, (_, at) => decodeBlob(Uint8Array.of(at)).link);
   const linkedFrom = (...sources: readonly Link<unknown>[]) =>
     sourceWithLinks(sourceHolding(sourceOf(), photo), {
-      links: [[new PlainBlob(Uint8Array.of(255)).link, target], ...sources.map((source) => [target, source] as const)],
+      links: [[decodeBlob(Uint8Array.of(255)).link, target], ...sources.map((source) => [target, source] as const)],
     });
   const sectionOf = (view: HTMLElement) => {
     const section = view.querySelector("section:last-of-type");

@@ -9,7 +9,6 @@ import {
   encodeObject,
   ObjectValue,
   objectFormat,
-  PlainBlob,
   Reference,
   readObject,
   type Scope,
@@ -68,7 +67,7 @@ describe("the rendering of a blob", () => {
   });
 
   it("holds no reading for bytes that are not an object", async () => {
-    const blob = new PlainBlob(Uint8Array.of(0, 10, 255));
+    const blob = decodeBlob(Uint8Array.of(0, 10, 255));
     expect(await readRendering(blob)).toEqual({ inspection: blob, reading: undefined });
   });
 });

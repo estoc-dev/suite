@@ -3,12 +3,12 @@ import {
   type Blob,
   Closure,
   DecodedObject,
+  decodeBlob,
   ExtendedScope,
   encodeObject,
   type Link,
   ObjectValue,
   objectFormat,
-  PlainBlob,
   Reference,
   type SchemaObject,
   type Scope,
@@ -29,7 +29,7 @@ const shownSchema = schema("Shown", { card: link() });
 const card = (name: string) => encodeObject(cardSchema, { name });
 const encodeTaken = (takenCard: Blob, timestamp: number) =>
   encodeObject(takenSchema, { card: Reference.fromBlob(takenCard), at: timestamp });
-const utf8 = (text: string) => new PlainBlob(new TextEncoder().encode(text));
+const utf8 = (text: string) => decodeBlob(new TextEncoder().encode(text));
 const recordOf = (statement: TaggedObject) => encodeObject(recordSchema, { object: Reference.fromBlob(statement) });
 const scopeOf = (...blobs: Blob[]) => new ExtendedScope(noBlobs, blobs);
 /** why: written of links alone and read of the blobs given, so that an object links to what it does not read. */

@@ -2,9 +2,9 @@ import { type Channel, portChannel } from "@estoc/channel";
 import {
   type Blob,
   DataObject,
+  decodeBlob,
   encodeObject,
   type Link,
-  PlainBlob,
   Reference,
   type SchemaObject,
   schemaRoot,
@@ -28,7 +28,7 @@ import {
 } from "../src/index.ts";
 
 export const noteSchema = schema("Note", { text: string(), image: optional(link()) });
-export const image = new PlainBlob(new TextEncoder().encode("not an object"));
+export const image = decodeBlob(new TextEncoder().encode("not an object"));
 export const note = encodeObject(noteSchema, { text: "with an image", image: Reference.fromBlob(image) });
 
 export const noteBlobs: readonly Blob[] = [schemaRoot, noteSchema, image, note];

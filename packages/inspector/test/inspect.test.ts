@@ -11,7 +11,6 @@ import {
   MisfitObject,
   ObjectValue,
   objectFormat,
-  PlainBlob,
   Reference,
   SchemaObject,
   type Scope,
@@ -34,7 +33,7 @@ import { objectWithBlobs } from "./fixtures.ts";
 const noBlobs: Scope = { get: async () => undefined };
 
 const noteSchema = schema("Note", { text: string(), replies: array(link()), files: array(link()) });
-const photo = new PlainBlob(new TextEncoder().encode("a photo"));
+const photo = decodeBlob(new TextEncoder().encode("a photo"));
 const reply = encodeObject(noteSchema, { text: "a reply", replies: [], files: [] });
 const note = encodeObject(noteSchema, {
   text: "a note",
@@ -56,7 +55,7 @@ describe("the inspection of a blob", () => {
   });
 
   it("is malformed where the blob says it is an object and is not read as one", async () => {
-    const cutShort = new PlainBlob(note.bytes.slice(0, -1));
+    const cutShort = decodeBlob(note.bytes.slice(0, -1));
     const inspection = await inspectBlob(cutShort);
     assert.instanceOf(inspection, MalformedObject);
     expect(inspection.blob).toBe(cutShort);

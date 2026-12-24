@@ -13,7 +13,6 @@ import {
   type Link,
   ObjectValue,
   objectFormat,
-  PlainBlob,
   Reference,
   type Scope,
   schemaRoot,
@@ -35,7 +34,7 @@ const anything = schema("Anything", {
   received: optional(link()),
   attachments: array(link()),
 });
-const utf8 = (text: string) => new PlainBlob(new TextEncoder().encode(text));
+const utf8 = (text: string) => decodeBlob(new TextEncoder().encode(text));
 type Anything = DataOf<typeof anything>;
 const object = (data: Omit<Anything, "attachments"> & Partial<Pick<Anything, "attachments">>) =>
   encodeObject(anything, { attachments: [], ...data });
@@ -410,7 +409,7 @@ describe("the closure of an object read of a store", () => {
       utf8(`see ${target.link}`),
       blobOfHex(linkHex(target.link)),
       blobOfHex(`81${linkHex(target.link)}`),
-      new PlainBlob(Uint8Array.of(...object({ received: Reference.fromBlob(target) }).bytes, 0)),
+      decodeBlob(Uint8Array.of(...object({ received: Reference.fromBlob(target) }).bytes, 0)),
     ];
     const outer = object({ attachments: blobs.map((blob) => Reference.fromBlob(blob)) });
     await store.commit({ roots: [outer] });

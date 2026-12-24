@@ -7,7 +7,6 @@ import {
   type Link,
   ObjectValue,
   objectFormat,
-  PlainBlob,
 } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { type Bundle, decodeBundle, encodeBundle } from "../src/index.ts";
@@ -17,14 +16,14 @@ const hexOf = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
 
 // why: the objects are made with `objectFormat` alone, with a type that links to plain text rather
 // than to a schema, so that the bytes written out below do not turn on how a schema is encoded.
-const anything = new PlainBlob(new TextEncoder().encode("Anything"));
+const anything = decodeBlob(new TextEncoder().encode("Anything"));
 const hello = new DecodedObject(objectFormat.encode(new ObjectValue(anything.link, { text: "hello" })));
-const image = new PlainBlob(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+const image = decodeBlob(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
 const root = new DecodedObject(
   objectFormat.encode(new ObjectValue(anything.link, { links: [new BareLink(hello.link), new BareLink(image.link)] })),
 );
 const rootLink = root.link;
-const text = new PlainBlob(new TextEncoder().encode('{"text":"hello"}'));
+const text = decodeBlob(new TextEncoder().encode('{"text":"hello"}'));
 
 // why: the files of the tests are written out by hand, in hex, so that they do not turn on the
 // writer they test.
@@ -68,7 +67,7 @@ describe("the file of a bundle", () => {
     [65535, "59ffff"],
     [65536, "5a00010000"],
   ])("writes a blob of %i bytes under the shortest head, and reads it back", async (length, head) => {
-    const blob = new PlainBlob(new Uint8Array(length).fill(7));
+    const blob = decodeBlob(new Uint8Array(length).fill(7));
     const file = encodeBundle(rootLink, [root, blob]);
     expect(hexOf(file.subarray(0, root.bytes.length + head.length / 2))).toBe(`${rootHex}${head}`);
     expect(file).toHaveLength(root.bytes.length + head.length / 2 + length);
@@ -101,7 +100,7 @@ describe("the file of a bundle", () => {
   });
 
   it("does not read the blobs after its root, so one that is no object is bytes as an image is", async () => {
-    const cut = new PlainBlob(hello.bytes.slice(0, -1));
+    const cut = decodeBlob(hello.bytes.slice(0, -1));
     const bundle = decodeBundle(encodeBundle(rootLink, [root, text, cut]));
     expect(blobIn(bundle, text.link)).toEqual(text);
     expect(blobIn(bundle, cut.link)).toEqual(cut);

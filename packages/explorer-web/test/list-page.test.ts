@@ -1,4 +1,4 @@
-import { PlainBlob, Reference } from "@estoc/object";
+import { decodeBlob, Reference } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { readListPage } from "../src/list-page.ts";
 import { ascendingBy, entriesOf, type GivenList, listOf, sourceOf } from "./fixtures.ts";
@@ -27,7 +27,7 @@ describe("a page of a list that is sorted by no field", () => {
 
 describe("a row of a page", () => {
   it("holds a value for each column, and none where the row leaves the field out", async () => {
-    const target = new PlainBlob(new Uint8Array([1]));
+    const target = decodeBlob(new Uint8Array([1]));
     const list = listOf("Entries", [
       { name: "alone", count: 1 },
       { name: "linked", count: 2, to: Reference.fromBlob(target) },

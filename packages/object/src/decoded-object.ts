@@ -67,3 +67,13 @@ export class DecodedObject extends Blob {
 }
 
 export const hasObjectTag = (blob: Blob): boolean => startsWithTag(blob.bytes, objectTag);
+
+class PlainBlob extends Blob {}
+
+export function decodeBlob(bytes: Uint8Array): Blob {
+  try {
+    return new DecodedObject(bytes);
+  } catch {
+    return new PlainBlob(bytes);
+  }
+}

@@ -5,11 +5,11 @@ import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
 import {
   Closure,
   DecodedObject,
+  decodeBlob,
   encodeObject,
   type Link,
   ObjectValue,
   objectFormat,
-  PlainBlob,
   Reference,
   schemaRoot,
   setOf,
@@ -32,7 +32,7 @@ const noteSchema = schema("Note", {
 });
 const encodeUncheckedObject = (schema: Link<unknown>, data: ValueMap) =>
   new DecodedObject(objectFormat.encode(new ObjectValue(schema, data)));
-const photo = new PlainBlob(new TextEncoder().encode("a photo"));
+const photo = decodeBlob(new TextEncoder().encode("a photo"));
 const reply = encodeObject(noteSchema, {
   text: "a reply",
   at: 1763078400001,
@@ -50,7 +50,7 @@ const note = encodeObject(noteSchema, {
   tags: setOf(["second", "first", "third"]),
   photo: Reference.fromBlob(photo),
 });
-const cutReply = new PlainBlob(reply.bytes.slice(0, -1));
+const cutReply = decodeBlob(reply.bytes.slice(0, -1));
 const noteWithCutReply = encodeObject(noteSchema, {
   text: "a note whose reply is cut short",
   at: 1763078400002,

@@ -2,9 +2,9 @@ import {
   type Blob,
   Closure,
   DataObject,
+  decodeBlob,
   encodeObject,
   type Link,
-  PlainBlob,
   Reference,
   schemaRoot,
 } from "@estoc/object";
@@ -40,7 +40,7 @@ describe("sendableBlobs", () => {
 
   it("gives an object that links to a Secret, the schema of Secrets, and what is no object", () => {
     const key = keyTo(secretOf(7), "a");
-    const image = new PlainBlob(new TextEncoder().encode("an image"));
+    const image = decodeBlob(new TextEncoder().encode("an image"));
     const blobs = [key, keySchema, secretSchema, schemaRoot, image];
     expect([...sendableBlobs(blobs)]).toEqual(blobs);
     expect(image.link).not.toBe(secretSchema.link);

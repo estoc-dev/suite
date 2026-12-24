@@ -12,7 +12,6 @@ import {
   type Link,
   ObjectValue,
   objectFormat,
-  PlainBlob,
   Reference,
   readObject,
   type SchemaObject,
@@ -109,9 +108,9 @@ describe("a caller", () => {
   it("gives the far end the blob that a reference of its parameters reads, and is given the blob that a reference of the result reads", async () => {
     const [near, far] = channelEnds();
     answerCalls(far, [reversalAnswer]);
-    const blob = new PlainBlob(Uint8Array.of(1, 2, 3));
+    const blob = decodeBlob(Uint8Array.of(1, 2, 3));
     const { data } = await new Caller(near).call(reversalCall, { blob: Reference.fromBlob(blob) });
-    expect(await data.reversedBlob.read()).toEqual(new PlainBlob(Uint8Array.of(3, 2, 1)));
+    expect(await data.reversedBlob.read()).toEqual(decodeBlob(Uint8Array.of(3, 2, 1)));
   });
 
   it("gives the far end the closure of its parameters, with that of an object which a reference of them reads", async () => {
@@ -226,7 +225,7 @@ describe("answerCalls", () => {
       encodedUnder(pauseCall.parameters, {}),
       `no call takes parameters written to ${pauseCall.parameters.link}`,
     ],
-    ["whose parameters are not an object", new PlainBlob(Uint8Array.of(1)), "not an object"],
+    ["whose parameters are not an object", decodeBlob(Uint8Array.of(1)), "not an object"],
     ["whose parameters do not fit it", encodedUnder(halfCall.parameters, {}), '["dividend"]: left out'],
     ["whose result cannot be written", encodedUnder(halfCall.parameters, { dividend: 3 }), "a number is an integer"],
   ])("answers a call %s with why it failed", async (_, parameters, reason) => {

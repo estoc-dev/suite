@@ -9,7 +9,6 @@ import {
   encodeObject,
   ObjectValue,
   objectFormat,
-  PlainBlob,
   Reference,
   type Scope,
   TaggedObject,
@@ -194,7 +193,7 @@ describe("a signature", () => {
   it("is refused with a byte after it", async () => {
     const signature = await sign(hello, signer(ed25519));
     await expect(
-      verifySignature(new PlainBlob(Uint8Array.of(...signature.object.bytes, 0)), identityOf(signature)),
+      verifySignature(decodeBlob(Uint8Array.of(...signature.object.bytes, 0)), identityOf(signature)),
     ).rejects.toThrow();
   });
 

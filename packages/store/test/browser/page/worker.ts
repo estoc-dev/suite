@@ -1,4 +1,4 @@
-import { PlainBlob } from "@estoc/object";
+import { decodeBlob } from "@estoc/object";
 import { BlobsBackend, blobsAtRevision } from "../../../src/index.ts";
 import {
   attachDerivedDatabase,
@@ -68,7 +68,7 @@ function openBackendIn(
 
 async function putAndReadTexts({ blobs }: OpenBackend, texts: readonly string[]): Promise<string[]> {
   for (const text of texts) {
-    const blob = new PlainBlob(new TextEncoder().encode(text));
+    const blob = decodeBlob(new TextEncoder().encode(text));
     await blobs.put([blob]);
   }
   const heldBlobs = blobsAtRevision(await blobs.revision());

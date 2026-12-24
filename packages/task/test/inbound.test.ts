@@ -7,7 +7,6 @@ import {
   decodeBlob,
   ExtendedScope,
   encodeObject,
-  PlainBlob,
   Reference,
   type Scope,
   schemaRoot,
@@ -34,7 +33,7 @@ const anything = schema("Anything", {
   icon: optional(link()),
   to: optional(link()),
 });
-const utf8 = (text: string) => new PlainBlob(new TextEncoder().encode(text));
+const utf8 = (text: string) => decodeBlob(new TextEncoder().encode(text));
 const object = (data: DataOf<typeof anything>) => encodeObject(anything, data);
 const bundleOf = (root: DataObject, blobs: Iterable<Blob> = [anything, schemaRoot]) =>
   decodeBundle(encodeBundle(root.link, [root, ...blobs]));

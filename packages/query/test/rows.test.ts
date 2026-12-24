@@ -15,7 +15,6 @@ import {
   type LinkItem,
   ObjectValue,
   objectFormat,
-  PlainBlob,
   Reference,
   SchemaObject,
   type Scope,
@@ -1544,7 +1543,7 @@ describe("rows declared", () => {
     );
     expect(blobs.has(joinedRowSchema().link)).toBe(false);
 
-    const there = new PlainBlob(new TextEncoder().encode("there"));
+    const there = decodeBlob(new TextEncoder().encode("there"));
     expect((await closureOf(parcels.rowsWhere("to", there.link))).has(there.link)).toBe(false);
   });
 
@@ -1602,7 +1601,7 @@ describe("rows declared", () => {
     const ofEachGroup = parcels.groupedBy("to").rowsOfEachGroup((group) => group);
 
     it("are those declared by the object there, of each kind, read of the closure of that object alone", async () => {
-      const toThere = parcels.rowsWhere("to", new PlainBlob(new TextEncoder().encode("there")).link);
+      const toThere = parcels.rowsWhere("to", decodeBlob(new TextEncoder().encode("there")).link);
       const ofNoFields = heldBlobs.rowsOf(schema("Nothing", {}));
       const linksInClosureOf = async (object: TaggedObject) =>
         [...(await Closure.readFrom(object)).blobs.keys()].toSorted();
@@ -1639,7 +1638,7 @@ describe("rows declared", () => {
 
     it("are refused at a blob that is no object of a schema that declares rows, and where a blob they link to is not at hand", async () => {
       await expect(declaredBy(aParcel, parcel, schemaRoot)).rejects.toThrow(`${parcel.link} is not a schema read here`);
-      await expect(declaredBy(new PlainBlob(new TextEncoder().encode("there")))).rejects.toThrow();
+      await expect(declaredBy(decodeBlob(new TextEncoder().encode("there")))).rejects.toThrow();
       await expect(declaredBy(parcel, schemaRoot)).rejects.toThrow(`${schemaRoot.link} is not a schema read here`);
       await expect(declaredBy(light.query.object)).rejects.toThrow(AbsentBlob);
     });

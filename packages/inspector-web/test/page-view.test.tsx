@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { encodeBundle } from "@estoc/bundle";
 import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
-import { Closure, encodeObject, PlainBlob, Reference, schemaRoot } from "@estoc/object";
+import { Closure, decodeBlob, encodeObject, Reference, schemaRoot } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
 import { fragmentOf } from "../src/address.ts";
@@ -11,12 +11,12 @@ import { type PageActions, PageView } from "../src/page-view.tsx";
 import { render } from "./fixtures.ts";
 
 const photoBytes = Uint8Array.of(0, 10, 255);
-const photo = new PlainBlob(photoBytes);
+const photo = decodeBlob(photoBytes);
 const albumSchema = schema("Album", { cover: link() });
 const album = encodeObject(albumSchema, { cover: Reference.fromBlob(photo) });
 const albumFile = new File([encodeBundle(album.link, (await Closure.readFrom(album)).blobs.values())], "album.eof");
 const albumUrl = "https://example.com/album.eof";
-const stray = new PlainBlob(Uint8Array.of(1));
+const stray = decodeBlob(Uint8Array.of(1));
 const loads = new Loads();
 
 const viewOf = (page: Page, actions: Partial<PageActions> = {}) =>

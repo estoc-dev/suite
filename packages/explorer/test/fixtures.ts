@@ -4,8 +4,8 @@ import { join } from "node:path";
 import {
   type Blob,
   type DataOf,
+  decodeBlob,
   encodeObject,
-  PlainBlob,
   Reference,
   type SchemaObject,
   schemaRoot,
@@ -19,7 +19,7 @@ import { onTestFinished } from "vitest";
 import { explorerApp } from "../src/app.ts";
 
 export const noteSchema = schema("Note", { text: string(), image: optional(link()) });
-export const image = new PlainBlob(new TextEncoder().encode("not an object"));
+export const image = decodeBlob(new TextEncoder().encode("not an object"));
 export const note = encodeObject(noteSchema, { text: "with an image", image: Reference.fromBlob(image) });
 
 export const noteBlobs: readonly Blob[] = [schemaRoot, noteSchema, image, note];

@@ -12,7 +12,6 @@ import {
   MisfitObject,
   ObjectValue,
   objectFormat,
-  PlainBlob,
   Reference,
   type Schema,
   SchemaObject,
@@ -61,7 +60,7 @@ describe("a schema object", () => {
   });
 
   it.each<[string, Blob, RegExp]>([
-    ["bytes that are no object", new PlainBlob(new TextEncoder().encode('{"title":"Login","fields":{}}')), /./],
+    ["bytes that are no object", decodeBlob(new TextEncoder().encode('{"title":"Login","fields":{}}')), /./],
     [
       "an object of another type, though its data is a title and fields",
       new DecodedObject(objectFormat.encode(new ObjectValue(login.link, loginDocument))),

@@ -228,18 +228,18 @@ describe("a closure made of an object and blobs at hand", () => {
   });
 });
 
-describe("the blobs that an object reaches among given blobs", () => {
+describe("selectReachedBlobs", () => {
   const linksReachedAmong = (...blobs: Blob[]) =>
     selectReachedBlobs(new DecodedObject(outer), blobs)
       .map(({ link }) => link)
       .sort();
   const sortedLinksOf = (...blobs: Blob[]) => blobs.map(({ link }) => link).sort();
 
-  it("are the object and what it links to through those of them that are objects, and none of them that it does not link to", () => {
+  it("includes the root and follows links through the given blobs, and leaves out a blob that the root does not reach", () => {
     expect(linksReachedAmong(...blobsRead)).toEqual([...linksOfOuter].sort());
   });
 
-  it("end at a link that none of them is at, whatever they hold past it", () => {
+  it("leaves out a blob that the root reaches only through an object that is not given", () => {
     expect(linksReachedAmong(text, pointer)).toEqual(sortedLinksOf(outer, pointer));
   });
 });

@@ -26,7 +26,6 @@ export class Reference<T> extends BareLink {
   readonly #scope: Scope;
   #heldBlob: Blob | undefined;
 
-  /** must: `scope` gives the blob at `link`. */
   constructor(link: Link<T>, scope: Scope) {
     super(link);
     this.#scope = scope;

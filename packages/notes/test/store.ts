@@ -3,7 +3,7 @@ import type { Queryable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
-import { Tasks } from "@estoc/task";
+import { commitTaskBatch, Tasks } from "@estoc/task";
 import { type NoteObject, type NoteVersionObject, noteSchema, reviseNote, writeNote } from "../src/index.ts";
 
 export const newQueryable = () =>
@@ -14,7 +14,7 @@ export const tasksAt = (queryable: Queryable, at: number) => new Tasks(queryable
 export const noteAt = (at: number): NoteObject => encodeObject(noteSchema, { at, nonce: new Uint8Array(16) });
 
 export async function record(queryable: Queryable, note: NoteObject): Promise<void> {
-  await queryable.store.commit({ statements: [note] });
+  await commitTaskBatch({ statements: [note] }, queryable.store);
 }
 
 export async function write(queryable: Queryable, text: string, at: number): Promise<NoteObject> {

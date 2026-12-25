@@ -17,7 +17,7 @@ import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
-import { recordedWrittenObjects, writtenObjectsOf } from "@estoc/task";
+import { commitTaskBatch, recordedWrittenObjects, writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import {
   peopleFunctions,
@@ -88,7 +88,7 @@ describe("the verified signatures over links", () => {
     const noteSignature = await signatureBy(31, note);
     const imageSignature = await signatureBy(32, image);
     const queryable = await queryableHolding([noteSignature.object, imageSignature.object]);
-    await queryable.store.commit(writtenObjectsOf([noteSignature.object, imageSignature.object], 1));
+    await commitTaskBatch(writtenObjectsOf([noteSignature.object, imageSignature.object], 1), queryable.store);
     const data = await readingOf(queryable, recordedSignatures);
     expect(data).toHaveLength(2);
     expect(data).toEqual(expect.arrayContaining([rowOf(noteSignature, note), rowOf(imageSignature, image)]));
@@ -98,14 +98,14 @@ describe("the verified signatures over links", () => {
     const recordedSignature = await signatureBy(34, note);
     const unrecordedSignature = await signatureBy(35, note);
     const queryable = await queryableHolding([recordedSignature.object, unrecordedSignature.object]);
-    await queryable.store.commit(writtenObjectsOf([recordedSignature.object], 1));
+    await commitTaskBatch(writtenObjectsOf([recordedSignature.object], 1), queryable.store);
     expect(await readingOf(queryable, recordedSignatures)).toEqual([rowOf(recordedSignature, note)]);
   });
 
   it("hold none of what the links give that is not a Signature", async () => {
     const recordedSignature = await signatureBy(36, note);
     const queryable = await queryableHolding([recordedSignature.object]);
-    await queryable.store.commit(writtenObjectsOf([note, image, recordedSignature.object], 1));
+    await commitTaskBatch(writtenObjectsOf([note, image, recordedSignature.object], 1), queryable.store);
     expect(await readingOf(queryable, recordedSignatures)).toEqual([rowOf(recordedSignature, note)]);
   });
 
@@ -113,13 +113,13 @@ describe("the verified signatures over links", () => {
     const imageSignature = await signatureBy(33, image);
     const retargetedSignature = retargeted(imageSignature, note);
     const queryable = await queryableHolding([retargetedSignature]);
-    await queryable.store.commit(writtenObjectsOf([retargetedSignature], 1));
+    await commitTaskBatch(writtenObjectsOf([retargetedSignature], 1), queryable.store);
     expect(await readingOf(queryable, recordedSignatures)).toEqual([]);
   });
 
   it("hold none of an object given that names the schema of a Signature and does not fit it", async () => {
     const queryable = await queryableHolding([misfitSignature]);
-    await queryable.store.commit(writtenObjectsOf([misfitSignature], 1));
+    await commitTaskBatch(writtenObjectsOf([misfitSignature], 1), queryable.store);
     expect(await readingOf(queryable, recordedSignatures)).toEqual([]);
   });
 });
@@ -139,7 +139,7 @@ describe("the verified signatures of a schema", () => {
     const recordedSignature = await signatureBy(40, note);
     const unrecordedSignature = await signatureBy(41, note);
     const queryable = await queryableHolding([recordedSignature.object, unrecordedSignature.object]);
-    await queryable.store.commit(writtenObjectsOf([recordedSignature.object], 1));
+    await commitTaskBatch(writtenObjectsOf([recordedSignature.object], 1), queryable.store);
     const recordedNoteSignatures = verifiedSignaturesOf(noteSchema, recordedWrittenObjects.blobsLinkedAt("object"));
     expect(await readingOf(queryable, recordedNoteSignatures)).toEqual([rowOf(recordedSignature, note)]);
   });

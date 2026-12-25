@@ -1,18 +1,57 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { type Blob, encodeObject, Reference, schemaRoot } from "@estoc/object";
-import { QueryableSnapshot, recordedStatements } from "@estoc/query";
+import { type Blob, Closure, decodeBlob, encodeObject, Reference, schemaRoot } from "@estoc/object";
+import { QueryableSnapshot, recordedStatements, recordOf } from "@estoc/query";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table";
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
+import { commitTaskBatch, sendableBlobs } from "../src/index.ts";
 import { receiveBundle, tasksAt } from "./tasks.ts";
 
 const keySchema = schema("Key", { name: string(), secret: link() });
 const secretOf = (...bytes: number[]) => encodeObject(secretSchema, { bytes: Uint8Array.from(bytes) });
 const keyTo = (secret: Blob, name: string) => encodeObject(keySchema, { name, secret: Reference.fromBlob(secret) });
 const recordedKeys = rowsOverObjects(recordedStatements, keySchema, keySchema, ({ data }) => [data]);
+
+describe("sendableBlobs", () => {
+  it("throws at a Secret among the blobs, and names it", () => {
+    const secret = secretOf(7);
+    const key = keyTo(secret, "a");
+    expect(() => [...sendableBlobs([key, secret, keySchema, schemaRoot])]).toThrow(
+      `${secret.link} is a Secret, which is not sent`,
+    );
+  });
+
+  it("throws at a Secret that a store gives", async () => {
+    const store = new Store(new BlobsBackend(memoryDatabase()));
+    const secret = secretOf(7);
+    await store.commit({ roots: [keyTo(secret, "a")] });
+    const secretGiven = await store.get(secret.link);
+    assert.exists(secretGiven);
+    expect(() => [...sendableBlobs([secretGiven])]).toThrow(`${secret.link} is a Secret, which is not sent`);
+  });
+
+  it("gives an object that links to a Secret, the schema of Secrets, and what is no object", () => {
+    const key = keyTo(secretOf(7), "a");
+    const image = decodeBlob(new TextEncoder().encode("an image"));
+    const blobs = [key, keySchema, secretSchema, schemaRoot, image];
+    expect([...sendableBlobs(blobs)]).toEqual(blobs);
+    expect(image.link).not.toBe(secretSchema.link);
+  });
+});
+
+describe("a store that a statement which links to a Secret is recorded in", () => {
+  it("holds the Secret in the closure of the Record of the statement", async () => {
+    const store = new Store(new BlobsBackend(memoryDatabase()));
+    const secret = secretOf(7);
+    const key = keyTo(secret, "a");
+    await commitTaskBatch({ statements: [key] }, store);
+    const record = await (await store.snapshot()).readObject(recordOf(key).link);
+    expect([...(await Closure.readFrom(record)).blobs.keys()]).toEqual(expect.arrayContaining([key.link, secret.link]));
+  });
+});
 
 describe("ReceiveBundleTask", () => {
   it("keeps a bundle that holds a Secret and what links to it, which records no key", async () => {

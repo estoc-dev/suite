@@ -2,8 +2,8 @@ import { type Blob, type DataObject, DecodedObject, encodeObject, Reference, typ
 import { link, schema } from "@estoc/schema";
 
 /**
- * must: anyone can encode an object of this schema, so a Record counts only for where it is: a store
- * writes the Records it encodes itself and no other.
+ * must: anyone can encode an object of this schema, so a Record counts only where it is among the roots of
+ * a store, and what commits to a store gives one as a root only to record the statement it links to.
  */
 export const recordSchema = schema("Record", { object: link<TaggedObject>() });
 

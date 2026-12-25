@@ -5,7 +5,7 @@ import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
-import { writtenObjectsOf } from "@estoc/task";
+import { commitTaskBatch, writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import {
   honoredSignaturesAmong,
@@ -68,7 +68,7 @@ async function queryableHolding(...arrivals: readonly (readonly [HeldObject, num
   const queryable = emptyQueryable();
   for (const [held, at] of arrivals) {
     await write(queryable, held);
-    await queryable.store.commit(writtenObjectsOf([objectOf(held)], at));
+    await commitTaskBatch(writtenObjectsOf([objectOf(held)], at), queryable.store);
   }
   return queryable;
 }
@@ -184,7 +184,7 @@ describe("the signatures honored as of when each came, among verified ones", () 
     const queryable = await queryableHolding([first, 1], [signature, 5], [second, 9]);
     expect(await signaturesIn(queryable)).toEqual([signature.link]);
     await write(queryable, third);
-    await queryable.store.commit(writtenObjectsOf([third.object], 12));
+    await commitTaskBatch(writtenObjectsOf([third.object], 12), queryable.store);
     expect(await signaturesIn(queryable)).toEqual([signature.link]);
   });
 

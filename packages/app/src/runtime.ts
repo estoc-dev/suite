@@ -22,8 +22,8 @@ import {
   QueryableSnapshot,
   type Rows,
 } from "@estoc/query";
-import { type Store, sendableBlobs } from "@estoc/store";
-import { Tasks } from "@estoc/task";
+import type { Store } from "@estoc/store";
+import { sendableBlobs, Tasks } from "@estoc/task";
 import type { ListedAction } from "./action.ts";
 import type { App } from "./app.ts";
 import {

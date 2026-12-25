@@ -14,15 +14,15 @@ import {
   TaggedObject,
   type ValueMap,
 } from "@estoc/object";
-import { ascending, QueryableSnapshot, recordedStatements } from "@estoc/query";
+import { ascending, QueryableSnapshot, recordedStatements, recordSchema } from "@estoc/query";
 import { integer, link, optional, schema, string } from "@estoc/schema";
-import { BlobsBackend, RefusedBatch, recordSchema, Store } from "@estoc/store";
+import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table";
 import { describe, expect, it } from "vitest";
 import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { inboundSchema, ReceiveBundleTask } from "../src/index.ts";
+import { commitTaskBatch, inboundSchema, ReceiveBundleTask } from "../src/index.ts";
 import { readingOf, receiveBundle, tasksAt } from "./tasks.ts";
 
 const noBlobs: Scope = { get: async () => undefined };
@@ -170,7 +170,7 @@ describe("ReceiveBundleTask", () => {
         ...(await Closure.readFrom(await reading.readObject(heldNote.link))).blobs.keys(),
       ]),
     );
-    await queryable.store.commit(batch ?? {});
+    await commitTaskBatch(batch ?? {}, queryable.store);
     const snapshot = await queryable.store.snapshot();
     expect([...(await Closure.readFrom(await snapshot.readObject(output.link))).blobs.keys()].sort()).toEqual(links);
   });
@@ -184,7 +184,7 @@ describe("ReceiveBundleTask", () => {
     const bundle = decodeBundle(encodeBundle(pointer.link, (await Closure.readFrom(pointer)).blobs.values()));
     await expect(receive(bundle, 1000)).rejects.toThrow(RefusedBatch);
     expect(await recordedStatementsIn(queryable)).toEqual([]);
-    await queryable.store.commit({ statements: [note] });
+    await commitTaskBatch({ statements: [note] }, queryable.store);
     const inbound = await receive(bundle, 1001);
     expect(await queryable.store.get(pointer.link)).toMatchObject({ bytes: pointer.bytes });
     expect(await recordedStatementsIn(queryable)).toEqual([note.link, inbound.link].sort());

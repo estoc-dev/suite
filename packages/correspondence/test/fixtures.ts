@@ -7,7 +7,7 @@ import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
-import { Tasks } from "@estoc/task";
+import { commitTaskBatch, Tasks } from "@estoc/task";
 import { receiveObject } from "../../task/test/tasks.ts";
 import { cardSchema, contactSchema, contacts, givenCards, messages, writtenCards } from "../src/index.ts";
 
@@ -47,7 +47,8 @@ export async function queryableHolding(...held: readonly HeldObject[]): Promise<
   return queryable;
 }
 
-export const recordSecretKey = (store: Store, { object }: SecretKey) => store.commit({ statements: [object] });
+export const recordSecretKey = (store: Store, { object }: SecretKey) =>
+  commitTaskBatch({ statements: [object] }, store);
 
 export async function receive(held: HeldObject, queryable: Queryable, at?: number) {
   return receiveObject(tasksOver(queryable, at), objectOf(held));

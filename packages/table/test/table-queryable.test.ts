@@ -23,9 +23,11 @@ import {
   QueryableSnapshot,
   type Rows,
   recordedStatements,
+  recordOf,
+  recordSchema,
 } from "@estoc/query";
 import { integer, link, schema, string } from "@estoc/schema";
-import { BlobsBackend, recordSchema, type Snapshot, type SqliteStore, Store } from "@estoc/store";
+import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { quoted, readText, runOn, sql } from "@estoc/store/sqlite";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
@@ -54,7 +56,8 @@ const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase())
 
 const hold = (store: Store, ...writtenObjects: readonly DataObject[]) => store.commit({ roots: writtenObjects });
 
-const record = (store: Store, ...writtenObjects: readonly DataObject[]) => store.commit({ statements: writtenObjects });
+const record = (store: Store, ...writtenObjects: readonly DataObject[]) =>
+  store.commit({ roots: writtenObjects.map(recordOf) });
 
 const tablesKeptOn = ({ connection }: SqliteStore) =>
   runOn(connection, sql`SELECT name FROM tables.sqlite_schema WHERE type = 'table' AND name <> 'filled'`).map(
@@ -113,7 +116,7 @@ describe("the rows a table queryable reads", () => {
 
     const readsOf = async (functions?: FunctionTable) => {
       const store = newStore();
-      await store.commit({ statements: namedObjects });
+      await record(store, ...namedObjects);
       return new QueryableSnapshot(new TableQueryable(store, memoryDatabase(), functions), await store.snapshot());
     };
 

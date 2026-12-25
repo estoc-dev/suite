@@ -8,7 +8,7 @@ import { assert, describe, expect, it } from "vitest";
 import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { recordedWrittenObjects, writtenObjectsOf } from "../src/index.ts";
+import { commitTaskBatch, recordedWrittenObjects, writtenObjectsOf } from "../src/index.ts";
 
 const noteSchema = schema("Note", { text: string() });
 const replySchema = schema("Reply", { text: string(), inReplyTo: link() });
@@ -32,9 +32,12 @@ async function receive(queryable: Queryable, file: Uint8Array) {
   const root = decodeBundle(file).rootOver(await queryable.store.snapshot());
   await queryable.store.commit({ roots: [root] });
   const receivedStatement = encodeObject(receivedSchema, { bundle: Reference.fromBlob(root) });
-  await queryable.store.commit({
-    statements: [receivedStatement],
-  });
+  await commitTaskBatch(
+    {
+      statements: [receivedStatement],
+    },
+    queryable.store,
+  );
   return receivedStatement;
 }
 
@@ -105,7 +108,7 @@ describe("an object slipped into a bundle", () => {
     const bob = newQueryable();
     const contact = encodeObject(contactSchema, { name: "Alice" });
     await bob.store.commit({ roots: [contact] });
-    await bob.store.commit(writtenObjectsOf([contact], Date.now()));
+    await commitTaskBatch(writtenObjectsOf([contact], Date.now()), bob.store);
 
     const slippedContact = encodeObject(contactSchema, { name: "Mallory, a friend of Bob's" });
     const reply = replyTo(slippedContact, "a friend of yours");

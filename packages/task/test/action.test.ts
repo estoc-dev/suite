@@ -12,7 +12,7 @@ import {
 } from "@estoc/object";
 import { ascending, heldBlobs, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { array, integer, link, schema, string } from "@estoc/schema";
-import { type Batch, BlobsBackend, joinedBatch, RefusedBatch, Store } from "@estoc/store";
+import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table";
 import { assert, describe, expect, it, test } from "vitest";
 import { functionsMade } from "../../query/test/functions.ts";
@@ -20,7 +20,9 @@ import { heldLinksIn, recordedStatementsIn } from "../../query/test/links-read.t
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
   actionOver,
+  joinedBatch,
   type Task,
+  type TaskBatch,
   Tasks,
   unboundActionOver,
   writtenObjectSchema,
@@ -50,7 +52,7 @@ const OtherRealmPromise: PromiseConstructor = runInNewContext("Promise");
 
 const noBatchAfterAnswer = "a task run after the action answered proposes no batch";
 
-const taskProposing = (batch: Batch): Task<void> => ({ outcomeAt: async () => ({ output: undefined, batch }) });
+const taskProposing = (batch: TaskBatch): Task<void> => ({ outcomeAt: async () => ({ output: undefined, batch }) });
 
 const taskRecordingWrittenObject = (object: Link<unknown>, at: number): Task<void> => ({
   outcomeAt: async (reading) => ({
@@ -59,7 +61,7 @@ const taskRecordingWrittenObject = (object: Link<unknown>, at: number): Task<voi
   }),
 });
 
-const addingBatch = (name: string): Batch => ({
+const addingBatch = (name: string): TaskBatch => ({
   roots: [card(name)],
 });
 

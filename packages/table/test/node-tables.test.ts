@@ -7,6 +7,7 @@ import {
   heldBlobs,
   type Rows,
   recordedStatements,
+  recordOf,
   roots,
 } from "@estoc/query";
 import { integer, link, schema } from "@estoc/schema";
@@ -40,7 +41,7 @@ const hold = async (store: Store, ...writtenNotes: readonly Note[]): Promise<Sna
   store.snapshotAt(await store.commit({ roots: writtenNotes }));
 
 const record = async (store: Store, ...statedNotes: readonly Note[]): Promise<Snapshot> =>
-  store.snapshotAt(await store.commit({ statements: statedNotes }));
+  store.snapshotAt(await store.commit({ roots: statedNotes.map(recordOf) }));
 
 const latestNoteOf = (group: Rows<typeof note>) =>
   group

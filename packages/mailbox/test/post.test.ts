@@ -13,12 +13,12 @@ import {
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
-import { type Queryable, QueryableSnapshot, recordedStatements } from "@estoc/query";
+import { type Queryable, QueryableSnapshot, recordedStatements, recordSchema } from "@estoc/query";
 import { link, schema, secretSchema, string } from "@estoc/schema";
-import { BlobsBackend, RefusedBatch, recordSchema, Store } from "@estoc/store";
+import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
-import { inboundSchema, Tasks } from "@estoc/task";
+import { commitTaskBatch, inboundSchema, Tasks } from "@estoc/task";
 import { assert, describe, expect, expectTypeOf, it } from "vitest";
 import { publish, readClosureBlobs } from "../../identity/test/fixtures.ts";
 import { httpTransport } from "../src/http.ts";
@@ -437,7 +437,7 @@ describe("an inbox", () => {
       ),
       secret: Reference.fromBlob(secret),
     });
-    await queryable.store.commit({ statements: [wrong] });
+    await commitTaskBatch({ statements: [wrong] }, queryable.store);
     await expect(post.inbox(wrong.link)).rejects.toThrow(`${inbox.mailbox} names another key than ${wrong.link} holds`);
   });
 

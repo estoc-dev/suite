@@ -1,7 +1,8 @@
 import type { Blob, Link, TaggedObject } from "@estoc/object";
 import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import type { UnixMilliseconds } from "@estoc/schema";
-import type { Batch, Snapshot } from "@estoc/store";
+import type { Snapshot } from "@estoc/store";
+import { commitTaskBatch, type TaskBatch } from "./batch.ts";
 
 export interface Reading extends Pick<QueryableSnapshot, "revision" | "rowsOf" | "rowCountOf" | "rowsInOrderOf"> {
   readonly at: UnixMilliseconds;
@@ -12,7 +13,7 @@ export interface Reading extends Pick<QueryableSnapshot, "revision" | "rowsOf" |
 
 export interface TaskOutcome<O> {
   readonly output: O;
-  readonly batch?: Batch | undefined;
+  readonly batch?: TaskBatch | undefined;
 }
 
 /** must: run only a task you trust with the store. Beyond the reading, it can use whatever it was made with. */
@@ -89,7 +90,7 @@ class StoreTasks implements Tasks {
 
   async run<O>(task: Task<O>): Promise<Awaited<O>> {
     const { output, batch } = await settledOutcomeOf(task, await this.reading());
-    if (batch !== undefined) this.#tellRevision(await this.#queryable.store.commit(batch));
+    if (batch !== undefined) this.#tellRevision(await commitTaskBatch(batch, this.#queryable.store));
     return output;
   }
 }

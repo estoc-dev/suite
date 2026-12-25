@@ -1,6 +1,5 @@
 import { type CurveScheme, identityKit, type SignedIdentity } from "@estoc/identity";
-import { joinedBatch } from "@estoc/store";
-import { type Reading, type Task, type TaskOutcome, writtenObjectsOf } from "@estoc/task";
+import { joinedBatch, type Reading, type Task, type TaskOutcome, writtenObjectsOf } from "@estoc/task";
 
 export class CreateIdentityTask implements Task<SignedIdentity> {
   readonly #scheme: CurveScheme;

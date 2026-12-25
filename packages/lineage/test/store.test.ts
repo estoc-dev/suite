@@ -12,7 +12,7 @@ import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
-import { recordedWrittenObjects, writtenObjectsOf } from "@estoc/task";
+import { commitTaskBatch, recordedWrittenObjects, writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { Lineage, type LineageNodeObject, lineageNodeSchema, readLineage, SchemaLineage } from "../src/index.ts";
 
@@ -53,7 +53,7 @@ const newQueryable = (...functions: readonly NamedFunction<SchemaObject>[]) =>
 async function recordHeads(queryable: Queryable, ...chains: readonly Lineage[]) {
   const heads = chains.map(({ object }) => object);
   await queryable.store.commit({ roots: heads });
-  await queryable.store.commit(writtenObjectsOf(heads, Date.now()));
+  await commitTaskBatch(writtenObjectsOf(heads, Date.now()), queryable.store);
 }
 
 async function readHeads(
@@ -134,7 +134,7 @@ describe("an index that reads by a schema lineage", () => {
     const untitledObject = encodeObject(note, { text: "untitled" });
     const titledObject = encodeObject(titledNote, { title: "Greeting", body: "titled" });
     await queryable.store.commit({ roots: [untitledObject, titledObject] });
-    await queryable.store.commit(writtenObjectsOf([untitledObject, titledObject], Date.now()));
+    await commitTaskBatch(writtenObjectsOf([untitledObject, titledObject], Date.now()), queryable.store);
     const titledNotes = writtenObjects.rowsOfFunction(titledNotesOfObject);
     const rows: DataOf<typeof titledRowSchema>[] = [];
     for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(

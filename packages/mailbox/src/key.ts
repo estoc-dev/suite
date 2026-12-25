@@ -1,7 +1,7 @@
 import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
 import { type Closure, type DataObject, encodeObject } from "@estoc/object";
 import { secretSchema } from "@estoc/schema";
-import { sendableBlobs } from "@estoc/store";
+import { sendableBlobs } from "@estoc/task";
 import { Aes128Gcm, CipherSuite, DhkemX25519HkdfSha256, HkdfSha256 } from "@hpke/core";
 import { equalBytes } from "@noble/curves/utils.js";
 import { base64urlnopad } from "@scure/base";

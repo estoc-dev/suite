@@ -1,6 +1,6 @@
 import { signedIdentitySchema } from "@estoc/identity";
 import { DataObject, decodeBlob, encodeObject, objectFitting, Reference, type TaggedObject } from "@estoc/object";
-import { writtenObjectSchema, writtenObjectsOf } from "@estoc/task";
+import { commitTaskBatch, writtenObjectSchema, writtenObjectsOf } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
 import { messageSchema, writeMessage } from "../src/index.ts";
@@ -73,7 +73,7 @@ describe("Write Message", () => {
   it("writes no message of a body that is not an object", async () => {
     const { alice, bob } = await aliceWithContactBob();
     const bytes = decodeBlob(new Uint8Array([1, 2, 3]));
-    await alice.queryable.store.commit(writtenObjectsOf([bytes], 0));
+    await commitTaskBatch(writtenObjectsOf([bytes], 0), alice.queryable.store);
     const request = encodeObject(writeMessage.requestSchema, {
       ...writeRequestOf(alice, bob, alice.card).data,
       // biome-ignore lint/nursery/noUnsafeTypeAssertion: a request written elsewhere can link under body to a blob that is no object.

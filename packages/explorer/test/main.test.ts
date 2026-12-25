@@ -24,7 +24,7 @@ import {
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase, nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
-import { earliestArrivals, Tasks, writtenObjectsOf } from "@estoc/task";
+import { commitTaskBatch, earliestArrivals, Tasks, writtenObjectsOf } from "@estoc/task";
 import { socketChannel } from "@estoc/websocket";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket } from "ws";
@@ -98,11 +98,11 @@ async function writeSignedNote(database: string) {
   const backend = new BlobsBackend(nodeDatabase(database));
   try {
     const store = new Store(backend);
-    await store.commit({ statements: [agentKey.object] });
+    await commitTaskBatch({ statements: [agentKey.object] }, store);
     await store.commit({ roots: [note] });
-    await store.commit(writtenObjectsOf([note], 2));
+    await commitTaskBatch(writtenObjectsOf([note], 2), store);
     await store.commit({ roots: [signature.object] });
-    await store.commit(writtenObjectsOf([signature.object], 3));
+    await commitTaskBatch(writtenObjectsOf([signature.object], 3), store);
   } finally {
     backend.close();
   }

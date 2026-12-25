@@ -351,9 +351,6 @@ importers:
       '@estoc/schema':
         specifier: workspace:*
         version: link:../schema
-      '@estoc/store':
-        specifier: workspace:*
-        version: link:../store
       '@estoc/task':
         specifier: workspace:*
         version: link:../task
@@ -361,6 +358,9 @@ importers:
       '@estoc/app':
         specifier: workspace:*
         version: link:../app
+      '@estoc/store':
+        specifier: workspace:*
+        version: link:../store
       '@estoc/table':
         specifier: workspace:*
         version: link:../table
@@ -660,13 +660,13 @@ importers:
       '@estoc/schema':
         specifier: workspace:*
         version: link:../schema
-      '@estoc/store':
-        specifier: workspace:*
-        version: link:../store
       '@estoc/task':
         specifier: workspace:*
         version: link:../task
     devDependencies:
+      '@estoc/store':
+        specifier: workspace:*
+        version: link:../store
       '@estoc/table':
         specifier: workspace:*
         version: link:../table

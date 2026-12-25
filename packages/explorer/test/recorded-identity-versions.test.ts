@@ -1,7 +1,7 @@
 import { ed25519, identityKit, SigningText, SoftwareSigner } from "@estoc/identity";
 import { type Blob, DecodedObject, ObjectValue, objectFormat, Reference, type TaggedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
-import { writtenObjectsOf } from "@estoc/task";
+import { commitTaskBatch, writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { publish } from "../../identity/test/fixtures.ts";
 import { objectLinkingTo } from "../../people/test/fixtures.ts";
@@ -17,7 +17,7 @@ async function queryableRecording(
 ): Promise<Queryable> {
   const queryable = memoryQueryable();
   await queryable.store.commit({ roots });
-  await queryable.store.commit(writtenObjectsOf(recordedObjects, 1));
+  await commitTaskBatch(writtenObjectsOf(recordedObjects, 1), queryable.store);
   return queryable;
 }
 

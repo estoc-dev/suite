@@ -23,7 +23,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { array, boolean, bytes, integer, link, optional, schema, set, string } from "@estoc/schema";
-import { type Batch, BlobsBackend, recordSchema, type Snapshot, type SqliteStore, Store } from "@estoc/store";
+import { type Batch, BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { assert, describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
@@ -50,6 +50,8 @@ import {
   type Rows,
   readCollection,
   recordedStatements,
+  recordOf,
+  recordSchema,
   roots,
   rowsInIndexOrder,
   type SnapshotReads,
@@ -206,7 +208,7 @@ const misfitOf = (namedSchema: SchemaObject, data: ValueMap) =>
 
 const hold = (store: Store, ...written: readonly TaggedObject[]) => store.commit({ roots: written });
 
-const record = (store: Store, ...written: readonly DataObject[]) => store.commit({ statements: written });
+const record = (store: Store, ...written: readonly DataObject[]) => store.commit({ roots: written.map(recordOf) });
 
 const linksOf = (rows: readonly RowReference[]) => rows.map(({ link }) => link);
 
@@ -658,13 +660,13 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     const pointers = heldBlobs.rowsOf(pointer);
     const inner = encodeObject(pointer, { name: "inner", to: Reference.fromBlob(utf8("plain")) });
     const outer = encodeObject(pointer, { name: "outer", to: Reference.fromBlob(inner) });
-    const recordOfInner = encodeObject(recordSchema, { object: Reference.fromBlob(inner) });
+    const recordOfInner = recordOf(inner);
     const batches: readonly Batch[] = [
       { roots: [outer] },
       { roots: [inner] },
       { roots: [inner] },
-      { statements: [inner] },
-      { statements: [inner] },
+      { roots: [recordOfInner] },
+      { roots: [recordOfInner] },
     ];
     const rootsMadeAtEachRevision: readonly (readonly TaggedObject[])[] = [[], [outer], [inner], [recordOfInner]];
 
@@ -772,7 +774,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       const queryable = queryableOn(store);
       await store.commit({ roots: [outer] });
       const [recordRevision, rootRevision] = [
-        await store.commit({ statements: [inner] }),
+        await store.commit({ roots: [recordOfInner] }),
         await store.commit({ roots: [inner] }),
       ];
       const rootRowsRecorded = [rootRowOf(outer, 1), rootRowOf(recordOfInner, recordRevision)];
@@ -789,7 +791,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       );
     });
 
-    it("hold each Record that the store wrote, so the statements recorded are what the Records held link to: none of an object given as a root, and it from the revision that recorded it", async () => {
+    it("hold each Record that the store holds, each given as a root, so the statements recorded are what the Records held link to: none of an object given as a root, and it from the revision that recorded it", async () => {
       const store = newStore();
       const queryable = queryableOn(store);
       const heldRecords = heldBlobs.rowsOf(recordSchema);

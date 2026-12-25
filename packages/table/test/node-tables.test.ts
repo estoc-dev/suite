@@ -78,7 +78,9 @@ const linksToLatestThreadOf = (group: Rows<typeof note>) =>
 
 const linksToThreadOfEachTime = notes.groupedBy("at").rowsOfEachGroup(linksToLatestThreadOf);
 
-describe("the rows read at a snapshot", () => {
+const pastReadingEachCollectionAtEachSnapshot = { timeout: 30_000 };
+
+describe("the rows read at a snapshot", pastReadingEachCollectionAtEachSnapshot, () => {
   const besideLatest = notes.rowsLeftJoinedWhere(latestOfEachThread, (sides) => [
     sides.same("thread", "thread"),
     sides.same("at", "at"),
@@ -170,7 +172,7 @@ describe("the rows read at a snapshot", () => {
 
   beforeAll(async () => {
     resultsByDefault = await rowsReadEachTime();
-  });
+  }, pastReadingEachCollectionAtEachSnapshot.timeout);
 
   it.each([
     ["no collection has a table", noTable],

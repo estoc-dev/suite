@@ -17,11 +17,12 @@
     "@estoc/people": "workspace:*",
     "@estoc/query": "workspace:*",
     "@estoc/schema": "workspace:*",
-    "@estoc/store": "workspace:*",
     "@estoc/task": "workspace:*"
   },
   "devDependencies": {
     "@estoc/app": "workspace:*",
+    "@estoc/record": "workspace:*",
+    "@estoc/store": "workspace:*",
     "@estoc/table": "workspace:*",
     "@types/node": "^26.6.2",
     "typescript": "~7.0.0",

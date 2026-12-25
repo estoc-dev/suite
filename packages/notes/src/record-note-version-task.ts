@@ -14,6 +14,6 @@ export class RecordNoteVersionTask implements Task<NoteVersionObject> {
   async outcomeAt(reading: Reading): Promise<TaskOutcome<NoteVersionObject>> {
     const note = new DataObject(await reading.readObject(this.#note), noteSchema);
     const version = noteVersionOf(note, this.#text, reading.at);
-    return { output: version, batch: { statements: [version] } };
+    return { output: version, batch: { roots: [version] } };
   }
 }

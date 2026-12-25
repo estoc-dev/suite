@@ -1,8 +1,9 @@
 import { encodeMarkdownBody, postSchema } from "@estoc/blog";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { type DataObject, decodeBlob, encodeObject, Reference } from "@estoc/object";
+import { RecordStore } from "@estoc/record";
 import { link, schema, string } from "@estoc/schema";
-import { BlobsBackend, joinedBatch, Store } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { writtenObjectsOf } from "@estoc/task";
 
@@ -18,13 +19,13 @@ if (database === undefined || rest.length > 0) {
 } else {
   const backend = new BlobsBackend(nodeDatabase(database));
   try {
-    await writeSample(new Store(backend));
+    await writeSample(new RecordStore(new Store(backend)));
   } finally {
     backend.close();
   }
 }
 
-async function writePost(store: Store, day: number, text: string): Promise<DataObject> {
+async function writePost(store: RecordStore, day: number, text: string): Promise<DataObject> {
   const at = firstDay + day * DAY;
   const body = encodeMarkdownBody(text);
   const post = encodeObject(postSchema, {
@@ -32,11 +33,11 @@ async function writePost(store: Store, day: number, text: string): Promise<DataO
     publishedOn: new Date(at).toISOString().slice(0, 10),
     body: Reference.fromBlob(body),
   });
-  await store.commit(joinedBatch({ roots: [post] }, writtenObjectsOf([post], at)));
+  await store.commit({ roots: writtenObjectsOf([post], at) });
   return post;
 }
 
-async function writeSample(store: Store): Promise<void> {
+async function writeSample(store: RecordStore): Promise<void> {
   for (let day = 0; day < 120; day++) await writePost(store, day, `Written on day ${day + 1}.\n\n- one\n- two`);
   const longPost = await writePost(
     store,
@@ -49,19 +50,17 @@ async function writeSample(store: Store): Promise<void> {
     ),
   );
   const photo = encodeObject(photoSchema, { caption: "A circle", image: Reference.fromBlob(image) });
-  await store.commit(joinedBatch({ roots: [photo] }, writtenObjectsOf([photo], firstDay + 121 * DAY)));
+  await store.commit({ roots: writtenObjectsOf([photo], firstDay + 121 * DAY) });
 
   const { identities, secretKeys, signatures, signedIdentities } = identityKit;
   const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
   // why: recorded as the Generate Key action records a key, from a secret fixed here since the action
   // draws another each run.
   const agentKey = secretKeys.encode(ed25519, new Uint8Array(32).fill(2));
-  await store.commit({ statements: [agentKey.object] });
+  await store.commit({ roots: [agentKey.object] });
   const agent = agentKey.signer;
   const identity = identities.encode(root.publicKey, { agents: [agent.publicKey], at: firstDay });
   const signedIdentity = await signedIdentities.sign(identity, root);
   const signature = await signatures.sign(longPost, agent, signedIdentity);
-  await store.commit(
-    joinedBatch({ roots: [signature.object] }, writtenObjectsOf([signature.object], firstDay + 122 * DAY)),
-  );
+  await store.commit({ roots: writtenObjectsOf([signature.object], firstDay + 122 * DAY) });
 }

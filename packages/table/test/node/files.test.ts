@@ -6,7 +6,7 @@ import { Worker } from "node:worker_threads";
 import { encodeObject } from "@estoc/object";
 import { ascending, heldBlobs, QueryableSnapshot, rowsInIndexOrder } from "@estoc/query";
 import { integer, schema } from "@estoc/schema";
-import { BlobsBackend, type Snapshot, Store } from "@estoc/store";
+import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { TableQueryable } from "../../src/index.ts";
@@ -43,7 +43,7 @@ function openUntilFinishedIn(folder: string) {
   return connection;
 }
 
-const write = (store: Store, ...ats: readonly number[]) => store.commit({ roots: ats.map(entryAt) });
+const write = (store: SqliteStore, ...ats: readonly number[]) => store.commit({ roots: ats.map(entryAt) });
 
 /** why: on another thread, as what waits for the write holds the one it is on. */
 async function startWritingElsewhere(folder: string): Promise<void> {

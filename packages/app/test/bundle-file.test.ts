@@ -16,7 +16,8 @@ import type { Queryable } from "@estoc/query";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { inboundSchema, Tasks } from "@estoc/task";
 import { describe, expect, it } from "vitest";
-import { recordedStatementsIn } from "../../query/test/links-read.ts";
+import { rootLinksIn } from "../../query/test/links-read.ts";
+import { wrappedStoreOf } from "../../record/test/stores.ts";
 import { listedAction, receiveBundleFile } from "../src/index.ts";
 import {
   appListing,
@@ -40,7 +41,7 @@ describe("a client of a runtime", () => {
   it("reads the bundle file of a root as that root with the blobs of its closure, and no other blob that the store holds", async () => {
     const queryable = await queryableOfNote();
     const plainNote = encodeObject(noteSchema, { text: "with no image" });
-    await queryable.store.commit({ roots: [plainNote] });
+    await wrappedStoreOf(queryable.store).commit({ roots: [plainNote] });
 
     const client = clientOf(queryable);
     const bundle = decodeBundle(await client.bundleFileOf(await readStoreObject(client, plainNote.link, noteSchema)));
@@ -89,7 +90,7 @@ describe("a client of a runtime", () => {
     const secret = encodeObject(secretSchema, { bytes: new Uint8Array(32).fill(1) });
     const keeper = encodeObject(noteSchema, { text: "links to a secret", image: Reference.fromBlob(secret) });
     const queryable = emptyQueryable();
-    await queryable.store.commit({ roots: [keeper] });
+    await wrappedStoreOf(queryable.store).commit({ roots: [keeper] });
 
     const client = clientOf(queryable);
     await expect(client.bundleFileOf(await readStoreObject(client, keeper.link, noteSchema))).rejects.toThrow(
@@ -114,8 +115,8 @@ describe("Receive Bundle File", () => {
       inboundSchema,
     );
     expect(inbound.data).toEqual({ bundle: Reference.fromBlob(note), at: 7_000 });
-    expect(commits).toEqual([note.link, inbound.link]);
-    expect(await recordedStatementsIn(queryable)).toEqual([inbound.link]);
+    expect(commits).toEqual([inbound.link]);
+    expect(await rootLinksIn(queryable)).toEqual([inbound.link]);
     expect(
       sortedLinksOf(
         (await Closure.readFrom(await (await queryable.store.snapshot()).readObject(note.link))).blobs.values(),
@@ -147,7 +148,10 @@ describe("Receive Bundle File", () => {
     const tasks = new Tasks(queryable, () => 7_000);
     const tasksAfterTheNoteIsKept: Tasks = {
       reading: () => tasks.reading(),
-      run: (task) => queryable.store.commit({ roots: [note] }).then(() => tasks.run(task)),
+      run: (task) =>
+        wrappedStoreOf(queryable.store)
+          .commit({ roots: [note] })
+          .then(() => tasks.run(task)),
     };
     const laterNote = encodeObject(noteSchema, {
       text: "with the image of the store",

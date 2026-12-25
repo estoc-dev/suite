@@ -13,6 +13,7 @@
     "@estoc/bundle": "workspace:*",
     "@estoc/object": "workspace:*",
     "@estoc/query": "workspace:*",
+    "@estoc/record": "workspace:*",
     "@estoc/schema": "workspace:*",
     "@estoc/store": "workspace:*"
   },

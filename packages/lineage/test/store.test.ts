@@ -9,11 +9,12 @@ import {
 } from "@estoc/object";
 import { ascending, FunctionTable, NamedFunction, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
-import { BlobsBackend, Store } from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { recordedWrittenObjects, writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
+import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import { Lineage, type LineageNodeObject, lineageNodeSchema, readLineage, SchemaLineage } from "../src/index.ts";
 
 const note = schema("Note", { text: string() });
@@ -45,15 +46,15 @@ const headsOfItems: HeadIndex = writtenObjects.rowsOfFunction(headsOfEachItem);
 
 const newQueryable = (...functions: readonly NamedFunction<SchemaObject>[]) =>
   new TableQueryable(
-    new Store(new BlobsBackend(nodeMemoryDatabase())),
+    newRecordStore(new BlobsBackend(nodeMemoryDatabase())),
     nodeMemoryDatabase(),
     new FunctionTable([headsOfEachSeries, headsOfEachItem, ...functions]),
   );
 
 async function recordHeads(queryable: Queryable, ...chains: readonly Lineage[]) {
   const heads = chains.map(({ object }) => object);
-  await queryable.store.commit({ roots: heads });
-  await queryable.store.commit(writtenObjectsOf(heads, Date.now()));
+  await wrappedStoreOf(queryable.store).commit({ roots: heads });
+  await queryable.store.commit({ roots: writtenObjectsOf(heads, Date.now()) });
 }
 
 async function readHeads(
@@ -133,8 +134,8 @@ describe("an index that reads by a schema lineage", () => {
     await recordHeads(queryable, Lineage.startingWith(first));
     const untitledObject = encodeObject(note, { text: "untitled" });
     const titledObject = encodeObject(titledNote, { title: "Greeting", body: "titled" });
-    await queryable.store.commit({ roots: [untitledObject, titledObject] });
-    await queryable.store.commit(writtenObjectsOf([untitledObject, titledObject], Date.now()));
+    await wrappedStoreOf(queryable.store).commit({ roots: [untitledObject, titledObject] });
+    await queryable.store.commit({ roots: writtenObjectsOf([untitledObject, titledObject], Date.now()) });
     const titledNotes = writtenObjects.rowsOfFunction(titledNotesOfObject);
     const rows: DataOf<typeof titledRowSchema>[] = [];
     for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(

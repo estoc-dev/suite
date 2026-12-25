@@ -15,19 +15,21 @@ import {
   verify,
 } from "@estoc/identity";
 import { DataObject, type Link, linkOf } from "@estoc/object";
-import { BlobsBackend, Store } from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeDatabase, nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { Tasks } from "@estoc/task";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
-import { recordedStatementsIn } from "../../query/test/links-read.ts";
+import { rootLinksIn } from "../../query/test/links-read.ts";
+import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import { GenerateKeyTask, signerFor } from "../src/index.ts";
 
 const schemes = [ed25519, eip191, solanaOffchain];
 const { keys, secretKeys } = identityKit;
 const text = SigningText.fromIdentity(linkOf(new Uint8Array(32).fill(7)));
 
-const newQueryable = () => new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
+const newQueryable = () =>
+  new TableQueryable(newRecordStore(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
 
 function keysOver(queryable = newQueryable()) {
   const tasks = new Tasks(queryable, () => 0);
@@ -42,13 +44,13 @@ describe("GenerateKeyTask", () => {
     const queryable = newQueryable();
     const elsewhere = curveScheme("ed25519-elsewhere", ed25519Curve, ed25519.message);
     await expect(keysOver(queryable).generate(elsewhere)).rejects.toThrow(/not one written here/);
-    expect(await recordedStatementsIn(queryable)).toEqual([]);
+    expect(await rootLinksIn(queryable)).toEqual([]);
   });
 
   it("records the Secret Key of the key it gives, and writes the Secret with it", async () => {
     const queryable = newQueryable();
     const key = await keysOver(queryable).generate(ed25519);
-    const statements = await recordedStatementsIn(queryable);
+    const statements = await rootLinksIn(queryable);
     const [statement, ...others] = statements;
     assert.exists(statement);
     expect(others).toEqual([]);
@@ -80,12 +82,12 @@ describe("the signer for a key", () => {
     onTestFinished(() => rm(folder, { recursive: true }));
     const open = () => new BlobsBackend(nodeDatabase(join(folder, "blobs.db")));
     const first = open();
-    const storedKeys = keysOver(new TableQueryable(new Store(first), nodeMemoryDatabase()));
+    const storedKeys = keysOver(new TableQueryable(newRecordStore(first), nodeMemoryDatabase()));
     const generatedKeys = [await storedKeys.generate(ed25519), await storedKeys.generate(ed25519)];
     first.close();
     const again = open();
     onTestFinished(() => again.close());
-    const keysOpenedAgain = keysOver(new TableQueryable(new Store(again), nodeMemoryDatabase()));
+    const keysOpenedAgain = keysOver(new TableQueryable(newRecordStore(again), nodeMemoryDatabase()));
     for (const key of generatedKeys) {
       const signer = await keysOpenedAgain.signerFor(key.link);
       assert.exists(signer);
@@ -96,7 +98,7 @@ describe("the signer for a key", () => {
   it("is undefined where the Secret Key only came to the store, with its Secret", async () => {
     const queryable = newQueryable();
     const { object, key } = secretKeys.encode(ed25519, new Uint8Array(32).fill(1));
-    await queryable.store.commit({ roots: [object] });
+    await wrappedStoreOf(queryable.store).commit({ roots: [object] });
     expect(await keysOver(queryable).signerFor(key.link)).toBeUndefined();
   });
 });

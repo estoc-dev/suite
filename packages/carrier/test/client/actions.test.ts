@@ -5,7 +5,7 @@ import { AbsentBlob, DataObject, encodeObject, type Link, type Reference } from 
 import type { Queryable } from "@estoc/query";
 import { inboundSchema, Tasks, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
-import { heldLinksIn, recordedStatementsIn } from "../../../query/test/links-read.ts";
+import { heldLinksIn, rootLinksIn } from "../../../query/test/links-read.ts";
 import { fetchMailboxOffer, mailboxOfferSchema, openInbox, originSchema } from "../../src/index.ts";
 import type { Mailboxes } from "../../src/mailboxes.ts";
 import { memoryCarrier, memoryQueryable, offerAt, startCarrier, startServer, terms } from "../fixtures.ts";
@@ -60,25 +60,24 @@ describe("Fetch Mailbox Offer", () => {
     ).toEqual({ origin, ...terms });
   });
 
-  it("commits the offer it took and the Inbound of it from that origin at the time of the task that took it, and nothing else", async () => {
+  it("commits the Inbound of the offer it took from that origin at the time of the task that took it, and nothing else", async () => {
     const { origin } = await startCarrier();
     const queryable = memoryQueryable();
-    const recordedBefore = await recordedStatementsIn(queryable);
+    const recordedBefore = await rootLinksIn(queryable);
 
     const { result, commits } = await fetchMailboxOffer.perform(
       tasksOf(queryable, clock),
       encodeObject(fetchMailboxOffer.requestSchema, { origin }),
     );
-    expect(commits).toHaveLength(2);
-    const [bundle, inbound] = commits;
-    expect(bundle).toBe(result.data.mailboxOffer.link);
+    expect(commits).toHaveLength(1);
+    const [inbound] = commits;
     const { via, ...received } = await inboundAt(queryable, inbound);
     expect(received).toEqual({ bundle: result.data.mailboxOffer, at: 9_000 });
     assert.exists(via);
     expect(new DataObject(await (await queryable.store.snapshot()).readObject(via.link), originSchema).data).toEqual({
       origin,
     });
-    expect(await recordedStatementsIn(queryable)).toEqual([...recordedBefore, inbound].sort());
+    expect(await rootLinksIn(queryable)).toEqual([...recordedBefore, inbound].sort());
   });
 
   it.each([
@@ -144,7 +143,7 @@ describe("Open Inbox", () => {
 
   it("commits the Mailbox Key and the Written Object of the mailbox, and nothing else", async () => {
     const { queryable, offer } = await clientAtCarrier();
-    const recordedBefore = await recordedStatementsIn(queryable);
+    const recordedBefore = await rootLinksIn(queryable);
 
     const { result, commits } = await openInbox.perform(
       tasksOf(queryable, clock),
@@ -160,7 +159,7 @@ describe("Open Inbox", () => {
       object: { link: result.data.mailbox.link },
       at: 9_000,
     });
-    expect(await recordedStatementsIn(queryable)).toEqual([...recordedBefore, ...commits].sort());
+    expect(await rootLinksIn(queryable)).toEqual([...recordedBefore, ...commits].sort());
   });
 
   it("says that its offer takes a Mailbox offer", () => {

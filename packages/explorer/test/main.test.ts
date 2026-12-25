@@ -29,7 +29,8 @@ import { socketChannel } from "@estoc/websocket";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket } from "ws";
 import { startCarrier } from "../../carrier/test/fixtures.ts";
-import { recordedStatementsIn } from "../../query/test/links-read.ts";
+import { rootLinksIn } from "../../query/test/links-read.ts";
+import { newRecordStore } from "../../record/test/stores.ts";
 import { explorerApp } from "../src/app.ts";
 import { recordedSignatures } from "../src/recorded-signatures.ts";
 import { makeTemporaryFolder, note, noteSchema } from "./fixtures.ts";
@@ -69,7 +70,7 @@ async function start(args: readonly string[]) {
 async function blobsIn(database: string): Promise<Link<unknown>[]> {
   const backend = new BlobsBackend(nodeDatabase(database));
   try {
-    const store = new Store(backend);
+    const store = newRecordStore(backend);
     const blobRows = await new QueryableSnapshot(
       new TableQueryable(store, nodeMemoryDatabase()),
       await store.snapshot(),
@@ -97,12 +98,10 @@ async function writeSignedNote(database: string) {
   const signature = await signatures.sign(note, agentKey.signer, signedIdentity);
   const backend = new BlobsBackend(nodeDatabase(database));
   try {
-    const store = new Store(backend);
-    await store.commit({ statements: [agentKey.object] });
-    await store.commit({ roots: [note] });
-    await store.commit(writtenObjectsOf([note], 2));
-    await store.commit({ roots: [signature.object] });
-    await store.commit(writtenObjectsOf([signature.object], 3));
+    const store = newRecordStore(backend);
+    await store.commit({ roots: [agentKey.object] });
+    await store.commit({ roots: writtenObjectsOf([note], 2) });
+    await store.commit({ roots: writtenObjectsOf([signature.object], 3) });
   } finally {
     backend.close();
   }
@@ -113,7 +112,7 @@ async function openInboxAt(origin: string, database: string) {
   const backend = new BlobsBackend(nodeDatabase(database));
   try {
     const queryable = new TableQueryable(
-      new Store(backend),
+      newRecordStore(backend),
       nodeMemoryDatabase(),
       new FunctionTable(explorerApp.functions),
     );
@@ -249,9 +248,9 @@ describe("main.ts", { timeout: 20_000 }, () => {
 
     const reopened = new BlobsBackend(nodeDatabase(database));
     onTestFinished(() => reopened.close());
-    const queryable = new TableQueryable(new Store(reopened), nodeMemoryDatabase());
+    const queryable = new TableQueryable(newRecordStore(reopened), nodeMemoryDatabase());
     const outbounds: unknown[] = [];
-    for (const statement of await recordedStatementsIn(queryable)) {
+    for (const statement of await rootLinksIn(queryable)) {
       const outbound = await objectFitting(
         await (await queryable.store.snapshot()).readObject(statement),
         outboundSchema,
@@ -266,7 +265,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const mailbox = await openInboxAt((await startCarrier()).origin, database);
     const runtime = await start([database, pages]);
     const posted = encodeObject(noteSchema, { text: "posted to the mailbox" });
-    const sender = new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
+    const sender = new TableQueryable(newRecordStore(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
     const outbox = await new Post(new Tasks(sender, Date.now), { transports: [httpTransport] }).outbox(mailbox);
     await outbox.send(posted);
 

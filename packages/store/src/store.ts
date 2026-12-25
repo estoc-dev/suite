@@ -1,7 +1,7 @@
 import { type Blob, blobAt, type Link, Reference, readObject, type TaggedObject } from "@estoc/object";
-import { type Batch, readAddition, readUnheldBlobs } from "./batch.ts";
+import { type Batch, readUnheldBlobs } from "./batch.ts";
 import type { BlobsBackend } from "./blobs-backend.ts";
-import type { SqliteConnection } from "./sqlite.ts";
+import type { Sql, SqliteConnection } from "./sqlite.ts";
 
 /**
  * why: a revision and not the links, since an object is put with the blobs it links to or after them, and none
@@ -19,14 +19,12 @@ export interface Snapshot {
 
 /**
  * - must: holding a blob says that it came in, and not whose it is, so what reads the blobs
- *   themselves reads a stranger's among them. A statement is the store's own where a Record among its
- *   roots links to it; one of the same schema that came in a bundle records nothing.
+ *   themselves reads a stranger's among them, and a root is only what a batch gave.
  * - must: a store keeps no rule about who reads what. Packages are given readings of it, which read the
- *   whole of it, Secrets and Records as well, so what shows a part of it to an app, or sends a
- *   closure to another party, leaves out or refuses what is not to go there.
- * - must: Records are not signed, and `commit` records any statement, so it is no boundary between
- *   the programs that share a store. A program records what it composed itself, and puts an object
- *   that came from elsewhere inside a statement of its own; the store does not enforce it.
+ *   whole of it, Secrets as well, so what shows a part of it to an app, or sends a closure to another
+ *   party, leaves out or refuses what is not to go there.
+ * - must: `commit` keeps any root that it is given, so a store is no boundary between the programs that
+ *   share it.
  * - must: there is no transaction that reads and then writes. Two devices that each find something
  *   missing will both write it, so write what has to come out as one so that every device writes the
  *   same object, with the same link.
@@ -41,6 +39,16 @@ export interface Store {
 /** why: apart from `Store`, so that what only reads and writes blobs is handed no connection to run statements on. */
 export interface SqliteStore extends Store {
   readonly connection: SqliteConnection;
+  /**
+   * must: give a statement that selects the `link`, the `bytes` and the `revision` of each blob held at
+   * `revision`, which the caller runs on `connection`.
+   */
+  blobsAtRevision(revision: number): Sql;
+  /**
+   * must: give a statement that selects the `link` of each root at `revision` and the `revision` that made it
+   * one, which the caller runs on `connection`.
+   */
+  rootsAtRevision(revision: number): Sql;
 }
 
 class StoreSnapshot implements Snapshot {
@@ -89,8 +97,20 @@ export class StoreOf implements SqliteStore {
   }
 
   async commit(batch: Batch): Promise<number> {
-    const { roots, blobs } = await readAddition(batch, (link) => this.#backend.has(link));
-    return this.#backend.put(roots, blobs);
+    const roots = Array.from(batch.roots);
+    const unheldBlobs = await readUnheldBlobs(roots, (link) => this.#backend.has(link));
+    return this.#backend.put(
+      roots.map(({ link }) => link),
+      unheldBlobs,
+    );
+  }
+
+  blobsAtRevision(revision: number): Sql {
+    return this.#backend.blobsAtRevision(revision);
+  }
+
+  rootsAtRevision(revision: number): Sql {
+    return this.#backend.rootsAtRevision(revision);
   }
 
   async snapshot(): Promise<Snapshot> {

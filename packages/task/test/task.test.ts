@@ -1,11 +1,12 @@
 import { type Blob, DataObject, DecodedObject, encodeObject, Reference, type Scope, TaggedObject } from "@estoc/object";
 import { ascending, type Queryable } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
-import { BlobsBackend, joinedBatch, RefusedBatch, Store } from "@estoc/store";
+import { BlobsBackend, RefusedBatch } from "@estoc/store";
 import { TableQueryable } from "@estoc/table";
 import { describe, expect, it } from "vitest";
 import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
-import { heldLinksIn } from "../../query/test/links-read.ts";
+import { heldLinksIn, rootLinksIn } from "../../query/test/links-read.ts";
+import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { type Reading, recordedWrittenObjects, type Task, Tasks, writtenObjectsOf } from "../src/index.ts";
 
@@ -31,7 +32,7 @@ async function textsOfNotesListedIn(reading: Reading): Promise<string[]> {
 }
 
 const newQueryable = () =>
-  new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), memoryDatabase(), functionsMade());
+  new TableQueryable(newRecordStore(new BlobsBackend(memoryDatabase())), memoryDatabase(), functionsMade());
 
 const tickingClock = (start: number) => {
   let at = start;
@@ -46,15 +47,14 @@ const taskWritingNote = (text: string): Task<ReturnType<typeof note>> => ({
     const writtenNote = note(text);
     return {
       output: writtenNote,
-      batch: joinedBatch({ roots: [writtenNote] }, writtenObjectsOf([writtenNote], at)),
+      batch: { roots: writtenObjectsOf([writtenNote], at) },
     };
   },
 });
 
 async function record(queryable: Queryable, text: string, at: number): Promise<void> {
   const writtenNote = note(text);
-  await queryable.store.commit({ roots: [writtenNote] });
-  await queryable.store.commit(writtenObjectsOf([writtenNote], at));
+  await queryable.store.commit({ roots: writtenObjectsOf([writtenNote], at) });
 }
 
 describe("a reading", () => {
@@ -77,9 +77,9 @@ describe("a reading", () => {
   it("gives by link the blobs the store held when it began, and none that the store came to hold since", async () => {
     const queryable = newQueryable();
     const [soup, salad] = [note("soup"), note("salad")];
-    await queryable.store.commit({ roots: [soup] });
+    await wrappedStoreOf(queryable.store).commit({ roots: [soup] });
     const reading = await new Tasks(queryable, tickingClock(1000)).reading();
-    await queryable.store.commit({ roots: [salad] });
+    await wrappedStoreOf(queryable.store).commit({ roots: [salad] });
     expect(await reading.get(soup.link)).toMatchObject({ bytes: soup.bytes });
     expect(await reading.get(salad.link)).toBeUndefined();
     expect(await queryable.store.get(salad.link)).toMatchObject({ bytes: salad.bytes });
@@ -88,9 +88,9 @@ describe("a reading", () => {
   it("reads an object the store held when it began, which reads what it links to of the reading, and none that the store came to hold since", async () => {
     const queryable = newQueryable();
     const [soup, salad] = [note("soup"), note("salad")];
-    await queryable.store.commit({ roots: [soup] });
+    await wrappedStoreOf(queryable.store).commit({ roots: [soup] });
     const reading = await new Tasks(queryable, tickingClock(1000)).reading();
-    await queryable.store.commit({ roots: [salad] });
+    await wrappedStoreOf(queryable.store).commit({ roots: [salad] });
     const readSoup = await reading.readObject(soup.link);
     expect(readSoup).toMatchObject({ bytes: soup.bytes });
     expect(await readSoup.readLinkedBlob(noteSchema.link)).toMatchObject({ bytes: noteSchema.bytes });
@@ -194,6 +194,26 @@ describe("a task", () => {
     expect(await heldLinksIn(queryable)).toEqual([]);
   });
 
+  it("fails where a root of its batch links to a blob that it does not read and its reading lacks, though another batch brings the blob in before its batch is put", async () => {
+    const queryable = newQueryable();
+    const [read, broughtIn] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const run = new Tasks(queryable, tickingClock(1000)).run({
+      async outcomeAt() {
+        read.resolve();
+        await broughtIn.promise;
+        return { output: "soup", batch: { roots: [noteReadingNothing("soup")] } };
+      },
+    });
+    await read.promise;
+    await wrappedStoreOf(queryable.store).commit({ roots: [note("soup")] });
+    broughtIn.resolve();
+    await expect(run).rejects.toThrow(RefusedBatch);
+    expect(await rootLinksIn(queryable)).toEqual([]);
+    const later = new Tasks(queryable, tickingClock(2000));
+    await later.run({ outcomeAt: async () => ({ output: "soup", batch: { roots: [noteReadingNothing("soup")] } }) });
+    expect(await rootLinksIn(queryable)).toEqual([note("soup").link]);
+  });
+
   it("is followed by one that reads what it proposed, at a later time", async () => {
     const queryable = newQueryable();
     const tasks = new Tasks(queryable, tickingClock(1000));
@@ -219,7 +239,7 @@ describe("a task", () => {
         const outcomes = await Promise.all(texts.map((text) => taskWritingNote(text).outcomeAt(reading)));
         return {
           output: texts,
-          batch: joinedBatch(...outcomes.flatMap(({ batch }) => (batch === undefined ? [] : [batch]))),
+          batch: { roots: outcomes.flatMap(({ batch }) => (batch === undefined ? [] : [...batch.roots])) },
         };
       },
     });

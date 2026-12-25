@@ -1,11 +1,11 @@
-import { ascending, type Rows, recordedStatements } from "@estoc/query";
+import { ascending, type Rows, roots } from "@estoc/query";
 import { link, schema, unixMilliseconds } from "@estoc/schema";
 import { inboundSchema } from "./inbound.ts";
 import { recordedWrittenObjects } from "./written-object.ts";
 
 export const arrivalSchema = schema("Arrival", { object: link(), at: unixMilliseconds() });
 
-const rootArrivals = recordedStatements
+const rootArrivals = roots
   .rowsOf(inboundSchema)
   .rowsTaking(arrivalSchema, (taking) => [taking.field("object", "bundle"), taking.field("at", "at")])
   .union(

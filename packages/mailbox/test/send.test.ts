@@ -1,11 +1,12 @@
 import { Closure, DataObject, encodeObject, Reference } from "@estoc/object";
 import { ascending, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
-import { BlobsBackend, Store } from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { ReceiveBundleTask, Tasks } from "@estoc/task";
 import { describe, expect, it } from "vitest";
+import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import {
   MailboxKey,
   mailboxSchema,
@@ -24,11 +25,11 @@ const bob = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(2));
 
 async function prepareSender() {
   const network = new MemoryNetwork();
-  const queryable = new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
+  const queryable = new TableQueryable(newRecordStore(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
   const queue = network.queue();
   const mailbox = queue.mailbox(bob.publicKey);
   await receiveObject(tasksAt(queryable), mailbox);
-  await queryable.store.commit({ roots: [hello] });
+  await wrappedStoreOf(queryable.store).commit({ roots: [hello] });
   const environment = { transports: [network.transport] };
   return { queryable, tasks: new Tasks(queryable, () => 1000), queue, mailbox, environment };
 }
@@ -159,7 +160,7 @@ describe("the recorded Outbounds of a store", () => {
       .boundTo(environment)
       .perform(tasks, encodeObject(send.requestSchema, { root: outbound, mailbox: request.data.mailbox }));
 
-    const receiver = new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
+    const receiver = new TableQueryable(newRecordStore(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
     const receiverTasks = tasksAt(receiver);
     await receiverTasks.run(new ReceiveBundleTask(await bob.open(queue.takeOne())));
     expect(

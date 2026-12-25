@@ -23,6 +23,7 @@
   },
   "devDependencies": {
     "@estoc/identity": "workspace:*",
+    "@estoc/record": "workspace:*",
     "@estoc/table": "workspace:*",
     "@types/node": "^26.6.2",
     "typescript": "~7.0.0",

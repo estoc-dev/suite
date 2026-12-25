@@ -10,11 +10,12 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { FunctionTable, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
-import { BlobsBackend, Store } from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { recordedWrittenObjects, writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
+import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import {
   type IdentityVersionData,
   identityVersionOf,
@@ -59,11 +60,11 @@ async function readingOf(queryable: Queryable, rows: Rows<typeof identityVersion
 
 async function queryableHolding(roots: readonly TaggedObject[]): Promise<Queryable> {
   const queryable = new TableQueryable(
-    new Store(new BlobsBackend(nodeMemoryDatabase())),
+    newRecordStore(new BlobsBackend(nodeMemoryDatabase())),
     nodeMemoryDatabase(),
     new FunctionTable(peopleFunctions),
   );
-  await queryable.store.commit({ roots });
+  await wrappedStoreOf(queryable.store).commit({ roots });
   return queryable;
 }
 
@@ -134,14 +135,14 @@ describe("the identity versions over links", () => {
     const recordedVersion = await publish(signer(ed25519, 7), { at: 1_000 });
     const unrecordedVersion = await publish(signer(ed25519, 8), { at: 1_000 });
     const queryable = await queryableHolding([recordedVersion.object, unrecordedVersion.object]);
-    await queryable.store.commit(writtenObjectsOf([recordedVersion.object], 1));
+    await queryable.store.commit({ roots: writtenObjectsOf([recordedVersion.object], 1) });
     expect(await readingOf(queryable, recordedVersions)).toEqual([identityVersionOf(recordedVersion)]);
   });
 
   it("hold none of what the links give that is not a Signed Identity", async () => {
     const rootKey = keys.encode(signer(ed25519, 4).publicKey);
     const queryable = await queryableHolding([rootKey.object]);
-    await queryable.store.commit(writtenObjectsOf([rootKey.object], 1));
+    await queryable.store.commit({ roots: writtenObjectsOf([rootKey.object], 1) });
     expect(await readingOf(queryable, recordedVersions)).toEqual([]);
   });
 });

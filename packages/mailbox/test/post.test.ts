@@ -13,14 +13,16 @@ import {
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
-import { type Queryable, QueryableSnapshot, recordedStatements } from "@estoc/query";
+import { type Queryable, QueryableSnapshot, roots } from "@estoc/query";
+import { recordOf } from "@estoc/record";
 import { link, schema, secretSchema, string } from "@estoc/schema";
-import { BlobsBackend, RefusedBatch, recordSchema, Store } from "@estoc/store";
+import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { inboundSchema, Tasks } from "@estoc/task";
 import { assert, describe, expect, expectTypeOf, it } from "vitest";
 import { publish, readClosureBlobs } from "../../identity/test/fixtures.ts";
+import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import { httpTransport } from "../src/http.ts";
 import {
   MailboxKey,
@@ -29,6 +31,7 @@ import {
   outboundSchema,
   Post,
   readMailbox,
+  type Transport,
   UndeliveredMessage,
 } from "../src/index.ts";
 import { MemoryNetwork } from "./memory-network.ts";
@@ -46,7 +49,7 @@ const bob = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(2));
 
 async function postAt(
   network: MemoryNetwork,
-  queryable = new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase()),
+  queryable = new TableQueryable(newRecordStore(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase()),
 ) {
   let now = 1000;
   return { queryable, post: new Post(new Tasks(queryable, () => now++), { transports: [network.transport] }) };
@@ -57,7 +60,7 @@ async function handOver({ queryable }: { readonly queryable: Queryable }, mailbo
 }
 
 async function prepareSender(network: MemoryNetwork, backend = new BlobsBackend(nodeMemoryDatabase())) {
-  const at = await postAt(network, new TableQueryable(new Store(backend), nodeMemoryDatabase()));
+  const at = await postAt(network, new TableQueryable(newRecordStore(backend), nodeMemoryDatabase()));
   const queue = network.queue();
   return { ...at, queue, mailbox: queue.mailbox(bob.publicKey) };
 }
@@ -74,7 +77,7 @@ async function mailboxGivenWithout(absentLink: Link<unknown>, mailbox: DataObjec
 }
 
 async function openReceiver(network: MemoryNetwork, backend = new BlobsBackend(nodeMemoryDatabase())) {
-  const at = await postAt(network, new TableQueryable(new Store(backend), nodeMemoryDatabase()));
+  const at = await postAt(network, new TableQueryable(newRecordStore(backend), nodeMemoryDatabase()));
   const queue = network.queue();
   const key = await MailboxKey.generate();
   const inbox = await at.post.openInbox(key, queue.transport);
@@ -173,6 +176,31 @@ describe("an outbox", () => {
     );
   });
 
+  it("is not made for a mailbox whose transport reads a Record that the store lacks, and sends to it and records that once the store holds the Record", async () => {
+    const network = new MemoryNetwork();
+    const queue = network.queue();
+    const registration = recordOf(queue.transport);
+    const registeredSchema = schema("Registered queue", { registration: link() });
+    const registeredTransport: Transport<typeof registeredSchema> = {
+      schema: registeredSchema,
+      routeTo: () => network.transport.routeTo({ name: queue.name }),
+    };
+    const mailbox = encodeObject(mailboxSchema, {
+      key: bob.publicKey,
+      transport: Reference.fromBlob(encodeObject(registeredSchema, { registration: Reference.fromBlob(registration) })),
+    });
+    const queryable = new TableQueryable(newRecordStore(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
+    const post = new Post(new Tasks(queryable, () => 1000), { transports: [registeredTransport] });
+
+    await expect(post.outbox(mailbox)).rejects.toThrow(RefusedBatch);
+    expect(queue.take()).toEqual([]);
+
+    await queryable.store.commit({ roots: [queue.transport] });
+    const delivery = await (await post.outbox(mailbox)).send(hello);
+    expect((await bob.open(queue.takeOne())).root.link).toBe(hello.link);
+    expect(await recordedIn(queryable)).toEqual([queue.transport.link, delivery.link].sort());
+  });
+
   it("records nothing when the transport cannot hand on what it sends, and rejects as the transport does", async () => {
     const network = new MemoryNetwork();
     const { queryable, post, queue, mailbox } = await prepareSender(network);
@@ -213,7 +241,7 @@ describe("an outbox", () => {
     })(nodeMemoryDatabase());
     const network = new MemoryNetwork();
     const { queryable, post, queue, mailbox } = await prepareSender(network, backend);
-    await queryable.store.commit({ roots: [signature.object] });
+    await wrappedStoreOf(queryable.store).commit({ roots: [signature.object] });
     const outbox = await post.outbox(mailbox);
     const snapshot = await queryable.store.snapshot();
     const heldSignature = await snapshot.readObject(signature.link);
@@ -245,7 +273,7 @@ describe("an outbox", () => {
     const outbox = await post.outbox(mailbox);
     const { object: outbound } = await outbox.send(signature.object);
     queue.take();
-    const record = encodeObject(recordSchema, { object: Reference.fromBlob(outbound) });
+    const record = recordOf(outbound);
     const before = await recordedIn(queryable);
 
     await expect(outbox.send(record)).rejects.toThrow(`${record.link} is a Record, which is not sent`);
@@ -277,7 +305,10 @@ describe("an inbox", () => {
         return writesLeft-- > 0 ? super.put(...given) : Promise.reject(new Error("the disk is full"));
       }
     })(nodeMemoryDatabase());
-    const { queryable, post } = await postAt(network, new TableQueryable(new Store(backend), nodeMemoryDatabase()));
+    const { queryable, post } = await postAt(
+      network,
+      new TableQueryable(newRecordStore(backend), nodeMemoryDatabase()),
+    );
 
     const inbox = await post.openInbox(await MailboxKey.generate(), network.queue().transport);
     expect(await recordedIn(queryable)).toEqual([inbox.key, inbox.mailbox].sort());
@@ -288,7 +319,7 @@ describe("an inbox", () => {
     const receiver = await openReceiver(network);
     const { queryable, queue, inbox } = receiver;
     const keyOfMailbox = schema("Key of mailbox", { mailbox: link(), key: link() });
-    const keysOfMailboxes = recordedStatements
+    const keysOfMailboxes = roots
       .rowsOf(mailboxKeySchema)
       .rowsTaking(keyOfMailbox, (taking) => [taking.field("mailbox", "mailbox"), taking.link("key")]);
     const keys = [];
@@ -375,7 +406,7 @@ describe("an inbox", () => {
   it("keeps a bundle that leaves out a blob that the store holds, and gives a delivery that reads the closure of the bundle", async () => {
     const network = new MemoryNetwork();
     const { queryable, inbox } = await openReceiver(network);
-    await queryable.store.commit({ roots: [hello] });
+    await wrappedStoreOf(queryable.store).commit({ roots: [hello] });
     const { key } = new DataObject(await (await queryable.store.snapshot()).readObject(inbox.mailbox), mailboxSchema)
       .data;
     const sentBlobs = signatureBlobs.filter(({ link }) => link !== hello.link);
@@ -403,7 +434,7 @@ describe("an inbox", () => {
     const written = encodeObject(httpTransport.schema, { url: "https://mail.example/inbox" });
     await elsewhere.commit({ roots: [written] });
     const transport = await (await elsewhere.snapshot()).readObject(written.link);
-    const queryable = new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
+    const queryable = new TableQueryable(newRecordStore(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
     const post = new Post(tasksAt(queryable), { transports: [httpTransport] });
 
     const inbox = await post.openInbox(await MailboxKey.generate(), transport);
@@ -437,7 +468,7 @@ describe("an inbox", () => {
       ),
       secret: Reference.fromBlob(secret),
     });
-    await queryable.store.commit({ statements: [wrong] });
+    await queryable.store.commit({ roots: [wrong] });
     await expect(post.inbox(wrong.link)).rejects.toThrow(`${inbox.mailbox} names another key than ${wrong.link} holds`);
   });
 
@@ -451,7 +482,7 @@ describe("an inbox", () => {
       secret: Reference.fromBlob(secret),
     });
     await handOver({ queryable }, mailbox);
-    await queryable.store.commit({
+    await wrappedStoreOf(queryable.store).commit({
       roots: [sentKey],
     });
     await expect(post.inbox(sentKey.link)).rejects.toThrow(

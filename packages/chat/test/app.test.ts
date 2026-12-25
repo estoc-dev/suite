@@ -6,11 +6,12 @@ import { ed25519, type signatureSchema, type signedIdentitySchema } from "@estoc
 import { createIdentity } from "@estoc/keyring";
 import { type DataObject, type Link, Reference } from "@estoc/object";
 import { FunctionTable } from "@estoc/query";
-import { BlobsBackend, Store } from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { startCarrier, terms } from "../../carrier/test/fixtures.ts";
+import { newRecordStore } from "../../record/test/stores.ts";
 import { chatApp, chatMessagesList, contactsList, givenCardsList, writtenCardsList } from "../src/app.ts";
 import { writeTextMessage } from "../src/index.ts";
 
@@ -20,7 +21,7 @@ const offeredTerms: MailboxTerms = { ...terms, quotaBytes: 1 << 20, messageLimit
 
 function pageOfChat(): Client {
   const queryable = new TableQueryable(
-    new Store(new BlobsBackend(nodeMemoryDatabase())),
+    newRecordStore(new BlobsBackend(nodeMemoryDatabase())),
     nodeMemoryDatabase(),
     new FunctionTable(chatApp.functions),
   );

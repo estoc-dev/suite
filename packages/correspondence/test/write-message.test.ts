@@ -2,7 +2,8 @@ import { signedIdentitySchema } from "@estoc/identity";
 import { DataObject, decodeBlob, encodeObject, objectFitting, Reference, type TaggedObject } from "@estoc/object";
 import { writtenObjectSchema, writtenObjectsOf } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
-import { recordedStatementsIn } from "../../query/test/links-read.ts";
+import { rootLinksIn } from "../../query/test/links-read.ts";
+import { wrappedStoreOf } from "../../record/test/stores.ts";
 import { messageSchema, writeMessage } from "../src/index.ts";
 import { type Correspondent, Correspondents, recordCardOf, writeNote, writeRequestOf } from "./correspondents.ts";
 import { messagesIn, revisionOf, signatures, tasksOver } from "./fixtures.ts";
@@ -32,12 +33,11 @@ describe("Write Message", () => {
     expect(message.data.body.link).toBe(body.link);
   });
 
-  it("commits the Signature and a Written Object of it at the time its Message says, and nothing else, and sends nothing", async () => {
+  it("commits a Written Object of the Signature at the time its Message says, and nothing else, and sends nothing", async () => {
     const { alice, bob, body } = await aliceWithContactBob();
-    const recordedBefore = await recordedStatementsIn(alice.queryable);
+    const recordedBefore = await rootLinksIn(alice.queryable);
     const { result, commits } = await writeFrom(alice, writeRequestOf(alice, bob, body));
-    const [first, writtenObjectLink, ...others] = commits;
-    expect(first).toBe(result.data.message.link);
+    const [writtenObjectLink, ...others] = commits;
     expect(others).toEqual([]);
     assert.exists(writtenObjectLink);
     const writtenObject = await objectFitting(
@@ -52,7 +52,7 @@ describe("Write Message", () => {
       messageSchema,
     ).data;
     expect(writtenObject?.data).toEqual({ object: result.data.message, at });
-    expect(await recordedStatementsIn(alice.queryable)).toEqual([...recordedBefore, writtenObjectLink].sort());
+    expect(await rootLinksIn(alice.queryable)).toEqual([...recordedBefore, writtenObjectLink].sort());
     expect(bob.queue.take()).toEqual([]);
   });
 
@@ -73,7 +73,7 @@ describe("Write Message", () => {
   it("writes no message of a body that is not an object", async () => {
     const { alice, bob } = await aliceWithContactBob();
     const bytes = decodeBlob(new Uint8Array([1, 2, 3]));
-    await alice.queryable.store.commit(writtenObjectsOf([bytes], 0));
+    await alice.queryable.store.commit({ roots: writtenObjectsOf([bytes], 0) });
     const request = encodeObject(writeMessage.requestSchema, {
       ...writeRequestOf(alice, bob, alice.card).data,
       // biome-ignore lint/nursery/noUnsafeTypeAssertion: a request written elsewhere can link under body to a blob that is no object.
@@ -101,7 +101,7 @@ describe("Write Message", () => {
   it("fails for one whose card the store holds, and neither recorded nor took in a message, and writes nothing", async () => {
     const correspondents = new Correspondents();
     const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
-    await alice.queryable.store.commit({ roots: [bob.card] });
+    await wrappedStoreOf(alice.queryable.store).commit({ roots: [bob.card] });
     const body = await writeNote(alice, "hi Bob");
     const revision = await revisionOf(alice.queryable);
     const writing = writeFrom(alice, writeRequestOf(alice, bob, body));
@@ -119,7 +119,7 @@ describe("Write Message", () => {
 
   it("fails for an actor of whose keys the store records no Secret Key, and writes nothing", async () => {
     const { alice, bob, body } = await aliceWithContactBob();
-    await alice.queryable.store.commit({ roots: [bob.signedIdentity.object] });
+    await wrappedStoreOf(alice.queryable.store).commit({ roots: [bob.signedIdentity.object] });
     const revision = await revisionOf(alice.queryable);
     const request = encodeObject(writeMessage.requestSchema, {
       ...writeRequestOf(alice, bob, body).data,

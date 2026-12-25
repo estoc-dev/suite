@@ -1,5 +1,6 @@
 import type { Link } from "@estoc/object";
 import type { Blobs, FunctionTable, Grouping } from "@estoc/query";
+import type { SqliteStore } from "@estoc/store";
 import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { sqlCommittedBlobs, sqlCommittedRoots, sqlHeldBlobs } from "./blob-rows.ts";
 import { ClosedCollection } from "./closed-collection.ts";
@@ -39,6 +40,7 @@ interface NamedRows {
 }
 
 export class Statement {
+  readonly store: SqliteStore;
   readonly revisions: RevisionRange;
   readonly functions: FunctionTable;
   readonly #closedCollectionKeptOf: (rows: Blobs) => ClosedCollection | undefined;
@@ -49,6 +51,7 @@ export class Statement {
   readonly #keyColumns = new Map<Link<unknown>, Sql>();
 
   constructor(
+    store: SqliteStore,
     rows: Blobs,
     revisions: RevisionRange,
     functions: FunctionTable,
@@ -56,6 +59,7 @@ export class Statement {
     rowsNarrowed?: RowsNarrowed,
   ) {
     requireReadOfTables(rows);
+    this.store = store;
     this.revisions = revisions;
     this.functions = functions;
     this.#closedCollectionKeptOf = closedCollectionKeptOf;
@@ -143,7 +147,10 @@ export class Statement {
     const blobsReached = rowsReached.map((each) =>
       sqlBlobsOf(each.rowSchema, closedCollectionKeptOf(each)?.rows ?? sqlRowsGivenBy(each)),
     );
-    return new ClosedCollection(rows, this.revisions.upTo, sqlRows, [...blobsReached, ...blobsKept]);
+    return new ClosedCollection(rows, this.store.blobsAtRevision(this.revisions.upTo), sqlRows, [
+      ...blobsReached,
+      ...blobsKept,
+    ]);
   }
 
   /** why: named of the grouping alone and not of where it is read, so rows are written once wherever they are read. */

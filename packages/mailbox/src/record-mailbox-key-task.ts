@@ -1,5 +1,4 @@
 import type { DataObject } from "@estoc/object";
-import { joinedBatch } from "@estoc/store";
 import { type Reading, type Task, type TaskOutcome, writtenObjectsOf } from "@estoc/task";
 import type { mailboxKeySchema, mailboxSchema } from "./schema.ts";
 
@@ -15,7 +14,7 @@ export class RecordMailboxKeyTask implements Task<void> {
   async outcomeAt({ at }: Reading): Promise<TaskOutcome<void>> {
     return {
       output: undefined,
-      batch: joinedBatch({ statements: [this.#key] }, writtenObjectsOf([this.#mailbox], at)),
+      batch: { roots: [this.#key, ...writtenObjectsOf([this.#mailbox], at)] },
     };
   }
 }

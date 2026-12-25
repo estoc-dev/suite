@@ -1,6 +1,7 @@
 import { encodeObject, type Link, type LinkItem, Reference, type SchemaObject } from "@estoc/object";
 import { type Blobs, type Grouping, isGrouping, type RowsOfEachGroup } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
+import type { SqliteStore } from "@estoc/store";
 import { joined, quoted, type Sql, sql } from "@estoc/store/sqlite";
 import { ClosedCollection } from "./closed-collection.ts";
 import { isGroupAmong } from "./collection-query.ts";
@@ -72,9 +73,15 @@ export abstract class NodeTable {
    * why: the table does not keep the revision that each row is given at, so it gives the rows of every revision up
    * to the one it is filled to, or none.
    */
-  closedCollectionIn({ after, upTo }: RevisionRange, filledRevision: number): ClosedCollection | undefined {
+  closedCollectionIn(
+    { after, upTo }: RevisionRange,
+    filledRevision: number,
+    store: SqliteStore,
+  ): ClosedCollection | undefined {
     return after === 0 && upTo === filledRevision
-      ? new ClosedCollection(this.rows, upTo, this.sqlRows, [sql`SELECT link, bytes FROM ${this.#closureName}`])
+      ? new ClosedCollection(this.rows, store.blobsAtRevision(upTo), this.sqlRows, [
+          sql`SELECT link, bytes FROM ${this.#closureName}`,
+        ])
       : undefined;
   }
 }

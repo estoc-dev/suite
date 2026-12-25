@@ -1,12 +1,9 @@
 import type { TaggedObject } from "@estoc/object";
-import { ascending, committedBlobs, committedRoots, descending, heldBlobs, heldObjects } from "@estoc/query";
+import { ascending, committedBlobs, committedRoots, descending, heldObjects } from "@estoc/query";
 import { integer, link, schema } from "@estoc/schema";
-import { recordSchema } from "@estoc/store";
 import { type List, listOf } from "./list.ts";
 
 const heldObjectRows = heldObjects.objectRows();
-
-const committedRecordSchema = schema("Committed Record", { object: link<TaggedObject>(), revision: integer() });
 
 export const recordedStatementSchema = schema("Recorded Statement", {
   statement: link<TaggedObject>(),
@@ -14,19 +11,10 @@ export const recordedStatementSchema = schema("Recorded Statement", {
   revision: integer(),
 });
 
-/**
- * why: each statement is given the revision that made its Record a root and not its own, since a statement
- * may be held before the runtime records it, as one a stranger sent.
- */
 const recordedStatementRows = committedRoots
-  .rowsJoinedAt("root", heldBlobs.rowsOf(recordSchema))
-  .rowsTaking(committedRecordSchema, (taking) => [
-    taking.fieldAt("object", "right", "object"),
-    taking.fieldAt("revision", "left", "revision"),
-  ])
-  .rowsJoinedWhere(heldObjectRows, (sides) => [sides.same("object", "object")])
+  .rowsJoinedWhere(heldObjectRows, (sides) => [sides.same("root", "object")])
   .rowsTaking(recordedStatementSchema, (taking) => [
-    taking.fieldAt("statement", "left", "object"),
+    taking.fieldAt("statement", "left", "root"),
     taking.fieldAt("schema", "right", "schema"),
     taking.fieldAt("revision", "left", "revision"),
   ]);

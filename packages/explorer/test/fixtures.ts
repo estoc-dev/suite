@@ -12,10 +12,11 @@ import {
 } from "@estoc/object";
 import { FunctionTable, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { link, optional, schema, string } from "@estoc/schema";
-import { BlobsBackend, Store } from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { onTestFinished } from "vitest";
+import { newRecordStore } from "../../record/test/stores.ts";
 import { explorerApp } from "../src/app.ts";
 
 export const noteSchema = schema("Note", { text: string(), image: optional(link()) });
@@ -32,7 +33,7 @@ export async function makeTemporaryFolder(): Promise<string> {
 
 export const memoryQueryable = (): Queryable =>
   new TableQueryable(
-    new Store(new BlobsBackend(nodeMemoryDatabase())),
+    newRecordStore(new BlobsBackend(nodeMemoryDatabase())),
     nodeMemoryDatabase(),
     new FunctionTable(explorerApp.functions),
   );

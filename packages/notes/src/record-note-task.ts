@@ -11,6 +11,6 @@ export class RecordNoteTask implements Task<NoteObject> {
 
   async outcomeAt({ at }: Reading): Promise<TaskOutcome<NoteObject>> {
     const note = encodeObject(noteSchema, { at, nonce: crypto.getRandomValues(new Uint8Array(16)) });
-    return { output: note, batch: { statements: [note, noteVersionOf(note, this.#text, at)] } };
+    return { output: note, batch: { roots: [note, noteVersionOf(note, this.#text, at)] } };
   }
 }

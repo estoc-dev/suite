@@ -1,5 +1,6 @@
 import { Runtime } from "@estoc/app";
 import { FunctionTable } from "@estoc/query";
+import { RecordStore } from "@estoc/record";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
@@ -16,7 +17,7 @@ if (database === undefined || pages === undefined || rest.length > 0) {
   // when another database, or an earlier copy of this one, is put at its path, and when the packages come
   // to give other rows of the same blobs.
   const queryable = new TableQueryable(
-    new Store(new BlobsBackend(nodeDatabase(database))),
+    new RecordStore(new Store(new BlobsBackend(nodeDatabase(database)))),
     nodeDatabase(`${database}-tables`),
     new FunctionTable(explorerApp.functions),
   );

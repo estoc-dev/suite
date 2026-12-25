@@ -30,7 +30,7 @@ describe("a closed collection of objects of no one schema", () => {
     FROM ${valuesOf(linksOfHeld.map(([object, each]) => sql`(${object}, ${each})`))})`;
   const sqlMembers = sql`
     SELECT column1 AS ${columnOf()} FROM ${valuesOf(members.map((member) => sql`(${member.link})`))}`;
-  const closedCollection = new ClosedCollection(heldObjects, 1, sqlMembers, []);
+  const closedCollection = new ClosedCollection(heldObjects, sql`SELECT NULL AS link WHERE false`, sqlMembers, []);
 
   const read = (statement: Sql) =>
     runOn(memoryDatabase().open(), statement)

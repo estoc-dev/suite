@@ -120,9 +120,8 @@ export class Rows<out S extends SchemaObject> extends Objects {
    * - why: typed as blobs whatever the schema says the field links to, as a stranger writes an object that
    *   links to any blob under any field. Where the query tells which rows are there, the collection is
    *   of their class, and `collectionLinkedAt` types it so.
-   * - must: take no object linked to for the store's own because the rows are, since a statement that
-   *   the store recorded may link to what a stranger sent. Where it has to be a statement of the
-   *   store, ask whether it is among `recordedStatements`.
+   * - must: take no object linked to for a root of the store because the rows are, since a root may link
+   *   to what a stranger sent. Where it has to be a root, ask whether it is among `roots`.
    */
   blobsLinkedAt<N extends LinkedField<FieldValuesOf<S>>>(field: N): Blobs {
     return membersLinkedAt(this, field);

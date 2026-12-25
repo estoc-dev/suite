@@ -38,6 +38,9 @@ importers:
       '@estoc/query':
         specifier: workspace:*
         version: link:../query
+      '@estoc/record':
+        specifier: workspace:*
+        version: link:../record
       '@estoc/schema':
         specifier: workspace:*
         version: link:../schema
@@ -153,6 +156,9 @@ importers:
       '@estoc/query':
         specifier: workspace:*
         version: link:../query
+      '@estoc/record':
+        specifier: workspace:*
+        version: link:../record
       '@estoc/table':
         specifier: workspace:*
         version: link:../table
@@ -236,6 +242,9 @@ importers:
       '@estoc/channel':
         specifier: workspace:*
         version: link:../channel
+      '@estoc/record':
+        specifier: workspace:*
+        version: link:../record
       '@estoc/table':
         specifier: workspace:*
         version: link:../table
@@ -294,6 +303,9 @@ importers:
       '@estoc/query':
         specifier: workspace:*
         version: link:../query
+      '@estoc/record':
+        specifier: workspace:*
+        version: link:../record
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
@@ -351,9 +363,6 @@ importers:
       '@estoc/schema':
         specifier: workspace:*
         version: link:../schema
-      '@estoc/store':
-        specifier: workspace:*
-        version: link:../store
       '@estoc/task':
         specifier: workspace:*
         version: link:../task
@@ -361,6 +370,12 @@ importers:
       '@estoc/app':
         specifier: workspace:*
         version: link:../app
+      '@estoc/record':
+        specifier: workspace:*
+        version: link:../record
+      '@estoc/store':
+        specifier: workspace:*
+        version: link:../store
       '@estoc/table':
         specifier: workspace:*
         version: link:../table
@@ -403,6 +418,9 @@ importers:
       '@estoc/query':
         specifier: workspace:*
         version: link:../query
+      '@estoc/record':
+        specifier: workspace:*
+        version: link:../record
       '@estoc/schema':
         specifier: workspace:*
         version: link:../schema
@@ -660,13 +678,16 @@ importers:
       '@estoc/schema':
         specifier: workspace:*
         version: link:../schema
-      '@estoc/store':
-        specifier: workspace:*
-        version: link:../store
       '@estoc/task':
         specifier: workspace:*
         version: link:../task
     devDependencies:
+      '@estoc/record':
+        specifier: workspace:*
+        version: link:../record
+      '@estoc/store':
+        specifier: workspace:*
+        version: link:../store
       '@estoc/table':
         specifier: workspace:*
         version: link:../table
@@ -692,6 +713,9 @@ importers:
       '@estoc/query':
         specifier: workspace:*
         version: link:../query
+      '@estoc/record':
+        specifier: workspace:*
+        version: link:../record
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
@@ -744,6 +768,9 @@ importers:
       '@estoc/identity':
         specifier: workspace:*
         version: link:../identity
+      '@estoc/record':
+        specifier: workspace:*
+        version: link:../record
       '@estoc/table':
         specifier: workspace:*
         version: link:../table
@@ -778,6 +805,9 @@ importers:
       '@estoc/channel':
         specifier: workspace:*
         version: link:../channel
+      '@estoc/record':
+        specifier: workspace:*
+        version: link:../record
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
@@ -818,6 +848,9 @@ importers:
       '@estoc/query':
         specifier: workspace:*
         version: link:../query
+      '@estoc/record':
+        specifier: workspace:*
+        version: link:../record
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
@@ -898,6 +931,9 @@ importers:
         specifier: workspace:*
         version: link:../task
     devDependencies:
+      '@estoc/record':
+        specifier: workspace:*
+        version: link:../record
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
@@ -924,6 +960,28 @@ importers:
         version: link:../notes-web
 
   packages/query:
+    dependencies:
+      '@estoc/object':
+        specifier: workspace:*
+        version: link:../object
+      '@estoc/schema':
+        specifier: workspace:*
+        version: link:../schema
+      '@estoc/store':
+        specifier: workspace:*
+        version: link:../store
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.2
+        version: 26.6.5
+      typescript:
+        specifier: ~7.0.0
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.1
+        version: 5.1.1(@types/node@26.6.5)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.5))
+
+  packages/record:
     dependencies:
       '@estoc/object':
         specifier: workspace:*
@@ -1056,6 +1114,9 @@ importers:
       '@estoc/query':
         specifier: workspace:*
         version: link:../query
+      '@estoc/record':
+        specifier: workspace:*
+        version: link:../record
       '@estoc/schema':
         specifier: workspace:*
         version: link:../schema

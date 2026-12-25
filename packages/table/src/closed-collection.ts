@@ -1,6 +1,5 @@
 import { type Blob, DecodedObject, type Link, schemaRoot } from "@estoc/object";
 import { type Blobs, type Grouping, isGrouping, isRows } from "@estoc/query";
-import { blobsAtRevision } from "@estoc/store";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf } from "./columns.ts";
 import { sqlBlobsOf, sqlLinksHeldIn } from "./object-functions.ts";
@@ -22,26 +21,25 @@ export function collectSchemas(collection: Blobs): Blob[] {
 }
 
 /**
- * - must: `rows` selects some or all of the members of `collection` at `revision`, and each of `blobs` selects the link
- *   and the bytes of objects.
- * - must: `blobs` give the closure of each object that `rows` selects, save the blobs that the snapshot of `revision`
- *   holds, the schemas collected of `collection`, and the object itself where `collection` is a `Rows`. They may give
- *   others.
- * - must: `linksOfHeld` gives each link of each object that the snapshot of `revision` holds. It may give the links of
- *   others.
+ * - must: `heldBlobs` selects the `link` of each blob that the snapshot of a revision holds, `rows` selects some or
+ *   all of the members of `collection` at that revision, and each of `blobs` selects the link and the bytes of
+ *   objects.
+ * - must: `blobs` give the closure of each object that `rows` selects, save the blobs that `heldBlobs` selects, the
+ *   schemas collected of `collection`, and the object itself where `collection` is a `Rows`. They may give others.
+ * - must: `linksOfHeld` gives each link of each object that `heldBlobs` selects. It may give the links of others.
  */
 export class ClosedCollection<C extends Blobs = Blobs> {
   readonly collection: C;
   readonly rows: Sql;
   readonly blobs: readonly Sql[];
-  readonly #revision: number;
+  readonly #heldBlobs: Sql;
   readonly #schemas: readonly Blob[];
 
-  constructor(collection: C, revision: number, rows: Sql, blobs: readonly Sql[]) {
+  constructor(collection: C, heldBlobs: Sql, rows: Sql, blobs: readonly Sql[]) {
     this.collection = collection;
     this.rows = rows;
     this.blobs = blobs;
-    this.#revision = revision;
+    this.#heldBlobs = heldBlobs;
     this.#schemas = collectSchemas(collection);
   }
 
@@ -54,7 +52,7 @@ export class ClosedCollection<C extends Blobs = Blobs> {
     const schemaLinks = this.#schemas.map((schema) => sql`${schema.link}`);
     return sql`
       ${link} NOT IN (${joined(schemaLinks, ", ")})
-      AND NOT EXISTS (SELECT 1 FROM (${blobsAtRevision(this.#revision)}) put WHERE put.link = ${link})`;
+      AND NOT EXISTS (SELECT 1 FROM (${this.#heldBlobs}) put WHERE put.link = ${link})`;
   }
 
   get sqlMissingBlobs(): Sql {

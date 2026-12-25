@@ -12,6 +12,11 @@ export interface Reading extends Pick<QueryableSnapshot, "revision" | "rowsOf" |
 
 export interface TaskOutcome<O> {
   readonly output: O;
+  /**
+   * must: give as a root a statement that the program composed itself, and put an object that came from elsewhere
+   * inside one, as `ReceiveBundleTask` does. What reads the records of the store takes every root for a
+   * statement recorded here, and nothing checks whose it is.
+   */
   readonly batch?: Batch | undefined;
 }
 
@@ -88,15 +93,25 @@ class StoreTasks implements Tasks {
   }
 
   async run<O>(task: Task<O>): Promise<Awaited<O>> {
-    const { output, batch } = await settledOutcomeOf(task, await this.reading());
-    if (batch !== undefined) this.#tellRevision(await this.#queryable.store.commit(batch));
+    const reading = await this.reading();
+    const { output, batch } = await settledOutcomeOf(task, reading);
+    if (batch === undefined) return output;
+    const roots = Array.from(batch.roots);
+    // why: read over the reading of the task and not left to the commit, which passes a blob that another batch
+    // brought in since. A statement is stamped with the `at` of the reading, so what it says came in by then is
+    // whole there.
+    for (const root of roots) await reading.readUnheldBlobs(root);
+    this.#tellRevision(await this.#queryable.store.commit({ roots }));
     return output;
   }
 }
 
 /**
- * must: `tellRevision` does not throw. It is called with the revision the store is at once
- * the batch of a task is put, and where it throws, the run of that task fails though its batch is held.
+ * - must: give a queryable whose store has for roots only statements that the programs committing to it
+ *   composed themselves, those it has already and those committed while the tasks run. What reads the records
+ *   of the store takes every root for one, and neither a schema nor a link tells where a root came from.
+ * - must: `tellRevision` does not throw. It is called with the revision the store is at once
+ *   the batch of a task is put, and where it throws, the run of that task fails though its batch is held.
  */
 export const Tasks: new (
   queryable: Queryable,

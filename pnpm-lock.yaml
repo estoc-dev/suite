@@ -156,6 +156,9 @@ importers:
       '@estoc/query':
         specifier: workspace:*
         version: link:../query
+      '@estoc/record':
+        specifier: workspace:*
+        version: link:../record
       '@estoc/table':
         specifier: workspace:*
         version: link:../table
@@ -239,6 +242,9 @@ importers:
       '@estoc/channel':
         specifier: workspace:*
         version: link:../channel
+      '@estoc/record':
+        specifier: workspace:*
+        version: link:../record
       '@estoc/table':
         specifier: workspace:*
         version: link:../table
@@ -297,6 +303,9 @@ importers:
       '@estoc/query':
         specifier: workspace:*
         version: link:../query
+      '@estoc/record':
+        specifier: workspace:*
+        version: link:../record
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
@@ -361,6 +370,9 @@ importers:
       '@estoc/app':
         specifier: workspace:*
         version: link:../app
+      '@estoc/record':
+        specifier: workspace:*
+        version: link:../record
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
@@ -670,6 +682,9 @@ importers:
         specifier: workspace:*
         version: link:../task
     devDependencies:
+      '@estoc/record':
+        specifier: workspace:*
+        version: link:../record
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
@@ -698,6 +713,9 @@ importers:
       '@estoc/query':
         specifier: workspace:*
         version: link:../query
+      '@estoc/record':
+        specifier: workspace:*
+        version: link:../record
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
@@ -787,6 +805,9 @@ importers:
       '@estoc/channel':
         specifier: workspace:*
         version: link:../channel
+      '@estoc/record':
+        specifier: workspace:*
+        version: link:../record
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
@@ -827,6 +848,9 @@ importers:
       '@estoc/query':
         specifier: workspace:*
         version: link:../query
+      '@estoc/record':
+        specifier: workspace:*
+        version: link:../record
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
@@ -907,6 +931,9 @@ importers:
         specifier: workspace:*
         version: link:../task
     devDependencies:
+      '@estoc/record':
+        specifier: workspace:*
+        version: link:../record
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
@@ -1059,6 +1086,9 @@ importers:
       '@estoc/query':
         specifier: workspace:*
         version: link:../query
+      '@estoc/record':
+        specifier: workspace:*
+        version: link:../record
       '@estoc/schema':
         specifier: workspace:*
         version: link:../schema
@@ -1069,9 +1099,6 @@ importers:
         specifier: ^2.4.0
         version: 2.4.0
     devDependencies:
-      '@estoc/record':
-        specifier: workspace:*
-        version: link:../record
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5

@@ -3,12 +3,13 @@ import { encodeObject, objectFitting } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { FunctionTable, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
-import { BlobsBackend, Store } from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { earliestArrivals, Tasks, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
+import { newRecordStore } from "../../record/test/stores.ts";
 import { actorFor, CreateIdentityTask, createIdentity } from "../src/index.ts";
 
 const schemes = [ed25519, eip191, solanaOffchain];
@@ -18,7 +19,7 @@ const NOW = 1_700_000_000_000;
 
 const newQueryable = () =>
   new TableQueryable(
-    new Store(new BlobsBackend(nodeMemoryDatabase())),
+    newRecordStore(new BlobsBackend(nodeMemoryDatabase())),
     nodeMemoryDatabase(),
     new FunctionTable(peopleFunctions),
   );
@@ -76,7 +77,7 @@ describe("Create Identity", () => {
     expect(times).toEqual([NOW]);
   });
 
-  it("commits the Signed Identity, the Secret Key of its root and a Written Object of it at once, and nothing else", async () => {
+  it("commits the Secret Key of its root and a Written Object of the Signed Identity at once, and nothing else", async () => {
     const queryable = newQueryable();
     const revisions: number[] = [];
     const tasks = tasksOver(queryable, (revision) => revisions.push(revision));
@@ -88,8 +89,7 @@ describe("Create Identity", () => {
     const { link, identity } = await signedIdentities.read(
       await (await queryable.store.snapshot()).readObject(result.data.signedIdentity.link),
     );
-    const [first, ...statements] = commits;
-    expect(first).toBe(link);
+    const statements = commits;
     expect(statements.toSorted()).toEqual(await recordedStatementsIn(queryable));
     expect(statements).toHaveLength(2);
 

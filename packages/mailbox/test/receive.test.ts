@@ -2,12 +2,13 @@ import { encodeBundle } from "@estoc/bundle";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { BareLink, Closure, DataObject, encodeObject, Reference } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { BlobsBackend, Store } from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { inboundSchema, Tasks } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { publish, readClosureBlobs } from "../../identity/test/fixtures.ts";
+import { newRecordStore } from "../../record/test/stores.ts";
 import { MailboxKey, mailboxKeySchema, mailboxSchema, Post, readMailbox, receive } from "../src/index.ts";
 import { MemoryNetwork } from "./memory-network.ts";
 import { recordedIn } from "./recorded.ts";
@@ -21,7 +22,7 @@ const signature = await signatures.sign(hello, alice, await publish(alice, { at:
 const signatureBlobs = await readClosureBlobs(signature.object);
 
 async function openReceiver(network = new MemoryNetwork()) {
-  const queryable = new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
+  const queryable = new TableQueryable(newRecordStore(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
   let latestTime = 1000;
   const tasks = new Tasks(queryable, () => ++latestTime);
   const queue = network.queue();
@@ -66,7 +67,7 @@ describe("Receive", () => {
     expect(await queryable.store.get(hello.link)).toMatchObject({ bytes: hello.bytes });
   });
 
-  it("commits the bundle it took and the Inbound of it, and nothing else", async () => {
+  it("commits the Inbound of the bundle it took, which holds the bundle, and nothing else", async () => {
     const { queryable, tasks, mailboxKey, sendToIt } = await openReceiver();
     const ciphertext = await sendToIt();
     const recordedBefore = await recordedIn(queryable);
@@ -75,8 +76,9 @@ describe("Receive", () => {
       tasks,
       encodeObject(receive.requestSchema, { mailboxKey, ciphertext }),
     );
-    expect(commits).toEqual([signature.link, result.data.inbound?.link]);
-    expect(await recordedIn(queryable)).toEqual([...recordedBefore, commits[1]].sort());
+    expect(commits).toEqual([result.data.inbound?.link]);
+    expect(await queryable.store.get(signature.link)).toBeDefined();
+    expect(await recordedIn(queryable)).toEqual([...recordedBefore, ...commits].sort());
   });
 
   it("gives no Inbound of what does not open with the Mailbox Key, and commits nothing", async () => {

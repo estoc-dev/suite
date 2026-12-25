@@ -5,10 +5,12 @@ import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { encodeObject } from "@estoc/object";
 import { ascending, heldBlobs, QueryableSnapshot, rowsInIndexOrder } from "@estoc/query";
+import type { RecordStore } from "@estoc/record";
 import { integer, schema } from "@estoc/schema";
-import { BlobsBackend, type Snapshot, Store } from "@estoc/store";
+import { BlobsBackend, type Snapshot } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { newRecordStore, wrappedStoreOf } from "../../../record/test/stores.ts";
 import { TableQueryable } from "../../src/index.ts";
 
 const entry = schema("Entry", { at: integer() });
@@ -29,7 +31,7 @@ async function makeFolder(): Promise<string> {
 
 function openIn(folder: string) {
   const blobs = new BlobsBackend(nodeDatabase(join(folder, "blobs.db")));
-  const store = new Store(blobs);
+  const store = newRecordStore(blobs);
   return {
     blobs,
     store,
@@ -43,7 +45,8 @@ function openUntilFinishedIn(folder: string) {
   return connection;
 }
 
-const write = (store: Store, ...ats: readonly number[]) => store.commit({ roots: ats.map(entryAt) });
+const write = (store: RecordStore, ...ats: readonly number[]) =>
+  wrappedStoreOf(store).commit({ roots: ats.map(entryAt) });
 
 /** why: on another thread, as what waits for the write holds the one it is on. */
 async function startWritingElsewhere(folder: string): Promise<void> {
@@ -80,7 +83,7 @@ describe("a table kept in a file", () => {
     first.blobs.close();
 
     const { store, queryable } = openUntilFinishedIn(folder);
-    const blobsRead = vi.spyOn(store, "get");
+    const blobsRead = vi.spyOn(wrappedStoreOf(store), "get");
     const snapshot = await store.snapshot();
     expect(await linksInOrder(queryable, snapshot)).toEqual([entryAt(1).link, entryAt(2).link]);
     expect(blobsRead).not.toHaveBeenCalled();

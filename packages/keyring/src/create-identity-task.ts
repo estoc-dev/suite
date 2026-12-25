@@ -1,5 +1,5 @@
 import { type CurveScheme, identityKit, type SignedIdentity } from "@estoc/identity";
-import { joinedBatch, type Reading, type Task, type TaskOutcome, writtenObjectsOf } from "@estoc/task";
+import { type Reading, type Task, type TaskOutcome, writtenObjectsOf } from "@estoc/task";
 
 export class CreateIdentityTask implements Task<SignedIdentity> {
   readonly #scheme: CurveScheme;
@@ -14,11 +14,7 @@ export class CreateIdentityTask implements Task<SignedIdentity> {
     const signedIdentity = await identityKit.signedIdentities.sign(identity, root.signer);
     return {
       output: signedIdentity,
-      batch: joinedBatch(
-        { statements: [root.object] },
-        { roots: [signedIdentity.object] },
-        writtenObjectsOf([signedIdentity.object], at),
-      ),
+      batch: { roots: [root.object, ...writtenObjectsOf([signedIdentity.object], at)] },
     };
   }
 }

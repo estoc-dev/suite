@@ -4,6 +4,7 @@ import { DataObject, encodeObject } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { recordCardOf } from "../../correspondence/test/correspondents.ts";
 import { revisionOf, signatures } from "../../correspondence/test/fixtures.ts";
+import { wrappedStoreOf } from "../../record/test/stores.ts";
 import { textSchema, writeTextMessage } from "../src/index.ts";
 import { chatters, identifierOf, textRequestOf } from "./chatters.ts";
 
@@ -35,11 +36,11 @@ describe("Write Text Message", () => {
     });
   });
 
-  it("commits the Signature and a Written Object of it, and sends nothing", async () => {
+  it("commits a Written Object of the Signature, and sends nothing", async () => {
     const { alice, bob } = await aliceWithContactBob();
     const { result, commits } = await writeTextMessage.perform(alice.tasks, textRequestOf(alice, bob, "hi Bob"));
-    expect(commits).toHaveLength(2);
-    expect(commits[0]).toBe(result.data.message.link);
+    expect(commits).toHaveLength(1);
+    expect(await alice.queryable.store.get(result.data.message.link)).toBeDefined();
     expect(bob.queue.take()).toEqual([]);
   });
 
@@ -70,7 +71,7 @@ describe("Write Text Message", () => {
   it("fails for one whose card the store holds, and neither recorded nor took in a message, and writes nothing", async () => {
     const correspondents = chatters();
     const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
-    await alice.queryable.store.commit({ roots: [bob.card] });
+    await wrappedStoreOf(alice.queryable.store).commit({ roots: [bob.card] });
     const revision = await revisionOf(alice.queryable);
     const writing = writeTextMessage.perform(alice.tasks, textRequestOf(alice, bob, "hi Bob"));
     await expect(writing).rejects.toThrow(identifierOf(bob));

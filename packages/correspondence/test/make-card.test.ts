@@ -56,12 +56,11 @@ describe("Make Card", () => {
     ).toBe(laterAlice.link);
   });
 
-  it("commits the Signature and a Written Object of it at the time of the reading, and nothing else", async () => {
+  it("commits a Written Object of the Signature at the time of the reading, and nothing else", async () => {
     const queryable = await aliceQueryable(mailbox);
     const recordedBefore = await recordedStatementsIn(queryable);
     const { result, commits } = await makeCard.perform(tasksOver(queryable, 2_000), request);
-    const [first, ...statements] = commits;
-    expect(first).toBe(result.data.card.link);
+    const statements = commits;
     expect(statements).toHaveLength(1);
     expect(await recordedStatementsIn(queryable)).toEqual(expect.arrayContaining([...recordedBefore, ...statements]));
     const [statement] = statements;

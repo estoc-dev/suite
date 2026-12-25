@@ -2,11 +2,12 @@ import { createServer, type Server } from "node:http";
 import { buffer } from "node:stream/consumers";
 import { Closure, encodeObject, Reference } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { BlobsBackend, Store } from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { Tasks } from "@estoc/task";
 import { afterAll, afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
+import { newRecordStore } from "../../record/test/stores.ts";
 import { httpTransport as http } from "../src/http.ts";
 import { MailboxKey, mailboxSchema, Post, readMailbox, UndeliveredMessage } from "../src/index.ts";
 import { recordedIn } from "./recorded.ts";
@@ -125,7 +126,7 @@ describe("an HTTP mailbox", () => {
 describe("an HTTP outbox", () => {
   it("records nothing of a send that the server timed out on, and records the same object once sent again", async () => {
     const backend = new BlobsBackend(nodeMemoryDatabase());
-    const queryable = new TableQueryable(new Store(backend), nodeMemoryDatabase());
+    const queryable = new TableQueryable(newRecordStore(backend), nodeMemoryDatabase());
     const post = new Post(new Tasks(queryable, Date.now), options);
     const outbox = await post.outbox(mailboxWithUrl(`http://127.0.0.1:${port}/late-once`));
     expect(await rejectedAs(outbox.send(hello))).toBe("later");

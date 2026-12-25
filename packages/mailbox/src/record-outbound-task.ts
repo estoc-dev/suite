@@ -19,6 +19,6 @@ export class RecordOutboundTask implements Task<Delivery> {
       mailbox: Reference.fromBlob(mailbox),
       at,
     });
-    return { output: new Delivery(outbound, mailbox.link), batch: { statements: [outbound] } };
+    return { output: new Delivery(outbound, mailbox.link), batch: { roots: [outbound] } };
   }
 }

@@ -3,17 +3,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { encodeObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
-import { BlobsBackend, Store } from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { assert, onTestFinished } from "vitest";
+import { newRecordStore } from "../../record/test/stores.ts";
 import { type MailboxTerms, mailboxOfferSchema } from "../src/index.ts";
 import { type Mailboxes, MemoryMailboxes } from "../src/mailboxes.ts";
 import { serve } from "../src/node.ts";
 import { Carrier } from "../src/server.ts";
 
 export const memoryQueryable = (backend = new BlobsBackend(nodeMemoryDatabase())): Queryable =>
-  new TableQueryable(new Store(backend), nodeMemoryDatabase());
+  new TableQueryable(newRecordStore(backend), nodeMemoryDatabase());
 
 export async function makeTemporaryPath(): Promise<string> {
   const folder = await mkdtemp(join(tmpdir(), "carrier-"));

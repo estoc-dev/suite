@@ -5,6 +5,7 @@ import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { Tasks } from "@estoc/task";
 import { type Faults, MemoryNetwork, type Queue } from "../../mailbox/test/memory-network.ts";
+import { wrappedStoreOf } from "../../record/test/stores.ts";
 import { receiveObject } from "../../task/test/tasks.ts";
 import { makeCard, recordCard, sendMessage, writeMessage } from "../src/index.ts";
 import { messagesIn, newQueryable, publish, recordSecretKey, secretKey } from "./fixtures.ts";
@@ -42,7 +43,7 @@ export class Correspondents {
     const tasks = new Tasks(queryable, () => ++this.#now);
     const key = secretKey(++this.#keyFill);
     const signedIdentity = await publish(key.signer, { at: 0 });
-    await queryable.store.commit({ roots: [signedIdentity.object] });
+    await wrappedStoreOf(queryable.store).commit({ roots: [signedIdentity.object] });
     await recordSecretKey(queryable.store, key);
     return this.makeCardFor(
       { queryable, tasks, signedIdentity, environment: { transports: [this.network.transport] } },
@@ -75,7 +76,7 @@ export async function recordCardOf({ card }: Correspondent, at: Correspondent): 
 
 export async function writeNote({ queryable }: Correspondent, text: string) {
   const note = encodeObject(noteSchema, { text });
-  await queryable.store.commit({ roots: [note] });
+  await wrappedStoreOf(queryable.store).commit({ roots: [note] });
   return note;
 }
 

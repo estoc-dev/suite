@@ -12,17 +12,16 @@ import {
 } from "@estoc/object";
 import { ascending, heldBlobs, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { array, integer, link, schema, string } from "@estoc/schema";
-import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
+import { type Batch, BlobsBackend, RefusedBatch } from "@estoc/store";
 import { TableQueryable } from "@estoc/table";
 import { assert, describe, expect, it, test } from "vitest";
 import { functionsMade } from "../../query/test/functions.ts";
 import { heldLinksIn, recordedStatementsIn } from "../../query/test/links-read.ts";
+import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
   actionOver,
-  joinedBatch,
   type Task,
-  type TaskBatch,
   Tasks,
   unboundActionOver,
   writtenObjectSchema,
@@ -45,23 +44,23 @@ async function cardNamesIn(snapshot: Pick<QueryableSnapshot, "rowsInOrderOf">): 
 }
 
 const newQueryable = () =>
-  new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), memoryDatabase(), functionsMade());
+  new TableQueryable(newRecordStore(new BlobsBackend(memoryDatabase())), memoryDatabase(), functionsMade());
 const tasksOver = (queryable: Queryable) => new Tasks(queryable, () => 0);
 
 const OtherRealmPromise: PromiseConstructor = runInNewContext("Promise");
 
 const noBatchAfterAnswer = "a task run after the action answered proposes no batch";
 
-const taskProposing = (batch: TaskBatch): Task<void> => ({ outcomeAt: async () => ({ output: undefined, batch }) });
+const taskProposing = (batch: Batch): Task<void> => ({ outcomeAt: async () => ({ output: undefined, batch }) });
 
 const taskRecordingWrittenObject = (object: Link<unknown>, at: number): Task<void> => ({
   outcomeAt: async (reading) => ({
     output: undefined,
-    batch: writtenObjectsOf([await reading.readObject(object)], at),
+    batch: { roots: writtenObjectsOf([await reading.readObject(object)], at) },
   }),
 });
 
-const addingBatch = (name: string): TaskBatch => ({
+const addingBatch = (name: string): Batch => ({
   roots: [card(name)],
 });
 
@@ -70,7 +69,7 @@ const addedCardNamed = (name: string) => ({ card: Reference.fromBlob(card(name))
 const taskWritingCard = (name: string): Task<ReturnType<typeof addedCardNamed>> => ({
   outcomeAt: async ({ at }) => ({
     output: addedCardNamed(name),
-    batch: joinedBatch(addingBatch(name), writtenObjectsOf([card(name)], at)),
+    batch: { roots: writtenObjectsOf([card(name)], at) },
   }),
 });
 
@@ -104,27 +103,27 @@ describe("an action performed in the tasks of a store", () => {
     expect(await queryable.store.get(requestToAdd("ace").link)).toBeUndefined();
   });
 
-  it("gives the roots and then the statements of the batch its task proposed", async () => {
+  it("gives the roots of the batch its task proposed, and not what those link to", async () => {
     const queryable = newQueryable();
     const { commits } = await addCard.perform(tasksOver(queryable), requestToAdd("ace"));
-    expect(commits).toEqual([card("ace").link, writtenAt(card("ace"), 0).link]);
+    expect(commits).toEqual([writtenAt(card("ace"), 0).link]);
     expect(await queryable.store.get(card("ace").link)).toMatchObject({ bytes: card("ace").bytes });
     expect(await recordedStatementsIn(queryable)).toEqual([writtenAt(card("ace"), 0).link]);
   });
 
-  it("gives the links of the roots and the statements that the batch of its task gave as objects", async () => {
+  it("gives the links of the roots that the batch of its task gave as objects", async () => {
     const queryable = newQueryable();
     const [ace, written] = [
       card("ace"),
       encodeObject(writtenObjectSchema, { object: Reference.fromBlob(card("ace")), at: 0 }),
     ];
     const addObjects = actionOver(schema("Add Objects", {}), schema("Added Objects", {}), async (_, tasks) => {
-      await tasks.run(taskProposing({ roots: [ace], statements: [written] }));
+      await tasks.run(taskProposing({ roots: [ace, written] }));
       return {};
     });
     const { commits } = await addObjects.perform(tasksOver(queryable), encodeObject(addObjects.requestSchema, {}));
     expect(commits).toEqual([ace.link, written.link]);
-    expect(await recordedStatementsIn(queryable)).toEqual([written.link]);
+    expect(await recordedStatementsIn(queryable)).toEqual([ace.link, written.link].sort());
   });
 
   it("gives no commits when it only reads, and reads rows of a reading of those it is performed in", async () => {
@@ -154,7 +153,6 @@ describe("an action performed in the tasks of a store", () => {
     const addAfterRefusal = actionOver(addCard.requestSchema, addCard.resultSchema, async ({ name }, tasks) => {
       const cardReadingNothing = new TaggedObject(new DecodedObject(card("absent").bytes), noBlobs);
       await expect(tasks.run(taskProposing({ roots: [cardReadingNothing] }))).rejects.toThrow(RefusedBatch);
-      await expect(tasks.run(taskProposing({ statements: [cardReadingNothing] }))).rejects.toThrow(RefusedBatch);
       return tasks.run(taskAddingCard(name));
     });
     const { commits } = await addAfterRefusal.perform(tasksOver(newQueryable()), requestToAdd("ace"));
@@ -171,19 +169,13 @@ describe("an action performed in the tasks of a store", () => {
     expect(await heldLinksIn(queryable)).toEqual([]);
   });
 
-  it("gives the roots and statements of a batch that gives them only once", async () => {
+  it("gives the roots of a batch that gives them only once", async () => {
     const addTwo = actionOver(schema("Add Two Cards", {}), schema("Added Two Cards", {}), async (_, tasks) => {
       const cards = [card("ace"), card("king")];
       const once = function* <T>(links: readonly T[]) {
         yield* links;
       };
-      const { statements } = writtenObjectsOf([card("ace")], 0);
-      await tasks.run(
-        taskProposing({
-          roots: once(cards),
-          statements: once(statements),
-        }),
-      );
+      await tasks.run(taskProposing({ roots: once([...cards, ...writtenObjectsOf([card("ace")], 0)]) }));
       return {};
     });
     const queryable = newQueryable();
@@ -193,7 +185,9 @@ describe("an action performed in the tasks of a store", () => {
       "ace",
       "king",
     ]);
-    expect(await recordedStatementsIn(queryable)).toEqual([writtenAt(card("ace"), 0).link]);
+    expect(await recordedStatementsIn(queryable)).toEqual(
+      [card("ace").link, card("king").link, writtenAt(card("ace"), 0).link].sort(),
+    );
   });
 
   it("gives every root of a batch with more roots than a call takes arguments", { timeout: 60_000 }, async () => {
@@ -224,7 +218,7 @@ describe("an action performed in the tasks of a store", () => {
   it("gives the commits of tasks under way at once, in either order", async () => {
     const addBoth = actionOver(schema("Add Both Cards", {}), schema("Added Both Cards", {}), async (_, tasks) => {
       await Promise.all([
-        tasks.run(taskProposing(writtenObjectsOf([card("ace")], 0))),
+        tasks.run(taskProposing({ roots: writtenObjectsOf([card("ace")], 0) })),
         tasks.run(taskAddingCard("king")),
       ]);
       return {};
@@ -253,7 +247,7 @@ describe("an action performed in the tasks of a store", () => {
       followUps.push(
         tasks
           .run(taskAddingCard(name))
-          .then(() => tasks.run(taskProposing(writtenObjectsOf([card(name)], 0))))
+          .then(() => tasks.run(taskProposing({ roots: writtenObjectsOf([card(name)], 0) })))
           .catch((error: unknown) => error),
       );
       return { card: Reference.fromBlob(card(name)) };
@@ -263,7 +257,7 @@ describe("an action performed in the tasks of a store", () => {
     expect(commits).toEqual([card("ace").link]);
     expect(await Promise.all(followUps)).toEqual([new Error(noBatchAfterAnswer)]);
     expect(await cardNamesIn(new QueryableSnapshot(queryable, await queryable.store.snapshot()))).toEqual(["ace"]);
-    expect(await recordedStatementsIn(queryable)).toEqual([]);
+    expect(await recordedStatementsIn(queryable)).toEqual([card("ace").link]);
   });
 
   it("gives the commits of a task run after it answered and before `perform` took the answer", async () => {
@@ -313,7 +307,7 @@ describe("an action performed in the tasks of a store", () => {
     const { commits } = await keepTasks.perform(tasksOver(queryable), encodeObject(keepTasks.requestSchema, {}));
     const [givenTasks] = tasksGiven;
     assert.exists(givenTasks);
-    await expect(givenTasks.run(taskProposing({ statements: [] }))).rejects.toThrow(noBatchAfterAnswer);
+    await expect(givenTasks.run(taskProposing({ roots: [] }))).rejects.toThrow(noBatchAfterAnswer);
     await expect(givenTasks.run(taskAddingCard("ace"))).rejects.toThrow(noBatchAfterAnswer);
     expect(await givenTasks.run({ outcomeAt: async () => ({ output: "ace" }) })).toBe("ace");
     expect(await cardNamesIn(await givenTasks.reading())).toEqual([]);
@@ -356,10 +350,8 @@ describe("an action performed in the tasks of a store", () => {
       encodeObject(addPair.requestSchema, { first: "ace", second: "king" }),
     );
     expect(commits).toEqual([
-      card("ace").link,
       writtenAt(card("ace"), 0).link,
       writtenAt(card("ace"), 1).link,
-      card("king").link,
       writtenAt(card("king"), 0).link,
     ]);
   });
@@ -476,7 +468,7 @@ const requestToDeal = (data: ValueMap) => encodeObject(deal.requestSchema, deal.
 async function queryableOfCards(): Promise<Queryable> {
   const queryable = newQueryable();
   const cards = [card("ace"), card("king"), card("queen")];
-  await queryable.store.commit({
+  await wrappedStoreOf(queryable.store).commit({
     roots: [...cards, joker],
   });
   return queryable;

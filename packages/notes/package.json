@@ -19,6 +19,7 @@
   },
   "devDependencies": {
     "@estoc/channel": "workspace:*",
+    "@estoc/record": "workspace:*",
     "@estoc/store": "workspace:*",
     "@estoc/table": "workspace:*",
     "@types/node": "^26.6.2",

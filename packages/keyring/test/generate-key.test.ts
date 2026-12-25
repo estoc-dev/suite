@@ -1,19 +1,21 @@
 import { ed25519, eip191, identityKit, SigningText, solanaOffchain, verify } from "@estoc/identity";
 import { DataObject, encodeObject, linkOf } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
-import { BlobsBackend, Store } from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { Tasks } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
+import { newRecordStore } from "../../record/test/stores.ts";
 import { generateKey, signerFor } from "../src/index.ts";
 
 const schemes = [ed25519, eip191, solanaOffchain];
 const { keys, secretKeys } = identityKit;
 const text = SigningText.fromIdentity(linkOf(new Uint8Array(32).fill(7)));
 
-const newQueryable = () => new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
+const newQueryable = () =>
+  new TableQueryable(newRecordStore(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
 const tasksOver = (queryable: Queryable) => new Tasks(queryable, () => 0);
 
 describe("Generate Key", () => {

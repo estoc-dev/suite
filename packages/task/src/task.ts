@@ -1,8 +1,7 @@
 import type { Blob, Link, TaggedObject } from "@estoc/object";
 import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import type { UnixMilliseconds } from "@estoc/schema";
-import type { Snapshot } from "@estoc/store";
-import { collectRoots, type TaskBatch } from "./batch.ts";
+import type { Batch, Snapshot } from "@estoc/store";
 
 export interface Reading extends Pick<QueryableSnapshot, "revision" | "rowsOf" | "rowCountOf" | "rowsInOrderOf"> {
   readonly at: UnixMilliseconds;
@@ -13,7 +12,7 @@ export interface Reading extends Pick<QueryableSnapshot, "revision" | "rowsOf" |
 
 export interface TaskOutcome<O> {
   readonly output: O;
-  readonly batch?: TaskBatch | undefined;
+  readonly batch?: Batch | undefined;
 }
 
 /** must: run only a task you trust with the store. Beyond the reading, it can use whatever it was made with. */
@@ -92,7 +91,7 @@ class StoreTasks implements Tasks {
     const reading = await this.reading();
     const { output, batch } = await settledOutcomeOf(task, reading);
     if (batch === undefined) return output;
-    const roots = collectRoots(batch);
+    const roots = Array.from(batch.roots);
     // why: read over the reading of the task and not left to the commit, which passes a blob that another batch
     // brought in since. A statement is stamped with the `at` of the reading, so what it says came in by then is
     // whole there.

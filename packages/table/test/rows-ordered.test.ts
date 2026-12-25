@@ -7,14 +7,16 @@ import {
   QueryableSnapshot,
   rowsInIndexOrder,
 } from "@estoc/query";
+import type { RecordStore } from "@estoc/record";
 import { boolean, bytes, integer, link, optional, schema, string } from "@estoc/schema";
-import { BlobsBackend, type SqliteStore, Store } from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { heldRowsInOrder, toHere, toThere } from "../../query/test/rows-held.ts";
+import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { TableQueryable } from "../src/index.ts";
 
-const queryableOn = (store: SqliteStore) => new TableQueryable(store, memoryDatabase());
+const queryableOn = (store: RecordStore) => new TableQueryable(store, memoryDatabase());
 
 describe("the rows a table queryable puts in order", () => {
   it("go by an integer in the order of the numbers, those below zero first", async () => {
@@ -136,8 +138,8 @@ describe("the rows a table queryable puts in order", () => {
       { weight: 2, tier: 4, aisle: "a" },
       { weight: 1, tier: 8, aisle: "" },
     ].map((data) => encodeObject(crate, { ...data, from: Reference.fromBlob(crate) }));
-    const store = new Store(new BlobsBackend(memoryDatabase()));
-    await store.commit({ roots: writtenCrates });
+    const store = newRecordStore(new BlobsBackend(memoryDatabase()));
+    await wrappedStoreOf(store).commit({ roots: writtenCrates });
     const snapshot = await store.snapshot();
     const queryable = queryableOn(store);
 

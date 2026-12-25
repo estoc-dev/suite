@@ -11,12 +11,13 @@ import { mailboxSchema } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { DataObject, type Link } from "@estoc/object";
 import { FunctionTable } from "@estoc/query";
-import { BlobsBackend, Store } from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { type Browser, chromium, type Page } from "playwright";
 import { build, preview } from "vite";
 import { assert, beforeAll, describe, expect, it, onTestFinished } from "vitest";
+import { newRecordStore } from "../../../../record/test/stores.ts";
 import { cardFragmentOf } from "../../../src/card-link.ts";
 import { makeCardAtCarrier } from "../../../src/start.ts";
 import { startCarrier } from "../carrier.ts";
@@ -164,7 +165,7 @@ describe("the pages of a chat that two browsers keep", () => {
  */
 async function cardsOfOneIdentity(pagesOrigin: string, names: readonly [earlier: string, later: string]) {
   const queryable = new TableQueryable(
-    new Store(new BlobsBackend(nodeMemoryDatabase())),
+    newRecordStore(new BlobsBackend(nodeMemoryDatabase())),
     nodeMemoryDatabase(),
     new FunctionTable(chatApp.functions),
   );

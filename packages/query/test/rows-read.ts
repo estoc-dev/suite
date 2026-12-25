@@ -22,10 +22,11 @@ import {
   TaggedObject,
   type ValueMap,
 } from "@estoc/object";
-import { recordOf, recordSchema } from "@estoc/record";
+import { type RecordStore, recordOf, recordSchema } from "@estoc/record";
 import { array, boolean, bytes, integer, link, optional, schema, set, string } from "@estoc/schema";
-import { type Batch, BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
+import { type Batch, BlobsBackend, type Snapshot } from "@estoc/store";
 import { assert, describe, expect, it } from "vitest";
+import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
   ascending,
@@ -197,7 +198,7 @@ const unnestedRowOf = (row: RowReference, index: number, item: Reference<unknown
 const orderedRowOf = (index: number, row: RowReference) =>
   rowWrittenOf(orderedRowSchema(), { index, row: new BareLink(row.link) });
 
-const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase()));
+const newStore = (): RecordStore => newRecordStore(new BlobsBackend(memoryDatabase()));
 
 const misfitOf = (namedSchema: SchemaObject, data: ValueMap) =>
   new TaggedObject(
@@ -205,9 +206,10 @@ const misfitOf = (namedSchema: SchemaObject, data: ValueMap) =>
     new ExtendedScope(noBlobs, [namedSchema, schemaRoot]),
   );
 
-const hold = (store: Store, ...written: readonly TaggedObject[]) => store.commit({ roots: written });
+const hold = (store: RecordStore, ...written: readonly TaggedObject[]) =>
+  wrappedStoreOf(store).commit({ roots: written });
 
-const record = (store: Store, ...written: readonly DataObject[]) => store.commit({ roots: written.map(recordOf) });
+const record = (store: RecordStore, ...written: readonly DataObject[]) => store.commit({ roots: written });
 
 const linksOf = (rows: readonly RowReference[]) => rows.map(({ link }) => link);
 
@@ -250,7 +252,7 @@ function inOrder<T extends DataObject>(rows: readonly T[], ...ranksOf: readonly 
   return sorted;
 }
 
-export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?: FunctionTable) => Queryable): void {
+export function describeRowsReadOf(queryableOn: (store: RecordStore, functions?: FunctionTable) => Queryable): void {
   async function recordedStore() {
     const store = newStore();
     await record(store, ...variedParcels, encodeObject(other, { at: 1 }));
@@ -690,7 +692,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     const memberLinksOf = async (reads: SnapshotReads, members: Blobs) =>
       (await reads.rowsOf(members.linkRows())).map(({ data }) => data.link.link).toSorted();
 
-    async function expectRootsReadAt(queryable: Queryable, store: Store, revision: number) {
+    async function expectRootsReadAt(queryable: Queryable, store: RecordStore, revision: number) {
       const reads = queryable.readsAt(await store.snapshotAt(revision));
       const [rootRows, firstRevisions] = [rootRowsAt(revision), await firstRevisionsOfBlobsAt(revision)];
       const rootRowsRead = await reads.rowsOf(committedRoots);
@@ -712,7 +714,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
 
     async function storeOfBatches() {
       const store = newStore();
-      for (const batch of batches) await store.commit(batch);
+      for (const batch of batches) await wrappedStoreOf(store).commit(batch);
       return { store, queryable: queryableOn(store) };
     }
 
@@ -721,7 +723,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       const queryable = queryableOn(store);
       const revisions: number[] = [];
       for (const batch of batches) {
-        const revision = await store.commit(batch);
+        const revision = await wrappedStoreOf(store).commit(batch);
         revisions.push(revision);
         await expectRootsReadAt(queryable, store, revision);
       }
@@ -742,11 +744,11 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       const atClosure = pointers.rowsWhere("name", "outer").rowsJoinedAtClosureOf("to");
       const rowsJoinedAtClosure = (await sortedLinksOfClosures([inner])).map((link) => joinedRowOf(outer, { link }));
 
-      const early = queryable.readsAt(await store.snapshotAt(await store.commit({ roots: [outer] })));
+      const early = queryable.readsAt(await store.snapshotAt(await wrappedStoreOf(store).commit({ roots: [outer] })));
       expect(await early.rowsOf(toRoots)).toEqual([]);
       expect(sortedLinksOf(await early.rowsOf(atClosure))).toEqual(sortedLinksOf(rowsJoinedAtClosure));
 
-      const late = queryable.readsAt(await store.snapshotAt(await store.commit({ roots: [inner] })));
+      const late = queryable.readsAt(await store.snapshotAt(await wrappedStoreOf(store).commit({ roots: [inner] })));
       expect(linksOf(await late.rowsOf(toRoots))).toEqual([joinedRowOf(outer, inner).link]);
       expect(await late.rowCountOf(toRoots)).toBe(1);
       expect(sortedLinksOf(await late.rowsOf(atClosure))).toEqual(sortedLinksOf(rowsJoinedAtClosure));
@@ -771,10 +773,10 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     it("hold an object recorded before it was given as a root at the later revision, and the Record of it at the one that recorded it", async () => {
       const store = newStore();
       const queryable = queryableOn(store);
-      await store.commit({ roots: [outer] });
+      await wrappedStoreOf(store).commit({ roots: [outer] });
       const [recordRevision, rootRevision] = [
-        await store.commit({ roots: [recordOfInner] }),
-        await store.commit({ roots: [inner] }),
+        await wrappedStoreOf(store).commit({ roots: [recordOfInner] }),
+        await wrappedStoreOf(store).commit({ roots: [inner] }),
       ];
       const rootRowsRecorded = [rootRowOf(outer, 1), rootRowOf(recordOfInner, recordRevision)];
       const [early, late] = [
@@ -805,7 +807,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
         expect(await reads.rowCountOf(rootRecords)).toBe(statements.length);
       }
 
-      for (const batch of batches) await expectRecordsReadAt(await store.commit(batch));
+      for (const batch of batches) await expectRecordsReadAt(await wrappedStoreOf(store).commit(batch));
       await expectRecordsReadAt(1);
     });
 

@@ -13,8 +13,9 @@ import {
 } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
-import { commitTaskBatch, writtenObjectsOf } from "@estoc/task";
+import { writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
+import { wrappedStoreOf } from "../../record/test/stores.ts";
 import { recordedSignatures } from "../src/recorded-signatures.ts";
 import { dataIn, memoryQueryable } from "./fixtures.ts";
 
@@ -30,15 +31,15 @@ const signature = encodeObject(signatureSchema, {
 });
 async function queryableHolding(): Promise<Queryable> {
   const queryable = memoryQueryable();
-  await queryable.store.commit({ roots: [signature] });
+  await wrappedStoreOf(queryable.store).commit({ roots: [signature] });
   return queryable;
 }
 
 describe("the recorded signatures", () => {
   it("are those that a Written Object among the records links to, each once however often it was written", async () => {
     const queryable = await queryableHolding();
-    await commitTaskBatch(writtenObjectsOf([signature], 1), queryable.store);
-    await commitTaskBatch(writtenObjectsOf([signature], 2), queryable.store);
+    await queryable.store.commit({ roots: writtenObjectsOf([signature], 1) });
+    await queryable.store.commit({ roots: writtenObjectsOf([signature], 2) });
     expect(await dataIn(queryable, recordedSignatures)).toEqual([
       { object: Reference.fromBlob(note), signature: Reference.fromBlob(signature) },
     ]);
@@ -46,14 +47,14 @@ describe("the recorded signatures", () => {
 
   it("are none of a signature that is held and not recorded", async () => {
     const queryable = await queryableHolding();
-    await commitTaskBatch(writtenObjectsOf([note], 1), queryable.store);
+    await queryable.store.commit({ roots: writtenObjectsOf([note], 1) });
     expect(await dataIn(queryable, recordedSignatures)).toEqual([]);
   });
 
   it("are none of what was written that is not a Signature", async () => {
     const image = decodeBlob(new TextEncoder().encode("an image"));
     const queryable = await queryableHolding();
-    await commitTaskBatch(writtenObjectsOf([note, image], 1), queryable.store);
+    await queryable.store.commit({ roots: writtenObjectsOf([note, image], 1) });
     expect(await dataIn(queryable, recordedSignatures)).toEqual([]);
   });
 
@@ -63,7 +64,7 @@ describe("the recorded signatures", () => {
       new ExtendedScope(noBlobs, [signatureSchema, schemaRoot]),
     );
     const queryable = await queryableHolding();
-    await commitTaskBatch(writtenObjectsOf([signature, misfit], 1), queryable.store);
+    await queryable.store.commit({ roots: writtenObjectsOf([signature, misfit], 1) });
     expect(await dataIn(queryable, recordedSignatures)).toHaveLength(1);
   });
 });

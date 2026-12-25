@@ -1,7 +1,7 @@
 import type { Blob, Link, TaggedObject } from "@estoc/object";
 import { type Batch, RefusedBatch, type Snapshot, type SqliteStore, type Store } from "@estoc/store";
 import type { SqliteConnection } from "@estoc/store/sqlite";
-import { isRecord } from "./record.ts";
+import { isRecord, recordOf } from "./record.ts";
 
 class RecordSnapshot implements Snapshot {
   readonly revision: number;
@@ -32,16 +32,19 @@ class RecordSnapshot implements Snapshot {
 
   async readUnheldBlobs(root: TaggedObject): Promise<Blob[]> {
     const unheldBlobs = await this.#snapshot.readUnheldBlobs(root);
-    for (const blob of unheldBlobs)
-      if (isRecord(blob) && blob.link !== root.link)
-        throw new RefusedBatch(`${blob.link} is a Record, which is given only as a root`);
+    const record = unheldBlobs.find(isRecord);
+    if (record !== undefined)
+      throw new RefusedBatch(`${record.link} is a Record, which the store makes of a root and is not given`);
     return unheldBlobs;
   }
 }
 
 /**
- * must: commit to the store given here through this alone, for every Record that it holds to be a root. What is
- * committed to that store itself is not read here.
+ * - must: give as a root a statement that the program composed itself, and put an object that came from
+ *   elsewhere inside a statement of its own. Each root is recorded, Records are not signed, and nothing here
+ *   checks whose a statement is.
+ * - must: commit to the store given here through this alone, for every Record that it holds to be one made
+ *   here. What is committed to that store itself is not read here.
  */
 export class RecordStore implements SqliteStore {
   readonly connection: SqliteConnection;
@@ -62,7 +65,7 @@ export class RecordStore implements SqliteStore {
     // commit finds unheld was unheld at the snapshot, and is read here.
     const snapshot = await this.snapshot();
     for (const root of roots) await snapshot.readUnheldBlobs(root);
-    return this.#store.commit({ roots });
+    return this.#store.commit({ roots: roots.map(recordOf) });
   }
 
   async snapshot(): Promise<Snapshot> {

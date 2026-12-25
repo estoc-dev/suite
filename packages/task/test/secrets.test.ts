@@ -7,8 +7,9 @@ import { BlobsBackend, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table";
 import { assert, describe, expect, it } from "vitest";
 import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
+import { newRecordStore } from "../../record/test/stores.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { commitTaskBatch, sendableBlobs } from "../src/index.ts";
+import { sendableBlobs } from "../src/index.ts";
 import { receiveBundle, tasksAt } from "./tasks.ts";
 
 const keySchema = schema("Key", { name: string(), secret: link() });
@@ -45,10 +46,10 @@ describe("sendableBlobs", () => {
 
 describe("a store that a statement which links to a Secret is recorded in", () => {
   it("holds the Secret in the closure of the Record of the statement", async () => {
-    const store = new Store(new BlobsBackend(memoryDatabase()));
+    const store = newRecordStore(new BlobsBackend(memoryDatabase()));
     const secret = secretOf(7);
     const key = keyTo(secret, "a");
-    await commitTaskBatch({ statements: [key] }, store);
+    await store.commit({ roots: [key] });
     const record = await (await store.snapshot()).readObject(recordOf(key).link);
     expect([...(await Closure.readFrom(record)).blobs.keys()]).toEqual(expect.arrayContaining([key.link, secret.link]));
   });
@@ -57,7 +58,7 @@ describe("a store that a statement which links to a Secret is recorded in", () =
 describe("ReceiveBundleTask", () => {
   it("keeps a bundle that holds a Secret and what links to it, which records no key", async () => {
     const queryable = new TableQueryable(
-      new Store(new BlobsBackend(memoryDatabase())),
+      newRecordStore(new BlobsBackend(memoryDatabase())),
       memoryDatabase(),
       functionsMade(),
     );

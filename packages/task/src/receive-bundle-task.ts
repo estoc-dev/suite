@@ -20,8 +20,11 @@ export class ReceiveBundleTask implements Task<InboundObject> {
 
   async outcomeAt(reading: Reading): Promise<TaskOutcome<InboundObject>> {
     const [root, via] = [this.#bundle.rootOver(reading), this.#via];
+    // why: read of the bundle alone, ahead of the Inbound. Read under the Inbound, a blob that the bundle leaves
+    // out would pass where the Inbound reads it for itself, as it does the blobs of its schema.
+    await reading.readUnheldBlobs(root);
     const data: InboundData = { bundle: Reference.fromBlob(root), at: reading.at };
     const inbound = encodeObject(inboundSchema, via === undefined ? data : { ...data, via: Reference.fromBlob(via) });
-    return { output: inbound, batch: { roots: [root], statements: [inbound] } };
+    return { output: inbound, batch: { roots: [inbound] } };
   }
 }

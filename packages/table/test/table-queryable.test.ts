@@ -24,11 +24,12 @@ import {
   type Rows,
   recordedStatements,
 } from "@estoc/query";
-import { recordOf, recordSchema } from "@estoc/record";
+import { type RecordStore, recordSchema } from "@estoc/record";
 import { integer, link, schema, string } from "@estoc/schema";
-import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
+import { BlobsBackend, type Snapshot, type SqliteStore } from "@estoc/store";
 import { quoted, readText, runOn, sql } from "@estoc/store/sqlite";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
+import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { TableQueryable } from "../src/index.ts";
 import { tableOf } from "../src/node-tables.ts";
@@ -51,12 +52,13 @@ const here = decodeBlob(new TextEncoder().encode("here"));
 const cardOf = (data: Partial<DataOf<typeof card>>): Card =>
   encodeObject(card, { at: 0, to: Reference.fromBlob(here), name: "", ...data });
 
-const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase()));
+const newStore = (): RecordStore => newRecordStore(new BlobsBackend(memoryDatabase()));
 
-const hold = (store: Store, ...writtenObjects: readonly DataObject[]) => store.commit({ roots: writtenObjects });
+const hold = (store: RecordStore, ...writtenObjects: readonly DataObject[]) =>
+  wrappedStoreOf(store).commit({ roots: writtenObjects });
 
-const record = (store: Store, ...writtenObjects: readonly DataObject[]) =>
-  store.commit({ roots: writtenObjects.map(recordOf) });
+const record = (store: RecordStore, ...writtenObjects: readonly DataObject[]) =>
+  store.commit({ roots: writtenObjects });
 
 const tablesKeptOn = ({ connection }: SqliteStore) =>
   runOn(connection, sql`SELECT name FROM tables.sqlite_schema WHERE type = 'table' AND name <> 'filled'`).map(
@@ -482,7 +484,7 @@ describe("a table", () => {
     const store = newStore();
     const queryable = new TableQueryable(store, memoryDatabase());
     const [first, second, third] = variedCards;
-    const blobsRead = vi.spyOn(store, "get");
+    const blobsRead = vi.spyOn(wrappedStoreOf(store), "get");
     const countReadBy = async (read: () => Promise<unknown>) => {
       blobsRead.mockClear();
       await read();
@@ -636,7 +638,7 @@ describe("the table of the links that blobs hold", () => {
     const ofLinks = pointers.rowsJoinedAtLinksOf("to");
     const early = await store.snapshotAt(await hold(store, first, pointerTo(first)));
     await queryable.readsAt(early).rowCountOf(pointers);
-    const blobsRead = vi.spyOn(store, "get");
+    const blobsRead = vi.spyOn(wrappedStoreOf(store), "get");
     const countReadBy = async (read: () => Promise<unknown>) => {
       blobsRead.mockClear();
       await read();
@@ -674,7 +676,7 @@ describe("the table of the blobs held, each beside the revision it was committed
     const queryable = new TableQueryable(store, memoryDatabase());
     const [first, second] = variedCards;
     const early = await store.snapshotAt(await hold(store, first));
-    const blobsRead = vi.spyOn(store, "get");
+    const blobsRead = vi.spyOn(wrappedStoreOf(store), "get");
     const linksReadBy = async (read: () => Promise<unknown>) => {
       blobsRead.mockClear();
       await read();
@@ -737,7 +739,7 @@ describe("the table of what a function gives of each member", () => {
     const queryable = new TableQueryable(store, memoryDatabase());
     const [first, second] = variedCards;
     const early = await store.snapshotAt(await hold(store, first));
-    const blobsRead = vi.spyOn(store, "get");
+    const blobsRead = vi.spyOn(wrappedStoreOf(store), "get");
     const countReadBy = async (read: () => Promise<unknown>) => {
       blobsRead.mockClear();
       await read();

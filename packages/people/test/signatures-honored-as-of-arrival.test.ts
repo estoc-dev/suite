@@ -2,11 +2,12 @@ import { ed25519, eip191, type signatureSchema, type signedIdentitySchema } from
 import { type DataObject, encodeObject, Reference, TaggedObject } from "@estoc/object";
 import { ascending, FunctionTable, heldBlobs, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
-import { BlobsBackend, Store } from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
-import { commitTaskBatch, writtenObjectsOf } from "@estoc/task";
+import { writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
+import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import {
   honoredSignaturesAmong,
   peopleFunctions,
@@ -55,20 +56,20 @@ const objectOf = (held: HeldObject): TaggedObject => (held instanceof TaggedObje
 
 const emptyQueryable = () =>
   new TableQueryable(
-    new Store(new BlobsBackend(nodeMemoryDatabase())),
+    newRecordStore(new BlobsBackend(nodeMemoryDatabase())),
     nodeMemoryDatabase(),
     new FunctionTable(peopleFunctions),
   );
 
 async function write(queryable: Queryable, ...held: readonly HeldObject[]): Promise<void> {
-  await queryable.store.commit({ roots: held.map(objectOf) });
+  await wrappedStoreOf(queryable.store).commit({ roots: held.map(objectOf) });
 }
 
 async function queryableHolding(...arrivals: readonly (readonly [HeldObject, number])[]): Promise<Queryable> {
   const queryable = emptyQueryable();
   for (const [held, at] of arrivals) {
     await write(queryable, held);
-    await commitTaskBatch(writtenObjectsOf([objectOf(held)], at), queryable.store);
+    await queryable.store.commit({ roots: writtenObjectsOf([objectOf(held)], at) });
   }
   return queryable;
 }
@@ -184,7 +185,7 @@ describe("the signatures honored as of when each came, among verified ones", () 
     const queryable = await queryableHolding([first, 1], [signature, 5], [second, 9]);
     expect(await signaturesIn(queryable)).toEqual([signature.link]);
     await write(queryable, third);
-    await commitTaskBatch(writtenObjectsOf([third.object], 12), queryable.store);
+    await queryable.store.commit({ roots: writtenObjectsOf([third.object], 12) });
     expect(await signaturesIn(queryable)).toEqual([signature.link]);
   });
 

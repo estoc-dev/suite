@@ -3,12 +3,13 @@ import { AbsentBlob, encodeObject } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { FunctionTable, type Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
-import { BlobsBackend, Store } from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { type Reading, Tasks } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { publish } from "../../identity/test/fixtures.ts";
+import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import { actorFor, GenerateKeyTask, signerFor } from "../src/index.ts";
 
 const note = encodeObject(schema("Note", { text: string() }), { text: "hello" });
@@ -18,7 +19,7 @@ const keyOutside = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill
 
 const newQueryable = () =>
   new TableQueryable(
-    new Store(new BlobsBackend(nodeMemoryDatabase())),
+    newRecordStore(new BlobsBackend(nodeMemoryDatabase())),
     nodeMemoryDatabase(),
     new FunctionTable(peopleFunctions),
   );
@@ -27,7 +28,8 @@ const tasksOf = (queryable: Queryable) => new Tasks(queryable, () => 0);
 
 const readingOf = (queryable: Queryable): Promise<Reading> => tasksOf(queryable).reading();
 
-const hold = (queryable: Queryable, { object }: SignedIdentity) => queryable.store.commit({ roots: [object] });
+const hold = (queryable: Queryable, { object }: SignedIdentity) =>
+  wrappedStoreOf(queryable.store).commit({ roots: [object] });
 
 const generateKey = (queryable: Queryable) => tasksOf(queryable).run(new GenerateKeyTask(ed25519));
 

@@ -10,6 +10,7 @@ import { type DataObject, encodeObject, Reference } from "@estoc/object";
 import { ascending, heldBlobs, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
+import { wrappedStoreOf } from "../../record/test/stores.ts";
 import {
   honoredSignaturesAmong,
   peopleIn,
@@ -56,7 +57,7 @@ async function queryableHolding(...held: readonly (Signature | SignedIdentity)[]
 }
 
 async function write(queryable: Queryable, ...held: readonly (Signature | SignedIdentity)[]): Promise<void> {
-  await queryable.store.commit({ roots: held.map(({ object }) => object) });
+  await wrappedStoreOf(queryable.store).commit({ roots: held.map(({ object }) => object) });
 }
 
 async function rowsOfSource(source: QueryableSnapshot, rows: Rows<SchemaWithVerifiedSignature>) {

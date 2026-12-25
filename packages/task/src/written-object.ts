@@ -6,15 +6,8 @@ export const writtenObjectSchema = schema("Written Object", { object: link(), at
 
 export type WrittenObject = DataObject<typeof writtenObjectSchema>;
 
-export function writtenObjectsOf(
-  objects: Iterable<Blob>,
-  at: UnixMilliseconds,
-): { readonly statements: WrittenObject[] } {
-  return {
-    statements: Array.from(objects, (object) =>
-      encodeObject(writtenObjectSchema, { object: Reference.fromBlob(object), at }),
-    ),
-  };
+export function writtenObjectsOf(objects: Iterable<Blob>, at: UnixMilliseconds): WrittenObject[] {
+  return Array.from(objects, (object) => encodeObject(writtenObjectSchema, { object: Reference.fromBlob(object), at }));
 }
 
 export const recordedWrittenObjects: Rows<typeof writtenObjectSchema> = recordedStatements.rowsOf(writtenObjectSchema);

@@ -9,7 +9,6 @@ export {
   arrivalSchema,
   earliestArrivals,
 } from "./arrival.ts";
-export { commitTaskBatch, joinedBatch, type TaskBatch } from "./batch.ts";
 export {
   type InboundData,
   type InboundObject,

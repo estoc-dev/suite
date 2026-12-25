@@ -149,10 +149,9 @@ class NotingTasks implements Tasks {
         if (outcome.batch === undefined) return outcome;
         if (isBegunAfterAnswer) throw new Error("a task run after the action answered proposes no batch");
         // why: read once, since an iterable may give its links only the first time.
-        const roots = [...(outcome.batch.roots ?? [])];
-        const statements = [...(outcome.batch.statements ?? [])];
-        proposedLinks = [...roots, ...statements].map(({ link }) => link);
-        return { output: outcome.output, batch: { ...outcome.batch, roots, statements } };
+        const roots = [...outcome.batch.roots];
+        proposedLinks = roots.map(({ link }) => link);
+        return { output: outcome.output, batch: { roots } };
       },
     });
     this.#runs.push(

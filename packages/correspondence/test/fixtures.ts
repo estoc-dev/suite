@@ -4,10 +4,11 @@ import { type DataObject, encodeObject, type Link, Reference, TaggedObject } fro
 import { peopleFunctions } from "@estoc/people";
 import { ascending, FunctionTable, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
-import { BlobsBackend, Store } from "@estoc/store";
+import { BlobsBackend, type Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
-import { commitTaskBatch, Tasks } from "@estoc/task";
+import { Tasks } from "@estoc/task";
+import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import { receiveObject } from "../../task/test/tasks.ts";
 import { cardSchema, contactSchema, contacts, givenCards, messages, writtenCards } from "../src/index.ts";
 
@@ -18,7 +19,7 @@ export const secretKey = (fill: number) => identityKit.secretKeys.encode(ed25519
 
 export const newQueryable = (): Queryable =>
   new TableQueryable(
-    new Store(new BlobsBackend(nodeMemoryDatabase())),
+    newRecordStore(new BlobsBackend(nodeMemoryDatabase())),
     nodeMemoryDatabase(),
     new FunctionTable(peopleFunctions),
   );
@@ -43,12 +44,11 @@ export const contactOf = (card: Signature) => encodeObject(contactSchema, { card
 
 export async function queryableHolding(...held: readonly HeldObject[]): Promise<Queryable> {
   const queryable = newQueryable();
-  await queryable.store.commit({ roots: held.map(objectOf) });
+  await wrappedStoreOf(queryable.store).commit({ roots: held.map(objectOf) });
   return queryable;
 }
 
-export const recordSecretKey = (store: Store, { object }: SecretKey) =>
-  commitTaskBatch({ statements: [object] }, store);
+export const recordSecretKey = (store: Store, { object }: SecretKey) => store.commit({ roots: [object] });
 
 export async function receive(held: HeldObject, queryable: Queryable, at?: number) {
   return receiveObject(tasksOver(queryable, at), objectOf(held));

@@ -2,13 +2,14 @@ import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { type Blob, Closure, DataObject, encodeObject, Reference, type SchemaObject, schemaRoot } from "@estoc/object";
 import { ascending, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
-import { BlobsBackend, Store } from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { TableQueryable } from "@estoc/table";
 import { assert, describe, expect, it } from "vitest";
 import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
+import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { commitTaskBatch, recordedWrittenObjects, writtenObjectsOf } from "../src/index.ts";
+import { recordedWrittenObjects, writtenObjectsOf } from "../src/index.ts";
 
 const noteSchema = schema("Note", { text: string() });
 const replySchema = schema("Reply", { text: string(), inReplyTo: link() });
@@ -17,7 +18,7 @@ const contactSchema = schema("Contact", { name: string() });
 
 const schemas = [noteSchema, replySchema, contactSchema, schemaRoot];
 const newQueryable = () =>
-  new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), memoryDatabase(), functionsMade());
+  new TableQueryable(newRecordStore(new BlobsBackend(memoryDatabase())), memoryDatabase(), functionsMade());
 
 async function recordsOf<F extends SchemaObject>(queryable: Queryable, schema: F): Promise<DataObject<F>[]> {
   const statements: DataObject<F>[] = [];
@@ -31,7 +32,7 @@ async function recordsOf<F extends SchemaObject>(queryable: Queryable, schema: F
 async function receive(queryable: Queryable, file: Uint8Array) {
   const root = decodeBundle(file).rootOver(await queryable.store.snapshot());
   const receivedStatement = encodeObject(receivedSchema, { bundle: Reference.fromBlob(root) });
-  await commitTaskBatch({ roots: [root], statements: [receivedStatement] }, queryable.store);
+  await queryable.store.commit({ roots: [receivedStatement] });
   return receivedStatement;
 }
 
@@ -43,7 +44,7 @@ describe("a reply", () => {
     const aliceQueryable = newQueryable();
     const note = encodeObject(noteSchema, { text: "hello" });
     const reply = replyTo(note, "hello yourself");
-    await aliceQueryable.store.commit({ roots: [reply] });
+    await wrappedStoreOf(aliceQueryable.store).commit({ roots: [reply] });
     const snapshot = await aliceQueryable.store.snapshot();
     const file = encodeBundle(
       reply.link,
@@ -101,8 +102,8 @@ describe("an object slipped into a bundle", () => {
     );
     const bob = newQueryable();
     const contact = encodeObject(contactSchema, { name: "Alice" });
-    await bob.store.commit({ roots: [contact] });
-    await commitTaskBatch(writtenObjectsOf([contact], Date.now()), bob.store);
+    await wrappedStoreOf(bob.store).commit({ roots: [contact] });
+    await bob.store.commit({ roots: writtenObjectsOf([contact], Date.now()) });
 
     const slippedContact = encodeObject(contactSchema, { name: "Mallory, a friend of Bob's" });
     const reply = replyTo(slippedContact, "a friend of yours");

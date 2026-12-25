@@ -29,8 +29,7 @@ export const committedRoots: Rows<typeof committedRootSchema> = new Rows(new Com
 
 /**
  * must: validate a root against the schema expected before its fields are used, as its type is only what
- * its bytes name, and a root may be the object that a bundle anyone sent is of. Take it for a statement of
- * the store only where it is among `recordedStatements`.
+ * its bytes name. Take an object for a statement of the store only where it is among `recordedStatements`.
  */
 export const roots: Objects = committedRoots.blobsLinkedAt("root").objects();
 

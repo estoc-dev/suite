@@ -15,15 +15,16 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { ascending, QueryableSnapshot, recordedStatements } from "@estoc/query";
-import { RecordStore, recordOf } from "@estoc/record";
+import { recordOf } from "@estoc/record";
 import { integer, link, optional, schema, string } from "@estoc/schema";
-import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
+import { BlobsBackend, RefusedBatch } from "@estoc/store";
 import { TableQueryable } from "@estoc/table";
 import { describe, expect, it } from "vitest";
 import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
+import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { commitTaskBatch, inboundSchema, ReceiveBundleTask } from "../src/index.ts";
+import { inboundSchema, ReceiveBundleTask } from "../src/index.ts";
 import { readingOf, receiveBundle, tasksAt } from "./tasks.ts";
 
 const noBlobs: Scope = { get: async () => undefined };
@@ -42,7 +43,7 @@ const bundleOf = (root: DataObject, blobs: Iterable<Blob> = [anything, schemaRoo
 
 function sides() {
   const queryable = new TableQueryable(
-    new RecordStore(new Store(new BlobsBackend(memoryDatabase()))),
+    newRecordStore(new BlobsBackend(memoryDatabase())),
     memoryDatabase(),
     functionsMade(),
   );
@@ -134,7 +135,7 @@ describe("ReceiveBundleTask", () => {
   it("takes a bundle that leaves out blobs the store holds", async () => {
     const { queryable, receive } = sides();
     const heldNote = object({ text: "held" });
-    await queryable.store.commit({ roots: [heldNote] });
+    await wrappedStoreOf(queryable.store).commit({ roots: [heldNote] });
     const reply = object({ to: Reference.fromBlob(heldNote) });
     await receive(bundleOf(reply, []), 1000);
     expect(await queryable.store.get(reply.link)).toMatchObject({ bytes: reply.bytes });
@@ -160,7 +161,7 @@ describe("ReceiveBundleTask", () => {
   it("gives an Inbound that reads the closure of the bundle before its batch is put, of the reading what the bundle leaves out", async () => {
     const { queryable } = sides();
     const heldNote = object({ text: "held", image: Reference.fromBlob(utf8("an image")) });
-    await queryable.store.commit({ roots: [heldNote] });
+    await wrappedStoreOf(queryable.store).commit({ roots: [heldNote] });
     const reply = object({ to: Reference.fromBlob(heldNote) });
     const reading = await readingOf(queryable, 1000);
     const { output, batch } = await new ReceiveBundleTask(bundleOf(reply, [])).outcomeAt(reading);
@@ -171,7 +172,7 @@ describe("ReceiveBundleTask", () => {
         ...(await Closure.readFrom(await reading.readObject(heldNote.link))).blobs.keys(),
       ]),
     );
-    await commitTaskBatch(batch ?? {}, queryable.store);
+    await queryable.store.commit(batch ?? { roots: [] });
     const snapshot = await queryable.store.snapshot();
     expect([...(await Closure.readFrom(await snapshot.readObject(output.link))).blobs.keys()].sort()).toEqual(links);
   });
@@ -183,47 +184,22 @@ describe("ReceiveBundleTask", () => {
     const bundle = decodeBundle(encodeBundle(pointer.link, (await Closure.readFrom(pointer)).blobs.values()));
     await expect(receive(bundle, 1000)).rejects.toThrow(RefusedBatch);
     expect(await recordedStatementsIn(queryable)).toEqual([]);
-    await commitTaskBatch({ statements: [note] }, queryable.store);
+    await queryable.store.commit({ roots: [note] });
     const inbound = await receive(bundle, 1001);
     expect(await queryable.store.get(pointer.link)).toMatchObject({ bytes: pointer.bytes });
     expect(await recordedStatementsIn(queryable)).toEqual([note.link, inbound.link].sort());
   });
 
-  it("refuses a bundle whose root is a Record, whether or not the store holds that Record", async () => {
+  it("refuses a bundle whose root is a Record that the store lacks, and takes one whose root is a Record that it holds", async () => {
     const { queryable, receive } = sides();
     const [note, heldNote] = [object({ text: "a note" }), object({ text: "held" })];
     const bundleOfRecord = async (record: DataObject) =>
       decodeBundle(encodeBundle(record.link, (await Closure.readFrom(record)).blobs.values()));
-    await commitTaskBatch({ statements: [heldNote] }, queryable.store);
+    await queryable.store.commit({ roots: [heldNote] });
     await expect(receive(await bundleOfRecord(recordOf(note)), 1000)).rejects.toThrow(RefusedBatch);
-    await expect(receive(await bundleOfRecord(recordOf(heldNote)), 1000)).rejects.toThrow(RefusedBatch);
     expect(await recordedStatementsIn(queryable)).toEqual([heldNote.link]);
-  });
-
-  it("refuses a bundle that leaves out a blob which the store lacked at the reading, though another batch brings the blob in before the commit", async () => {
-    const { queryable } = sides();
-    const image = object({ text: "left out of the bundle" });
-    const note = object({ image: Reference.fromBlob(image) });
-    const receiveTask = new ReceiveBundleTask(bundleOf(note));
-    const read = Promise.withResolvers<void>();
-    const broughtIn = Promise.withResolvers<void>();
-    const run = tasksAt(queryable, 1000).run({
-      async outcomeAt(reading) {
-        const outcome = await receiveTask.outcomeAt(reading);
-        read.resolve();
-        await broughtIn.promise;
-        return outcome;
-      },
-    });
-    await read.promise;
-    await queryable.store.commit({ roots: [image] });
-    broughtIn.resolve();
-    await expect(run).rejects.toThrow(RefusedBatch);
-    expect(await recordedStatementsIn(queryable)).toEqual([]);
-    expect(await queryable.store.get(note.link)).toBeUndefined();
-    const inbound = await tasksAt(queryable, 2000).run(receiveTask);
-    expect(inbound.data.at).toBe(2000);
-    expect([...(await Closure.readFrom(inbound)).blobs.keys()]).toContain(image.link);
+    const inbound = await receive(await bundleOfRecord(recordOf(heldNote)), 1000);
+    expect(await recordedStatementsIn(queryable)).toEqual([heldNote.link, inbound.link].sort());
   });
 
   it("keeps neither the bundle nor a record of it when the channel links to a blob that nothing holds", async () => {

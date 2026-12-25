@@ -1,6 +1,6 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { type Blob, Closure, DataObject, encodeObject, Reference, type SchemaObject, schemaRoot } from "@estoc/object";
-import { ascending, type Queryable, QueryableSnapshot } from "@estoc/query";
+import { ascending, type Queryable, QueryableSnapshot, recordOf } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table";
@@ -8,7 +8,7 @@ import { assert, describe, expect, it } from "vitest";
 import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { recordedWrittenObjects, writtenObjectsOf } from "../src/index.ts";
+import { recordedWrittenObjects, storeBatchOf, writtenObjectsOf } from "../src/index.ts";
 
 const noteSchema = schema("Note", { text: string() });
 const replySchema = schema("Reply", { text: string(), inReplyTo: link() });
@@ -32,9 +32,7 @@ async function receive(queryable: Queryable, file: Uint8Array) {
   const root = decodeBundle(file).rootOver(await queryable.store.snapshot());
   await queryable.store.commit({ roots: [root] });
   const receivedStatement = encodeObject(receivedSchema, { bundle: Reference.fromBlob(root) });
-  await queryable.store.commit({
-    statements: [receivedStatement],
-  });
+  await queryable.store.commit({ roots: [receivedStatement].map(recordOf) });
   return receivedStatement;
 }
 
@@ -105,7 +103,7 @@ describe("an object slipped into a bundle", () => {
     const bob = newQueryable();
     const contact = encodeObject(contactSchema, { name: "Alice" });
     await bob.store.commit({ roots: [contact] });
-    await bob.store.commit(writtenObjectsOf([contact], Date.now()));
+    await bob.store.commit(storeBatchOf(writtenObjectsOf([contact], Date.now())));
 
     const slippedContact = encodeObject(contactSchema, { name: "Mallory, a friend of Bob's" });
     const reply = replyTo(slippedContact, "a friend of yours");

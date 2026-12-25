@@ -1,5 +1,13 @@
 import { type DataObject, encodeObject, Reference, type SchemaObject } from "@estoc/object";
-import { ascending, committedBlobs, descending, heldBlobs, type Rows, recordedStatements } from "@estoc/query";
+import {
+  ascending,
+  committedBlobs,
+  descending,
+  heldBlobs,
+  type Rows,
+  recordedStatements,
+  recordOf,
+} from "@estoc/query";
 import { integer, link, schema } from "@estoc/schema";
 import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { runOn, sql } from "@estoc/store/sqlite";
@@ -31,7 +39,7 @@ const hold = async (store: Store, ...writtenNotes: readonly Note[]): Promise<Sna
   store.snapshotAt(await store.commit({ roots: writtenNotes }));
 
 const record = async (store: Store, ...statedNotes: readonly Note[]): Promise<Snapshot> =>
-  store.snapshotAt(await store.commit({ statements: statedNotes }));
+  store.snapshotAt(await store.commit({ roots: statedNotes.map(recordOf) }));
 
 const latestNoteOf = (group: Rows<typeof note>) =>
   group

@@ -14,15 +14,15 @@ import {
   TaggedObject,
   type ValueMap,
 } from "@estoc/object";
-import { ascending, QueryableSnapshot, recordedStatements } from "@estoc/query";
+import { ascending, QueryableSnapshot, recordedStatements, recordOf } from "@estoc/query";
 import { integer, link, optional, schema, string } from "@estoc/schema";
-import { BlobsBackend, RefusedBatch, recordSchema, Store } from "@estoc/store";
+import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table";
 import { describe, expect, it } from "vitest";
 import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
 import { recordedStatementsIn } from "../../query/test/links-read.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { inboundSchema, ReceiveBundleTask } from "../src/index.ts";
+import { inboundSchema, ReceiveBundleTask, storeBatchOf } from "../src/index.ts";
 import { readingOf, receiveBundle, tasksAt } from "./tasks.ts";
 
 const noBlobs: Scope = { get: async () => undefined };
@@ -170,24 +170,19 @@ describe("ReceiveBundleTask", () => {
         ...(await Closure.readFrom(await reading.readObject(heldNote.link))).blobs.keys(),
       ]),
     );
-    await queryable.store.commit(batch ?? {});
+    await queryable.store.commit(storeBatchOf(batch ?? {}));
     const snapshot = await queryable.store.snapshot();
     expect([...(await Closure.readFrom(await snapshot.readObject(output.link))).blobs.keys()].sort()).toEqual(links);
   });
 
-  it("refuses a bundle whose root reaches a Record that the store does not hold, and takes the same bundle once it holds the Record", async () => {
+  it("takes a bundle whose root reaches a Record, which records nothing as it is no root", async () => {
     const { queryable, receive } = sides();
-    const note = object({ text: "a note" });
-    const pointer = object({
-      to: Reference.fromBlob(encodeObject(recordSchema, { object: Reference.fromBlob(note) })),
-    });
+    const record = recordOf(object({ text: "a note" }));
+    const pointer = object({ to: Reference.fromBlob(record) });
     const bundle = decodeBundle(encodeBundle(pointer.link, (await Closure.readFrom(pointer)).blobs.values()));
-    await expect(receive(bundle, 1000)).rejects.toThrow(RefusedBatch);
-    expect(await recordedStatementsIn(queryable)).toEqual([]);
-    await queryable.store.commit({ statements: [note] });
-    const inbound = await receive(bundle, 1001);
-    expect(await queryable.store.get(pointer.link)).toMatchObject({ bytes: pointer.bytes });
-    expect(await recordedStatementsIn(queryable)).toEqual([note.link, inbound.link].sort());
+    const inbound = await receive(bundle, 1000);
+    expect(await queryable.store.get(record.link)).toMatchObject({ bytes: record.bytes });
+    expect(await recordedStatementsIn(queryable)).toEqual([inbound.link]);
   });
 
   it("keeps neither the bundle nor a record of it when the channel links to a blob that nothing holds", async () => {

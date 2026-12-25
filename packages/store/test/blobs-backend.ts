@@ -1,6 +1,6 @@
 import { type Blob, decodeBlob, type Link } from "@estoc/object";
 import { describe, expect, it } from "vitest";
-import { type BlobsBackend, blobsAtRevision } from "../src/index.ts";
+import { type BlobsBackend, blobsAtRevision, rootsAtRevision } from "../src/index.ts";
 import { readLink, runOn } from "../src/sqlite.ts";
 
 export const utf8 = (text: string) => decodeBlob(new TextEncoder().encode(text));
@@ -11,6 +11,13 @@ export const sortedLinksOf = (blobs: readonly Blob[]) => blobs.map(({ link }) =>
 export async function sortedLinksIn(backend: BlobsBackend, revision?: number): Promise<Link<unknown>[]> {
   const blobs = blobsAtRevision(revision ?? (await backend.revision()));
   return runOn(backend.connection, blobs)
+    .map(({ link }) => readLink(link))
+    .sort();
+}
+
+export async function sortedRootsIn(backend: BlobsBackend, revision?: number): Promise<Link<unknown>[]> {
+  const roots = rootsAtRevision(revision ?? (await backend.revision()));
+  return runOn(backend.connection, roots)
     .map(({ link }) => readLink(link))
     .sort();
 }
@@ -70,12 +77,37 @@ export function describeBlobsBackend(name: string, openNew: () => Promise<BlobsB
       expect(await backend.revision()).toBe(2);
     });
 
+    it("gives at a revision the roots put up to it, each under the revision of the put that first gave it", async () => {
+      const backend = await openNew();
+      const [a, b] = [utf8("a").link, utf8("b").link];
+      const earlier = await backend.put(blobsOf("a", "b"), [a]);
+      const later = await backend.put(blobsOf("c"), [a, b]);
+      expect(later).toBe(earlier + 1);
+      expect(await sortedRootsIn(backend, 0)).toEqual([]);
+      expect(await sortedRootsIn(backend, earlier)).toEqual([a]);
+      expect(await sortedRootsIn(backend, later)).toEqual([a, b].sort());
+      expect(await backend.hasAtRevision(earlier, utf8("c").link)).toBe(false);
+      expect(await backend.hasAtRevision(later, utf8("c").link)).toBe(true);
+    });
+
+    it("is at the next revision once a put adds a root and no blob, and at the same once it adds neither", async () => {
+      const backend = await openNew();
+      const a = utf8("a").link;
+      expect(await backend.put(blobsOf("a"))).toBe(1);
+      expect(await backend.put([], [a])).toBe(2);
+      expect(await backend.put(blobsOf("a"), [a])).toBe(2);
+      expect(await sortedRootsIn(backend, 1)).toEqual([]);
+    });
+
     it("leaves nothing of a put that fails partway", async () => {
       const backend = await openNew();
       const blobs = blobsOf("one", "two");
       const failure = new Error("cut short");
       await expect(backend.put(cutShort(blobs, failure))).rejects.toBe(failure);
-      for (const { link } of blobs) expect(await backend.has(link)).toBe(false);
+      const links = blobs.map(({ link }) => link);
+      await expect(backend.put(blobs, cutShort(links, failure))).rejects.toBe(failure);
+      for (const link of links) expect(await backend.has(link)).toBe(false);
+      expect(await sortedRootsIn(backend)).toEqual([]);
       expect(await backend.revision()).toBe(0);
     });
 

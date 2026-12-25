@@ -13,9 +13,9 @@ import {
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
-import { type Queryable, QueryableSnapshot, recordedStatements } from "@estoc/query";
+import { type Queryable, QueryableSnapshot, recordedStatements, recordOf } from "@estoc/query";
 import { link, schema, secretSchema, string } from "@estoc/schema";
-import { BlobsBackend, RefusedBatch, recordSchema, Store } from "@estoc/store";
+import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { inboundSchema, Tasks } from "@estoc/task";
@@ -238,20 +238,6 @@ describe("an outbox", () => {
     expect(queue.take()).toEqual([]);
     expect(await recordedIn(queryable)).toEqual(before);
   });
-
-  it("refuses an object that is a Record, and sends and records nothing", async () => {
-    const network = new MemoryNetwork();
-    const { queryable, post, queue, mailbox } = await prepareSender(network);
-    const outbox = await post.outbox(mailbox);
-    const { object: outbound } = await outbox.send(signature.object);
-    queue.take();
-    const record = encodeObject(recordSchema, { object: Reference.fromBlob(outbound) });
-    const before = await recordedIn(queryable);
-
-    await expect(outbox.send(record)).rejects.toThrow(`${record.link} is a Record, which is not sent`);
-    expect(queue.take()).toEqual([]);
-    expect(await recordedIn(queryable)).toEqual(before);
-  });
 });
 
 describe("an inbox", () => {
@@ -273,8 +259,8 @@ describe("an inbox", () => {
     const network = new MemoryNetwork();
     let writesLeft = 1;
     const backend = new (class extends BlobsBackend {
-      override put(blobs: Iterable<Blob>): Promise<number> {
-        return writesLeft-- > 0 ? super.put(blobs) : Promise.reject(new Error("the disk is full"));
+      override put(...given: Parameters<BlobsBackend["put"]>): Promise<number> {
+        return writesLeft-- > 0 ? super.put(...given) : Promise.reject(new Error("the disk is full"));
       }
     })(nodeMemoryDatabase());
     const { queryable, post } = await postAt(network, new TableQueryable(new Store(backend), nodeMemoryDatabase()));
@@ -346,8 +332,8 @@ describe("an inbox", () => {
     const network = new MemoryNetwork();
     let isDiskFull = false;
     const backend = new (class extends BlobsBackend {
-      override put(blobs: Iterable<Blob>): Promise<number> {
-        return isDiskFull ? Promise.reject(new Error("the disk is full")) : super.put(blobs);
+      override put(...given: Parameters<BlobsBackend["put"]>): Promise<number> {
+        return isDiskFull ? Promise.reject(new Error("the disk is full")) : super.put(...given);
       }
     })(nodeMemoryDatabase());
     const { queryable, queue, inbox } = await openReceiver(network, backend);
@@ -437,7 +423,7 @@ describe("an inbox", () => {
       ),
       secret: Reference.fromBlob(secret),
     });
-    await queryable.store.commit({ statements: [wrong] });
+    await queryable.store.commit({ roots: [wrong].map(recordOf) });
     await expect(post.inbox(wrong.link)).rejects.toThrow(`${inbox.mailbox} names another key than ${wrong.link} holds`);
   });
 

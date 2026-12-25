@@ -8,9 +8,11 @@ import {
   type Queryable,
   QueryableSnapshot,
   recordedStatements,
+  recordOf,
+  recordSchema,
 } from "@estoc/query";
 import { integer, link, schema, string } from "@estoc/schema";
-import { BlobsBackend, recordSchema, Store } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { inboundSchema, type Reading, ReceiveBundleTask, Tasks } from "@estoc/task";
@@ -250,7 +252,7 @@ describe("a conversation", () => {
       ),
     });
     for (const statement of [...statements, ...statements].reverse()) {
-      await copy.store.commit({ statements: [await closureRootAt(statement)] });
+      await copy.store.commit({ roots: [await closureRootAt(statement)].map(recordOf) });
     }
     const copied = await new Tasks(copy, () => 0).reading();
     expect(await alice.conversation(copied)).toEqual(await alice.conversation(await alice.reading()));

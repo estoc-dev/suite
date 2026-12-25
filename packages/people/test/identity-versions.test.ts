@@ -13,7 +13,7 @@ import { FunctionTable, type Queryable, QueryableSnapshot, type Rows } from "@es
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
-import { recordedWrittenObjects, writtenObjectsOf } from "@estoc/task";
+import { recordedWrittenObjects, storeBatchOf, writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import {
   type IdentityVersionData,
@@ -134,14 +134,14 @@ describe("the identity versions over links", () => {
     const recordedVersion = await publish(signer(ed25519, 7), { at: 1_000 });
     const unrecordedVersion = await publish(signer(ed25519, 8), { at: 1_000 });
     const queryable = await queryableHolding([recordedVersion.object, unrecordedVersion.object]);
-    await queryable.store.commit(writtenObjectsOf([recordedVersion.object], 1));
+    await queryable.store.commit(storeBatchOf(writtenObjectsOf([recordedVersion.object], 1)));
     expect(await readingOf(queryable, recordedVersions)).toEqual([identityVersionOf(recordedVersion)]);
   });
 
   it("hold none of what the links give that is not a Signed Identity", async () => {
     const rootKey = keys.encode(signer(ed25519, 4).publicKey);
     const queryable = await queryableHolding([rootKey.object]);
-    await queryable.store.commit(writtenObjectsOf([rootKey.object], 1));
+    await queryable.store.commit(storeBatchOf(writtenObjectsOf([rootKey.object], 1)));
     expect(await readingOf(queryable, recordedVersions)).toEqual([]);
   });
 });

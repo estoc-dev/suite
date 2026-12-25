@@ -2,7 +2,7 @@ import { ed25519, identityKit, type SecretKey, type Signature, type signatureSch
 import { mailboxSchema } from "@estoc/mailbox";
 import { type DataObject, encodeObject, type Link, Reference, TaggedObject } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
-import { ascending, FunctionTable, type Queryable, QueryableSnapshot } from "@estoc/query";
+import { ascending, FunctionTable, type Queryable, QueryableSnapshot, recordOf } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
@@ -47,7 +47,7 @@ export async function queryableHolding(...held: readonly HeldObject[]): Promise<
   return queryable;
 }
 
-export const recordSecretKey = (store: Store, { object }: SecretKey) => store.commit({ statements: [object] });
+export const recordSecretKey = (store: Store, { object }: SecretKey) => store.commit({ roots: [object].map(recordOf) });
 
 export async function receive(held: HeldObject, queryable: Queryable, at?: number) {
   return receiveObject(tasksOver(queryable, at), objectOf(held));

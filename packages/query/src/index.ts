@@ -28,8 +28,8 @@ export { readCollection } from "./collection-at.ts";
 export type { CollectionQuery } from "./collection-query.ts";
 export type { Grouping, RowsGroupedBy, RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
 export { isGrouping } from "./groups.ts";
-export type { CommittedBlobs, HeldBlobs } from "./held-blobs.ts";
-export { committedBlobs, heldBlobs, heldObjects, recordedStatements } from "./held-collections.ts";
+export type { CommittedBlobs, HeldBlobs, HeldRoots } from "./held-blobs.ts";
+export { committedBlobs, heldBlobs, heldObjects, heldRoots, recordedStatements } from "./held-collections.ts";
 export {
   type JoinedRowSchema,
   joinedRowSchema,
@@ -62,6 +62,7 @@ export {
 } from "./ordering.ts";
 export type { Queryable, SnapshotReads } from "./queryable.ts";
 export { QueryableSnapshot } from "./queryable-snapshot.ts";
+export { type RecordObject, recordOf, recordSchema } from "./record.ts";
 export { fieldOf } from "./row-fields.ts";
 export type { LinkRows, RowsOfFunction } from "./rows-of-collection.ts";
 export type { MembersLinkedAt, RowsTaking, TakenField } from "./taken-fields.ts";

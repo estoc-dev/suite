@@ -173,6 +173,7 @@ function isEachRowGivenOfOneBlob(dependency: Blobs | Grouping): boolean {
   const { query } = dependency;
   switch (query.of) {
     case "heldBlobs":
+    case "heldRoots":
     case "committedBlobs":
     case "membersOf":
     case "rowsOfFunction":

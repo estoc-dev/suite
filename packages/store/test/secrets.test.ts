@@ -10,7 +10,7 @@ import {
 } from "@estoc/object";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
-import { BlobsBackend, recordSchema, Store, sendableBlobs } from "../src/index.ts";
+import { BlobsBackend, Store, sendableBlobs } from "../src/index.ts";
 import { sortedLinksIn } from "./blobs-backend.ts";
 import { memoryDatabase } from "./databases.ts";
 
@@ -58,16 +58,5 @@ describe("a store", () => {
     expect(new DataObject(readSecret, secretSchema).data.bytes).toEqual(Uint8Array.of(7));
     expect(await sortedLinksIn(backend)).toContain(secret.link);
     expect([...(await closureAt(store, key.link)).blobs.keys()]).toContain(secret.link);
-  });
-
-  it("records a statement with the Secret it links to, which the closure of its Record holds", async () => {
-    const store = new Store(new BlobsBackend(memoryDatabase()));
-    const secret = secretOf(7);
-    const key = keyTo(secret, "a");
-    await store.commit({ statements: [key] });
-    const record = encodeObject(recordSchema, { object: Reference.fromBlob(key) });
-    expect([...(await closureAt(store, record.link)).blobs.keys()]).toEqual(
-      expect.arrayContaining([key.link, secret.link]),
-    );
   });
 });

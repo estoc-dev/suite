@@ -170,7 +170,7 @@ describe("a store", () => {
     });
   });
 
-  it("adds no blob to a batch without statements: it refuses one that leaves out the schema root, and takes one that gives it", async () => {
+  it("adds no blob to a batch: it refuses one that leaves out the schema root, and takes one that gives it", async () => {
     const store = newStore();
     const note = object({ text: "hello" });
     await expect(store.commit({ roots: [new TaggedObject(note, scopeOf(anything))] })).rejects.toThrow(

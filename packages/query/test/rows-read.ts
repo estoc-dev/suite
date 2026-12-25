@@ -36,6 +36,7 @@ import {
   heldBlobs,
   type heldObjectSchema,
   heldObjects,
+  heldRoots,
   joinedRowSchema,
   leftJoinedRowSchema,
   linkSchema,
@@ -48,6 +49,7 @@ import {
   type Rows,
   readCollection,
   recordedStatements,
+  recordOf,
   rowsInIndexOrder,
   type SnapshotReads,
   unnestedRowSchema,
@@ -203,7 +205,7 @@ const misfitOf = (namedSchema: SchemaObject, data: ValueMap) =>
 
 const hold = (store: Store, ...written: readonly TaggedObject[]) => store.commit({ roots: written });
 
-const record = (store: Store, ...written: readonly DataObject[]) => store.commit({ statements: written });
+const record = (store: Store, ...written: readonly DataObject[]) => store.commit({ roots: written.map(recordOf) });
 
 const linksOf = (rows: readonly RowReference[]) => rows.map(({ link }) => link);
 
@@ -564,6 +566,48 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       expect(
         await queryable.readsAt(snapshot).rowCountOf(receipts.rowsJoinedAt("parcel", heldBlobs.rowsOf(parcel))),
       ).toBe(1);
+    });
+  });
+
+  describe("the roots held", () => {
+    const sortedRootsAt = async (queryable: ReturnType<typeof queryableOn>, snapshot: Snapshot) =>
+      (await queryable.readsAt(snapshot).rowsOf(heldRoots.linkRows())).map(({ data }) => data.link.link).toSorted();
+
+    it("are the objects given as roots, and none of the blobs they link to", async () => {
+      const store = newStore();
+      const sent = parcelOf({ at: 1 });
+      const sentReceipt = receiptOf(sent, 10);
+      await hold(store, sentReceipt, parcelOf({ at: 2 }));
+      const [snapshot, queryable] = [await store.snapshot(), queryableOn(store)];
+      expect(await sortedRootsAt(queryable, snapshot)).toEqual([sentReceipt.link, parcelOf({ at: 2 }).link].toSorted());
+      expect(await queryable.readsAt(snapshot).rowCountOf(heldRoots)).toBe(2);
+    });
+
+    it("are those of the snapshot read, where an object held under a root is given as a root after it", async () => {
+      const store = newStore();
+      const queryable = queryableOn(store);
+      const sent = parcelOf({ at: 1 });
+      const sentReceipt = receiptOf(sent, 10);
+      await hold(store, sentReceipt);
+      const early = await store.snapshot();
+      await hold(store, sent);
+      const late = await store.snapshot();
+
+      expect(await sortedRootsAt(queryable, late)).toEqual([sentReceipt.link, sent.link].toSorted());
+      expect(await sortedRootsAt(queryable, early)).toEqual([sentReceipt.link]);
+      expect(linksOf(await queryable.readsAt(early).rowsOf(heldRoots.rowsOf(parcel)))).toEqual([]);
+      expect(linksOf(await queryable.readsAt(late).rowsOf(heldRoots.rowsOf(parcel)))).toEqual([sent.link]);
+    });
+  });
+
+  describe("the statements recorded", () => {
+    it("are those that a Record among the roots links to, and none that a Record held under a root links to", async () => {
+      const store = newStore();
+      const [recorded, shown] = [parcelOf({ at: 1 }), parcelOf({ at: 2 })];
+      await record(store, recorded);
+      await hold(store, receiptOf(recordOf(shown), 10));
+      const [snapshot, queryable] = [await store.snapshot(), queryableOn(store)];
+      expect(linksOf(await queryable.readsAt(snapshot).rowsOf(recordedParcels))).toEqual([recorded.link]);
     });
   });
 

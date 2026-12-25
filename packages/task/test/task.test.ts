@@ -1,13 +1,21 @@
 import { type Blob, DataObject, DecodedObject, encodeObject, Reference, type Scope, TaggedObject } from "@estoc/object";
 import { ascending, type Queryable } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
-import { BlobsBackend, joinedBatch, RefusedBatch, Store } from "@estoc/store";
+import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table";
 import { describe, expect, it } from "vitest";
 import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
 import { heldLinksIn } from "../../query/test/links-read.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { type Reading, recordedWrittenObjects, type Task, Tasks, writtenObjectsOf } from "../src/index.ts";
+import {
+  joinedBatch,
+  type Reading,
+  recordedWrittenObjects,
+  storeBatchOf,
+  type Task,
+  Tasks,
+  writtenObjectsOf,
+} from "../src/index.ts";
 
 const noBlobs: Scope = { get: async () => undefined };
 
@@ -54,7 +62,7 @@ const taskWritingNote = (text: string): Task<ReturnType<typeof note>> => ({
 async function record(queryable: Queryable, text: string, at: number): Promise<void> {
   const writtenNote = note(text);
   await queryable.store.commit({ roots: [writtenNote] });
-  await queryable.store.commit(writtenObjectsOf([writtenNote], at));
+  await queryable.store.commit(storeBatchOf(writtenObjectsOf([writtenNote], at)));
 }
 
 describe("a reading", () => {

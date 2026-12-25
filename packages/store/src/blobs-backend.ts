@@ -15,21 +15,31 @@ import {
 export const blobsAtRevision = (revision: number): Sql =>
   sql`SELECT link, revision FROM blobs WHERE revision <= ${revision}`;
 
-const latestRevision = sql`SELECT coalesce(max(revision), 0) AS revision FROM blobs`;
+/** must: run it on the connection of the backend whose roots it is to give. */
+export const rootsAtRevision = (revision: number): Sql =>
+  sql`SELECT link, revision FROM roots WHERE revision <= ${revision}`;
 
-function* sqlPutting(blobs: Iterable<Blob>): Iterable<Sql> {
+const latestRevision = sql`SELECT coalesce(max(revision), 0) AS revision FROM revisions`;
+
+function* sqlPutting(blobs: Iterable<Blob>, roots: Iterable<Link<unknown>>): Iterable<Sql> {
   for (const { link, bytes } of blobs) yield sql`INSERT OR IGNORE INTO blobs (link, bytes) VALUES (${link}, ${bytes})`;
-  // why: numbered once all of them are in, as the first one numbered makes its revision the latest. The latest is
-  // not read ahead of them either, as a transaction that starts by reading may be refused as it comes to write.
-  yield sql`UPDATE blobs SET revision = 1 + (${latestRevision}) WHERE revision IS NULL`;
+  for (const link of roots) yield sql`INSERT OR IGNORE INTO roots (link) VALUES (${link})`;
+  // why: a revision is made once all of them are in, and kept in a table of its own, so that the blobs and the
+  // roots of one put are numbered alike. The latest is not read ahead of them either, as a transaction that starts
+  // by reading may be refused as it comes to write.
+  yield sql`
+    INSERT INTO revisions (revision) SELECT 1 + (${latestRevision})
+    WHERE EXISTS (SELECT 1 FROM blobs WHERE revision IS NULL) OR EXISTS (SELECT 1 FROM roots WHERE revision IS NULL)`;
+  yield sql`UPDATE blobs SET revision = (${latestRevision}) WHERE revision IS NULL`;
+  yield sql`UPDATE roots SET revision = (${latestRevision}) WHERE revision IS NULL`;
   // why: read in the transaction that puts them, so it is of no blob that another connection put since, and the
   // statement reading it, where it fails, leaves none put.
   yield latestRevision;
 }
 
 /**
- * - must: what puts blobs in the file without a store, as what copies one file to another does, is
- *   trusted with the Records among them.
+ * - must: what puts blobs and roots in the file without a store, as what copies one file to another does,
+ *   is trusted with which of them are roots.
  * - must: join stores by writing bundles from one to another, not by copying their files; a file
  *   copied while it is open, as by a tool that syncs a folder, can come out damaged.
  * - must: the file is not encrypted, and the blobs hold Secrets, so put it where only its user can
@@ -52,6 +62,8 @@ export class BlobsBackend {
           revision INTEGER
         )`);
       this.#run(sql`CREATE INDEX IF NOT EXISTS blobsByRevision ON blobs (revision)`);
+      this.#run(sql`CREATE TABLE IF NOT EXISTS roots (link TEXT PRIMARY KEY, revision INTEGER)`);
+      this.#run(sql`CREATE TABLE IF NOT EXISTS revisions (revision INTEGER PRIMARY KEY)`);
     } catch (error) {
       this.connection.close();
       throw error;
@@ -72,12 +84,13 @@ export class BlobsBackend {
   }
 
   /**
-   * must: give with each object the blobs it links to, but for those the file holds already. A
-   * snapshot takes the blobs put by its revision to hold the closure of each object among them, and
-   * nothing here checks that they do.
+   * - must: give with each object the blobs it links to, but for those the file holds already. A
+   *   snapshot takes the blobs put by its revision to hold the closure of each object among them, and
+   *   nothing here checks that they do.
+   * - must: give as a root the link of a blob that is given with it or that the file holds.
    */
-  async put(blobs: Iterable<Blob>): Promise<number> {
-    const [latest] = runInTransactionOn(this.connection, sqlPutting(blobs));
+  async put(blobs: Iterable<Blob>, roots: Iterable<Link<unknown>> = []): Promise<number> {
+    const [latest] = runInTransactionOn(this.connection, sqlPutting(blobs, roots));
     return readNumber(latest?.revision);
   }
 

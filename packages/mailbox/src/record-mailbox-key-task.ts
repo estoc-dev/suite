@@ -1,6 +1,5 @@
 import type { DataObject } from "@estoc/object";
-import { joinedBatch } from "@estoc/store";
-import { type Reading, type Task, type TaskOutcome, writtenObjectsOf } from "@estoc/task";
+import { joinedBatch, type Reading, type Task, type TaskOutcome, writtenObjectsOf } from "@estoc/task";
 import type { mailboxKeySchema, mailboxSchema } from "./schema.ts";
 
 export class RecordMailboxKeyTask implements Task<void> {

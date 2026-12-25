@@ -6,7 +6,7 @@ import { BlobsBackend, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table";
 import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { earliestArrivals, writtenObjectsOf } from "../src/index.ts";
+import { earliestArrivals, storeBatchOf, writtenObjectsOf } from "../src/index.ts";
 import { receiveBundle, tasksAt } from "./tasks.ts";
 
 const cardSchema = schema("Card", { name: string() });
@@ -52,7 +52,7 @@ function sides() {
     },
     async record(at: number, root: DataObject) {
       await queryable.store.commit({ roots: [root] });
-      await queryable.store.commit(writtenObjectsOf([root], at));
+      await queryable.store.commit(storeBatchOf(writtenObjectsOf([root], at)));
     },
   };
 }
@@ -122,7 +122,7 @@ describe("when something came to a user's devices, by the records of a store", (
       enclosedNote: Reference.fromBlob(image),
     });
     await queryable.store.commit({ roots: [hello] });
-    await queryable.store.commit(writtenObjectsOf([hello], 7));
+    await queryable.store.commit(storeBatchOf(writtenObjectsOf([hello], 7)));
 
     expect(await timesIn(await snapshot(), image.link)).toEqual([7]);
   });
@@ -134,7 +134,7 @@ describe("when something came to a user's devices, by the records of a store", (
       roots: [encodeObject(letterSchema, { text: "an image", from: Reference.fromBlob(image) })],
     });
     const snapshotOfHeld = await snapshot();
-    await queryable.store.commit(writtenObjectsOf([image], 3));
+    await queryable.store.commit(storeBatchOf(writtenObjectsOf([image], 3)));
 
     expect(await timesIn(snapshotOfHeld, image.link)).toEqual([]);
     expect(await timesIn(await snapshot(), image.link)).toEqual([3]);
@@ -149,9 +149,9 @@ describe("when something came to a user's devices, by the records of a store", (
       from: Reference.fromBlob(ada),
       enclosedNote: Reference.fromBlob(image),
     });
-    await queryable.store.commit(writtenObjectsOf([image], 3));
+    await queryable.store.commit(storeBatchOf(writtenObjectsOf([image], 3)));
     await receive(7, hello, ada, image);
-    await queryable.store.commit(writtenObjectsOf([image], 9));
+    await queryable.store.commit(storeBatchOf(writtenObjectsOf([image], 9)));
 
     const snapshotOfAll = await snapshot();
     expect(await timesIn(snapshotOfAll, image.link)).toEqual([3]);
@@ -178,7 +178,7 @@ describe("when something came to a user's devices, by the records of a store", (
     const queryable = new TableQueryable(new Store(backend), memoryDatabase());
     const ada = card("Ada");
     await queryable.store.commit({ roots: [ada] });
-    await queryable.store.commit(writtenObjectsOf([ada], 7));
+    await queryable.store.commit(storeBatchOf(writtenObjectsOf([ada], 7)));
     const snapshotBefore = await snapshotOf(queryable);
     isRevisionGiven = false;
 

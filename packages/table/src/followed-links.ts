@@ -59,6 +59,7 @@ function makesRows(query: CollectionQuery): boolean {
     case "membersOf":
       return query.memberFunction.of === "heldObjectOfObject";
     case "heldBlobs":
+    case "heldRoots":
     case "membersLinkedAt":
     case "rowsUnion":
     case "rowsOfEachGroup":
@@ -86,6 +87,7 @@ function stepsFrom({ query }: Blobs, path: readonly string[]): Step[] {
   };
   switch (query.of) {
     case "heldBlobs":
+    case "heldRoots":
     case "committedBlobs":
       return [];
     case "membersOf": {

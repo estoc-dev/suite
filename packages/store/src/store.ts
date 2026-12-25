@@ -1,5 +1,5 @@
 import { type Blob, blobAt, type Link, Reference, readObject, type TaggedObject } from "@estoc/object";
-import { type Batch, readBlobsToPut, readUnheldBlobs } from "./batch.ts";
+import { type Batch, readUnheldBlobs } from "./batch.ts";
 import type { BlobsBackend } from "./blobs-backend.ts";
 import type { SqliteConnection } from "./sqlite.ts";
 
@@ -19,14 +19,13 @@ export interface Snapshot {
 
 /**
  * - must: holding a blob says that it came in, and not whose it is, so what reads the blobs
- *   themselves reads a stranger's among them. A statement is the store's own where a Record links to
- *   it; one of the same schema that came in a bundle records nothing.
+ *   themselves reads a stranger's among them. A root is what a program gave the store to keep; a
+ *   blob of its closure, or one of the same schema that came in a bundle, is none.
  * - must: a store keeps no rule about who reads what. Packages are given readings of it, which read the
- *   whole of it, Secrets and Records as well, so what shows a part of it to an app, or sends a
- *   closure to another party, leaves out or refuses what is not to go there.
- * - must: Records are not signed, and `commit` records any statement, so it is no boundary between
- *   the programs that share a store. A program records what it composed itself, and puts an object
- *   that came from elsewhere inside a statement of its own; the store does not enforce it.
+ *   whole of it, Secrets as well, so what shows a part of it to an app, or sends a closure to
+ *   another party, leaves out or refuses what is not to go there.
+ * - must: `commit` takes any object for a root, so it is no boundary between the programs that share
+ *   a store.
  * - must: there is no transaction that reads and then writes. Two devices that each find something
  *   missing will both write it, so write what has to come out as one so that every device writes the
  *   same object, with the same link.
@@ -89,7 +88,11 @@ export class StoreOf implements SqliteStore {
   }
 
   async commit(batch: Batch): Promise<number> {
-    return this.#backend.put(await readBlobsToPut(batch, (link) => this.#backend.has(link)));
+    const roots = Array.from(batch.roots);
+    return this.#backend.put(
+      await readUnheldBlobs(roots, (link) => this.#backend.has(link)),
+      roots.map(({ link }) => link),
+    );
   }
 
   async snapshot(): Promise<Snapshot> {

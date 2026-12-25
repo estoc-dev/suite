@@ -1,7 +1,6 @@
 import type { TaggedObject } from "@estoc/object";
-import { ascending, committedBlobs, descending, heldBlobs, heldObjects } from "@estoc/query";
+import { ascending, committedBlobs, descending, heldObjects, heldRoots, recordSchema } from "@estoc/query";
 import { integer, link, schema } from "@estoc/schema";
-import { recordSchema } from "@estoc/store";
 import { type List, listOf } from "./list.ts";
 
 const heldObjectRows = heldObjects.objectRows();
@@ -19,7 +18,7 @@ export const recordedStatementSchema = schema("Recorded Statement", {
  * before the runtime records it, as one a stranger sent.
  */
 const recordedStatementRows = committedBlobs
-  .rowsJoinedAt("blob", heldBlobs.rowsOf(recordSchema))
+  .rowsJoinedAt("blob", heldRoots.rowsOf(recordSchema))
   .rowsTaking(committedRecordSchema, (taking) => [
     taking.fieldAt("object", "right", "object"),
     taking.fieldAt("revision", "left", "revision"),

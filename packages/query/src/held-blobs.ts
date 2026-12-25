@@ -23,6 +23,25 @@ class HeldBlobs extends CollectionDerivation<typeof HeldBlobs.schema> {
   }
 }
 
+class HeldRoots extends CollectionDerivation<typeof HeldRoots.schema> {
+  static readonly schema = schema("Held Roots", {});
+
+  static async read(): Promise<Blobs> {
+    return new Blobs(new HeldRoots());
+  }
+
+  readonly of = "heldRoots";
+  readonly object = encodeObject(HeldRoots.schema, {});
+
+  constructor() {
+    super([]);
+  }
+
+  collectionLinkedAt(_field: string): undefined {
+    return undefined;
+  }
+}
+
 class CommittedBlobs extends CollectionDerivation<typeof CommittedBlobs.schema> {
   static readonly schema = schema("Committed Blobs", {});
 
@@ -42,4 +61,4 @@ class CommittedBlobs extends CollectionDerivation<typeof CommittedBlobs.schema> 
   }
 }
 
-export { CommittedBlobs, HeldBlobs };
+export { CommittedBlobs, HeldBlobs, HeldRoots };

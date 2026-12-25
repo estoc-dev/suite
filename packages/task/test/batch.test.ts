@@ -16,7 +16,7 @@ import {
   TaggedObject,
   type ValueMap,
 } from "@estoc/object";
-import { recordOf, recordSchema } from "@estoc/query";
+import { RecordStore, recordOf, recordSchema } from "@estoc/record";
 import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
@@ -42,7 +42,8 @@ const shownReading = (shownCard: Link<unknown>, ...blobs: Blob[]) =>
 
 function sides() {
   const backend = new BlobsBackend(memoryDatabase());
-  return { backend, store: new Store(backend) };
+  const wrappedStore = new Store(backend);
+  return { backend, wrappedStore, store: new RecordStore(wrappedStore) };
 }
 
 async function commitEach(store: Store, batches: readonly TaskBatch[]): Promise<number[]> {
@@ -188,67 +189,67 @@ describe("a store that a batch with roots and statements is committed to", () =>
   });
 });
 
-describe("a store that a batch reaching a Record is committed to", () => {
+describe("a RecordStore that a batch reaching a Record is committed to", () => {
   const alice = card("Alice");
   const statement = encodeTaken(alice, 1);
   const record = recordOf(statement);
+  const shown = encodeObject(shownSchema, { card: Reference.fromBlob(record) });
+  const refusalOfRead = `${record.link} is a Record, which is given only as a root`;
 
-  it("keeps none of a batch whose root is a Record that it lacks and the batch does not record the statement of", async () => {
+  it("keeps none of a batch whose root is a Record, though the batch records the statement of that Record", async () => {
     const { backend, store } = sides();
-    const refusal = commitTaskBatch({ roots: [alice, record] }, store);
+    const refusal = commitTaskBatch({ roots: [alice, record], statements: [statement] }, store);
     await expect(refusal).rejects.toThrow(RefusedBatch);
-    await expect(refusal).rejects.toThrow(`${record.link} is a Record, which a batch does not give`);
+    await expect(refusal).rejects.toThrow(
+      `${record.link} is a Record, and a task records a statement by giving the statement`,
+    );
     expect(await backend.revision()).toBe(0);
   });
 
-  it("keeps none of a batch whose root reads a Record that it lacks and the batch does not record the statement of", async () => {
+  it("keeps none of a batch whose root is a Record that the store holds and has not as a root", async () => {
+    const { backend, wrappedStore, store } = sides();
+    await wrappedStore.commit({ roots: [shown] });
+    await expect(commitTaskBatch({ roots: [record] }, store)).rejects.toThrow(RefusedBatch);
+    expect(await sortedRootsIn(backend)).toEqual([shown.link]);
+  });
+
+  it("keeps none of a batch whose root reads a Record that the store lacks", async () => {
     const { backend, store } = sides();
-    const shown = encodeObject(shownSchema, { card: Reference.fromBlob(record) });
     const refusal = commitTaskBatch({ roots: [statement, shown] }, store);
     await expect(refusal).rejects.toThrow(RefusedBatch);
-    await expect(refusal).rejects.toThrow(`${record.link} is a Record, which a batch does not give`);
+    await expect(refusal).rejects.toThrow(refusalOfRead);
     expect(await backend.revision()).toBe(0);
   });
 
-  it("keeps none of a batch whose statement reads a Record that it lacks and the batch does not record the statement of", async () => {
+  it("keeps none of a batch whose statement reads a Record that the store lacks", async () => {
     const { backend, store } = sides();
-    const shown = encodeObject(shownSchema, { card: Reference.fromBlob(record) });
-    const refusal = commitTaskBatch({ statements: [shown] }, store);
-    await expect(refusal).rejects.toThrow(`${record.link} is a Record, which a batch does not give`);
+    await expect(commitTaskBatch({ statements: [shown] }, store)).rejects.toThrow(refusalOfRead);
     expect(await backend.revision()).toBe(0);
   });
 
-  it("keeps a root that reads the Record of a statement of the batch, and makes a root of each at the one revision", async () => {
+  it("keeps none of a batch whose root or statement reads the Record of a statement that the batch records", async () => {
     const { backend, store } = sides();
-    const shown = encodeObject(shownSchema, { card: Reference.fromBlob(record) });
-    const revision = await commitTaskBatch({ roots: [shown], statements: [statement] }, store);
-    expect(await sortedRootsIn(backend, revision - 1)).toEqual([]);
-    expect(await sortedRootsIn(backend, revision)).toEqual([shown.link, record.link].sort());
-  });
-
-  it("records a statement that reads the Record of another statement of the batch", async () => {
-    const { backend, store } = sides();
-    const shown = encodeObject(shownSchema, { card: Reference.fromBlob(record) });
-    await commitTaskBatch({ statements: [statement, shown] }, store);
-    expect(await sortedRootsIn(backend)).toEqual([record.link, recordOf(shown).link].sort());
+    await expect(commitTaskBatch({ roots: [shown], statements: [statement] }, store)).rejects.toThrow(refusalOfRead);
+    await expect(commitTaskBatch({ statements: [statement, shown] }, store)).rejects.toThrow(refusalOfRead);
+    expect(await backend.revision()).toBe(0);
   });
 
   it("keeps none of a root that links to a Record which neither it reads nor the store holds", async () => {
     const { store } = sides();
-    const shown = shownReading(record.link);
-    await expect(commitTaskBatch({ roots: [shown] }, store)).rejects.toThrow(
-      `${shown.link} links to ${record.link}, which it does not read and the store does not hold`,
+    const unread = shownReading(record.link);
+    await expect(commitTaskBatch({ roots: [unread] }, store)).rejects.toThrow(
+      `${unread.link} links to ${record.link}, which it does not read and the store does not hold`,
     );
   });
 
   it("keeps a root that links to a Record it holds, and records a statement that does", async () => {
     const { backend, store } = sides();
-    const shown = shownReading(record.link);
+    const unread = shownReading(record.link);
     await commitTaskBatch({ statements: [statement] }, store);
-    await commitTaskBatch({ roots: [shown] }, store);
-    expect(await store.get(shown.link)).toMatchObject({ bytes: shown.bytes });
-    await commitTaskBatch({ statements: [shown] }, store);
-    expect(await sortedRootsIn(backend)).toEqual([shown.link, record.link, recordOf(shown).link].sort());
+    await commitTaskBatch({ roots: [unread] }, store);
+    expect(await store.get(unread.link)).toMatchObject({ bytes: unread.bytes });
+    await commitTaskBatch({ statements: [unread] }, store);
+    expect(await sortedRootsIn(backend)).toEqual([unread.link, record.link, recordOf(unread).link].sort());
   });
 });
 

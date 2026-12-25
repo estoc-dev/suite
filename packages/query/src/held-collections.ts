@@ -1,7 +1,7 @@
+import { recordSchema } from "@estoc/record";
 import { committedBlobSchema, committedRootSchema } from "./blob-rows.ts";
 import { Blobs, type Objects, Rows } from "./collection.ts";
 import { CommittedBlobs, CommittedRoots, HeldBlobs } from "./held-blobs.ts";
-import { recordSchema } from "./record.ts";
 
 /**
  * - must: take a blob for a statement of the store only where it is among `recordedStatements`, as a blob

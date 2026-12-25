@@ -1,5 +1,5 @@
 import { type Blob, DecodedObject } from "@estoc/object";
-import { recordSchema } from "@estoc/query";
+import { isRecord } from "@estoc/record";
 import { secretSchema } from "@estoc/schema";
 
 /**
@@ -12,9 +12,9 @@ import { secretSchema } from "@estoc/schema";
  */
 export function* sendableBlobs<B extends Blob>(blobs: Iterable<B>): Generator<B> {
   for (const blob of blobs) {
-    const type = blob instanceof DecodedObject ? blob.type : undefined;
-    if (type === secretSchema.link) throw new Error(`${blob.link} is a Secret, which is not sent`);
-    if (type === recordSchema.link) throw new Error(`${blob.link} is a Record, which is not sent`);
+    if (blob instanceof DecodedObject && blob.type === secretSchema.link)
+      throw new Error(`${blob.link} is a Secret, which is not sent`);
+    if (isRecord(blob)) throw new Error(`${blob.link} is a Record, which is not sent`);
     yield blob;
   }
 }

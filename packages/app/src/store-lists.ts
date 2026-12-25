@@ -1,13 +1,6 @@
 import type { TaggedObject } from "@estoc/object";
-import {
-  ascending,
-  committedBlobs,
-  committedRoots,
-  descending,
-  heldBlobs,
-  heldObjects,
-  recordSchema,
-} from "@estoc/query";
+import { ascending, committedBlobs, committedRoots, descending, heldBlobs, heldObjects } from "@estoc/query";
+import { recordSchema } from "@estoc/record";
 import { integer, link, schema } from "@estoc/schema";
 import { type List, listOf } from "./list.ts";
 

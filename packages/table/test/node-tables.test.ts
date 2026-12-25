@@ -7,9 +7,9 @@ import {
   heldBlobs,
   type Rows,
   recordedStatements,
-  recordOf,
   roots,
 } from "@estoc/query";
+import { recordOf } from "@estoc/record";
 import { integer, link, schema } from "@estoc/schema";
 import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { runOn, sql } from "@estoc/store/sqlite";

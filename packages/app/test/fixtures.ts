@@ -11,10 +11,10 @@ import {
 } from "@estoc/object";
 import { FunctionTable, type NamedFunction, type Queryable } from "@estoc/query";
 import { integer, link, optional, schema, string } from "@estoc/schema";
-import { type Batch, BlobsBackend, Store } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
-import { actionOver, type Task, unboundActionOver } from "@estoc/task";
+import { actionOver, type Task, type TaskBatch, unboundActionOver } from "@estoc/task";
 import { onTestFinished } from "vitest";
 import {
   type App,
@@ -63,7 +63,7 @@ export function backendWithFailingRevisions(): {
   };
 }
 
-const taskProposing = (batch: Batch): Task<void> => ({ outcomeAt: async () => ({ output: undefined, batch }) });
+const taskProposing = (batch: TaskBatch): Task<void> => ({ outcomeAt: async () => ({ output: undefined, batch }) });
 
 export const annotatedSchema = schema("Annotated", { annotation: link() });
 

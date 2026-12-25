@@ -1,6 +1,7 @@
 import { encodeMarkdownBody, postSchema } from "@estoc/blog";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { type DataObject, decodeBlob, encodeObject, Reference } from "@estoc/object";
+import { RecordStore } from "@estoc/record";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -18,7 +19,7 @@ if (database === undefined || rest.length > 0) {
 } else {
   const backend = new BlobsBackend(nodeDatabase(database));
   try {
-    await writeSample(new Store(backend));
+    await writeSample(new RecordStore(new Store(backend)));
   } finally {
     backend.close();
   }

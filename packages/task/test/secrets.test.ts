@@ -1,6 +1,7 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { type Blob, Closure, decodeBlob, encodeObject, Reference, schemaRoot } from "@estoc/object";
-import { QueryableSnapshot, recordedStatements, recordOf } from "@estoc/query";
+import { QueryableSnapshot, recordedStatements } from "@estoc/query";
+import { recordOf } from "@estoc/record";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table";

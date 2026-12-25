@@ -23,9 +23,8 @@ import {
   QueryableSnapshot,
   type Rows,
   recordedStatements,
-  recordOf,
-  recordSchema,
 } from "@estoc/query";
+import { recordOf, recordSchema } from "@estoc/record";
 import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { quoted, readText, runOn, sql } from "@estoc/store/sqlite";

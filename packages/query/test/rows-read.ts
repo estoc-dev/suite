@@ -22,6 +22,7 @@ import {
   TaggedObject,
   type ValueMap,
 } from "@estoc/object";
+import { recordOf, recordSchema } from "@estoc/record";
 import { array, boolean, bytes, integer, link, optional, schema, set, string } from "@estoc/schema";
 import { type Batch, BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { assert, describe, expect, it } from "vitest";
@@ -50,8 +51,6 @@ import {
   type Rows,
   readCollection,
   recordedStatements,
-  recordOf,
-  recordSchema,
   roots,
   rowsInIndexOrder,
   type SnapshotReads,

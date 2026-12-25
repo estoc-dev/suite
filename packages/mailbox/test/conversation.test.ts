@@ -8,8 +8,8 @@ import {
   type Queryable,
   QueryableSnapshot,
   recordedStatements,
-  recordSchema,
 } from "@estoc/query";
+import { recordSchema } from "@estoc/record";
 import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";

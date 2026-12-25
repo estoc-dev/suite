@@ -13,7 +13,8 @@ import {
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
-import { type Queryable, QueryableSnapshot, recordedStatements, recordSchema } from "@estoc/query";
+import { type Queryable, QueryableSnapshot, recordedStatements } from "@estoc/query";
+import { RecordStore, recordOf } from "@estoc/record";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
@@ -29,6 +30,7 @@ import {
   outboundSchema,
   Post,
   readMailbox,
+  type Transport,
   UndeliveredMessage,
 } from "../src/index.ts";
 import { MemoryNetwork } from "./memory-network.ts";
@@ -173,6 +175,34 @@ describe("an outbox", () => {
     );
   });
 
+  it("is not made for a mailbox whose transport reads a Record that the store lacks, and sends to it and records that once the store holds the Record", async () => {
+    const network = new MemoryNetwork();
+    const queue = network.queue();
+    const registration = recordOf(queue.transport);
+    const registeredSchema = schema("Registered queue", { registration: link() });
+    const registeredTransport: Transport<typeof registeredSchema> = {
+      schema: registeredSchema,
+      routeTo: () => network.transport.routeTo({ name: queue.name }),
+    };
+    const mailbox = encodeObject(mailboxSchema, {
+      key: bob.publicKey,
+      transport: Reference.fromBlob(encodeObject(registeredSchema, { registration: Reference.fromBlob(registration) })),
+    });
+    const queryable = new TableQueryable(
+      new RecordStore(new Store(new BlobsBackend(nodeMemoryDatabase()))),
+      nodeMemoryDatabase(),
+    );
+    const post = new Post(new Tasks(queryable, () => 1000), { transports: [registeredTransport] });
+
+    await expect(post.outbox(mailbox)).rejects.toThrow(RefusedBatch);
+    expect(queue.take()).toEqual([]);
+
+    await commitTaskBatch({ statements: [queue.transport] }, queryable.store);
+    const delivery = await (await post.outbox(mailbox)).send(hello);
+    expect((await bob.open(queue.takeOne())).root.link).toBe(hello.link);
+    expect(await recordedIn(queryable)).toEqual([queue.transport.link, delivery.link].sort());
+  });
+
   it("records nothing when the transport cannot hand on what it sends, and rejects as the transport does", async () => {
     const network = new MemoryNetwork();
     const { queryable, post, queue, mailbox } = await prepareSender(network);
@@ -245,7 +275,7 @@ describe("an outbox", () => {
     const outbox = await post.outbox(mailbox);
     const { object: outbound } = await outbox.send(signature.object);
     queue.take();
-    const record = encodeObject(recordSchema, { object: Reference.fromBlob(outbound) });
+    const record = recordOf(outbound);
     const before = await recordedIn(queryable);
 
     await expect(outbox.send(record)).rejects.toThrow(`${record.link} is a Record, which is not sent`);

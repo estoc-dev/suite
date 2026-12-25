@@ -70,7 +70,6 @@ export {
 } from "./ordering.ts";
 export type { Queryable, SnapshotReads } from "./queryable.ts";
 export { QueryableSnapshot } from "./queryable-snapshot.ts";
-export { isRecord, type RecordObject, recordOf, recordSchema } from "./record.ts";
 export { fieldOf } from "./row-fields.ts";
 export type { LinkRows, RowsOfFunction } from "./rows-of-collection.ts";
 export type { MembersLinkedAt, RowsTaking, TakenField } from "./taken-fields.ts";

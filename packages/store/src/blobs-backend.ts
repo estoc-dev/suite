@@ -35,7 +35,7 @@ function* sqlPutting(roots: Iterable<Link<unknown>>, blobs: Iterable<Blob>): Ite
 }
 
 /**
- * - must: what puts blobs in the file without a store, as what copies one file to another does, is
+ * - must: what puts roots in the file without a store, as what copies one file to another does, is
  *   trusted with the Records among them.
  * - must: join stores by writing bundles from one to another, not by copying their files; a file
  *   copied while it is open, as by a tool that syncs a folder, can come out damaged.
@@ -85,13 +85,10 @@ export class BlobsBackend {
   }
 
   /**
-   * - must: give as roots the links of objects, and as blobs ones of their closures alone, among them each that
-   *   the file lacks. A snapshot takes the blobs put by its revision to hold the closure of each object among
-   *   them, and only a root that the file lacks makes a revision, so a blob put under none is held at no
-   *   revision.
-   * - must: give a Record as a root in the put that first gives its blob, though another root of the put links
-   *   to it. What reads the records takes each Record that the file holds to record its statement, from the
-   *   revision its blob was put at.
+   * must: give as roots the links of objects, and as blobs ones of their closures alone, among them each that
+   * the file lacks. A snapshot takes the blobs put by its revision to hold the closure of each object among
+   * them, and only a root that the file lacks makes a revision, so a blob put under none is held at no
+   * revision.
    */
   async put(roots: Iterable<Link<unknown>>, blobs: Iterable<Blob>): Promise<number> {
     const [latest] = runInTransactionOn(this.connection, sqlPutting(roots, blobs));

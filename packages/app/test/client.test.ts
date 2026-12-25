@@ -398,13 +398,14 @@ describe("a client of a runtime", () => {
     );
   });
 
-  it("reads no blob of the store again for a page of Records or of Blobs once the records were listed, but those that its rows link to", async () => {
+  it("reads no blob of the store again for a page of Records or of Blobs once each was listed, but those that its rows link to", async () => {
     const requestedLinks: Link<unknown>[] = [];
     const queryable = await queryableOfNote(backendNoting(requestedLinks));
     await queryable.store.commit(writtenObjectsOf([note], 1));
     await queryable.store.commit(writtenObjectsOf([image], 2));
     const snapshot = await snapshotOf(queryable);
     await snapshot.page("Records", 0, 10);
+    await snapshot.page("Blobs", 0, 10);
     requestedLinks.length = 0;
     const records = await snapshot.page("Records", 0, 1);
     const blobs = await snapshot.page("Blobs", 0, 1);

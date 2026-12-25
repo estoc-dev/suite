@@ -789,6 +789,25 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       );
     });
 
+    it("hold each Record that the store holds, so the statements recorded are what the Records held link to: none of an object given as a root, and it from the revision that recorded it", async () => {
+      const store = newStore();
+      const queryable = queryableOn(store);
+      const heldRecords = heldBlobs.rowsOf(recordSchema);
+      const rootRecords = roots.rowsOf(recordSchema);
+      async function expectRecordsReadAt(revision: number) {
+        const reads = queryable.readsAt(await store.snapshotAt(revision));
+        const statements = revision < 3 ? [] : [inner.link];
+
+        expect(await memberLinksOf(reads, recordedStatements)).toEqual(statements);
+        expect(await memberLinksOf(reads, heldRecords.blobsLinkedAt("object"))).toEqual(statements);
+        expect(sortedLinksOf(await reads.rowsOf(rootRecords))).toEqual(sortedLinksOf(await reads.rowsOf(heldRecords)));
+        expect(await reads.rowCountOf(rootRecords)).toBe(statements.length);
+      }
+
+      for (const batch of batches) await expectRecordsReadAt(await store.commit(batch));
+      await expectRecordsReadAt(1);
+    });
+
     it("give their links to rows of Link taken of them, the same as the link rows of the roots give", async () => {
       const { store, queryable } = await storeOfBatches();
       const reads = queryable.readsAt(await store.snapshot());

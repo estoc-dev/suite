@@ -1,5 +1,5 @@
 import type { TaggedObject } from "@estoc/object";
-import { ascending, committedBlobs, descending, heldBlobs, heldObjects } from "@estoc/query";
+import { ascending, committedBlobs, committedRoots, descending, heldBlobs, heldObjects } from "@estoc/query";
 import { integer, link, schema } from "@estoc/schema";
 import { recordSchema } from "@estoc/store";
 import { type List, listOf } from "./list.ts";
@@ -18,8 +18,8 @@ export const recordedStatementSchema = schema("Recorded Statement", {
  * why: each statement is given the revision of its Record and not its own, since a statement may be held
  * before the runtime records it, as one a stranger sent.
  */
-const recordedStatementRows = committedBlobs
-  .rowsJoinedAt("blob", heldBlobs.rowsOf(recordSchema))
+const recordedStatementRows = committedRoots
+  .rowsJoinedAt("root", heldBlobs.rowsOf(recordSchema))
   .rowsTaking(committedRecordSchema, (taking) => [
     taking.fieldAt("object", "right", "object"),
     taking.fieldAt("revision", "left", "revision"),

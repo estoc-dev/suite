@@ -527,6 +527,8 @@ describe("the table of the rows a function gives", () => {
     const queryable = new TableQueryable(store, memoryDatabase(), new FunctionTable([moments, others]));
     await hold(store, ...variedCards);
     const snapshot = await store.snapshot();
+    await queryable.readsAt(snapshot).rowCountOf(recordedStatements);
+    const tablesOfStatements = tablesKeptOn(store);
     const expectedRowCounts = [
       [heldBlobs.rowsOfFunction(moments), variedCards.length],
       [heldBlobs.rowsOfFunction(others), variedCards.length],
@@ -534,7 +536,7 @@ describe("the table of the rows a function gives", () => {
     ] as const;
     for (const [rows, rowCount] of expectedRowCounts)
       expect(await queryable.readsAt(snapshot).rowCountOf(rows)).toBe(rowCount);
-    expect(tablesKeptOn(store)).toHaveLength(3);
+    expect(tablesKeptOn(store)).toHaveLength(tablesOfStatements.length + 2);
   });
 
   it("is not made, and the function not run, where the rows are given of the blobs at the links of rows given of others, also once read again, or at links nothing tells of", async () => {

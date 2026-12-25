@@ -45,6 +45,7 @@ export function followLinks(
 function makesRows(query: CollectionQuery): boolean {
   switch (query.of) {
     case "committedBlobs":
+    case "committedRoots":
     case "rowsOfFunction":
     case "linkRows":
     case "rowsTaking":
@@ -87,6 +88,7 @@ function stepsFrom({ query }: Blobs, path: readonly string[]): Step[] {
   switch (query.of) {
     case "heldBlobs":
     case "committedBlobs":
+    case "committedRoots":
       return [];
     case "membersOf": {
       const { collection, memberFunction } = query;

@@ -1,5 +1,14 @@
 import { type DataObject, encodeObject, Reference, type SchemaObject } from "@estoc/object";
-import { ascending, committedBlobs, descending, heldBlobs, type Rows, recordedStatements } from "@estoc/query";
+import {
+  ascending,
+  committedBlobs,
+  committedRoots,
+  descending,
+  heldBlobs,
+  type Rows,
+  recordedStatements,
+  roots,
+} from "@estoc/query";
 import { integer, link, schema } from "@estoc/schema";
 import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { runOn, sql } from "@estoc/store/sqlite";
@@ -91,12 +100,19 @@ describe("the rows read at a snapshot", () => {
   const linksToThreads = notes.rowsTaking(inThread, (taking) => [taking.field("thread", "thread")]).linkRows();
   const notesLinked = notes.blobsLinkedAt("thread").rowsOf(note);
   const recordedNotes = recordedStatements.rowsOf(note);
+  const rootNotes = roots.rowsOf(note);
   const collections: readonly Rows<SchemaObject>[] = [
     notes,
     moments,
     notesLinked,
     recordedNotes,
     notesLinked.union(recordedNotes),
+    committedRoots,
+    rootNotes,
+    rootNotes.union(recordedNotes),
+    rootNotes.groupedBy("thread").rowsOfEachGroup(latestNoteOf),
+    committedRoots.rowsJoinedAtClosureOf("root"),
+    notes.rowsJoinedAt("thread", roots),
     notes.rowsJoinedAtLinksOf("thread"),
     notes.rowsJoinedAtClosureOf("thread"),
     linksToThreads.rowsJoinedAtLinksOf("link"),
@@ -119,12 +135,15 @@ describe("the rows read at a snapshot", () => {
   ];
   const first = noteIn(one, 1);
   const inFirst = noteIn(Reference.fromBlob(first), 3);
+  const heldAheadOfRoot = noteIn(other, 9);
   const commits = [
     (store: Store) => hold(store, first),
     (store: Store) => hold(store, noteIn(one, 3), noteIn(other, 2)),
     (store: Store) => hold(store, noteIn(other, 5), noteIn(one, 2), inFirst),
     (store: Store) => record(store, first),
     (store: Store) => hold(store, noteIn(Reference.fromBlob(inFirst), 1)),
+    (store: Store) => hold(store, noteIn(Reference.fromBlob(heldAheadOfRoot), 8)),
+    (store: Store) => hold(store, heldAheadOfRoot),
   ];
 
   async function rowsReadEachTime() {
@@ -275,5 +294,28 @@ describe("the table of rows that are each given of one blob", () => {
 
     expect(await rowsAt(middle)).toEqual(linksOf([first, second]));
     expect(await rowsAt(late)).toEqual(linksOf([first, second, third]));
+  });
+});
+
+describe("the table of rows that are each given of one root", () => {
+  const rootNotes = roots.rowsOf(note);
+  const table = growingTableOf(rootNotes);
+  assert.exists(table);
+
+  it("takes in at a later snapshot the row of a blob held before it, which is made a root since", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store, memoryDatabase());
+    const rowsAt = async (snapshot: Snapshot) => linksOf(await queryable.readsAt(snapshot).rowsOf(rootNotes));
+    const linked = noteIn(one, 1);
+    const linking = noteIn(Reference.fromBlob(linked), 2);
+
+    const early = await hold(store, linking);
+    expect(await rowsAt(early)).toEqual([linking.link]);
+    emptyTableOn(store, table);
+
+    const late = await hold(store, linked);
+    expect(late.revision).toBe(early.revision + 1);
+    expect(await rowsAt(late)).toEqual([linked.link]);
+    expect(await rowsAt(early)).toEqual([linking.link]);
   });
 });

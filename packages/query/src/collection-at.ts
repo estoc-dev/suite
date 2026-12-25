@@ -13,7 +13,7 @@ import {
 import { type Blobs, type Rows, requireRows } from "./collection.ts";
 import type { CollectionQuery } from "./collection-query.ts";
 import { type Grouping, RowsGroupedBy, RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
-import { CommittedBlobs, HeldBlobs } from "./held-blobs.ts";
+import { CommittedBlobs, CommittedRoots, HeldBlobs } from "./held-blobs.ts";
 import {
   RowsJoinedAt,
   RowsJoinedAtClosureOf,
@@ -51,6 +51,7 @@ function implementationsOfCollections(): Implementations<Blobs> {
   const classes: ClassesOf<CollectionQuery, Blobs> = {
     heldBlobs: HeldBlobs,
     committedBlobs: CommittedBlobs,
+    committedRoots: CommittedRoots,
     membersOf: MembersOf,
     rowsOfFunction: RowsOfFunction,
     linkRows: LinkRows,

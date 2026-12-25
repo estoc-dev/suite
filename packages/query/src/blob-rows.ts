@@ -31,6 +31,12 @@ export const committedBlobSchema = schema("Committed Blob", {
   schema: optional(link()),
 });
 
+/**
+ * must: a queryable gives a root under `revision` the first revision of the store that has it as a root.
+ * The store tells it, and the bytes do not.
+ */
+export const committedRootSchema = schema("Committed Root", { root: link(), revision: integer() });
+
 export async function committedBlobOf(
   blob: Blob,
   firstRevision: number,

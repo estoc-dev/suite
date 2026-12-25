@@ -15,7 +15,7 @@ const rebuiltRowsSchema = schema("Rebuilt Rows", { rows: link() });
 const growingRowsSchema = schema("Growing Rows", { rows: link() });
 const regroupedRowsSchema = schema("Regrouped Rows", { rows: link() });
 
-export type StatementReading = (rows: Blobs, blobsAfter: number, rowsNarrowed?: RowsNarrowed) => Statement;
+export type StatementReading = (rows: Blobs, after: number, rowsNarrowed?: RowsNarrowed) => Statement;
 
 export abstract class NodeTable {
   readonly definition: Link<unknown>;
@@ -164,16 +164,18 @@ class RegroupedTable extends NodeTable {
 }
 
 /**
- * why: a row joined of two collections is given of a blob on each side, and the one on the left may be put after
- * the one on the right. Rows joined at the links or the closure of a row are given of the blob of that row alone:
- * what the row leads to is a blob put no later than it, a row given of it as well, or a schema that the query tells.
+ * why: a row joined of two collections is given of a blob or a root on each side, and the one on the left may be
+ * put after the one on the right. Rows joined at the links or the closure of a row are given of what that row is
+ * given of alone: what the row leads to is a blob put no later than that, a row given of it as well, or a schema
+ * that the query tells.
  */
-function isEachRowGivenOfOneBlob(dependency: Blobs | Grouping): boolean {
+function isEachRowGivenOfOneBlobOrRoot(dependency: Blobs | Grouping): boolean {
   if (isGrouping(dependency)) return false;
   const { query } = dependency;
   switch (query.of) {
     case "heldBlobs":
     case "committedBlobs":
+    case "committedRoots":
     case "membersOf":
     case "rowsOfFunction":
     case "linkRows":
@@ -187,7 +189,7 @@ function isEachRowGivenOfOneBlob(dependency: Blobs | Grouping): boolean {
     case "rowsLacking":
     case "rowsJoinedAtLinksOf":
     case "rowsJoinedAtClosureOf":
-      return query.dependencies.every(isEachRowGivenOfOneBlob);
+      return query.dependencies.every(isEachRowGivenOfOneBlobOrRoot);
     case "rowsJoinedAt":
     case "rowsJoinedWhere":
     case "rowsLeftJoinedWhere":
@@ -199,7 +201,7 @@ function isEachRowGivenOfOneBlob(dependency: Blobs | Grouping): boolean {
 }
 
 export const growingTableOf = (rows: Blobs): NodeTable | undefined =>
-  isEachRowGivenOfOneBlob(rows) ? new GrowingTable(rows) : undefined;
+  isEachRowGivenOfOneBlobOrRoot(rows) ? new GrowingTable(rows) : undefined;
 
 function isReadOfGroupAlone(dependency: Blobs | Grouping, grouping: Grouping): boolean {
   const { query } = dependency;
@@ -216,7 +218,7 @@ export function regroupedTableOf(rows: Blobs): NodeTable | undefined {
   const { query } = rows;
   if (query.of !== "rowsOfEachGroup") return undefined;
   const { grouping, membersGiven } = query;
-  return isEachRowGivenOfOneBlob(grouping.query.rows) && isReadOfGroupAlone(membersGiven, grouping)
+  return isEachRowGivenOfOneBlobOrRoot(grouping.query.rows) && isReadOfGroupAlone(membersGiven, grouping)
     ? new RegroupedTable(rows, query)
     : undefined;
 }

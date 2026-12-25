@@ -273,8 +273,8 @@ describe("an inbox", () => {
     const network = new MemoryNetwork();
     let writesLeft = 1;
     const backend = new (class extends BlobsBackend {
-      override put(blobs: Iterable<Blob>): Promise<number> {
-        return writesLeft-- > 0 ? super.put(blobs) : Promise.reject(new Error("the disk is full"));
+      override put(...given: Parameters<BlobsBackend["put"]>): Promise<number> {
+        return writesLeft-- > 0 ? super.put(...given) : Promise.reject(new Error("the disk is full"));
       }
     })(nodeMemoryDatabase());
     const { queryable, post } = await postAt(network, new TableQueryable(new Store(backend), nodeMemoryDatabase()));
@@ -346,8 +346,8 @@ describe("an inbox", () => {
     const network = new MemoryNetwork();
     let isDiskFull = false;
     const backend = new (class extends BlobsBackend {
-      override put(blobs: Iterable<Blob>): Promise<number> {
-        return isDiskFull ? Promise.reject(new Error("the disk is full")) : super.put(blobs);
+      override put(...given: Parameters<BlobsBackend["put"]>): Promise<number> {
+        return isDiskFull ? Promise.reject(new Error("the disk is full")) : super.put(...given);
       }
     })(nodeMemoryDatabase());
     const { queryable, queue, inbox } = await openReceiver(network, backend);

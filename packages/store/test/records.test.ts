@@ -186,9 +186,9 @@ describe("a store given a batch with roots and statements", () => {
   it("keeps the roots and records the statements in one put", async () => {
     let puts = 0;
     const backend = new (class extends BlobsBackend {
-      override put(putBlobs: Iterable<Blob>): Promise<number> {
+      override put(...given: Parameters<BlobsBackend["put"]>): Promise<number> {
         puts += 1;
-        return super.put(putBlobs);
+        return super.put(...given);
       }
     })(memoryDatabase());
     const store = new Store(backend);

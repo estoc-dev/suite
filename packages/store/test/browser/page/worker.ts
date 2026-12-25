@@ -69,7 +69,7 @@ function openBackendIn(
 async function putAndReadTexts({ blobs }: OpenBackend, texts: readonly string[]): Promise<string[]> {
   for (const text of texts) {
     const blob = decodeBlob(new TextEncoder().encode(text));
-    await blobs.put([blob]);
+    await blobs.put([blob.link], [blob]);
   }
   const heldBlobs = blobsAtRevision(await blobs.revision());
   const linkRows = runOn(blobs.connection, sql`SELECT link FROM (${heldBlobs}) ORDER BY revision`);

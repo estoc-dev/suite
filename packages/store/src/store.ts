@@ -1,5 +1,5 @@
 import { type Blob, blobAt, type Link, Reference, readObject, type TaggedObject } from "@estoc/object";
-import { type Batch, readBlobsToPut, readUnheldBlobs } from "./batch.ts";
+import { type Batch, readAddition, readUnheldBlobs } from "./batch.ts";
 import type { BlobsBackend } from "./blobs-backend.ts";
 import type { SqliteConnection } from "./sqlite.ts";
 
@@ -89,7 +89,8 @@ export class StoreOf implements SqliteStore {
   }
 
   async commit(batch: Batch): Promise<number> {
-    return this.#backend.put(await readBlobsToPut(batch, (link) => this.#backend.has(link)));
+    const { roots, unheldBlobs } = await readAddition(batch, (link) => this.#backend.has(link));
+    return this.#backend.put(roots, unheldBlobs);
   }
 
   async snapshot(): Promise<Snapshot> {

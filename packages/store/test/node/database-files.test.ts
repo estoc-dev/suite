@@ -16,7 +16,7 @@ import {
   sql,
 } from "../../src/sqlite.ts";
 import { wasmMemoryDatabase } from "../../src/wasm.ts";
-import { blobsOf, sortedLinksIn, sortedLinksOf } from "../blobs-backend.ts";
+import { blobsOf, putRoots, sortedLinksIn, sortedLinksOf } from "../blobs-backend.ts";
 
 interface FilePaths {
   readonly blobsPath: string;
@@ -51,10 +51,9 @@ function openOn(blobs: SqliteDatabase, derived: SqliteDatabase): BlobsBackend {
 
 const openAt = ({ blobsPath, derivedPath }: FilePaths) => openOn(nodeDatabase(blobsPath), nodeDatabase(derivedPath));
 
-function writeTo({ blobsPath, derivedPath }: FilePaths, blobs: Iterable<Blob>): Promise<void> {
+function writeTo({ blobsPath, derivedPath }: FilePaths, blobs: readonly Blob[]): Promise<void> {
   const writer = backendOn(nodeDatabase(blobsPath), nodeDatabase(derivedPath));
-  return writer
-    .put(blobs)
+  return putRoots(writer, blobs)
     .then(() => {
       runOn(writer.connection, sql`INSERT INTO derived.texts VALUES ('derived')`);
     })
@@ -107,7 +106,7 @@ describe("a backend of blobs with a derived database, given the paths of their f
     const [blobs, derived] = [nodeDatabase("blobs.db"), nodeDatabase("derived.db")];
     process.chdir(join(folder, "derived"));
     const backend = openOn(blobs, derived);
-    await backend.put(blobsOf("one"));
+    await putRoots(backend, blobsOf("one"));
     expect(await readdir(join(folder, "blobs"))).toEqual([]);
     expect((await readdir(join(folder, "derived"))).sort()).toEqual([
       "blobs.db",

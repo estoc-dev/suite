@@ -49,19 +49,29 @@ export async function readUnheldBlobs(roots: Iterable<TaggedObject>, isHeld: Hel
 
 const blobsWrittenWith = (record: RecordObject): Blob[] => [record, record.schema, schemaRoot];
 
-export async function readBlobsToPut(
+export interface Addition {
+  readonly roots: Link<unknown>[];
+  readonly unheldBlobs: Blob[];
+}
+
+export async function readAddition(
   { roots = [], statements = [] }: Batch,
   isHeld: (link: Link<unknown>) => Promise<boolean>,
-): Promise<Blob[]> {
+): Promise<Addition> {
+  const givenRoots = Array.from(roots);
   const givenStatements = Array.from(statements);
-  const recordBlobs = new Map(
-    givenStatements.flatMap((statement) => blobsWrittenWith(recordOf(statement))).map((blob) => [blob.link, blob]),
-  );
+  const records = givenStatements.map(recordOf);
+  const recordBlobs = new Map(records.flatMap(blobsWrittenWith).map((blob) => [blob.link, blob]));
   const reachedBlobs = await readUnheldBlobs(
-    [...roots, ...givenStatements],
+    [...givenRoots, ...givenStatements],
     // why: a Record of the batch is left out though no store holds it, as the store writes it with the batch
-    // and its statement is a root here.
+    // and checks the closure of its statement here.
     async (link) => recordBlobs.has(link) || (await isHeld(link)),
   );
-  return [...reachedBlobs, ...recordBlobs.values()];
+  return {
+    // why: recording a statement makes a root of its Record alone, so that whether the statement is a root says
+    // only whether a batch gave it as one.
+    roots: [...givenRoots, ...records].map(({ link }) => link),
+    unheldBlobs: [...reachedBlobs, ...recordBlobs.values()],
+  };
 }

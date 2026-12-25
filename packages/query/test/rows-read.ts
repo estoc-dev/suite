@@ -410,7 +410,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
   });
 
   describe("the objects of a schema that rows link to", () => {
-    it("are those a Record links to, and no others that name the schema", async () => {
+    it("are those a Record among the roots links to, and no others that name the schema", async () => {
       const store = newStore();
       await record(store, ...variedParcels.slice(0, 3), encodeObject(other, { at: 1 }));
       await hold(store, parcelOf({ at: 1 }));
@@ -789,7 +789,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       );
     });
 
-    it("hold each Record that the store holds, so the statements recorded are what the Records held link to: none of an object given as a root, and it from the revision that recorded it", async () => {
+    it("hold each Record that the store wrote, so the statements recorded are what the Records held link to: none of an object given as a root, and it from the revision that recorded it", async () => {
       const store = newStore();
       const queryable = queryableOn(store);
       const heldRecords = heldBlobs.rowsOf(recordSchema);

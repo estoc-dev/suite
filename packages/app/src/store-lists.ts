@@ -15,8 +15,8 @@ export const recordedStatementSchema = schema("Recorded Statement", {
 });
 
 /**
- * why: each statement is given the revision of its Record and not its own, since a statement may be held
- * before the runtime records it, as one a stranger sent.
+ * why: each statement is given the revision that made its Record a root and not its own, since a statement
+ * may be held before the runtime records it, as one a stranger sent.
  */
 const recordedStatementRows = committedRoots
   .rowsJoinedAt("root", heldBlobs.rowsOf(recordSchema))

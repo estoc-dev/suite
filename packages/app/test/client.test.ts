@@ -341,7 +341,7 @@ describe("a client of a runtime", () => {
     await expect(snapshot.sourcesOf(image, 0, 10)).rejects.toThrow(reason);
   });
 
-  it("reads a page of Records as a row for each statement recorded, the last recorded first, with its schema and the revision of its Record", async () => {
+  it("reads a page of Records as a row for each statement recorded, the last recorded first, with its schema and the revision that made its Record a root", async () => {
     const queryable = await queryableOfNote();
     const first = writtenObjectsOf([note], 1);
     const second = writtenObjectsOf([image], 2);
@@ -361,7 +361,7 @@ describe("a client of a runtime", () => {
       .toEqualTypeOf<Reference<TaggedObject>>();
   });
 
-  it("reads a page of Records with a statement held before it was recorded at the revision of its Record", async () => {
+  it("reads a page of Records with a statement held before it was recorded at the revision that made its Record a root", async () => {
     const queryable = await queryableOfNote();
     await queryable.store.commit({ statements: [note] });
     const page = await (await snapshotOf(queryable)).page("Records", 0, 10);

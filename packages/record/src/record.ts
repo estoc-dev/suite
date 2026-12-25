@@ -3,7 +3,7 @@ import { link, schema } from "@estoc/schema";
 
 /**
  * must: anyone can encode an object of this schema, so a Record counts only where it is among the roots of
- * a store, and what commits to a store gives one as a root only to record the statement it links to.
+ * the store that a `RecordStore` is given.
  */
 export const recordSchema = schema("Record", { object: link<TaggedObject>() });
 
@@ -13,6 +13,6 @@ export function recordOf(statement: TaggedObject): RecordObject {
   return encodeObject(recordSchema, { object: Reference.fromBlob(statement) });
 }
 
-export function isRecord(blob: Blob): blob is DecodedObject {
+export function isRecord(blob: Blob): boolean {
   return blob instanceof DecodedObject && blob.type === recordSchema.link;
 }

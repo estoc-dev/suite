@@ -1,7 +1,7 @@
-import { type BlobsBackend, type SqliteStore, Store } from "@estoc/store";
+import { type BlobsBackend, Store } from "@estoc/store";
 import { RecordStore } from "../src/index.ts";
 
-const wrappedStores = new WeakMap<SqliteStore, SqliteStore>();
+const wrappedStores = new WeakMap<Store, Store>();
 
 export function newRecordStore(backend: BlobsBackend): RecordStore {
   const wrappedStore = new Store(backend);
@@ -14,7 +14,7 @@ export function newRecordStore(backend: BlobsBackend): RecordStore {
  * why: a test of what is read of blobs that no statement reads puts them in the wrapped store itself. Given to
  * the RecordStore, each would come in as a statement, or under one that the test would then read as well.
  */
-export function wrappedStoreOf(store: SqliteStore): SqliteStore {
+export function wrappedStoreOf(store: Store): Store {
   const wrappedStore = wrappedStores.get(store);
   if (wrappedStore === undefined) throw new Error("the store was not made by newRecordStore");
   return wrappedStore;

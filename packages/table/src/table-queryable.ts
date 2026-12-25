@@ -1,6 +1,6 @@
 import { DataObject, ExtendedScope, type SchemaObject, TaggedObject } from "@estoc/object";
 import { FunctionTable, type Queryable, type Rows, type SnapshotReads } from "@estoc/query";
-import type { Snapshot, SqliteStore } from "@estoc/store";
+import type { Snapshot, SqliteStore, Store } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
 import { TablesBackend } from "./tables-backend.ts";
 
@@ -18,7 +18,7 @@ import { TablesBackend } from "./tables-backend.ts";
  *   user can read it.
  */
 export class TableQueryable implements Queryable {
-  readonly store: SqliteStore;
+  readonly store: Store;
   readonly #backend: TablesBackend;
 
   constructor(store: SqliteStore, database: SqliteDatabase, functions: FunctionTable = new FunctionTable([])) {

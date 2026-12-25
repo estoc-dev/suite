@@ -30,7 +30,7 @@ import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket } from "ws";
 import { startCarrier } from "../../carrier/test/fixtures.ts";
 import { rootLinksIn } from "../../query/test/links-read.ts";
-import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
+import { newRecordStore } from "../../record/test/stores.ts";
 import { explorerApp } from "../src/app.ts";
 import { recordedSignatures } from "../src/recorded-signatures.ts";
 import { makeTemporaryFolder, note, noteSchema } from "./fixtures.ts";
@@ -100,9 +100,7 @@ async function writeSignedNote(database: string) {
   try {
     const store = newRecordStore(backend);
     await store.commit({ roots: [agentKey.object] });
-    await wrappedStoreOf(store).commit({ roots: [note] });
     await store.commit({ roots: writtenObjectsOf([note], 2) });
-    await wrappedStoreOf(store).commit({ roots: [signature.object] });
     await store.commit({ roots: writtenObjectsOf([signature.object], 3) });
   } finally {
     backend.close();

@@ -52,7 +52,6 @@ function sides() {
       await receiveBundle(tasksAt(queryable, at), bundle);
     },
     async record(at: number, root: DataObject) {
-      await wrappedStoreOf(queryable.store).commit({ roots: [root] });
       await queryable.store.commit({ roots: writtenObjectsOf([root], at) });
     },
   };

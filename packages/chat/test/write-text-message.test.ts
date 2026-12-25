@@ -1,7 +1,8 @@
 import { messageSchema, sendMessage } from "@estoc/correspondence";
 import { signedIdentitySchema } from "@estoc/identity";
-import { DataObject, encodeObject } from "@estoc/object";
-import { describe, expect, it } from "vitest";
+import { DataObject, encodeObject, objectFitting } from "@estoc/object";
+import { writtenObjectSchema } from "@estoc/task";
+import { assert, describe, expect, it } from "vitest";
 import { recordCardOf } from "../../correspondence/test/correspondents.ts";
 import { revisionOf, signatures } from "../../correspondence/test/fixtures.ts";
 import { wrappedStoreOf } from "../../record/test/stores.ts";
@@ -39,8 +40,14 @@ describe("Write Text Message", () => {
   it("commits a Written Object of the Signature, and sends nothing", async () => {
     const { alice, bob } = await aliceWithContactBob();
     const { result, commits } = await writeTextMessage.perform(alice.tasks, textRequestOf(alice, bob, "hi Bob"));
-    expect(commits).toHaveLength(1);
-    expect(await alice.queryable.store.get(result.data.message.link)).toBeDefined();
+    const [writtenObjectLink, ...others] = commits;
+    expect(others).toEqual([]);
+    assert.exists(writtenObjectLink);
+    const writtenObject = await objectFitting(
+      await (await alice.queryable.store.snapshot()).readObject(writtenObjectLink),
+      writtenObjectSchema,
+    );
+    expect(writtenObject?.data.object.link).toBe(result.data.message.link);
     expect(bob.queue.take()).toEqual([]);
   });
 

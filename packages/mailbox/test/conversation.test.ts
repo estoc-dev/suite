@@ -1,23 +1,14 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { Closure, DataObject, type DataOf, encodeObject, type Link, objectFitting, TaggedObject } from "@estoc/object";
-import {
-  ascending,
-  FunctionTable,
-  heldBlobs,
-  NamedFunction,
-  type Queryable,
-  QueryableSnapshot,
-  roots,
-} from "@estoc/query";
-import { recordSchema } from "@estoc/record";
+import { Closure, DataObject, type DataOf, encodeObject, type Link, objectFitting } from "@estoc/object";
+import { ascending, FunctionTable, NamedFunction, type Queryable, QueryableSnapshot, roots } from "@estoc/query";
 import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { inboundSchema, type Reading, ReceiveBundleTask, Tasks } from "@estoc/task";
 import { describe, expect, it } from "vitest";
-import { heldLinksIn } from "../../query/test/links-read.ts";
-import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
+import { rootLinksIn } from "../../query/test/links-read.ts";
+import { newRecordStore } from "../../record/test/stores.ts";
 import { type Inbox, MailboxKey, mailboxSchema, outboundSchema, Post } from "../src/index.ts";
 import { type Faults, MemoryNetwork, type Queue } from "./memory-network.ts";
 
@@ -235,24 +226,11 @@ describe("a conversation", () => {
     await bob.say("hi Alice");
     await alice.receiveWhatWaits();
 
-    // why: the copy writes its own Records, so those of Alice's store are left out of what it is given.
     const copy = newQueryable();
-    const records = await new QueryableSnapshot(alice.queryable, await alice.queryable.store.snapshot()).rowsOf(
-      heldBlobs.rowsOf(recordSchema),
-    );
-    const statements = records.map(({ data }) => data.object.link).sort();
-    const written = new Set<Link<unknown>>([...statements, ...records.map(({ link }) => link)]);
-    const heldLinks = (await heldLinksIn(alice.queryable)).filter((link) => !written.has(link));
+    const statements = await rootLinksIn(alice.queryable);
     const held = await alice.queryable.store.snapshot();
-    const closureRootAt = async (link: Link<unknown>) => (await Closure.readFrom(await held.readObject(link))).root;
-    const blobsToCopy = await Promise.all(heldLinks.map((link) => held.readBlob(link)));
-    await wrappedStoreOf(copy.store).commit({
-      roots: await Promise.all(
-        blobsToCopy.filter((blob) => blob instanceof TaggedObject).map(({ link }) => closureRootAt(link)),
-      ),
-    });
     for (const statement of [...statements, ...statements].reverse()) {
-      await copy.store.commit({ roots: [await closureRootAt(statement)] });
+      await copy.store.commit({ roots: [(await Closure.readFrom(await held.readObject(statement))).root] });
     }
     const copied = await new Tasks(copy, () => 0).reading();
     expect(await alice.conversation(copied)).toEqual(await alice.conversation(await alice.reading()));

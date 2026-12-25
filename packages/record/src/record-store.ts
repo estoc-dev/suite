@@ -1,4 +1,4 @@
-import { type Blob, DataObject, decodeBlob, type Link, type Scope, TaggedObject } from "@estoc/object";
+import { type Blob, DataObject, DecodedObject, decodeBlob, type Link, type Scope, TaggedObject } from "@estoc/object";
 import { type Batch, RefusedBatch, type Snapshot, type SqliteStore, type Store } from "@estoc/store";
 import { readBytes, type Sql, type SqliteConnection, type SqliteValue, sql, verbatim } from "@estoc/store/sqlite";
 import { isRecord, recordOf, recordSchema } from "./record.ts";
@@ -9,8 +9,9 @@ const noBlobs: Scope = { get: async () => undefined };
 
 function readStatementOfRecord([bytes]: readonly SqliteValue[]): Link<unknown> | null {
   const blob = decodeBlob(readBytes(bytes));
+  if (!(blob instanceof DecodedObject) || !isRecord(blob)) return null;
   // why: over a scope that holds no blob, as the link to the statement is taken of the Record and not followed.
-  return isRecord(blob) ? new DataObject(new TaggedObject(blob, noBlobs), recordSchema).data.object.link : null;
+  return new DataObject(new TaggedObject(blob, noBlobs), recordSchema).data.object.link;
 }
 
 class RecordSnapshot implements Snapshot {
@@ -53,8 +54,8 @@ class RecordSnapshot implements Snapshot {
  * - must: give as a root a statement that the program composed itself, and put an object that came from
  *   elsewhere inside a statement of its own. Each root is recorded, Records are not signed, and nothing here
  *   checks whose a statement is.
- * - must: commit to the store given here through this alone, for every Record that it holds to be one made
- *   here. What is committed to that store itself is not read here.
+ * - must: give a store whose roots hold no Record but those made here, and commit to it through this alone
+ *   while it is shared. Every Record among its roots is read as one made here, however it came to be a root.
  */
 export class RecordStore implements SqliteStore {
   readonly connection: SqliteConnection;

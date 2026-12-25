@@ -51,7 +51,7 @@ const blobsWrittenWith = (record: RecordObject): Blob[] => [record, record.schem
 
 export interface Addition {
   readonly roots: Link<unknown>[];
-  readonly unheldBlobs: Blob[];
+  readonly blobs: Blob[];
 }
 
 export async function readAddition(
@@ -72,6 +72,6 @@ export async function readAddition(
     // why: recording a statement makes a root of its Record alone, so that whether the statement is a root says
     // only whether a batch gave it as one.
     roots: [...givenRoots, ...records].map(({ link }) => link),
-    unheldBlobs: [...reachedBlobs, ...recordBlobs.values()],
+    blobs: [...reachedBlobs, ...recordBlobs.values()],
   };
 }

@@ -110,7 +110,7 @@ describe("a store given a batch", () => {
     expect(await sortedLinksIn(backend, Number.MAX_SAFE_INTEGER)).toEqual([]);
   });
 
-  it("keeps no root of a batch that gives a Record as a root", async () => {
+  it("keeps no root of a batch that gives as a root a Record that the store lacks and the batch does not write", async () => {
     const { backend, store } = sides();
     await expect(store.commit({ roots: [inner, recordOf(inner)] })).rejects.toThrow(RefusedBatch);
     expect(await sortedRootsIn(backend)).toEqual([]);

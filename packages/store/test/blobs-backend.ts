@@ -1,4 +1,5 @@
-import { type Blob, decodeBlob, type Link } from "@estoc/object";
+import { type Blob, Closure, decodeBlob, encodeObject, type Link, Reference } from "@estoc/object";
+import { link, schema } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { type BlobsBackend, blobsAtRevision, rootsAtRevision } from "../src/index.ts";
 import { readLink, runOn } from "../src/sqlite.ts";
@@ -8,6 +9,11 @@ export const blobsOf = (...texts: string[]): Blob[] => texts.map(utf8);
 
 export const linksOf = (blobs: readonly Blob[]) => blobs.map(({ link }) => link);
 export const sortedLinksOf = (blobs: readonly Blob[]) => linksOf(blobs).sort();
+
+const pointerSchema = schema("Pointer", { to: link() });
+const pointer = (to: Blob) => encodeObject(pointerSchema, { to: Reference.fromBlob(to) });
+const inner = pointer(utf8("plain"));
+const outer = pointer(inner);
 
 export const putRoots = (backend: BlobsBackend, roots: readonly Blob[]) => backend.put(linksOf(roots), roots);
 
@@ -80,32 +86,32 @@ export function describeBlobsBackend(name: string, openNew: () => Promise<BlobsB
       expect(await backend.revision()).toBe(2);
     });
 
-    it("gives at a revision the roots put up to it, and not the blobs put with them", async () => {
+    it("gives at a revision the roots put up to it, and not the other blobs of their closures put with them", async () => {
       const backend = await openNew();
-      const [a, b] = [utf8("a"), utf8("b")];
-      const earlier = await backend.put([a.link], [a, b]);
+      const { blobs } = await Closure.readFrom(outer);
+      const earlier = await backend.put([outer.link], blobs.values());
       expect(await sortedRootsIn(backend, 0)).toEqual([]);
-      expect(await sortedRootsIn(backend, earlier)).toEqual([a.link]);
-      expect(await sortedLinksIn(backend, earlier)).toEqual(sortedLinksOf([a, b]));
+      expect(await sortedRootsIn(backend, earlier)).toEqual([outer.link]);
+      expect(await sortedLinksIn(backend, earlier)).toEqual([...blobs.keys()].sort());
     });
 
     it("is at the next revision once a put makes a root of a blob it holds, which stays under the revision it was put at", async () => {
       const backend = await openNew();
-      const [a, b] = [utf8("a"), utf8("b")];
-      const earlier = await backend.put([a.link], [a, b]);
-      const later = await backend.put([b.link], []);
+      const { blobs } = await Closure.readFrom(outer);
+      const earlier = await backend.put([outer.link], blobs.values());
+      const later = await backend.put([inner.link], []);
       expect(later).toBe(earlier + 1);
-      expect(await backend.put([b.link], [])).toBe(later);
-      expect(await sortedRootsIn(backend, earlier)).toEqual([a.link]);
-      expect(await sortedRootsIn(backend, later)).toEqual(sortedLinksOf([a, b]));
-      expect(await backend.hasAtRevision(earlier, b.link)).toBe(true);
+      expect(await backend.put([inner.link], [])).toBe(later);
+      expect(await sortedRootsIn(backend, earlier)).toEqual([outer.link]);
+      expect(await sortedRootsIn(backend, later)).toEqual(sortedLinksOf([outer, inner]));
+      expect(await backend.hasAtRevision(earlier, inner.link)).toBe(true);
       const revisionsOfRoots = new Map(
         runOn(backend.connection, rootsAtRevision(later)).map(({ link, revision }) => [link, revision]),
       );
       expect(revisionsOfRoots).toEqual(
         new Map([
-          [a.link, earlier],
-          [b.link, later],
+          [outer.link, earlier],
+          [inner.link, later],
         ]),
       );
     });

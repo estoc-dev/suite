@@ -89,8 +89,8 @@ export class StoreOf implements SqliteStore {
   }
 
   async commit(batch: Batch): Promise<number> {
-    const { roots, unheldBlobs } = await readAddition(batch, (link) => this.#backend.has(link));
-    return this.#backend.put(roots, unheldBlobs);
+    const { roots, blobs } = await readAddition(batch, (link) => this.#backend.has(link));
+    return this.#backend.put(roots, blobs);
   }
 
   async snapshot(): Promise<Snapshot> {

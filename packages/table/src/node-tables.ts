@@ -68,7 +68,10 @@ export abstract class NodeTable {
     return sql`SELECT * FROM ${this.name}`;
   }
 
-  /** why: the table does not tell which blobs a row is given of, so it gives the rows of all of them or of none. */
+  /**
+   * why: the table does not keep the revision that each row is given at, so it gives the rows of every revision up
+   * to the one it is filled to, or none.
+   */
   closedCollectionIn({ after, upTo }: RevisionRange, filledRevision: number): ClosedCollection | undefined {
     return after === 0 && upTo === filledRevision
       ? new ClosedCollection(this.rows, upTo, this.sqlRows, [sql`SELECT link, bytes FROM ${this.#closureName}`])
@@ -164,10 +167,10 @@ class RegroupedTable extends NodeTable {
 }
 
 /**
- * why: a row joined of two collections is given of a blob or a root on each side, and the one on the left may be
- * put after the one on the right. Rows joined at the links or the closure of a row are given of what that row is
- * given of alone: what the row leads to is a blob put no later than that, a row given of it as well, or a schema
- * that the query tells.
+ * why: a row joined of two collections takes a row of each, and one given within the revisions read may be joined
+ * with one given before them, so the rows given within them do not make it alone. A row joined at the links or
+ * the closure of a row takes that row and its closure alone, which the store holds from the revision that the
+ * row is given at.
  */
 function isEachRowGivenOfOneBlobOrRoot(dependency: Blobs | Grouping): boolean {
   if (isGrouping(dependency)) return false;

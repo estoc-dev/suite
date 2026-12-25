@@ -1400,7 +1400,7 @@ describe("rows declared", () => {
     expect(query.collectionLinkedAt("link")).toBeUndefined();
   });
 
-  it("read no rows where they are the blobs, and the rows that hold the links where they are read at links", () => {
+  it("have no dependencies when read directly from the store and depend on the linking rows when read at links", () => {
     const links = parcels.blobsLinkedAt("to");
     for (const { query } of [heldBlobs, committedBlobs, committedRoots]) expect(query.dependencies).toEqual([]);
     expect(links.rowsOf(parcel).query.dependencies).toEqual([links]);

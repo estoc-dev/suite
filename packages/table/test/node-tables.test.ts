@@ -306,16 +306,16 @@ describe("the table of rows that are each given of one root", () => {
     const store = newStore();
     const queryable = new TableQueryable(store, memoryDatabase());
     const rowsAt = async (snapshot: Snapshot) => linksOf(await queryable.readsAt(snapshot).rowsOf(rootNotes));
-    const linked = noteIn(one, 1);
-    const linking = noteIn(Reference.fromBlob(linked), 2);
+    const innerNote = noteIn(one, 1);
+    const outerNote = noteIn(Reference.fromBlob(innerNote), 2);
 
-    const early = await hold(store, linking);
-    expect(await rowsAt(early)).toEqual([linking.link]);
+    const early = await hold(store, outerNote);
+    expect(await rowsAt(early)).toEqual([outerNote.link]);
     emptyTableOn(store, table);
 
-    const late = await hold(store, linked);
+    const late = await hold(store, innerNote);
     expect(late.revision).toBe(early.revision + 1);
-    expect(await rowsAt(late)).toEqual([linked.link]);
-    expect(await rowsAt(early)).toEqual([linking.link]);
+    expect(await rowsAt(late)).toEqual([innerNote.link]);
+    expect(await rowsAt(early)).toEqual([outerNote.link]);
   });
 });

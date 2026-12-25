@@ -668,7 +668,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     ];
     const rootsMadeAtEachRevision: readonly (readonly TaggedObject[])[] = [[], [outer], [inner], [recordOfInner]];
 
-    const rootRowOf = (root: Blob, revision: number) =>
+    const rootRowOf = (root: TaggedObject, revision: number) =>
       encodeObject(committedRootSchema, { root: Reference.fromBlob(root), revision });
 
     const rootsAt = (revision: number) => rootsMadeAtEachRevision.slice(0, revision + 1).flat();
@@ -681,8 +681,8 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     async function firstRevisionsOfBlobsAt(revision: number) {
       const firstRevisions = new Map<Link<unknown>, number>();
       for (const [madeAt, rootsMade] of rootsMadeAtEachRevision.slice(0, revision + 1).entries())
-        for (const held of await sortedLinksOfClosures(rootsMade))
-          if (!firstRevisions.has(held)) firstRevisions.set(held, madeAt);
+        for (const heldLink of await sortedLinksOfClosures(rootsMade))
+          if (!firstRevisions.has(heldLink)) firstRevisions.set(heldLink, madeAt);
       return firstRevisions;
     }
 
@@ -771,19 +771,37 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       const store = newStore();
       const queryable = queryableOn(store);
       await store.commit({ roots: [outer] });
-      const [recorded, made] = [await store.commit({ statements: [inner] }), await store.commit({ roots: [inner] })];
-      const rootRowsRecorded = [rootRowOf(outer, 1), rootRowOf(recordOfInner, recorded)];
+      const [recordRevision, rootRevision] = [
+        await store.commit({ statements: [inner] }),
+        await store.commit({ roots: [inner] }),
+      ];
+      const rootRowsRecorded = [rootRowOf(outer, 1), rootRowOf(recordOfInner, recordRevision)];
       const [early, late] = [
-        queryable.readsAt(await store.snapshotAt(recorded)),
-        queryable.readsAt(await store.snapshotAt(made)),
+        queryable.readsAt(await store.snapshotAt(recordRevision)),
+        queryable.readsAt(await store.snapshotAt(rootRevision)),
       ];
 
-      expect([recorded, made]).toEqual([2, 3]);
+      expect([recordRevision, rootRevision]).toEqual([2, 3]);
       expect(await memberLinksOf(early, recordedStatements)).toEqual([inner.link]);
       expect(sortedLinksOf(await early.rowsOf(committedRoots))).toEqual(sortedLinksOf(rootRowsRecorded));
       expect(sortedLinksOf(await late.rowsOf(committedRoots))).toEqual(
-        sortedLinksOf([...rootRowsRecorded, rootRowOf(inner, made)]),
+        sortedLinksOf([...rootRowsRecorded, rootRowOf(inner, rootRevision)]),
       );
+    });
+
+    it("give their links to rows of Link taken of them, the same as the link rows of the roots give", async () => {
+      const { store, queryable } = await storeOfBatches();
+      const reads = queryable.readsAt(await store.snapshot());
+      const rootLink = roots.linkRows().rowSchema;
+      const linksOfRootsMadeAt = (revision: number) =>
+        committedRoots.rowsWhere("revision", revision).rowsTaking(rootLink, (taking) => [taking.field("link", "root")]);
+      const linksOfObjectRows = roots.objectRows().rowsTaking(rootLink, (taking) => [taking.field("link", "object")]);
+      const linksReadOf = async (rows: Rows<typeof rootLink>) =>
+        (await reads.rowsOf(rows)).map(({ data }) => data.link.link).toSorted();
+
+      expect(await linksReadOf(linksOfRootsMadeAt(1))).toEqual([outer.link]);
+      expect(await linksReadOf(linksOfRootsMadeAt(2))).toEqual([inner.link]);
+      expect(await linksReadOf(linksOfObjectRows)).toEqual(await memberLinksOf(reads, roots));
     });
 
     it("go by their revision where they are put in order by it", async () => {

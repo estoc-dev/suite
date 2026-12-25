@@ -1,13 +1,21 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { Closure, DataObject, type DataOf, encodeObject, type Link, objectFitting } from "@estoc/object";
-import { ascending, FunctionTable, NamedFunction, type Queryable, QueryableSnapshot, roots } from "@estoc/query";
+import {
+  ascending,
+  committedRoots,
+  descending,
+  FunctionTable,
+  NamedFunction,
+  type Queryable,
+  QueryableSnapshot,
+  roots,
+} from "@estoc/query";
 import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { inboundSchema, type Reading, ReceiveBundleTask, Tasks } from "@estoc/task";
 import { describe, expect, it } from "vitest";
-import { rootLinksIn } from "../../query/test/links-read.ts";
 import { newRecordStore } from "../../record/test/stores.ts";
 import { type Inbox, MailboxKey, mailboxSchema, outboundSchema, Post } from "../src/index.ts";
 import { type Faults, MemoryNetwork, type Queue } from "./memory-network.ts";
@@ -227,9 +235,10 @@ describe("a conversation", () => {
     await alice.receiveWhatWaits();
 
     const copy = newQueryable();
-    const statements = await rootLinksIn(alice.queryable);
-    const held = await alice.queryable.store.snapshot();
-    for (const statement of [...statements, ...statements].reverse()) {
+    const held = await alice.reading();
+    const latestFirst = committedRoots.orderedBy(descending("revision"), ascending("root"));
+    const statements = (await held.rowsInOrderOf(latestFirst)).map(({ data }) => data.root.link);
+    for (const statement of [...statements, ...statements]) {
       await copy.store.commit({ roots: [(await Closure.readFrom(await held.readObject(statement))).root] });
     }
     const copied = await new Tasks(copy, () => 0).reading();

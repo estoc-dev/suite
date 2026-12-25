@@ -1,6 +1,6 @@
 import { messageSchema, sendMessage } from "@estoc/correspondence";
 import { signedIdentitySchema } from "@estoc/identity";
-import { DataObject, encodeObject, objectFitting } from "@estoc/object";
+import { DataObject, encodeObject } from "@estoc/object";
 import { writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { recordCardOf } from "../../correspondence/test/correspondents.ts";
@@ -43,11 +43,11 @@ describe("Write Text Message", () => {
     const [writtenObjectLink, ...others] = commits;
     expect(others).toEqual([]);
     assert.exists(writtenObjectLink);
-    const writtenObject = await objectFitting(
+    const writtenObject = new DataObject(
       await (await alice.queryable.store.snapshot()).readObject(writtenObjectLink),
       writtenObjectSchema,
     );
-    expect(writtenObject?.data.object.link).toBe(result.data.message.link);
+    expect(writtenObject.data.object.link).toBe(result.data.message.link);
     expect(bob.queue.take()).toEqual([]);
   });
 

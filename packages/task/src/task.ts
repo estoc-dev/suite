@@ -13,7 +13,7 @@ export interface Reading extends Pick<QueryableSnapshot, "revision" | "rowsOf" |
 export interface TaskOutcome<O> {
   readonly output: O;
   /**
-   * must: give as a root a statement that the task composed itself, and put an object that came from elsewhere
+   * must: give as a root a statement that the program composed itself, and put an object that came from elsewhere
    * inside one, as `ReceiveBundleTask` does. What reads the records of the store takes every root for a
    * statement recorded here, and nothing checks whose it is.
    */

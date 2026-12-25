@@ -1,7 +1,7 @@
 import { recordSchema } from "@estoc/store";
-import { committedBlobSchema } from "./blob-rows.ts";
+import { committedBlobSchema, committedRootSchema } from "./blob-rows.ts";
 import { Blobs, type Objects, Rows } from "./collection.ts";
-import { CommittedBlobs, HeldBlobs } from "./held-blobs.ts";
+import { CommittedBlobs, CommittedRoots, HeldBlobs } from "./held-blobs.ts";
 
 /**
  * - must: take a blob for a statement of the store only where a Record of the store links to it, as a blob
@@ -24,5 +24,14 @@ export const committedBlobs: Rows<typeof committedBlobSchema> = new Rows(new Com
  * before it is taken for a statement of the store.
  */
 export const heldObjects: Objects = heldBlobs.objects();
+
+export const committedRoots: Rows<typeof committedRootSchema> = new Rows(new CommittedRoots(), committedRootSchema);
+
+/**
+ * must: validate a root against the schema expected before its fields are used, as its type is only what
+ * its bytes name, and a root may be the object that a bundle anyone sent is of. Look for a Record that links
+ * to it before it is taken for a statement of the store.
+ */
+export const roots: Objects = committedRoots.blobsLinkedAt("root").objects();
 
 export const recordedStatements: Blobs = heldBlobs.rowsOf(recordSchema).blobsLinkedAt("object");

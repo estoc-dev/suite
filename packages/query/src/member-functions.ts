@@ -83,7 +83,7 @@ class RowOfSchema<T extends SchemaObject = SchemaObject> extends DeclaredFunctio
   }
 }
 
-export const heldObjectSchema = schema("Held Object", { schema: link(), object: link() });
+export const heldObjectSchema = schema("Held Object", { schema: link(), object: link<TaggedObject>() });
 
 class HeldObjectOfObject extends DeclaredFunction<typeof HeldObjectOfObject.schema> {
   static readonly schema = schema("Held Object Of Object", {});

@@ -20,16 +20,14 @@ export type LinkRowSchema<T = unknown> = SchemaObject<{
  */
 export const linkSchema = <T = unknown>(): LinkRowSchema<T> => schema("Link", { link: link<T>() });
 
-/**
- * must: a queryable gives a blob under `revision` the first revision of the store that holds it. The store
- * tells it, and the bytes do not.
- */
 export const committedBlobSchema = schema("Committed Blob", {
   blob: link(),
   revision: integer(),
   size: integer(),
   schema: optional(link()),
 });
+
+export const committedRootSchema = schema("Committed Root", { root: link<TaggedObject>(), revision: integer() });
 
 export async function committedBlobOf(
   blob: Blob,

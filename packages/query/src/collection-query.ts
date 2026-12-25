@@ -1,5 +1,5 @@
 import type { RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
-import type { CommittedBlobs, HeldBlobs } from "./held-blobs.ts";
+import type { CommittedBlobs, CommittedRoots, HeldBlobs } from "./held-blobs.ts";
 import type {
   RowsJoinedAt,
   RowsJoinedAtClosureOf,
@@ -17,6 +17,7 @@ import type { RowsUnnestedAt } from "./unnesting.ts";
 export type CollectionQuery =
   | HeldBlobs
   | CommittedBlobs
+  | CommittedRoots
   | MembersOf
   | RowsOfFunction
   | LinkRows

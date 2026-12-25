@@ -43,6 +43,7 @@ import {
   type Blobs,
   type CollectionQuery,
   committedBlobs,
+  committedRoots,
   descending,
   fieldOf,
   type Grouping,
@@ -1362,6 +1363,7 @@ describe("rows declared", () => {
     return [
       heldBlobs,
       committedBlobs,
+      committedRoots,
       heldBlobs.rowsOf(parcel),
       heldBlobs.rowsOfFunction(destinationOfObject),
       heldBlobs.objects(),
@@ -1398,9 +1400,9 @@ describe("rows declared", () => {
     expect(query.collectionLinkedAt("link")).toBeUndefined();
   });
 
-  it("read no rows where they are the blobs, and the rows that hold the links where they are read at links", () => {
+  it("have no dependencies when read directly from the store and depend on the linking rows when read at links", () => {
     const links = parcels.blobsLinkedAt("to");
-    expect([heldBlobs.query.dependencies, committedBlobs.query.dependencies]).toEqual([[], []]);
+    for (const { query } of [heldBlobs, committedBlobs, committedRoots]) expect(query.dependencies).toEqual([]);
     expect(links.rowsOf(parcel).query.dependencies).toEqual([links]);
     expect(links.rowsOfFunction(destinationOfObject).query.dependencies).toEqual([links]);
     expect(links.objects().query.dependencies).toEqual([links]);
@@ -1506,8 +1508,8 @@ describe("rows declared", () => {
     assert(group?.query.of === "rowsOfGroup");
     expect(group.query).not.toBe(groupAgain?.query);
     expect(once.map(linkTo)).toEqual(again.map(linkTo));
-    expect(new Set(once.map(({ query }) => query.of)).size).toBe(21);
-    expect(new Set(once.map(({ query }) => query.object.link)).size).toBe(23);
+    expect(new Set(once.map(({ query }) => query.of)).size).toBe(22);
+    expect(new Set(once.map(({ query }) => query.object.link)).size).toBe(24);
     expect(linkTo(parcels.rowsWhere("weight", 3))).not.toEqual(linkTo(light));
     expect(linkTo(receipts.rowsWhere("at", 2))).not.toEqual(linkTo(parcels.rowsWhere("at", 2)));
   });

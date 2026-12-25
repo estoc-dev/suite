@@ -1,6 +1,6 @@
 import { encodeObject } from "@estoc/object";
 import { schema } from "@estoc/schema";
-import { committedBlobSchema } from "./blob-rows.ts";
+import { committedBlobSchema, committedRootSchema } from "./blob-rows.ts";
 import { Blobs, Rows } from "./collection.ts";
 import { CollectionDerivation } from "./collection-derivation.ts";
 
@@ -42,4 +42,23 @@ class CommittedBlobs extends CollectionDerivation<typeof CommittedBlobs.schema> 
   }
 }
 
-export { CommittedBlobs, HeldBlobs };
+class CommittedRoots extends CollectionDerivation<typeof CommittedRoots.schema> {
+  static readonly schema = schema("Committed Roots", {});
+
+  static async read(): Promise<Rows<typeof committedRootSchema>> {
+    return new Rows(new CommittedRoots(), committedRootSchema);
+  }
+
+  readonly of = "committedRoots";
+  readonly object = encodeObject(CommittedRoots.schema, {});
+
+  constructor() {
+    super([]);
+  }
+
+  collectionLinkedAt(_field: string): undefined {
+    return undefined;
+  }
+}
+
+export { CommittedBlobs, CommittedRoots, HeldBlobs };

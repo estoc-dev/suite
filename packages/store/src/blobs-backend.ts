@@ -15,14 +15,21 @@ import {
 export const blobsAtRevision = (revision: number): Sql =>
   sql`SELECT link, revision FROM blobs WHERE revision <= ${revision}`;
 
-const latestRevision = sql`SELECT coalesce(max(revision), 0) AS revision FROM blobs`;
+/** must: run it on the connection of the backend whose roots it is to give. */
+export const rootsAtRevision = (revision: number): Sql =>
+  sql`SELECT link, revision FROM roots WHERE revision <= ${revision}`;
 
-function* sqlPutting(blobs: Iterable<Blob>): Iterable<Sql> {
+const latestRevision = sql`SELECT coalesce(max(revision), 0) AS revision FROM roots`;
+
+function* sqlPutting(roots: Iterable<Link<unknown>>, blobs: Iterable<Blob>): Iterable<Sql> {
   for (const { link, bytes } of blobs) yield sql`INSERT OR IGNORE INTO blobs (link, bytes) VALUES (${link}, ${bytes})`;
-  // why: numbered once all of them are in, as the first one numbered makes its revision the latest. The latest is
-  // not read ahead of them either, as a transaction that starts by reading may be refused as it comes to write.
+  for (const link of roots) yield sql`INSERT OR IGNORE INTO roots (link) VALUES (${link})`;
+  // why: numbered once all of them are in, and the blobs ahead of the roots, as the first root numbered makes
+  // its revision the latest. The latest is not read ahead of them either, as a transaction that starts by
+  // reading may be refused as it comes to write.
   yield sql`UPDATE blobs SET revision = 1 + (${latestRevision}) WHERE revision IS NULL`;
-  // why: read in the transaction that puts them, so it is of no blob that another connection put since, and the
+  yield sql`UPDATE roots SET revision = 1 + (${latestRevision}) WHERE revision IS NULL`;
+  // why: read in the transaction that puts them, so it is of no root that another connection put since, and the
   // statement reading it, where it fails, leaves none put.
   yield latestRevision;
 }
@@ -52,6 +59,12 @@ export class BlobsBackend {
           revision INTEGER
         )`);
       this.#run(sql`CREATE INDEX IF NOT EXISTS blobsByRevision ON blobs (revision)`);
+      this.#run(sql`
+        CREATE TABLE IF NOT EXISTS roots (
+          link TEXT PRIMARY KEY,
+          revision INTEGER
+        )`);
+      this.#run(sql`CREATE INDEX IF NOT EXISTS rootsByRevision ON roots (revision)`);
     } catch (error) {
       this.connection.close();
       throw error;
@@ -72,12 +85,16 @@ export class BlobsBackend {
   }
 
   /**
-   * must: give with each object the blobs it links to, but for those the file holds already. A
-   * snapshot takes the blobs put by its revision to hold the closure of each object among them, and
-   * nothing here checks that they do.
+   * - must: give as roots the links of objects, and as blobs ones of their closures alone, among them each that
+   *   the file lacks. A snapshot takes the blobs put by its revision to hold the closure of each object among
+   *   them, and only a root that the file lacks makes a revision, so a blob put under none is held at no
+   *   revision.
+   * - must: give a Record as a root in the put that first gives its blob, though another root of the put links
+   *   to it. What reads the records takes each Record that the file holds to record its statement, from the
+   *   revision its blob was put at.
    */
-  async put(blobs: Iterable<Blob>): Promise<number> {
-    const [latest] = runInTransactionOn(this.connection, sqlPutting(blobs));
+  async put(roots: Iterable<Link<unknown>>, blobs: Iterable<Blob>): Promise<number> {
+    const [latest] = runInTransactionOn(this.connection, sqlPutting(roots, blobs));
     return readNumber(latest?.revision);
   }
 

@@ -2,7 +2,7 @@ import { type App, Client, listedAction, Runtime } from "@estoc/app";
 import { type Channel, portChannel } from "@estoc/channel";
 import { heldMailboxKeys, MailboxKey, mailboxSchema, Post, type Transport } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { type Blob, Closure, DataObject, encodeObject, type Link, objectFitting } from "@estoc/object";
+import { Closure, DataObject, encodeObject, type Link, objectFitting } from "@estoc/object";
 import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
@@ -212,8 +212,8 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
     let isDiskFull = false;
     let refusedPutCount = 0;
     const backend = new (class extends BlobsBackend {
-      override put(blobs: Iterable<Blob>): Promise<number> {
-        if (!isDiskFull) return super.put(blobs);
+      override put(...given: Parameters<BlobsBackend["put"]>): Promise<number> {
+        if (!isDiskFull) return super.put(...given);
         refusedPutCount += 1;
         return Promise.reject(new Error("the disk is full"));
       }
@@ -298,12 +298,12 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
     let isHeld = false;
     let heldPutCount = 0;
     const backend = new (class extends BlobsBackend {
-      override async put(blobs: Iterable<Blob>): Promise<number> {
+      override async put(...given: Parameters<BlobsBackend["put"]>): Promise<number> {
         if (isHeld) {
           heldPutCount += 1;
           await taking.promise;
         }
-        return super.put(blobs);
+        return super.put(...given);
       }
     })(nodeMemoryDatabase());
     const { origin, mailboxes, channelCount, closeChannels } = await startCarrier();

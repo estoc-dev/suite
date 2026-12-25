@@ -19,6 +19,7 @@ import {
 import { integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { BlobsBackend, RefusedBatch, recordSchema, Store, sendableBlobs } from "../src/index.ts";
+import { sortedRootsIn } from "./blobs-backend.ts";
 import { memoryDatabase } from "./databases.ts";
 
 const noBlobs: Scope = { get: async () => undefined };
@@ -117,11 +118,13 @@ describe("a store given a batch with statements", () => {
     expect(await backend.has(recordOf(statement).link)).toBe(false);
   });
 
-  it("records it together with an object that reads the Record of it", async () => {
+  it("records it together with an object that reads the Record of it, and makes a root of each at the one revision", async () => {
     const { backend, store } = sides();
     const shown = encodeObject(shownSchema, { card: Reference.fromBlob(recordOf(statement)) });
-    await store.commit({ roots: [shown], statements: [statement] });
+    const revision = await store.commit({ roots: [shown], statements: [statement] });
     for (const { link } of [shown, recordOf(statement)]) expect(await backend.has(link)).toBe(true);
+    expect(await sortedRootsIn(backend, revision - 1)).toEqual([]);
+    expect(await sortedRootsIn(backend, revision)).toEqual([shown.link, recordOf(statement).link].sort());
   });
 
   it("refuses an object that reads a Record of what the batch does not record, and keeps none of the batch", async () => {
@@ -134,7 +137,7 @@ describe("a store given a batch with statements", () => {
     expect(await backend.revision()).toBe(0);
   });
 
-  it("refuses a Record given as a root, and keeps none of the batch", async () => {
+  it("refuses as a root a Record that it lacks and the batch does not write, and keeps none of the batch", async () => {
     const { backend, store } = sides();
     const record = recordOf(statement);
     const refusal = store.commit({ roots: [alice, record] });
@@ -186,9 +189,9 @@ describe("a store given a batch with roots and statements", () => {
   it("keeps the roots and records the statements in one put", async () => {
     let puts = 0;
     const backend = new (class extends BlobsBackend {
-      override put(putBlobs: Iterable<Blob>): Promise<number> {
+      override put(...given: Parameters<BlobsBackend["put"]>): Promise<number> {
         puts += 1;
-        return super.put(putBlobs);
+        return super.put(...given);
       }
     })(memoryDatabase());
     const store = new Store(backend);

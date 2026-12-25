@@ -153,7 +153,7 @@ describe("a backend in a directory of an origin", () => {
       neededRoom: "the tables beside its blobs",
       keptTexts: [],
       fileNamePrefix: "",
-      spareByteCount: 80 * 1024,
+      spareByteCount: 96 * 1024,
       failure: /\btables: .*SQLITE_IOERR/,
     },
   ];

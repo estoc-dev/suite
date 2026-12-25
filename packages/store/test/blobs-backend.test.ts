@@ -1,7 +1,7 @@
 import { decodeBlob } from "@estoc/object";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { BlobsBackend } from "../src/index.ts";
-import { blobsOf, describeBlobsBackend } from "./blobs-backend.ts";
+import { blobsOf, describeBlobsBackend, putRoots } from "./blobs-backend.ts";
 import { memoryDatabase } from "./databases.ts";
 
 describeBlobsBackend("a backend of blobs in memory", async () => {
@@ -18,7 +18,7 @@ describe("a backend of blobs that is closed", () => {
     await expect(backend.get(link)).rejects.toThrow();
     await expect(backend.has(link)).rejects.toThrow();
     await expect(backend.hasAtRevision(1, link)).rejects.toThrow();
-    await expect(backend.put(blobsOf("one"))).rejects.toThrow();
+    await expect(putRoots(backend, blobsOf("one"))).rejects.toThrow();
     await expect(backend.revision()).rejects.toThrow();
   });
 });

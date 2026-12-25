@@ -194,7 +194,7 @@ describe("a store", () => {
     await expect(failingStore.commit({ roots: [note] })).rejects.toBe(diskError);
   });
 
-  it("gives the revision it is at once a batch is put, the same one where it held all the blobs", async () => {
+  it("gives the revision it is at once a batch is put, the same one where the batch gives no root that it lacks", async () => {
     const store = newStore();
     const first = object({ text: "first" });
     const revision = await store.commit({ roots: [first] });

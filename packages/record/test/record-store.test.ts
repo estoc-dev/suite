@@ -18,6 +18,7 @@ import {
 } from "@estoc/object";
 import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
+import { runOn } from "@estoc/store/sqlite";
 import { describe, expect, it } from "vitest";
 import { sortedLinksIn, sortedRootsIn } from "../../store/test/blobs-backend.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
@@ -207,6 +208,47 @@ describe("a RecordStore", () => {
     expect((await store.snapshot()).revision).toBe(1);
     expect(await (await store.snapshotAt(0)).get(alice.link)).toBeUndefined();
     expect(store.connection).toBe(wrappedStore.connection);
+  });
+});
+
+describe("the roots of a RecordStore", () => {
+  const [alice, bob] = [card("Alice"), card("Bob")];
+  const revisionsOfRootsAt = (store: RecordStore, revision: number) =>
+    new Map(runOn(store.connection, store.rootsAtRevision(revision)).map((root) => [root.link, root.revision]));
+
+  it("are the roots it was given and not their Records, each from the revision that first gave it", async () => {
+    const { store } = sides();
+    const earlier = await store.commit({ roots: [alice] });
+    const later = await store.commit({ roots: [bob, alice] });
+    expect(revisionsOfRootsAt(store, later)).toEqual(
+      new Map([
+        [alice.link, earlier],
+        [bob.link, later],
+      ]),
+    );
+    expect(revisionsOfRootsAt(store, earlier)).toEqual(new Map([[alice.link, earlier]]));
+    expect(revisionsOfRootsAt(store, 0)).toEqual(new Map());
+  });
+
+  it("hold none of what a root reads", async () => {
+    const { store } = sides();
+    const taken = encodeTaken(alice, 1);
+    const revision = await store.commit({ roots: [taken] });
+    expect(revisionsOfRootsAt(store, revision)).toEqual(new Map([[taken.link, revision]]));
+  });
+
+  it("hold an object from the revision that gave it as a root, however early the store held it", async () => {
+    const { store } = sides();
+    const earlier = await store.commit({ roots: [encodeTaken(alice, 1)] });
+    const later = await store.commit({ roots: [alice] });
+    expect(revisionsOfRootsAt(store, earlier).has(alice.link)).toBe(false);
+    expect(revisionsOfRootsAt(store, later).get(alice.link)).toBe(later);
+  });
+
+  it("hold none of a root that the store it wraps was given itself and that is no Record", async () => {
+    const { wrappedStore, store } = sides();
+    const revision = await wrappedStore.commit({ roots: [alice] });
+    expect(revisionsOfRootsAt(store, revision)).toEqual(new Map());
   });
 });
 

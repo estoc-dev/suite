@@ -6,7 +6,7 @@ import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { Tasks } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
-import { recordedStatementsIn } from "../../query/test/links-read.ts";
+import { rootLinksIn } from "../../query/test/links-read.ts";
 import { newRecordStore } from "../../record/test/stores.ts";
 import { generateKey, signerFor } from "../src/index.ts";
 
@@ -41,7 +41,7 @@ describe("Generate Key", () => {
       tasksOver(queryable),
       encodeObject(generateKey.requestSchema, { scheme: ed25519.name }),
     );
-    expect(commits).toEqual(await recordedStatementsIn(queryable));
+    expect(commits).toEqual(await rootLinksIn(queryable));
     const [commit, ...others] = commits;
     assert.exists(commit);
     expect(others).toEqual([]);
@@ -54,6 +54,6 @@ describe("Generate Key", () => {
     await expect(
       generateKey.perform(tasksOver(queryable), encodeObject(generateKey.requestSchema, { scheme: "ed448" })),
     ).rejects.toThrow(/ed448/);
-    expect(await recordedStatementsIn(queryable)).toEqual([]);
+    expect(await rootLinksIn(queryable)).toEqual([]);
   });
 });

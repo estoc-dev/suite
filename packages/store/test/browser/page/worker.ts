@@ -1,5 +1,5 @@
 import { decodeBlob } from "@estoc/object";
-import { BlobsBackend, blobsAtRevision } from "../../../src/index.ts";
+import { BlobsBackend } from "../../../src/index.ts";
 import {
   attachDerivedDatabase,
   readLink,
@@ -71,7 +71,7 @@ async function putAndReadTexts({ blobs }: OpenBackend, texts: readonly string[])
     const blob = decodeBlob(new TextEncoder().encode(text));
     await blobs.put([blob.link], [blob]);
   }
-  const heldBlobs = blobsAtRevision(await blobs.revision());
+  const heldBlobs = blobs.blobsAtRevision(await blobs.revision());
   const linkRows = runOn(blobs.connection, sql`SELECT link FROM (${heldBlobs}) ORDER BY revision`);
   return Promise.all(
     linkRows.map(async ({ link }) => new TextDecoder().decode((await blobs.get(readLink(link)))?.bytes)),

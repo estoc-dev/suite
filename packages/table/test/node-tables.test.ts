@@ -1,20 +1,9 @@
 import { type DataObject, encodeObject, Reference, type SchemaObject } from "@estoc/object";
-import {
-  ascending,
-  committedBlobs,
-  committedRoots,
-  descending,
-  heldBlobs,
-  type Rows,
-  recordedStatements,
-  roots,
-} from "@estoc/query";
-import type { RecordStore } from "@estoc/record";
+import { ascending, committedBlobs, committedRoots, descending, heldBlobs, type Rows, roots } from "@estoc/query";
 import { integer, link, schema } from "@estoc/schema";
-import { BlobsBackend, type Snapshot, type SqliteStore } from "@estoc/store";
+import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { runOn, sql } from "@estoc/store/sqlite";
 import { assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { tableUnder } from "../src/filled-tables.ts";
 import { TableQueryable } from "../src/index.ts";
@@ -36,13 +25,10 @@ const thread = schema("Thread", {});
 const [one, other] = [Reference.fromBlob<unknown>(note), Reference.fromBlob<unknown>(thread)] as const;
 const noteIn = (thread: Reference<unknown>, at: number): Note => encodeObject(note, { thread, at });
 
-const newStore = (): RecordStore => newRecordStore(new BlobsBackend(memoryDatabase()));
+const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase()));
 
-const hold = async (store: RecordStore, ...writtenNotes: readonly Note[]): Promise<Snapshot> =>
-  store.snapshotAt(await wrappedStoreOf(store).commit({ roots: writtenNotes }));
-
-const record = async (store: RecordStore, ...statedNotes: readonly Note[]): Promise<Snapshot> =>
-  store.snapshotAt(await store.commit({ roots: statedNotes }));
+const hold = async (store: SqliteStore, ...writtenNotes: readonly Note[]): Promise<Snapshot> =>
+  store.snapshotAt(await store.commit({ roots: writtenNotes }));
 
 const latestNoteOf = (group: Rows<typeof note>) =>
   group
@@ -103,17 +89,14 @@ describe("the rows read at a snapshot", pastReadingEachCollectionAtEachSnapshot,
   const moments = notes.rowsTaking(moment, (taking) => [taking.field("at", "at")]);
   const linksToThreads = notes.rowsTaking(inThread, (taking) => [taking.field("thread", "thread")]).linkRows();
   const notesLinked = notes.blobsLinkedAt("thread").rowsOf(note);
-  const recordedNotes = recordedStatements.rowsOf(note);
   const rootNotes = roots.rowsOf(note);
   const collections: readonly Rows<SchemaObject>[] = [
     notes,
     moments,
     notesLinked,
-    recordedNotes,
-    notesLinked.union(recordedNotes),
     committedRoots,
     rootNotes,
-    rootNotes.union(recordedNotes),
+    notesLinked.union(rootNotes),
     rootNotes.groupedBy("thread").rowsOfEachGroup(latestNoteOf),
     committedRoots.rowsJoinedAtClosureOf("root"),
     notes.rowsJoinedAt("thread", roots),
@@ -124,8 +107,8 @@ describe("the rows read at a snapshot", pastReadingEachCollectionAtEachSnapshot,
     linksToThreadOfEachTime.rowsJoinedAtClosureOf("link"),
     notes.groupedBy("thread").rowsOfEachGroup((group) => linksToLatestThreadOf(group).rowsJoinedAtClosureOf("link")),
     notes.rowsJoinedAt("thread", notes),
-    notes.rowsJoinedWhere(recordedNotes, (sides) => [sides.same("at", "at")]),
-    notes.rowsLeftJoinedWhere(recordedNotes, (sides) => [sides.same("at", "at")]),
+    notes.rowsJoinedWhere(rootNotes, (sides) => [sides.same("at", "at")]),
+    notes.rowsLeftJoinedWhere(rootNotes, (sides) => [sides.same("at", "at")]),
     notes.orderedBy(descending("at")),
     latestOfEachThread,
     latestMoments,
@@ -141,13 +124,12 @@ describe("the rows read at a snapshot", pastReadingEachCollectionAtEachSnapshot,
   const inFirst = noteIn(Reference.fromBlob(first), 3);
   const heldAheadOfRoot = noteIn(other, 9);
   const commits = [
-    (store: RecordStore) => hold(store, first),
-    (store: RecordStore) => hold(store, noteIn(one, 3), noteIn(other, 2)),
-    (store: RecordStore) => hold(store, noteIn(other, 5), noteIn(one, 2), inFirst),
-    (store: RecordStore) => record(store, first),
-    (store: RecordStore) => hold(store, noteIn(Reference.fromBlob(inFirst), 1)),
-    (store: RecordStore) => hold(store, noteIn(Reference.fromBlob(heldAheadOfRoot), 8)),
-    (store: RecordStore) => hold(store, heldAheadOfRoot),
+    (store: SqliteStore) => hold(store, first),
+    (store: SqliteStore) => hold(store, noteIn(one, 3), noteIn(other, 2)),
+    (store: SqliteStore) => hold(store, noteIn(other, 5), noteIn(one, 2), inFirst),
+    (store: SqliteStore) => hold(store, noteIn(Reference.fromBlob(inFirst), 1)),
+    (store: SqliteStore) => hold(store, noteIn(Reference.fromBlob(heldAheadOfRoot), 8)),
+    (store: SqliteStore) => hold(store, heldAheadOfRoot),
   ];
 
   async function rowsReadEachTime() {

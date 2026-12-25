@@ -35,7 +35,6 @@ export {
   committedRoots,
   heldBlobs,
   heldObjects,
-  recordedStatements,
   roots,
 } from "./held-collections.ts";
 export {

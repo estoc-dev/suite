@@ -1,7 +1,7 @@
 import { type Blob, Closure, decodeBlob, encodeObject, type Link, Reference } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
-import { type BlobsBackend, blobsAtRevision, rootsAtRevision } from "../src/index.ts";
+import type { BlobsBackend } from "../src/index.ts";
 import { readLink, runOn } from "../src/sqlite.ts";
 
 export const utf8 = (text: string) => decodeBlob(new TextEncoder().encode(text));
@@ -18,14 +18,14 @@ const outer = pointer(inner);
 export const putRoots = (backend: BlobsBackend, roots: readonly Blob[]) => backend.put(linksOf(roots), roots);
 
 export async function sortedLinksIn(backend: BlobsBackend, revision?: number): Promise<Link<unknown>[]> {
-  const blobs = blobsAtRevision(revision ?? (await backend.revision()));
+  const blobs = backend.blobsAtRevision(revision ?? (await backend.revision()));
   return runOn(backend.connection, blobs)
     .map(({ link }) => readLink(link))
     .sort();
 }
 
 export async function sortedRootsIn(backend: BlobsBackend, revision?: number): Promise<Link<unknown>[]> {
-  const roots = rootsAtRevision(revision ?? (await backend.revision()));
+  const roots = backend.rootsAtRevision(revision ?? (await backend.revision()));
   return runOn(backend.connection, roots)
     .map(({ link }) => readLink(link))
     .sort();
@@ -54,7 +54,9 @@ export function describeBlobsBackend(name: string, openNew: () => Promise<BlobsB
     it("gives at a revision the blobs put up to it, each once and under the revision it was first put at", async () => {
       const backend = await openNew();
       const revisionsAt = (revision: number) =>
-        new Map(runOn(backend.connection, blobsAtRevision(revision)).map(({ link, revision }) => [link, revision]));
+        new Map(
+          runOn(backend.connection, backend.blobsAtRevision(revision)).map(({ link, revision }) => [link, revision]),
+        );
       const [a, b, c, d] = [utf8("a").link, utf8("b").link, utf8("c").link, utf8("d").link];
       const earlier = await putRoots(backend, blobsOf("a", "b"));
       const later = await putRoots(backend, blobsOf("d", "a", "c"));
@@ -106,7 +108,7 @@ export function describeBlobsBackend(name: string, openNew: () => Promise<BlobsB
       expect(await sortedRootsIn(backend, later)).toEqual(sortedLinksOf([outer, inner]));
       expect(await backend.hasAtRevision(earlier, inner.link)).toBe(true);
       const revisionsOfRoots = new Map(
-        runOn(backend.connection, rootsAtRevision(later)).map(({ link, revision }) => [link, revision]),
+        runOn(backend.connection, backend.rootsAtRevision(later)).map(({ link, revision }) => [link, revision]),
       );
       expect(revisionsOfRoots).toEqual(
         new Map([

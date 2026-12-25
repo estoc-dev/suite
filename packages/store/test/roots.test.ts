@@ -11,7 +11,7 @@ import {
 } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
-import { type Batch, BlobsBackend, blobsAtRevision, RefusedBatch, Store } from "../src/index.ts";
+import { type Batch, BlobsBackend, RefusedBatch, Store } from "../src/index.ts";
 import { runOn } from "../src/sqlite.ts";
 import { sortedLinksIn, sortedRootsIn } from "./blobs-backend.ts";
 import { memoryDatabase } from "./databases.ts";
@@ -42,7 +42,8 @@ async function sortedClosureLinksOf(...roots: TaggedObject[]): Promise<string[]>
 }
 
 const revisionOfBlobIn = (backend: BlobsBackend, blob: Blob) =>
-  runOn(backend.connection, blobsAtRevision(Number.MAX_SAFE_INTEGER)).find(({ link }) => link === blob.link)?.revision;
+  runOn(backend.connection, backend.blobsAtRevision(Number.MAX_SAFE_INTEGER)).find(({ link }) => link === blob.link)
+    ?.revision;
 
 describe("a store given roots one batch after another", () => {
   it("is at the next revision for each batch that gives a root it lacks, though it holds every blob of the batch", async () => {

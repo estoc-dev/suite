@@ -12,7 +12,6 @@
   "dependencies": {
     "@estoc/object": "workspace:*",
     "@estoc/query": "workspace:*",
-    "@estoc/record": "workspace:*",
     "@estoc/schema": "workspace:*",
     "@estoc/store": "workspace:*",
     "@noble/hashes": "^2.4.0"

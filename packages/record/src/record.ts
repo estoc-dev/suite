@@ -13,6 +13,6 @@ export function recordOf(statement: TaggedObject): RecordObject {
   return encodeObject(recordSchema, { object: Reference.fromBlob(statement) });
 }
 
-export function isRecord(blob: Blob): boolean {
+export function isRecord(blob: Blob): blob is DecodedObject {
   return blob instanceof DecodedObject && blob.type === recordSchema.link;
 }

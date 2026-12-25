@@ -7,7 +7,7 @@ import {
   NamedFunction,
   type Queryable,
   QueryableSnapshot,
-  recordedStatements,
+  roots,
 } from "@estoc/query";
 import { recordSchema } from "@estoc/record";
 import { integer, link, schema, string } from "@estoc/schema";
@@ -46,7 +46,7 @@ const deliveriesOfStatement = new NamedFunction(crypto.randomUUID(), "deliveries
     yield { direction: "outbound", mailbox, at, bundle };
   }
 });
-const deliveries = recordedStatements.rowsOfFunction(deliveriesOfStatement);
+const deliveries = roots.rowsOfFunction(deliveriesOfStatement);
 
 const newQueryable = () =>
   new TableQueryable(

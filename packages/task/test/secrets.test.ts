@@ -1,6 +1,6 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { type Blob, Closure, decodeBlob, encodeObject, Reference, schemaRoot } from "@estoc/object";
-import { QueryableSnapshot, recordedStatements } from "@estoc/query";
+import { QueryableSnapshot, roots } from "@estoc/query";
 import { recordOf } from "@estoc/record";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
@@ -15,7 +15,7 @@ import { receiveBundle, tasksAt } from "./tasks.ts";
 const keySchema = schema("Key", { name: string(), secret: link() });
 const secretOf = (...bytes: number[]) => encodeObject(secretSchema, { bytes: Uint8Array.from(bytes) });
 const keyTo = (secret: Blob, name: string) => encodeObject(keySchema, { name, secret: Reference.fromBlob(secret) });
-const recordedKeys = rowsOverObjects(recordedStatements, keySchema, keySchema, ({ data }) => [data]);
+const recordedKeys = rowsOverObjects(roots, keySchema, keySchema, ({ data }) => [data]);
 
 describe("sendableBlobs", () => {
   it("throws at a Secret among the blobs, and names it", () => {

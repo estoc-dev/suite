@@ -1,6 +1,6 @@
 import { type Blob, DecodedObject, decodeBlob, type Link, type SchemaObject } from "@estoc/object";
 import type { Blobs, FunctionTable, Rows } from "@estoc/query";
-import { blobsAtRevision, type Snapshot, type SqliteStore } from "@estoc/store";
+import type { Snapshot, SqliteStore } from "@estoc/store";
 import {
   attachDerivedDatabase,
   readBytes,
@@ -96,7 +96,7 @@ export class TablesBackend {
     sqlReadingBy: (statement: Statement) => Iterable<Sql>,
   ): Promise<Record<string, SqliteValue>[]> {
     const { revision } = snapshot;
-    const statement = new Statement(rows, { after: 0, upTo: revision }, this.#functions, () => undefined);
+    const statement = new Statement(this.#store, rows, { after: 0, upTo: revision }, this.#functions, () => undefined);
     for (const table of statement.tables) await this.#fill(table, snapshot);
     return this.#runInTransaction(this.#sqlReading(statement.rowsDependenciesFirst, rows, revision, sqlReadingBy));
   }
@@ -155,14 +155,14 @@ export class TablesBackend {
 
   #statementReadingTables(rows: Blobs, revisions: RevisionRange, rowsNarrowed?: RowsNarrowed): Statement {
     const closedCollectionKeptOf = (each: Blobs) => this.#closedCollectionKeptOf(each, revisions);
-    return new Statement(rows, revisions, this.#functions, closedCollectionKeptOf, rowsNarrowed);
+    return new Statement(this.#store, rows, revisions, this.#functions, closedCollectionKeptOf, rowsNarrowed);
   }
 
   #closedCollectionKeptOf(rows: Blobs, revisions: RevisionRange): ClosedCollection | undefined {
     const table = nodeTableOf(rows);
     if (table === undefined) return undefined;
     const filledRevision = this.#revisionFilledOf(table.definition);
-    return filledRevision === undefined ? undefined : table.closedCollectionIn(revisions, filledRevision);
+    return filledRevision === undefined ? undefined : table.closedCollectionIn(revisions, filledRevision, this.#store);
   }
 
   #revisionFilledOf(definition: Link<unknown>): number | undefined {
@@ -174,7 +174,9 @@ export class TablesBackend {
     earlierRevision: number,
     revision: number,
   ): { readonly link: Link<unknown>; readonly firstRevision: number }[] {
-    const blobs = this.#run(sql`SELECT * FROM (${blobsAtRevision(revision)}) WHERE revision > ${earlierRevision}`);
+    const blobs = this.#run(
+      sql`SELECT link, revision FROM (${this.#store.blobsAtRevision(revision)}) WHERE revision > ${earlierRevision}`,
+    );
     return blobs.map((blob) => ({
       link: readLink(blob.link),
       firstRevision: readNumber(blob.revision),

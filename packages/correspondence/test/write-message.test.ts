@@ -2,7 +2,7 @@ import { signedIdentitySchema } from "@estoc/identity";
 import { DataObject, decodeBlob, encodeObject, objectFitting, Reference, type TaggedObject } from "@estoc/object";
 import { writtenObjectSchema, writtenObjectsOf } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
-import { recordedStatementsIn } from "../../query/test/links-read.ts";
+import { rootLinksIn } from "../../query/test/links-read.ts";
 import { wrappedStoreOf } from "../../record/test/stores.ts";
 import { messageSchema, writeMessage } from "../src/index.ts";
 import { type Correspondent, Correspondents, recordCardOf, writeNote, writeRequestOf } from "./correspondents.ts";
@@ -35,7 +35,7 @@ describe("Write Message", () => {
 
   it("commits a Written Object of the Signature at the time its Message says, and nothing else, and sends nothing", async () => {
     const { alice, bob, body } = await aliceWithContactBob();
-    const recordedBefore = await recordedStatementsIn(alice.queryable);
+    const recordedBefore = await rootLinksIn(alice.queryable);
     const { result, commits } = await writeFrom(alice, writeRequestOf(alice, bob, body));
     const [writtenObjectLink, ...others] = commits;
     expect(others).toEqual([]);
@@ -52,7 +52,7 @@ describe("Write Message", () => {
       messageSchema,
     ).data;
     expect(writtenObject?.data).toEqual({ object: result.data.message, at });
-    expect(await recordedStatementsIn(alice.queryable)).toEqual([...recordedBefore, writtenObjectLink].sort());
+    expect(await rootLinksIn(alice.queryable)).toEqual([...recordedBefore, writtenObjectLink].sort());
     expect(bob.queue.take()).toEqual([]);
   });
 

@@ -22,14 +22,12 @@ import {
   type OrderedRowSchema,
   QueryableSnapshot,
   type Rows,
-  recordedStatements,
+  roots,
 } from "@estoc/query";
-import { type RecordStore, recordSchema } from "@estoc/record";
 import { integer, link, schema, string } from "@estoc/schema";
-import { BlobsBackend, type Snapshot, type SqliteStore } from "@estoc/store";
+import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { quoted, readText, runOn, sql } from "@estoc/store/sqlite";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
-import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { TableQueryable } from "../src/index.ts";
 import { tableOf } from "../src/node-tables.ts";
@@ -52,13 +50,9 @@ const here = decodeBlob(new TextEncoder().encode("here"));
 const cardOf = (data: Partial<DataOf<typeof card>>): Card =>
   encodeObject(card, { at: 0, to: Reference.fromBlob(here), name: "", ...data });
 
-const newStore = (): RecordStore => newRecordStore(new BlobsBackend(memoryDatabase()));
+const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase()));
 
-const hold = (store: RecordStore, ...writtenObjects: readonly DataObject[]) =>
-  wrappedStoreOf(store).commit({ roots: writtenObjects });
-
-const record = (store: RecordStore, ...writtenObjects: readonly DataObject[]) =>
-  store.commit({ roots: writtenObjects });
+const hold = (store: SqliteStore, ...writtenObjects: readonly DataObject[]) => store.commit({ roots: writtenObjects });
 
 const tablesKeptOn = ({ connection }: SqliteStore) =>
   runOn(connection, sql`SELECT name FROM tables.sqlite_schema WHERE type = 'table' AND name <> 'filled'`).map(
@@ -117,14 +111,13 @@ describe("the rows a table queryable reads", () => {
 
     const readsOf = async (functions?: FunctionTable) => {
       const store = newStore();
-      await record(store, ...namedObjects);
+      await hold(store, ...namedObjects);
       return new QueryableSnapshot(new TableQueryable(store, memoryDatabase(), functions), await store.snapshot());
     };
 
     it("are those written", async () => {
       const reads = await readsOf();
-      const recorded = heldBlobs.rowsOf(recordSchema).blobsLinkedAt("object").rowsOf(named);
-      for (const rows of [namedRows, recorded]) {
+      for (const rows of [namedRows, roots.rowsOf(named)]) {
         expect(linksOf(await reads.rowsOf(rows))).toEqual(linksOf(namedObjects));
         expect(await reads.rowCountOf(rows)).toBe(namedObjects.length);
       }
@@ -136,7 +129,7 @@ describe("the rows a table queryable reads", () => {
         if (object !== undefined) yield object.data;
       });
       const reads = await readsOf(new FunctionTable([copies]));
-      for (const rows of [heldBlobs.rowsOfFunction(copies), recordedStatements.rowsOfFunction(copies)])
+      for (const rows of [heldBlobs.rowsOfFunction(copies), roots.rowsOfFunction(copies)])
         expect(linksOf(await reads.rowsOf(rows))).toEqual(linksOf(namedObjects));
     });
 
@@ -457,11 +450,12 @@ describe("a table", () => {
   it("is made for each schema read, also where rows are taken of those that others link to", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store, memoryDatabase());
-    await record(store, ...variedCards);
+    const pointer = schema("Pointer", { to: link() });
+    await hold(store, ...variedCards.map((to) => encodeObject(pointer, { to: Reference.fromBlob(to) })));
     const moment = schema("Moment", { at: integer() });
     const moments = heldBlobs
-      .rowsOf(recordSchema)
-      .blobsLinkedAt("object")
+      .rowsOf(pointer)
+      .blobsLinkedAt("to")
       .rowsOf(card)
       .rowsTaking(moment, (taking) => [taking.field("at", "at")]);
     await queryable.readsAt(await store.snapshot()).rowsOf(moments);
@@ -484,7 +478,7 @@ describe("a table", () => {
     const store = newStore();
     const queryable = new TableQueryable(store, memoryDatabase());
     const [first, second, third] = variedCards;
-    const blobsRead = vi.spyOn(wrappedStoreOf(store), "get");
+    const blobsRead = vi.spyOn(store, "get");
     const countReadBy = async (read: () => Promise<unknown>) => {
       blobsRead.mockClear();
       await read();
@@ -531,16 +525,16 @@ describe("the table of the rows a function gives", () => {
     const queryable = new TableQueryable(store, memoryDatabase(), new FunctionTable([moments, others]));
     await hold(store, ...variedCards);
     const snapshot = await store.snapshot();
-    await queryable.readsAt(snapshot).rowCountOf(recordedStatements);
-    const tablesOfStatements = tablesKeptOn(store);
+    await queryable.readsAt(snapshot).rowCountOf(roots);
+    const tablesKeptBefore = tablesKeptOn(store);
     const expectedRowCounts = [
       [heldBlobs.rowsOfFunction(moments), variedCards.length],
       [heldBlobs.rowsOfFunction(others), variedCards.length],
-      [recordedStatements.rowsOfFunction(moments), 0],
+      [roots.rowsOfFunction(moments), variedCards.length],
     ] as const;
     for (const [rows, rowCount] of expectedRowCounts)
       expect(await queryable.readsAt(snapshot).rowCountOf(rows)).toBe(rowCount);
-    expect(tablesKeptOn(store)).toHaveLength(tablesOfStatements.length + 2);
+    expect(tablesKeptOn(store)).toHaveLength(tablesKeptBefore.length + 2);
   });
 
   it("is not made, and the function not run, where the rows are given of the blobs at the links of rows given of others, also once read again, or at links nothing tells of", async () => {
@@ -638,7 +632,7 @@ describe("the table of the links that blobs hold", () => {
     const ofLinks = pointers.rowsJoinedAtLinksOf("to");
     const early = await store.snapshotAt(await hold(store, first, pointerTo(first)));
     await queryable.readsAt(early).rowCountOf(pointers);
-    const blobsRead = vi.spyOn(wrappedStoreOf(store), "get");
+    const blobsRead = vi.spyOn(store, "get");
     const countReadBy = async (read: () => Promise<unknown>) => {
       blobsRead.mockClear();
       await read();
@@ -676,7 +670,7 @@ describe("the table of the blobs held, each beside the revision it was committed
     const queryable = new TableQueryable(store, memoryDatabase());
     const [first, second] = variedCards;
     const early = await store.snapshotAt(await hold(store, first));
-    const blobsRead = vi.spyOn(wrappedStoreOf(store), "get");
+    const blobsRead = vi.spyOn(store, "get");
     const linksReadBy = async (read: () => Promise<unknown>) => {
       blobsRead.mockClear();
       await read();
@@ -739,7 +733,7 @@ describe("the table of what a function gives of each member", () => {
     const queryable = new TableQueryable(store, memoryDatabase());
     const [first, second] = variedCards;
     const early = await store.snapshotAt(await hold(store, first));
-    const blobsRead = vi.spyOn(wrappedStoreOf(store), "get");
+    const blobsRead = vi.spyOn(store, "get");
     const countReadBy = async (read: () => Promise<unknown>) => {
       blobsRead.mockClear();
       await read();

@@ -1,7 +1,7 @@
 import { type Blob, blobAt, type Link, Reference, readObject, type TaggedObject } from "@estoc/object";
 import { type Batch, readUnheldBlobs } from "./batch.ts";
 import type { BlobsBackend } from "./blobs-backend.ts";
-import type { SqliteConnection } from "./sqlite.ts";
+import type { Sql, SqliteConnection } from "./sqlite.ts";
 
 /**
  * why: a revision and not the links, since an object is put with the blobs it links to or after them, and none
@@ -39,6 +39,16 @@ export interface Store {
 /** why: apart from `Store`, so that what only reads and writes blobs is handed no connection to run statements on. */
 export interface SqliteStore extends Store {
   readonly connection: SqliteConnection;
+  /**
+   * must: give a statement that selects the `link`, the `bytes` and the `revision` of each blob held at
+   * `revision`, which the caller runs on `connection`.
+   */
+  blobsAtRevision(revision: number): Sql;
+  /**
+   * must: give a statement that selects the `link` of each root at `revision` and the `revision` that made it
+   * one, which the caller runs on `connection`.
+   */
+  rootsAtRevision(revision: number): Sql;
 }
 
 class StoreSnapshot implements Snapshot {
@@ -93,6 +103,14 @@ export class StoreOf implements SqliteStore {
       roots.map(({ link }) => link),
       unheldBlobs,
     );
+  }
+
+  blobsAtRevision(revision: number): Sql {
+    return this.#backend.blobsAtRevision(revision);
+  }
+
+  rootsAtRevision(revision: number): Sql {
+    return this.#backend.rootsAtRevision(revision);
   }
 
   async snapshot(): Promise<Snapshot> {

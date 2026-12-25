@@ -9,12 +9,10 @@ import {
   type TaggedObject,
 } from "@estoc/object";
 import { ascending, type Blobs, heldBlobs, linkSchema, orderedRowSchema, type Rows } from "@estoc/query";
-import type { RecordStore } from "@estoc/record";
 import { array, integer, link, optional, schema } from "@estoc/schema";
-import { BlobsBackend, type Snapshot } from "@estoc/store";
+import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { quoted, runOn, sql } from "@estoc/store/sqlite";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
-import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { TableQueryable } from "../src/index.ts";
 import { growingTableOf, RebuiltTable, regroupedTableOf, tableOf } from "../src/node-tables.ts";
@@ -68,18 +66,18 @@ describe.each([
   ["a table made anew of each collection", rebuiltTableOfEach],
   ["a table updated of each collection that can be", updatedTableOfEachThatCan],
 ])("the missing blobs read beside rows, with %s,", (_, tableChoice) => {
-  let store: RecordStore;
+  let store: SqliteStore;
   let queryable: TableQueryable;
 
   beforeEach(() => {
     vi.mocked(tableOf).mockReset();
     if (tableChoice !== undefined) vi.mocked(tableOf).mockImplementation(tableChoice);
-    store = newRecordStore(new BlobsBackend(memoryDatabase()));
+    store = new Store(new BlobsBackend(memoryDatabase()));
     queryable = new TableQueryable(store, memoryDatabase());
   });
 
   const hold = async (...roots: readonly TaggedObject[]): Promise<Snapshot> =>
-    store.snapshotAt(await wrappedStoreOf(store).commit({ roots }));
+    store.snapshotAt(await store.commit({ roots }));
 
   async function expectMissing(rows: Rows<SchemaObject>, snapshot: Snapshot, expectedBlobs: readonly Blob[]) {
     const { rowsRead, missingLinks } = await readTellingMissing(queryable, rows, snapshot);
@@ -263,17 +261,17 @@ describe.each([
 ])("the blobs kept beside a table that %s", (_, rows, table, tableChoice, blobsKeptAgain) => {
   it("are those that its rows are closed by, and are kept as the table is updated", async () => {
     vi.mocked(tableOf).mockImplementation(tableChoice);
-    const store = newRecordStore(new BlobsBackend(memoryDatabase()));
+    const store = new Store(new BlobsBackend(memoryDatabase()));
     const queryable = new TableQueryable(store, memoryDatabase());
     const missingAt = async (snapshot: Snapshot) => (await readTellingMissing(queryable, rows, snapshot)).missingLinks;
 
-    const early = await store.snapshotAt(await wrappedStoreOf(store).commit({ roots: [cardOf(1, here)] }));
+    const early = await store.snapshotAt(await store.commit({ roots: [cardOf(1, here)] }));
     expect(await missingAt(early)).toEqual([pointerTo(here).link]);
     assert.exists(table);
     runOn(store.connection, sql`DELETE FROM tables.${quoted(`${table.definition} closure`)}`);
     expect(await missingAt(early)).toEqual([]);
 
-    const late = await store.snapshotAt(await wrappedStoreOf(store).commit({ roots: [cardOf(2, there)] }));
+    const late = await store.snapshotAt(await store.commit({ roots: [cardOf(2, there)] }));
     expect(await missingAt(late)).toEqual(linksOf(blobsKeptAgain));
   });
 });
@@ -286,18 +284,18 @@ describe.each([
 ])("the missing blobs of %s", (_, rows, rowsOfTable) => {
   it("come from the table at its revision and are derived again for an earlier snapshot", async () => {
     vi.mocked(tableOf).mockReset();
-    const store = newRecordStore(new BlobsBackend(memoryDatabase()));
+    const store = new Store(new BlobsBackend(memoryDatabase()));
     const queryable = new TableQueryable(store, memoryDatabase());
     const missingAt = async (snapshot: Snapshot) => (await readTellingMissing(queryable, rows, snapshot)).missingLinks;
 
-    const early = await store.snapshotAt(await wrappedStoreOf(store).commit({ roots: [cardOf(1, here)] }));
+    const early = await store.snapshotAt(await store.commit({ roots: [cardOf(1, here)] }));
     expect(await missingAt(early)).toEqual([pointerTo(here).link]);
     const table = tableOf(rowsOfTable);
     assert.exists(table);
     runOn(store.connection, sql`DELETE FROM tables.${quoted(`${table.definition} closure`)}`);
     expect(await missingAt(early)).toEqual([]);
 
-    const late = await store.snapshotAt(await wrappedStoreOf(store).commit({ roots: [cardOf(2, there)] }));
+    const late = await store.snapshotAt(await store.commit({ roots: [cardOf(2, there)] }));
     expect(await missingAt(late)).toEqual([pointerTo(there).link]);
     expect(await missingAt(early)).toEqual([pointerTo(here).link]);
   });

@@ -964,9 +964,6 @@ importers:
       '@estoc/object':
         specifier: workspace:*
         version: link:../object
-      '@estoc/record':
-        specifier: workspace:*
-        version: link:../record
       '@estoc/schema':
         specifier: workspace:*
         version: link:../schema
@@ -1086,9 +1083,6 @@ importers:
       '@estoc/query':
         specifier: workspace:*
         version: link:../query
-      '@estoc/record':
-        specifier: workspace:*
-        version: link:../record
       '@estoc/schema':
         specifier: workspace:*
         version: link:../schema

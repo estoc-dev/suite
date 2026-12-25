@@ -33,7 +33,7 @@ import {
   NamedFunction,
   type Queryable,
   QueryableSnapshot,
-  recordedStatements,
+  roots,
 } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
@@ -655,7 +655,7 @@ describe("a client of a runtime that is given the list of an index", () => {
     if (noted.data.text === "unreadable") throw new Error("the index does not read this note");
     return [{ text: noted.data.text, note: Reference.fromBlob(noted) }];
   });
-  const notedTexts = recordedStatements.rowsOfFunction(notedTextsOfNote);
+  const notedTexts = roots.rowsOfFunction(notedTextsOfNote);
   const notesList = listOf(notedTexts, "Notes by text", [ascending("text")]);
   const notesApp = appListing([notesList], [], [notedTextsOfNote]);
 
@@ -743,7 +743,7 @@ describe("a client of a runtime that is given the list of an index", () => {
       readCount += 1;
       return [{ text: noted.data.text, note: Reference.fromBlob(noted) }];
     });
-    const countedTexts = recordedStatements.rowsOfFunction(countedTextsOfNote);
+    const countedTexts = roots.rowsOfFunction(countedTextsOfNote);
     const countedTextsApp = appListing(
       [listOf(countedTexts, "Counted texts", [ascending("text")])],
       [],
@@ -765,7 +765,7 @@ describe("a client of a runtime that is given the list of an index", () => {
 
 describe("a runtime", () => {
   it("is not made with two lists of one name", async () => {
-    const texts = recordedStatements
+    const texts = roots
       .rowsOf(noteSchema)
       .rowsTaking(schema("Text", { text: string() }), (taking) => [taking.field("text", "text")]);
     const queryable = await queryableOfNote();

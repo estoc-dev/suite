@@ -16,7 +16,7 @@ import type { Queryable } from "@estoc/query";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { inboundSchema, Tasks } from "@estoc/task";
 import { describe, expect, it } from "vitest";
-import { recordedStatementsIn } from "../../query/test/links-read.ts";
+import { rootLinksIn } from "../../query/test/links-read.ts";
 import { wrappedStoreOf } from "../../record/test/stores.ts";
 import { listedAction, receiveBundleFile } from "../src/index.ts";
 import {
@@ -116,7 +116,7 @@ describe("Receive Bundle File", () => {
     );
     expect(inbound.data).toEqual({ bundle: Reference.fromBlob(note), at: 7_000 });
     expect(commits).toEqual([inbound.link]);
-    expect(await recordedStatementsIn(queryable)).toEqual([inbound.link]);
+    expect(await rootLinksIn(queryable)).toEqual([inbound.link]);
     expect(
       sortedLinksOf(
         (await Closure.readFrom(await (await queryable.store.snapshot()).readObject(note.link))).blobs.values(),

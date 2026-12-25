@@ -11,14 +11,6 @@ import {
   sql,
 } from "./sqlite.ts";
 
-/** must: run it on the connection of the backend whose blobs it is to give. */
-export const blobsAtRevision = (revision: number): Sql =>
-  sql`SELECT link, revision FROM blobs WHERE revision <= ${revision}`;
-
-/** must: run it on the connection of the backend whose roots it is to give. */
-export const rootsAtRevision = (revision: number): Sql =>
-  sql`SELECT link, revision FROM roots WHERE revision <= ${revision}`;
-
 const latestRevision = sql`SELECT coalesce(max(revision), 0) AS revision FROM roots`;
 
 function* sqlPutting(roots: Iterable<Link<unknown>>, blobs: Iterable<Blob>): Iterable<Sql> {
@@ -79,7 +71,15 @@ export class BlobsBackend {
   }
 
   async hasAtRevision(revision: number, link: Link<unknown>): Promise<boolean> {
-    return this.#run(sql`SELECT 1 FROM (${blobsAtRevision(revision)}) WHERE link = ${link}`).length > 0;
+    return this.#run(sql`SELECT 1 FROM (${this.blobsAtRevision(revision)}) WHERE link = ${link}`).length > 0;
+  }
+
+  blobsAtRevision(revision: number): Sql {
+    return sql`SELECT link, bytes, revision FROM blobs WHERE revision <= ${revision}`;
+  }
+
+  rootsAtRevision(revision: number): Sql {
+    return sql`SELECT link, revision FROM roots WHERE revision <= ${revision}`;
   }
 
   /**

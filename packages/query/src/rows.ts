@@ -122,7 +122,7 @@ export class Rows<out S extends SchemaObject> extends Objects {
    *   of their class, and `collectionLinkedAt` types it so.
    * - must: take no object linked to for the store's own because the rows are, since a statement that
    *   the store recorded may link to what a stranger sent. Where it has to be a statement of the
-   *   store, ask whether a Record links to it.
+   *   store, ask whether it is among `recordedStatements`.
    */
   blobsLinkedAt<N extends LinkedField<FieldValuesOf<S>>>(field: N): Blobs {
     return membersLinkedAt(this, field);

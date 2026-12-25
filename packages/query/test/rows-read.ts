@@ -410,7 +410,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
   });
 
   describe("the objects of a schema that rows link to", () => {
-    it("are those a Record links to, and no others that name the schema", async () => {
+    it("are those a Record among the roots links to, and no others that name the schema", async () => {
       const store = newStore();
       await record(store, ...variedParcels.slice(0, 3), encodeObject(other, { at: 1 }));
       await hold(store, parcelOf({ at: 1 }));
@@ -787,6 +787,25 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       expect(sortedLinksOf(await late.rowsOf(committedRoots))).toEqual(
         sortedLinksOf([...rootRowsRecorded, rootRowOf(inner, rootRevision)]),
       );
+    });
+
+    it("hold each Record that the store wrote, so the statements recorded are what the Records held link to: none of an object given as a root, and it from the revision that recorded it", async () => {
+      const store = newStore();
+      const queryable = queryableOn(store);
+      const heldRecords = heldBlobs.rowsOf(recordSchema);
+      const rootRecords = roots.rowsOf(recordSchema);
+      async function expectRecordsReadAt(revision: number) {
+        const reads = queryable.readsAt(await store.snapshotAt(revision));
+        const statements = revision < 3 ? [] : [inner.link];
+
+        expect(await memberLinksOf(reads, recordedStatements)).toEqual(statements);
+        expect(await memberLinksOf(reads, heldRecords.blobsLinkedAt("object"))).toEqual(statements);
+        expect(sortedLinksOf(await reads.rowsOf(rootRecords))).toEqual(sortedLinksOf(await reads.rowsOf(heldRecords)));
+        expect(await reads.rowCountOf(rootRecords)).toBe(statements.length);
+      }
+
+      for (const batch of batches) await expectRecordsReadAt(await store.commit(batch));
+      await expectRecordsReadAt(1);
     });
 
     it("give their links to rows of Link taken of them, the same as the link rows of the roots give", async () => {

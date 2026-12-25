@@ -19,8 +19,8 @@ export interface Snapshot {
 
 /**
  * - must: holding a blob says that it came in, and not whose it is, so what reads the blobs
- *   themselves reads a stranger's among them. A statement is the store's own where a Record links to
- *   it; one of the same schema that came in a bundle records nothing.
+ *   themselves reads a stranger's among them. A statement is the store's own where a Record among its
+ *   roots links to it; one of the same schema that came in a bundle records nothing.
  * - must: a store keeps no rule about who reads what. Packages are given readings of it, which read the
  *   whole of it, Secrets and Records as well, so what shows a part of it to an app, or sends a
  *   closure to another party, leaves out or refuses what is not to go there.

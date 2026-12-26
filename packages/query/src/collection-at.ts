@@ -152,7 +152,9 @@ export async function memberTypeAt(reference: Reference<unknown>): Promise<Membe
       // why: a type is written as one object, so one written otherwise is not read as the type that it would
       // be written as here, which is of another link.
       if (memberType.object.link !== reference.link)
-        throw refusalOf(reference.link, "type of rows written as a type is");
+        throw new Error(
+          `a query is declared with a link to ${reference.link}, which leads to a type of rows that is written again as ${memberType.object.link}, so it is not written as a type is`,
+        );
       return memberType;
     }
   }

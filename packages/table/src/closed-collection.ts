@@ -25,7 +25,8 @@ export function collectSchemas(collection: Blobs): Blob[] {
  *   all of the members of `collection` at that revision, and each of `blobs` selects the link and the bytes of
  *   objects.
  * - must: `blobs` give the closure of each object that `rows` selects, save the blobs that `heldBlobs` selects, the
- *   schemas collected of `collection`, and the object itself where `collection` is a `Rows`. They may give others.
+ *   schemas collected of `collection`, and the object itself where `rows` selects its fields, which `holdsFields`
+ *   tells of `collection`. They may give others.
  * - must: `linksOfHeld` gives each link of each object that `heldBlobs` selects. It may give the links of others.
  */
 export class ClosedCollection<C extends Blobs = Blobs> {

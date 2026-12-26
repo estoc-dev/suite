@@ -477,6 +477,31 @@ describe("the rows read of members", () => {
     );
   });
 
+  it("are not read where the table of functions holds no function of the name that gives rows of the schema, though no object is given to that function", async () => {
+    const linkedOfCard = new NamedFunction(crypto.randomUUID(), "linked of a card", linked, function* (object) {
+      const read = objectFitting(object, card);
+      if (read !== undefined) yield { to: read.data.to };
+    });
+    const ofOtherRows = new NamedFunction(linkedOfCard.name, "pointers", pointer, () => []);
+    const ofNoGroup = cards
+      .rowsWhere("at", 1)
+      .groupedBy("at")
+      .rowsOfEachGroup((group) => group.rowsOfFunction(linkedOfCard));
+    const taken = cards.rowsWhere("at", 300).rowsTaking(linked, (taking) => [taking.field("to", "to")]);
+    const eitherRows = taken.union(ofNoGroup);
+    const refusal = `rows of Linked are given by the function named ${linkedOfCard.name}, and the table of functions holds none`;
+    for (const functions of [undefined, new FunctionTable([ofOtherRows])]) {
+      for (const members of [input, []]) {
+        await expect(membersRead(members, ofNoGroup, functions)).rejects.toThrow(refusal);
+        await expect(membersRead(members, eitherRows, functions)).rejects.toThrow(refusal);
+      }
+      const readBack = await readCollection(eitherRows.query.object);
+      await expect(membersRead(input, readBack, functions)).rejects.toThrow(refusal);
+    }
+    const rows = await membersRead(input, eitherRows, new FunctionTable([linkedOfCard]));
+    expect(linksOf(rows)).toEqual([linkedTo(near).link]);
+  });
+
   it("are given by a function with the closure it was given, whatever its references read, so they are members that another query reads", async () => {
     const linkedToItself = new NamedFunction(crypto.randomUUID(), "linked to itself", linked, function* (object) {
       yield { to: new Reference<unknown>(object.link, noBlobs) };

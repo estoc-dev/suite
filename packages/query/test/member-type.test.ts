@@ -227,7 +227,7 @@ describe("the type of the members of a collection", () => {
     );
     const toBlobs = writtenWith(linkedTypeOf("to", blobType));
     await expect(readMemberType(toBlobs)).rejects.toThrow(
-      `a query is declared with a link to ${toBlobs.link}, which leads to no type of rows written as a type is`,
+      `a query is declared with a link to ${toBlobs.link}, which leads to a type of rows that is written again as ${rowType(parcel).object.link}, so it is not written as a type is`,
     );
     const toObjects = writtenWith(linkedTypeOf("to", objectType));
     expect(typeLinkOf(await readMemberType(toObjects))).toBe(toObjects.link);

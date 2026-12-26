@@ -64,10 +64,10 @@ const refusalOfStore = (query: CollectionQuery): Error =>
   new Error(`${query.object.schema.title} are read of a store, and members alone are given here`);
 
 /**
- * why: asked of what the collection is declared of, before any member is read, so what members alone do not
- * give is refused whatever members there are.
+ * why: asked of what the collection is declared of, before any member is read, so what the members and the
+ * functions given do not give is refused whatever members there are.
  */
-function requireReadOfMembers(collection: Blobs): void {
+function requireReadOfMembers(collection: Blobs, functions: FunctionTable): void {
   requireEachGroupGiven(collection);
   const visited = new Set<Link<unknown>>();
   const visit = ({ query }: Blobs | Grouping): void => {
@@ -75,6 +75,7 @@ function requireReadOfMembers(collection: Blobs): void {
     visited.add(query.object.link);
     if (query.of === "heldBlobs" || query.of === "committedBlobs" || query.of === "committedRoots")
       throw refusalOfStore(query);
+    if (query.of === "rowsOfFunction") functions.functionNamed(query.name, query.rowSchema);
     query.dependencies.forEach(visit);
   };
   visit(collection);
@@ -96,7 +97,7 @@ export class MemberReads implements SnapshotReads {
   }
 
   async membersOf(collection: Blobs): Promise<Blob[]> {
-    requireReadOfMembers(collection);
+    requireReadOfMembers(collection, this.#functions);
     return [...(await this.#membersOf(collection, { input: this.#input, rowsOfGroups: new Map() })).values()];
   }
 

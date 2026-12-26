@@ -9,8 +9,9 @@ export abstract class CollectionDerivation<O extends SchemaObject = SchemaObject
   abstract readonly memberType: MemberType;
 
   /**
-   * why: tells the collection whose fields a table holds beside a link, which is a step from the rows alone, while
-   * `memberType` tells what each link leads to, link after link.
+   * why: tells the collection that the rows were made of a step before, whose members they link to under `field`,
+   * so a table finds there the fields it may hold beside the link, while `memberType` tells what each link leads
+   * to, link after link, and of no collection.
    */
   abstract collectionLinkedAt(field: string): Blobs | undefined;
 

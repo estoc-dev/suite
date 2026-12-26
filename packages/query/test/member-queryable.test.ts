@@ -57,7 +57,7 @@ const blobsTold = async (reads: SnapshotReads) =>
 describe("the roots of a snapshot, read as the input of a query", () => {
   const given = () => storeGiven([outer], [inner], [apart]);
 
-  it("are a row of Committed Root for each root beside the revision that made it one, whose root reads its closure of the snapshot", async () => {
+  it("are a row of Committed Root for each root beside the revision that made it one, which reaches the closure of its root", async () => {
     const rows = await readRowsOf(await (await given()).snapshot());
     expect(sorted(rows.map(({ data }): Told => [data.root.link, data.revision]))).toEqual(
       sorted([
@@ -85,7 +85,7 @@ describe("the roots of a snapshot, read as the input of a query", () => {
     );
   });
 
-  it("give for a link each row and the schema of the rows, which the snapshot gives for no link", async () => {
+  it("give for a link each row and the schema of the rows, where the store holds neither", async () => {
     const snapshot = await (await given()).snapshot();
     const committedRoots = await readCommittedRoots(snapshot);
     for (const { link } of [...(await readRowsOf(snapshot)), committedRootSchema]) {
@@ -95,10 +95,12 @@ describe("the roots of a snapshot, read as the input of a query", () => {
   });
 
   it.for([
-    ["a root", outer],
-    ["a blob that a root links to", plain],
-  ] as const)("are read of no store that has lost %s", async ([, lost]) => {
-    const store = await given();
+    ["a root", outer, outer],
+    ["a blob that a root links to", outer, plain],
+    ["the schema of schemas, which the schema of the rows links to as well", outer, schemaRoot],
+    ["the schema of the rows, which a root links to", pointerTo(committedRootSchema), committedRootSchema],
+  ] as const)("are read of no store that has lost %s", async ([, root, lost]) => {
+    const store = await storeGiven([root]);
     runOn(store.connection, sql`DELETE FROM blobs WHERE link = ${lost.link}`);
     await expect(readCommittedRoots(await store.snapshot())).rejects.toMatchObject({
       name: "AbsentBlob",

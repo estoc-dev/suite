@@ -5,7 +5,8 @@ import { AbsentBlob, DataObject, encodeObject, type Link, type Reference } from 
 import type { Queryable } from "@estoc/query";
 import { inboundSchema, Tasks, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
-import { heldLinksIn, rootLinksIn } from "../../../query/test/links-read.ts";
+import { heldLinksIn } from "../../../query/test/links-read.ts";
+import { statementLinksIn } from "../../../record/test/statements-read.ts";
 import { fetchMailboxOffer, mailboxOfferSchema, openInbox, originSchema } from "../../src/index.ts";
 import type { Mailboxes } from "../../src/mailboxes.ts";
 import { memoryCarrier, memoryQueryable, offerAt, startCarrier, startServer, terms } from "../fixtures.ts";
@@ -63,7 +64,7 @@ describe("Fetch Mailbox Offer", () => {
   it("commits the Inbound of the offer it took from that origin at the time of the task that took it, and nothing else", async () => {
     const { origin } = await startCarrier();
     const queryable = memoryQueryable();
-    const recordedBefore = await rootLinksIn(queryable);
+    const recordedBefore = await statementLinksIn(queryable);
 
     const { result, commits } = await fetchMailboxOffer.perform(
       tasksOf(queryable, clock),
@@ -77,7 +78,7 @@ describe("Fetch Mailbox Offer", () => {
     expect(new DataObject(await (await queryable.store.snapshot()).readObject(via.link), originSchema).data).toEqual({
       origin,
     });
-    expect(await rootLinksIn(queryable)).toEqual([...recordedBefore, inbound].sort());
+    expect(await statementLinksIn(queryable)).toEqual([...recordedBefore, inbound].sort());
   });
 
   it.each([
@@ -143,7 +144,7 @@ describe("Open Inbox", () => {
 
   it("commits the Mailbox Key and the Written Object of the mailbox, and nothing else", async () => {
     const { queryable, offer } = await clientAtCarrier();
-    const recordedBefore = await rootLinksIn(queryable);
+    const recordedBefore = await statementLinksIn(queryable);
 
     const { result, commits } = await openInbox.perform(
       tasksOf(queryable, clock),
@@ -159,7 +160,7 @@ describe("Open Inbox", () => {
       object: { link: result.data.mailbox.link },
       at: 9_000,
     });
-    expect(await rootLinksIn(queryable)).toEqual([...recordedBefore, ...commits].sort());
+    expect(await statementLinksIn(queryable)).toEqual([...recordedBefore, ...commits].sort());
   });
 
   it("says that its offer takes a Mailbox offer", () => {

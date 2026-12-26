@@ -1,15 +1,7 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { Closure, DataObject, type DataOf, encodeObject, type Link, objectFitting } from "@estoc/object";
-import {
-  ascending,
-  committedRoots,
-  descending,
-  FunctionTable,
-  NamedFunction,
-  type Queryable,
-  QueryableSnapshot,
-  roots,
-} from "@estoc/query";
+import { ascending, descending, FunctionTable, NamedFunction, type Queryable, QueryableSnapshot } from "@estoc/query";
+import { recordedStatements, statements } from "@estoc/record";
 import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
@@ -45,7 +37,7 @@ const deliveriesOfStatement = new NamedFunction(crypto.randomUUID(), "deliveries
     yield { direction: "outbound", mailbox, at, bundle };
   }
 });
-const deliveries = roots.rowsOfFunction(deliveriesOfStatement);
+const deliveries = statements.rowsOfFunction(deliveriesOfStatement);
 
 const newQueryable = () =>
   new TableQueryable(
@@ -236,9 +228,9 @@ describe("a conversation", () => {
 
     const copy = newQueryable();
     const held = await alice.reading();
-    const latestFirst = committedRoots.orderedBy(descending("revision"), ascending("root"));
-    const statements = (await held.rowsInOrderOf(latestFirst)).map(({ data }) => data.root.link);
-    for (const statement of [...statements, ...statements]) {
+    const latestFirst = recordedStatements.orderedBy(descending("revision"), ascending("root"));
+    const recorded = (await held.rowsInOrderOf(latestFirst)).map(({ data }) => data.root.link);
+    for (const statement of [...recorded, ...recorded]) {
       await copy.store.commit({ roots: [(await Closure.readFrom(await held.readObject(statement))).root] });
     }
     const copied = await new Tasks(copy, () => 0).reading();

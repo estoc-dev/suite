@@ -29,7 +29,7 @@ import { socketChannel } from "@estoc/websocket";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket } from "ws";
 import { startCarrier } from "../../carrier/test/fixtures.ts";
-import { rootLinksIn } from "../../query/test/links-read.ts";
+import { statementLinksIn } from "../../record/test/statements-read.ts";
 import { newRecordStore } from "../../record/test/stores.ts";
 import { explorerApp } from "../src/app.ts";
 import { recordedSignatures } from "../src/recorded-signatures.ts";
@@ -250,7 +250,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     onTestFinished(() => reopened.close());
     const queryable = new TableQueryable(newRecordStore(reopened), nodeMemoryDatabase());
     const outbounds: unknown[] = [];
-    for (const statement of await rootLinksIn(queryable)) {
+    for (const statement of await statementLinksIn(queryable)) {
       const outbound = await objectFitting(
         await (await queryable.store.snapshot()).readObject(statement),
         outboundSchema,

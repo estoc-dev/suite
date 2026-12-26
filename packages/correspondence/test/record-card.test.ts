@@ -1,6 +1,6 @@
 import { DataObject, encodeObject, Reference } from "@estoc/object";
 import { describe, expect, it } from "vitest";
-import { rootLinksIn } from "../../query/test/links-read.ts";
+import { statementLinksIn } from "../../record/test/statements-read.ts";
 import { contactSchema, recordCard } from "../src/index.ts";
 import { cardOf, mailboxNamed, publish, queryableHolding, secretKey, signatures, tasksOver } from "./fixtures.ts";
 
@@ -19,20 +19,20 @@ describe("Record Card", () => {
       new DataObject(await (await queryable.store.snapshot()).readObject(result.data.contact.link), contactSchema).data,
     ).toEqual(request.data);
     expect(commits).toEqual([result.data.contact.link]);
-    expect(await rootLinksIn(queryable)).toEqual(commits);
+    expect(await statementLinksIn(queryable)).toEqual(commits);
   });
 
   it("records one Contact of a card it is asked to record twice", async () => {
     const queryable = await queryableHolding(signature);
     await recordCard.perform(tasksOver(queryable), request);
     const { result } = await recordCard.perform(tasksOver(queryable), request);
-    expect(await rootLinksIn(queryable)).toEqual([result.data.contact.link]);
+    expect(await statementLinksIn(queryable)).toEqual([result.data.contact.link]);
   });
 
   it("fails for a Signature the store does not hold, and records nothing", async () => {
     const queryable = await queryableHolding(alice, card);
     await expect(recordCard.perform(tasksOver(queryable), request)).rejects.toThrow(signature.link);
-    expect(await rootLinksIn(queryable)).toEqual([]);
+    expect(await statementLinksIn(queryable)).toEqual([]);
   });
 
   it("fails for a link to an object that is not a Signature, and records nothing", async () => {
@@ -40,6 +40,6 @@ describe("Record Card", () => {
     const { requestSchema } = recordCard;
     const misfitRequest = encodeObject(requestSchema, requestSchema.validate({ card: Reference.fromBlob(card) }));
     await expect(recordCard.perform(tasksOver(queryable), misfitRequest)).rejects.toThrow("the object is written to");
-    expect(await rootLinksIn(queryable)).toEqual([]);
+    expect(await statementLinksIn(queryable)).toEqual([]);
   });
 });

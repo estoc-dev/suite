@@ -13,8 +13,8 @@ import {
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
-import { type Queryable, QueryableSnapshot, roots } from "@estoc/query";
-import { recordOf } from "@estoc/record";
+import { type Queryable, QueryableSnapshot } from "@estoc/query";
+import { recordOf, statements } from "@estoc/record";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
@@ -319,7 +319,7 @@ describe("an inbox", () => {
     const receiver = await openReceiver(network);
     const { queryable, queue, inbox } = receiver;
     const keyOfMailbox = schema("Key of mailbox", { mailbox: link(), key: link() });
-    const keysOfMailboxes = roots
+    const keysOfMailboxes = statements
       .rowsOf(mailboxKeySchema)
       .rowsTaking(keyOfMailbox, (taking) => [taking.field("mailbox", "mailbox"), taking.link("key")]);
     const keys = [];

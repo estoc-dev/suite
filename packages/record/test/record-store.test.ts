@@ -212,43 +212,20 @@ describe("a RecordStore", () => {
 });
 
 describe("the roots of a RecordStore", () => {
-  const [alice, bob] = [card("Alice"), card("Bob")];
-  const revisionsOfRootsAt = (store: RecordStore, revision: number) =>
-    new Map(runOn(store.connection, store.rootsAtRevision(revision)).map((root) => [root.link, root.revision]));
-
-  it("are the roots it was given and not their Records, each from the revision that first gave it", async () => {
-    const { store } = sides();
-    const earlier = await store.commit({ roots: [alice] });
-    const later = await store.commit({ roots: [bob, alice] });
-    expect(revisionsOfRootsAt(store, later)).toEqual(
-      new Map([
+  it("are those of the store it wraps, each from the revision that made it one", async () => {
+    const { wrappedStore, store } = sides();
+    const [alice, bob] = [card("Alice"), card("Bob")];
+    const earlier = await wrappedStore.commit({ roots: [alice] });
+    const later = await store.commit({ roots: [bob] });
+    const rootsAt = (revision: number) =>
+      new Map(runOn(store.connection, store.rootsAtRevision(revision)).map((root) => [root.link, root.revision]));
+    expect(rootsAt(later)).toEqual(
+      new Map<Link<unknown>, number>([
         [alice.link, earlier],
-        [bob.link, later],
+        [recordOf(bob).link, later],
       ]),
     );
-    expect(revisionsOfRootsAt(store, earlier)).toEqual(new Map([[alice.link, earlier]]));
-    expect(revisionsOfRootsAt(store, 0)).toEqual(new Map());
-  });
-
-  it("hold none of what a root reads", async () => {
-    const { store } = sides();
-    const taken = encodeTaken(alice, 1);
-    const revision = await store.commit({ roots: [taken] });
-    expect(revisionsOfRootsAt(store, revision)).toEqual(new Map([[taken.link, revision]]));
-  });
-
-  it("hold an object from the revision that gave it as a root, however early the store held it", async () => {
-    const { store } = sides();
-    const earlier = await store.commit({ roots: [encodeTaken(alice, 1)] });
-    const later = await store.commit({ roots: [alice] });
-    expect(revisionsOfRootsAt(store, earlier).has(alice.link)).toBe(false);
-    expect(revisionsOfRootsAt(store, later).get(alice.link)).toBe(later);
-  });
-
-  it("hold none of a root that the store it wraps was given itself and that is no Record", async () => {
-    const { wrappedStore, store } = sides();
-    const revision = await wrappedStore.commit({ roots: [alice] });
-    expect(revisionsOfRootsAt(store, revision)).toEqual(new Map());
+    expect(rootsAt(earlier)).toEqual(new Map([[alice.link, earlier]]));
   });
 });
 
@@ -264,16 +241,15 @@ describe("a snapshot of a RecordStore", () => {
     expect(snapshot.isOf(wrappedStore)).toBe(false);
   });
 
-  it("reads the roots the store was given and not their Records, each beside the revision that first gave it", async () => {
+  it("reads the roots of the store it wraps, the Record of each root it was given among them", async () => {
     const { wrappedStore, store } = sides();
-    const bob = card("Bob");
-    await wrappedStore.commit({ roots: [card("Carol")] });
-    const earlier = await store.commit({ roots: [alice] });
-    const later = await store.commit({ roots: [bob, alice] });
-    const rootOfAlice = { link: alice.link, revision: earlier };
-    expect(await (await store.snapshotAt(earlier)).readRoots()).toEqual([rootOfAlice]);
+    const carol = card("Carol");
+    const earlier = await wrappedStore.commit({ roots: [carol] });
+    const later = await store.commit({ roots: [alice] });
+    const rootOfCarol = { link: carol.link, revision: earlier };
+    expect(await (await store.snapshotAt(earlier)).readRoots()).toEqual([rootOfCarol]);
     expect(await (await store.snapshot()).readRoots()).toEqual(
-      expect.arrayContaining([rootOfAlice, { link: bob.link, revision: later }]),
+      expect.arrayContaining([rootOfCarol, { link: record.link, revision: later }]),
     );
     expect(await (await store.snapshot()).readRoots()).toHaveLength(2);
   });

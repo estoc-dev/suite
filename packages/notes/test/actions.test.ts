@@ -1,6 +1,6 @@
 import { DataObject, encodeObject, Reference } from "@estoc/object";
 import { describe, expect, it } from "vitest";
-import { rootLinksIn } from "../../query/test/links-read.ts";
+import { statementLinksIn } from "../../record/test/statements-read.ts";
 import { noteSchema, noteVersionSchema, reviseNote, writeNote } from "../src/index.ts";
 import { newQueryable, tasksAt, write } from "./store.ts";
 
@@ -15,7 +15,7 @@ describe("Write Note", () => {
     expect(note.data.at).toBe(1000);
     const version = encodeObject(noteVersionSchema, { note: Reference.fromBlob(note), text: "milk", at: 1000 });
     expect(commits).toEqual([note.link, version.link]);
-    expect(await rootLinksIn(queryable)).toEqual(commits.toSorted());
+    expect(await statementLinksIn(queryable)).toEqual(commits.toSorted());
   });
 
   it("gives another note for the same text at the same time", async () => {
@@ -36,7 +36,7 @@ describe("Revise Note", () => {
     );
     expect(version.data).toEqual({ note: Reference.fromBlob(note), text: "milk, eggs", at: 2000 });
     expect(commits).toEqual([version.link]);
-    expect(await rootLinksIn(queryable)).toHaveLength(3);
+    expect(await statementLinksIn(queryable)).toHaveLength(3);
   });
 
   it("fails for a link to what is no Note, and records nothing", async () => {
@@ -46,13 +46,13 @@ describe("Revise Note", () => {
       text: "milk",
       at: 1000,
     });
-    const records = await rootLinksIn(queryable);
+    const records = await statementLinksIn(queryable);
     const { requestSchema } = reviseNote;
     const request = encodeObject(
       requestSchema,
       requestSchema.validate({ note: Reference.fromBlob(version), text: "eggs" }),
     );
     await expect(reviseNote.perform(tasksAt(queryable, 2000), request)).rejects.toThrow(noteSchema.link);
-    expect(await rootLinksIn(queryable)).toEqual(records);
+    expect(await statementLinksIn(queryable)).toEqual(records);
   });
 });

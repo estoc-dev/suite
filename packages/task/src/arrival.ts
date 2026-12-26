@@ -1,11 +1,12 @@
-import { ascending, type Rows, roots } from "@estoc/query";
+import { ascending, type Rows } from "@estoc/query";
+import { statements } from "@estoc/record";
 import { link, schema, unixMilliseconds } from "@estoc/schema";
 import { inboundSchema } from "./inbound.ts";
 import { recordedWrittenObjects } from "./written-object.ts";
 
 export const arrivalSchema = schema("Arrival", { object: link(), at: unixMilliseconds() });
 
-const rootArrivals = roots
+const statementArrivals = statements
   .rowsOf(inboundSchema)
   .rowsTaking(arrivalSchema, (taking) => [taking.field("object", "bundle"), taking.field("at", "at")])
   .union(
@@ -20,10 +21,10 @@ const rootArrivals = roots
  * by someone else change no time unless they are recorded as coming in.
  * why: a Written Object can link to a blob with no closure of its own, so the closure join alone would omit that blob.
  */
-export const earliestArrivals: Rows<typeof arrivalSchema> = rootArrivals
+export const earliestArrivals: Rows<typeof arrivalSchema> = statementArrivals
   .rowsJoinedAtClosureOf("object")
   .rowsTaking(arrivalSchema, (taking) => [taking.field("object", "right"), taking.fieldAt("at", "left", "at")])
-  .union(rootArrivals)
+  .union(statementArrivals)
   .groupedBy("object")
   .rowsOfEachGroup((arrivals) =>
     arrivals.orderedBy(ascending("at")).rowsWithin("index", 0, 1).collectionLinkedAt("row", arrivals.memberType),

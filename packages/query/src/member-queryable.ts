@@ -1,3 +1,4 @@
+import { Collection, readClosedCollection } from "@estoc/collection";
 import { type DataObject, encodeObject, Reference } from "@estoc/object";
 import type { Snapshot, Store } from "@estoc/store";
 import { committedRootSchema } from "./blob-rows.ts";
@@ -35,7 +36,8 @@ export class MemberQueryable implements Queryable {
       throw new Error("the snapshot is of another store than the one this queryable reads");
     const readsOfRootsBoundTo = async (collection: Blobs) => {
       requireInputFitting(collection, committedRoots);
-      return new MemberReads(await readCommittedRoots(snapshot), this.#functions);
+      const input = await readClosedCollection(new Collection(await readCommittedRoots(snapshot)));
+      return new MemberReads(input, this.#functions);
     };
     return {
       rowsOf: async (rows) => (await readsOfRootsBoundTo(rows)).rowsOf(rows),

@@ -1,4 +1,5 @@
-import { committedRootSchema, committedRoots, type Objects, type Rows, roots } from "@estoc/query";
+import { committedRoots, type Objects, type Rows, roots } from "@estoc/query";
+import { committedRootSchema } from "@estoc/store";
 import { recordSchema } from "./record.ts";
 
 /**

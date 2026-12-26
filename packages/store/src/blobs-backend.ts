@@ -88,6 +88,10 @@ export class BlobsBackend {
     return sql`SELECT link, revision FROM roots WHERE revision <= ${revision}`;
   }
 
+  async readBlobsAtRevision(revision: number): Promise<Blob[]> {
+    return this.#run(this.blobsAtRevision(revision)).map((blob) => decodeBlob(readBytes(blob.bytes)));
+  }
+
   async readRootsAtRevision(revision: number): Promise<CommittedRoot[]> {
     return this.#run(this.rootsAtRevision(revision)).map((root) => ({
       link: readLink(root.link),

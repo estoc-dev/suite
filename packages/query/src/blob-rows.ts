@@ -40,8 +40,6 @@ export const committedBlobSchema = schema("Committed Blob", {
   schema: optional(link()),
 });
 
-export const committedRootSchema = schema("Committed Root", { root: link<TaggedObject>(), revision: integer() });
-
 export async function committedBlobOf(
   blob: Blob,
   firstRevision: number,

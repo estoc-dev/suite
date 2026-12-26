@@ -17,12 +17,12 @@ import {
   TaggedObject,
 } from "@estoc/object";
 import { array, integer, link, optional, schema, string } from "@estoc/schema";
+import { committedRootSchema } from "@estoc/store";
 import { assert, describe, expect, it } from "vitest";
 import {
   ascending,
   type Blobs,
   blobType,
-  committedRootSchema,
   committedRoots,
   descending,
   FunctionTable,

@@ -17,7 +17,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { integer, link, schema, string } from "@estoc/schema";
-import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
+import { BlobsBackend, committedRootSchema, RefusedBatch, type Snapshot, Store } from "@estoc/store";
 import { runOn } from "@estoc/store/sqlite";
 import { describe, expect, it } from "vitest";
 import { sortedLinksIn, sortedRootsIn } from "../../store/test/blobs-backend.ts";
@@ -35,6 +35,8 @@ const encodeTaken = (takenCard: Blob, timestamp: number) =>
 const shown = (shownCard: Blob) => encodeObject(shownSchema, { card: Reference.fromBlob(shownCard) });
 const utf8 = (text: string) => decodeBlob(new TextEncoder().encode(text));
 const scopeOf = (...blobs: Blob[]) => new ExtendedScope(noBlobs, blobs);
+const rootsTold = async (snapshot: Snapshot) =>
+  Array.from((await snapshot.readRoots()).members.values(), ({ data }) => [data.root.link, data.revision]);
 /** why: written of links alone and read of the blobs given, so that an object links to what it does not read. */
 const objectReading = (objectSchema: SchemaObject, data: ValueMap, ...blobs: Blob[]) =>
   new TaggedObject(new DecodedObject(objectFormat.encode(new ObjectValue(objectSchema.link, data))), scopeOf(...blobs));
@@ -246,12 +248,25 @@ describe("a snapshot of a RecordStore", () => {
     const carol = card("Carol");
     const earlier = await wrappedStore.commit({ roots: [carol] });
     const later = await store.commit({ roots: [alice] });
-    const rootOfCarol = { link: carol.link, revision: earlier };
-    expect(await (await store.snapshotAt(earlier)).readRoots()).toEqual([rootOfCarol]);
-    expect(await (await store.snapshot()).readRoots()).toEqual(
-      expect.arrayContaining([rootOfCarol, { link: record.link, revision: later }]),
+    expect(await rootsTold(await store.snapshotAt(earlier))).toEqual([[carol.link, earlier]]);
+    expect(await rootsTold(await store.snapshot())).toHaveLength(2);
+    expect(await rootsTold(await store.snapshot())).toEqual(
+      expect.arrayContaining([
+        [carol.link, earlier],
+        [record.link, later],
+      ]),
     );
-    expect(await (await store.snapshot()).readRoots()).toHaveLength(2);
+  });
+
+  it("has the blobs of the snapshot it wraps, and gives the row of a root for its link", async () => {
+    const { wrappedStore, store } = sides();
+    await store.commit({ roots: [alice] });
+    const [snapshot, wrappedSnapshot] = [await store.snapshot(), await wrappedStore.snapshot()];
+    const linksOfBlobs = [...(await snapshot.readBlobs()).members.keys()];
+    expect(linksOfBlobs.toSorted()).toEqual([...(await wrappedSnapshot.readBlobs()).members.keys()].toSorted());
+    expect(linksOfBlobs).toEqual(expect.arrayContaining([record.link, alice.link, committedRootSchema.link]));
+    for (const link of (await snapshot.readRoots()).members.keys())
+      expect(await snapshot.get(link)).toMatchObject({ link });
   });
 
   it("reads the blobs that the store held at its revision", async () => {

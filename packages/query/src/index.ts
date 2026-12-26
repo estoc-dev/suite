@@ -1,7 +1,6 @@
 export {
   committedBlobOf,
   committedBlobSchema,
-  committedRootSchema,
   heldBlobSchema,
   type LinkRowSchema,
   linkSchema,
@@ -57,7 +56,7 @@ export {
   type ObjectOfBlob,
   type RowOfSchema,
 } from "./member-functions.ts";
-export { MemberQueryable, readCommittedRoots } from "./member-queryable.ts";
+export { MemberQueryable } from "./member-queryable.ts";
 export { MemberReads } from "./member-reads.ts";
 export {
   blobType,

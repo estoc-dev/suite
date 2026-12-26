@@ -4,6 +4,7 @@ import type { SqliteStore } from "@estoc/store";
 import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { sqlCommittedBlobs, sqlHeldBlobs, sqlInput } from "./blob-rows.ts";
 import { ClosedCollection } from "./closed-collection.ts";
+import { sqlClosureOf } from "./closures.ts";
 import { requireReadOfTables } from "./collection-query.ts";
 import type { FilledTable } from "./filled-tables.ts";
 import { followLinks } from "./followed-links.ts";
@@ -11,7 +12,7 @@ import { sqlRowsOfGroup, sqlRowsPutTogether } from "./groups.ts";
 import { sqlRowsJoined, sqlRowsJoinedBySame, sqlRowsReached } from "./joins.ts";
 import { collectionKeptByStore } from "./kept-by-store.ts";
 import { sqlRowsKept } from "./kept-rows.ts";
-import { refusalOfBinding, refusalOfClosure } from "./members-given.ts";
+import { refusalOfBinding } from "./members-given.ts";
 import { sqlBlobsOf, sqlLinked } from "./object-functions.ts";
 import { sqlRowsOrdered } from "./ordering.ts";
 import { sqlLinkRows, sqlMembersOf, sqlRowsOfFunction } from "./rows-of-collection.ts";
@@ -222,7 +223,7 @@ function sqlRowsOf(collection: Blobs, statement: Statement): Sql {
     case "rowsLacking":
       return sqlRowsKept(query, statement);
     case "closureOf":
-      throw refusalOfClosure();
+      return sqlClosureOf(query, statement);
     case "membersBoundTo":
       throw refusalOfBinding();
   }

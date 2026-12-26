@@ -21,8 +21,8 @@ export function collectionKeptByStore({ query }: Blobs | Grouping): "heldBlobs" 
 }
 
 /**
- * why: the members of the input are the rows of the roots whatever a query reads them as, and a store holds none
- * of those rows. So where they are read as blobs or as objects, and held as their links alone, these rows are what
+ * why: the members of the input are the rows of the roots whatever a query reads them as, and a store may lack
+ * those rows. So where they are read as blobs or as objects, and held as their links alone, these rows are what
  * gives the object of each link.
  */
 export const rowsOfInputHeldAsLinks = (collection: Blobs): Rows<typeof committedRootSchema> | undefined =>

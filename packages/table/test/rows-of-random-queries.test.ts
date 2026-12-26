@@ -1,0 +1,91 @@
+import { Closure, type DataObject, type Link, type SchemaObject } from "@estoc/object";
+import { type Blobs, isRows, MemberQueryable, type Rows } from "@estoc/query";
+import { BlobsBackend, Store } from "@estoc/store";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { memoryDatabase } from "../../store/test/databases.ts";
+import { requireFieldsHeld, requireReadOfTables } from "../src/collection-query.ts";
+import { TableQueryable } from "../src/index.ts";
+import { tableOf } from "../src/node-tables.ts";
+import { commitRandomRoots, functions, randomOf, randomQuery } from "./random-queries.ts";
+import { noTable, rebuiltTableOfEach, updatedTableOfEachThatCan } from "./table-choices.ts";
+
+vi.mock(import("../src/node-tables.ts"), { spy: true });
+
+beforeEach(() => {
+  vi.mocked(tableOf).mockReset();
+});
+
+const seedCount = 150;
+
+// why: each row is read with its closure, so a query that gives more rows than this is passed over.
+const mostRowsRead = 150;
+
+type ClosureOfRow = readonly [row: Link<unknown>, closure: readonly Link<unknown>[]];
+
+async function closuresOf(rows: readonly DataObject[]): Promise<ClosureOfRow[]> {
+  const closures: ClosureOfRow[] = [];
+  for (const row of rows) closures.push([row.link, [...(await Closure.readFrom(row)).blobs.keys()].toSorted()]);
+  return closures.toSorted(([one], [other]) => (one < other ? -1 : 1));
+}
+
+const rowsDeclaredOf = (collection: Blobs): Rows<SchemaObject> =>
+  isRows(collection) ? collection : collection.linkRows();
+
+function isReadOfTables(rows: Rows<SchemaObject>): boolean {
+  try {
+    requireReadOfTables(rows);
+    requireFieldsHeld(rows);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function describeRowsOfRandomQueries(): void {
+  it("are those read in memory of the roots, each with the same closure, at an early revision, at the latest, and at the early one again", async () => {
+    let queriesRead = 0;
+    for (let seed = 0; seed < seedCount; seed += 1) {
+      const random = randomOf(seed);
+      const store = new Store(new BlobsBackend(memoryDatabase()));
+      await commitRandomRoots(random, store);
+      const rows = rowsDeclaredOf(randomQuery(random));
+      const [early, latest] = [await store.snapshotAt(1), await store.snapshot()];
+      const inMemory = new MemberQueryable(store, functions);
+      if (!isReadOfTables(rows) || (await inMemory.readsAt(latest).rowCountOf(rows)) > mostRowsRead) continue;
+      queriesRead += 1;
+      const tables = new TableQueryable(store, memoryDatabase(), functions);
+      for (const snapshot of [early, latest, early]) {
+        const closuresInMemory = await closuresOf(await inMemory.readsAt(snapshot).rowsOf(rows));
+        const reads = tables.readsAt(snapshot);
+        expect(await closuresOf(await reads.rowsOf(rows)), `of seed ${seed}`).toEqual(closuresInMemory);
+        expect(await reads.rowCountOf(rows), `of seed ${seed}`).toBe(closuresInMemory.length);
+      }
+    }
+    expect(queriesRead).toBeGreaterThan(seedCount / 2);
+  }, 120_000);
+}
+
+describe("the rows that tables give of queries made at random", () => {
+  describeRowsOfRandomQueries();
+
+  describe("where no collection has a table of its rows", () => {
+    beforeEach(() => {
+      vi.mocked(tableOf).mockImplementation(noTable);
+    });
+    describeRowsOfRandomQueries();
+  });
+
+  describe("where each collection that reads no group has a table of its rows that is rebuilt", () => {
+    beforeEach(() => {
+      vi.mocked(tableOf).mockImplementation(rebuiltTableOfEach);
+    });
+    describeRowsOfRandomQueries();
+  });
+
+  describe("where each collection that reads no group has a table of its rows, which is not rebuilt where it need not be", () => {
+    beforeEach(() => {
+      vi.mocked(tableOf).mockImplementation(updatedTableOfEachThatCan);
+    });
+    describeRowsOfRandomQueries();
+  });
+});

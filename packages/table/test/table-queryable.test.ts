@@ -348,17 +348,11 @@ describe("the rows a table queryable reads", () => {
     expect(tablesKeptOn(store)).toEqual([]);
   });
 
-  it("are refused where they are read of a closure other than that of the roots, or of what is bound to members, and no table is made", async () => {
+  it("are refused where they are read of what is bound to members, and no table is made", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store, memoryDatabase());
     await hold(store, ...variedCards);
     const reads = queryable.readsAt(await store.snapshot());
-    const refusalOfClosure = "tables read the closure of the roots of a store, and that of no other collection";
-    for (const rows of [cards.closure().rowsOf(card), roots.rowsOf(card).closure().rowsOf(card)]) {
-      await expect(reads.rowsOf(rows)).rejects.toThrow(refusalOfClosure);
-      await expect(reads.rowCountOf(rows)).rejects.toThrow(refusalOfClosure);
-    }
-    await expect(reads.rowCountOf(cards.closure())).rejects.toThrow(refusalOfClosure);
     const refusalOfBinding = "tables read a query of the roots of a store, and none that is bound to members";
     await expect(reads.rowsOf(cards.boundTo(committedRoots))).rejects.toThrow(refusalOfBinding);
     await expect(reads.rowCountOf(cards.boundTo(committedRoots))).rejects.toThrow(refusalOfBinding);

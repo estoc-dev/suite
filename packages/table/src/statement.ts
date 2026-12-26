@@ -5,9 +5,8 @@ import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { sqlCommittedBlobs, sqlHeldBlobs, sqlInput } from "./blob-rows.ts";
 import { ClosedCollection } from "./closed-collection.ts";
 import { sqlClosureOf } from "./closures.ts";
-import { requireReadOfTables } from "./collection-query.ts";
-import type { FilledTable } from "./filled-tables.ts";
-import { followLinks } from "./followed-links.ts";
+import type { FilledTable, MembersGivenTable } from "./filled-tables.ts";
+import { followLinks, isHeld } from "./followed-links.ts";
 import { sqlRowsOfGroup, sqlRowsPutTogether } from "./groups.ts";
 import { sqlRowsJoined, sqlRowsJoinedBySame, sqlRowsReached } from "./joins.ts";
 import { collectionKeptByStore } from "./kept-by-store.ts";
@@ -35,6 +34,11 @@ export interface RowsNarrowed {
   readonly condition: Sql;
 }
 
+export interface TableFilledOfMembers {
+  readonly table: MembersGivenTable;
+  readonly collection: Blobs;
+}
+
 interface NamedRows {
   readonly rows: Blobs;
   readonly name: Sql;
@@ -50,6 +54,7 @@ export class Statement {
   readonly #rowsNarrowed: RowsNarrowed | undefined;
   readonly #rows: Blobs;
   readonly #tables = new Map<Link<unknown>, FilledTable>();
+  readonly #tablesFilledOfMembers = new Map<string, TableFilledOfMembers>();
   readonly #namedRows = new Map<Link<unknown>, NamedRows>();
   readonly #keyColumns = new Map<Link<unknown>, Sql>();
 
@@ -61,7 +66,6 @@ export class Statement {
     closedCollectionKeptOf: (rows: Blobs) => ClosedCollection | undefined,
     rowsNarrowed?: RowsNarrowed,
   ) {
-    requireReadOfTables(rows);
     this.store = store;
     this.revisions = revisions;
     this.functions = functions;
@@ -73,6 +77,11 @@ export class Statement {
 
   get tables(): Iterable<FilledTable> {
     return this.#tables.values();
+  }
+
+  /** why: in the order they were named, so a table comes after those that the rows of its collection read. */
+  get tablesFilledOfMembers(): Iterable<TableFilledOfMembers> {
+    return this.#tablesFilledOfMembers.values();
   }
 
   get rowsDependenciesFirst(): Blobs[] {
@@ -108,6 +117,19 @@ export class Statement {
 
   nameTable(table: FilledTable): Sql {
     this.#tables.set(table.definition, table);
+    return table.name;
+  }
+
+  /**
+   * why: a table is filled of each blob that the store holds. A collection may have members that the store does
+   * not hold, and what is given of those is kept as the collection is read.
+   */
+  nameTableGivenOf(table: MembersGivenTable, collection: Blobs): Sql {
+    if (isHeld(collection)) return this.nameTable(table);
+    // why: the rows of the collection are named first, so the tables that they read come before this one.
+    this.nameRows(collection);
+    const key = JSON.stringify([table.definition, collection.query.object.link]);
+    this.#tablesFilledOfMembers.set(key, { table, collection });
     return table.name;
   }
 

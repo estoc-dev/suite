@@ -35,6 +35,14 @@ export interface FilledTable {
   sqlKeepingRowsOf(blob: PutBlob): Promise<Sql[]>;
 }
 
+/**
+ * why: what is given of a member is kept by the link of the member, so the table takes what is given of a member
+ * that the store does not hold as it does that of a blob held.
+ */
+export interface MembersGivenTable extends FilledTable {
+  sqlKeepingMembersGivenOf(member: Blob): Promise<Sql[]>;
+}
+
 export const tableUnder = (definition: Link<unknown>): Sql => sql`tables.${quoted(definition)}`;
 
 /**
@@ -87,8 +95,14 @@ function tableOfMembersGivenOfEachBlob(
   definition: Link<unknown>,
   rowSchema: SchemaObject | undefined,
   membersGivenOf: MembersGivenOfBlob,
-): FilledTable {
+): MembersGivenTable {
   const name = tableUnder(definition);
+  const sqlKeepingMembersGivenOf = async (member: Blob): Promise<Sql[]> =>
+    (await membersGivenOf(member)).map(
+      (given) => sql`
+        INSERT OR IGNORE INTO ${name} (input, ${columnOf()} ${columnsOf(rowSchema)})
+        VALUES (${member.link}, ${given.link} ${valuesOf(rowSchema, given)})`,
+    );
   return {
     definition,
     name,
@@ -104,25 +118,19 @@ function tableOfMembersGivenOfEachBlob(
         ${columnsOf(rowSchema)},
         PRIMARY KEY (input, ${columnOf()})
       ) WITHOUT ROWID`,
-    async sqlKeepingRowsOf({ blob }) {
-      const members = await membersGivenOf(blob);
-      return members.map(
-        (member) => sql`
-          INSERT OR IGNORE INTO ${name} (input, ${columnOf()} ${columnsOf(rowSchema)})
-          VALUES (${blob.link}, ${member.link} ${valuesOf(rowSchema, member)})`,
-      );
-    },
+    sqlKeepingRowsOf: ({ blob }) => sqlKeepingMembersGivenOf(blob),
+    sqlKeepingMembersGivenOf,
   };
 }
 
-export const tableOfMembersGiven = (memberFunction: MemberFunction, membersGiven: Blobs): FilledTable =>
+export const tableOfMembersGiven = (memberFunction: MemberFunction, membersGiven: Blobs): MembersGivenTable =>
   tableOfMembersGivenOfEachBlob(memberFunction.object.link, rowSchemaOf(membersGiven), (blob) =>
     memberFunction.membersGivenOf(blob),
   );
 
 const rowsOfFunctionSchema = schema("Rows Of Function", { name: string(), rows: link<SchemaObject>() });
 
-export function tableOfFunction(namedFunction: NamedFunction<SchemaObject>): FilledTable {
+export function tableOfFunction(namedFunction: NamedFunction<SchemaObject>): MembersGivenTable {
   const definition = encodeObject(rowsOfFunctionSchema, {
     name: namedFunction.name,
     rows: Reference.fromBlob(namedFunction.rows),

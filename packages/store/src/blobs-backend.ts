@@ -1,6 +1,7 @@
 import { type Blob, decodeBlob, type Link } from "@estoc/object";
 import {
   readBytes,
+  readLink,
   readNumber,
   runInTransactionOn,
   runOn,
@@ -10,6 +11,11 @@ import {
   type SqliteValue,
   sql,
 } from "./sqlite.ts";
+
+export interface CommittedRoot {
+  readonly link: Link<unknown>;
+  readonly revision: number;
+}
 
 const latestRevision = sql`SELECT coalesce(max(revision), 0) AS revision FROM roots`;
 
@@ -80,6 +86,13 @@ export class BlobsBackend {
 
   rootsAtRevision(revision: number): Sql {
     return sql`SELECT link, revision FROM roots WHERE revision <= ${revision}`;
+  }
+
+  async readRootsAtRevision(revision: number): Promise<CommittedRoot[]> {
+    return this.#run(this.rootsAtRevision(revision)).map((root) => ({
+      link: readLink(root.link),
+      revision: readNumber(root.revision),
+    }));
   }
 
   /**

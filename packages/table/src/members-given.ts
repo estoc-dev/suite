@@ -1,9 +1,11 @@
 import { isRows, type MembersOf } from "@estoc/query";
 import { holdsFields } from "./columns.ts";
 
-/** why: a table is filled of what a store holds, and the members of an input are given to what reads them and kept in none. */
-export const refusalOfInput = (): Error =>
-  new Error("the members of an input, their closure and what is bound to them are read of no table");
+export const refusalOfClosure = (): Error =>
+  new Error("tables read the closure of the roots of a store, and that of no other collection");
+
+export const refusalOfBinding = (): Error =>
+  new Error("tables read a query of the roots of a store, and none that is bound to members");
 
 /**
  * - why: an object names one schema, so rows read as of their own schema are the same rows, and as of another none.

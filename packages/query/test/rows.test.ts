@@ -67,6 +67,7 @@ import {
   type RowsOrderedBy,
   readCollection,
   requireRows,
+  roots,
   rowsInIndexOrder,
   type TakenFields,
   type UnnestedRowSchema,
@@ -1416,6 +1417,7 @@ describe("rows declared", () => {
       receipts.rowsLeftJoinedWhere(parcels, sameAt),
       parcels.orderedBy(ascending("at")),
       routes.rowsUnnestedAt("stops"),
+      parcels.boundTo(committedRoots),
       givenOfEachGroup,
       ...groups,
     ];
@@ -1429,13 +1431,14 @@ describe("rows declared", () => {
       Record<CollectionQuery["of"], [field: string]>
     >();
     const { query } = heldBlobs;
-    assert(query.of === "heldBlobs");
+    assert(query.of === "closureOf");
     expect(query.collectionLinkedAt("link")).toBeUndefined();
   });
 
-  it("have no dependencies when read directly from the store and depend on the linking rows when read at links", () => {
+  it("have no dependencies where they are the input, and depend on the linking rows when read at links", () => {
     const links = parcels.blobsLinkedAt("to");
-    for (const { query } of [heldBlobs, committedBlobs, committedRoots]) expect(query.dependencies).toEqual([]);
+    expect(committedRoots.query.dependencies).toEqual([]);
+    expect(heldBlobs.query.dependencies).toEqual([roots]);
     expect(links.rowsOf(parcel).query.dependencies).toEqual([links]);
     expect(links.rowsOfFunction(destinationOfObject).query.dependencies).toEqual([links]);
     expect(links.objects().query.dependencies).toEqual([links]);
@@ -1542,7 +1545,7 @@ describe("rows declared", () => {
     expect(group.query).not.toBe(groupAgain?.query);
     expect(once.map(linkTo)).toEqual(again.map(linkTo));
     expect(new Set(once.map(({ query }) => query.of)).size).toBe(22);
-    expect(new Set(once.map(({ query }) => query.object.link)).size).toBe(24);
+    expect(new Set(once.map(({ query }) => query.object.link)).size).toBe(25);
     expect(linkTo(parcels.rowsWhere("weight", 3))).not.toEqual(linkTo(light));
     expect(linkTo(receipts.rowsWhere("at", 2))).not.toEqual(linkTo(parcels.rowsWhere("at", 2)));
   });

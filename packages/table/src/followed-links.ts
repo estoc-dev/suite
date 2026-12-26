@@ -1,9 +1,10 @@
 import type { Link, SchemaObject } from "@estoc/object";
-import type { Blobs, CollectionQuery, Rows } from "@estoc/query";
+import type { Blobs, Rows } from "@estoc/query";
 import type { Sql } from "@estoc/store/sqlite";
 import type { ClosedCollection } from "./closed-collection.ts";
 import { holdsFields } from "./columns.ts";
-import { refusalOfInput, tellMembersGiven } from "./members-given.ts";
+import { collectionKeptByStore, rowsOfInputHeldAsLinks } from "./kept-by-store.ts";
+import { refusalOfBinding, refusalOfClosure, tellMembersGiven } from "./members-given.ts";
 import { fieldNamesTo } from "./taken-fields.ts";
 
 export interface FollowedLinks {
@@ -43,10 +44,12 @@ export function followLinks(
 }
 
 /** why: a row that a query makes may be of the bytes of a blob held, and the query does not tell whether it is held. */
-function makesRows(query: CollectionQuery): boolean {
+function makesRows(collection: Blobs): boolean {
+  const keptByStore = collectionKeptByStore(collection);
+  if (keptByStore !== undefined) return keptByStore === "committedBlobs";
+  const { query } = collection;
   switch (query.of) {
-    case "committedBlobs":
-    case "committedRoots":
+    case "input":
     case "rowsOfFunction":
     case "linkRows":
     case "rowsTaking":
@@ -59,8 +62,7 @@ function makesRows(query: CollectionQuery): boolean {
     case "rowsUnnestedAt":
       return true;
     case "membersOf":
-      return query.memberFunction.of === "heldObjectOfObject";
-    case "heldBlobs":
+      return query.memberFunction.of === "heldObjectOfObject" || query.memberFunction.of === "heldBlobOfBlob";
     case "membersLinkedAt":
     case "rowsUnion":
     case "rowsOfEachGroup":
@@ -70,35 +72,38 @@ function makesRows(query: CollectionQuery): boolean {
     case "rowsAtMost":
     case "rowsLacking":
       return false;
-    case "input":
     case "closureOf":
+      throw refusalOfClosure();
     case "membersBoundTo":
-      throw refusalOfInput();
+      throw refusalOfBinding();
   }
 }
 
 /** why: a snapshot holds the closure of each object that it holds, so what one of them links to is held as well. */
 export function isHeld(collection: Blobs, path: readonly string[] = []): boolean {
-  if (path.length === 0 && makesRows(collection.query)) return false;
+  if (path.length === 0 && makesRows(collection)) return false;
   return stepsFrom(collection, path).every((each) => isHeld(each.collection, each.path));
 }
 
 /** why: a path may end short of what is linked to, as rows at the end of one are followed under each field. */
-function stepsFrom({ query }: Blobs, path: readonly string[]): Step[] {
+function stepsFrom(start: Blobs, path: readonly string[]): Step[] {
+  if (collectionKeptByStore(start) !== undefined) return [];
+  const { query } = start;
   const [field, ...pathBeyond] = path;
   const stepsLinkedAt = (linkField: string | undefined): Step[] => {
     const collection = linkField === undefined ? undefined : query.collectionLinkedAt(linkField);
     return collection === undefined ? [] : [{ collection, path: pathBeyond }];
   };
   switch (query.of) {
-    case "heldBlobs":
-    case "committedBlobs":
-    case "committedRoots":
-      return [];
+    case "input": {
+      const rows = rowsOfInputHeldAsLinks(start);
+      return rows === undefined ? [] : [{ collection: rows, path }];
+    }
     case "membersOf": {
       const { collection, memberFunction } = query;
       if (memberFunction.of === "heldObjectOfObject")
         return field === "object" ? [{ collection, path: pathBeyond }] : [];
+      if (memberFunction.of === "heldBlobOfBlob") return field === "blob" ? [{ collection, path: pathBeyond }] : [];
       return tellMembersGiven(query) === "noRows" ? [] : [{ collection, path }];
     }
     case "rowsOfFunction":
@@ -132,9 +137,9 @@ function stepsFrom({ query }: Blobs, path: readonly string[]): Step[] {
     case "rowsAtMost":
     case "rowsLacking":
       return [{ collection: query.rows, path }];
-    case "input":
     case "closureOf":
+      throw refusalOfClosure();
     case "membersBoundTo":
-      throw refusalOfInput();
+      throw refusalOfBinding();
   }
 }

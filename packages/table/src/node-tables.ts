@@ -8,7 +8,8 @@ import { isGroupAmong } from "./collection-query.ts";
 import { columnOf } from "./columns.ts";
 import { tableUnder } from "./filled-tables.ts";
 import { columnsPutTogetherBy } from "./groups.ts";
-import { refusalOfInput } from "./members-given.ts";
+import { collectionKeptByStore, dependenciesReadOf } from "./kept-by-store.ts";
+import { refusalOfBinding, refusalOfClosure } from "./members-given.ts";
 import type { RevisionRange, RowsNarrowed, Statement } from "./statement.ts";
 
 type NodeRowsSchema = SchemaObject<{ readonly title: string; readonly fields: { readonly rows: LinkItem } }>;
@@ -182,11 +183,10 @@ class RegroupedTable extends NodeTable {
  */
 function isEachRowGivenOfOneBlobOrRoot(dependency: Blobs | Grouping): boolean {
   if (isGrouping(dependency)) return false;
+  if (collectionKeptByStore(dependency) !== undefined) return true;
   const { query } = dependency;
   switch (query.of) {
-    case "heldBlobs":
-    case "committedBlobs":
-    case "committedRoots":
+    case "input":
     case "membersOf":
     case "rowsOfFunction":
     case "linkRows":
@@ -208,10 +208,10 @@ function isEachRowGivenOfOneBlobOrRoot(dependency: Blobs | Grouping): boolean {
     case "rowsOfGroup":
     case "rowsOfEachGroup":
       return false;
-    case "input":
     case "closureOf":
+      throw refusalOfClosure();
     case "membersBoundTo":
-      throw refusalOfInput();
+      throw refusalOfBinding();
   }
 }
 
@@ -221,7 +221,7 @@ export const growingTableOf = (rows: Blobs): NodeTable | undefined =>
 function isReadOfGroupAlone(dependency: Blobs | Grouping, grouping: Grouping): boolean {
   const { query } = dependency;
   if (query.of === "rowsOfGroup" && isGroupAmong([grouping], query.grouping)) return true;
-  const { dependencies } = query;
+  const dependencies = dependenciesReadOf(dependency);
   return dependencies.length > 0 && dependencies.every((each) => isReadOfGroupAlone(each, grouping));
 }
 

@@ -13,7 +13,6 @@ import {
 import { type Blobs, type Rows, requireRows } from "./collection.ts";
 import type { CollectionQuery } from "./collection-query.ts";
 import { type Grouping, RowsGroupedBy, RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
-import { CommittedBlobs, CommittedRoots, HeldBlobs } from "./held-blobs.ts";
 import { ClosureOf, Input, MembersBoundTo } from "./input.ts";
 import {
   RowsJoinedAt,
@@ -23,7 +22,13 @@ import {
   RowsLeftJoinedWhere,
 } from "./joins.ts";
 import { RowsAtMost, RowsLacking, RowsUnion, RowsWhere, RowsWithin } from "./kept-rows.ts";
-import { HeldObjectOfObject, type MemberFunction, ObjectOfBlob, RowOfSchema } from "./member-functions.ts";
+import {
+  HeldBlobOfBlob,
+  HeldObjectOfObject,
+  type MemberFunction,
+  ObjectOfBlob,
+  RowOfSchema,
+} from "./member-functions.ts";
 import { blobType, linkedTypeSchema, type MemberType, memberTypeSchemas, objectType, RowType } from "./member-type.ts";
 import { MembersOf } from "./members-of.ts";
 import { RowsOrderedBy } from "./ordering.ts";
@@ -51,9 +56,6 @@ type ClassesOf<U extends { readonly of: string; readonly object: DataObject }, T
  */
 function implementationsOfCollections(): Implementations<Blobs> {
   const classes: ClassesOf<CollectionQuery, Blobs> = {
-    heldBlobs: HeldBlobs,
-    committedBlobs: CommittedBlobs,
-    committedRoots: CommittedRoots,
     input: Input,
     closureOf: ClosureOf,
     membersBoundTo: MembersBoundTo,
@@ -85,6 +87,7 @@ function implementationsOfFunctions(): Implementations<MemberFunction> {
     objectOfBlob: ObjectOfBlob,
     rowOfSchema: RowOfSchema,
     heldObjectOfObject: HeldObjectOfObject,
+    heldBlobOfBlob: HeldBlobOfBlob,
   };
   return new Implementations(Object.values(classes));
 }

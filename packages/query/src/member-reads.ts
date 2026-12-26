@@ -16,7 +16,6 @@ import {
 } from "@estoc/object";
 import { linkSchema } from "./blob-rows.ts";
 import type { Blobs, Rows } from "./collection.ts";
-import type { CollectionQuery } from "./collection-query.ts";
 import { type Grouping, refusalOfGroupRead, requireEachGroupGiven } from "./groups.ts";
 import { joinedRowSchema, leftJoinedRowSchema } from "./joins.ts";
 import { linkTo } from "./links.ts";
@@ -60,9 +59,6 @@ async function closureOf(member: Blob): Promise<Iterable<Blob>> {
   return object instanceof TaggedObject ? (await Closure.readFrom(object)).blobs.values() : [member];
 }
 
-const refusalOfStore = (query: CollectionQuery): Error =>
-  new Error(`${query.object.schema.title} are read of a store, and members alone are given here`);
-
 /**
  * why: asked of what the collection is declared of, before any member is read, so what the members and the
  * functions given do not give is refused whatever members there are.
@@ -73,8 +69,6 @@ function requireReadOfMembers(collection: Blobs, functions: FunctionTable): void
   const visit = ({ query }: Blobs | Grouping): void => {
     if (visited.has(query.object.link)) return;
     visited.add(query.object.link);
-    if (query.of === "heldBlobs" || query.of === "committedBlobs" || query.of === "committedRoots")
-      throw refusalOfStore(query);
     if (query.of === "rowsOfFunction") functions.functionNamed(query.name, query.rowSchema);
     query.dependencies.forEach(visit);
   };
@@ -122,10 +116,6 @@ export class MemberReads implements SnapshotReads {
   async #membersGivenBy(collection: Blobs, bindings: Bindings): Promise<Iterable<Blob>> {
     const { query } = collection;
     switch (query.of) {
-      case "heldBlobs":
-      case "committedBlobs":
-      case "committedRoots":
-        throw refusalOfStore(query);
       case "input":
         return Array.from(bindings.input.values(), (member) => memberOfType(member, query.memberType));
       case "closureOf": {

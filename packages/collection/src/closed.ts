@@ -14,6 +14,9 @@ import { Collection } from "./collection.ts";
  * of those blobs for its link.
  * must: each object that an implementation gives, as a root, among its blobs or for a link, reads its whole closure
  * through its own scope.
+ * why: `get` may give a blob for a link outside these blobs, which lets a snapshot or the result of a query answer
+ * from its source. The objects given read through scopes that may hold more than these blobs as well, so a `get` that
+ * gave nothing there would not keep a caller to them.
  */
 export interface Closed<C extends Collection<Blob>> extends Scope {
   readRoots(): Promise<C>;

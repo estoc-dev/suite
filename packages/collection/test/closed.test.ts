@@ -84,7 +84,7 @@ describe("the closed collection read of roots", () => {
     await expect(reading).rejects.toMatchObject({ link: text.link });
   });
 
-  it("is refused where a root reads no blob that it reaches, though another root reads that blob", async () => {
+  it("is refused when one root cannot read a reachable blob even though another root can", async () => {
     await expect(readClosedRoots(outerReadWithoutText, readInner)).rejects.toMatchObject({ link: text.link });
     await expect(readClosedRoots(readInner, outerReadWithoutText)).rejects.toMatchObject({ link: text.link });
   });

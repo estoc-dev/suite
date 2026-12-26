@@ -1,11 +1,37 @@
 import type { SchemaObject } from "@estoc/object";
-import { type Blobs, type CollectionQuery, isRows } from "@estoc/query";
+import { type Blobs, type CollectionQuery, isRows, type Rows } from "@estoc/query";
 import { quoted, type Sql, sql } from "@estoc/store/sqlite";
 
 export const fieldNamesOf = ({ fields }: SchemaObject): string[] => Object.keys(fields);
 
+/**
+ * why: a statement holds the fields of rows linked to beside a link for one step from rows, while the type of
+ * rows tells what a link leads to however many steps on. So rows read of a link that no fields are held beside,
+ * and what such rows are kept of or put together into, are held as their links alone.
+ */
+export function holdsFields(collection: Blobs): collection is Rows<SchemaObject> {
+  if (!isRows(collection)) return false;
+  const { query } = collection;
+  if (query.rowsKeptOf !== undefined) return holdsFields(query.rowsKeptOf);
+  switch (query.of) {
+    case "membersLinkedAt":
+      return rowsHeldBesideLinkAt(query.rows.query, query.field) !== undefined;
+    case "rowsUnion":
+      return query.rows.every(holdsFields);
+    case "rowsOfEachGroup":
+      return holdsFields(query.membersGiven);
+    default:
+      return true;
+  }
+}
+
+export function rowsHeldBesideLinkAt(rows: CollectionQuery, field: string): Rows<SchemaObject> | undefined {
+  const collectionLinked = rows.collectionLinkedAt(field);
+  return collectionLinked !== undefined && holdsFields(collectionLinked) ? collectionLinked : undefined;
+}
+
 export const rowSchemaOf = (collection: Blobs): SchemaObject | undefined =>
-  isRows(collection) ? collection.rowSchema : undefined;
+  holdsFields(collection) ? collection.rowSchema : undefined;
 
 export function fieldNamesOfMembers(collection: Blobs): string[] {
   const rowSchema = rowSchemaOf(collection);

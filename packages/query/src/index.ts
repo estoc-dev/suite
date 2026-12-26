@@ -15,7 +15,6 @@ export {
   isRows,
   type JoinedSides,
   type LinkedField,
-  type MemberLinkedBy,
   membersTold,
   type Objects,
   type OptionalField,
@@ -25,10 +24,10 @@ export {
   type TakenFields,
   type ValueComparedWith,
 } from "./collection.ts";
-export { memberTypeAt, readCollection } from "./collection-at.ts";
+export { readCollection, readMemberType } from "./collection-at.ts";
 export type { CollectionQuery } from "./collection-query.ts";
 export type { Grouping, RowsGroupedBy, RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
-export { isGrouping } from "./groups.ts";
+export { isGrouping, requireEachGroupGiven } from "./groups.ts";
 export type { CommittedBlobs, CommittedRoots, HeldBlobs } from "./held-blobs.ts";
 export {
   committedBlobs,

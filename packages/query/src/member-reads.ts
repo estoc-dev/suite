@@ -16,10 +16,12 @@ import {
 } from "@estoc/object";
 import { linkSchema } from "./blob-rows.ts";
 import type { Blobs, Rows } from "./collection.ts";
+import type { CollectionQuery } from "./collection-query.ts";
+import { type Grouping, refusalOfGroupRead, requireEachGroupGiven } from "./groups.ts";
 import { joinedRowSchema, leftJoinedRowSchema } from "./joins.ts";
 import { linkTo } from "./links.ts";
 import { type MemberType, ObjectType, RowType } from "./member-type.ts";
-import { FunctionTable, type NamedFunction } from "./named-function.ts";
+import { FunctionTable } from "./named-function.ts";
 import { orderedRowSchema } from "./ordering.ts";
 import type { SnapshotReads } from "./queryable.ts";
 import type { TakenField } from "./taken-fields.ts";
@@ -58,15 +60,24 @@ async function closureOf(member: Blob): Promise<Iterable<Blob>> {
   return object instanceof TaggedObject ? (await Closure.readFrom(object)).blobs.values() : [member];
 }
 
-/** why: a function that throws on an object gives no rows of it, also where it gave some before it threw. */
-async function rowsGivenBy(namedFunction: NamedFunction<SchemaObject>, closure: Closure): Promise<Blob[]> {
-  const rows: Blob[] = [];
-  try {
-    for await (const row of namedFunction.rowsOfClosure(closure)) rows.push(row);
-  } catch {
-    return [];
-  }
-  return rows;
+const refusalOfStore = (query: CollectionQuery): Error =>
+  new Error(`${query.object.schema.title} are read of a store, and members alone are given here`);
+
+/**
+ * why: asked of what the collection is declared of, before any member is read, so what members alone do not
+ * give is refused whatever members there are.
+ */
+function requireReadOfMembers(collection: Blobs): void {
+  requireEachGroupGiven(collection);
+  const visited = new Set<Link<unknown>>();
+  const visit = ({ query }: Blobs | Grouping): void => {
+    if (visited.has(query.object.link)) return;
+    visited.add(query.object.link);
+    if (query.of === "heldBlobs" || query.of === "committedBlobs" || query.of === "committedRoots")
+      throw refusalOfStore(query);
+    query.dependencies.forEach(visit);
+  };
+  visit(collection);
 }
 
 /**
@@ -85,6 +96,7 @@ export class MemberReads implements SnapshotReads {
   }
 
   async membersOf(collection: Blobs): Promise<Blob[]> {
+    requireReadOfMembers(collection);
     return [...(await this.#membersOf(collection, { input: this.#input, rowsOfGroups: new Map() })).values()];
   }
 
@@ -112,7 +124,7 @@ export class MemberReads implements SnapshotReads {
       case "heldBlobs":
       case "committedBlobs":
       case "committedRoots":
-        throw new Error(`${query.object.schema.title} are read of a store, and members alone are given here`);
+        throw refusalOfStore(query);
       case "input":
         return Array.from(bindings.input.values(), (member) => memberOfType(member, query.memberType));
       case "closureOf": {
@@ -137,7 +149,7 @@ export class MemberReads implements SnapshotReads {
         for (const member of (await this.#membersOf(query.collection, bindings)).values()) {
           const object = checkObject(member);
           if (object instanceof TaggedObject)
-            given.push(...(await rowsGivenBy(namedFunction, await Closure.readFrom(object))));
+            given.push(...(await namedFunction.rowsGivenOf(await Closure.readFrom(object))));
         }
         return given;
       }
@@ -173,12 +185,8 @@ export class MemberReads implements SnapshotReads {
         return given;
       }
       case "rowsOfGroup": {
-        const { rows, object } = query.grouping.query;
-        const rowsOfGroup = bindings.rowsOfGroups.get(object.link);
-        if (rowsOfGroup === undefined)
-          throw new Error(
-            `the rows of a group of ${rows.rowSchema.title} are read outside what is given of each group`,
-          );
+        const rowsOfGroup = bindings.rowsOfGroups.get(query.grouping.query.object.link);
+        if (rowsOfGroup === undefined) throw refusalOfGroupRead(query.grouping);
         return rowsOfGroup.values();
       }
       case "rowsTaking": {

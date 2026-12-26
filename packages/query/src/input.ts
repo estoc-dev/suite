@@ -59,10 +59,16 @@ class ClosureOf extends CollectionDerivation<typeof ClosureOf.schema> {
   }
 }
 
-/** why: what the collection bound reads of its input is read of `input` and not of the input left, so `input` alone is followed. */
+/**
+ * - why: what the collection bound reads of its input is read of `input` and not of the input left, so `input` alone
+ *   is followed.
+ * - why: the rows of a group are given where the rows of each group are, of the input read there, so what reads
+ *   them elsewhere reads them of no input.
+ */
 function typesReadOfInput(dependency: Blobs | Grouping): MemberType[] {
   const { query } = dependency;
   if (query.of === "input") return [query.memberType];
+  if (query.of === "rowsOfGroup") return [];
   const read = query.of === "membersBoundTo" ? [query.input] : query.dependencies;
   return read.flatMap(typesReadOfInput);
 }

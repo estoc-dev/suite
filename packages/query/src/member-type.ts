@@ -29,16 +29,14 @@ export const memberTypeSchemas = {
  * - why: tells how a member and what it links to are read, link after link, and not which members there are or
  *   whether each reads its closure, which those that give the members answer for.
  * - why: an object, as what declares an input writes the type it takes and reads it back.
- * - must: make one of members that are all of it, as a queryable reads a member as its type tells and checks no
- *   member against it.
  */
 export abstract class MemberType<out M extends Blob = Blob> {
   declare readonly [memberOfType]: M;
   abstract readonly object: DataObject;
 
-  /** why: none where nothing is told of the field, and what a member links to there is then read as a blob. */
-  typeLinkedAt(_field: string): MemberType | undefined {
-    return undefined;
+  /** why: a blob where nothing more is told of the field, as a stranger writes an object that links anywhere under any field. */
+  typeLinkedAt(_field: string): MemberType {
+    return blobType;
   }
 
   abstract fits(wanted: MemberType): boolean;
@@ -64,9 +62,24 @@ export const blobType: MemberType<Blob> = new BlobType();
 
 export const objectType: MemberType<TaggedObject> = new ObjectType();
 
+function typesLinkedBy(
+  rowSchema: SchemaObject,
+  linkedTypes: Iterable<readonly [field: string, type: MemberType]>,
+): Map<string, MemberType> {
+  const typesLinked = new Map<string, MemberType>();
+  for (const [field, type] of linkedTypes) {
+    requireFieldHoldingLinks(rowSchema, field);
+    const typeTold = typesLinked.get(field);
+    if (typeTold !== undefined && typeTold.object.link !== type.object.link)
+      throw new Error(`a row of ${rowSchema.title} is told to link to members of two types under ${field}`);
+    typesLinked.set(field, type);
+  }
+  return typesLinked;
+}
+
 /**
- * why: a link told to lead to blobs is held apart from one that nothing is told of, though both are read alike,
- * as `collectionLinkedAt` gives the collection of a link that is told of and refuses one that is not.
+ * why: a link told to lead to blobs is left out, as one that nothing is told of leads to blobs as well, so a type
+ * is written as one object however it is told.
  */
 export class RowType<S extends SchemaObject = SchemaObject> extends MemberType<DataObject<S>> {
   readonly rowSchema: S;
@@ -76,8 +89,9 @@ export class RowType<S extends SchemaObject = SchemaObject> extends MemberType<D
   constructor(rowSchema: S, linkedTypes: Iterable<readonly [field: string, type: MemberType]>) {
     super();
     this.rowSchema = rowSchema;
-    this.linkedTypes = new Map(linkedTypes);
-    for (const field of this.linkedTypes.keys()) requireFieldHoldingLinks(rowSchema, field);
+    this.linkedTypes = new Map(
+      [...typesLinkedBy(rowSchema, linkedTypes)].filter(([, type]) => !(type instanceof BlobType)),
+    );
     this.object = encodeObject(memberTypeSchemas.row, {
       rowSchema: linkTo(rowSchema),
       links: setOf(
@@ -88,14 +102,14 @@ export class RowType<S extends SchemaObject = SchemaObject> extends MemberType<D
     });
   }
 
-  override typeLinkedAt(field: string): MemberType | undefined {
-    return this.linkedTypes.get(field);
+  override typeLinkedAt(field: string): MemberType {
+    return this.linkedTypes.get(field) ?? blobType;
   }
 
   fits(wanted: MemberType): boolean {
     if (!(wanted instanceof RowType)) return true;
     if (wanted.rowSchema.link !== this.rowSchema.link) return false;
-    return [...wanted.linkedTypes].every(([field, type]) => (this.typeLinkedAt(field) ?? blobType).fits(type));
+    return [...wanted.linkedTypes].every(([field, type]) => this.typeLinkedAt(field).fits(type));
   }
 }
 
@@ -105,10 +119,7 @@ function typeCommonToBoth(one: MemberType, other: MemberType): MemberType {
     return objectType;
   return new RowType(
     one.rowSchema,
-    [...one.linkedTypes].flatMap(([field, type]) => {
-      const otherType = other.typeLinkedAt(field);
-      return otherType === undefined ? [] : [[field, typeCommonToBoth(type, otherType)] as const];
-    }),
+    Array.from(one.linkedTypes, ([field, type]) => [field, typeCommonToBoth(type, other.typeLinkedAt(field))] as const),
   );
 }
 
@@ -139,11 +150,12 @@ export class LinkedTypes<S extends SchemaObject> {
   }
 }
 
-/**
- * must: tell of each link that the schema types as leading to rows what those rows are, as the types take the
- * schema at its word, and a link left out here is read as one to a blob.
- */
 export const rowType = <S extends SchemaObject>(
   rowSchema: S,
   linkedTypesOf: (links: LinkedTypes<S>) => readonly (readonly [string, MemberType])[] = () => [],
 ): RowType<S> => new RowType(rowSchema, linkedTypesOf(new LinkedTypes()));
+
+export function membersOfTypeTold(memberType: MemberType): string {
+  if (memberType instanceof RowType) return `rows of ${memberType.rowSchema.title}`;
+  return memberType instanceof ObjectType ? "objects" : "blobs";
+}

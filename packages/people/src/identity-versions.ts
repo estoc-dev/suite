@@ -50,7 +50,7 @@ export const currentIdentityVersions: Rows<typeof identityVersionSchema> = ident
     versions
       .orderedBy(...currentVersionFirst)
       .rowsWithin("index", 0, 1)
-      .collectionLinkedAt("row"),
+      .collectionLinkedAt("row", versions.memberType),
   );
 
 export function identityVersionOf({ identity, object }: SignedIdentity): IdentityVersionData {

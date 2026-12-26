@@ -27,8 +27,6 @@ export type ValueComparedWith<T> = T extends Reference<unknown> ? Link<unknown> 
 
 export type LinkedField<F extends FieldValues> = FieldGiving<F, Reference<unknown>>;
 
-export type MemberLinkedBy<T> = T extends Reference<infer M extends Blob> ? M : never;
-
 export type FieldGiving<F extends FieldValues, T> = {
   [M in keyof F & string]: [F[M]] extends [T] ? M : never;
 }[keyof F & string];

@@ -53,7 +53,9 @@ const latestMoments = notes.groupedBy("thread").rowsOfEachGroup((group) =>
 
 const firstAtEachTime = latestOfEachThread
   .groupedBy("at")
-  .rowsOfEachGroup((group) => group.orderedBy(ascending("thread")).rowsWithin("index", 0, 1).collectionLinkedAt("row"));
+  .rowsOfEachGroup((group) =>
+    group.orderedBy(ascending("thread")).rowsWithin("index", 0, 1).collectionLinkedAt("row", group.memberType),
+  );
 
 const linksOf = (rows: readonly DataObject[]) => rows.map(({ link }) => link).toSorted();
 
@@ -83,7 +85,7 @@ describe("the rows read at a snapshot", pastReadingEachCollectionAtEachSnapshot,
       group
         .groupedBy("at")
         .rowsOfEachGroup((within) =>
-          within.orderedBy(descending("at")).rowsWithin("index", 0, 1).collectionLinkedAt("row"),
+          within.orderedBy(descending("at")).rowsWithin("index", 0, 1).collectionLinkedAt("row", within.memberType),
         ),
     );
   const moments = notes.rowsTaking(moment, (taking) => [taking.field("at", "at")]);

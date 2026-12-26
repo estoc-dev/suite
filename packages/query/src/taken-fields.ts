@@ -1,11 +1,11 @@
 import { type DataObject, encodeObject, type Field, type SchemaObject, typeNameOf } from "@estoc/object";
 import { link, schema, set, string } from "@estoc/schema";
-import { Blobs, collectionLike, collectionOfType, Rows } from "./collection.ts";
+import { type Blobs, collectionOfType, Rows } from "./collection.ts";
 import { rowsAt, schemaAt, type VariantOf, valuesAt, variantAt } from "./collection-at.ts";
 import { CollectionDerivation } from "./collection-derivation.ts";
 import { linkSetOf, linkTo } from "./links.ts";
-import { blobType, type MemberType, RowType } from "./member-type.ts";
-import { fieldOf, requireFieldIn, requireLinkAt } from "./row-fields.ts";
+import { type MemberType, membersOfTypeTold, RowType } from "./member-type.ts";
+import { fieldOf, holdsLinks, requireFieldIn, requireLinkAt } from "./row-fields.ts";
 
 const takenFieldSchemas = {
   field: schema("Taken Field", { rowField: string(), name: string() }),
@@ -15,14 +15,14 @@ const takenFieldSchemas = {
 
 export type TakenField = VariantOf<typeof takenFieldSchemas>;
 
-function typeLinkedThrough(typeRead: MemberType, takenField: TakenField): MemberType | undefined {
+function typeLinkedThrough(typeRead: MemberType, takenField: TakenField): MemberType {
   switch (takenField.of) {
     case "link":
       return typeRead;
     case "field":
       return typeRead.typeLinkedAt(takenField.object.data.name);
     case "fieldAt":
-      return typeRead.typeLinkedAt(takenField.object.data.link)?.typeLinkedAt(takenField.object.data.name);
+      return typeRead.typeLinkedAt(takenField.object.data.link).typeLinkedAt(takenField.object.data.name);
   }
 }
 
@@ -99,8 +99,10 @@ class RowsTaking<S extends SchemaObject = SchemaObject> extends CollectionDeriva
     this.memberType = new RowType(
       rowSchema,
       takenOnce.flatMap((takenField) => {
-        const typeLinked = typeLinkedThrough(rows.query.memberType, takenField);
-        return typeLinked === undefined ? [] : [[takenField.object.data.rowField, typeLinked] as const];
+        const { rowField } = takenField.object.data;
+        return holdsLinks(fieldOf(rowSchema, rowField))
+          ? [[rowField, typeLinkedThrough(rows.query.memberType, takenField)] as const]
+          : [];
       }),
     );
     this.object = encodeObject(RowsTaking.schema, {
@@ -165,7 +167,7 @@ class MembersLinkedAt<S extends SchemaObject = SchemaObject> extends CollectionD
     super([rows]);
     this.rows = rows;
     this.field = field;
-    this.memberType = rows.query.memberType.typeLinkedAt(field) ?? blobType;
+    this.memberType = rows.query.memberType.typeLinkedAt(field);
     this.object = encodeObject(MembersLinkedAt.schema, { rows: linkTo(rows.query.object), field });
   }
 
@@ -183,24 +185,19 @@ export const rowsTaking = <S extends SchemaObject, T extends SchemaObject>(
 ): Rows<T> => new Rows(new RowsTaking(rows, rowSchema, taken.map(takenFieldOf)), rowSchema);
 
 /**
- * why: of the class of the collection whose fields a table holds beside the link, and blobs where it holds none,
- * as a table reads the members linked to as that class, whatever the type of the rows tells further on.
+ * why: of the class that the type of the rows tells under the field and not of what the schema says of it, as a
+ * stranger writes an object that links anywhere under any field.
  */
 export function membersLinkedAt<S extends SchemaObject>(rows: Rows<S>, field: string): Blobs {
   const query = new MembersLinkedAt(rows, field);
-  const collectionLinked = rows.query.collectionLinkedAt(field);
-  return collectionLinked === undefined ? new Blobs(query) : collectionLike(collectionLinked, query);
+  return collectionOfType(query.memberType, query);
 }
 
-/**
- * why: of the type that the rows tell under the field and not of the schema of the field, as a stranger
- * writes an object that links anywhere under any field.
- */
-export function linkedCollectionAt<S extends SchemaObject>(rows: Rows<S>, field: string): Blobs {
-  if (rows.query.memberType.typeLinkedAt(field) === undefined)
+export function linkedCollectionAt<S extends SchemaObject>(rows: Rows<S>, field: string, type: MemberType): Blobs {
+  const collection = membersLinkedAt(rows, field);
+  if (!collection.query.memberType.fits(type))
     throw new Error(
-      `nothing tells which rows a row of ${rows.rowSchema.title} links to under ${field}, and a row that a stranger wrote may link to any blob there`,
+      `nothing tells that a row of ${rows.rowSchema.title} links to ${membersOfTypeTold(type)} under ${field}, and a row that a stranger wrote may link to any blob there`,
     );
-  const query = new MembersLinkedAt(rows, field);
-  return collectionOfType(query.memberType, query);
+  return collection;
 }

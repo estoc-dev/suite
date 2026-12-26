@@ -1,4 +1,4 @@
-import { type Blob, type DataObject, Reference, type TaggedObject } from "@estoc/object";
+import { type Blob, type DataObject, encodeObject, Reference, setOf, type TaggedObject } from "@estoc/object";
 import { array, integer, link, optional, schema } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
@@ -11,15 +11,16 @@ import {
   joinedRowSchema,
   type MemberType,
   membersTold,
-  memberTypeAt,
   NamedFunction,
   type Objects,
   objectType,
   type Rows,
   RowType,
   readCollection,
+  readMemberType,
   rowType,
 } from "../src/index.ts";
+import { linkedTypeSchema, memberTypeSchemas } from "../src/member-type.ts";
 
 const parcel = schema("Parcel", {
   at: integer(),
@@ -36,10 +37,10 @@ const receipts = heldBlobs.rowsOf(receipt);
 const receiptsOfParcels = receipts.rowsJoinedAt("parcel", parcels);
 const moment = schema("Moment", { at: integer() });
 
-const typeLinkOf = (memberType: MemberType | undefined) => memberType?.object.link;
+const typeLinkOf = (memberType: MemberType) => memberType.object.link;
 
 const typeLinkedAt = (collection: Blobs, ...fields: readonly string[]) =>
-  typeLinkOf(fields.reduce<MemberType | undefined>((type, field) => type?.typeLinkedAt(field), collection.memberType));
+  typeLinkOf(fields.reduce<MemberType>((type, field) => type.typeLinkedAt(field), collection.memberType));
 
 const declaredBy = ({ query }: Blobs) => ({ schema: query.object.schema.title, data: query.object.data });
 
@@ -74,14 +75,15 @@ describe("the type of the members of a collection", () => {
     expect(typeLinkedAt(parcels.objectRows(), "object")).toBe(ofParcels);
   });
 
-  it("tells nothing of a link that is read of bytes, given by a function, or reached through the links of an object", () => {
+  it("tells a link that is read of bytes, given by a function, or reached through the links of an object to lead to blobs", () => {
     const receiptsOfObject = new NamedFunction(crypto.randomUUID(), "receipts", receipt, () => []);
-    expect(typeLinkedAt(receipts, "parcel")).toBeUndefined();
-    expect(typeLinkedAt(heldBlobs.rowsOfFunction(receiptsOfObject), "parcel")).toBeUndefined();
-    expect(typeLinkedAt(receipts.rowsJoinedAtLinksOf("parcel"), "right")).toBeUndefined();
-    expect(typeLinkedAt(receipts.rowsJoinedAtClosureOf("parcel"), "right")).toBeUndefined();
-    expect(typeLinkedAt(parcels.rowsUnnestedAt("others"), "item")).toBeUndefined();
-    expect(typeLinkedAt(heldObjects.objectRows(), "schema")).toBeUndefined();
+    const ofBlobs = typeLinkOf(blobType);
+    expect(typeLinkedAt(receipts, "parcel")).toBe(ofBlobs);
+    expect(typeLinkedAt(heldBlobs.rowsOfFunction(receiptsOfObject), "parcel")).toBe(ofBlobs);
+    expect(typeLinkedAt(receipts.rowsJoinedAtLinksOf("parcel"), "right")).toBe(ofBlobs);
+    expect(typeLinkedAt(receipts.rowsJoinedAtClosureOf("parcel"), "right")).toBe(ofBlobs);
+    expect(typeLinkedAt(parcels.rowsUnnestedAt("others"), "item")).toBe(ofBlobs);
+    expect(typeLinkedAt(heldObjects.objectRows(), "schema")).toBe(ofBlobs);
   });
 
   it("is that of the rows kept, and of what is given of each group", () => {
@@ -89,7 +91,7 @@ describe("the type of the members of a collection", () => {
     for (const kept of [
       receiptsOfParcels.rowsWhere("right", parcel.link),
       receiptsOfParcels.groupedBy("left").rowsOfEachGroup((group) => group),
-      receiptsOfParcels.linkRows().collectionLinkedAt("link"),
+      receiptsOfParcels.linkRows().collectionLinkedAt("link", receiptsOfParcels.memberType),
     ])
       expect(typeLinkOf(kept.memberType)).toBe(ofJoined);
   });
@@ -126,17 +128,22 @@ describe("the type of the members of a collection", () => {
   it("gives a field of the rows a link leads to however many links the rows were read through", () => {
     const takingAtOfLeft = (joinedRows: typeof receiptsOfParcels) =>
       joinedRows.rowsTaking(moment, (taking) => [taking.fieldAt("at", "left", "at")]);
-    const readBack = receiptsOfParcels.linkRows().collectionLinkedAt("link");
+    const readBack = receiptsOfParcels.linkRows().collectionLinkedAt("link", receiptsOfParcels.memberType);
     const givenAgain = receiptsOfParcels.groupedBy("left").rowsOfEachGroup((group) => group);
     expect(takingAtOfLeft(readBack).rowSchema).toBe(moment);
     expect(takingAtOfLeft(givenAgain).rowSchema).toBe(moment);
-    expect(givenAgain.collectionLinkedAt("left").rowSchema).toBe(receipt);
-    expect(givenAgain.linkRows().collectionLinkedAt("link").collectionLinkedAt("right").rowSchema).toBe(parcel);
+    expect(givenAgain.collectionLinkedAt("left", receipts.memberType).rowSchema).toBe(receipt);
+    expect(
+      givenAgain
+        .linkRows()
+        .collectionLinkedAt("link", givenAgain.memberType)
+        .collectionLinkedAt("right", parcels.memberType).rowSchema,
+    ).toBe(parcel);
   });
 
   it("is, of rows read back through the rows that link to each, the type and the class of those rows", () => {
     for (const collection of [heldBlobs, heldObjects, parcels, receiptsOfParcels]) {
-      const readBack = collection.linkRows().collectionLinkedAt("link");
+      const readBack = collection.linkRows().blobsLinkedAt("link");
       expect(typeLinkOf(readBack.memberType)).toBe(typeLinkOf(collection.memberType));
       expect(membersTold(readBack)).toBe(membersTold(collection));
     }
@@ -148,7 +155,7 @@ describe("the type of the members of a collection", () => {
     expect(typeLinkedAt(linkRowsOf(parcels).union(linkRowsOf(heldBlobs)), "link")).toBe(typeLinkOf(blobType));
     const reached = receiptsOfParcels.union(receipts.rowsJoinedAtClosureOf("parcel"));
     expect(typeLinkedAt(reached, "left")).toBe(typeLinkOf(receipts.memberType));
-    expect(typeLinkedAt(reached, "right")).toBeUndefined();
+    expect(typeLinkedAt(reached, "right")).toBe(typeLinkOf(blobType));
     expect(heldObjects.union(parcels).memberType).toBe(objectType);
     expect(heldBlobs.union(parcels).memberType).toBe(blobType);
   });
@@ -178,7 +185,7 @@ describe("the type of the members of a collection", () => {
     const told = rowType(parcel, (links) => [
       links.at("to", objectType),
       links.at("from", parcels.memberType),
-      links.at("others", blobType),
+      links.at("others", objectType),
     ]);
     expect([...told.linkedTypes.keys()]).toEqual(["to", "from", "others"]);
     expectTypeOf(told).toExtend<MemberType<Parcel>>();
@@ -190,16 +197,52 @@ describe("the type of the members of a collection", () => {
     rowType(receipt, (links) => [links.at("parcel", objectType)]);
   });
 
+  it("is written as one object whether a link is told to lead to blobs or is told nothing of", () => {
+    const toBlobs = rowType(parcel, (links) => [links.at("to", blobType)]);
+    expect(toBlobs.linkedTypes.size).toBe(0);
+    expect(typeLinkOf(toBlobs)).toBe(typeLinkOf(rowType(parcel)));
+    expect(toBlobs.typeLinkedAt("to")).toBe(blobType);
+  });
+
+  it("is told one type under a field, however often, and not two", () => {
+    const refusal = "a row of Parcel is told to link to members of two types under to";
+    expect(() => rowType(parcel, (links) => [links.at("to", objectType), links.at("to", parcels.memberType)])).toThrow(
+      refusal,
+    );
+    expect(() => rowType(parcel, (links) => [links.at("to", blobType), links.at("to", objectType)])).toThrow(refusal);
+    const toldTwice = rowType(parcel, (links) => [links.at("to", objectType), links.at("to", objectType)]);
+    expect(typeLinkOf(toldTwice)).toBe(typeLinkOf(rowType(parcel, (links) => [links.at("to", objectType)])));
+  });
+
+  it("is not read of an object that tells two types under a field, or a link to lead to blobs", async () => {
+    const linkedTypeOf = (field: string, type: MemberType) =>
+      Reference.fromBlob<unknown>(
+        encodeObject(linkedTypeSchema, { field, type: Reference.fromBlob<unknown>(type.object) }),
+      );
+    const writtenWith = (...links: readonly Reference<unknown>[]) =>
+      encodeObject(memberTypeSchemas.row, { rowSchema: Reference.fromBlob<unknown>(parcel), links: setOf(links) });
+    const ofTwoTypes = writtenWith(linkedTypeOf("to", objectType), linkedTypeOf("to", parcels.memberType));
+    await expect(readMemberType(ofTwoTypes)).rejects.toThrow(
+      "a row of Parcel is told to link to members of two types under to",
+    );
+    const toBlobs = writtenWith(linkedTypeOf("to", blobType));
+    await expect(readMemberType(toBlobs)).rejects.toThrow(
+      `a query is declared with a link to ${toBlobs.link}, which leads to no type of rows written as a type is`,
+    );
+    const toObjects = writtenWith(linkedTypeOf("to", objectType));
+    expect(typeLinkOf(await readMemberType(toObjects))).toBe(toObjects.link);
+  });
+
   it("is read back of its object, with the type that each link is told to lead to", async () => {
     const nested = receiptsOfParcels.orderedBy(ascending("left")).memberType;
     for (const memberType of [blobType, objectType, parcels.memberType, nested]) {
-      const readBack = await memberTypeAt(Reference.fromBlob(memberType.object));
+      const readBack = await readMemberType(memberType.object);
       expect(typeLinkOf(readBack)).toBe(typeLinkOf(memberType));
-      expect(typeLinkOf(readBack.typeLinkedAt("row")?.typeLinkedAt("right"))).toBe(
-        typeLinkOf(memberType.typeLinkedAt("row")?.typeLinkedAt("right")),
+      expect(typeLinkOf(readBack.typeLinkedAt("row").typeLinkedAt("right"))).toBe(
+        typeLinkOf(memberType.typeLinkedAt("row").typeLinkedAt("right")),
       );
     }
-    expect(await memberTypeAt(Reference.fromBlob(nested.object))).toMatchObject({
+    expect(await readMemberType(nested.object)).toMatchObject({
       rowSchema: { title: "Ordered Row" },
     });
   });

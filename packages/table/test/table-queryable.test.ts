@@ -272,21 +272,24 @@ describe("the rows a table queryable reads", () => {
     expect(tablesKeptOn(store)).toEqual([]);
   });
 
+  const givenAgain = pointersInOrder.groupedBy("index").rowsOfEachGroup((group) => group);
+  const linkedOfGivenAgain = givenAgain.collectionLinkedAt("row", pointers.memberType);
+  const heldAsLinks =
+    "rows of Pointer are read of a link that no table holds fields beside, so tables hold them as links alone and read no field of them";
+
   it("are refused where they read the fields of what rows link to, and no table holds those fields beside the link, and no table is made", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store, memoryDatabase());
     await hold(store, ...variedCards);
     const snapshot = await store.snapshot();
-    const givenAgain = pointersInOrder.groupedBy("index").rowsOfEachGroup((group) => group);
-    const readBack = pointersInOrder.linkRows().collectionLinkedAt("link");
+    const readBack = pointersInOrder.linkRows().collectionLinkedAt("link", pointersInOrder.memberType);
     const takingDestination = (rows: typeof pointersInOrder) =>
       rows.rowsTaking(pointer, (taking) => [taking.fieldAt("to", "row", "to")]);
     const notBesideLink = "whose fields no table holds beside that link, and tables do not read those";
     const refusedReads: readonly (readonly [Rows<SchemaObject>, string])[] = [
-      [
-        givenAgain.collectionLinkedAt("row"),
-        `rows of Pointer are read of what rows of Ordered Row link to under row, ${notBesideLink}`,
-      ],
+      [linkedOfGivenAgain.rowsWhere("to", here.link), heldAsLinks],
+      [linkedOfGivenAgain.orderedBy(), heldAsLinks],
+      [linkedOfGivenAgain.union(pointers).rowsWhere("to", here.link), heldAsLinks],
       [
         takingDestination(givenAgain),
         `rows of Pointer take a field of what rows of Ordered Row link to under row, ${notBesideLink}`,
@@ -300,9 +303,26 @@ describe("the rows a table queryable reads", () => {
       await expect(queryable.readsAt(snapshot).rowsOf(rows)).rejects.toThrow(refusal);
       await expect(queryable.readsAt(snapshot).rowCountOf(rows)).rejects.toThrow(refusal);
     }
+    await expect(queryable.readsAt(snapshot).rowsOf(linkedOfGivenAgain)).rejects.toThrow(heldAsLinks);
     expect(tablesKeptOn(store)).toEqual([]);
     expect(await queryable.readsAt(snapshot).rowCountOf(readBack)).toBe(1);
     expect(await queryable.readsAt(snapshot).rowCountOf(takingDestination(pointersInOrder))).toBe(1);
+  });
+
+  it("are read as their links alone where no table holds their fields beside the link they are read of", async () => {
+    const store = newStore();
+    await hold(store, ...variedCards);
+    const reads = new TableQueryable(store, memoryDatabase()).readsAt(await store.snapshot());
+    const blobsOfGivenAgain = givenAgain.blobsLinkedAt("row");
+    expect(blobsOfGivenAgain.query.object.link).toBe(linkedOfGivenAgain.query.object.link);
+    const linksOfGivenAgain = blobsOfGivenAgain.linkRows();
+    expect(await reads.rowCountOf(linkedOfGivenAgain)).toBe(1);
+    expect(await reads.rowCountOf(linksOfGivenAgain)).toBe(1);
+    expect(await reads.rowCountOf(linkedOfGivenAgain.union(pointers))).toBe(1);
+    expect(await reads.rowCountOf(linksOfGivenAgain.rowsJoinedAt("link", linkedOfGivenAgain))).toBe(1);
+    await expect(
+      reads.rowCountOf(linksOfGivenAgain.rowsJoinedAt("link", linkedOfGivenAgain.rowsWhere("to", here.link))),
+    ).rejects.toThrow(heldAsLinks);
   });
 
   it("are refused where they are read of an input, of its closure, or of what is bound to members, and no table is made", async () => {
@@ -316,7 +336,7 @@ describe("the rows a table queryable reads", () => {
       inputOf(blobType).rowsOf(card),
       cards.closure().rowsOf(card),
       cards.boundTo(heldBlobs),
-      cards.rowsJoinedAt("to", inputOf(blobType)).collectionLinkedAt("left"),
+      cards.rowsJoinedAt("to", inputOf(blobType)).collectionLinkedAt("left", cards.memberType),
     ]) {
       await expect(queryable.readsAt(snapshot).rowsOf(rows)).rejects.toThrow(refusal);
       await expect(queryable.readsAt(snapshot).rowCountOf(rows)).rejects.toThrow(refusal);

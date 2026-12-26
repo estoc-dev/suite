@@ -90,6 +90,29 @@ describe("a named function", () => {
       `a row of ${note.link} links to ${elsewhere.link}, which is not in its closure`,
     );
   });
+
+  it("gives rows that read what they link to of the closure, whatever the references it made read", async () => {
+    const pointer = schema("Pointer", { to: link() });
+    const pointing = new NamedFunction(crypto.randomUUID(), "pointing", pointer, (object) => [
+      { to: new Reference<unknown>(object.link, noBlobs) },
+    ]);
+    const rows = await rowsOf(pointing.rowsOfClosure(await closureOfNote()));
+    expect(await Promise.all(rows.map(async ({ data }) => (await data.to.read()).link))).toEqual([note.link]);
+    const closures = await Promise.all(rows.map((row) => Closure.readFrom(row)));
+    expect(closures.map(({ blobs }) => [...blobs.keys()].toSorted())).toEqual([
+      [...rows.map(({ link }) => link), pointer.link, note.link, text.link, schemaRoot.link].toSorted(),
+    ]);
+  });
+
+  it("gives no rows of an object that it throws on, though it gave some before it threw", async () => {
+    const throwing = new NamedFunction(crypto.randomUUID(), "throwing", text, function* () {
+      yield { text: "given" };
+      throw new Error("the function fails on this object");
+    });
+    expect(await throwing.rowsGivenOf(await closureOfNote())).toEqual([]);
+    const giving = new NamedFunction(crypto.randomUUID(), "giving", text, () => [{ text: "given" }]);
+    expect((await giving.rowsGivenOf(await closureOfNote())).map(({ data }) => data)).toEqual([{ text: "given" }]);
+  });
 });
 
 describe("a function table", () => {

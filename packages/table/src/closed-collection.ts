@@ -1,7 +1,7 @@
 import { type Blob, DecodedObject, type Link, schemaRoot } from "@estoc/object";
 import { type Blobs, type Grouping, isGrouping, isRows } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
-import { columnOf } from "./columns.ts";
+import { columnOf, holdsFields } from "./columns.ts";
 import { sqlBlobsOf, sqlLinksHeldIn } from "./object-functions.ts";
 
 const [linksReached, links] = [verbatim("linksReached"), verbatim("links")];
@@ -44,7 +44,9 @@ export class ClosedCollection<C extends Blobs = Blobs> {
   }
 
   get #blobsLinking(): readonly Sql[] {
-    return isRows(this.collection) ? [sqlBlobsOf(this.collection.rowSchema, this.rows), ...this.blobs] : this.blobs;
+    return holdsFields(this.collection)
+      ? [sqlBlobsOf(this.collection.rowSchema, this.rows), ...this.blobs]
+      : this.blobs;
   }
 
   /** why: a blob that the snapshot holds and a schema are not missing, as what reads the rows has their closures. */

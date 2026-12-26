@@ -59,10 +59,9 @@ class RowsUnnestedAt<S extends SchemaObject = SchemaObject> extends CollectionDe
     super([rows]);
     this.rows = rows;
     this.field = field;
-    const typeOfItems = rows.query.memberType.typeLinkedAt(field);
     this.memberType = new RowType(unnestedRowSchema(), [
       ["row", rows.query.memberType],
-      ...(typeOfItems === undefined ? [] : [["item", typeOfItems] as const]),
+      ["item", rows.query.memberType.typeLinkedAt(field)],
     ]);
     this.object = encodeObject(RowsUnnestedAt.schema, { rows: linkTo(rows.query.object), field });
   }

@@ -22,7 +22,7 @@ const honoredCardSchema = schema("Honored Card", {
  *   that are joined to a Mailbox there, which leaves out a Card that links to something else.
  */
 export function honoredCardsAmong(blobs: Blobs): Rows<typeof honoredCardSchema> {
-  return signaturesHonoredAsOfArrivalAmong(verifiedSignaturesOf(cardSchema, blobs))
+  const honoredCards = signaturesHonoredAsOfArrivalAmong(verifiedSignaturesOf(cardSchema, blobs))
     .rowsJoinedAt("object", heldBlobs.rowsOf(cardSchema))
     .rowsTaking(honoredCardSchema, (taking) => [
       taking.fieldAt("identifier", "left", "identifier"),
@@ -31,7 +31,8 @@ export function honoredCardsAmong(blobs: Blobs): Rows<typeof honoredCardSchema> 
       taking.fieldAt("name", "right", "name"),
       taking.fieldAt("mailbox", "right", "mailbox"),
       taking.fieldAt("at", "right", "at"),
-    ])
+    ]);
+  return honoredCards
     .rowsJoinedAt("mailbox", heldBlobs.rowsOf(mailboxSchema))
-    .collectionLinkedAt("left");
+    .collectionLinkedAt("left", honoredCards.memberType);
 }

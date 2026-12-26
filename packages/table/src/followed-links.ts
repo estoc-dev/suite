@@ -1,7 +1,8 @@
 import type { Link, SchemaObject } from "@estoc/object";
-import { type Blobs, type CollectionQuery, isRows, type Rows } from "@estoc/query";
+import type { Blobs, CollectionQuery, Rows } from "@estoc/query";
 import type { Sql } from "@estoc/store/sqlite";
 import type { ClosedCollection } from "./closed-collection.ts";
+import { holdsFields } from "./columns.ts";
 import { refusalOfInput, tellMembersGiven } from "./members-given.ts";
 import { fieldNamesTo } from "./taken-fields.ts";
 
@@ -30,7 +31,7 @@ export function followLinks(
     const step = JSON.stringify([link, ...path]);
     if (stepsTaken.has(step) || isHeld(collection)) return;
     stepsTaken.add(step);
-    const rowsAtEnd = path.length === 0 && isRows(collection) ? collection : undefined;
+    const rowsAtEnd = path.length === 0 && holdsFields(collection) ? collection : undefined;
     if (rowsAtEnd !== undefined && collection !== start) rowsReached.set(link, rowsAtEnd);
     const closedCollectionKept = closedCollectionKeptOf(collection);
     if (closedCollectionKept !== undefined) blobsKept.set(link, closedCollectionKept.blobs);

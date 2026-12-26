@@ -25,13 +25,14 @@ export class QueryableSnapshot {
   }
 
   async rowsInOrderOf<S extends SchemaObject>(orderedRows: Rows<OrderedRowSchema<S>>): Promise<DataObject<S>[]> {
-    if (orderedRows.query.ordering === undefined)
-      throw new Error(`${membersTold(orderedRows)} are not those of one ordering`);
-    const { rowSchema } = orderedRows.collectionLinkedAt("row");
+    const { ordering } = orderedRows.query;
+    if (ordering === undefined) throw new Error(`${membersTold(orderedRows)} are not those of one ordering`);
     const rowsInOrder = rowsInIndexOrder(await this.#reads.rowsOf(orderedRows));
-    return valuesAt(
+    const rowsOrdered = await valuesAt(
       rowsInOrder.map(({ data }) => data.row),
-      async (reference) => new DataObject(await readObject(reference), rowSchema),
+      async (reference) => new DataObject(await readObject(reference), ordering.rows.rowSchema),
     );
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the rows are of the schema of those that the ordering orders, which the types take for `S` or for a schema that fits it.
+    return rowsOrdered as DataObject<S>[];
   }
 }

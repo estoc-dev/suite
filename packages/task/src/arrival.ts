@@ -26,5 +26,5 @@ export const earliestArrivals: Rows<typeof arrivalSchema> = rootArrivals
   .union(rootArrivals)
   .groupedBy("object")
   .rowsOfEachGroup((arrivals) =>
-    arrivals.orderedBy(ascending("at")).rowsWithin("index", 0, 1).collectionLinkedAt("row"),
+    arrivals.orderedBy(ascending("at")).rowsWithin("index", 0, 1).collectionLinkedAt("row", arrivals.memberType),
   );

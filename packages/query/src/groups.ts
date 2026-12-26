@@ -126,6 +126,19 @@ class RowsOfEachGroup<S extends SchemaObject = SchemaObject> extends CollectionD
 
 export { RowsGroupedBy, RowsOfEachGroup, RowsOfGroup };
 
+export const refusalOfGroupRead = (grouping: Grouping): Error =>
+  new Error(
+    `the rows of a group of ${grouping.query.rows.rowSchema.title} are read outside what is given of each group`,
+  );
+
+/**
+ * why: asked of what a collection is declared of, before any of it is read, so a group that nothing gives the rows
+ * of is refused whatever rows there are to group.
+ */
+export function requireEachGroupGiven({ query }: Blobs): void {
+  for (const grouping of query.groupsRead) throw refusalOfGroupRead(grouping);
+}
+
 export const isGrouping = (dependency: Blobs | Grouping): dependency is Grouping => dependency instanceof Grouping;
 
 export const rowsGroupedBy = <S extends SchemaObject>(rows: Rows<S>, field: string): Grouping<S> =>

@@ -14,6 +14,7 @@ import {
   sql,
 } from "@estoc/store/sqlite";
 import { type ClosedCollection, collectSchemas } from "./closed-collection.ts";
+import { requireFieldsHeld } from "./collection-query.ts";
 import type { FilledTable } from "./filled-tables.ts";
 import { sqlRowsAndMissingBlobs } from "./missing-blobs.ts";
 import { type NodeTable, type StatementReading, tableOf } from "./node-tables.ts";
@@ -73,6 +74,7 @@ export class TablesBackend {
   }
 
   async rowsOf(rows: Rows<SchemaObject>, snapshot: Snapshot): Promise<RowsRead> {
+    requireFieldsHeld(rows);
     const blobsRead = await this.#read(rows, snapshot, (statement) =>
       this.#sqlReadingClosedCollection(statement, rows),
     );

@@ -1,18 +1,20 @@
-import type { Link } from "@estoc/object";
+import type { Link, SchemaObject } from "@estoc/object";
 import {
   type Blobs,
   type CollectionQuery,
   type Grouping,
   isGrouping,
   isRows,
-  type MembersLinkedAt,
   type MembersOf,
   membersTold,
+  type Rows,
   type RowsLeftJoinedWhere,
   type RowsOfEachGroup,
   type RowsTaking,
   type RowsUnion,
+  requireEachGroupGiven,
 } from "@estoc/query";
+import { holdsFields, rowsHeldBesideLinkAt } from "./columns.ts";
 import { isHeld } from "./followed-links.ts";
 import { refusalOfInput, tellMembersGiven } from "./members-given.ts";
 
@@ -31,7 +33,7 @@ function requireBlobsAmong(collection: Blobs, reading: string): void {
     );
   const told = `${reading} what ${membersTold(query.rows)} link to under ${query.field}`;
   throw new Error(
-    isRows(collection)
+    holdsFields(collection)
       ? `${told}, which are ${membersTold(collection)} not told to be blobs held, and tables do not read those`
       : `${told}, and nothing tells whether those are blobs or rows given of others, so tables do not read them`,
   );
@@ -83,24 +85,53 @@ function requireGroupsOfRightReadOnLeft({ left, right }: RowsLeftJoinedWhere, co
     );
 }
 
-/**
- * why: a table holds the fields of the rows linked to beside a link for one step from the rows, while the type of
- * the rows tells what a link leads to however many steps on, so what reads the fields further on is not read.
- */
-const refusalOfFieldsBeyond = (reading: string, rows: Blobs, link: string): Error =>
-  new Error(
-    `${reading} what ${membersTold(rows)} link to under ${link}, whose fields no table holds beside that link, and tables do not read those`,
-  );
-
 function requireFieldsBesideLinksTaken({ rows, taken }: RowsTaking, collection: Blobs): void {
-  for (const takenField of taken)
-    if (takenField.of === "fieldAt" && rows.query.collectionLinkedAt(takenField.object.data.link) === undefined)
-      throw refusalOfFieldsBeyond(`${membersTold(collection)} take a field of`, rows, takenField.object.data.link);
+  for (const takenField of taken) {
+    if (takenField.of !== "fieldAt") continue;
+    const { link } = takenField.object.data;
+    if (rowsHeldBesideLinkAt(rows.query, link) === undefined)
+      throw new Error(
+        `${membersTold(collection)} take a field of what ${membersTold(rows)} link to under ${link}, whose fields no table holds beside that link, and tables do not read those`,
+      );
+  }
 }
 
-function requireFieldsBesideLinkRead({ rows, field }: MembersLinkedAt, collection: Blobs): void {
-  if (isRows(collection) && rows.query.collectionLinkedAt(field) === undefined)
-    throw refusalOfFieldsBeyond(`${membersTold(collection)} are read of`, rows, field);
+function rowsWhoseFieldsAreReadBy({ query }: Blobs | Grouping): readonly Rows<SchemaObject>[] {
+  switch (query.of) {
+    case "rowsGroupedBy":
+    case "membersLinkedAt":
+    case "rowsOrderedBy":
+    case "rowsUnnestedAt":
+    case "rowsWhere":
+    case "rowsWithin":
+    case "rowsAtMost":
+    case "rowsLacking":
+      return [query.rows];
+    case "rowsTaking":
+      return query.taken.some((takenField) => takenField.of !== "link") ? [query.rows] : [];
+    case "rowsJoinedAt":
+    case "rowsJoinedAtLinksOf":
+    case "rowsJoinedAtClosureOf":
+      return [query.left];
+    case "rowsJoinedWhere":
+    case "rowsLeftJoinedWhere":
+      return [query.left, query.right];
+    default:
+      return [];
+  }
+}
+
+const refusalOfFieldsNotHeld = (rows: Rows<SchemaObject>): Error =>
+  new Error(
+    `${membersTold(rows)} are read of a link that no table holds fields beside, so tables hold them as links alone and read no field of them`,
+  );
+
+function requireFieldsHeldOfRowsRead(dependency: Blobs | Grouping): void {
+  for (const rows of rowsWhoseFieldsAreReadBy(dependency)) requireFieldsHeld(rows);
+}
+
+export function requireFieldsHeld(rows: Rows<SchemaObject>): void {
+  if (!holdsFields(rows)) throw refusalOfFieldsNotHeld(rows);
 }
 
 function requireStatementOf(collection: Blobs): void {
@@ -112,9 +143,6 @@ function requireStatementOf(collection: Blobs): void {
       throw refusalOfInput();
     case "rowsTaking":
       requireFieldsBesideLinksTaken(query, collection);
-      break;
-    case "membersLinkedAt":
-      requireFieldsBesideLinkRead(query, collection);
       break;
     case "membersOf":
       requireMembersGivenOfBlobs(query, collection);
@@ -139,18 +167,12 @@ function requireStatementOfEach(dependency: Blobs | Grouping, checked: Set<Link<
   const { object, dependencies } = dependency.query;
   if (checked.has(object.link)) return;
   checked.add(object.link);
+  requireFieldsHeldOfRowsRead(dependency);
   if (!isGrouping(dependency)) requireStatementOf(dependency);
   for (const each of dependencies) requireStatementOfEach(each, checked);
 }
 
-function requireEachGroupAtHand({ query }: Blobs): void {
-  for (const grouping of query.groupsRead)
-    throw new Error(
-      `the rows of a group of ${grouping.query.rows.rowSchema.title} are read outside what is given of each group`,
-    );
-}
-
 export function requireReadOfTables(collection: Blobs): void {
-  requireEachGroupAtHand(collection);
+  requireEachGroupGiven(collection);
   requireStatementOfEach(collection, new Set());
 }

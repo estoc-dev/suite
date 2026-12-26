@@ -15,12 +15,6 @@ function compareSequences<T>(one: Iterable<T>, other: Iterable<T>, compareItems:
 
 const compareNumbers = (one: number, other: number): number => one - other;
 
-/**
- * - why: the order is told of the values and of no way they are kept, so what keeps them otherwise is held to it:
- *   an integer by its size, false before true, a string by the bytes of its UTF-8, a link by its digest, bytes and
- *   the items of an array or a set one after another, where what the other begins with comes first.
- * - why: a value left out comes before any that is held.
- */
 export function compareValues(one: Value | undefined, other: Value | undefined): number {
   if (one === undefined || other === undefined) return Number(one !== undefined) - Number(other !== undefined);
   if (typeof one === "number" && typeof other === "number") return one - other;

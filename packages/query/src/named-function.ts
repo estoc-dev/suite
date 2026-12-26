@@ -1,11 +1,11 @@
 import {
   type Closure,
-  type DataObject,
+  DataObject,
   type DataOf,
   encodeObject,
   linksIn,
   type SchemaObject,
-  type TaggedObject,
+  TaggedObject,
 } from "@estoc/object";
 
 /** must: pick the name at random where the function is written, as `crypto.randomUUID()` gives one. */
@@ -46,8 +46,24 @@ export class NamedFunction<S extends SchemaObject> {
       for (const linked of linksIn(object.data))
         if (!closure.blobs.has(linked))
           throw new Error(`a row of ${closure.root.link} links to ${linked}, which is not in its closure`);
-      yield object;
+      // why: read of the closure and not of what the function made its references of, as the closure holds each
+      // blob that the row links to, whatever a reference to one reads.
+      yield new DataObject(new TaggedObject(object, closure), this.rows);
     }
+  }
+
+  /**
+   * why: an object that the function throws on gives no rows, and the others are read, since anyone can
+   * send an object that a function fails on.
+   */
+  async rowsGivenOf(closure: Closure): Promise<DataObject<S>[]> {
+    const rows: DataObject<S>[] = [];
+    try {
+      for await (const row of this.rowsOfClosure(closure)) rows.push(row);
+    } catch {
+      return [];
+    }
+    return rows;
   }
 }
 

@@ -3,7 +3,7 @@ import {
   type Implementation,
   Implementations,
   type Link,
-  type Reference,
+  Reference,
   readObject,
   SchemaObject,
   schemaRoot,
@@ -131,6 +131,10 @@ export async function schemaAt(reference: Reference<unknown>): Promise<SchemaObj
   return new SchemaObject(object);
 }
 
+export function readMemberType(memberType: TaggedObject): Promise<MemberType> {
+  return memberTypeAt(Reference.fromBlob(memberType));
+}
+
 export async function memberTypeAt(reference: Reference<unknown>): Promise<MemberType> {
   const told = await variantAt(reference, memberTypeSchemas);
   switch (told.of) {
@@ -144,7 +148,12 @@ export async function memberTypeAt(reference: Reference<unknown>): Promise<Membe
         const { data } = await objectAt(linkedType, linkedTypeSchema);
         return [data.field, await memberTypeAt(data.type)] as const;
       });
-      return new RowType(await schemaAt(rowSchema), linkedTypes);
+      const memberType = new RowType(await schemaAt(rowSchema), linkedTypes);
+      // why: a type is written as one object, so one written otherwise is not read as the type that it would
+      // be written as here, which is of another link.
+      if (memberType.object.link !== reference.link)
+        throw refusalOf(reference.link, "type of rows written as a type is");
+      return memberType;
     }
   }
 }

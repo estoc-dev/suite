@@ -51,6 +51,8 @@ Schemas are specified in [docs/schema.md](docs/schema.md).
   here.
 - `@estoc/schema`: the functions that the packages below write their
   schemas with.
+- `@estoc/collection`: a collection of blobs, and a closed one: its roots
+  with every blob that links lead to from them.
 - `@estoc/bundle`: blobs carried together in one file, with one object as
   the way in, as they travel between programs.
 - `@estoc/store`: the blobs that come to a user and those they write,

@@ -137,11 +137,10 @@ export function requireFieldsHeld(rows: Rows<SchemaObject>): void {
   if (!holdsFields(rows)) throw refusalOfFieldsNotHeld(rows);
 }
 
-/** why: the input of a table is the roots of its store, so a query that reads its input as other members reads none of them. */
 function requireRootsReadAsInput({ memberType }: Input, collection: Blobs): void {
   if (!committedRoots.query.memberType.fits(memberType))
     throw new Error(
-      `the input is read as ${membersTold(collection)}, which the roots of a store are not, so tables do not read it`,
+      `the input is read as ${membersTold(collection)} of a type that the roots of a store are not told to be of, so tables do not read it`,
     );
 }
 

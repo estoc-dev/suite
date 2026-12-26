@@ -343,7 +343,7 @@ describe("the rows a table queryable reads", () => {
     expect(await reads.rowCountOf(inputOf(blobType))).toBe(variedCards.length);
     expect(await reads.rowCountOf(inputOf(blobType).linkRows())).toBe(variedCards.length);
     await expect(reads.rowCountOf(inputOf(cards.memberType))).rejects.toThrow(
-      "the input is read as rows of Card, which the roots of a store are not, so tables do not read it",
+      "the input is read as rows of Card of a type that the roots of a store are not told to be of, so tables do not read it",
     );
     expect(tablesKeptOn(store)).toEqual([]);
   });
@@ -353,13 +353,13 @@ describe("the rows a table queryable reads", () => {
     const queryable = new TableQueryable(store, memoryDatabase());
     await hold(store, ...variedCards);
     const reads = queryable.readsAt(await store.snapshot());
-    const refusalOfClosure = "a closure other than that of the roots of a store is read of no table";
+    const refusalOfClosure = "tables read the closure of the roots of a store, and that of no other collection";
     for (const rows of [cards.closure().rowsOf(card), roots.rowsOf(card).closure().rowsOf(card)]) {
       await expect(reads.rowsOf(rows)).rejects.toThrow(refusalOfClosure);
       await expect(reads.rowCountOf(rows)).rejects.toThrow(refusalOfClosure);
     }
     await expect(reads.rowCountOf(cards.closure())).rejects.toThrow(refusalOfClosure);
-    const refusalOfBinding = "what is bound to other members than the roots of a store is read of no table";
+    const refusalOfBinding = "tables read a query of the roots of a store, and none that is bound to members";
     await expect(reads.rowsOf(cards.boundTo(committedRoots))).rejects.toThrow(refusalOfBinding);
     await expect(reads.rowCountOf(cards.boundTo(committedRoots))).rejects.toThrow(refusalOfBinding);
     expect(tablesKeptOn(store)).toEqual([]);

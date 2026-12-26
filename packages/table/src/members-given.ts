@@ -1,13 +1,11 @@
 import { isRows, type MembersOf } from "@estoc/query";
 import { holdsFields } from "./columns.ts";
 
-/** why: tables walk no closure, and the one they read is that of the roots of the store, which the store keeps. */
 export const refusalOfClosure = (): Error =>
-  new Error("a closure other than that of the roots of a store is read of no table");
+  new Error("tables read the closure of the roots of a store, and that of no other collection");
 
-/** why: a table is filled of the roots and the blobs of a store, and of no members that a query gives as an input. */
 export const refusalOfBinding = (): Error =>
-  new Error("what is bound to other members than the roots of a store is read of no table");
+  new Error("tables read a query of the roots of a store, and none that is bound to members");
 
 /**
  * - why: an object names one schema, so rows read as of their own schema are the same rows, and as of another none.

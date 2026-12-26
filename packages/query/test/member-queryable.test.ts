@@ -1,15 +1,18 @@
 import { type Blob, Closure, decodeBlob, encodeObject, type Link, Reference, schemaRoot } from "@estoc/object";
 import { integer, link, schema } from "@estoc/schema";
 import { BlobsBackend, type SqliteStore, Store } from "@estoc/store";
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
   committedBlobs,
+  committedRootSchema,
   committedRoots,
   heldBlobs,
+  inputOf,
   MemberQueryable,
   readCommittedRoots,
   roots,
+  rowType,
   type SnapshotReads,
 } from "../src/index.ts";
 import { describeRowsReadOf } from "./rows-read.ts";
@@ -59,9 +62,10 @@ describe("the roots of a snapshot, read as the input of a query", () => {
       ]),
     );
     const rowOfOuter = rows.find(({ data }) => data.root.link === outer.link);
-    const closure = await Closure.readFrom(rowOfOuter ?? outer);
+    assert.exists(rowOfOuter);
+    const closure = await Closure.readFrom(rowOfOuter);
     expect(sortedLinksOf(closure.blobs.values())).toEqual(
-      expect.arrayContaining([outer.link, inner.link, plain.link, pointer.link]),
+      sortedLinksOf([rowOfOuter, committedRootSchema, schemaRoot, outer, inner, plain, pointer]),
     );
   });
 
@@ -132,6 +136,25 @@ describe("two stores given the same roots, one after the other and the other way
     expect(new Map(await blobsTold(other)).get(outer.link)).toBe(2);
     expect(new Map(await blobsTold(one)).get(inner.link)).toBe(1);
     expect(new Map(await blobsTold(other)).get(inner.link)).toBe(1);
+  });
+});
+
+describe("a query that reads its input as more than the roots of a snapshot are told to be", () => {
+  const rootsOfCards = inputOf(rowType(committedRootSchema, (links) => [links.at("root", rowType(card))]));
+  const refusal = "a query is bound to members that are not of a type it reads its input as";
+
+  it("is refused, whether the snapshot holds a root or none", async () => {
+    for (const store of [await storeGiven(), await storeGiven([apart]), await storeGiven([outer])]) {
+      const reads = await readsOf(store);
+      await expect(reads.rowsOf(rootsOfCards)).rejects.toThrow(refusal);
+      await expect(reads.rowCountOf(rootsOfCards.collectionLinkedAt("root", rowType(card)))).rejects.toThrow(refusal);
+    }
+  });
+
+  it("is read where what it reads so is bound to members that are of that type", async () => {
+    const reads = await readsOf(await storeGiven([apart], [outer]));
+    expect(sortedLinksOf(await reads.rowsOf(inputOf(rowType(card)).boundTo(roots.rowsOf(card))))).toEqual([apart.link]);
+    expect(await reads.rowCountOf(inputOf(rowType(committedRootSchema)))).toBe(2);
   });
 });
 

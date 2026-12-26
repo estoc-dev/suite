@@ -73,7 +73,7 @@ function typesReadOfInput(dependency: Blobs | Grouping): MemberType[] {
   return read.flatMap(typesReadOfInput);
 }
 
-function requireInputFitting(collection: Blobs, input: Blobs): void {
+export function requireInputFitting(collection: Blobs, input: Blobs): void {
   for (const typeRead of typesReadOfInput(collection))
     if (!input.query.memberType.fits(typeRead))
       throw new Error("a query is bound to members that are not of a type it reads its input as");

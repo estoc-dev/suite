@@ -6,10 +6,8 @@ import { objectType, rowType } from "./member-type.ts";
 import { ascending } from "./ordering.ts";
 
 /**
- * - why: the input that a query of a store reads, so each collection below is declared of these rows, and a
- *   queryable is given the roots of a snapshot and no other members.
- * - why: made in a module that the modules of the collections and of the kinds do not load, as those load each
- *   other, and a collection made at the top of one of them may come before the class it is of.
+ * why: made in a module that the modules of the collections and of the kinds do not load, as those load each
+ * other, and a collection made at the top of one of them may come before the class it is of.
  */
 export const committedRoots: Rows<typeof committedRootSchema> = inputOf(
   rowType(committedRootSchema, (links) => [links.at("root", objectType)]),

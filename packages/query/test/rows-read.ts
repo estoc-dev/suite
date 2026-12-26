@@ -29,6 +29,7 @@ import { memoryDatabase } from "../../store/test/databases.ts";
 import {
   ascending,
   type Blobs,
+  blobType,
   committedBlobSchema,
   committedBlobs,
   committedRootSchema,
@@ -38,12 +39,14 @@ import {
   heldBlobs,
   type heldObjectSchema,
   heldObjects,
+  inputOf,
   joinedRowSchema,
   leftJoinedRowSchema,
   linkSchema,
   membersTold,
   NamedFunction,
   type OrderingField,
+  objectType,
   orderedRowSchema,
   type Queryable,
   QueryableSnapshot,
@@ -51,6 +54,7 @@ import {
   readCollection,
   roots,
   rowsInIndexOrder,
+  rowType,
   type SnapshotReads,
   unnestedRowSchema,
 } from "../src/index.ts";
@@ -891,6 +895,51 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       const rows = await queryable.readsAt(snapshot).rowsOf(parcels.blobsLinkedAt("to").blobRows());
 
       expect(rows.map(({ data }) => data)).toEqual([{ blob: toHere, size: here.bytes.length }]);
+    });
+  });
+
+  describe("the input of a query, read as blobs, as objects, and as rows whose links are not told", () => {
+    const inputs = [inputOf(blobType), inputOf(objectType), inputOf(rowType(committedRootSchema))];
+
+    async function readsOfOneRoot() {
+      const store = newStore();
+      const sent = parcelOf({ at: 1 });
+      await hold(store, sent);
+      const reads = queryableOn(store).readsAt(await store.snapshot());
+      const [rowOfRoot] = await reads.rowsOf(committedRoots);
+      assert.exists(rowOfRoot);
+      return { reads, sent, rowOfRoot };
+    }
+
+    it("is the rows of the roots committed, each read with its closure", async () => {
+      const { reads, rowOfRoot } = await readsOfOneRoot();
+      const closureOfRoot = (await Closure.readFrom(rowOfRoot)).blobs;
+      for (const input of inputs) {
+        const [linkRow, ...others] = await reads.rowsOf(input.linkRows());
+        assert.exists(linkRow);
+        expect(others).toEqual([]);
+        expect(linkRow.data.link.link).toBe(rowOfRoot.link);
+        const closure = (await Closure.readFrom(linkRow)).blobs;
+        expect([...closure.keys()].toSorted()).toEqual(
+          [linkRow.link, linkSchema().link, ...closureOfRoot.keys()].toSorted(),
+        );
+      }
+    });
+
+    it("is joined at what each row of a root links to, and at its closure", async () => {
+      const { reads, sent, rowOfRoot } = await readsOfOneRoot();
+      const closureOfRoot = (await Closure.readFrom(rowOfRoot)).blobs;
+      for (const input of inputs) {
+        const linkRows = input.linkRows();
+        const [linked, reached] = [
+          await reads.rowsOf(linkRows.rowsJoinedAtLinksOf("link")),
+          await reads.rowsOf(linkRows.rowsJoinedAtClosureOf("link")),
+        ];
+        expect(linked.map(({ data }) => data.right.link).toSorted()).toEqual(
+          [committedRootSchema.link, sent.link].toSorted(),
+        );
+        expect(reached.map(({ data }) => data.right.link).toSorted()).toEqual([...closureOfRoot.keys()].toSorted());
+      }
     });
   });
 

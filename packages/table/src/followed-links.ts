@@ -3,7 +3,7 @@ import type { Blobs, Rows } from "@estoc/query";
 import type { Sql } from "@estoc/store/sqlite";
 import type { ClosedCollection } from "./closed-collection.ts";
 import { holdsFields } from "./columns.ts";
-import { collectionKeptByStore } from "./kept-by-store.ts";
+import { collectionKeptByStore, rowsOfInputHeldAsLinks } from "./kept-by-store.ts";
 import { refusalOfBinding, refusalOfClosure, tellMembersGiven } from "./members-given.ts";
 import { fieldNamesTo } from "./taken-fields.ts";
 
@@ -95,8 +95,10 @@ function stepsFrom(start: Blobs, path: readonly string[]): Step[] {
     return collection === undefined ? [] : [{ collection, path: pathBeyond }];
   };
   switch (query.of) {
-    case "input":
-      return [];
+    case "input": {
+      const rows = rowsOfInputHeldAsLinks(start);
+      return rows === undefined ? [] : [{ collection: rows, path }];
+    }
     case "membersOf": {
       const { collection, memberFunction } = query;
       if (memberFunction.of === "heldObjectOfObject")

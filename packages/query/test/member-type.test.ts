@@ -5,6 +5,7 @@ import {
   ascending,
   type Blobs,
   blobType,
+  committedRoots,
   heldBlobs,
   heldObjects,
   inputOf,
@@ -325,12 +326,14 @@ describe("a collection bound to another", () => {
     const readAsTwoTypes = inputOf(blobType).union(inputOf(objectType).rowsOf(parcel));
     expect(() => readAsTwoTypes.boundTo(parcels)).not.toThrow();
     expect(() => readAsTwoTypes.boundTo(heldBlobs)).toThrow(refusal);
-    expect(() => receiptsOfParcels.boundTo(heldBlobs)).not.toThrow();
+    expect(() => receiptsOfParcels.boundTo(committedRoots)).not.toThrow();
+    expect(() => receiptsOfParcels.boundTo(heldBlobs)).toThrow(refusal);
   });
 
   it("is held, where it is bound again, to the types that the members it was bound to read their input as", () => {
     const refusal = "a query is bound to members that are not of a type it reads its input as";
-    const joinedOfInput = inputOf(objectType).rowsOf(receipt).rowsJoinedAt("parcel", parcels);
+    const objectsOfInput = inputOf(objectType);
+    const joinedOfInput = objectsOfInput.rowsOf(receipt).rowsJoinedAt("parcel", objectsOfInput.rowsOf(parcel));
     const bound = atsOfLeft.boundTo(joinedOfInput);
     expect(() => bound.boundTo(heldObjects)).not.toThrow();
     expect(() => bound.boundTo(heldBlobs)).toThrow(refusal);

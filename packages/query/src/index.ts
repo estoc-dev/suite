@@ -2,6 +2,7 @@ export {
   committedBlobOf,
   committedBlobSchema,
   committedRootSchema,
+  heldBlobSchema,
   type LinkRowSchema,
   linkSchema,
 } from "./blob-rows.ts";
@@ -28,7 +29,6 @@ export { readCollection, readMemberType } from "./collection-at.ts";
 export type { CollectionQuery } from "./collection-query.ts";
 export type { Grouping, RowsGroupedBy, RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
 export { isGrouping, requireEachGroupGiven } from "./groups.ts";
-export type { CommittedBlobs, CommittedRoots, HeldBlobs } from "./held-blobs.ts";
 export {
   committedBlobs,
   committedRoots,
@@ -50,12 +50,14 @@ export {
 } from "./joins.ts";
 export type { RowsAtMost, RowsLacking, RowsUnion, RowsWhere, RowsWithin } from "./kept-rows.ts";
 export {
+  type HeldBlobOfBlob,
   type HeldObjectOfObject,
   heldObjectSchema,
   type MemberFunction,
   type ObjectOfBlob,
   type RowOfSchema,
 } from "./member-functions.ts";
+export { MemberQueryable, readCommittedRoots } from "./member-queryable.ts";
 export { MemberReads } from "./member-reads.ts";
 export {
   blobType,

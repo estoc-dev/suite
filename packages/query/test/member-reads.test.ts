@@ -22,11 +22,8 @@ import {
   ascending,
   type Blobs,
   blobType,
-  committedBlobs,
-  committedRoots,
   descending,
   FunctionTable,
-  heldBlobs,
   inputOf,
   MemberReads,
   type MemberType,
@@ -512,19 +509,6 @@ describe("the rows read of members", () => {
     expect(linksOf(await membersRead(rows, anyBlobs.closure()))).toEqual(
       linksOf([linkedTo(near), linked, near, plain, pointer, schemaRoot]),
     );
-  });
-
-  it("are not read of what a store holds, as members alone are given", async () => {
-    for (const [collection, title] of [
-      [heldBlobs.rowsOf(card), "Held Blobs"],
-      [committedBlobs, "Committed Blobs"],
-      [committedRoots, "Committed Roots"],
-    ] as const)
-      await expect(membersRead(input, collection)).rejects.toThrow(
-        `${title} are read of a store, and members alone are given here`,
-      );
-    const givenOfEachGroup = cards.groupedBy("at").rowsOfEachGroup(() => heldBlobs.rowsOf(card));
-    await expect(membersRead([], givenOfEachGroup)).rejects.toThrow("Held Blobs are read of a store");
   });
 
   it("are not read of a member that is not of the type its input is read as", async () => {

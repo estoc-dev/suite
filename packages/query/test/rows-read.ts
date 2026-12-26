@@ -866,6 +866,34 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     });
   });
 
+  describe("the blobs of a collection, each beside its size and its type", () => {
+    it("are a row of Held Blob for each member, which holds its size and, under `schema`, the type of its bytes", async () => {
+      const store = newStore();
+      const sent = parcelOf({ at: 1 });
+      await hold(store, sent);
+      const [snapshot, queryable] = [await store.snapshot(), queryableOn(store)];
+      const rows = await queryable.readsAt(snapshot).rowsOf(heldBlobs.blobRows());
+      const rowOf = (blob: Blob) => rows.find(({ data }) => data.blob.link === blob.link)?.data;
+
+      expect(rows.map(({ data }) => data.blob.link).toSorted()).toEqual(await sortedLinksOfClosures([sent]));
+      expect(rowOf(sent)).toEqual({
+        blob: Reference.fromBlob(sent),
+        size: sent.bytes.length,
+        schema: Reference.fromBlob(parcel),
+      });
+      expect(rowOf(here)).toEqual({ blob: toHere, size: here.bytes.length });
+    });
+
+    it("are those of the blobs that rows link to, where they are read of those", async () => {
+      const store = newStore();
+      await hold(store, parcelOf({ at: 1 }), parcelOf({ at: 2 }));
+      const [snapshot, queryable] = [await store.snapshot(), queryableOn(store)];
+      const rows = await queryable.readsAt(snapshot).rowsOf(parcels.blobsLinkedAt("to").blobRows());
+
+      expect(rows.map(({ data }) => data)).toEqual([{ blob: toHere, size: here.bytes.length }]);
+    });
+  });
+
   describe("the members given of each member", () => {
     async function readsOfLinked() {
       const store = newStore();

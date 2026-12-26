@@ -2,7 +2,9 @@ import type { Link, SchemaObject } from "@estoc/object";
 import {
   type Blobs,
   type CollectionQuery,
+  committedRoots,
   type Grouping,
+  type Input,
   isGrouping,
   isRows,
   type MembersOf,
@@ -16,7 +18,8 @@ import {
 } from "@estoc/query";
 import { holdsFields, rowsHeldBesideLinkAt } from "./columns.ts";
 import { isHeld } from "./followed-links.ts";
-import { refusalOfInput, tellMembersGiven } from "./members-given.ts";
+import { collectionKeptByStore } from "./kept-by-store.ts";
+import { refusalOfBinding, refusalOfClosure, tellMembersGiven } from "./members-given.ts";
 
 const titleOf = (collection: Blobs): string =>
   isRows(collection) ? collection.rowSchema.title : membersTold(collection);
@@ -134,13 +137,24 @@ export function requireFieldsHeld(rows: Rows<SchemaObject>): void {
   if (!holdsFields(rows)) throw refusalOfFieldsNotHeld(rows);
 }
 
+/** why: the input of a table is the roots of its store, so a query that reads its input as other members reads none of them. */
+function requireRootsReadAsInput({ memberType }: Input, collection: Blobs): void {
+  if (!committedRoots.query.memberType.fits(memberType))
+    throw new Error(
+      `the input is read as ${membersTold(collection)}, which the roots of a store are not, so tables do not read it`,
+    );
+}
+
 function requireStatementOf(collection: Blobs): void {
   const { query } = collection;
   switch (query.of) {
     case "input":
+      requireRootsReadAsInput(query, collection);
+      break;
     case "closureOf":
+      throw refusalOfClosure();
     case "membersBoundTo":
-      throw refusalOfInput();
+      throw refusalOfBinding();
     case "rowsTaking":
       requireFieldsBesideLinksTaken(query, collection);
       break;
@@ -164,12 +178,13 @@ function requireStatementOf(collection: Blobs): void {
 }
 
 function requireStatementOfEach(dependency: Blobs | Grouping, checked: Set<Link<unknown>>): void {
-  const { object, dependencies } = dependency.query;
-  if (checked.has(object.link)) return;
-  checked.add(object.link);
+  const { link } = dependency.query.object;
+  if (checked.has(link)) return;
+  checked.add(link);
+  if (collectionKeptByStore(dependency) !== undefined) return;
   requireFieldsHeldOfRowsRead(dependency);
   if (!isGrouping(dependency)) requireStatementOf(dependency);
-  for (const each of dependencies) requireStatementOfEach(each, checked);
+  for (const each of dependency.query.dependencies) requireStatementOfEach(each, checked);
 }
 
 export function requireReadOfTables(collection: Blobs): void {

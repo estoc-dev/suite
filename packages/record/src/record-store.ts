@@ -1,5 +1,12 @@
 import { type Blob, DataObject, DecodedObject, decodeBlob, type Link, type Scope, TaggedObject } from "@estoc/object";
-import { type Batch, RefusedBatch, type Snapshot, type SqliteStore, type Store } from "@estoc/store";
+import {
+  type Batch,
+  type CommittedRoot,
+  RefusedBatch,
+  type Snapshot,
+  type SqliteStore,
+  type Store,
+} from "@estoc/store";
 import { readBytes, type Sql, type SqliteConnection, type SqliteValue, sql, verbatim } from "@estoc/store/sqlite";
 import { isRecord, recordOf, recordSchema } from "./record.ts";
 
@@ -47,6 +54,15 @@ class RecordSnapshot implements Snapshot {
     if (record !== undefined)
       throw new RefusedBatch(`${record.link} is a Record, which the store makes of a root and is not given`);
     return unheldBlobs;
+  }
+
+  async readRoots(): Promise<CommittedRoot[]> {
+    const statements: CommittedRoot[] = [];
+    for (const { link, revision } of await this.#snapshot.readRoots()) {
+      const root = await this.#snapshot.readObject(link);
+      if (isRecord(root)) statements.push({ link: new DataObject(root, recordSchema).data.object.link, revision });
+    }
+    return statements;
   }
 }
 

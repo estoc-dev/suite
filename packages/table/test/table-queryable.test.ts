@@ -14,6 +14,8 @@ import {
   ascending,
   blobType,
   committedBlobs,
+  committedRootSchema,
+  committedRoots,
   descending,
   FunctionTable,
   heldBlobs,
@@ -25,6 +27,7 @@ import {
   QueryableSnapshot,
   type Rows,
   roots,
+  rowType,
 } from "@estoc/query";
 import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
@@ -325,23 +328,40 @@ describe("the rows a table queryable reads", () => {
     ).rejects.toThrow(heldAsLinks);
   });
 
-  it("are refused where they are read of an input, of its closure, or of what is bound to members, and no table is made", async () => {
+  it("are read of the input where it is read as what the roots of the store are, and refused where it is read as other rows", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store, memoryDatabase());
     await hold(store, ...variedCards);
-    const snapshot = await store.snapshot();
-    const refusal = "the members of an input, their closure and what is bound to them are read of no table";
-    for (const rows of [
-      inputOf(cards.memberType),
-      inputOf(blobType).rowsOf(card),
-      cards.closure().rowsOf(card),
-      cards.boundTo(heldBlobs),
-      cards.rowsJoinedAt("to", inputOf(blobType)).collectionLinkedAt("left", cards.memberType),
-    ]) {
-      await expect(queryable.readsAt(snapshot).rowsOf(rows)).rejects.toThrow(refusal);
-      await expect(queryable.readsAt(snapshot).rowCountOf(rows)).rejects.toThrow(refusal);
+    const reads = queryable.readsAt(await store.snapshot());
+    const rootRows = await reads.rowsOf(committedRoots);
+    expect(rootRows.map(({ data }) => data.root.link).toSorted()).toEqual(
+      variedCards.map(({ link }) => link).toSorted(),
+    );
+    expect((await reads.rowsOf(inputOf(rowType(committedRootSchema)))).map(({ link }) => link).toSorted()).toEqual(
+      rootRows.map(({ link }) => link).toSorted(),
+    );
+    expect(await reads.rowCountOf(inputOf(blobType))).toBe(variedCards.length);
+    expect(await reads.rowCountOf(inputOf(blobType).linkRows())).toBe(variedCards.length);
+    await expect(reads.rowCountOf(inputOf(cards.memberType))).rejects.toThrow(
+      "the input is read as rows of Card, which the roots of a store are not, so tables do not read it",
+    );
+    expect(tablesKeptOn(store)).toEqual([]);
+  });
+
+  it("are refused where they are read of a closure other than that of the roots, or of what is bound to members, and no table is made", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store, memoryDatabase());
+    await hold(store, ...variedCards);
+    const reads = queryable.readsAt(await store.snapshot());
+    const refusalOfClosure = "a closure other than that of the roots of a store is read of no table";
+    for (const rows of [cards.closure().rowsOf(card), roots.rowsOf(card).closure().rowsOf(card)]) {
+      await expect(reads.rowsOf(rows)).rejects.toThrow(refusalOfClosure);
+      await expect(reads.rowCountOf(rows)).rejects.toThrow(refusalOfClosure);
     }
-    await expect(queryable.readsAt(snapshot).rowCountOf(cards.closure())).rejects.toThrow(refusal);
+    await expect(reads.rowCountOf(cards.closure())).rejects.toThrow(refusalOfClosure);
+    const refusalOfBinding = "what is bound to other members than the roots of a store is read of no table";
+    await expect(reads.rowsOf(cards.boundTo(committedRoots))).rejects.toThrow(refusalOfBinding);
+    await expect(reads.rowCountOf(cards.boundTo(committedRoots))).rejects.toThrow(refusalOfBinding);
     expect(tablesKeptOn(store)).toEqual([]);
   });
 });

@@ -2,6 +2,7 @@ import { type Blob, DecodedObject, type Link, schemaRoot } from "@estoc/object";
 import { type Blobs, type Grouping, isGrouping, isRows } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, holdsFields } from "./columns.ts";
+import { dependenciesReadOf } from "./kept-by-store.ts";
 import { sqlBlobsOf, sqlLinksHeldIn } from "./object-functions.ts";
 
 const [linksReached, links] = [verbatim("linksReached"), verbatim("links")];
@@ -10,11 +11,11 @@ export function collectSchemas(collection: Blobs): Blob[] {
   const schemas = new Map<Link<unknown>, Blob>([[schemaRoot.link, schemaRoot]]);
   const visited = new Set<Link<unknown>>();
   const visit = (each: Blobs | Grouping) => {
-    const { object, dependencies } = each.query;
-    if (visited.has(object.link)) return;
-    visited.add(object.link);
+    const { link } = each.query.object;
+    if (visited.has(link)) return;
+    visited.add(link);
     if (!isGrouping(each) && isRows(each)) schemas.set(each.rowSchema.link, each.rowSchema);
-    dependencies.forEach(visit);
+    dependenciesReadOf(each).forEach(visit);
   };
   visit(collection);
   return [...schemas.values()];

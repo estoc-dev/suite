@@ -2,15 +2,16 @@ import type { Link } from "@estoc/object";
 import type { Blobs, FunctionTable, Grouping } from "@estoc/query";
 import type { SqliteStore } from "@estoc/store";
 import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
-import { sqlCommittedBlobs, sqlCommittedRoots, sqlHeldBlobs } from "./blob-rows.ts";
+import { sqlCommittedBlobs, sqlHeldBlobs, sqlInput } from "./blob-rows.ts";
 import { ClosedCollection } from "./closed-collection.ts";
 import { requireReadOfTables } from "./collection-query.ts";
 import type { FilledTable } from "./filled-tables.ts";
 import { followLinks } from "./followed-links.ts";
 import { sqlRowsOfGroup, sqlRowsPutTogether } from "./groups.ts";
 import { sqlRowsJoined, sqlRowsJoinedBySame, sqlRowsReached } from "./joins.ts";
+import { collectionKeptByStore } from "./kept-by-store.ts";
 import { sqlRowsKept } from "./kept-rows.ts";
-import { refusalOfInput } from "./members-given.ts";
+import { refusalOfBinding, refusalOfClosure } from "./members-given.ts";
 import { sqlBlobsOf, sqlLinked } from "./object-functions.ts";
 import { sqlRowsOrdered } from "./ordering.ts";
 import { sqlLinkRows, sqlMembersOf, sqlRowsOfFunction } from "./rows-of-collection.ts";
@@ -172,14 +173,16 @@ export class Statement {
 }
 
 function sqlRowsOf(collection: Blobs, statement: Statement): Sql {
-  const { query } = collection;
-  switch (query.of) {
+  switch (collectionKeptByStore(collection)) {
     case "heldBlobs":
       return sqlHeldBlobs(statement);
     case "committedBlobs":
       return sqlCommittedBlobs(statement);
-    case "committedRoots":
-      return sqlLinked(collection, sqlCommittedRoots(statement));
+  }
+  const { query } = collection;
+  switch (query.of) {
+    case "input":
+      return sqlInput(collection, statement);
     case "membersOf":
       return sqlMembersOf(query, collection, statement);
     case "rowsOfFunction":
@@ -218,9 +221,9 @@ function sqlRowsOf(collection: Blobs, statement: Statement): Sql {
     case "rowsAtMost":
     case "rowsLacking":
       return sqlRowsKept(query, statement);
-    case "input":
     case "closureOf":
+      throw refusalOfClosure();
     case "membersBoundTo":
-      throw refusalOfInput();
+      throw refusalOfBinding();
   }
 }

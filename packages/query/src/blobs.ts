@@ -1,10 +1,10 @@
 import type { Blob, SchemaObject } from "@estoc/object";
-import type { LinkRowSchema } from "./blob-rows.ts";
+import type { heldBlobSchema, LinkRowSchema } from "./blob-rows.ts";
 import type { Objects, Rows } from "./collection.ts";
 import type { CollectionQuery } from "./collection-query.ts";
 import { closureOf, membersBoundTo } from "./input.ts";
 import { rowsUnion } from "./kept-rows.ts";
-import { objectOfBlob, rowOfSchema } from "./member-functions.ts";
+import { heldBlobOfBlob, objectOfBlob, rowOfSchema } from "./member-functions.ts";
 import type { MemberType } from "./member-type.ts";
 import type { NamedFunction } from "./named-function.ts";
 import { linkRows, rowsOfFunction } from "./rows-of-collection.ts";
@@ -61,6 +61,10 @@ export class Blobs {
 
   objects(): Objects {
     return objectOfBlob.membersOf(this);
+  }
+
+  blobRows(): Rows<typeof heldBlobSchema> {
+    return heldBlobOfBlob.membersOf(this);
   }
 
   linkRows(): Rows<LinkRowSchema<MemberOf<this>>> {

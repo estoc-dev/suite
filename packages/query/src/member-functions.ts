@@ -9,6 +9,7 @@ import {
   TaggedObject,
 } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
+import { heldBlobOf, heldBlobSchema } from "./blob-rows.ts";
 import { type Blobs, membersTold, Objects, Rows } from "./collection.ts";
 import { schemaAt } from "./collection-at.ts";
 import { linkTo } from "./links.ts";
@@ -128,12 +129,37 @@ class HeldObjectOfObject extends DeclaredFunction<typeof HeldObjectOfObject.sche
   }
 }
 
-export type MemberFunction = ObjectOfBlob | RowOfSchema | HeldObjectOfObject;
+class HeldBlobOfBlob extends DeclaredFunction<typeof HeldBlobOfBlob.schema> {
+  static readonly schema = schema("Held Blob Of Blob", {});
 
-export { HeldObjectOfObject, ObjectOfBlob, RowOfSchema };
+  static async read(): Promise<HeldBlobOfBlob> {
+    return new HeldBlobOfBlob();
+  }
+
+  readonly of = "heldBlobOfBlob";
+  readonly object = encodeObject(HeldBlobOfBlob.schema, {});
+
+  async membersGivenOf(member: Blob): Promise<readonly TaggedObject[]> {
+    return [await heldBlobOf(member)];
+  }
+
+  typeGivenOf(memberType: MemberType): MemberType {
+    return new RowType(heldBlobSchema, [["blob", memberType]]);
+  }
+
+  membersOf(collection: Blobs): Rows<typeof heldBlobSchema> {
+    return new Rows(new MembersOf(collection, this), heldBlobSchema);
+  }
+}
+
+export type MemberFunction = ObjectOfBlob | RowOfSchema | HeldObjectOfObject | HeldBlobOfBlob;
+
+export { HeldBlobOfBlob, HeldObjectOfObject, ObjectOfBlob, RowOfSchema };
 
 export const objectOfBlob: ObjectOfBlob = new ObjectOfBlob();
 
 export const rowOfSchema = <T extends SchemaObject>(rowSchema: T): RowOfSchema<T> => new RowOfSchema(rowSchema);
 
 export const heldObjectOfObject: HeldObjectOfObject = new HeldObjectOfObject();
+
+export const heldBlobOfBlob: HeldBlobOfBlob = new HeldBlobOfBlob();

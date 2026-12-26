@@ -1,4 +1,4 @@
-import { type Blob, DataObject, DecodedObject, decodeBlob, type Link, type Scope, TaggedObject } from "@estoc/object";
+import type { Blob, Link, TaggedObject } from "@estoc/object";
 import {
   type Batch,
   type CommittedRoot,
@@ -7,19 +7,8 @@ import {
   type SqliteStore,
   type Store,
 } from "@estoc/store";
-import { readBytes, type Sql, type SqliteConnection, type SqliteValue, sql, verbatim } from "@estoc/store/sqlite";
-import { isRecord, recordOf, recordSchema } from "./record.ts";
-
-const statementOfRecord = "statement_of_record";
-
-const noBlobs: Scope = { get: async () => undefined };
-
-function readStatementOfRecord([bytes]: readonly SqliteValue[]): Link<unknown> | null {
-  const blob = decodeBlob(readBytes(bytes));
-  if (!(blob instanceof DecodedObject) || !isRecord(blob)) return null;
-  // why: over a scope that holds no blob, as the link to the statement is taken of the Record and not followed.
-  return new DataObject(new TaggedObject(blob, noBlobs), recordSchema).data.object.link;
-}
+import type { Sql, SqliteConnection } from "@estoc/store/sqlite";
+import { isRecord, recordOf } from "./record.ts";
 
 class RecordSnapshot implements Snapshot {
   readonly revision: number;
@@ -56,13 +45,8 @@ class RecordSnapshot implements Snapshot {
     return unheldBlobs;
   }
 
-  async readRoots(): Promise<CommittedRoot[]> {
-    const statements: CommittedRoot[] = [];
-    for (const { link, revision } of await this.#snapshot.readRoots()) {
-      const root = await this.#snapshot.readObject(link);
-      if (isRecord(root)) statements.push({ link: new DataObject(root, recordSchema).data.object.link, revision });
-    }
-    return statements;
+  readRoots(): Promise<CommittedRoot[]> {
+    return this.#snapshot.readRoots();
   }
 }
 
@@ -80,7 +64,6 @@ export class RecordStore implements SqliteStore {
   constructor(store: SqliteStore) {
     this.connection = store.connection;
     this.#store = store;
-    this.connection.defineFunctionNamed(statementOfRecord, readStatementOfRecord);
   }
 
   get(link: Link<unknown>): Promise<Blob | undefined> {
@@ -101,11 +84,7 @@ export class RecordStore implements SqliteStore {
   }
 
   rootsAtRevision(revision: number): Sql {
-    return sql`
-      SELECT ${verbatim(statementOfRecord)}(blobs.bytes) AS link, roots.revision AS revision
-      FROM (${this.#store.rootsAtRevision(revision)}) roots
-      JOIN (${this.#store.blobsAtRevision(revision)}) blobs ON blobs.link = roots.link
-      WHERE ${verbatim(statementOfRecord)}(blobs.bytes) IS NOT NULL`;
+    return this.#store.rootsAtRevision(revision);
   }
 
   async snapshot(): Promise<Snapshot> {

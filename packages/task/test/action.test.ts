@@ -16,7 +16,8 @@ import { type Batch, BlobsBackend, RefusedBatch } from "@estoc/store";
 import { TableQueryable } from "@estoc/table";
 import { assert, describe, expect, it, test } from "vitest";
 import { functionsMade } from "../../query/test/functions.ts";
-import { heldLinksIn, rootLinksIn } from "../../query/test/links-read.ts";
+import { heldLinksIn } from "../../query/test/links-read.ts";
+import { statementLinksIn } from "../../record/test/statements-read.ts";
 import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
@@ -108,7 +109,7 @@ describe("an action performed in the tasks of a store", () => {
     const { commits } = await addCard.perform(tasksOver(queryable), requestToAdd("ace"));
     expect(commits).toEqual([writtenAt(card("ace"), 0).link]);
     expect(await queryable.store.get(card("ace").link)).toMatchObject({ bytes: card("ace").bytes });
-    expect(await rootLinksIn(queryable)).toEqual([writtenAt(card("ace"), 0).link]);
+    expect(await statementLinksIn(queryable)).toEqual([writtenAt(card("ace"), 0).link]);
   });
 
   it("gives the links of the roots that the batch of its task gave as objects", async () => {
@@ -123,7 +124,7 @@ describe("an action performed in the tasks of a store", () => {
     });
     const { commits } = await addObjects.perform(tasksOver(queryable), encodeObject(addObjects.requestSchema, {}));
     expect(commits).toEqual([ace.link, written.link]);
-    expect(await rootLinksIn(queryable)).toEqual([ace.link, written.link].sort());
+    expect(await statementLinksIn(queryable)).toEqual([ace.link, written.link].sort());
   });
 
   it("gives no commits when it only reads, and reads rows of a reading of those it is performed in", async () => {
@@ -185,7 +186,7 @@ describe("an action performed in the tasks of a store", () => {
       "ace",
       "king",
     ]);
-    expect(await rootLinksIn(queryable)).toEqual(
+    expect(await statementLinksIn(queryable)).toEqual(
       [card("ace").link, card("king").link, writtenAt(card("ace"), 0).link].sort(),
     );
   });
@@ -257,7 +258,7 @@ describe("an action performed in the tasks of a store", () => {
     expect(commits).toEqual([card("ace").link]);
     expect(await Promise.all(followUps)).toEqual([new Error(noBatchAfterAnswer)]);
     expect(await cardNamesIn(new QueryableSnapshot(queryable, await queryable.store.snapshot()))).toEqual(["ace"]);
-    expect(await rootLinksIn(queryable)).toEqual([card("ace").link]);
+    expect(await statementLinksIn(queryable)).toEqual([card("ace").link]);
   });
 
   it("gives the commits of a task run after it answered and before `perform` took the answer", async () => {
@@ -521,7 +522,7 @@ describe("an action taking objects of one schema in a field of its request", () 
     await expect(deal.perform(tasksOver(queryable), request)).rejects.toThrow(
       `the object is written to ${jokerSchema.link}, not to ${cardSchema.link}`,
     );
-    expect(await rootLinksIn(queryable)).toEqual([]);
+    expect(await statementLinksIn(queryable)).toEqual([]);
   });
 
   it("is not run with a request one of whose links in such a field is to an object of another schema", async () => {
@@ -534,7 +535,7 @@ describe("an action taking objects of one schema in a field of its request", () 
     await expect(deal.perform(tasksOver(queryable), request)).rejects.toThrow(
       `the object is written to ${jokerSchema.link}, not to ${cardSchema.link}`,
     );
-    expect(await rootLinksIn(queryable)).toEqual([]);
+    expect(await statementLinksIn(queryable)).toEqual([]);
   });
 
   it("is not run with a request that links in such a field to what the store does not hold", async () => {
@@ -543,7 +544,7 @@ describe("an action taking objects of one schema in a field of its request", () 
     await expect(deal.perform(tasksOver(queryable), request)).rejects.toThrow(
       `no blob is given for ${unheldCard.link}`,
     );
-    expect(await rootLinksIn(queryable)).toEqual([]);
+    expect(await statementLinksIn(queryable)).toEqual([]);
   });
 
   test("`taking` is given, for a field, no other schema than the one its links are typed to", () => {

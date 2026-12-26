@@ -14,12 +14,12 @@
     "@estoc/app": "workspace:*",
     "@estoc/object": "workspace:*",
     "@estoc/query": "workspace:*",
+    "@estoc/record": "workspace:*",
     "@estoc/schema": "workspace:*",
     "@estoc/task": "workspace:*"
   },
   "devDependencies": {
     "@estoc/channel": "workspace:*",
-    "@estoc/record": "workspace:*",
     "@estoc/store": "workspace:*",
     "@estoc/table": "workspace:*",
     "@types/node": "^26.6.2",

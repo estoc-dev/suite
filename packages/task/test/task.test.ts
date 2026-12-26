@@ -5,7 +5,8 @@ import { BlobsBackend, RefusedBatch } from "@estoc/store";
 import { TableQueryable } from "@estoc/table";
 import { describe, expect, it } from "vitest";
 import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
-import { heldLinksIn, rootLinksIn } from "../../query/test/links-read.ts";
+import { heldLinksIn } from "../../query/test/links-read.ts";
+import { statementLinksIn } from "../../record/test/statements-read.ts";
 import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { type Reading, recordedWrittenObjects, type Task, Tasks, writtenObjectsOf } from "../src/index.ts";
@@ -208,10 +209,10 @@ describe("a task", () => {
     await wrappedStoreOf(queryable.store).commit({ roots: [note("soup")] });
     broughtIn.resolve();
     await expect(run).rejects.toThrow(RefusedBatch);
-    expect(await rootLinksIn(queryable)).toEqual([]);
+    expect(await statementLinksIn(queryable)).toEqual([]);
     const later = new Tasks(queryable, tickingClock(2000));
     await later.run({ outcomeAt: async () => ({ output: "soup", batch: { roots: [noteReadingNothing("soup")] } }) });
-    expect(await rootLinksIn(queryable)).toEqual([note("soup").link]);
+    expect(await statementLinksIn(queryable)).toEqual([note("soup").link]);
   });
 
   it("is followed by one that reads what it proposed, at a later time", async () => {

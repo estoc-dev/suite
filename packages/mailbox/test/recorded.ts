@@ -1,11 +1,11 @@
 import { type Link, objectFitting } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { writtenObjectSchema } from "@estoc/task";
-import { rootLinksIn } from "../../query/test/links-read.ts";
+import { statementLinksIn } from "../../record/test/statements-read.ts";
 
 export async function recordedIn(queryable: Queryable): Promise<Link<unknown>[]> {
   const links: Link<unknown>[] = [];
-  for (const statement of await rootLinksIn(queryable)) {
+  for (const statement of await statementLinksIn(queryable)) {
     links.push(
       (await objectFitting(await (await queryable.store.snapshot()).readObject(statement), writtenObjectSchema))?.data
         .object.link ?? statement,

@@ -1,5 +1,6 @@
 import type { TaggedObject } from "@estoc/object";
-import { ascending, committedBlobs, committedRoots, descending, heldObjects } from "@estoc/query";
+import { ascending, committedBlobs, descending, heldObjects } from "@estoc/query";
+import { recordedStatements } from "@estoc/record";
 import { integer, link, schema } from "@estoc/schema";
 import { type List, listOf } from "./list.ts";
 
@@ -11,7 +12,7 @@ export const recordedStatementSchema = schema("Recorded Statement", {
   revision: integer(),
 });
 
-const recordedStatementRows = committedRoots
+const recordedStatementRows = recordedStatements
   .rowsJoinedWhere(heldObjectRows, (sides) => [sides.same("root", "object")])
   .rowsTaking(recordedStatementSchema, (taking) => [
     taking.fieldAt("statement", "left", "root"),

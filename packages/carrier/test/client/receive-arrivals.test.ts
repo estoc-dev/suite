@@ -9,7 +9,7 @@ import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { inboundSchema, Tasks } from "@estoc/task";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { rootLinksIn } from "../../../query/test/links-read.ts";
+import { statementLinksIn } from "../../../record/test/statements-read.ts";
 import { fetchMailboxOffer, openInbox, receiveArrivals } from "../../src/index.ts";
 import type { Mailboxes } from "../../src/mailboxes.ts";
 import { memoryCarrier, memoryQueryable, startServer } from "../fixtures.ts";
@@ -118,7 +118,7 @@ async function waitingCountAt(
 
 async function inboundCountOf(queryable: Queryable, bundle: Link<unknown>): Promise<number> {
   let count = 0;
-  for (const statement of await rootLinksIn(queryable)) {
+  for (const statement of await statementLinksIn(queryable)) {
     const inbound = await objectFitting(await (await queryable.store.snapshot()).readObject(statement), inboundSchema);
     if (inbound?.data.bundle.link === bundle) count += 1;
   }
@@ -199,13 +199,13 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
     const { origin, mailboxes } = await startCarrier();
     const { queryable, openInbox, runTriggers } = await receiverAt(origin);
     const mailbox = await openInbox();
-    const recordedBefore = await rootLinksIn(queryable);
+    const recordedBefore = await statementLinksIn(queryable);
     const response = await fetch(await urlOf(queryable, mailbox), { method: "POST", body: new Uint8Array(64) });
     expect(response.status).toBe(204);
 
     runTriggers();
     await expect.poll(() => waitingCountAt(mailboxes, queryable, mailbox)).toBe(0);
-    expect(await rootLinksIn(queryable)).toEqual(recordedBefore);
+    expect(await statementLinksIn(queryable)).toEqual(recordedBefore);
   });
 
   it("leaves at the carrier what the store fails to take, and has it received once the store takes it", async () => {

@@ -1,5 +1,5 @@
 import { DataObject, type Link, readObject } from "@estoc/object";
-import { roots } from "@estoc/query";
+import { statements } from "@estoc/record";
 import { link, schema, secretSchema } from "@estoc/schema";
 import type { Reading } from "@estoc/task";
 import { MailboxKey } from "./key.ts";
@@ -11,7 +11,7 @@ const heldMailboxKeySchema = schema("Held Mailbox Key", {
   secret: link(),
 });
 
-export const heldMailboxKeys = roots
+export const heldMailboxKeys = statements
   .rowsOf(mailboxKeySchema)
   .rowsTaking(heldMailboxKeySchema, (taking) => [
     taking.link("key"),

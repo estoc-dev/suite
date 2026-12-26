@@ -1,7 +1,7 @@
 import type { signatureSchema } from "@estoc/identity";
 import type { mailboxSchema } from "@estoc/mailbox";
 import type { DataObject, DataOf } from "@estoc/object";
-import { roots } from "@estoc/query";
+import { statements } from "@estoc/record";
 import { link, schema, string, unixMilliseconds } from "@estoc/schema";
 import { contactSchema } from "./contact.ts";
 import { honoredCardsAmong } from "./honored-cards.ts";
@@ -16,7 +16,7 @@ const recordedContactSchema = schema("Recorded Contact", {
 
 export type RecordedContactData = DataOf<typeof recordedContactSchema>;
 
-const honoredCards = honoredCardsAmong(roots.rowsOf(contactSchema).blobsLinkedAt("card"));
+const honoredCards = honoredCardsAmong(statements.rowsOf(contactSchema).blobsLinkedAt("card"));
 
 /**
  * must: the function table of a queryable that reads these rows holds the `peopleFunctions` of

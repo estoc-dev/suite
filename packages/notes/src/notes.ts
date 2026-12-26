@@ -1,9 +1,10 @@
-import { ascending, descending, type Rows, roots } from "@estoc/query";
+import { ascending, descending, type Rows } from "@estoc/query";
+import { statements } from "@estoc/record";
 import { noteSchema, noteVersionSchema } from "./schema.ts";
 
-export const notes = roots.rowsOf(noteSchema);
+export const notes = statements.rowsOf(noteSchema);
 
-export const noteVersions = roots.rowsOf(noteVersionSchema);
+export const noteVersions = statements.rowsOf(noteVersionSchema);
 
 export const currentNoteVersions: Rows<typeof noteVersionSchema> = noteVersions
   .groupedBy("note")

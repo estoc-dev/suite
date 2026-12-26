@@ -1,11 +1,13 @@
 import { type Blob, DataObject, decodeBlob, encodeObject, Reference } from "@estoc/object";
-import { ascending, type Queryable, QueryableSnapshot, roots } from "@estoc/query";
+import { ascending, type Queryable, QueryableSnapshot } from "@estoc/query";
+import { statements } from "@estoc/record";
 import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
 import { TableQueryable } from "@estoc/table";
 import { describe, expect, it } from "vitest";
 import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
-import { linksIn, rootLinksIn } from "../../query/test/links-read.ts";
+import { linksIn } from "../../query/test/links-read.ts";
+import { statementLinksIn } from "../../record/test/statements-read.ts";
 import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { recordedWrittenObjects, writtenObjectSchema, writtenObjectsOf } from "../src/index.ts";
@@ -31,13 +33,15 @@ describe("a store that a batch of statements is committed to", () => {
     const writtenObjects = writtenObjectsOf([alice], 2);
     await queryable.store.commit({ roots: [statement, ...writtenObjects] });
     expect(await queryable.store.get(alice.link)).toMatchObject({ bytes: alice.bytes });
-    expect(await rootLinksIn(queryable)).toEqual([statement.link, ...writtenObjects.map(({ link }) => link)].sort());
+    expect(await statementLinksIn(queryable)).toEqual(
+      [statement.link, ...writtenObjects.map(({ link }) => link)].sort(),
+    );
   });
 });
 
 describe("an index over records", () => {
   it("gives, of a reading, rows that link to what the reading reads", async () => {
-    const takenStatements = rowsOverObjects(roots, takenSchema, takenSchema, ({ data }) => [data]);
+    const takenStatements = rowsOverObjects(statements, takenSchema, takenSchema, ({ data }) => [data]);
     const queryable = newQueryable();
     const alice = card("Alice");
     await wrappedStoreOf(queryable.store).commit({ roots: [alice] });
@@ -135,7 +139,7 @@ describe("an index over written objects", () => {
     await queryable.store.commit({ roots: writtenObjectsOf([alice], 2) });
     expect(await namesByName(queryable, index)).toEqual(["Alice"]);
     const times: number[] = [];
-    for (const statement of await rootLinksIn(queryable))
+    for (const statement of await statementLinksIn(queryable))
       times.push(
         new DataObject(await (await queryable.store.snapshot()).readObject(statement), writtenObjectSchema).data.at,
       );

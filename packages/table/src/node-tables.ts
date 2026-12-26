@@ -9,7 +9,6 @@ import { columnOf } from "./columns.ts";
 import { tableUnder } from "./filled-tables.ts";
 import { columnsPutTogetherBy } from "./groups.ts";
 import { collectionKeptByStore, dependenciesReadOf } from "./kept-by-store.ts";
-import { refusalOfBinding } from "./members-given.ts";
 import type { RevisionRange, RowsNarrowed, Statement } from "./statement.ts";
 
 type NodeRowsSchema = SchemaObject<{ readonly title: string; readonly fields: { readonly rows: LinkItem } }>;
@@ -209,8 +208,6 @@ function isEachRowGivenOfOneBlobOrRoot(dependency: Blobs | Grouping): boolean {
     case "rowsOfGroup":
     case "rowsOfEachGroup":
       return false;
-    case "membersBoundTo":
-      throw refusalOfBinding();
   }
 }
 

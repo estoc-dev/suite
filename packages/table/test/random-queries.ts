@@ -159,8 +159,17 @@ const collectionOfStore = (random: Random): Any =>
     () => heldBlobs.blobRows(),
   ])();
 
+const rootsKeptOf = (random: Random): Any =>
+  random.pick<() => Blobs>([
+    () => committedRoots.rowsWithin("revision", 1, 2),
+    () => committedRoots.rowsWithin("revision", 2, 3),
+    () => committedRoots.orderedBy(descending("revision")).rowsWithin("index", 0, 2).blobsLinkedAt("row"),
+    ...schemasHeld.map((each) => () => committedRoots.rowsJoinedAt("root", roots.rowsOf(each)).blobsLinkedAt("left")),
+  ])();
+
 function collectionMadeOf(random: Random, collection: Any, otherCollection: () => Any): Any {
   if (random.chance(0.15)) return collection.closure();
+  if (random.chance(0.1)) return collection.boundTo(rootsKeptOf(random));
   const ofBlobs: (() => Any)[] = [
     () => collection.linkRows(),
     () =>

@@ -51,6 +51,7 @@ import {
   heldBlobs,
   heldObjectSchema,
   heldObjects,
+  inputOf,
   type JoinedRowSchema,
   type JoinedSides,
   joinedRowSchema,
@@ -1417,7 +1418,6 @@ describe("rows declared", () => {
       receipts.rowsLeftJoinedWhere(parcels, sameAt),
       parcels.orderedBy(ascending("at")),
       routes.rowsUnnestedAt("stops"),
-      parcels.boundTo(committedRoots),
       givenOfEachGroup,
       ...groups,
     ];
@@ -1544,8 +1544,8 @@ describe("rows declared", () => {
     assert(group?.query.of === "rowsOfGroup");
     expect(group.query).not.toBe(groupAgain?.query);
     expect(once.map(linkTo)).toEqual(again.map(linkTo));
-    expect(new Set(once.map(({ query }) => query.of)).size).toBe(22);
-    expect(new Set(once.map(({ query }) => query.object.link)).size).toBe(25);
+    expect(new Set(once.map(({ query }) => query.of)).size).toBe(21);
+    expect(new Set(once.map(({ query }) => query.object.link)).size).toBe(24);
     expect(linkTo(parcels.rowsWhere("weight", 3))).not.toEqual(linkTo(light));
     expect(linkTo(receipts.rowsWhere("at", 2))).not.toEqual(linkTo(parcels.rowsWhere("at", 2)));
   });
@@ -1755,6 +1755,19 @@ describe("rows declared", () => {
       await expect(readCollection(grouping.object)).rejects.toThrow(unreadType(grouping.object));
     });
 
+    it("are objects where they are put together of rows of two schemas, as a collection of objects bound to rows is", async () => {
+      const receiptsOfParcels = parcels.rowsOf(receipt);
+      const ofTwoSchemas = await declaredBy(
+        writtenAs(parcels.union(light), { rows: setOf([linkTo(parcels), linkTo(receiptsOfParcels)]) }),
+        ...collectQueryObjects(parcels, receiptsOfParcels),
+      );
+      expect(membersTold(ofTwoSchemas)).toBe("objects");
+      const objectsOfInput = inputOf(objectType);
+      const bound = objectsOfInput.union(objectsOfInput.rowsOf(receipt)).boundTo(parcels);
+      expect(membersTold(bound)).toBe("objects");
+      expect(bound.query.object.link).toBe(ofTwoSchemas.query.object.link);
+    });
+
     it("are refused as those declared here are, by the fields of the rows they read and by what they are told", async () => {
       const noLinks = setOf<Reference<unknown>>([]);
       const where = (field: string, value: DataObject) =>
@@ -1769,12 +1782,6 @@ describe("rows declared", () => {
 
       const union = parcels.union(light);
       await expect(declaredBy(writtenAs(union, { rows: noLinks }))).rejects.toThrow("no rows are told here");
-      await expect(
-        declaredBy(
-          writtenAs(union, { rows: setOf([linkTo(parcels), linkTo(receipts)]) }),
-          ...collectQueryObjects(parcels, receipts),
-        ),
-      ).rejects.toThrow("the rows in a union are of one schema, and some of these are of another");
       await expect(
         declaredBy(
           writtenAs(joinedByAt, { left: linkTo(receipts), right: linkTo(parcels), same: noLinks }),

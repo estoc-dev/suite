@@ -11,7 +11,6 @@ import { sqlRowsOfGroup, sqlRowsPutTogether } from "./groups.ts";
 import { sqlRowsJoined, sqlRowsJoinedBySame, sqlRowsReached } from "./joins.ts";
 import { collectionKeptByStore } from "./kept-by-store.ts";
 import { sqlRowsKept } from "./kept-rows.ts";
-import { refusalOfBinding } from "./members-given.ts";
 import { sqlBlobsOf, sqlLinked } from "./object-functions.ts";
 import { sqlRowsOrdered } from "./ordering.ts";
 import { sqlLinkRows, sqlMembersOf, sqlRowsOfFunction } from "./rows-of-collection.ts";
@@ -245,7 +244,5 @@ function sqlRowsOf(collection: Blobs, statement: Statement): Sql {
       return sqlRowsKept(query, statement);
     case "closureOf":
       return sqlClosureOf(query, statement);
-    case "membersBoundTo":
-      throw refusalOfBinding();
   }
 }

@@ -1,9 +1,6 @@
 import { isRows, type MembersOf } from "@estoc/query";
 import { holdsFields } from "./columns.ts";
 
-export const refusalOfBinding = (): Error =>
-  new Error("tables read a query of the roots of a store, and none that is bound to members");
-
 /**
  * - why: an object names one schema, so rows read as of their own schema are the same rows, and as of another none.
  * - why: rows held as their links alone are read as of their schema as blobs are, since a statement has none of

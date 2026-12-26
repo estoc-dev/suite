@@ -13,7 +13,7 @@ import {
 import { type Blobs, type Rows, requireRows } from "./collection.ts";
 import type { CollectionQuery } from "./collection-query.ts";
 import { type Grouping, RowsGroupedBy, RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
-import { ClosureOf, Input, MembersBoundTo } from "./input.ts";
+import { ClosureOf, Input } from "./input.ts";
 import {
   RowsJoinedAt,
   RowsJoinedAtClosureOf,
@@ -58,7 +58,6 @@ function implementationsOfCollections(): Implementations<Blobs> {
   const classes: ClassesOf<CollectionQuery, Blobs> = {
     input: Input,
     closureOf: ClosureOf,
-    membersBoundTo: MembersBoundTo,
     membersOf: MembersOf,
     rowsOfFunction: RowsOfFunction,
     linkRows: LinkRows,

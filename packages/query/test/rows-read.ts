@@ -806,6 +806,66 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
         ]),
       );
     });
+
+    describe("a collection bound to the roots that a query keeps of them", () => {
+      const late = committedRoots.rowsWithin("revision", 2, 4);
+      const rootsKeptAt = (revision: number) => rootsMadeAtEachRevision.slice(2, revision + 1).flat();
+
+      it("gives what it would of a store that held those roots alone, at each revision, while the same collection gives of all the roots what it did", async () => {
+        const { store, queryable } = await storeOfBatches();
+        for (const revision of [2, 3]) {
+          const reads = queryable.readsAt(await store.snapshotAt(revision));
+          const rootsKept = rootsKeptAt(revision);
+          expect(await memberLinksOf(reads, roots.boundTo(late))).toEqual(sortedLinksOf(rootsKept));
+          expect(await reads.rowCountOf(roots.boundTo(late))).toBe(rootsKept.length);
+          expect(await memberLinksOf(reads, heldBlobs.boundTo(late))).toEqual(await sortedLinksOfClosures(rootsKept));
+          expect(sortedLinksOf(await reads.rowsOf(pointers.boundTo(late)))).toEqual(sortedLinksOf(rootsKept));
+          expect(sortedLinksOf(await reads.rowsOf(pointers))).toEqual(sortedLinksOf(rootsAt(revision)));
+        }
+      });
+
+      it("holds each blob from the revision of the first root kept that reaches it, which may be after the revision the store has held it from", async () => {
+        const { store, queryable } = await storeOfBatches();
+        const reads = queryable.readsAt(await store.snapshot());
+        const revisionsOf = async (rows: typeof committedBlobs) =>
+          new Map((await reads.rowsOf(rows)).map(({ data }) => [data.blob.link, data.revision]));
+        const ofRootsKept = await revisionsOf(committedBlobs.boundTo(late));
+        expect(ofRootsKept).toEqual(
+          new Map([...(await sortedLinksOfClosures([inner])).map((reached) => [reached, 2] as const), [last.link, 3]]),
+        );
+        const ofAllRoots = await revisionsOf(committedBlobs);
+        expect(ofAllRoots.get(inner.link)).toBe(1);
+        expect(ofAllRoots.get(outer.link)).toBe(1);
+        expect(ofRootsKept.has(outer.link)).toBe(false);
+      });
+
+      it("is joined with what is read of all the roots, and is bound again to what another query keeps", async () => {
+        const { store, queryable } = await storeOfBatches();
+        const reads = queryable.readsAt(await store.snapshot());
+        const revisions = schema("Revisions", { blob: link(), ofAll: integer(), ofKept: integer() });
+        const joined = committedBlobs
+          .rowsJoinedWhere(committedBlobs.boundTo(late), (sides) => [sides.same("blob", "blob")])
+          .rowsTaking(revisions, (taking) => [
+            taking.fieldAt("blob", "left", "blob"),
+            taking.fieldAt("ofAll", "left", "revision"),
+            taking.fieldAt("ofKept", "right", "revision"),
+          ]);
+        const revisionsRead = new Map(
+          (await reads.rowsOf(joined)).map(({ data }) => [data.blob.link, [data.ofAll, data.ofKept]]),
+        );
+        expect(revisionsRead.get(inner.link)).toEqual([1, 2]);
+        expect(revisionsRead.get(last.link)).toEqual([3, 3]);
+        expect(revisionsRead.has(outer.link)).toBe(false);
+
+        const latest = committedRoots.rowsWithin("revision", 3, 4);
+        const rootsBoundTwice = roots.boundTo(late).boundTo(latest);
+        expect(await memberLinksOf(reads, rootsBoundTwice)).toEqual([last.link]);
+        expect(await memberLinksOf(reads, roots.boundTo(latest).boundTo(late))).toEqual([last.link]);
+        expect(
+          await memberLinksOf(reads, roots.boundTo(committedRoots.rowsWithin("revision", 1, 2)).boundTo(late)),
+        ).toEqual([]);
+      });
+    });
   });
 
   describe("the objects held, each beside its type", () => {

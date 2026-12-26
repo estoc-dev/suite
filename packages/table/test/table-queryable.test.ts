@@ -343,17 +343,6 @@ describe("the rows a table queryable reads", () => {
     );
     expect(tablesKeptOn(store)).toEqual([]);
   });
-
-  it("are refused where they are read of what is bound to members, and no table is made", async () => {
-    const store = newStore();
-    const queryable = new TableQueryable(store, memoryDatabase());
-    await hold(store, ...variedCards);
-    const reads = queryable.readsAt(await store.snapshot());
-    const refusalOfBinding = "tables read a query of the roots of a store, and none that is bound to members";
-    await expect(reads.rowsOf(cards.boundTo(committedRoots))).rejects.toThrow(refusalOfBinding);
-    await expect(reads.rowCountOf(cards.boundTo(committedRoots))).rejects.toThrow(refusalOfBinding);
-    expect(tablesKeptOn(store)).toEqual([]);
-  });
 });
 
 describe("the blobs that a table queryable reads", () => {

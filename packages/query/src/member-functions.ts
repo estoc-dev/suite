@@ -12,6 +12,7 @@ import { link, schema } from "@estoc/schema";
 import { type Blobs, membersTold, Objects, Rows } from "./collection.ts";
 import { schemaAt } from "./collection-at.ts";
 import { linkTo } from "./links.ts";
+import { type MemberType, objectType, RowType, rowType } from "./member-type.ts";
 import { MembersOf } from "./members-of.ts";
 
 /**
@@ -32,6 +33,8 @@ abstract class DeclaredFunction<O extends SchemaObject = SchemaObject> {
    */
   abstract membersGivenOf(member: Blob): Promise<readonly TaggedObject[]>;
 
+  abstract typeGivenOf(memberType: MemberType): MemberType;
+
   abstract membersOf(collection: Blobs): Blobs;
 }
 
@@ -48,6 +51,10 @@ class ObjectOfBlob extends DeclaredFunction<typeof ObjectOfBlob.schema> {
   async membersGivenOf(member: Blob): Promise<readonly TaggedObject[]> {
     const object = checkObject(member);
     return object instanceof TaggedObject ? [object] : [];
+  }
+
+  typeGivenOf(_memberType: MemberType): MemberType {
+    return objectType;
   }
 
   membersOf(collection: Blobs): Objects {
@@ -78,6 +85,10 @@ class RowOfSchema<T extends SchemaObject = SchemaObject> extends DeclaredFunctio
     return row === undefined ? [] : [row];
   }
 
+  typeGivenOf(_memberType: MemberType): MemberType {
+    return rowType(this.rowSchema);
+  }
+
   membersOf(collection: Blobs): Rows<T> {
     return new Rows(new MembersOf(collection, this), this.rowSchema);
   }
@@ -102,6 +113,10 @@ class HeldObjectOfObject extends DeclaredFunction<typeof HeldObjectOfObject.sche
     return [
       encodeObject(heldObjectSchema, { schema: Reference.fromBlob(schemaBlob), object: Reference.fromBlob(object) }),
     ];
+  }
+
+  typeGivenOf(memberType: MemberType): MemberType {
+    return new RowType(heldObjectSchema, [["object", memberType]]);
   }
 
   membersOf(collection: Blobs): Rows<typeof heldObjectSchema> {

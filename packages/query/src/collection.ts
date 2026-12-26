@@ -12,6 +12,7 @@ import type {
 import { Blobs, type ClassOf, type MemberOf } from "./blobs.ts";
 import type { CollectionQuery } from "./collection-query.ts";
 import { fieldsHoldingSame, type SameFields } from "./joins.ts";
+import { type MemberType, ObjectType, RowType } from "./member-type.ts";
 import { Objects } from "./objects.ts";
 import { Rows } from "./rows.ts";
 import type { ComparedValue } from "./value-objects.ts";
@@ -25,8 +26,6 @@ export { Blobs, type ClassOf, type MemberOf, Objects, Rows };
 export type ValueComparedWith<T> = T extends Reference<unknown> ? Link<unknown> : Extract<T, ComparedValue>;
 
 export type LinkedField<F extends FieldValues> = FieldGiving<F, Reference<unknown>>;
-
-export type MemberLinkedBy<T> = T extends Reference<infer M extends Blob> ? M : never;
 
 export type FieldGiving<F extends FieldValues, T> = {
   [M in keyof F & string]: [F[M]] extends [T] ? M : never;
@@ -191,6 +190,11 @@ export const isRows = (collection: Blobs): collection is Rows<SchemaObject> => c
 
 export function requireRows(collection: Blobs): asserts collection is Rows<SchemaObject> {
   if (!isRows(collection)) throw new Error(`the members are ${membersTold(collection)}, which hold no fields`);
+}
+
+export function collectionOfType(memberType: MemberType, query: CollectionQuery): Blobs {
+  if (memberType instanceof RowType) return new Rows(query, memberType.rowSchema);
+  return memberType instanceof ObjectType ? new Objects(query) : new Blobs(query);
 }
 
 export function collectionLike(collection: Blobs, query: CollectionQuery): Blobs {

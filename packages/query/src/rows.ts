@@ -6,7 +6,6 @@ import {
   type FieldOrderedWith,
   JoinedSides,
   type LinkedField,
-  type MemberLinkedBy,
   type OptionalField,
   type SameFieldsTold,
   type TakenFieldFitting,
@@ -25,6 +24,7 @@ import {
   rowsLeftJoinedWhere,
 } from "./joins.ts";
 import { rowsAtMost, rowsLacking, rowsWhere, rowsWithin } from "./kept-rows.ts";
+import type { MemberType } from "./member-type.ts";
 import { Objects } from "./objects.ts";
 import { type OrderedRowSchema, type OrderingField, rowsOrderedBy } from "./ordering.ts";
 import { linkedCollectionAt, membersLinkedAt, rowsTaking } from "./taken-fields.ts";
@@ -118,8 +118,8 @@ export class Rows<out S extends SchemaObject> extends Objects {
 
   /**
    * - why: typed as blobs whatever the schema says the field links to, as a stranger writes an object that
-   *   links to any blob under any field. Where the query tells which rows are there, the collection is
-   *   of their class, and `collectionLinkedAt` types it so.
+   *   links to any blob under any field. Where the rows tell a type under the field, the collection is of its
+   *   class, and `collectionLinkedAt` types it as the type given there.
    * - must: take no object linked to for a root of the store because the rows are, since a root may link
    *   to what a stranger sent. Where it has to be a root, ask whether it is among `roots`.
    */
@@ -127,10 +127,15 @@ export class Rows<out S extends SchemaObject> extends Objects {
     return membersLinkedAt(this, field);
   }
 
-  collectionLinkedAt<N extends FieldGiving<FieldValuesOf<S>, Reference<Blob>>>(
+  /**
+   * why: typed by a type that is given and held to what the rows tell under the field, and not by what the
+   * schema says the field links to, as the compiler takes two schemas of like fields for one.
+   */
+  collectionLinkedAt<N extends LinkedField<FieldValuesOf<S>>, M extends Blob>(
     field: N,
-  ): CollectionOf<MemberLinkedBy<FieldValuesOf<S>[N]>> {
-    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the class is that of the rows the query tells there, and the types tell them of the field.
-    return linkedCollectionAt(this, field) as CollectionOf<MemberLinkedBy<FieldValuesOf<S>[N]>>;
+    type: MemberType<M>,
+  ): CollectionOf<M> {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the type that the rows tell under the field fits the type given, so the collection is of the class of the type given or a narrower one.
+    return linkedCollectionAt(this, field, type) as CollectionOf<M>;
   }
 }

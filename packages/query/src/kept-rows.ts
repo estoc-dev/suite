@@ -5,6 +5,7 @@ import { collectionAt, rowsAt, valuesAt, variantAt } from "./collection-at.ts";
 import { CollectionDerivation, KeptRows } from "./collection-derivation.ts";
 import type { RowsOfGroup } from "./groups.ts";
 import { linkSetOf, linkTo } from "./links.ts";
+import { type MemberType, typeCommonTo } from "./member-type.ts";
 import { fieldOf } from "./row-fields.ts";
 import {
   type ComparedValue,
@@ -66,6 +67,7 @@ class RowsUnion extends CollectionDerivation<typeof RowsUnion.schema> {
 
   readonly of = "rowsUnion";
   readonly rows: readonly [Blobs, ...Blobs[]];
+  readonly memberType: MemberType;
   readonly object: DataObject<typeof RowsUnion.schema>;
 
   constructor(rows: readonly Blobs[]) {
@@ -77,6 +79,7 @@ class RowsUnion extends CollectionDerivation<typeof RowsUnion.schema> {
     const inputs = [first, ...others] as const;
     super(inputs);
     this.rows = inputs;
+    this.memberType = typeCommonTo([first.query.memberType, ...others.map(({ query }) => query.memberType)]);
     this.object = encodeObject(RowsUnion.schema, { rows: links });
   }
 

@@ -2,8 +2,10 @@ import type { Blob, SchemaObject } from "@estoc/object";
 import type { LinkRowSchema } from "./blob-rows.ts";
 import type { Objects, Rows } from "./collection.ts";
 import type { CollectionQuery } from "./collection-query.ts";
+import { closureOf, membersBoundTo } from "./input.ts";
 import { rowsUnion } from "./kept-rows.ts";
 import { objectOfBlob, rowOfSchema } from "./member-functions.ts";
+import type { MemberType } from "./member-type.ts";
 import type { NamedFunction } from "./named-function.ts";
 import { linkRows, rowsOfFunction } from "./rows-of-collection.ts";
 
@@ -40,6 +42,11 @@ export class Blobs {
     this.query = query;
   }
 
+  get memberType(): MemberType<MemberOf<this>> {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the type is that of the members the query gives, which the class and the schema of the collection tell the types.
+    return this.query.memberType as MemberType<MemberOf<this>>;
+  }
+
   union<C extends Blobs>(this: C, ...others: readonly C[]): ClassOf<C> {
     return rowsUnion([this, ...others]);
   }
@@ -58,5 +65,18 @@ export class Blobs {
 
   linkRows(): Rows<LinkRowSchema<MemberOf<this>>> {
     return linkRows(this);
+  }
+
+  /** why: each member is in its closure whether or not it is an object, so no member is lost where the closure is taken. */
+  closure(): Blobs {
+    return closureOf(this);
+  }
+
+  /**
+   * why: the members are those that this collection gives where its input is the members of `input`, so what is
+   * declared of an input is read of what another query gives, and `input` is read of the input that is left.
+   */
+  boundTo<C extends Blobs>(this: C, input: Blobs): ClassOf<C> {
+    return membersBoundTo(this, input);
   }
 }

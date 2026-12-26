@@ -14,6 +14,7 @@ import { Rows } from "./collection.ts";
 import { rowsAt } from "./collection-at.ts";
 import { CollectionDerivation } from "./collection-derivation.ts";
 import { linkTo } from "./links.ts";
+import { type MemberType, RowType } from "./member-type.ts";
 
 export type UnnestedRowSchema<S extends SchemaObject = SchemaObject, T = unknown> = SchemaObject<{
   readonly title: "Unnested Row";
@@ -50,6 +51,7 @@ class RowsUnnestedAt<S extends SchemaObject = SchemaObject> extends CollectionDe
   readonly of = "rowsUnnestedAt";
   readonly rows: Rows<S>;
   readonly field: string;
+  readonly memberType: MemberType;
   readonly object: DataObject<typeof RowsUnnestedAt.schema>;
 
   constructor(rows: Rows<S>, field: string) {
@@ -57,6 +59,10 @@ class RowsUnnestedAt<S extends SchemaObject = SchemaObject> extends CollectionDe
     super([rows]);
     this.rows = rows;
     this.field = field;
+    this.memberType = new RowType(unnestedRowSchema(), [
+      ["row", rows.query.memberType],
+      ["item", rows.query.memberType.typeLinkedAt(field)],
+    ]);
     this.object = encodeObject(RowsUnnestedAt.schema, { rows: linkTo(rows.query.object), field });
   }
 

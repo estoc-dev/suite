@@ -152,7 +152,7 @@ describe.each([
   });
 
   it("are of the rows that a collection has at the snapshot read, as it gains more", async () => {
-    const linkRows = pointers.linkRows().union(pointersInOrder.collectionLinkedAt("row").linkRows());
+    const linkRows = pointers.linkRows().union(pointersInOrder.blobsLinkedAt("row").linkRows());
     const early = await hold(cardOf(1, here));
     const late = await hold(cardOf(2, there));
     await expectMissing(linkRows, early, [pointerTo(here)]);

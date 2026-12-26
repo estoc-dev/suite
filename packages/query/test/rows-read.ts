@@ -3026,7 +3026,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       ["put together with the same rows read again", () => links.union(links.rowsOf(links.rowSchema))],
       [
         "kept of those that ordered rows link to",
-        (target) => orderedLinks.collectionLinkedAt("row").rowsWhere("link", target),
+        (target) => orderedLinks.collectionLinkedAt("row", links.memberType).rowsWhere("link", target),
       ],
       [
         "taken of what ordered rows link to",

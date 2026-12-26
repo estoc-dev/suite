@@ -5,6 +5,7 @@ import { type Blobs, type MemberOf, Rows } from "./collection.ts";
 import { collectionAt, schemaAt } from "./collection-at.ts";
 import { CollectionDerivation } from "./collection-derivation.ts";
 import { linkTo } from "./links.ts";
+import { type MemberType, RowType, rowType } from "./member-type.ts";
 import type { NamedFunction } from "./named-function.ts";
 import { requireFieldIn } from "./row-fields.ts";
 
@@ -39,6 +40,7 @@ class RowsOfFunction extends RowsOfCollection<typeof RowsOfFunction.schema> {
   readonly of = "rowsOfFunction";
   readonly name: string;
   readonly rowSchema: SchemaObject;
+  readonly memberType: MemberType;
   readonly object: DataObject<typeof RowsOfFunction.schema>;
 
   constructor(collection: Blobs, name: string, rowSchema: SchemaObject) {
@@ -46,6 +48,7 @@ class RowsOfFunction extends RowsOfCollection<typeof RowsOfFunction.schema> {
     super(collection);
     this.name = name;
     this.rowSchema = rowSchema;
+    this.memberType = rowType(rowSchema);
     this.object = encodeObject(RowsOfFunction.schema, {
       collection: linkTo(collection.query.object),
       name,
@@ -64,10 +67,12 @@ class LinkRows extends RowsOfCollection<typeof LinkRows.schema> {
   }
 
   readonly of = "linkRows";
+  readonly memberType: MemberType;
   readonly object: DataObject<typeof LinkRows.schema>;
 
   constructor(collection: Blobs) {
     super(collection);
+    this.memberType = new RowType(linkSchema(), [["link", collection.query.memberType]]);
     this.object = encodeObject(LinkRows.schema, { collection: linkTo(collection.query.object) });
   }
 

@@ -120,23 +120,6 @@ export const tableOfMembersGiven = (memberFunction: MemberFunction, membersGiven
     memberFunction.membersGivenOf(blob),
   );
 
-/**
- * why: an object that the function throws on gives no rows, and the others are read, since anyone can
- * send an object that a function fails on.
- */
-async function rowsGivenOf<F extends SchemaObject>(
-  namedFunction: NamedFunction<F>,
-  closure: Closure,
-): Promise<DataObject<F>[]> {
-  const rows: DataObject<F>[] = [];
-  try {
-    for await (const row of namedFunction.rowsOfClosure(closure)) rows.push(row);
-  } catch {
-    return [];
-  }
-  return rows;
-}
-
 const rowsOfFunctionSchema = schema("Rows Of Function", { name: string(), rows: link<SchemaObject>() });
 
 export function tableOfFunction(namedFunction: NamedFunction<SchemaObject>): FilledTable {
@@ -145,7 +128,7 @@ export function tableOfFunction(namedFunction: NamedFunction<SchemaObject>): Fil
     rows: Reference.fromBlob(namedFunction.rows),
   }).link;
   return tableOfMembersGivenOfEachBlob(definition, namedFunction.rows, async (blob) =>
-    blob instanceof TaggedObject ? rowsGivenOf(namedFunction, await Closure.readFrom(blob)) : [],
+    blob instanceof TaggedObject ? namedFunction.rowsGivenOf(await Closure.readFrom(blob)) : [],
   );
 }
 

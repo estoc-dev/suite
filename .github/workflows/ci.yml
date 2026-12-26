@@ -9,21 +9,31 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# why: the tests are split over three runners, as all of them keep the workers of one busy from start to end.
 jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          # why: Node 26.13 and later bundle SQLite 3.54, which copies a named node into each place that reads
-          # it as it prepares a statement, and refuses the one that reads Given Cards for the cursors of the copies.
-          node-version: 26.9.0
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @estoc/explorer-web exec playwright install --with-deps --only-shell chromium
+      - uses: ./.github/actions/setup
       - run: pnpm exec biome ci
       - run: pnpm typecheck
-      - run: pnpm test:all
+      - run: pnpm exec vitest run --project '!@estoc/table*' --exclude '**/browser/**' --exclude '**/integration/**'
+
+  table:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: pnpm exec vitest run --project '@estoc/table*'
+
+  pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter @estoc/explorer-web exec playwright install --with-deps --only-shell chromium
+      - run: pnpm exec vitest run browser/ integration/

@@ -23,7 +23,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { array, boolean, bytes, integer, link, optional, schema, set, string } from "@estoc/schema";
-import { type Batch, BlobsBackend, committedRootSchema, type Snapshot, type SqliteStore, Store } from "@estoc/store";
+import { type Batch, BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { assert, describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
@@ -32,6 +32,7 @@ import {
   blobType,
   committedBlobSchema,
   committedBlobs,
+  committedRootSchema,
   committedRoots,
   descending,
   FunctionTable,

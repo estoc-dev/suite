@@ -14,6 +14,7 @@ import {
   ascending,
   blobType,
   committedBlobs,
+  committedRootSchema,
   committedRoots,
   descending,
   FunctionTable,
@@ -30,7 +31,7 @@ import {
   rowType,
 } from "@estoc/query";
 import { integer, link, schema, string } from "@estoc/schema";
-import { BlobsBackend, committedRootSchema, type Snapshot, type SqliteStore, Store } from "@estoc/store";
+import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { quoted, readText, runOn, sql } from "@estoc/store/sqlite";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";

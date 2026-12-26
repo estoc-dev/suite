@@ -1,4 +1,3 @@
-import { readClosedCollection } from "@estoc/collection";
 import {
   AbsentBlob,
   BareLink,
@@ -22,7 +21,7 @@ import {
 } from "@estoc/object";
 import { array, link, optional, schema, string } from "@estoc/schema";
 import { assert, describe, expect, expectTypeOf, it } from "vitest";
-import { BlobsBackend, committedRootSchema, RefusedBatch, type Snapshot, Store } from "../src/index.ts";
+import { BlobsBackend, RefusedBatch, Store } from "../src/index.ts";
 import { memoryDatabase } from "./databases.ts";
 
 const noBlobs: Scope = { get: async () => undefined };
@@ -53,9 +52,6 @@ const blobOfHex = (hex: string) => decodeBlob(bytesOfHex(hex));
 const objectOfHex = (hex: string) => new DecodedObject(bytesOfHex(hex));
 
 const newStore = (backend = new BlobsBackend(memoryDatabase())) => new Store(backend);
-const sortedLinksOf = (blobs: Iterable<Blob>) => Array.from(blobs, ({ link }) => link).toSorted();
-const rootsTold = async (snapshot: Snapshot) =>
-  Array.from((await snapshot.readRoots()).members.values(), ({ data }) => [data.root.link, data.revision]);
 const linksOfClosureAt = async (store: Store, link: Link<unknown>) => [
   ...(await Closure.readFrom(await (await store.snapshot()).readObject(link))).blobs.keys(),
 ];
@@ -272,82 +268,18 @@ describe("a snapshot of a store", () => {
     expect(await (await store.snapshotAt(0)).get(early.link)).toBeUndefined();
   });
 
-  it("has as its roots a row for each root the store was given up to its revision, beside the revision that made it one", async () => {
+  it("reads the roots the store was given up to its revision, each beside the revision that made it one", async () => {
     const store = newStore();
     const [early, late] = [object({ text: "early" }), object({ text: "late" })];
     const earlyRevision = await store.commit({ roots: [early] });
     const lateRevision = await store.commit({ roots: [late, early] });
-    expect(await rootsTold(await store.snapshotAt(0))).toEqual([]);
-    expect(await rootsTold(await store.snapshotAt(earlyRevision))).toEqual([[early.link, earlyRevision]]);
-    expect(await rootsTold(await store.snapshot())).toHaveLength(2);
-    expect(await rootsTold(await store.snapshot())).toEqual(
-      expect.arrayContaining([
-        [early.link, earlyRevision],
-        [late.link, lateRevision],
-      ]),
+    const earlyRoot = { link: early.link, revision: earlyRevision };
+    expect(await (await store.snapshotAt(0)).readRoots()).toEqual([]);
+    expect(await (await store.snapshotAt(earlyRevision)).readRoots()).toEqual([earlyRoot]);
+    expect(await (await store.snapshot()).readRoots()).toEqual(
+      expect.arrayContaining([earlyRoot, { link: late.link, revision: lateRevision }]),
     );
-  });
-
-  describe("of a root that links to an object, which links to a plain blob, and of a root apart since later", () => {
-    const plain = utf8("plain");
-    const near = object({ image: Reference.fromBlob(plain) });
-    const far = object({ inner: Reference.fromBlob(near) });
-    const apart = object({ text: "apart" });
-
-    async function snapshotsGiven(): Promise<{ earlier: Snapshot; later: Snapshot }> {
-      const store = newStore();
-      const earlierRevision = await store.commit({ roots: [far] });
-      await store.commit({ roots: [apart] });
-      return { earlier: await store.snapshotAt(earlierRevision), later: await store.snapshot() };
-    }
-
-    it("has as its blobs its roots, their schema and the blobs held at its revision, which are those its roots reach", async () => {
-      const { earlier, later } = await snapshotsGiven();
-      const roots = await earlier.readRoots();
-      const blobsOfRows = [...roots.members.values(), committedRootSchema, schemaRoot];
-      expect(sortedLinksOf((await earlier.readBlobs()).members.values())).toEqual(
-        sortedLinksOf([...blobsOfRows, far, near, plain, anything]),
-      );
-      for (const snapshot of [earlier, later])
-        expect(sortedLinksOf((await snapshot.readBlobs()).members.values())).toEqual(
-          sortedLinksOf((await (await readClosedCollection(await snapshot.readRoots())).readBlobs()).members.values()),
-        );
-    });
-
-    it("gives each of its blobs for its link, and none for a root since later or for the row of one", async () => {
-      const { earlier, later } = await snapshotsGiven();
-      for (const link of (await earlier.readBlobs()).members.keys())
-        expect(await earlier.get(link)).toMatchObject({ link });
-      const rowsOfEarlier = await earlier.readRoots();
-      const rowsOfLater = [...(await later.readRoots()).members.values()];
-      const rowOfApart = rowsOfLater.find(({ link }) => !rowsOfEarlier.members.has(link));
-      assert.exists(rowOfApart);
-      expect(await earlier.get(apart.link)).toBeUndefined();
-      expect(await earlier.get(rowOfApart.link)).toBeUndefined();
-    });
-
-    it("gives its roots and its blobs as objects that read their closures", async () => {
-      const { earlier } = await snapshotsGiven();
-      const [rowOfFar] = (await earlier.readRoots()).members.values();
-      assert.exists(rowOfFar);
-      const closureOfRow = sortedLinksOf([rowOfFar, committedRootSchema, schemaRoot, far, near, plain, anything]);
-      expect(sortedLinksOf((await Closure.readFrom(rowOfFar)).blobs.values())).toEqual(closureOfRow);
-      expect(sortedLinksOf((await Closure.readFrom(await earlier.readObject(rowOfFar.link))).blobs.values())).toEqual(
-        closureOfRow,
-      );
-      for (const farGiven of [await earlier.get(far.link), (await earlier.readBlobs()).members.get(far.link)]) {
-        assert.instanceOf(farGiven, TaggedObject);
-        expect(sortedLinksOf((await Closure.readFrom(farGiven)).blobs.values())).toEqual(
-          sortedLinksOf([far, near, plain, anything, schemaRoot]),
-        );
-      }
-    });
-  });
-
-  it("has no blob at revision 0, where it gives none for the schema of its rows either", async () => {
-    const snapshot = await newStore().snapshotAt(0);
-    expect((await snapshot.readBlobs()).members.size).toBe(0);
-    expect(await snapshot.get(committedRootSchema.link)).toBeUndefined();
+    expect(await (await store.snapshot()).readRoots()).toHaveLength(2);
   });
 
   it.each([-1, 1.5, Number.NaN])("is refused at %j, which is no revision", async (revision) => {

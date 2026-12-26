@@ -1,4 +1,7 @@
+import { type Closed, Collection, readClosedCollection } from "@estoc/collection";
+import { type DataObject, encodeObject, Reference } from "@estoc/object";
 import type { Snapshot, Store } from "@estoc/store";
+import { committedRootSchema } from "./blob-rows.ts";
 import type { Blobs } from "./collection.ts";
 import { committedRoots } from "./held-collections.ts";
 import { requireInputFitting } from "./input.ts";
@@ -7,8 +10,23 @@ import { FunctionTable } from "./named-function.ts";
 import type { Queryable, SnapshotReads } from "./queryable.ts";
 
 /**
- * why: reads a snapshot as the input of each query and keeps nothing between two reads, so what it gives is told
- * of the roots of the snapshot and of the query alone.
+ * why: a closed collection read of a snapshot, and not the snapshot itself, which gives for a link the blobs that the
+ * store holds at its revision. These rows and their schema are made here, and the store may hold none of them.
+ */
+export async function readCommittedRoots(
+  snapshot: Snapshot,
+): Promise<Closed<Collection<DataObject<typeof committedRootSchema>>>> {
+  const committedRoots: DataObject<typeof committedRootSchema>[] = [];
+  for (const { link, revision } of await snapshot.readRoots())
+    committedRoots.push(
+      encodeObject(committedRootSchema, { root: Reference.fromBlob(await snapshot.readObject(link)), revision }),
+    );
+  return readClosedCollection(new Collection(committedRoots));
+}
+
+/**
+ * why: reads the roots of a snapshot as the input of each query and keeps nothing between two reads, so what it
+ * gives is told of those roots and of the query alone.
  */
 export class MemberQueryable implements Queryable {
   readonly store: Store;
@@ -22,13 +40,13 @@ export class MemberQueryable implements Queryable {
   readsAt(snapshot: Snapshot): SnapshotReads {
     if (!snapshot.isOf(this.store))
       throw new Error("the snapshot is of another store than the one this queryable reads");
-    const readsOfRootsBoundTo = (collection: Blobs) => {
+    const readsOfRootsBoundTo = async (collection: Blobs) => {
       requireInputFitting(collection, committedRoots);
-      return new MemberReads(snapshot, this.#functions);
+      return new MemberReads(await readCommittedRoots(snapshot), this.#functions);
     };
     return {
-      rowsOf: async (rows) => readsOfRootsBoundTo(rows).rowsOf(rows),
-      rowCountOf: async (collection) => readsOfRootsBoundTo(collection).rowCountOf(collection),
+      rowsOf: async (rows) => (await readsOfRootsBoundTo(rows)).rowsOf(rows),
+      rowCountOf: async (collection) => (await readsOfRootsBoundTo(collection)).rowCountOf(collection),
     };
   }
 }

@@ -1,11 +1,11 @@
 import { type Blob, type DataObject, encodeObject, Reference, setOf, type TaggedObject } from "@estoc/object";
 import { array, integer, link, optional, schema } from "@estoc/schema";
-import { committedRootSchema } from "@estoc/store";
 import { assert, describe, expect, expectTypeOf, it } from "vitest";
 import {
   ascending,
   type Blobs,
   blobType,
+  committedRootSchema,
   committedRoots,
   type Grouping,
   heldBlobs,

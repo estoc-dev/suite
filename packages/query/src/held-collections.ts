@@ -1,6 +1,5 @@
 import { integer, link, schema } from "@estoc/schema";
-import { committedRootSchema } from "@estoc/store";
-import { committedBlobSchema } from "./blob-rows.ts";
+import { committedBlobSchema, committedRootSchema } from "./blob-rows.ts";
 import type { Blobs, Objects, Rows } from "./collection.ts";
 import { inputOf } from "./input.ts";
 import { objectType, rowType } from "./member-type.ts";

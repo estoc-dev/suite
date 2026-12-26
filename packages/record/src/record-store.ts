@@ -1,8 +1,7 @@
-import type { Collection } from "@estoc/collection";
-import type { Blob, DataObject, Link, TaggedObject } from "@estoc/object";
+import type { Blob, Link, TaggedObject } from "@estoc/object";
 import {
   type Batch,
-  type committedRootSchema,
+  type CommittedRoot,
   RefusedBatch,
   type Snapshot,
   type SqliteStore,
@@ -46,12 +45,8 @@ class RecordSnapshot implements Snapshot {
     return unheldBlobs;
   }
 
-  readRoots(): Promise<Collection<DataObject<typeof committedRootSchema>>> {
+  readRoots(): Promise<CommittedRoot[]> {
     return this.#snapshot.readRoots();
-  }
-
-  readBlobs(): Promise<Collection<Blob>> {
-    return this.#snapshot.readBlobs();
   }
 }
 

@@ -1,36 +1,21 @@
-import { type Closed, Collection } from "@estoc/collection";
-import {
-  type Blob,
-  blobAt,
-  type DataObject,
-  DecodedObject,
-  encodeObject,
-  type Link,
-  Reference,
-  readObject,
-  TaggedObject,
-} from "@estoc/object";
-import { integer, link, schema } from "@estoc/schema";
+import { type Blob, blobAt, type Link, Reference, readObject, type TaggedObject } from "@estoc/object";
 import { type Batch, readUnheldBlobs } from "./batch.ts";
-import type { BlobsBackend } from "./blobs-backend.ts";
+import type { BlobsBackend, CommittedRoot } from "./blobs-backend.ts";
 import type { Sql, SqliteConnection } from "./sqlite.ts";
 
-export const committedRootSchema = schema("Committed Root", { root: link<TaggedObject>(), revision: integer() });
-
 /**
- * - why: a revision and not the links, since an object is put with the blobs it links to or after them, and none
- *   is deleted, so the blobs held at a revision stay the same whatever is written after, and hold the closure of
- *   each object among them.
- * - why: its roots are rows and not the objects that were committed, as a row tells the revision that made an
- *   object a root, which the object does not. The rows and their schema are made as they are read and are not put
- *   in the store, so the blobs of a snapshot are those beside the blobs held at its revision.
+ * why: a revision and not the links, since an object is put with the blobs it links to or after them, and none
+ * is deleted, so the blobs held at a revision stay the same whatever is written after, and hold the closure of
+ * each object among them.
  */
-export interface Snapshot extends Closed<Collection<DataObject<typeof committedRootSchema>>> {
+export interface Snapshot {
   readonly revision: number;
   isOf(store: Store): boolean;
+  get(link: Link<unknown>): Promise<Blob | undefined>;
   readBlob(link: Link<unknown>): Promise<Blob>;
   readObject(link: Link<unknown>): Promise<TaggedObject>;
   readUnheldBlobs(root: TaggedObject): Promise<Blob[]>;
+  readRoots(): Promise<CommittedRoot[]>;
 }
 
 /**
@@ -83,9 +68,7 @@ class StoreSnapshot implements Snapshot {
   }
 
   async get(link: Link<unknown>): Promise<Blob | undefined> {
-    const heldBlob = (await this.#isHolding(link)) ? await this.#store.get(link) : undefined;
-    if (heldBlob !== undefined) return this.#tagBlob(heldBlob);
-    return (await this.#readBlobsBesideStore()).find((blob) => blob.link === link);
+    return (await this.#backend.hasAtRevision(this.revision, link)) ? this.#store.get(link) : undefined;
   }
 
   async readBlob(link: Link<unknown>): Promise<Blob> {
@@ -97,36 +80,11 @@ class StoreSnapshot implements Snapshot {
   }
 
   readUnheldBlobs(root: TaggedObject): Promise<Blob[]> {
-    return readUnheldBlobs([root], (link) => this.#isHolding(link));
+    return readUnheldBlobs([root], (link) => this.#backend.hasAtRevision(this.revision, link));
   }
 
-  async readRoots(): Promise<Collection<DataObject<typeof committedRootSchema>>> {
-    const roots = await this.#backend.readRootsAtRevision(this.revision);
-    return new Collection(
-      await Promise.all(
-        roots.map(async ({ link, revision }) =>
-          encodeObject(committedRootSchema, { root: Reference.fromBlob(await this.readObject(link)), revision }),
-        ),
-      ),
-    );
-  }
-
-  async readBlobs(): Promise<Collection<Blob>> {
-    const heldBlobs = await this.#backend.readBlobsAtRevision(this.revision);
-    return new Collection([...heldBlobs.map((blob) => this.#tagBlob(blob)), ...(await this.#readBlobsBesideStore())]);
-  }
-
-  #isHolding(link: Link<unknown>): Promise<boolean> {
-    return this.#backend.hasAtRevision(this.revision, link);
-  }
-
-  #tagBlob(blob: Blob): Blob {
-    return blob instanceof DecodedObject ? new TaggedObject(blob, this) : blob;
-  }
-
-  async #readBlobsBesideStore(): Promise<Blob[]> {
-    const { members } = await this.readRoots();
-    return readUnheldBlobs(members.values(), (link) => this.#isHolding(link));
+  readRoots(): Promise<CommittedRoot[]> {
+    return this.#backend.readRootsAtRevision(this.revision);
   }
 }
 

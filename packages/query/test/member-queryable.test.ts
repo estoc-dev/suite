@@ -1,16 +1,17 @@
-import { type Blob, decodeBlob, encodeObject, type Link, Reference, schemaRoot } from "@estoc/object";
+import { type Blob, blobAt, Closure, decodeBlob, encodeObject, type Link, Reference, schemaRoot } from "@estoc/object";
 import { integer, link, schema } from "@estoc/schema";
-import { BlobsBackend, committedRootSchema, type SqliteStore, Store } from "@estoc/store";
-import { describe, expect, it } from "vitest";
+import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
+import { runOn, sql } from "@estoc/store/sqlite";
+import { assert, describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
-  blobType,
   committedBlobs,
+  committedRootSchema,
   committedRoots,
   heldBlobs,
   inputOf,
   MemberQueryable,
-  MemberReads,
+  readCommittedRoots,
   roots,
   rowType,
   type SnapshotReads,
@@ -40,6 +41,10 @@ async function storeGiven(...batches: readonly (readonly (typeof outer | typeof 
   return store;
 }
 
+const readRowsOf = async (snapshot: Snapshot) => [
+  ...(await (await readCommittedRoots(snapshot)).readRoots()).members.values(),
+];
+
 const readsOf = async (store: SqliteStore): Promise<SnapshotReads> =>
   new MemberQueryable(store).readsAt(await store.snapshot());
 
@@ -52,29 +57,63 @@ const blobsTold = async (reads: SnapshotReads) =>
 describe("the roots of a snapshot, read as the input of a query", () => {
   const given = () => storeGiven([outer], [inner], [apart]);
 
-  it("are the rows that the queryable gives as the roots committed, and link to its roots", async () => {
-    const store = await given();
-    const reads = await readsOf(store);
-    expect(sortedLinksOf(await reads.rowsOf(committedRoots))).toEqual(
-      sortedLinksOf((await (await store.snapshot()).readRoots()).members.values()),
-    );
-    expect(await rootsTold(reads)).toEqual(
+  it("are a row of Committed Root for each root beside the revision that made it one, whose root reads its closure of the snapshot", async () => {
+    const rows = await readRowsOf(await (await given()).snapshot());
+    expect(sorted(rows.map(({ data }): Told => [data.root.link, data.revision]))).toEqual(
       sorted([
         [outer.link, 1],
         [inner.link, 2],
         [apart.link, 3],
       ]),
     );
-    expect(sortedLinksOf(await reads.rowsOf(roots.rowsOf(pointer)))).toEqual(sortedLinksOf([outer, inner]));
-    expect(await reads.rowCountOf(roots)).toBe(3);
+    const rowOfOuter = rows.find(({ data }) => data.root.link === outer.link);
+    assert.exists(rowOfOuter);
+    const closure = await Closure.readFrom(rowOfOuter);
+    expect(sortedLinksOf(closure.blobs.values())).toEqual(
+      sortedLinksOf([rowOfOuter, committedRootSchema, schemaRoot, outer, inner, plain, pointer]),
+    );
   });
 
-  it("reach, as the closure of the input, the blobs of the snapshot", async () => {
+  it("hold as their blobs the rows, the closure of the schema of the rows and each blob that the snapshot holds", async () => {
     const snapshot = await (await given()).snapshot();
-    const closure = await new MemberReads(snapshot).membersOf(inputOf(blobType).closure());
-    expect(sortedLinksOf((await closure.readRoots()).members.values())).toEqual(
-      sortedLinksOf((await snapshot.readBlobs()).members.values()),
+    const { members } = await (await readCommittedRoots(snapshot)).readBlobs();
+    expect(sortedLinksOf(members.values())).toEqual(
+      sortedLinksOf([
+        ...(await readRowsOf(snapshot)),
+        ...[committedRootSchema, schemaRoot, outer, inner, plain, pointer, apart, card],
+      ]),
     );
+  });
+
+  it("give for a link each row and the schema of the rows, which the snapshot gives for no link", async () => {
+    const snapshot = await (await given()).snapshot();
+    const committedRoots = await readCommittedRoots(snapshot);
+    for (const { link } of [...(await readRowsOf(snapshot)), committedRootSchema]) {
+      expect(await blobAt(committedRoots, link)).toBeDefined();
+      expect(await snapshot.get(link)).toBeUndefined();
+    }
+  });
+
+  it.for([
+    ["a root", outer],
+    ["a blob that a root links to", plain],
+  ] as const)("are read of no store that has lost %s", async ([, lost]) => {
+    const store = await given();
+    runOn(store.connection, sql`DELETE FROM blobs WHERE link = ${lost.link}`);
+    await expect(readCommittedRoots(await store.snapshot())).rejects.toMatchObject({
+      name: "AbsentBlob",
+      link: lost.link,
+    });
+  });
+
+  it("are the rows that the queryable gives as the roots committed, and link to its roots", async () => {
+    const store = await given();
+    const reads = await readsOf(store);
+    expect(sortedLinksOf(await reads.rowsOf(committedRoots))).toEqual(
+      sortedLinksOf(await readRowsOf(await store.snapshot())),
+    );
+    expect(sortedLinksOf(await reads.rowsOf(roots.rowsOf(pointer)))).toEqual(sortedLinksOf([outer, inner]));
+    expect(await reads.rowCountOf(roots)).toBe(3);
   });
 
   it("are one row at the first revision, and reach what the first root reaches alone", async () => {

@@ -1,5 +1,13 @@
-import { type Blobs, committedBlobs, committedRoots, type Grouping, heldBlobs, isRows, type Rows } from "@estoc/query";
-import type { committedRootSchema } from "@estoc/store";
+import {
+  type Blobs,
+  committedBlobs,
+  type committedRootSchema,
+  committedRoots,
+  type Grouping,
+  heldBlobs,
+  isRows,
+  type Rows,
+} from "@estoc/query";
 
 /**
  * why: read of the blobs that the store keeps, and of no closure walked from its roots. A store holds the closure

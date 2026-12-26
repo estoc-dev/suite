@@ -1,6 +1,7 @@
-import { type Blob, Closure, decodeBlob, encodeObject, type Link, Reference, schemaRoot } from "@estoc/object";
+import { type Blob, blobAt, Closure, decodeBlob, encodeObject, type Link, Reference, schemaRoot } from "@estoc/object";
 import { integer, link, schema } from "@estoc/schema";
-import { BlobsBackend, type SqliteStore, Store } from "@estoc/store";
+import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
+import { runOn, sql } from "@estoc/store/sqlite";
 import { assert, describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
@@ -40,6 +41,10 @@ async function storeGiven(...batches: readonly (readonly (typeof outer | typeof 
   return store;
 }
 
+const readRowsOf = async (snapshot: Snapshot) => [
+  ...(await (await readCommittedRoots(snapshot)).readRoots()).members.values(),
+];
+
 const readsOf = async (store: SqliteStore): Promise<SnapshotReads> =>
   new MemberQueryable(store).readsAt(await store.snapshot());
 
@@ -52,8 +57,8 @@ const blobsTold = async (reads: SnapshotReads) =>
 describe("the roots of a snapshot, read as the input of a query", () => {
   const given = () => storeGiven([outer], [inner], [apart]);
 
-  it("are a row of Committed Root for each root beside the revision that made it one, whose root reads its closure of the snapshot", async () => {
-    const rows = await readCommittedRoots(await (await given()).snapshot());
+  it("are a row of Committed Root for each root beside the revision that made it one, which reaches the closure of its root", async () => {
+    const rows = await readRowsOf(await (await given()).snapshot());
     expect(sorted(rows.map(({ data }): Told => [data.root.link, data.revision]))).toEqual(
       sorted([
         [outer.link, 1],
@@ -69,11 +74,45 @@ describe("the roots of a snapshot, read as the input of a query", () => {
     );
   });
 
+  it("hold as their blobs the rows, the closure of the schema of the rows and each blob that the snapshot holds", async () => {
+    const snapshot = await (await given()).snapshot();
+    const { members } = await (await readCommittedRoots(snapshot)).readBlobs();
+    expect(sortedLinksOf(members.values())).toEqual(
+      sortedLinksOf([
+        ...(await readRowsOf(snapshot)),
+        ...[committedRootSchema, schemaRoot, outer, inner, plain, pointer, apart, card],
+      ]),
+    );
+  });
+
+  it("give for a link each row and the schema of the rows, where the store holds neither", async () => {
+    const snapshot = await (await given()).snapshot();
+    const committedRoots = await readCommittedRoots(snapshot);
+    for (const { link } of [...(await readRowsOf(snapshot)), committedRootSchema]) {
+      expect(await blobAt(committedRoots, link)).toBeDefined();
+      expect(await snapshot.get(link)).toBeUndefined();
+    }
+  });
+
+  it.for([
+    ["a root", outer, outer],
+    ["a blob that a root links to", outer, plain],
+    ["the schema of schemas, which the schema of the rows links to as well", outer, schemaRoot],
+    ["the schema of the rows, which a root links to", pointerTo(committedRootSchema), committedRootSchema],
+  ] as const)("are read of no store that has lost %s", async ([, root, lost]) => {
+    const store = await storeGiven([root]);
+    runOn(store.connection, sql`DELETE FROM blobs WHERE link = ${lost.link}`);
+    await expect(readCommittedRoots(await store.snapshot())).rejects.toMatchObject({
+      name: "AbsentBlob",
+      link: lost.link,
+    });
+  });
+
   it("are the rows that the queryable gives as the roots committed, and link to its roots", async () => {
     const store = await given();
     const reads = await readsOf(store);
     expect(sortedLinksOf(await reads.rowsOf(committedRoots))).toEqual(
-      sortedLinksOf(await readCommittedRoots(await store.snapshot())),
+      sortedLinksOf(await readRowsOf(await store.snapshot())),
     );
     expect(sortedLinksOf(await reads.rowsOf(roots.rowsOf(pointer)))).toEqual(sortedLinksOf([outer, inner]));
     expect(await reads.rowCountOf(roots)).toBe(3);

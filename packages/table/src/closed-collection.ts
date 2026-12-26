@@ -91,7 +91,8 @@ export class ClosedCollection<C extends Blobs = Blobs> {
       WHERE object IN (SELECT ${columnOf()} FROM (${this.rows}))`;
   }
 
-  // why: the links of each object hold its type, so a blob that holds no link in `links` is no object and has no closure.
+  // why: the links of each object hold its type, so a blob that holds no link in `links` is no object, and these
+  // pair it with nothing, itself included.
   sqlClosures(linksOfHeld: Sql): Sql {
     return sql`
       WITH RECURSIVE ${links} (object, link) AS (${this.#sqlAvailableLinks(linksOfHeld)}),

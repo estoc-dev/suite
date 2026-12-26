@@ -15,31 +15,34 @@ import {
 } from "@estoc/query";
 import { array, integer, link, optional, schema, set } from "@estoc/schema";
 import type { SqliteStore } from "@estoc/store";
+import { keccakprg } from "@noble/hashes/sha3-addons.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a query made at random is of schemas chosen as it runs, so the types hold none of its fields.
 type Any = any;
 
 export interface Random {
+  readonly seed: number;
   below(count: number): number;
   pick<T>(items: readonly T[]): T;
   chance(share: number): boolean;
 }
 
+class NoCandidate extends Error {}
+
 /** why: the numbers are settled by the seed, so a query that fails is made again of its seed. */
 export function randomOf(seed: number): Random {
-  let state = seed >>> 0;
-  const next = (): number => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let mixed = state;
-    mixed = Math.imul(mixed ^ (mixed >>> 15), mixed | 1);
-    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
-    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
-  };
+  const generator = keccakprg();
+  generator.addEntropy(new TextEncoder().encode(String(seed)));
+  const next = (): number => generator.randomBytes(4).reduce((number, byte) => number * 256 + byte, 0) / 2 ** 32;
   const below = (count: number): number => Math.floor(next() * count);
   return {
+    seed,
     below,
-    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the index is below the length of the items, which the types do not tell.
-    pick: <T>(items: readonly T[]): T => items[below(items.length)] as T,
+    pick<T>(items: readonly T[]): T {
+      const item = items[below(items.length)];
+      if (item === undefined) throw new NoCandidate();
+      return item;
+    },
     chance: (share) => next() < share,
   };
 }
@@ -106,6 +109,22 @@ function fieldsOf(rowSchema: SchemaObject, type: string, withOptional = false): 
     .map(([name]) => name);
 }
 
+function requireRows(collection: Any): Any {
+  if (!isRows(collection)) throw new NoCandidate();
+  return collection;
+}
+
+/** why: `query` refuses a union of rows of two schemas, and a step that would make one is not chosen. */
+function uniteCollections(one: Any, other: Any): Any {
+  if (isRows(one) && isRows(other) && one.rowSchema.link !== other.rowSchema.link) throw new NoCandidate();
+  return one.union(other);
+}
+
+const optionalFieldsOf = (rowSchema: SchemaObject): string[] =>
+  Object.entries(rowSchema.fields)
+    .filter(([, field]) => field.optional === true)
+    .map(([name]) => name);
+
 function rowsTakenOf(random: Random, rows: Any): Any {
   const arrays = fieldsOf(rows.rowSchema, "array");
   const taken = random.chance(0.5) && arrays.length > 0 ? several : random.pick(schemasTaken);
@@ -154,8 +173,8 @@ function collectionMadeOf(random: Random, collection: Any, otherCollection: () =
     () => collection.rowsOfFunction(placesOfObject),
     () => collection.objects().objectRows(),
     () => collection.blobRows(),
-    () => collection.union(otherCollection()),
-    () => collection.union(rowsTakenOf(random, otherCollection())),
+    () => uniteCollections(collection, otherCollection()),
+    () => uniteCollections(collection, rowsTakenOf(random, requireRows(otherCollection()))),
   ];
   if (!isRows(collection)) return random.pick(ofBlobs)();
   const rows: Any = collection;
@@ -176,7 +195,7 @@ function collectionMadeOf(random: Random, collection: Any, otherCollection: () =
   const ofRows: (() => Any)[] = [
     () => rowsTakenOf(random, rows),
     () => rowsTakenOf(random, rows),
-    () => rowsTakenOf(random, rows).union(rowsTakenOf(random, rows)),
+    () => uniteCollections(rowsTakenOf(random, rows), rowsTakenOf(random, rows)),
     () => rows.blobsLinkedAt(linkField()),
     () => {
       const field = linkField();
@@ -188,18 +207,21 @@ function collectionMadeOf(random: Random, collection: Any, otherCollection: () =
     () => rows.rowsJoinedAtLinksOf(linkField()),
     () => rows.rowsJoinedAtClosureOf(linkField()),
     () => {
-      const right = otherCollection();
+      const right = requireRows(otherCollection());
       return rows.rowsJoinedWhere(right, sameFieldsOf(right));
     },
     () => {
-      const right = otherCollection();
+      const right = requireRows(otherCollection());
       return rows.rowsLeftJoinedWhere(right, sameFieldsOf(right));
     },
     () => rows.orderedBy(...(random.chance(0.8) ? [ordering(random.pick(Object.keys(rows.rowSchema.fields)))] : [])),
     () => rows.orderedBy().rowsWithin("index", 0, 1 + random.below(3)),
     () => rows.rowsUnnestedAt(random.pick(lists)),
-    () => rows.rowsAtMost("at", "at"),
-    () => rows.rowsLacking(random.pick(["rank", "right", "schema", "to"])),
+    () => {
+      const type = random.pick(["integer", "link", "array", "set"]);
+      return rows.rowsAtMost(random.pick(fieldsOf(rows.rowSchema, type)), random.pick(fieldsOf(rows.rowSchema, type)));
+    },
+    () => rows.rowsLacking(random.pick(optionalFieldsOf(rows.rowSchema))),
     () =>
       rows
         .groupedBy(random.pick([...fieldsOf(rows.rowSchema, "link"), ...fieldsOf(rows.rowSchema, "integer")]))
@@ -214,24 +236,29 @@ function collectionMadeOf(random: Random, collection: Any, otherCollection: () =
   return random.pick(random.chance(0.8) ? ofRows : ofBlobs)();
 }
 
-/** why: a step chosen at random may be one that the collection does not take, and another is chosen in its place. */
+/** why: a step chosen at random may have no candidate that the collection takes, and another is chosen in its place. */
 function collectionDeclaredOf(random: Random, collection: Any, otherCollection: () => Any): Any {
   for (let attempt = 0; attempt < 20; attempt += 1)
     try {
-      const made = collectionMadeOf(random, collection, otherCollection);
-      if (made !== undefined) return made;
-    } catch {}
+      return collectionMadeOf(random, collection, otherCollection);
+    } catch (error) {
+      if (!(error instanceof NoCandidate)) throw error;
+    }
   return collection;
 }
 
 export function randomQuery(random: Random): Blobs {
   const made: Any[] = [collectionOfStore(random), collectionOfStore(random)];
   const stepCount = 1 + random.below(5);
-  for (let step = 0; step < stepCount; step += 1)
-    made.push(
-      collectionDeclaredOf(random, random.chance(0.75) ? made.at(-1) : random.pick(made), () =>
-        random.chance(0.6) ? random.pick(made) : collectionOfStore(random),
-      ),
-    );
+  try {
+    for (let step = 0; step < stepCount; step += 1)
+      made.push(
+        collectionDeclaredOf(random, random.chance(0.75) ? made.at(-1) : random.pick(made), () =>
+          random.chance(0.6) ? random.pick(made) : collectionOfStore(random),
+        ),
+      );
+  } catch (cause) {
+    throw new Error(`no query is made of seed ${random.seed}`, { cause });
+  }
   return made.at(-1);
 }

@@ -177,9 +177,9 @@ class RegroupedTable extends NodeTable {
 
 /**
  * why: a row joined of two collections takes a row of each, and one given within the revisions read may be joined
- * with one given before them, so the rows given within them do not make it alone. A row joined at the links or
- * the closure of a row takes that row and its closure alone, which the store holds from the revision that the
- * row is given at, and so does a blob in the closure of a member.
+ * with one given before them, so the rows given within them do not make it alone. A member and its closure are
+ * given of the same blob or root, so a row joined at the links or the closure of a row, and a blob in the closure
+ * of a member, take no second one.
  */
 function isEachRowGivenOfOneBlobOrRoot(dependency: Blobs | Grouping): boolean {
   if (isGrouping(dependency)) return false;

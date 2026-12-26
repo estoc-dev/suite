@@ -58,6 +58,7 @@ import {
   type SnapshotReads,
   unnestedRowSchema,
 } from "../src/index.ts";
+import { heldRowsInOrder } from "./rows-held.ts";
 
 const noBlobs: Scope = { get: async () => undefined };
 
@@ -940,6 +941,110 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
         );
         expect(reached.map(({ data }) => data.right.link).toSorted()).toEqual([...closureOfRoot.keys()].toSorted());
       }
+    });
+  });
+
+  describe("the closure of a collection", () => {
+    const [sent, kept] = [parcelOf({ at: 1 }), parcelOf({ at: 2, to: toThere })];
+    const onward = parcelOf({ at: 3, to: Reference.fromBlob(sent) });
+    const receiptOfSent = receiptOf(sent, 10);
+
+    const sortedLinksOfMembers = async (reads: SnapshotReads, collection: Blobs) =>
+      (await reads.rowsOf(collection.linkRows())).map(({ data }) => data.link.link).toSorted();
+
+    async function readsOfReceipt() {
+      const store = newStore();
+      await hold(store, receiptOfSent, kept);
+      return queryableOn(store).readsAt(await store.snapshot());
+    }
+
+    it("holds each member with all that it reaches, a member that is no object alone, and is its own closure", async () => {
+      const reads = await readsOfReceipt();
+      const reached = await sortedLinksOfClosures([receiptOfSent]);
+      expect(await sortedLinksOfMembers(reads, receipts.closure())).toEqual(reached);
+      expect(await reads.rowCountOf(receipts.closure())).toBe(reached.length);
+      expect(await sortedLinksOfMembers(reads, receipts.closure().closure())).toEqual(reached);
+      expect(await sortedLinksOfMembers(reads, parcels.blobsLinkedAt("to").closure())).toEqual(
+        [here.link, there.link].toSorted(),
+      );
+      expect(await reads.rowCountOf(heldBlobs.rowsOf(other).closure())).toBe(0);
+    });
+
+    it("is, of the roots however they are read, the blobs that the store holds, at each revision", async () => {
+      const store = newStore();
+      await hold(store, receiptOfSent);
+      const early = await store.snapshot();
+      await hold(store, kept);
+      const queryable = queryableOn(store);
+      const closuresOfRoots = [
+        committedRoots.blobsLinkedAt("root").closure(),
+        roots.objects().closure(),
+        heldBlobs.closure(),
+        heldObjects.closure(),
+      ];
+      for (const snapshot of [await store.snapshot(), early]) {
+        const reads = queryable.readsAt(snapshot);
+        const held = await sortedLinksOfMembers(reads, heldBlobs);
+        expect(held).toEqual(await sortedLinksOfClosures(snapshot === early ? [receiptOfSent] : [receiptOfSent, kept]));
+        for (const closure of closuresOfRoots) expect(await sortedLinksOfMembers(reads, closure)).toEqual(held);
+      }
+    });
+
+    it("gives its members to what reads other blobs, so rows are read of it and joined at a link to it", async () => {
+      const reads = await readsOfReceipt();
+      expect(sortedLinksOf(await reads.rowsOf(receipts.closure().rowsOf(parcel)))).toEqual([sent.link]);
+      expect(sortedLinksOf(await reads.rowsOf(receipts.rowsJoinedAt("parcel", rootParcels.closure())))).toEqual([]);
+      expect(sortedLinksOf(await reads.rowsOf(receipts.rowsJoinedAt("parcel", receipts.closure())))).toEqual([
+        joinedRowOf(receiptOfSent, sent).link,
+      ]);
+    });
+
+    it("holds, of rows that a query makes, the rows, their schema, and all that they link to, and each is read with its closure", async () => {
+      const store = newStore();
+      await hold(store, sent);
+      const early = await store.snapshot();
+      await hold(store, kept);
+      const queryable = queryableOn(store);
+      const takenOf = (written: Parcel) =>
+        encodeObject(takenParcel, { to: written.data.to, parcel: Reference.fromBlob(written) });
+      const closure = takenParcels.closure();
+      for (const [snapshot, written] of [
+        [early, [sent]],
+        [await store.snapshot(), [sent, kept]],
+        [early, [sent]],
+      ] as const) {
+        const reads = queryable.readsAt(snapshot);
+        const reached = await sortedLinksOfClosures(written.map(takenOf));
+        expect(await sortedLinksOfMembers(reads, closure)).toEqual(reached);
+        expect(await reads.rowCountOf(closure)).toBe(reached.length);
+        for (const linkRow of await reads.rowsOf(closure.linkRows())) {
+          const member = await linkRow.data.link.read();
+          const closureOfMember =
+            member instanceof TaggedObject ? await sortedLinksOfClosures([member]) : [member.link];
+          expect([...(await Closure.readFrom(linkRow)).blobs.keys()].toSorted()).toEqual(
+            [...new Set([linkRow.link, linkSchema().link, schemaRoot.link, ...closureOfMember])].toSorted(),
+          );
+        }
+      }
+    });
+
+    it("is taken, within what is given of each group, of the rows of that group alone", async () => {
+      const store = newStore();
+      await hold(store, sent, kept, onward);
+      const reads = queryableOn(store).readsAt(await store.snapshot());
+      const parcelsReachedOfEach = parcels
+        .groupedBy("at")
+        .rowsOfEachGroup((group) =>
+          group.rowsJoinedWhere(group.closure().rowsOf(parcel), (sides) => [sides.same("note", "note")]),
+        );
+      expect(sortedLinksOf(await reads.rowsOf(parcelsReachedOfEach))).toEqual(
+        sortedLinksOf([
+          joinedRowOf(sent, sent),
+          joinedRowOf(kept, kept),
+          joinedRowOf(onward, onward),
+          joinedRowOf(onward, sent),
+        ]),
+      );
     });
   });
 
@@ -2248,6 +2353,37 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       expect(rows.map(({ data }) => data.row.link).toSorted()).toEqual(sortedLinksOf(variedParcels));
       expect(linksOf(rows)).toEqual(linksOf(rows.map(({ data }) => orderedRowOf(data.index, data.row))));
       expect(await queryable.readsAt(snapshot).rowCountOf(ordered)).toBe(variedParcels.length);
+    });
+
+    it("go by the items of an array one after another, one that another begins with first", async () => {
+      const list = schema("List", { items: array(integer()), names: array(string()) });
+      const itemsWritten = [[10], [2, 1], [2], [], [-1], [2, 1, -5]];
+      const byItems = await heldRowsInOrder(
+        queryableOn,
+        list,
+        itemsWritten.map((items) => ({ items, names: [] })),
+        ascending("items"),
+      );
+      expect(byItems.map(({ data }) => data.items)).toEqual([[], [-1], [2], [2, 1], [2, 1, -5], [10]]);
+
+      const namesWritten = [["b"], ["a", "b"], ["a"], [], ["a\u0000"], ["a", ""], ["Zoë"], ["a,b"], ['a"', "b"]];
+      const byNames = await heldRowsInOrder(
+        queryableOn,
+        list,
+        namesWritten.map((names) => ({ items: [], names })),
+        descending("names"),
+      );
+      expect(byNames.map(({ data }) => data.names)).toEqual([
+        ["b"],
+        ["a,b"],
+        ['a"', "b"],
+        ["a\u0000"],
+        ["a", "b"],
+        ["a", ""],
+        ["a"],
+        ["Zoë"],
+        [],
+      ]);
     });
 
     it("are compared as other rows are, so those within a range of indexes are a part of the order", async () => {

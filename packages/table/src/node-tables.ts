@@ -9,7 +9,7 @@ import { columnOf } from "./columns.ts";
 import { tableUnder } from "./filled-tables.ts";
 import { columnsPutTogetherBy } from "./groups.ts";
 import { collectionKeptByStore, dependenciesReadOf } from "./kept-by-store.ts";
-import { refusalOfBinding, refusalOfClosure } from "./members-given.ts";
+import { refusalOfBinding } from "./members-given.ts";
 import type { RevisionRange, RowsNarrowed, Statement } from "./statement.ts";
 
 type NodeRowsSchema = SchemaObject<{ readonly title: string; readonly fields: { readonly rows: LinkItem } }>;
@@ -179,7 +179,7 @@ class RegroupedTable extends NodeTable {
  * why: a row joined of two collections takes a row of each, and one given within the revisions read may be joined
  * with one given before them, so the rows given within them do not make it alone. A row joined at the links or
  * the closure of a row takes that row and its closure alone, which the store holds from the revision that the
- * row is given at.
+ * row is given at, and so does a blob in the closure of a member.
  */
 function isEachRowGivenOfOneBlobOrRoot(dependency: Blobs | Grouping): boolean {
   if (isGrouping(dependency)) return false;
@@ -187,6 +187,7 @@ function isEachRowGivenOfOneBlobOrRoot(dependency: Blobs | Grouping): boolean {
   const { query } = dependency;
   switch (query.of) {
     case "input":
+    case "closureOf":
     case "membersOf":
     case "rowsOfFunction":
     case "linkRows":
@@ -208,8 +209,6 @@ function isEachRowGivenOfOneBlobOrRoot(dependency: Blobs | Grouping): boolean {
     case "rowsOfGroup":
     case "rowsOfEachGroup":
       return false;
-    case "closureOf":
-      throw refusalOfClosure();
     case "membersBoundTo":
       throw refusalOfBinding();
   }

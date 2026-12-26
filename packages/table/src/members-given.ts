@@ -1,9 +1,6 @@
 import { isRows, type MembersOf } from "@estoc/query";
 import { holdsFields } from "./columns.ts";
 
-export const refusalOfClosure = (): Error =>
-  new Error("tables read the closure of the roots of a store, and that of no other collection");
-
 export const refusalOfBinding = (): Error =>
   new Error("tables read a query of the roots of a store, and none that is bound to members");
 

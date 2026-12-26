@@ -4,7 +4,7 @@ import type { Sql } from "@estoc/store/sqlite";
 import type { ClosedCollection } from "./closed-collection.ts";
 import { holdsFields } from "./columns.ts";
 import { collectionKeptByStore, rowsOfInputHeldAsLinks } from "./kept-by-store.ts";
-import { refusalOfBinding, refusalOfClosure, tellMembersGiven } from "./members-given.ts";
+import { refusalOfBinding, tellMembersGiven } from "./members-given.ts";
 import { fieldNamesTo } from "./taken-fields.ts";
 
 export interface FollowedLinks {
@@ -63,6 +63,7 @@ function makesRows(collection: Blobs): boolean {
       return true;
     case "membersOf":
       return query.memberFunction.of === "heldObjectOfObject" || query.memberFunction.of === "heldBlobOfBlob";
+    case "closureOf":
     case "membersLinkedAt":
     case "rowsUnion":
     case "rowsOfEachGroup":
@@ -72,8 +73,6 @@ function makesRows(collection: Blobs): boolean {
     case "rowsAtMost":
     case "rowsLacking":
       return false;
-    case "closureOf":
-      throw refusalOfClosure();
     case "membersBoundTo":
       throw refusalOfBinding();
   }
@@ -137,8 +136,9 @@ function stepsFrom(start: Blobs, path: readonly string[]): Step[] {
     case "rowsAtMost":
     case "rowsLacking":
       return [{ collection: query.rows, path }];
+    // why: a blob in the closure is reached of a member wherever it is followed from, so the members are followed whole.
     case "closureOf":
-      throw refusalOfClosure();
+      return [{ collection: query.collection, path: [] }];
     case "membersBoundTo":
       throw refusalOfBinding();
   }

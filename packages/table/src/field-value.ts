@@ -50,6 +50,33 @@ export function fieldValueOf(rowSchema: SchemaObject, name: string, value: Value
   return JSON.stringify(value.map((item) => jsonItemOf(rowSchema, name, item)));
 }
 
+const encoder = new TextEncoder();
+
+function* bytesOrderedAsItem(item: JsonItem): Iterable<number> {
+  if (typeof item === "boolean") yield Number(item);
+  else if (typeof item === "number") {
+    const bytes = new Uint8Array(8);
+    // why: moved up by half the range and written from the highest byte, so integers below zero come first.
+    new DataView(bytes.buffer).setBigUint64(0, BigInt(item) + 2n ** 63n);
+    yield* bytes;
+  } else {
+    // why: a string ends in a zero and one within it is followed by 255, so a string that another begins with
+    // comes first, whatever item follows it.
+    for (const byte of encoder.encode(item)) yield* byte === 0 ? [0, 255] : [byte];
+    yield 0;
+  }
+}
+
+/**
+ * why: SQLite compares bytes one after another, so these go in the order of the items of the list one after
+ * another: each item follows a one and the list ends in a zero, so a list that another begins with comes first.
+ */
+export function bytesOrderedAsList(fieldValue: FieldValue): Uint8Array {
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: `fieldValueOf` keeps a list as a JSON array of what `jsonItemOf` gives.
+  const items = JSON.parse(readText(fieldValue)) as JsonItem[];
+  return Uint8Array.from([...items.flatMap((item) => [1, ...bytesOrderedAsItem(item)]), 0]);
+}
+
 /** why: a link is given bare, as a table keeps the link and not the blob it leads to. */
 export function valueKeptAs(field: Field, fieldValue: FieldValue): Value {
   const items = itemsOf(field);

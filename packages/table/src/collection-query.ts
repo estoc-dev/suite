@@ -19,7 +19,7 @@ import {
 import { holdsFields, rowsHeldBesideLinkAt } from "./columns.ts";
 import { isHeld } from "./followed-links.ts";
 import { collectionKeptByStore } from "./kept-by-store.ts";
-import { refusalOfBinding, refusalOfClosure, tellMembersGiven } from "./members-given.ts";
+import { refusalOfBinding, tellMembersGiven } from "./members-given.ts";
 
 const titleOf = (collection: Blobs): string =>
   isRows(collection) ? collection.rowSchema.title : membersTold(collection);
@@ -150,8 +150,6 @@ function requireStatementOf(collection: Blobs): void {
     case "input":
       requireRootsReadAsInput(query, collection);
       break;
-    case "closureOf":
-      throw refusalOfClosure();
     case "membersBoundTo":
       throw refusalOfBinding();
     case "rowsTaking":

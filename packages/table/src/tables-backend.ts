@@ -16,6 +16,7 @@ import {
 import { type ClosedCollection, collectSchemas } from "./closed-collection.ts";
 import { requireFieldsHeld } from "./collection-query.ts";
 import type { FilledTable } from "./filled-tables.ts";
+import { defineListOrderOn } from "./list-order.ts";
 import { sqlRowsAndMissingBlobs } from "./missing-blobs.ts";
 import { type NodeTable, type StatementReading, tableOf } from "./node-tables.ts";
 import { defineObjectFunctionsOn } from "./object-functions.ts";
@@ -64,6 +65,7 @@ export class TablesBackend {
     this.#store = store;
     this.#functions = functions;
     defineObjectFunctionsOn(store.connection);
+    defineListOrderOn(store.connection);
     attachDerivedDatabase(store.connection, "tables", database, [
       sql`
         CREATE TABLE IF NOT EXISTS tables.filled (

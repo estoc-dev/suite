@@ -1,6 +1,7 @@
 import { encodeObject, type Link, Reference } from "@estoc/object";
 import { ascending, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { describe, expect, it } from "vitest";
+import { readRows } from "../../query/test/read-rows.ts";
 import { wrappedStoreOf } from "../../record/test/stores.ts";
 import {
   currentNoteVersions,
@@ -15,13 +16,13 @@ import { newQueryable, noteAt, record, revise, write } from "./store.ts";
 const snapshotOf = async (queryable: Queryable) => new QueryableSnapshot(queryable, await queryable.store.snapshot());
 
 const currentVersions = async (queryable: Queryable): Promise<Link<NoteVersionObject>[]> =>
-  (await (await snapshotOf(queryable)).rowsOf(currentNoteVersions)).map(({ link }) => link).sort();
+  (await readRows(await snapshotOf(queryable), currentNoteVersions)).map(({ link }) => link).sort();
 
 async function currentVersionOf(
   snapshot: QueryableSnapshot,
   note: Link<NoteObject>,
 ): Promise<NoteVersionObject | undefined> {
-  const [version] = await snapshot.rowsOf(currentNoteVersions.rowsWhere("note", note));
+  const [version] = await readRows(snapshot, currentNoteVersions.rowsWhere("note", note));
   return version;
 }
 
@@ -31,7 +32,7 @@ describe("the notes of a store", () => {
     const note = await write(queryable, "milk", 1000);
     const heldNote = noteAt(5);
     await wrappedStoreOf(queryable.store).commit({ roots: [heldNote] });
-    expect((await (await snapshotOf(queryable)).rowsOf(notes)).map(({ link }) => link)).toEqual([note.link]);
+    expect((await readRows(await snapshotOf(queryable), notes)).map(({ link }) => link)).toEqual([note.link]);
   });
 });
 
@@ -59,7 +60,7 @@ describe("the current notes", () => {
     const firstCalls = encodeObject(noteVersionSchema, { note: Reference.fromBlob(calls), text: "call Bob", at: 1500 });
     const latestVersions = [latestGroceries, firstCalls.link].sort();
     expect(await currentVersions(queryable)).toEqual(latestVersions);
-    const objectRows = await (await snapshotOf(queryable)).rowsOf(currentNoteVersions.objectRows());
+    const objectRows = await readRows(await snapshotOf(queryable), currentNoteVersions.objectRows());
     expect(objectRows.map(({ data }) => data.object.link).sort()).toEqual(latestVersions);
   });
 

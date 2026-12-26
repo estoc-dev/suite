@@ -1102,6 +1102,9 @@ importers:
 
   packages/table:
     dependencies:
+      '@estoc/collection':
+        specifier: workspace:*
+        version: link:../collection
       '@estoc/object':
         specifier: workspace:*
         version: link:../object

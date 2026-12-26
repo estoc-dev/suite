@@ -13,6 +13,7 @@ import { array, integer, link, optional, schema } from "@estoc/schema";
 import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { quoted, runOn, sql } from "@estoc/store/sqlite";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
+import { readRows } from "../../query/test/read-rows.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { TableQueryable } from "../src/index.ts";
 import { growingTableOf, RebuiltTable, regroupedTableOf, tableOf } from "../src/node-tables.ts";
@@ -54,7 +55,7 @@ const pointersOfEachTimeAt = (index: number) =>
 const backendRead = vi.spyOn(TablesBackend.prototype, "membersOf");
 
 async function readTellingMissing(queryable: TableQueryable, rows: Rows<SchemaObject>, snapshot: Snapshot) {
-  const rowsRead = await queryable.readsAt(snapshot).rowsOf(rows);
+  const rowsRead = await readRows(queryable.readsAt(snapshot), rows);
   const backendResult = backendRead.mock.settledResults.at(-1);
   assert(backendResult?.type === "fulfilled");
   const linksRead = new Set(linksOf(rowsRead));
@@ -110,7 +111,7 @@ describe.each([
     const linkRows = heldBlobs.linkRows();
     const rowsOfUnion = await expectMissing(linkRows.union(linkRows.linkRows()), snapshot, []);
     const reads = queryable.readsAt(snapshot);
-    const rowsOfEach = [...(await reads.rowsOf(linkRows)), ...(await reads.rowsOf(linkRows.linkRows()))];
+    const rowsOfEach = [...(await readRows(reads, linkRows)), ...(await readRows(reads, linkRows.linkRows()))];
     expect(linksOf(rowsOfUnion)).toEqual(linksOf(rowsOfEach));
   });
 

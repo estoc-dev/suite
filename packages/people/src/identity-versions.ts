@@ -64,7 +64,10 @@ export function identityVersionOf({ identity, object }: SignedIdentity): Identit
 
 export function peopleIn(reading: Reading): People {
   const personIdentifiedBy = async (identifier: Link<unknown>): Promise<Person | undefined> => {
-    const [current] = await reading.rowsOf(currentIdentityVersions.rowsWhere("identifier", identifier));
+    const versions = await (
+      await reading.rowsOf(currentIdentityVersions.rowsWhere("identifier", identifier))
+    ).readRoots();
+    const [current] = versions.members.values();
     if (current === undefined) return undefined;
     return {
       identifier,

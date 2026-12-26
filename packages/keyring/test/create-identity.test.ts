@@ -8,6 +8,7 @@ import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { earliestArrivals, Tasks, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
+import { readRows } from "../../query/test/read-rows.ts";
 import { statementLinksIn } from "../../record/test/statements-read.ts";
 import { newRecordStore } from "../../record/test/stores.ts";
 import { actorFor, CreateIdentityTask, createIdentity } from "../src/index.ts";
@@ -72,7 +73,7 @@ describe("Create Identity", () => {
     const { signedIdentity } = result.data;
     const arrivals = earliestArrivals.rowsWhere("object", signedIdentity.link);
     const times: number[] = [];
-    for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(arrivals))
+    for (const { data } of await readRows(new QueryableSnapshot(queryable, await queryable.store.snapshot()), arrivals))
       times.push(data.at);
     expect(times).toEqual([NOW]);
   });

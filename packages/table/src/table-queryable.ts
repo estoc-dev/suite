@@ -1,8 +1,33 @@
-import { checkObject, DataObject, MalformedObject, type SchemaObject } from "@estoc/object";
+import { type Closed, Collection, readClosedCollection } from "@estoc/collection";
+import { type Blob, checkObject, DataObject, type Link, MalformedObject, type SchemaObject } from "@estoc/object";
 import { FunctionTable, type Queryable, type Rows, type SnapshotReads } from "@estoc/query";
 import type { Snapshot, SqliteStore, Store } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
 import { TablesBackend } from "./tables-backend.ts";
+
+/**
+ * why: the blobs are read from the rows where they are asked for, and not as the rows are read, as they are whatever
+ * the rows reach, which may be every blob that the store holds.
+ */
+class ClosedRows<S extends SchemaObject> implements Closed<Collection<DataObject<S>>> {
+  readonly #rows: Collection<DataObject<S>>;
+
+  constructor(rows: Iterable<DataObject<S>>) {
+    this.#rows = new Collection(rows);
+  }
+
+  async readRoots(): Promise<Collection<DataObject<S>>> {
+    return this.#rows;
+  }
+
+  async readBlobs(): Promise<Collection<Blob>> {
+    return (await readClosedCollection(this.#rows)).readBlobs();
+  }
+
+  async get(link: Link<unknown>): Promise<Blob | undefined> {
+    return (await readClosedCollection(this.#rows)).get(link);
+  }
+}
 
 /**
  * - why: given its store and makes none, since a snapshot is of one store, and what else queries the same
@@ -35,12 +60,14 @@ export class TableQueryable implements Queryable {
     };
   }
 
-  async #rowsAt<F extends SchemaObject>(snapshot: Snapshot, rowsRead: Rows<F>): Promise<DataObject<F>[]> {
+  async #rowsAt<F extends SchemaObject>(snapshot: Snapshot, rowsRead: Rows<F>): Promise<ClosedRows<F>> {
     const { members } = await this.#backend.membersOf(rowsRead, snapshot);
-    return members.map((member) => {
-      const object = checkObject(member);
-      if (object instanceof MalformedObject) throw new Error(`${member.link} is not an object: ${object.reason}`);
-      return new DataObject(object, rowsRead.rowSchema);
-    });
+    return new ClosedRows(
+      members.map((member) => {
+        const object = checkObject(member);
+        if (object instanceof MalformedObject) throw new Error(`${member.link} is not an object: ${object.reason}`);
+        return new DataObject(object, rowsRead.rowSchema);
+      }),
+    );
   }
 }

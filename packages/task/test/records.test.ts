@@ -7,6 +7,7 @@ import { TableQueryable } from "@estoc/table";
 import { describe, expect, it } from "vitest";
 import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
 import { linksIn } from "../../query/test/links-read.ts";
+import { readRows } from "../../query/test/read-rows.ts";
 import { statementLinksIn } from "../../record/test/statements-read.ts";
 import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
@@ -149,7 +150,7 @@ describe("an index over written objects", () => {
 
 describe("the Written Objects among the records", () => {
   const writtenLinksIn = async (queryable: Queryable) =>
-    (await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(recordedWrittenObjects)).map(
+    (await readRows(new QueryableSnapshot(queryable, await queryable.store.snapshot()), recordedWrittenObjects)).map(
       ({ link }) => link,
     );
 

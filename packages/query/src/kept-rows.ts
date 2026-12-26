@@ -1,6 +1,6 @@
 import { type DataObject, encodeObject, isInteger, type SchemaObject, typeNameOf } from "@estoc/object";
 import { integer, link, schema, set, string } from "@estoc/schema";
-import { type Blobs, type ClassOf, collectionLike, isRows, Objects, Rows } from "./collection.ts";
+import { type Blobs, type ClassOf, collectionOfType, isRows, Rows } from "./collection.ts";
 import { collectionAt, rowsAt, valuesAt, variantAt } from "./collection-at.ts";
 import { CollectionDerivation, KeptRows } from "./collection-derivation.ts";
 import type { RowsOfGroup } from "./groups.ts";
@@ -88,28 +88,20 @@ class RowsUnion extends CollectionDerivation<typeof RowsUnion.schema> {
     if (first === undefined) return undefined;
     const othersTold = others.filter((each): each is Blobs => each !== undefined);
     if (othersTold.length !== others.length) return undefined;
-    return widestAmong([first, ...othersTold]) === undefined
-      ? undefined
-      : collectionPutTogether([first, ...othersTold]);
+    return holdRowsOfTwoSchemas([first, ...othersTold]) ? undefined : collectionPutTogether([first, ...othersTold]);
   }
 }
 
-/**
- * why: rows of two schemas are not taken for objects, as a collection typed as rows of any schema holds both,
- * and its fields would be read as those of one.
- */
-function widestAmong(collections: readonly [Blobs, ...Blobs[]]): Blobs | undefined {
-  const widest = collections.find((each) => !(each instanceof Objects)) ?? collections.find((each) => !isRows(each));
-  if (widest !== undefined) return widest;
-  const schemas = new Set(collections.map((each) => (isRows(each) ? each.rowSchema.link : undefined)));
-  return schemas.size === 1 ? collections[0] : undefined;
-}
+const holdRowsOfTwoSchemas = (collections: readonly Blobs[]): boolean =>
+  collections.every(isRows) && new Set(collections.map(({ rowSchema }) => rowSchema.link)).size > 1;
 
-function collectionPutTogether(rows: readonly Blobs[]): Blobs {
+/**
+ * why: of the class that the type common to the collections tells, which is objects for rows of two schemas, as a
+ * collection bound to rows may put those together where it was declared of objects.
+ */
+export function collectionPutTogether(rows: readonly Blobs[]): Blobs {
   const query = new RowsUnion(rows);
-  const widest = widestAmong(query.rows);
-  if (widest === undefined) throw new Error("the rows in a union are of one schema, and some of these are of another");
-  return collectionLike(widest, query);
+  return collectionOfType(query.memberType, query);
 }
 
 function requireIntegerAt(rowSchema: SchemaObject, name: string): void {
@@ -215,9 +207,13 @@ export const rowsKeptBy = <S extends SchemaObject>(query: RowsKept<S>): Rows<S> 
 export const rowsWhere = <S extends SchemaObject>(rows: Rows<S>, field: string, value: ComparedValue): Rows<S> =>
   rowsKeptBy(new RowsWhere(rows, field, valueObjectOf(value, typeNameOf(fieldOf(rows.rowSchema, field)))));
 
-export const rowsUnion = <C extends Blobs>(rows: readonly [C, ...C[]]): ClassOf<C> =>
+export function rowsUnion<C extends Blobs>(rows: readonly [C, ...C[]]): ClassOf<C> {
+  // why: `C` may be rows of any schema, which holds rows of two, and those put together are objects, while `ClassOf<C>` would tell rows, whose fields are read as those of one schema.
+  if (holdRowsOfTwoSchemas(rows))
+    throw new Error("the rows in a union are of one schema, and some of these are of another");
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: each collection put together is of the class of `C` or narrower, and so is the class common to them, which the types do not work out.
-  collectionPutTogether(rows) as ClassOf<C>;
+  return collectionPutTogether(rows) as ClassOf<C>;
+}
 
 export const rowsWithin = <S extends SchemaObject>(rows: Rows<S>, field: string, start: number, end: number): Rows<S> =>
   rowsKeptBy(new RowsWithin(rows, field, start, end));

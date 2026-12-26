@@ -36,7 +36,7 @@ export {
   heldObjects,
   roots,
 } from "./held-collections.ts";
-export { type ClosureOf, type Input, inputOf, type MembersBoundTo } from "./input.ts";
+export { type ClosureOf, type Input, inputOf } from "./input.ts";
 export {
   type JoinedRowSchema,
   joinedRowSchema,

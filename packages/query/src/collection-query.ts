@@ -1,5 +1,5 @@
 import type { RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
-import type { ClosureOf, Input, MembersBoundTo } from "./input.ts";
+import type { ClosureOf, Input } from "./input.ts";
 import type {
   RowsJoinedAt,
   RowsJoinedAtClosureOf,
@@ -17,7 +17,6 @@ import type { RowsUnnestedAt } from "./unnesting.ts";
 export type CollectionQuery =
   | Input
   | ClosureOf
-  | MembersBoundTo
   | MembersOf
   | RowsOfFunction
   | LinkRows

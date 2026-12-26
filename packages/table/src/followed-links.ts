@@ -4,7 +4,7 @@ import type { Sql } from "@estoc/store/sqlite";
 import type { ClosedCollection } from "./closed-collection.ts";
 import { holdsFields } from "./columns.ts";
 import { collectionKeptByStore, rowsOfInputHeldAsLinks } from "./kept-by-store.ts";
-import { refusalOfBinding, tellMembersGiven } from "./members-given.ts";
+import { tellMembersGiven } from "./members-given.ts";
 import { fieldNamesTo } from "./taken-fields.ts";
 
 export interface FollowedLinks {
@@ -73,8 +73,6 @@ function makesRows(collection: Blobs): boolean {
     case "rowsAtMost":
     case "rowsLacking":
       return false;
-    case "membersBoundTo":
-      throw refusalOfBinding();
   }
 }
 
@@ -141,7 +139,5 @@ function stepsFrom(start: Blobs, path: readonly string[]): Step[] {
     // why: a blob in the closure is reached of a member wherever it is followed from, so the members are followed whole.
     case "closureOf":
       return [{ collection: query.collection, path: [] }];
-    case "membersBoundTo":
-      throw refusalOfBinding();
   }
 }

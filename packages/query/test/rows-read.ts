@@ -806,6 +806,102 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
         ]),
       );
     });
+
+    describe("a collection bound to the roots that a query keeps of them", () => {
+      const late = committedRoots.rowsWithin("revision", 2, 4);
+      const rootsKeptAt = (revision: number) => rootsMadeAtEachRevision.slice(2, revision + 1).flat();
+
+      it("gives what it would of a store that held those roots alone, at each revision, while the same collection gives of all the roots what it did", async () => {
+        const { store, queryable } = await storeOfBatches();
+        for (const revision of [2, 3]) {
+          const reads = queryable.readsAt(await store.snapshotAt(revision));
+          const rootsKept = rootsKeptAt(revision);
+          expect(await memberLinksOf(reads, roots.boundTo(late))).toEqual(sortedLinksOf(rootsKept));
+          expect(await reads.rowCountOf(roots.boundTo(late))).toBe(rootsKept.length);
+          expect(await memberLinksOf(reads, heldBlobs.boundTo(late))).toEqual(await sortedLinksOfClosures(rootsKept));
+          expect(sortedLinksOf(await reads.rowsOf(pointers.boundTo(late)))).toEqual(sortedLinksOf(rootsKept));
+          expect(sortedLinksOf(await reads.rowsOf(pointers))).toEqual(sortedLinksOf(rootsAt(revision)));
+        }
+      });
+
+      it("holds each blob from the revision of the first root kept that reaches it, which may be after the revision the store has held it from", async () => {
+        const { store, queryable } = await storeOfBatches();
+        const reads = queryable.readsAt(await store.snapshot());
+        const revisionsOf = async (rows: typeof committedBlobs) =>
+          new Map((await reads.rowsOf(rows)).map(({ data }) => [data.blob.link, data.revision]));
+        const ofRootsKept = await revisionsOf(committedBlobs.boundTo(late));
+        expect(ofRootsKept).toEqual(
+          new Map([...(await sortedLinksOfClosures([inner])).map((reached) => [reached, 2] as const), [last.link, 3]]),
+        );
+        const ofAllRoots = await revisionsOf(committedBlobs);
+        expect(ofAllRoots.get(inner.link)).toBe(1);
+        expect(ofAllRoots.get(outer.link)).toBe(1);
+        expect(ofRootsKept.has(outer.link)).toBe(false);
+      });
+
+      it("gives rows of each group within those of a grouping it tells apart, as it does of the roots read alone, though bound both group the same rows", async () => {
+        const store = newStore();
+        await store.commit({ roots: [outer, inner] });
+        await store.commit({ roots: [last] });
+        const reads = queryableOn(store).readsAt(await store.snapshot());
+        type RootRows = typeof committedRoots;
+        const pairsOfEach = (one: RootRows, other: RootRows) =>
+          one.groupedBy("root").rowsOfEachGroup((ofOne) =>
+            other
+              .groupedBy("root")
+              .rowsOfEachGroup((ofOther) =>
+                ofOne.rowsJoinedWhere(ofOther, (sides) => [sides.same("revision", "revision")]),
+              )
+              .rowsJoinedAt("left", ofOne),
+          );
+        const pairs = pairsOfEach(committedRoots, inputOf(rowType(committedRootSchema)));
+        const early = committedRoots.rowsWithin("revision", 1, 2);
+        const [outerRow, innerRow, lastRow] = [rootRowOf(outer, 1), rootRowOf(inner, 1), rootRowOf(last, 2)];
+        const joinedToLeft = (joined: readonly ReturnType<typeof joinedRowOf>[]) =>
+          sortedLinksOf(joined.map((pair) => joinedRowOf(pair, { link: pair.left })));
+        const pairsOfEarly = [outerRow, innerRow].flatMap((left) =>
+          [outerRow, innerRow].map((right) => joinedRowOf(left, right)),
+        );
+        const pairsOfAll = [...pairsOfEarly, joinedRowOf(lastRow, lastRow)];
+
+        expect(sortedLinksOf(await reads.rowsOf(pairs))).toEqual(joinedToLeft(pairsOfAll));
+        expect(sortedLinksOf(await reads.rowsOf(pairs.boundTo(committedRoots)))).toEqual(joinedToLeft(pairsOfAll));
+        for (const bound of [pairs.boundTo(early), pairs.boundTo(committedRoots).boundTo(early)]) {
+          expect(sortedLinksOf(await reads.rowsOf(bound))).toEqual(joinedToLeft(pairsOfEarly));
+          expect(await reads.rowCountOf(bound)).toBe(4);
+        }
+        expect(sortedLinksOf(await reads.rowsOf(pairsOfEach(committedRoots, committedRoots).boundTo(early)))).toEqual(
+          joinedToLeft([joinedRowOf(outerRow, outerRow), joinedRowOf(innerRow, innerRow)]),
+        );
+      });
+
+      it("is joined with what is read of all the roots, and is bound again to what another query keeps", async () => {
+        const { store, queryable } = await storeOfBatches();
+        const reads = queryable.readsAt(await store.snapshot());
+        const revisions = schema("Revisions", { blob: link(), ofAll: integer(), ofKept: integer() });
+        const joined = committedBlobs
+          .rowsJoinedWhere(committedBlobs.boundTo(late), (sides) => [sides.same("blob", "blob")])
+          .rowsTaking(revisions, (taking) => [
+            taking.fieldAt("blob", "left", "blob"),
+            taking.fieldAt("ofAll", "left", "revision"),
+            taking.fieldAt("ofKept", "right", "revision"),
+          ]);
+        const revisionsRead = new Map(
+          (await reads.rowsOf(joined)).map(({ data }) => [data.blob.link, [data.ofAll, data.ofKept]]),
+        );
+        expect(revisionsRead.get(inner.link)).toEqual([1, 2]);
+        expect(revisionsRead.get(last.link)).toEqual([3, 3]);
+        expect(revisionsRead.has(outer.link)).toBe(false);
+
+        const latest = committedRoots.rowsWithin("revision", 3, 4);
+        const rootsBoundTwice = roots.boundTo(late).boundTo(latest);
+        expect(await memberLinksOf(reads, rootsBoundTwice)).toEqual([last.link]);
+        expect(await memberLinksOf(reads, roots.boundTo(latest).boundTo(late))).toEqual([last.link]);
+        expect(
+          await memberLinksOf(reads, roots.boundTo(committedRoots.rowsWithin("revision", 1, 2)).boundTo(late)),
+        ).toEqual([]);
+      });
+    });
   });
 
   describe("the objects held, each beside its type", () => {

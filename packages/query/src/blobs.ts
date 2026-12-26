@@ -2,7 +2,8 @@ import type { Blob, SchemaObject } from "@estoc/object";
 import type { heldBlobSchema, LinkRowSchema } from "./blob-rows.ts";
 import type { Objects, Rows } from "./collection.ts";
 import type { CollectionQuery } from "./collection-query.ts";
-import { closureOf, membersBoundTo } from "./input.ts";
+import { closureOf } from "./input.ts";
+import { collectionBoundTo } from "./input-binding.ts";
 import { rowsUnion } from "./kept-rows.ts";
 import { heldBlobOfBlob, objectOfBlob, rowOfSchema } from "./member-functions.ts";
 import type { MemberType } from "./member-type.ts";
@@ -77,10 +78,10 @@ export class Blobs {
   }
 
   /**
-   * why: the members are those that this collection gives where its input is the members of `input`, so what is
-   * declared of an input is read of what another query gives, and `input` is read of the input that is left.
+   * why: declared again of `input`, and not held beside it, so its link tells the input it reads, and what goes
+   * by the link of a collection, as tables do, keeps apart what it reads of each input.
    */
   boundTo<C extends Blobs>(this: C, input: Blobs): ClassOf<C> {
-    return membersBoundTo(this, input);
+    return collectionBoundTo(this, input);
   }
 }

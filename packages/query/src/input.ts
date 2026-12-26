@@ -1,6 +1,6 @@
 import { type Blob, type DataObject, encodeObject } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
-import { Blobs, type ClassOf, type CollectionOf, collectionLike, collectionOfType } from "./collection.ts";
+import { Blobs, type CollectionOf, collectionOfType } from "./collection.ts";
 import { collectionAt, memberTypeAt } from "./collection-at.ts";
 import { CollectionDerivation } from "./collection-derivation.ts";
 import type { Grouping } from "./groups.ts";
@@ -60,64 +60,28 @@ class ClosureOf extends CollectionDerivation<typeof ClosureOf.schema> {
 }
 
 /**
- * - why: what the collection bound reads of its input is read of `input` and not of the input left, so `input` alone
- *   is followed.
- * - why: the rows of a group are given where the rows of each group are, of the input read there, so what reads
- *   them elsewhere reads them of no input.
+ * why: the rows of a group are given where the rows of each group are, of the input read there, so what reads
+ * them elsewhere reads them of no input.
  */
 function typesReadOfInput(dependency: Blobs | Grouping): MemberType[] {
   const { query } = dependency;
   if (query.of === "input") return [query.memberType];
-  if (query.of === "rowsOfGroup") return [];
-  const read = query.of === "membersBoundTo" ? [query.input] : query.dependencies;
-  return read.flatMap(typesReadOfInput);
+  return query.of === "rowsOfGroup" ? [] : query.dependencies.flatMap(typesReadOfInput);
+}
+
+export function requireTypeFitting(input: Blobs, typeRead: MemberType): void {
+  if (!input.query.memberType.fits(typeRead))
+    throw new Error("a query is bound to members that are not of a type it reads its input as");
 }
 
 export function requireInputFitting(collection: Blobs, input: Blobs): void {
-  for (const typeRead of typesReadOfInput(collection))
-    if (!input.query.memberType.fits(typeRead))
-      throw new Error("a query is bound to members that are not of a type it reads its input as");
+  for (const typeRead of typesReadOfInput(collection)) requireTypeFitting(input, typeRead);
 }
 
-class MembersBoundTo extends CollectionDerivation<typeof MembersBoundTo.schema> {
-  static readonly schema = schema("Members Bound To", { collection: link(), input: link() });
-
-  static async read(object: MembersBoundTo["object"]): Promise<Blobs> {
-    const { data } = object;
-    return membersBoundTo(await collectionAt(data.collection), await collectionAt(data.input));
-  }
-
-  readonly of = "membersBoundTo";
-  readonly collection: Blobs;
-  readonly input: Blobs;
-  readonly memberType: MemberType;
-  readonly object: DataObject<typeof MembersBoundTo.schema>;
-
-  constructor(collection: Blobs, input: Blobs) {
-    requireInputFitting(collection, input);
-    super([collection, input]);
-    this.collection = collection;
-    this.input = input;
-    this.memberType = collection.query.memberType;
-    this.object = encodeObject(MembersBoundTo.schema, {
-      collection: linkTo(collection.query.object),
-      input: linkTo(input.query.object),
-    });
-  }
-
-  collectionLinkedAt(_field: string): undefined {
-    return undefined;
-  }
-}
-
-export { ClosureOf, Input, MembersBoundTo };
+export { ClosureOf, Input };
 
 export const inputOf = <M extends Blob>(memberType: MemberType<M>): CollectionOf<M> =>
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: the collection is of the class that the type tells, and the types tell that class of the members of the type.
   collectionOfType(memberType, new Input(memberType)) as CollectionOf<M>;
 
 export const closureOf = (collection: Blobs): Blobs => new Blobs(new ClosureOf(collection));
-
-export const membersBoundTo = <C extends Blobs>(collection: C, input: Blobs): ClassOf<C> =>
-  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the members are those the collection gives of another input, which are of its class.
-  collectionLike(collection, new MembersBoundTo(collection, input)) as ClassOf<C>;

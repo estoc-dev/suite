@@ -17,7 +17,6 @@ import {
 } from "@estoc/query";
 import { holdsFields, rowsHeldBesideLinkAt } from "./columns.ts";
 import { collectionKeptByStore } from "./kept-by-store.ts";
-import { refusalOfBinding } from "./members-given.ts";
 
 const titleOf = (collection: Blobs): string =>
   isRows(collection) ? collection.rowSchema.title : membersTold(collection);
@@ -124,8 +123,6 @@ function requireStatementOf(collection: Blobs): void {
     case "input":
       requireRootsReadAsInput(query, collection);
       break;
-    case "membersBoundTo":
-      throw refusalOfBinding();
     case "rowsTaking":
       requireFieldsBesideLinksTaken(query, collection);
       break;

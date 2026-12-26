@@ -10,15 +10,17 @@ import {
 import { Collection } from "./collection.ts";
 
 /**
- * must: an implementation gives as its blobs the roots and every blob that links lead to from them, each object
- * among them reading what it links to, and gives each of those blobs for its link.
+ * must: an implementation gives as its blobs the roots and every blob that links lead to from them, and gives each
+ * of those blobs for its link.
+ * must: each object that an implementation gives, as a root, among its blobs or for a link, reads its whole closure
+ * through its own scope.
  */
 export interface Closed<C extends Collection<Blob>> extends Scope {
   readRoots(): Promise<C>;
   readBlobs(): Promise<Collection<Blob>>;
 }
 
-const closedHolding = <C extends Collection<Blob>>(roots: C, blobs: Collection<Blob>): Closed<C> => ({
+const closedCollectionHolding = <C extends Collection<Blob>>(roots: C, blobs: Collection<Blob>): Closed<C> => ({
   get: async (link) => blobs.members.get(link),
   readRoots: async () => roots,
   readBlobs: async () => blobs,
@@ -29,20 +31,24 @@ async function readBlobsReachedFrom(root: Blob): Promise<Blob[]> {
   return object instanceof TaggedObject ? readReachedBlobs(object) : [root];
 }
 
-// why: a root is kept as it is given, and not made again as one that reads this collection the way `Closure`
-// makes its root, which would give a root read by a schema as an object of none.
+/**
+ * why: a root is kept as it is given, and not made again as one that reads this collection the way `Closure` makes
+ * its root, which would give a `DataObject` as a `TaggedObject`, without its schema and the data validated by it.
+ * must: the caller keeps the scope of each root that is an object readable for as long as links are followed from
+ * the objects given or the collection is split.
+ */
 export async function readClosedCollection<C extends Collection<Blob>>(roots: C): Promise<Closed<C>> {
   const reachedBlobs = await Promise.all(Array.from(roots.members.values(), readBlobsReachedFrom));
-  return closedHolding(roots, new Collection([...reachedBlobs.flat(), ...roots.members.values()]));
+  return closedCollectionHolding(roots, new Collection(reachedBlobs.flat()));
 }
 
 export const closedCollectionOf = (closure: Closure): Closed<Collection<TaggedObject>> =>
-  closedHolding(new Collection([closure.root]), new Collection(closure.blobs.values()));
+  closedCollectionHolding(new Collection([closure.root]), new Collection(closure.blobs.values()));
 
-export const closedBlobsOf = (closed: Closed<Collection<Blob>>): Closed<Collection<Blob>> => ({
-  get: (link) => closed.get(link),
-  readRoots: () => closed.readBlobs(),
-  readBlobs: () => closed.readBlobs(),
+export const closedBlobsOf = (collection: Closed<Collection<Blob>>): Closed<Collection<Blob>> => ({
+  get: (link) => collection.get(link),
+  readRoots: () => collection.readBlobs(),
+  readBlobs: () => collection.readBlobs(),
 });
 
 const unionOf = <T extends Blob>(collections: readonly Collection<T>[]): Collection<T> =>

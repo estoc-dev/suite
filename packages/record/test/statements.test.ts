@@ -5,6 +5,7 @@ import { BlobsBackend, type SqliteStore, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table";
 import { describe, expect, it } from "vitest";
 import { linksIn } from "../../query/test/links-read.ts";
+import { readRows } from "../../query/test/read-rows.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { RecordStore, recordedStatements, recordOf, statements } from "../src/index.ts";
 
@@ -25,12 +26,12 @@ function sides(queryableOf: (store: SqliteStore) => Queryable) {
 const recordedIn = async (queryable: Queryable, revision?: number) => {
   const { store } = queryable;
   const snapshot = revision === undefined ? await store.snapshot() : await store.snapshotAt(revision);
-  const rows = await new QueryableSnapshot(queryable, snapshot).rowsOf(recordedStatements);
+  const rows = await readRows(new QueryableSnapshot(queryable, snapshot), recordedStatements);
   return new Map(rows.map(({ data }) => [data.root.link, data.revision]));
 };
 
 const committedIn = async (queryable: Queryable) => {
-  const rows = await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(committedBlobs);
+  const rows = await readRows(new QueryableSnapshot(queryable, await queryable.store.snapshot()), committedBlobs);
   return new Map(rows.map(({ data }) => [data.blob.link, data.revision]));
 };
 

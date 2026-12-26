@@ -4,6 +4,7 @@ import { integer, link, schema } from "@estoc/schema";
 import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { runOn, sql } from "@estoc/store/sqlite";
 import { assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { readRows } from "../../query/test/read-rows.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { tableUnder } from "../src/filled-tables.ts";
 import { TableQueryable } from "../src/index.ts";
@@ -141,7 +142,8 @@ describe("the rows read at a snapshot", pastReadingEachCollectionAtEachSnapshot,
     const results: unknown[] = [];
     const readAllAt = async (snapshot: Snapshot) => {
       const reads = queryable.readsAt(snapshot);
-      for (const rows of collections) results.push([linksOf(await reads.rowsOf(rows)), await reads.rowCountOf(rows)]);
+      for (const rows of collections)
+        results.push([linksOf(await readRows(reads, rows)), await reads.rowCountOf(rows)]);
     };
     for (const commit of commits) {
       snapshots.push(await commit(store));
@@ -175,9 +177,9 @@ describe("the rows read at a snapshot", pastReadingEachCollectionAtEachSnapshot,
     const early = queryable.readsAt(await hold(store, noteIn(one, 1)));
     const late = queryable.readsAt(await hold(store, noteIn(one, 2)));
 
-    expect(linksOf(await late.rowsOf(latestOfEachThread))).toEqual([noteIn(one, 2).link]);
-    expect(linksOf(await early.rowsOf(firstAtEachTime))).toEqual([noteIn(one, 1).link]);
-    expect(linksOf(await late.rowsOf(latestOfEachThread))).toEqual([noteIn(one, 2).link]);
+    expect(linksOf(await readRows(late, latestOfEachThread))).toEqual([noteIn(one, 2).link]);
+    expect(linksOf(await readRows(early, firstAtEachTime))).toEqual([noteIn(one, 1).link]);
+    expect(linksOf(await readRows(late, latestOfEachThread))).toEqual([noteIn(one, 2).link]);
   });
 });
 
@@ -191,7 +193,7 @@ describe.each([
   it("is read at the snapshot it was updated at alone, and updated at a later one", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store, memoryDatabase());
-    const rowsAt = async (snapshot: Snapshot) => linksOf(await queryable.readsAt(snapshot).rowsOf(rows));
+    const rowsAt = async (snapshot: Snapshot) => linksOf(await readRows(queryable.readsAt(snapshot), rows));
 
     const early = await hold(store, noteIn(one, 1));
     expect(await rowsAt(early)).toEqual([noteIn(one, 1).link]);
@@ -216,7 +218,7 @@ describe.each([
 
 describe("the table of what is given of each group of rows that are each given of one blob", () => {
   const rowsReadOf = async (queryable: TableQueryable, snapshot: Snapshot, rows: Rows<SchemaObject>) =>
-    linksOf(await queryable.readsAt(snapshot).rowsOf(rows));
+    linksOf(await readRows(queryable.readsAt(snapshot), rows));
 
   it("replaces the rows of the groups alone that the rows of later blobs are of", async () => {
     const store = newStore();
@@ -257,7 +259,7 @@ describe("the table of rows that are each given of one blob", () => {
   it("is read at the snapshot it was filled at alone, and takes in at a later one the rows of the blobs put since", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store, memoryDatabase());
-    const rowsAt = async (snapshot: Snapshot) => linksOf(await queryable.readsAt(snapshot).rowsOf(notesInEither));
+    const rowsAt = async (snapshot: Snapshot) => linksOf(await readRows(queryable.readsAt(snapshot), notesInEither));
 
     const early = await hold(store, noteIn(one, 1));
     expect(await rowsAt(early)).toEqual([noteIn(one, 1).link]);
@@ -272,7 +274,7 @@ describe("the table of rows that are each given of one blob", () => {
   it("takes in the rows of the snapshot read alone where the tables it is made of are filled past that", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store, memoryDatabase());
-    const rowsAt = async (snapshot: Snapshot) => linksOf(await queryable.readsAt(snapshot).rowsOf(notesInEither));
+    const rowsAt = async (snapshot: Snapshot) => linksOf(await readRows(queryable.readsAt(snapshot), notesInEither));
     const [first, second, third] = [noteIn(one, 1), noteIn(one, 2), noteIn(one, 3)];
 
     expect(await rowsAt(await hold(store, first))).toEqual(linksOf([first]));
@@ -293,7 +295,7 @@ describe("the table of rows that are each given of one root", () => {
   it("takes in at a later snapshot the row of a blob held before it, which is made a root since", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store, memoryDatabase());
-    const rowsAt = async (snapshot: Snapshot) => linksOf(await queryable.readsAt(snapshot).rowsOf(rootNotes));
+    const rowsAt = async (snapshot: Snapshot) => linksOf(await readRows(queryable.readsAt(snapshot), rootNotes));
     const innerNote = noteIn(one, 1);
     const outerNote = noteIn(Reference.fromBlob(innerNote), 2);
 

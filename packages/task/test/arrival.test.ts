@@ -5,6 +5,7 @@ import { link, optional, schema, secretSchema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
 import { TableQueryable } from "@estoc/table";
 import { describe, expect, it } from "vitest";
+import { readRows } from "../../query/test/read-rows.ts";
 import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { earliestArrivals, writtenObjectsOf } from "../src/index.ts";
@@ -37,7 +38,7 @@ const snapshotOf = async (queryable: Queryable) => new QueryableSnapshot(queryab
 
 async function timesIn(snapshot: QueryableSnapshot, link: Link<unknown>): Promise<number[]> {
   const times: number[] = [];
-  for (const { data } of await snapshot.rowsOf(earliestArrivals.rowsWhere("object", link))) times.push(data.at);
+  for (const { data } of await readRows(snapshot, earliestArrivals.rowsWhere("object", link))) times.push(data.at);
   return times;
 }
 

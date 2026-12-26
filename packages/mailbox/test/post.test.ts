@@ -22,6 +22,7 @@ import { TableQueryable } from "@estoc/table";
 import { inboundSchema, Tasks } from "@estoc/task";
 import { assert, describe, expect, expectTypeOf, it } from "vitest";
 import { publish, readClosureBlobs } from "../../identity/test/fixtures.ts";
+import { readRows } from "../../query/test/read-rows.ts";
 import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import { httpTransport } from "../src/http.ts";
 import {
@@ -323,7 +324,8 @@ describe("an inbox", () => {
       .rowsOf(mailboxKeySchema)
       .rowsTaking(keyOfMailbox, (taking) => [taking.field("mailbox", "mailbox"), taking.link("key")]);
     const keys = [];
-    for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(
+    for (const { data } of await readRows(
+      new QueryableSnapshot(queryable, await queryable.store.snapshot()),
       keysOfMailboxes.rowsWhere("mailbox", inbox.mailbox),
     ))
       keys.push(data.key.link);

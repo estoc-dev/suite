@@ -10,6 +10,7 @@ import {
 import { boolean, bytes, integer, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, type SqliteStore, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
+import { readRows } from "../../query/test/read-rows.ts";
 import { heldRowsInOrder, toHere, toThere } from "../../query/test/rows-held.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { TableQueryable } from "../src/index.ts";
@@ -144,7 +145,7 @@ describe("the rows a table queryable puts in order", () => {
     const read = async (by: readonly OrderingField<"weight">[]) =>
       [
         await new QueryableSnapshot(queryable, snapshot).rowsInOrderOf(crates.orderedBy(...by)),
-        rowsInIndexOrder(await queryable.readsAt(snapshot).rowsOf(loadsInOrder(by))),
+        rowsInIndexOrder(await readRows(queryable.readsAt(snapshot), loadsInOrder(by))),
       ].map((rows) => rows.map(({ data }) => [data.weight, data.tier, data.aisle]));
     const byWeight = [
       [1, 8, ""],

@@ -84,9 +84,8 @@ export class MemberReads implements SnapshotReads {
     return readClosedCollection(await this.#membersOf(collection, new Map()));
   }
 
-  async rowsOf<S extends SchemaObject>(rows: Rows<S>): Promise<DataObject<S>[]> {
-    const { members } = await (await this.membersOf(rows)).readRoots();
-    return [...members.values()];
+  rowsOf<S extends SchemaObject>(rows: Rows<S>): Promise<Closed<Collection<DataObject<S>>>> {
+    return this.membersOf(rows);
   }
 
   async rowCountOf(collection: Blobs): Promise<number> {

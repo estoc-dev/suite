@@ -2,6 +2,7 @@ import { DataObject, encodeObject, objectFitting, Reference } from "@estoc/objec
 import { QueryableSnapshot } from "@estoc/query";
 import { earliestArrivals, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
+import { readRows } from "../../query/test/read-rows.ts";
 import { statementLinksIn } from "../../record/test/statements-read.ts";
 import { cardSchema, makeCard } from "../src/index.ts";
 import {
@@ -77,7 +78,7 @@ describe("Make Card", () => {
     const { result } = await makeCard.perform(tasksOver(queryable, 2_000), request);
     const arrivals = earliestArrivals.rowsWhere("object", result.data.card.link);
     const times: number[] = [];
-    for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(arrivals))
+    for (const { data } of await readRows(new QueryableSnapshot(queryable, await queryable.store.snapshot()), arrivals))
       times.push(data.at);
     expect(times).toEqual([2_000]);
   });

@@ -7,6 +7,7 @@ import { BlobsBackend, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table";
 import { assert, describe, expect, it } from "vitest";
 import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
+import { readRows } from "../../query/test/read-rows.ts";
 import { newRecordStore } from "../../record/test/stores.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { sendableBlobs } from "../src/index.ts";
@@ -67,6 +68,8 @@ describe("ReceiveBundleTask", () => {
     const bundle = decodeBundle(encodeBundle(key.link, [key, secret, keySchema, schemaRoot, secretSchema, schemaRoot]));
     await receiveBundle(tasksAt(queryable), bundle);
     expect(await queryable.store.get(secret.link)).toMatchObject({ bytes: secret.bytes });
-    expect(await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(recordedKeys)).toEqual([]);
+    expect(await readRows(new QueryableSnapshot(queryable, await queryable.store.snapshot()), recordedKeys)).toEqual(
+      [],
+    );
   });
 });

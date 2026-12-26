@@ -8,6 +8,7 @@ import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { earliestArrivals } from "@estoc/task";
 import { describe, expect, it } from "vitest";
+import { readRows } from "../../query/test/read-rows.ts";
 import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import {
   actorSigningWith,
@@ -253,7 +254,7 @@ describe("an identity version received from elsewhere", () => {
     const snapshot = new QueryableSnapshot(queryable, await queryable.store.snapshot());
     for (const { link } of [later, first]) {
       const times: number[] = [];
-      for (const { data } of await snapshot.rowsOf(earliestArrivals.rowsWhere("object", link))) times.push(data.at);
+      for (const { data } of await readRows(snapshot, earliestArrivals.rowsWhere("object", link))) times.push(data.at);
       expect(times).toEqual([5]);
     }
   });

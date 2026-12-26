@@ -9,6 +9,7 @@ import { integer, schema } from "@estoc/schema";
 import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { readRows } from "../../../query/test/read-rows.ts";
 import { TableQueryable } from "../../src/index.ts";
 
 const entry = schema("Entry", { at: integer() });
@@ -72,7 +73,7 @@ describe("a table kept in a file", () => {
     const first = openIn(folder);
     await write(first.store, 2, 1);
     const linksInOrder = async (from: TableQueryable, snapshot: Snapshot) =>
-      rowsInIndexOrder(await from.readsAt(snapshot).rowsOf(entriesInOrder)).map(({ data }) => data.row.link);
+      rowsInIndexOrder(await readRows(from.readsAt(snapshot), entriesInOrder)).map(({ data }) => data.row.link);
     expect(await linksInOrder(first.queryable, await first.store.snapshot())).toEqual([
       entryAt(1).link,
       entryAt(2).link,
@@ -94,7 +95,7 @@ describe("a table kept in a file", () => {
     const folder = await makeFolder();
     const { store, queryable } = openUntilFinishedIn(folder);
     await write(store, 1);
-    await queryable.readsAt(await store.snapshot()).rowsOf(entries);
+    await readRows(queryable.readsAt(await store.snapshot()), entries);
     await write(store, 2);
 
     await startWritingElsewhere(folder);
@@ -108,7 +109,7 @@ describe("a table kept in a file", () => {
     const { store, queryable } = openUntilFinishedIn(folder);
     await write(store, 1, 2);
     const reads = queryable.readsAt(await store.snapshot());
-    await reads.rowsOf(entries);
+    await readRows(reads, entries);
     await startWritingElsewhere(folder);
 
     expect(await reads.rowCountOf(firstOfEachNumber)).toBe(2);

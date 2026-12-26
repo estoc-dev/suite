@@ -16,6 +16,7 @@ import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { onTestFinished } from "vitest";
+import { readRows } from "../../query/test/read-rows.ts";
 import { newRecordStore } from "../../record/test/stores.ts";
 import { explorerApp } from "../src/app.ts";
 
@@ -40,5 +41,5 @@ export const memoryQueryable = (): Queryable =>
 
 export async function dataIn<F extends SchemaObject>(queryable: Queryable, rows: Rows<F>): Promise<DataOf<F>[]> {
   const snapshot = new QueryableSnapshot(queryable, await queryable.store.snapshot());
-  return (await snapshot.rowsOf(rows)).map(({ data }) => data);
+  return (await readRows(snapshot, rows)).map(({ data }) => data);
 }

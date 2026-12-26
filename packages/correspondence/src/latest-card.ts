@@ -37,9 +37,13 @@ export async function readLatestCardGivenBy(
   recipient: Link<unknown>,
   reading: Reading,
 ): Promise<CardOfCorrespondent> {
+  const [contactRows, givenCardRows] = [
+    await (await reading.rowsOf(contacts)).readRoots(),
+    await (await reading.rowsOf(givenCards)).readRoots(),
+  ];
   const cards = {
-    contacts: (await reading.rowsOf(contacts)).map(({ data }) => data),
-    givenCards: (await reading.rowsOf(givenCards)).map(({ data }) => data),
+    contacts: Array.from(contactRows.members.values(), ({ data }) => data),
+    givenCards: Array.from(givenCardRows.members.values(), ({ data }) => data),
   };
   const latest = latestCardGivenBy(correspondent, recipient, cards);
   if (latest === undefined)

@@ -6,8 +6,8 @@ import type { SqliteDatabase } from "@estoc/store/sqlite";
 import { TablesBackend } from "./tables-backend.ts";
 
 /**
- * why: the blobs are read from the rows where they are asked for, and not as the rows are read, as they are whatever
- * the rows reach, which may be every blob that the store holds.
+ * why: the blobs are read from the rows where they are asked for, and not as the rows are read, so that a blob that
+ * one row links to and that is not read keeps no caller from the other rows.
  */
 class ClosedRows<S extends SchemaObject> implements Closed<Collection<DataObject<S>>> {
   readonly #rows: Collection<DataObject<S>>;
@@ -25,13 +25,15 @@ class ClosedRows<S extends SchemaObject> implements Closed<Collection<DataObject
   }
 
   async get(link: Link<unknown>): Promise<Blob | undefined> {
-    return (await readClosedCollection(this.#rows)).get(link);
+    return (await this.readBlobs()).members.get(link);
   }
 }
 
 /**
  * - why: given its store and makes none, since a snapshot is of one store, and what else queries the same
  *   blobs is built on that store to read the same snapshot.
+ * - must: keep the store readable for as long as the rows read of it are used, as their blobs are read from it
+ *   where they are asked for.
  * - must: give `database` a file of its own that no queryable of another store fills, since the file tells up to
  *   which revision each table is filled and not of which store.
  * - must: which objects a table holds, the revision of each and how far the table is filled are taken

@@ -23,15 +23,15 @@ const mostRowsRead = 150;
 
 type ClosureOfRow = readonly [row: Link<unknown>, closure: readonly Link<unknown>[]];
 
-async function closuresOf(rows: readonly DataObject[]): Promise<ClosureOfRow[]> {
+async function readRowClosures(rows: readonly DataObject[]): Promise<ClosureOfRow[]> {
   const closures: ClosureOfRow[] = [];
   for (const row of rows) closures.push([row.link, [...(await Closure.readFrom(row)).blobs.keys()].toSorted()]);
   return closures.toSorted(([one], [other]) => (one < other ? -1 : 1));
 }
 
-async function linksToldBy(rowsRead: Closed<Collection<DataObject>>) {
+async function readResultLinks(rowsRead: Closed<Collection<DataObject>>) {
   const [rows, blobs] = [await rowsRead.readRoots(), await rowsRead.readBlobs()];
-  return { closures: await closuresOf([...rows.members.values()]), blobs: [...blobs.members.keys()].toSorted() };
+  return { closures: await readRowClosures([...rows.members.values()]), blobs: [...blobs.members.keys()].toSorted() };
 }
 
 const rowsDeclaredOf = (collection: Blobs): Rows<SchemaObject> =>
@@ -60,9 +60,9 @@ function describeRowsOfRandomQueries(): void {
       queriesRead += 1;
       const tables = new TableQueryable(store, memoryDatabase(), functions);
       for (const snapshot of [early, latest, early]) {
-        const toldInMemory = await linksToldBy(await inMemory.readsAt(snapshot).rowsOf(rows));
+        const toldInMemory = await readResultLinks(await inMemory.readsAt(snapshot).rowsOf(rows));
         const reads = tables.readsAt(snapshot);
-        expect(await linksToldBy(await reads.rowsOf(rows)), `of seed ${seed}`).toEqual(toldInMemory);
+        expect(await readResultLinks(await reads.rowsOf(rows)), `of seed ${seed}`).toEqual(toldInMemory);
         expect(await reads.rowCountOf(rows), `of seed ${seed}`).toBe(toldInMemory.closures.length);
       }
     }

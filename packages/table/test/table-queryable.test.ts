@@ -383,7 +383,7 @@ describe("the closed collection of the rows a table queryable reads", () => {
   ];
 
   it.for(rowsRead)(
-    "holds, of %s, the rows, their schema and what they link to, and gives for a link those alone among the blobs that the snapshot holds",
+    "holds, of %s, the rows, their schema and what they link to, gives each of those for its link, and gives none for the link of another blob that the snapshot holds",
     async ([, rows, rowsAndSchema]) => {
       const { snapshot, tables } = await readsOfStoreHolding();
       const read = await tables.rowsOf(rows);

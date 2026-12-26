@@ -97,7 +97,7 @@ describe("the roots of a snapshot, read as the input of a query", () => {
 
   it.for([
     ["a root", outer, outer],
-    ["a blob that a root links to", outer, plain],
+    ["a plain blob in the closure of a root", outer, plain],
     ["the schema of schemas, which the schema of the rows links to as well", outer, schemaRoot],
     ["the schema of the rows, which a root links to", pointerTo(committedRootSchema), committedRootSchema],
   ] as const)("are read of no store that has lost %s", async ([, root, lost]) => {

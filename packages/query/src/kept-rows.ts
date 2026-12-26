@@ -92,10 +92,6 @@ class RowsUnion extends CollectionDerivation<typeof RowsUnion.schema> {
   }
 }
 
-/**
- * why: rows of two schemas are not taken for objects, as a collection typed as rows of any schema holds both,
- * and its fields would be read as those of one.
- */
 const holdRowsOfTwoSchemas = (collections: readonly Blobs[]): boolean =>
   collections.every(isRows) && new Set(collections.map(({ rowSchema }) => rowSchema.link)).size > 1;
 
@@ -212,6 +208,7 @@ export const rowsWhere = <S extends SchemaObject>(rows: Rows<S>, field: string, 
   rowsKeptBy(new RowsWhere(rows, field, valueObjectOf(value, typeNameOf(fieldOf(rows.rowSchema, field)))));
 
 export function rowsUnion<C extends Blobs>(rows: readonly [C, ...C[]]): ClassOf<C> {
+  // why: `C` may be rows of any schema, which holds rows of two, and those put together are objects, while `ClassOf<C>` would tell rows, whose fields are read as those of one schema.
   if (holdRowsOfTwoSchemas(rows))
     throw new Error("the rows in a union are of one schema, and some of these are of another");
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: each collection put together is of the class of `C` or narrower, and so is the class common to them, which the types do not work out.

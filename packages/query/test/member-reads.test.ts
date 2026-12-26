@@ -22,6 +22,8 @@ import {
   ascending,
   type Blobs,
   blobType,
+  committedRootSchema,
+  committedRoots,
   descending,
   FunctionTable,
   inputOf,
@@ -35,6 +37,7 @@ import {
   RowType,
   readCollection,
   rowsInIndexOrder,
+  rowType,
 } from "../src/index.ts";
 
 const noBlobs: Scope = { get: async () => undefined };
@@ -198,6 +201,28 @@ describe("the members a query gives, given alone as the input of another", () =>
     expect(linksOf(nearOfClosure)).toEqual([near.link]);
   });
 
+  it("give rows of each group within those of a grouping that the other tells apart, though bound both group the same rows", async () => {
+    type RootRows = typeof committedRoots;
+    const rootRows = [far, near].map((root) =>
+      encodeObject(committedRootSchema, { root: Reference.fromBlob(root), revision: 1 }),
+    );
+    const pairsOfEach = (one: RootRows, other: RootRows) =>
+      one
+        .groupedBy("root")
+        .rowsOfEachGroup((ofOne) =>
+          other
+            .groupedBy("root")
+            .rowsOfEachGroup((ofOther) =>
+              ofOne.rowsJoinedWhere(ofOther, (sides) => [sides.same("revision", "revision")]),
+            ),
+        );
+    const pairs = pairsOfEach(committedRoots, inputOf(rowType(committedRootSchema)));
+    for (const first of [committedRoots, committedRoots.rowsWithin("revision", 1, 2)])
+      expect(await expectSameReadInTwoSteps(rootRows, first, pairs)).toHaveLength(4);
+    const ofOneGrouping = pairsOfEach(committedRoots, committedRoots);
+    expect(await expectSameReadInTwoSteps(rootRows, committedRoots, ofOneGrouping)).toHaveLength(2);
+  });
+
   it("are read back, where they are rows that link to each member, as those members", async () => {
     const linkRows = anyBlobs.linkRows();
     const readBack = inputOf(linkRows.memberType).blobsLinkedAt("link");
@@ -260,6 +285,29 @@ describe("the members a query gives of members bound to it within what is given 
     const joined = await membersRead(input, joinedInGroup);
     expect(joined).toHaveLength(2);
     expect(linksOf(await membersRead(input, boundInGroup))).toEqual(linksOf(joined));
+  });
+
+  it("are those of the group they are read of, where the query gives rows of each group of the grouping of that group", async () => {
+    const cardsHeld = [cardOf({ at: 1, name: "first" }), cardOf({ at: 2, name: "second" })];
+    type Cards = Rows<typeof card>;
+    const pairsOfEachGroup = (
+      pairsOf: (group: Cards, others: (given: (other: Cards) => Blobs) => Blobs, all: Cards) => Blobs,
+    ) =>
+      cards.groupedBy("to").rowsOfEachGroup((all) => {
+        const byAt = all.groupedBy("at");
+        return byAt.rowsOfEachGroup((group) => pairsOf(group, (given) => byAt.rowsOfEachGroup(given), all));
+      });
+    const boundInGroup = pairsOfEachGroup((group, ofEachOther) =>
+      ofEachOther((other) =>
+        inputOf(group.memberType).rowsJoinedWhere(other, (sides) => [sides.same("to", "to")]),
+      ).boundTo(group),
+    );
+    const joinedToAll = pairsOfEachGroup((group, _, all) =>
+      group.rowsJoinedWhere(all, (sides) => [sides.same("to", "to")]),
+    );
+    const joined = await membersRead(cardsHeld, joinedToAll);
+    expect(joined).toHaveLength(4);
+    expect(linksOf(await membersRead(cardsHeld, boundInGroup))).toEqual(linksOf(joined));
   });
 });
 

@@ -78,8 +78,8 @@ export class Blobs {
   }
 
   /**
-   * why: the collection is declared with `input` wherever it reads its input, and holds no second input beside
-   * the one that `input` reads, so what is given is a query of that input as any other is.
+   * why: declared again of `input`, and not held beside it, so its link tells the input it reads, and what goes
+   * by the link of a collection, as tables do, keeps apart what it reads of each input.
    */
   boundTo<C extends Blobs>(this: C, input: Blobs): ClassOf<C> {
     return collectionBoundTo(this, input);

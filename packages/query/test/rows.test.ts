@@ -1114,7 +1114,10 @@ describe("the rows given of each group", () => {
     const [group] = groups;
     expect(groups).toHaveLength(1);
     assert.exists(group);
-    expect(declaredBy(grouping)).toEqual({ schema: "Rows Grouped By", data: { rows: linkTo(parcels), field: "to" } });
+    expect(declaredBy(grouping)).toEqual({
+      schema: "Rows Grouped By",
+      data: { rows: linkTo(parcels), field: "to", ordinal: 0 },
+    });
     expect(declaredBy(group)).toEqual({ schema: "Rows Of Group", data: { grouping: linkTo(grouping) } });
     expect(group.rowSchema).toBe(parcel);
     expect(firstOfEach.rowSchema.link).toBe(orderedRowSchema().link);

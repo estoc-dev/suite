@@ -1,6 +1,6 @@
 import type { Link, SchemaObject } from "@estoc/object";
 import { type Blobs, type ClassOf, collectionLike, Rows, requireRows } from "./collection.ts";
-import { type Grouping, RowsOfEachGroup, RowsOfGroup, rowsGroupedBy } from "./groups.ts";
+import { type Grouping, RowsOfEachGroup, RowsOfGroup, rowsGroupedApartFrom } from "./groups.ts";
 import { closureOf, requireTypeFitting } from "./input.ts";
 import {
   rowsJoinedAt,
@@ -18,9 +18,12 @@ import { RowsUnnestedAt, unnestedRowSchema } from "./unnesting.ts";
 type GroupingsBound = ReadonlyMap<Link<unknown>, Grouping>;
 
 /**
- * why: the rows of a group are read of the grouping bound only within what is given of each group of it, which
- * is where that grouping is bound. Elsewhere they stay as they are, as what gives the rows of each group there
- * is declared outside the collection bound, and reads the input that is left.
+ * - why: the rows of a group are read of the grouping bound only within what is given of each group of it, which
+ *   is where that grouping is bound. Elsewhere they stay as they are, as what gives the rows of each group there
+ *   is declared outside the collection bound, and reads the input that is left.
+ * - why: a grouping bound is kept apart from each other grouping that a group is read of within what is given of
+ *   each of its groups, by the collection or by `input`. Those were told apart by their links, and bound they
+ *   may be of the same rows, where the rows of a group told by one link would all be read of the inner grouping.
  */
 function bindCollection(collection: Blobs, input: Blobs, groupingsBound: GroupingsBound): Blobs {
   const bind = (each: Blobs): Blobs => bindCollection(each, input, groupingsBound);
@@ -48,7 +51,13 @@ function bindCollection(collection: Blobs, input: Blobs, groupingsBound: Groupin
       return collectionPutTogether(query.rows.map(bind));
     case "rowsOfEachGroup": {
       const { rows, field, object } = query.grouping.query;
-      const grouping = rowsGroupedBy(bindRows(rows), field);
+      const groupingsReadBeside = [
+        ...input.query.groupsRead,
+        ...query.membersGiven.query.groupsRead
+          .filter((read) => read.query.object.link !== object.link)
+          .map((read) => groupingsBound.get(read.query.object.link) ?? read),
+      ];
+      const grouping = rowsGroupedApartFrom(bindRows(rows), field, groupingsReadBeside);
       const membersGiven = bindCollection(
         query.membersGiven,
         input,

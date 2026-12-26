@@ -839,6 +839,42 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
         expect(ofRootsKept.has(outer.link)).toBe(false);
       });
 
+      it("gives rows of each group within those of a grouping it tells apart, as it does of the roots read alone, though bound both group the same rows", async () => {
+        const store = newStore();
+        await store.commit({ roots: [outer, inner] });
+        await store.commit({ roots: [last] });
+        const reads = queryableOn(store).readsAt(await store.snapshot());
+        type RootRows = typeof committedRoots;
+        const pairsOfEach = (one: RootRows, other: RootRows) =>
+          one.groupedBy("root").rowsOfEachGroup((ofOne) =>
+            other
+              .groupedBy("root")
+              .rowsOfEachGroup((ofOther) =>
+                ofOne.rowsJoinedWhere(ofOther, (sides) => [sides.same("revision", "revision")]),
+              )
+              .rowsJoinedAt("left", ofOne),
+          );
+        const pairs = pairsOfEach(committedRoots, inputOf(rowType(committedRootSchema)));
+        const early = committedRoots.rowsWithin("revision", 1, 2);
+        const [outerRow, innerRow, lastRow] = [rootRowOf(outer, 1), rootRowOf(inner, 1), rootRowOf(last, 2)];
+        const joinedToLeft = (joined: readonly ReturnType<typeof joinedRowOf>[]) =>
+          sortedLinksOf(joined.map((pair) => joinedRowOf(pair, { link: pair.left })));
+        const pairsOfEarly = [outerRow, innerRow].flatMap((left) =>
+          [outerRow, innerRow].map((right) => joinedRowOf(left, right)),
+        );
+        const pairsOfAll = [...pairsOfEarly, joinedRowOf(lastRow, lastRow)];
+
+        expect(sortedLinksOf(await reads.rowsOf(pairs))).toEqual(joinedToLeft(pairsOfAll));
+        expect(sortedLinksOf(await reads.rowsOf(pairs.boundTo(committedRoots)))).toEqual(joinedToLeft(pairsOfAll));
+        for (const bound of [pairs.boundTo(early), pairs.boundTo(committedRoots).boundTo(early)]) {
+          expect(sortedLinksOf(await reads.rowsOf(bound))).toEqual(joinedToLeft(pairsOfEarly));
+          expect(await reads.rowCountOf(bound)).toBe(4);
+        }
+        expect(sortedLinksOf(await reads.rowsOf(pairsOfEach(committedRoots, committedRoots).boundTo(early)))).toEqual(
+          joinedToLeft([joinedRowOf(outerRow, outerRow), joinedRowOf(innerRow, innerRow)]),
+        );
+      });
+
       it("is joined with what is read of all the roots, and is bound again to what another query keeps", async () => {
         const { store, queryable } = await storeOfBatches();
         const reads = queryable.readsAt(await store.snapshot());

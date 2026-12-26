@@ -5,6 +5,7 @@ import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { type Reading, Tasks } from "@estoc/task";
+import { readRows } from "../../query/test/read-rows.ts";
 import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import { identityVersions, type People, peopleFunctions, peopleIn } from "../src/index.ts";
 
@@ -36,7 +37,10 @@ export const peopleHavingSeen = async (...versions: readonly SignedIdentity[]): 
 export async function versionsHeldIn(queryable: Queryable, { identity }: SignedIdentity): Promise<Link<unknown>[]> {
   const ofIdentifier = identityVersions.rowsWhere("identifier", identity.identifier);
   const held: Link<unknown>[] = [];
-  for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(ofIdentifier))
+  for (const { data } of await readRows(
+    new QueryableSnapshot(queryable, await queryable.store.snapshot()),
+    ofIdentifier,
+  ))
     held.push(data.signedIdentity.link);
   return held.sort();
 }

@@ -40,6 +40,7 @@ import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { writtenObjectSchema, writtenObjectsOf } from "@estoc/task";
 import { assert, describe, expect, expectTypeOf, it, onTestFinished } from "vitest";
+import { readRows } from "../../query/test/read-rows.ts";
 import { wrappedStoreOf } from "../../record/test/stores.ts";
 import {
   actionSchema,
@@ -166,7 +167,10 @@ describe("a client of a runtime", () => {
   it("reads, of the rows of a page that link to rows given of others, those rows as the runtime reads them", async () => {
     const list = listOf(committedBlobs.linkRows(), "Links to Blobs", [ascending("link")]);
     const queryable = await queryableOfNote();
-    const committed = await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(committedBlobs);
+    const committed = await readRows(
+      new QueryableSnapshot(queryable, await queryable.store.snapshot()),
+      committedBlobs,
+    );
     const { rows } = await (await snapshotOf(queryable, appListing([list]))).pageOf(list, 0, 10);
     const linked = await Promise.all(
       rows.map(async (row) => new DataObject(await readObject(row.data.link), committedBlobSchema)),
@@ -752,7 +756,8 @@ describe("a client of a runtime that is given the list of an index", () => {
     const queryable = queryableOfApp(countedTextsApp);
     await recordNotes(queryable, "a");
     const texts: string[] = [];
-    for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(
+    for (const { data } of await readRows(
+      new QueryableSnapshot(queryable, await queryable.store.snapshot()),
       countedTexts,
     ))
       texts.push(data.text);

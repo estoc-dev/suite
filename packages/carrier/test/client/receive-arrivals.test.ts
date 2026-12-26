@@ -9,6 +9,7 @@ import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { inboundSchema, Tasks } from "@estoc/task";
 import { describe, expect, it, onTestFinished } from "vitest";
+import { readRows } from "../../../query/test/read-rows.ts";
 import { statementLinksIn } from "../../../record/test/statements-read.ts";
 import { fetchMailboxOffer, openInbox, receiveArrivals } from "../../src/index.ts";
 import type { Mailboxes } from "../../src/mailboxes.ts";
@@ -246,7 +247,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
     const { queryable, openInbox, runTriggers } = await receiverAt(origin, backend);
     const [first, second] = [await openInbox(), await openInbox()];
     // why: a table reads each blob that it is filled with, so the Mailbox Keys are read before the reads fail.
-    await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsOf(heldMailboxKeys);
+    await readRows(new QueryableSnapshot(queryable, await queryable.store.snapshot()), heldMailboxKeys);
     unreadableMailbox = second;
     runTriggers();
 

@@ -19,6 +19,7 @@ import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { recordedWrittenObjects, writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
+import { readRows } from "../../query/test/read-rows.ts";
 import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import {
   peopleFunctions,
@@ -78,7 +79,7 @@ const retargeted = ({ signedIdentity, signature }: Signature, object: Blob) =>
 async function readingOf(queryable: Queryable, rows: Rows<typeof verifiedSignatureSchema>) {
   const snapshot = new QueryableSnapshot(queryable, await queryable.store.snapshot());
   const data: VerifiedSignatureData[] = [];
-  for (const row of await snapshot.rowsOf(rows)) data.push(row.data);
+  for (const row of await readRows(snapshot, rows)) data.push(row.data);
   return data;
 }
 

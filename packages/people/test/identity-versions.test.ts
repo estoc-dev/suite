@@ -15,6 +15,7 @@ import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table";
 import { recordedWrittenObjects, writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
+import { readRows } from "../../query/test/read-rows.ts";
 import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import {
   type IdentityVersionData,
@@ -54,7 +55,7 @@ describe("the identity version of a signed identity", () => {
 async function readingOf(queryable: Queryable, rows: Rows<typeof identityVersionSchema>) {
   const snapshot = new QueryableSnapshot(queryable, await queryable.store.snapshot());
   const data: IdentityVersionData[] = [];
-  for (const row of await snapshot.rowsOf(rows)) data.push(row.data);
+  for (const row of await readRows(snapshot, rows)) data.push(row.data);
   return data;
 }
 

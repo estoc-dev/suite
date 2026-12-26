@@ -1,7 +1,7 @@
 import type { Blobs, CollectionQuery, MembersOf } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, columnsLinkedAt, fieldNamesOfMembers } from "./columns.ts";
-import { type FilledTable, tableOfFunction, tableOfMembersGiven } from "./filled-tables.ts";
+import { type MembersGivenTable, tableOfFunction, tableOfMembersGiven } from "./filled-tables.ts";
 import { tellMembersGiven } from "./members-given.ts";
 import type { Statement } from "./statement.ts";
 
@@ -19,20 +19,25 @@ function sqlRowsBesideLinks(collection: Blobs, statement: Statement): Sql {
   return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameRows(collection)} linking`;
 }
 
-function sqlMembersGivenAmong(collection: Blobs, table: FilledTable, membersGiven: Blobs, statement: Statement): Sql {
+function sqlMembersGivenAmong(
+  collection: Blobs,
+  table: MembersGivenTable,
+  membersGiven: Blobs,
+  statement: Statement,
+): Sql {
   const columns = [
     sql`given.${columnOf()}`,
     ...fieldNamesOfMembers(membersGiven).map((fieldName) => sql`given.${columnOf(fieldName)}`),
     ...statement.keysOf(collection.query.groupsRead, verbatim("linkRow")),
   ];
   return sql`
-    SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameTable(table)} given
+    SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameTableGivenOf(table, collection)} given
     JOIN (${sqlLinksHeldBy(collection, statement)}) linkRow ON linkRow.${columnOf()} = given.input`;
 }
 
 export function sqlMembersOf(query: MembersOf, membersGiven: Blobs, statement: Statement): Sql {
   const { collection, memberFunction } = query;
-  // why: the table of a function holds what it gives of blobs held, and these rows may be given of others.
+  // why: these rows are told with their fields, so they are read of the statement and of no table.
   if (tellMembersGiven(query) === "sameRows") return sqlRowsBesideLinks(collection, statement);
   return sqlMembersGivenAmong(collection, tableOfMembersGiven(memberFunction, membersGiven), membersGiven, statement);
 }

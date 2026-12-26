@@ -1268,6 +1268,134 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     });
   });
 
+  describe("what is given of rows that a query makes", () => {
+    const noteOfDestination = new NamedFunction(crypto.randomUUID(), "notes", label, async function* (tagged) {
+      const object = objectFitting(tagged, destination);
+      if (object === undefined) return;
+      const { to } = object.data;
+      yield { note: new TextDecoder().decode((await tagged.readLinkedBlob(to.link)).bytes), to };
+    });
+    const placeOfParcel = new NamedFunction(crypto.randomUUID(), "places", label, async function* (tagged) {
+      const object = objectFitting(tagged, orderedRowSchema());
+      if (object === undefined) return;
+      const row = objectFitting(await object.data.row.read(), parcel);
+      if (row !== undefined) yield { note: `${object.data.index} ${row.data.note}`, to: row.data.to };
+    });
+    const functions = new FunctionTable([noteOfDestination, placeOfParcel]);
+
+    async function readsOfParcels() {
+      const store = newStore();
+      await hold(store, ...variedParcels);
+      return queryableOn(store, functions).readsAt(await store.snapshot());
+    }
+
+    it("is, as rows of their schema, the rows themselves, whether they are read as objects or among their closure", async () => {
+      const reads = await readsOfParcels();
+      for (const members of [destinations.objects(), destinations.closure(), destinations.closure().objects()]) {
+        const given = members.rowsOf(destination);
+        expect(sortedLinksOf(await reads.rowsOf(given))).toEqual(sortedLinksOf(destinationsWritten));
+        expect(await reads.rowCountOf(given)).toBe(destinationsWritten.length);
+        expect(await reads.rowCountOf(members.rowsOf(parcel))).toBe(0);
+      }
+    });
+
+    it("is, as rows of each blob and of each object, given of every blob in their closure", async () => {
+      const reads = await readsOfParcels();
+      const reached = new Map<Link<unknown>, Blob>();
+      for (const row of destinationsWritten)
+        for (const blob of (await Closure.readFrom(row)).blobs.values()) reached.set(blob.link, blob);
+      const objectsReached = [...reached.values()].filter((blob) => blob instanceof TaggedObject);
+
+      const blobRows = await reads.rowsOf(destinations.closure().blobRows());
+      expect(blobRows.map(({ data }) => data.blob.link).toSorted()).toEqual([...reached.keys()].toSorted());
+      for (const { data } of blobRows) expect(data.size).toBe(reached.get(data.blob.link)?.bytes.length);
+      const objectRows = await reads.rowsOf(destinations.closure().objects().objectRows());
+      expect(objectRows.map(({ data }) => data.object.link).toSorted()).toEqual(sortedLinksOf(objectsReached));
+      const ofDestinations = objectRows.filter(({ data }) => data.schema.link === destination.link);
+      expect(ofDestinations.map(({ data }) => data.object.link).toSorted()).toEqual(sortedLinksOf(destinationsWritten));
+    });
+
+    it("is, of a function, what it gives of each row, which reads the blobs that it links to", async () => {
+      const reads = await readsOfParcels();
+      const given = [labelOf("here", toHere), labelOf("there", toThere)];
+      for (const members of [destinations, destinations.objects(), destinations.closure()]) {
+        const notes = members.rowsOfFunction(noteOfDestination);
+        expect(sortedLinksOf(await reads.rowsOf(notes))).toEqual(sortedLinksOf(given));
+        expect(await reads.rowCountOf(notes)).toBe(given.length);
+      }
+    });
+
+    it("is given of the rows made at the snapshot read, also once those of a later one were read", async () => {
+      const store = newStore();
+      const queryable = queryableOn(store, functions);
+      await hold(store, parcelOf({ at: 2, note: "early" }));
+      const early = await store.snapshot();
+      await hold(store, parcelOf({ at: 1, note: "late" }));
+      const late = await store.snapshot();
+      const places = parcels.orderedBy(ascending("at")).rowsOfFunction(placeOfParcel);
+
+      const [ofEarly, ofLate] = [[labelOf("0 early", toHere)], [labelOf("0 late", toHere), labelOf("1 early", toHere)]];
+      for (const [snapshot, given] of [
+        [early, ofEarly],
+        [late, ofLate],
+        [early, ofEarly],
+      ] as const) {
+        expect(sortedLinksOf(await queryable.readsAt(snapshot).rowsOf(places))).toEqual(sortedLinksOf(given));
+        expect(await queryable.readsAt(snapshot).rowCountOf(places)).toBe(given.length);
+      }
+    });
+
+    it("is given, within each group, of the rows made of that group", async () => {
+      const reads = await readsOfParcels();
+      const firstPlaces = parcels
+        .groupedBy("to")
+        .rowsOfEachGroup((group) =>
+          group.orderedBy(ascending("at")).rowsWithin("index", 0, 1).rowsOfFunction(placeOfParcel),
+        );
+      const given = [labelOf("0 fragile", toHere), labelOf("0 ", toThere)];
+      expect(sortedLinksOf(await reads.rowsOf(firstPlaces))).toEqual(sortedLinksOf(given));
+      expect(await reads.rowCountOf(firstPlaces)).toBe(given.length);
+    });
+
+    it("is given of the schema that the row of each object links to, whatever else was read of the snapshot before", async () => {
+      const schemas = destinations.objectRows().blobsLinkedAt("schema");
+      const [blobRows, objectRows] = [schemas.blobRows(), schemas.objects().objectRows()];
+      const rowsOfClosure = destinations.closure().blobRows();
+
+      async function expectSchemaGiven(reads: SnapshotReads) {
+        const blobRowsRead = await reads.rowsOf(blobRows);
+        expect(blobRowsRead.map(({ data }) => [data.blob.link, data.size])).toEqual([
+          [destination.link, destination.bytes.length],
+        ]);
+        const objectRowsRead = await reads.rowsOf(objectRows);
+        expect(objectRowsRead.map(({ data }) => data.object.link)).toEqual([destination.link]);
+        for (const row of [...blobRowsRead, ...objectRowsRead])
+          expect((await Closure.readFrom(row)).blobs.has(destination.link)).toBe(true);
+        expect(await reads.rowCountOf(blobRows)).toBe(1);
+        expect(await reads.rowCountOf(objectRows)).toBe(1);
+      }
+
+      const readsOfSchemaFirst = await readsOfParcels();
+      await expectSchemaGiven(readsOfSchemaFirst);
+      await readsOfSchemaFirst.rowsOf(rowsOfClosure);
+      await expectSchemaGiven(readsOfSchemaFirst);
+
+      const readsOfClosureFirst = await readsOfParcels();
+      await readsOfClosureFirst.rowsOf(rowsOfClosure);
+      await expectSchemaGiven(readsOfClosureFirst);
+    });
+
+    it("is given of what the rows given of others give in turn", async () => {
+      const reads = await readsOfParcels();
+      const notes = destinations.rowsOfFunction(noteOfDestination);
+      const given = [labelOf("here", toHere), labelOf("there", toThere)];
+      const givenAgain = notes.linkRows().blobsLinkedAt("link").objects().rowsOf(label);
+      expect(sortedLinksOf(await reads.rowsOf(givenAgain))).toEqual(sortedLinksOf(given));
+      const linkRowsOfNotes = notes.linkRows().objects().rowsOf(linkSchema());
+      expect(sortedLinksOf(await reads.rowsOf(linkRowsOfNotes))).toEqual(sortedLinksOf(given.map(linkRowOf)));
+    });
+  });
+
   describe("rows taken of others", () => {
     it("are the objects of their schema that hold fields of the objects read and the link of each", async () => {
       const { snapshot, queryable } = await storeOfRootParcels();

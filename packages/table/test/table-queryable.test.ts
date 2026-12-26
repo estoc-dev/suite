@@ -22,6 +22,7 @@ import {
   heldObjects,
   inputOf,
   type JoinedRowSchema,
+  MemberQueryable,
   NamedFunction,
   type OrderedRowSchema,
   QueryableSnapshot,
@@ -79,7 +80,6 @@ const otherPointers = cards.rowsTaking(otherPointer, (taking) => [taking.field("
 const rowsOfAnySchemaInOrder: Rows<OrderedRowSchema<SchemaObject>> = pointersInOrder;
 const pointersOfTwoSchemasInOrder = rowsOfAnySchemaInOrder.union(otherPointers.orderedBy(ascending("to")));
 const pointersAndCardsInOrder = rowsOfAnySchemaInOrder.union(cards.orderedBy(ascending("at")));
-const linkedUnknown = "and nothing tells whether those are blobs or rows given of others, so tables do not read them";
 
 describe("the rows a table queryable reads", () => {
   it("are refused where the file holds under a field another value than the blob does", async () => {
@@ -237,42 +237,30 @@ describe("the rows a table queryable reads", () => {
     }
   });
 
-  it("are refused where they read what rows link to and nothing tells whether those are blobs or rows given of others, and no table is made", async () => {
+  it("are those read in memory where they are given of what rows link to, and nothing tells whether those are blobs or rows given of others", async () => {
     const store = newStore();
-    const queryable = new TableQueryable(store, memoryDatabase());
+    await hold(store, ...variedCards);
     const snapshot = await store.snapshot();
+    const inMemory = new MemberQueryable(store).readsAt(snapshot);
+    const tables = new TableQueryable(store, memoryDatabase()).readsAt(snapshot);
     const pointing = schema("Pointing", { pointer: link<DataObject<typeof pointer>>() });
     const copiedTwice = pointers
       .rowsTaking(pointing, (taking) => [taking.link("pointer")])
       .orderedBy(ascending("pointer"))
       .rowsTaking(pointing, (taking) => [taking.fieldAt("pointer", "row", "pointer")]);
-    const refusedReads: readonly (readonly [Rows<SchemaObject>, string])[] = [
-      [
-        pointersOfTwoSchemasInOrder.blobsLinkedAt("row").rowsOf(pointer),
-        `rows of Pointer are given of what rows of Ordered Row link to under row, ${linkedUnknown}`,
-      ],
-      [
-        pointersInOrder.rowsJoinedAtLinksOf("row").blobsLinkedAt("right").rowsOf(pointer),
-        `rows of Pointer are given of what rows of Joined Row link to under right, ${linkedUnknown}`,
-      ],
-      [
-        pointersInOrder.rowsJoinedAtClosureOf("row").blobsLinkedAt("right").rowsOf(pointer),
-        `rows of Pointer are given of what rows of Joined Row link to under right, ${linkedUnknown}`,
-      ],
-      [
-        pointersAndCardsInOrder.blobsLinkedAt("row").rowsOf(pointer),
-        `rows of Pointer are given of what rows of Ordered Row link to under row, ${linkedUnknown}`,
-      ],
-      [
-        copiedTwice.blobsLinkedAt("pointer").rowsOf(pointer),
-        `rows of Pointer are given of what rows of Pointing link to under pointer, ${linkedUnknown}`,
-      ],
+    const rowCounts: readonly (readonly [Rows<SchemaObject>, number])[] = [
+      [pointersOfTwoSchemasInOrder.blobsLinkedAt("row").rowsOf(pointer), 1],
+      [pointersInOrder.rowsJoinedAtLinksOf("row").blobsLinkedAt("right").rowsOf(pointer), 0],
+      [pointersInOrder.rowsJoinedAtClosureOf("row").blobsLinkedAt("right").rowsOf(pointer), 1],
+      [pointersAndCardsInOrder.blobsLinkedAt("row").rowsOf(pointer), 1],
+      [copiedTwice.blobsLinkedAt("pointer").rowsOf(pointer), 1],
     ];
-    for (const [rows, refusal] of refusedReads) {
-      await expect(queryable.readsAt(snapshot).rowsOf(rows)).rejects.toThrow(refusal);
-      await expect(queryable.readsAt(snapshot).rowCountOf(rows)).rejects.toThrow(refusal);
+    for (const [rows, rowCount] of rowCounts) {
+      const linksRead = (await tables.rowsOf(rows)).map((row) => row.link);
+      expect(linksRead).toEqual((await inMemory.rowsOf(rows)).map((row) => row.link));
+      expect(linksRead).toHaveLength(rowCount);
+      expect(await tables.rowCountOf(rows)).toBe(rowCount);
     }
-    expect(tablesKeptOn(store)).toEqual([]);
   });
 
   const givenAgain = pointersInOrder.groupedBy("index").rowsOfEachGroup((group) => group);
@@ -306,13 +294,12 @@ describe("the rows a table queryable reads", () => {
       await expect(queryable.readsAt(snapshot).rowsOf(rows)).rejects.toThrow(refusal);
       await expect(queryable.readsAt(snapshot).rowCountOf(rows)).rejects.toThrow(refusal);
     }
-    await expect(queryable.readsAt(snapshot).rowsOf(linkedOfGivenAgain)).rejects.toThrow(heldAsLinks);
     expect(tablesKeptOn(store)).toEqual([]);
     expect(await queryable.readsAt(snapshot).rowCountOf(readBack)).toBe(1);
     expect(await queryable.readsAt(snapshot).rowCountOf(takingDestination(pointersInOrder))).toBe(1);
   });
 
-  it("are read as their links alone where no table holds their fields beside the link they are read of", async () => {
+  it("are read as their links alone where no table holds their fields beside the link they are read of, and with their fields once read as rows of their schema", async () => {
     const store = newStore();
     await hold(store, ...variedCards);
     const reads = new TableQueryable(store, memoryDatabase()).readsAt(await store.snapshot());
@@ -326,6 +313,15 @@ describe("the rows a table queryable reads", () => {
     await expect(
       reads.rowCountOf(linksOfGivenAgain.rowsJoinedAt("link", linkedOfGivenAgain.rowsWhere("to", here.link))),
     ).rejects.toThrow(heldAsLinks);
+    const pointerToHere = encodeObject(pointer, { to: Reference.fromBlob(here) });
+    expect((await reads.rowsOf(linkedOfGivenAgain)).map((row) => row.link)).toEqual([pointerToHere.link]);
+    const withFields = linkedOfGivenAgain.rowsOf(pointer);
+    expect((await reads.rowsOf(withFields.rowsWhere("to", here.link))).map((row) => row.link)).toEqual([
+      pointerToHere.link,
+    ]);
+    expect(await reads.rowCountOf(linksOfGivenAgain.rowsJoinedAt("link", withFields.rowsWhere("to", here.link)))).toBe(
+      1,
+    );
   });
 
   it("are read of the input where it is read as what the roots of the store are, and refused where it is read as other rows", async () => {
@@ -626,7 +622,7 @@ describe("the table of the rows a function gives", () => {
     expect(tablesKeptOn(store)).toHaveLength(tablesKeptBefore.length + 2);
   });
 
-  it("is not made, and the function not run, where the rows are given of the blobs at the links of rows given of others, also once read again, or at links nothing tells of", async () => {
+  it("is filled of the members that the store does not hold as they are read, the function run on each of them and on no blob held besides", async () => {
     const store = newStore();
     let runCount = 0;
     const moments = momentsNamed(undefined, () => {
@@ -634,24 +630,22 @@ describe("the table of the rows a function gives", () => {
     });
     const queryable = new TableQueryable(store, memoryDatabase(), new FunctionTable([moments]));
     await hold(store, ...variedCards);
-    const snapshot = await store.snapshot();
-    const ofPointers =
-      "rows of Other are given of what rows of Ordered Row link to under row, which are rows of Pointer not told to be blobs held, and tables do not read those";
-    const ofUnknown = `rows of Other are given of what rows of Ordered Row link to under row, ${linkedUnknown}`;
-    const refusedReads = [
-      [pointersInOrder, ofPointers],
-      [pointersReadAgainInOrder, ofPointers],
-      [pointersOfTwoSchemasInOrder, ofUnknown],
-      [pointersAndCardsInOrder, ofUnknown],
+    const reads = queryable.readsAt(await store.snapshot());
+    const timesOfCards = variedCards.map(({ data }) => data.at).toSorted();
+    const membersRead = [
+      [pointersInOrder, 1, []],
+      [pointersReadAgainInOrder, 1, []],
+      [pointersOfTwoSchemasInOrder, 2, []],
+      [pointersAndCardsInOrder, 1 + variedCards.length, timesOfCards],
     ] as const;
 
-    for (const [ordered, refusal] of refusedReads) {
+    for (const [ordered, memberCount, timesGiven] of membersRead) {
       const momentRows = ordered.blobsLinkedAt("row").rowsOfFunction(moments);
-      await expect(queryable.readsAt(snapshot).rowsOf(momentRows)).rejects.toThrow(refusal);
-      await expect(queryable.readsAt(snapshot).rowCountOf(momentRows)).rejects.toThrow(refusal);
+      runCount = 0;
+      expect((await reads.rowsOf(momentRows)).map(({ data }) => data.at).toSorted()).toEqual(timesGiven);
+      expect(runCount).toBe(memberCount);
+      expect(await reads.rowCountOf(momentRows)).toBe(timesGiven.length);
     }
-    expect(runCount).toBe(0);
-    expect(tablesKeptOn(store)).toEqual([]);
   });
 
   it("is filled with the blobs written since it was last filled, the function run once on each object among them, and with none on a snapshot it holds", async () => {
@@ -794,27 +788,23 @@ describe("the table of what a function gives of each member", () => {
     expect(tablesKeptOn(store)).toHaveLength(3);
   });
 
-  it("is not made where objects are told of the blobs at the links of rows given of others, also once read again, or at links nothing tells of", async () => {
+  it("gives the objects among the blobs at the links of rows given of others, also once read again, or at links nothing tells of", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store, memoryDatabase());
     await hold(store, ...variedCards);
-    const snapshot = await store.snapshot();
-    const ofPointers =
-      "objects are given of what rows of Ordered Row link to under row, which are rows of Pointer not told to be blobs held, and tables do not read those";
-    const ofUnknown = `objects are given of what rows of Ordered Row link to under row, ${linkedUnknown}`;
-    const refusedReads = [
-      [pointersInOrder, ofPointers],
-      [pointersReadAgainInOrder, ofPointers],
-      [pointersOfTwoSchemasInOrder, ofUnknown],
-      [pointersAndCardsInOrder, ofUnknown],
+    const reads = queryable.readsAt(await store.snapshot());
+    const membersRead = [
+      [pointersInOrder, 1],
+      [pointersReadAgainInOrder, 1],
+      [pointersOfTwoSchemasInOrder, 2],
+      [pointersAndCardsInOrder, 1 + variedCards.length],
     ] as const;
 
-    for (const [ordered, refusal] of refusedReads) {
+    for (const [ordered, memberCount] of membersRead) {
       const objects = ordered.blobsLinkedAt("row").objects();
-      await expect(queryable.readsAt(snapshot).rowsOf(objects.linkRows())).rejects.toThrow(refusal);
-      await expect(queryable.readsAt(snapshot).rowCountOf(objects)).rejects.toThrow(refusal);
+      expect(await reads.rowsOf(objects.linkRows())).toHaveLength(memberCount);
+      expect(await reads.rowCountOf(objects)).toBe(memberCount);
     }
-    expect(tablesKeptOn(store)).toEqual([]);
   });
 
   it("is filled with the blobs written since it was last filled, each read once, and with none on a snapshot it holds", async () => {

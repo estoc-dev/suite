@@ -7,7 +7,6 @@ import {
   type Input,
   isGrouping,
   isRows,
-  type MembersOf,
   membersTold,
   type Rows,
   type RowsLeftJoinedWhere,
@@ -17,35 +16,14 @@ import {
   requireEachGroupGiven,
 } from "@estoc/query";
 import { holdsFields, rowsHeldBesideLinkAt } from "./columns.ts";
-import { isHeld } from "./followed-links.ts";
 import { collectionKeptByStore } from "./kept-by-store.ts";
-import { refusalOfBinding, tellMembersGiven } from "./members-given.ts";
+import { refusalOfBinding } from "./members-given.ts";
 
 const titleOf = (collection: Blobs): string =>
   isRows(collection) ? collection.rowSchema.title : membersTold(collection);
 
 export const isGroupAmong = (groupsRead: readonly Grouping[], grouping: Grouping): boolean =>
   groupsRead.some(({ query }) => query.object.link === grouping.query.object.link);
-
-function requireBlobsAmong(collection: Blobs, reading: string): void {
-  const { query } = collection;
-  if (isHeld(collection)) return;
-  if (query.of !== "membersLinkedAt")
-    throw new Error(
-      `${reading} ${membersTold(collection)} that are not told to be blobs held, and tables do not read those`,
-    );
-  const told = `${reading} what ${membersTold(query.rows)} link to under ${query.field}`;
-  throw new Error(
-    holdsFields(collection)
-      ? `${told}, which are ${membersTold(collection)} not told to be blobs held, and tables do not read those`
-      : `${told}, and nothing tells whether those are blobs or rows given of others, so tables do not read them`,
-  );
-}
-
-function requireMembersGivenOfBlobs(query: MembersOf, membersGiven: Blobs): void {
-  if (tellMembersGiven(query) !== "untold") return;
-  requireBlobsAmong(query.collection, `${membersTold(membersGiven)} are given of`);
-}
 
 const readsEachOf = (rows: CollectionQuery, groupings: readonly Grouping[]): boolean =>
   groupings.every((grouping) => isGroupAmong(rows.groupsRead, grouping));
@@ -130,11 +108,7 @@ const refusalOfFieldsNotHeld = (rows: Rows<SchemaObject>): Error =>
   );
 
 function requireFieldsHeldOfRowsRead(dependency: Blobs | Grouping): void {
-  for (const rows of rowsWhoseFieldsAreReadBy(dependency)) requireFieldsHeld(rows);
-}
-
-export function requireFieldsHeld(rows: Rows<SchemaObject>): void {
-  if (!holdsFields(rows)) throw refusalOfFieldsNotHeld(rows);
+  for (const rows of rowsWhoseFieldsAreReadBy(dependency)) if (!holdsFields(rows)) throw refusalOfFieldsNotHeld(rows);
 }
 
 function requireRootsReadAsInput({ memberType }: Input, collection: Blobs): void {
@@ -154,12 +128,6 @@ function requireStatementOf(collection: Blobs): void {
       throw refusalOfBinding();
     case "rowsTaking":
       requireFieldsBesideLinksTaken(query, collection);
-      break;
-    case "membersOf":
-      requireMembersGivenOfBlobs(query, collection);
-      break;
-    case "rowsOfFunction":
-      requireBlobsAmong(query.collection, `${membersTold(collection)} are given of`);
       break;
     case "rowsOfEachGroup":
       requireGroupRead(query, collection);

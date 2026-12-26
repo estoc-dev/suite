@@ -51,13 +51,17 @@ const pointersOfEachTimeAt = (index: number) =>
       .rowsWithin("index", index, index + 1),
   );
 
-const backendRead = vi.spyOn(TablesBackend.prototype, "rowsOf");
+const backendRead = vi.spyOn(TablesBackend.prototype, "membersOf");
 
 async function readTellingMissing(queryable: TableQueryable, rows: Rows<SchemaObject>, snapshot: Snapshot) {
   const rowsRead = await queryable.readsAt(snapshot).rowsOf(rows);
   const backendResult = backendRead.mock.settledResults.at(-1);
   assert(backendResult?.type === "fulfilled");
-  return { rowsRead, missingLinks: linksOf(backendResult.value.missingBlobs) };
+  const linksRead = new Set(linksOf(rowsRead));
+  return {
+    rowsRead,
+    missingLinks: linksOf(backendResult.value.blobsBesideSnapshot).filter((link) => !linksRead.has(link)),
+  };
 }
 
 describe.each([

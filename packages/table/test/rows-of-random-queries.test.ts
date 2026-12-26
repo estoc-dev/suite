@@ -3,7 +3,7 @@ import { type Blobs, isRows, MemberQueryable, type Rows } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { requireFieldsHeld, requireReadOfTables } from "../src/collection-query.ts";
+import { requireReadOfTables } from "../src/collection-query.ts";
 import { TableQueryable } from "../src/index.ts";
 import { tableOf } from "../src/node-tables.ts";
 import { commitRandomRoots, functions, randomOf, randomQuery } from "./random-queries.ts";
@@ -34,7 +34,6 @@ const rowsDeclaredOf = (collection: Blobs): Rows<SchemaObject> =>
 function isReadOfTables(rows: Rows<SchemaObject>): boolean {
   try {
     requireReadOfTables(rows);
-    requireFieldsHeld(rows);
     return true;
   } catch {
     return false;

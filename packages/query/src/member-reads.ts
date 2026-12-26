@@ -16,7 +16,7 @@ import {
   TaggedObject,
 } from "@estoc/object";
 import { linkSchema } from "./blob-rows.ts";
-import type { Blobs, Rows } from "./collection.ts";
+import type { Blobs, MemberOf, Rows } from "./collection.ts";
 import { type Grouping, refusalOfGroupRead, requireEachGroupGiven } from "./groups.ts";
 import { joinedRowSchema, leftJoinedRowSchema } from "./joins.ts";
 import { linkTo } from "./links.ts";
@@ -49,8 +49,8 @@ function memberOfType(blob: Blob, memberType: MemberType): Blob {
 }
 
 /**
- * why: asked of what the collection is declared of, before any member is read, so what the members and the
- * functions given do not give is refused whatever members there are.
+ * why: asked of what the collection is declared of, and not where a group or a function is read, so what the
+ * members and the functions given do not give is refused whatever members there are.
  */
 function requireReadOfMembers(collection: Blobs, functions: FunctionTable): void {
   requireEachGroupGiven(collection);
@@ -65,8 +65,10 @@ function requireReadOfMembers(collection: Blobs, functions: FunctionTable): void
 }
 
 /**
- * why: reads the members it is given and no store, so what a query gives is told of its input alone, and the
- * members one query gives are the input of another.
+ * - why: reads the members it is given and no store, so what a query gives is told of its input alone, and the
+ *   members one query gives are the input of another.
+ * - must: the caller keeps the input readable while a query is read, and for as long as links are followed from
+ *   the members given, the collection given is split, or it is the input of another query.
  */
 export class MemberReads implements SnapshotReads {
   readonly #input: Closed<Collection<Blob>>;
@@ -77,15 +79,14 @@ export class MemberReads implements SnapshotReads {
     this.#functions = functions;
   }
 
-  async membersOf(collection: Blobs): Promise<Closed<Collection<Blob>>> {
+  async membersOf<C extends Blobs>(collection: C): Promise<Closed<Collection<MemberOf<C>>>> {
     requireReadOfMembers(collection, this.#functions);
     return readClosedCollection(await this.#membersOf(collection, new Map()));
   }
 
   async rowsOf<S extends SchemaObject>(rows: Rows<S>): Promise<DataObject<S>[]> {
     const { members } = await (await this.membersOf(rows)).readRoots();
-    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the members of rows are read as objects of the schema of the rows.
-    return [...members.values()] as DataObject<S>[];
+    return [...members.values()];
   }
 
   async rowCountOf(collection: Blobs): Promise<number> {
@@ -93,14 +94,14 @@ export class MemberReads implements SnapshotReads {
     return members.size;
   }
 
-  async #membersOf(collection: Blobs, rowsOfGroups: RowsOfGroups): Promise<Collection<Blob>> {
-    return new Collection(await this.#membersGivenBy(collection, rowsOfGroups));
+  async #membersOf<C extends Blobs>(collection: C, rowsOfGroups: RowsOfGroups): Promise<Collection<MemberOf<C>>> {
+    const members = new Collection(await this.#membersGivenBy(collection, rowsOfGroups));
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the members that the query of a collection gives are of the class of the collection, which tells their type.
+    return members as Collection<MemberOf<C>>;
   }
 
   async #rowsOf(rows: Rows<SchemaObject>, rowsOfGroups: RowsOfGroups): Promise<Row[]> {
-    const { members } = await this.#membersOf(rows, rowsOfGroups);
-    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the members of rows are read as objects of the schema of the rows.
-    return [...members.values()] as Row[];
+    return [...(await this.#membersOf(rows, rowsOfGroups)).members.values()];
   }
 
   async #membersGivenBy(collection: Blobs, rowsOfGroups: RowsOfGroups): Promise<Iterable<Blob>> {

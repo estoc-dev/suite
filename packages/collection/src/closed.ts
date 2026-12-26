@@ -6,8 +6,9 @@ import { Collection } from "./collection.ts";
  * link the blob among them that has it and nothing for any other link.
  * must: each object that an implementation gives, as a root, among its blobs or for a link, reads its whole closure
  * through its own scope.
- * why: an object given is not made again to read these blobs alone, which would give a `DataObject` as a
- * `TaggedObject`, so its scope may give a blob that `get` does not.
+ * why: an object given is not made again to read these blobs alone the way `Closure` makes its root, which would
+ * give a `DataObject` as a `TaggedObject`, without its schema and the data validated by it. Its scope may so give a
+ * blob that `get` does not.
  */
 export interface Closed<C extends Collection<Blob>> extends Scope {
   readRoots(): Promise<C>;
@@ -35,8 +36,6 @@ async function readBlobsReachedFrom(root: Blob): Promise<Blob[]> {
 }
 
 /**
- * why: a root is kept as it is given, and not made again as one that reads this collection the way `Closure` makes
- * its root, which would give a `DataObject` as a `TaggedObject`, without its schema and the data validated by it.
  * must: the caller keeps the scope of each root that is an object readable for as long as links are followed from
  * the objects given or the collection is split.
  */

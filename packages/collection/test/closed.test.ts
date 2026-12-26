@@ -2,6 +2,7 @@ import {
   AbsentBlob,
   BareLink,
   type Blob,
+  blobAt,
   Closure,
   type DataObject,
   DecodedObject,
@@ -53,8 +54,9 @@ async function readLinks(collection: Closed<Collection<Blob>>) {
 }
 
 async function readLinksGiven(collection: Closed<Collection<Blob>>) {
-  const blobsGiven = await Promise.all(scopedBlobs.map(({ link }) => collection.get(link)));
-  return linksOf(...blobsGiven.filter((blob) => blob !== undefined));
+  const links = scopedBlobs.map(({ link }) => link);
+  const blobsGiven = await Promise.all(links.map((link) => blobAt(collection, link)));
+  return new Set(links.filter((_, index) => blobsGiven[index] !== undefined));
 }
 
 const readClosedRoots = <T extends Blob>(...roots: T[]) => readClosedCollection(new Collection(roots));

@@ -25,7 +25,7 @@ export {
   type TakenFields,
   type ValueComparedWith,
 } from "./collection.ts";
-export { readCollection } from "./collection-at.ts";
+export { memberTypeAt, readCollection } from "./collection-at.ts";
 export type { CollectionQuery } from "./collection-query.ts";
 export type { Grouping, RowsGroupedBy, RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
 export { isGrouping } from "./groups.ts";
@@ -37,6 +37,7 @@ export {
   heldObjects,
   roots,
 } from "./held-collections.ts";
+export { type ClosureOf, type Input, inputOf, type MembersBoundTo } from "./input.ts";
 export {
   type JoinedRowSchema,
   joinedRowSchema,
@@ -56,6 +57,16 @@ export {
   type ObjectOfBlob,
   type RowOfSchema,
 } from "./member-functions.ts";
+export { MemberReads } from "./member-reads.ts";
+export {
+  blobType,
+  type LinkedTypes,
+  type MemberType,
+  ObjectType,
+  objectType,
+  RowType,
+  rowType,
+} from "./member-type.ts";
 export type { MembersOf } from "./members-of.ts";
 export { type FunctionName, FunctionTable, NamedFunction } from "./named-function.ts";
 export { type IndexedRowSchema, rowsInIndexOrder } from "./ordered-rows.ts";

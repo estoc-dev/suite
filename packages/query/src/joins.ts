@@ -12,6 +12,7 @@ import { type Blobs, type MemberOf, Rows } from "./collection.ts";
 import { collectionAt, objectAt, rowsAt, valuesAt } from "./collection-at.ts";
 import { CollectionDerivation } from "./collection-derivation.ts";
 import { linkSetOf, linkTo } from "./links.ts";
+import { type MemberType, RowType } from "./member-type.ts";
 import { fieldOf, requireLinkAt } from "./row-fields.ts";
 import { membersLinkedAt } from "./taken-fields.ts";
 import { comparedTypes } from "./value-objects.ts";
@@ -38,11 +39,16 @@ abstract class RowsJoined<
 > extends CollectionDerivation<O> {
   readonly left: Rows<S>;
   readonly right: R;
+  readonly memberType: MemberType;
 
-  constructor(left: Rows<S>, right: R) {
+  constructor(left: Rows<S>, right: R, joinedSchema: SchemaObject) {
     super([left, right]);
     this.left = left;
     this.right = right;
+    this.memberType = new RowType(joinedSchema, [
+      ["left", left.query.memberType],
+      ["right", right.query.memberType],
+    ]);
   }
 
   collectionLinkedAt(field: string): Rows<S> | R | undefined {
@@ -65,7 +71,7 @@ class RowsJoinedAt<S extends SchemaObject = SchemaObject> extends RowsJoined<typ
 
   constructor(left: Rows<S>, field: string, right: Blobs) {
     requireLinkAt(left.rowSchema, field);
-    super(left, right);
+    super(left, right, joinedRowSchema());
     this.field = field;
     this.object = encodeObject(RowsJoinedAt.schema, {
       left: linkTo(left.query.object),
@@ -88,12 +94,14 @@ abstract class RowsReached<O extends RowsReachedSchema, S extends SchemaObject> 
   readonly left: Rows<S>;
   readonly field: string;
   readonly membersLinked: Blobs;
+  readonly memberType: MemberType;
 
   constructor(left: Rows<S>, field: string) {
     super([left]);
     this.left = left;
     this.field = field;
     this.membersLinked = membersLinkedAt(left, field);
+    this.memberType = new RowType(joinedRowSchema(), [["left", left.query.memberType]]);
   }
 
   collectionLinkedAt(field: string): Rows<S> | undefined {
@@ -183,12 +191,12 @@ abstract class RowsJoinedBySame<
   readonly same: readonly SameFields[];
   readonly #linksToSame: SetValue<Reference<unknown>>;
 
-  constructor(left: Rows<S>, right: Rows<T>, same: readonly SameFields[]) {
+  constructor(left: Rows<S>, right: Rows<T>, same: readonly SameFields[], joinedSchema: SchemaObject) {
     const { links, items: sameOnce } = linkSetOf(same, (sameFields) => sameFields);
     if (sameOnce.length === 0)
       throw new Error("rows are joined where fields hold the same, and no two fields are told here");
     for (const { data } of sameOnce) requireFieldsJoined(left.rowSchema, right.rowSchema, data);
-    super(left, right);
+    super(left, right, joinedSchema);
     this.same = sameOnce;
     this.#linksToSame = links;
   }
@@ -221,7 +229,7 @@ class RowsJoinedWhere<
   readonly object: DataObject<typeof RowsJoinedWhere.schema>;
 
   constructor(left: Rows<S>, right: Rows<T>, same: readonly SameFields[]) {
-    super(left, right, same);
+    super(left, right, same, joinedRowSchema());
     this.object = encodeObject(RowsJoinedWhere.schema, this.objectData);
   }
 }
@@ -241,7 +249,7 @@ class RowsLeftJoinedWhere<
   readonly object: DataObject<typeof RowsLeftJoinedWhere.schema>;
 
   constructor(left: Rows<S>, right: Rows<T>, same: readonly SameFields[]) {
-    super(left, right, same);
+    super(left, right, same, leftJoinedRowSchema());
     this.object = encodeObject(RowsLeftJoinedWhere.schema, this.objectData);
   }
 }

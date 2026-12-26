@@ -10,6 +10,7 @@ import { followLinks } from "./followed-links.ts";
 import { sqlRowsOfGroup, sqlRowsPutTogether } from "./groups.ts";
 import { sqlRowsJoined, sqlRowsJoinedBySame, sqlRowsReached } from "./joins.ts";
 import { sqlRowsKept } from "./kept-rows.ts";
+import { refusalOfInput } from "./members-given.ts";
 import { sqlBlobsOf, sqlLinked } from "./object-functions.ts";
 import { sqlRowsOrdered } from "./ordering.ts";
 import { sqlLinkRows, sqlMembersOf, sqlRowsOfFunction } from "./rows-of-collection.ts";
@@ -217,5 +218,9 @@ function sqlRowsOf(collection: Blobs, statement: Statement): Sql {
     case "rowsAtMost":
     case "rowsLacking":
       return sqlRowsKept(query, statement);
+    case "input":
+    case "closureOf":
+    case "membersBoundTo":
+      throw refusalOfInput();
   }
 }

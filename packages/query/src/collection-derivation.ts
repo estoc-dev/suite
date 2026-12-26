@@ -2,9 +2,16 @@ import type { SchemaObject } from "@estoc/object";
 import type { Blobs, Rows } from "./collection.ts";
 import { Derivation } from "./derivation.ts";
 import type { Grouping } from "./groups.ts";
+import type { MemberType } from "./member-type.ts";
 import type { RowsOrderedBy } from "./ordering.ts";
 
 export abstract class CollectionDerivation<O extends SchemaObject = SchemaObject> extends Derivation<O> {
+  abstract readonly memberType: MemberType;
+
+  /**
+   * why: tells the collection whose fields a table holds beside a link, which is a step from the rows alone, while
+   * `memberType` tells what each link leads to, link after link.
+   */
   abstract collectionLinkedAt(field: string): Blobs | undefined;
 
   get rowsKeptOf(): Rows<SchemaObject> | undefined {
@@ -22,10 +29,12 @@ export abstract class CollectionDerivation<O extends SchemaObject = SchemaObject
 
 export abstract class KeptRows<O extends SchemaObject, S extends SchemaObject> extends CollectionDerivation<O> {
   readonly rows: Rows<S>;
+  readonly memberType: MemberType;
 
   constructor(rows: Rows<S>, dependencies: readonly (Blobs | Grouping)[] = [rows], groupsRead?: readonly Grouping[]) {
     super(dependencies, groupsRead);
     this.rows = rows;
+    this.memberType = rows.query.memberType;
   }
 
   collectionLinkedAt(field: string): Blobs | undefined {

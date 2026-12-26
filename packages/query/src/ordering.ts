@@ -4,6 +4,7 @@ import { Rows } from "./collection.ts";
 import { rowsAt, type VariantOf, valuesAt, variantAt } from "./collection-at.ts";
 import { CollectionDerivation } from "./collection-derivation.ts";
 import { linkTo } from "./links.ts";
+import { type MemberType, RowType } from "./member-type.ts";
 import { fieldOf } from "./row-fields.ts";
 
 export type OrderedRowSchema<S extends SchemaObject = SchemaObject> = SchemaObject<{
@@ -53,6 +54,7 @@ class RowsOrderedBy<S extends SchemaObject = SchemaObject> extends CollectionDer
   readonly of = "rowsOrderedBy";
   readonly rows: Rows<S>;
   readonly by: readonly DirectedField[];
+  readonly memberType: MemberType;
   readonly object: DataObject<typeof RowsOrderedBy.schema>;
 
   constructor(rows: Rows<S>, by: readonly DirectedField[]) {
@@ -60,6 +62,7 @@ class RowsOrderedBy<S extends SchemaObject = SchemaObject> extends CollectionDer
     super([rows]);
     this.rows = rows;
     this.by = by;
+    this.memberType = new RowType(orderedRowSchema(), [["row", rows.query.memberType]]);
     this.object = encodeObject(RowsOrderedBy.schema, {
       rows: linkTo(rows.query.object),
       by: by.map(({ object }) => linkTo(object)),

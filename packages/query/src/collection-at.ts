@@ -14,6 +14,7 @@ import { type Blobs, type Rows, requireRows } from "./collection.ts";
 import type { CollectionQuery } from "./collection-query.ts";
 import { type Grouping, RowsGroupedBy, RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
 import { CommittedBlobs, CommittedRoots, HeldBlobs } from "./held-blobs.ts";
+import { ClosureOf, Input, MembersBoundTo } from "./input.ts";
 import {
   RowsJoinedAt,
   RowsJoinedAtClosureOf,
@@ -23,6 +24,7 @@ import {
 } from "./joins.ts";
 import { RowsAtMost, RowsLacking, RowsUnion, RowsWhere, RowsWithin } from "./kept-rows.ts";
 import { HeldObjectOfObject, type MemberFunction, ObjectOfBlob, RowOfSchema } from "./member-functions.ts";
+import { blobType, linkedTypeSchema, type MemberType, memberTypeSchemas, objectType, RowType } from "./member-type.ts";
 import { MembersOf } from "./members-of.ts";
 import { RowsOrderedBy } from "./ordering.ts";
 import { LinkRows, RowsOfFunction } from "./rows-of-collection.ts";
@@ -52,6 +54,9 @@ function implementationsOfCollections(): Implementations<Blobs> {
     heldBlobs: HeldBlobs,
     committedBlobs: CommittedBlobs,
     committedRoots: CommittedRoots,
+    input: Input,
+    closureOf: ClosureOf,
+    membersBoundTo: MembersBoundTo,
     membersOf: MembersOf,
     rowsOfFunction: RowsOfFunction,
     linkRows: LinkRows,
@@ -124,6 +129,24 @@ export async function schemaAt(reference: Reference<unknown>): Promise<SchemaObj
   if (!(object instanceof TaggedObject) || object.type !== schemaRoot.link)
     throw refusalOf(reference.link, "schema of rows");
   return new SchemaObject(object);
+}
+
+export async function memberTypeAt(reference: Reference<unknown>): Promise<MemberType> {
+  const told = await variantAt(reference, memberTypeSchemas);
+  switch (told.of) {
+    case "blob":
+      return blobType;
+    case "object":
+      return objectType;
+    case "row": {
+      const { rowSchema, links } = told.object.data;
+      const linkedTypes = await valuesAt(links, async (linkedType) => {
+        const { data } = await objectAt(linkedType, linkedTypeSchema);
+        return [data.field, await memberTypeAt(data.type)] as const;
+      });
+      return new RowType(await schemaAt(rowSchema), linkedTypes);
+    }
+  }
 }
 
 export async function variantAt<S extends SchemasByName>(

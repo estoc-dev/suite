@@ -12,11 +12,13 @@ import {
 } from "@estoc/object";
 import {
   ascending,
+  blobType,
   committedBlobs,
   descending,
   FunctionTable,
   heldBlobs,
   heldObjects,
+  inputOf,
   type JoinedRowSchema,
   NamedFunction,
   type OrderedRowSchema,
@@ -267,6 +269,59 @@ describe("the rows a table queryable reads", () => {
       await expect(queryable.readsAt(snapshot).rowsOf(rows)).rejects.toThrow(refusal);
       await expect(queryable.readsAt(snapshot).rowCountOf(rows)).rejects.toThrow(refusal);
     }
+    expect(tablesKeptOn(store)).toEqual([]);
+  });
+
+  it("are refused where they read the fields of what rows link to, and no table holds those fields beside the link, and no table is made", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store, memoryDatabase());
+    await hold(store, ...variedCards);
+    const snapshot = await store.snapshot();
+    const givenAgain = pointersInOrder.groupedBy("index").rowsOfEachGroup((group) => group);
+    const readBack = pointersInOrder.linkRows().collectionLinkedAt("link");
+    const takingDestination = (rows: typeof pointersInOrder) =>
+      rows.rowsTaking(pointer, (taking) => [taking.fieldAt("to", "row", "to")]);
+    const notBesideLink = "whose fields no table holds beside that link, and tables do not read those";
+    const refusedReads: readonly (readonly [Rows<SchemaObject>, string])[] = [
+      [
+        givenAgain.collectionLinkedAt("row"),
+        `rows of Pointer are read of what rows of Ordered Row link to under row, ${notBesideLink}`,
+      ],
+      [
+        takingDestination(givenAgain),
+        `rows of Pointer take a field of what rows of Ordered Row link to under row, ${notBesideLink}`,
+      ],
+      [
+        takingDestination(readBack),
+        `rows of Pointer take a field of what rows of Ordered Row link to under row, ${notBesideLink}`,
+      ],
+    ];
+    for (const [rows, refusal] of refusedReads) {
+      await expect(queryable.readsAt(snapshot).rowsOf(rows)).rejects.toThrow(refusal);
+      await expect(queryable.readsAt(snapshot).rowCountOf(rows)).rejects.toThrow(refusal);
+    }
+    expect(tablesKeptOn(store)).toEqual([]);
+    expect(await queryable.readsAt(snapshot).rowCountOf(readBack)).toBe(1);
+    expect(await queryable.readsAt(snapshot).rowCountOf(takingDestination(pointersInOrder))).toBe(1);
+  });
+
+  it("are refused where they are read of an input, of its closure, or of what is bound to members, and no table is made", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store, memoryDatabase());
+    await hold(store, ...variedCards);
+    const snapshot = await store.snapshot();
+    const refusal = "the members of an input, their closure and what is bound to them are read of no table";
+    for (const rows of [
+      inputOf(cards.memberType),
+      inputOf(blobType).rowsOf(card),
+      cards.closure().rowsOf(card),
+      cards.boundTo(heldBlobs),
+      cards.rowsJoinedAt("to", inputOf(blobType)).collectionLinkedAt("left"),
+    ]) {
+      await expect(queryable.readsAt(snapshot).rowsOf(rows)).rejects.toThrow(refusal);
+      await expect(queryable.readsAt(snapshot).rowCountOf(rows)).rejects.toThrow(refusal);
+    }
+    await expect(queryable.readsAt(snapshot).rowCountOf(cards.closure())).rejects.toThrow(refusal);
     expect(tablesKeptOn(store)).toEqual([]);
   });
 });

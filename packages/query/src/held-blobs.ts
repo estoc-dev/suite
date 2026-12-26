@@ -3,6 +3,7 @@ import { schema } from "@estoc/schema";
 import { committedBlobSchema, committedRootSchema } from "./blob-rows.ts";
 import { Blobs, Rows } from "./collection.ts";
 import { CollectionDerivation } from "./collection-derivation.ts";
+import { blobType, rowType } from "./member-type.ts";
 
 class HeldBlobs extends CollectionDerivation<typeof HeldBlobs.schema> {
   static readonly schema = schema("Held Blobs", {});
@@ -12,6 +13,7 @@ class HeldBlobs extends CollectionDerivation<typeof HeldBlobs.schema> {
   }
 
   readonly of = "heldBlobs";
+  readonly memberType = blobType;
   readonly object = encodeObject(HeldBlobs.schema, {});
 
   constructor() {
@@ -31,6 +33,7 @@ class CommittedBlobs extends CollectionDerivation<typeof CommittedBlobs.schema> 
   }
 
   readonly of = "committedBlobs";
+  readonly memberType = rowType(committedBlobSchema);
   readonly object = encodeObject(CommittedBlobs.schema, {});
 
   constructor() {
@@ -50,6 +53,7 @@ class CommittedRoots extends CollectionDerivation<typeof CommittedRoots.schema> 
   }
 
   readonly of = "committedRoots";
+  readonly memberType = rowType(committedRootSchema);
   readonly object = encodeObject(CommittedRoots.schema, {});
 
   constructor() {

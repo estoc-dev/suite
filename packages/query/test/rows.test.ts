@@ -1160,17 +1160,16 @@ describe("the rows given of each group", () => {
     expect(() => parcels.groupedBy("sender").rowsOfEachGroup(firstByAt)).toThrow("a row of Parcel has no field sender");
   });
 
-  it("give the fields of what the rows grouped link to, and tell no rows that the rows given link to", () => {
+  it("give the fields of what the rows grouped link to, and of what the rows given link to", () => {
     const atsOfEach = receiptsOfParcels
       .groupedBy("right")
       .rowsOfEachGroup((group) => group.rowsTaking(moment, (taking) => [taking.fieldAt("at", "left", "at")]));
     expect(atsOfEach.rowSchema).toBe(moment);
-    expect(() =>
-      parcels
-        .groupedBy("to")
-        .rowsOfEachGroup(firstByAt)
-        .rowsTaking(moment, (taking) => [taking.fieldAt("at", "row", "at")]),
-    ).toThrow("nothing tells which rows a row of Ordered Row links to there");
+    const atsOfFirst = parcels
+      .groupedBy("to")
+      .rowsOfEachGroup(firstByAt)
+      .rowsTaking(moment, (taking) => [taking.fieldAt("at", "row", "at")]);
+    expect(atsOfFirst.rowSchema).toBe(moment);
   });
 });
 

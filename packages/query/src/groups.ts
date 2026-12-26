@@ -6,6 +6,7 @@ import { CollectionDerivation, KeptRows } from "./collection-derivation.ts";
 import { Derivation, groupsReadByAny } from "./derivation.ts";
 import { rowsKeptBy } from "./kept-rows.ts";
 import { linkTo } from "./links.ts";
+import type { MemberType } from "./member-type.ts";
 import { fieldOf } from "./row-fields.ts";
 import { comparedTypes } from "./value-objects.ts";
 
@@ -100,6 +101,7 @@ class RowsOfEachGroup<S extends SchemaObject = SchemaObject> extends CollectionD
   readonly of = "rowsOfEachGroup";
   readonly grouping: Grouping<S>;
   readonly membersGiven: Blobs;
+  readonly memberType: MemberType;
   readonly object: DataObject<typeof RowsOfEachGroup.schema>;
 
   constructor(grouping: Grouping<S>, membersGiven: Blobs) {
@@ -110,6 +112,7 @@ class RowsOfEachGroup<S extends SchemaObject = SchemaObject> extends CollectionD
     );
     this.grouping = grouping;
     this.membersGiven = membersGiven;
+    this.memberType = membersGiven.query.memberType;
     this.object = encodeObject(RowsOfEachGroup.schema, {
       grouping: linkTo(grouping.query.object),
       membersGiven: linkTo(membersGiven.query.object),

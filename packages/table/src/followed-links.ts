@@ -2,7 +2,7 @@ import type { Link, SchemaObject } from "@estoc/object";
 import { type Blobs, type CollectionQuery, isRows, type Rows } from "@estoc/query";
 import type { Sql } from "@estoc/store/sqlite";
 import type { ClosedCollection } from "./closed-collection.ts";
-import { tellMembersGiven } from "./members-given.ts";
+import { refusalOfInput, tellMembersGiven } from "./members-given.ts";
 import { fieldNamesTo } from "./taken-fields.ts";
 
 export interface FollowedLinks {
@@ -69,6 +69,10 @@ function makesRows(query: CollectionQuery): boolean {
     case "rowsAtMost":
     case "rowsLacking":
       return false;
+    case "input":
+    case "closureOf":
+    case "membersBoundTo":
+      throw refusalOfInput();
   }
 }
 
@@ -127,5 +131,9 @@ function stepsFrom({ query }: Blobs, path: readonly string[]): Step[] {
     case "rowsAtMost":
     case "rowsLacking":
       return [{ collection: query.rows, path }];
+    case "input":
+    case "closureOf":
+    case "membersBoundTo":
+      throw refusalOfInput();
   }
 }

@@ -2,7 +2,7 @@ import { checkObject, DataObject, MalformedObject, type SchemaObject } from "@es
 import { FunctionTable, type Queryable, type Rows, type SnapshotReads } from "@estoc/query";
 import type { Snapshot, SqliteStore, Store } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
-import { readMembers, TablesBackend } from "./tables-backend.ts";
+import { TablesBackend } from "./tables-backend.ts";
 
 /**
  * - why: given its store and makes none, since a snapshot is of one store, and what else queries the same
@@ -36,7 +36,7 @@ export class TableQueryable implements Queryable {
   }
 
   async #rowsAt<F extends SchemaObject>(snapshot: Snapshot, rowsRead: Rows<F>): Promise<DataObject<F>[]> {
-    const members = await readMembers(await this.#backend.membersOf(rowsRead, snapshot), snapshot);
+    const { members } = await this.#backend.membersOf(rowsRead, snapshot);
     return members.map((member) => {
       const object = checkObject(member);
       if (object instanceof MalformedObject) throw new Error(`${member.link} is not an object: ${object.reason}`);

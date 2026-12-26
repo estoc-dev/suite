@@ -1357,6 +1357,34 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       expect(await reads.rowCountOf(firstPlaces)).toBe(given.length);
     });
 
+    it("is given of the schema that the row of each object links to, whatever else was read of the snapshot before", async () => {
+      const schemas = destinations.objectRows().blobsLinkedAt("schema");
+      const [blobRows, objectRows] = [schemas.blobRows(), schemas.objects().objectRows()];
+      const rowsOfClosure = destinations.closure().blobRows();
+
+      async function expectSchemaGiven(reads: SnapshotReads) {
+        const blobRowsRead = await reads.rowsOf(blobRows);
+        expect(blobRowsRead.map(({ data }) => [data.blob.link, data.size])).toEqual([
+          [destination.link, destination.bytes.length],
+        ]);
+        const objectRowsRead = await reads.rowsOf(objectRows);
+        expect(objectRowsRead.map(({ data }) => data.object.link)).toEqual([destination.link]);
+        for (const row of [...blobRowsRead, ...objectRowsRead])
+          expect((await Closure.readFrom(row)).blobs.has(destination.link)).toBe(true);
+        expect(await reads.rowCountOf(blobRows)).toBe(1);
+        expect(await reads.rowCountOf(objectRows)).toBe(1);
+      }
+
+      const readsOfSchemaFirst = await readsOfParcels();
+      await expectSchemaGiven(readsOfSchemaFirst);
+      await readsOfSchemaFirst.rowsOf(rowsOfClosure);
+      await expectSchemaGiven(readsOfSchemaFirst);
+
+      const readsOfClosureFirst = await readsOfParcels();
+      await readsOfClosureFirst.rowsOf(rowsOfClosure);
+      await expectSchemaGiven(readsOfClosureFirst);
+    });
+
     it("is given of what the rows given of others give in turn", async () => {
       const reads = await readsOfParcels();
       const notes = destinations.rowsOfFunction(noteOfDestination);

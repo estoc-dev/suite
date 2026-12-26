@@ -236,7 +236,6 @@ function collectionMadeOf(random: Random, collection: Any, otherCollection: () =
   return random.pick(random.chance(0.8) ? ofRows : ofBlobs)();
 }
 
-/** why: a step chosen at random may have no candidate that the collection takes, and another is chosen in its place. */
 function collectionDeclaredOf(random: Random, collection: Any, otherCollection: () => Any): Any {
   for (let attempt = 0; attempt < 20; attempt += 1)
     try {

@@ -79,7 +79,6 @@ export class Statement {
     return this.#tables.values();
   }
 
-  /** why: in the order they were named, so a table comes after those that the rows of its collection read. */
   get tablesFilledOfMembers(): Iterable<TableFilledOfMembers> {
     return this.#tablesFilledOfMembers.values();
   }

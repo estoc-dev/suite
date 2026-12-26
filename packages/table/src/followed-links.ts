@@ -100,9 +100,11 @@ function stepsFrom(start: Blobs, path: readonly string[]): Step[] {
     }
     case "membersOf": {
       const { collection, memberFunction } = query;
+      // why: a row given of a member links to the member under one field, and under any other into the closure
+      // of the member, so there the members are followed whole.
       if (memberFunction.of === "heldObjectOfObject")
-        return field === "object" ? [{ collection, path: pathBeyond }] : [];
-      if (memberFunction.of === "heldBlobOfBlob") return field === "blob" ? [{ collection, path: pathBeyond }] : [];
+        return [{ collection, path: field === "object" ? pathBeyond : [] }];
+      if (memberFunction.of === "heldBlobOfBlob") return [{ collection, path: field === "blob" ? pathBeyond : [] }];
       return tellMembersGiven(query) === "noRows" ? [] : [{ collection, path }];
     }
     case "rowsOfFunction":

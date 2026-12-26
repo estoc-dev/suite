@@ -4,9 +4,8 @@ import { columnOf, holdsFields } from "./columns.ts";
 import { sqlBlobsOf } from "./object-functions.ts";
 
 /**
- * why: a member that the snapshot holds is read of the snapshot, so each member is told by its link alone. The
- * bytes are told of the rows that hold their fields here, and of the blobs that close the members and that the
- * snapshot lacks.
+ * why: the members are told by their links apart from the bytes, as one held as its link alone has no bytes here,
+ * and is read of the snapshot or of the blobs that the snapshot lacks.
  */
 export function sqlMembersAndMissingBlobs({ collection, rows, sqlMissingBlobs }: ClosedCollection): Sql {
   const blobs = holdsFields(collection) ? [sqlBlobsOf(collection.rowSchema, rows), sqlMissingBlobs] : [sqlMissingBlobs];

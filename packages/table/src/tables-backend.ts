@@ -23,20 +23,8 @@ import { defineObjectFunctionsOn } from "./object-functions.ts";
 import { type RevisionRange, type RowsNarrowed, Statement } from "./statement.ts";
 
 export interface MembersRead {
-  readonly links: readonly Link<unknown>[];
-  readonly schemas: readonly Blob[];
+  readonly members: readonly Blob[];
   readonly blobsBesideSnapshot: readonly Blob[];
-}
-
-/** why: a member is read by its link, so one that the snapshot holds is read of it, and its closure with it. */
-export async function readMembers(
-  { links, schemas, blobsBesideSnapshot }: MembersRead,
-  snapshot: Snapshot,
-): Promise<Blob[]> {
-  const scope = new ExtendedScope(snapshot, [...schemas, ...blobsBesideSnapshot]);
-  const members: Blob[] = [];
-  for (const link of links) members.push(await new Reference(link, scope).read());
-  return members;
 }
 
 function readBlobKept({ link, bytes }: Record<string, SqliteValue>): Blob {
@@ -84,7 +72,7 @@ export class TablesBackend {
   async membersOf(collection: Blobs, snapshot: Snapshot): Promise<MembersRead> {
     requireReadOfTables(collection);
     await this.#fillTablesReadBy(collection, snapshot);
-    return this.#membersOfTablesFilled(collection, snapshot.revision);
+    return this.#membersOfTablesFilled(collection, snapshot);
   }
 
   async rowCountOf(rows: Blobs, snapshot: Snapshot): Promise<number> {
@@ -104,27 +92,27 @@ export class TablesBackend {
     const statement = this.#statementReadingNoTable(rows, snapshot.revision);
     for (const table of statement.tables) await this.#fill(table, snapshot);
     for (const { table, collection } of statement.tablesFilledOfMembers) {
+      const { members } = await this.#membersOfTablesFilled(collection, snapshot);
       const sqlKeepingEach: Sql[][] = [];
       // why: run on each member at every read, as the table tells what was given of a member, and not whether
       // the function was run on one that it gave nothing of.
-      for (const member of await readMembers(this.#membersOfTablesFilled(collection, snapshot.revision), snapshot))
-        sqlKeepingEach.push(await table.sqlKeepingMembersGivenOf(member));
+      for (const member of members) sqlKeepingEach.push(await table.sqlKeepingMembersGivenOf(member));
       this.#runInTransaction([table.sqlMaking, ...sqlKeepingEach.flat()]);
     }
   }
 
   /** must: fill the tables that `collection` reads before this. */
-  #membersOfTablesFilled(collection: Blobs, revision: number): MembersRead {
-    const blobsRead = this.#read(collection, revision, (statement) =>
+  async #membersOfTablesFilled(collection: Blobs, snapshot: Snapshot): Promise<MembersRead> {
+    const blobsRead = this.#read(collection, snapshot.revision, (statement) =>
       this.#sqlReadingClosedCollection(statement, collection),
     );
     const links = blobsRead.filter(({ isMember }) => isMember === 1).map(({ link }) => readLink(link));
-    return {
-      // why: a collection that reads a group tells a member once beside the key of each group that gives it.
-      links: [...new Set(links)],
-      schemas: collectSchemas(collection),
-      blobsBesideSnapshot: blobsRead.filter(({ isMember }) => isMember === 0).map(readBlobKept),
-    };
+    const blobsBesideSnapshot = blobsRead.filter(({ isMember }) => isMember === 0).map(readBlobKept);
+    const scope = new ExtendedScope(snapshot, [...collectSchemas(collection), ...blobsBesideSnapshot]);
+    const members: Blob[] = [];
+    // why: a collection that reads a group tells a member once beside the key of each group that gives it.
+    for (const link of new Set(links)) members.push(await new Reference(link, scope).read());
+    return { members, blobsBesideSnapshot };
   }
 
   #read(

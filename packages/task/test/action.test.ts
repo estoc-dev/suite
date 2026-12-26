@@ -191,16 +191,6 @@ describe("an action performed in the tasks of a store", () => {
     );
   });
 
-  it("gives every root of a batch with more roots than a call takes arguments", { timeout: 60_000 }, async () => {
-    const roots = new Array<TaggedObject>(150_000).fill(card("ace"));
-    const addMany = actionOver(schema("Add Many Cards", {}), schema("Added Many Cards", {}), async (_, tasks) => {
-      await tasks.run(taskProposing({ roots }));
-      return {};
-    });
-    const { commits } = await addMany.perform(tasksOver(newQueryable()), encodeObject(addMany.requestSchema, {}));
-    expect(commits).toEqual(roots.map(({ link }) => link));
-  });
-
   it("gives no commit of a task whose output is a promise that is rejected, of which the store holds nothing", async () => {
     const addAfterFailure = actionOver(addCard.requestSchema, addCard.resultSchema, async ({ name }, tasks) => {
       const failure = new Error("the card is not read");

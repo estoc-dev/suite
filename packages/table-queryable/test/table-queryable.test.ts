@@ -361,7 +361,7 @@ describe("the closed collection of the rows a table queryable reads", () => {
     await hold(store, near, apart);
     const snapshot = await store.snapshot();
     const queryable = new TableQueryable(store, memoryDatabase());
-    return { snapshot, queryable, tables: queryable.readsAt(snapshot) };
+    return { store, snapshot, queryable, tables: queryable.readsAt(snapshot) };
   }
 
   type LinksOfLinked = RowQuery<LinkRowSchema<Blob>>;
@@ -411,6 +411,21 @@ describe("the closed collection of the rows a table queryable reads", () => {
     runOn(store.connection, sql`DELETE FROM blobs WHERE link = ${here.link}`);
     expect(linksOf(await rows.readRoots())).toEqual(links);
     await expect(rows.readBlobs()).rejects.toMatchObject({ name: "AbsentBlob", link: here.link });
+  });
+
+  it("is, where a blob that one of its rows links to is lost, the input of a query read in memory, which is refused only where it reads the row that links to it", async () => {
+    const { store, tables } = await readsOfStoreHolding();
+    const reads = new MemoryReads(tables.bind(cards));
+    const selectingAt = (at: number) => reads.bind(inputOf(cards.memberType).rowsWhere("at", at));
+    const [selectingNear, selectingApart, selectingNone] = [selectingAt(1), selectingAt(2), selectingAt(3)];
+    runOn(store.connection, sql`DELETE FROM blobs WHERE link = ${there.link}`);
+    expect(linksOf(await selectingNear.readRoots())).toEqual([near.link]);
+    expect(await selectingNear.readRootCount()).toBe(1);
+    expect(linksOf(await selectingNear.readBlobs())).toEqual(linksOf([near, card, here, schemaRoot]));
+    expect([...(await selectingNone.readRoots())]).toEqual([]);
+    expect(await selectingNone.readRootCount()).toBe(0);
+    expect(await selectingApart.readRootCount()).toBe(1);
+    await expect(selectingApart.readRoots()).rejects.toMatchObject({ name: "AbsentBlob", link: there.link });
   });
 
   it.for(rowsRead)(

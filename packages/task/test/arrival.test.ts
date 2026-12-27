@@ -1,5 +1,5 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { type Blob, type DataObject, decodeBlob, encodeObject, type Link, Reference, schemaRoot } from "@estoc/object";
+import { type Blob, type DataObject, decodeBlob, encodeObject, type Link, schemaRoot } from "@estoc/object";
 import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import { link, optional, schema, secretSchema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
@@ -20,8 +20,8 @@ const note = (text: string) => encodeObject(noteSchema, { text });
 const letter = (text: string, from: DataObject, enclosedNote?: DataObject) =>
   encodeObject(letterSchema, {
     text,
-    from: Reference.fromBlob(from),
-    ...(enclosedNote === undefined ? {} : { enclosedNote: Reference.fromBlob(enclosedNote) }),
+    from,
+    ...(enclosedNote === undefined ? {} : { enclosedNote }),
   });
 
 const blobsWith = (...blobs: readonly Blob[]) => [
@@ -119,8 +119,8 @@ describe("when something came to a user's devices, by the records of a store", (
     const image = decodeBlob(new TextEncoder().encode("an image"));
     const hello = encodeObject(letterSchema, {
       text: "hello",
-      from: Reference.fromBlob(ada),
-      enclosedNote: Reference.fromBlob(image),
+      from: ada,
+      enclosedNote: image,
     });
     await wrappedStoreOf(queryable.store).commit({ roots: [hello] });
     await queryable.store.commit({ roots: writtenObjectsOf([hello], 7) });
@@ -132,7 +132,7 @@ describe("when something came to a user's devices, by the records of a store", (
     const { queryable, snapshot } = sides();
     const image = decodeBlob(new TextEncoder().encode("an image"));
     await wrappedStoreOf(queryable.store).commit({
-      roots: [encodeObject(letterSchema, { text: "an image", from: Reference.fromBlob(image) })],
+      roots: [encodeObject(letterSchema, { text: "an image", from: image })],
     });
     const snapshotOfHeld = await snapshot();
     await queryable.store.commit({ roots: writtenObjectsOf([image], 3) });
@@ -147,8 +147,8 @@ describe("when something came to a user's devices, by the records of a store", (
     const image = decodeBlob(new TextEncoder().encode("an image"));
     const hello = encodeObject(letterSchema, {
       text: "hello",
-      from: Reference.fromBlob(ada),
-      enclosedNote: Reference.fromBlob(image),
+      from: ada,
+      enclosedNote: image,
     });
     await queryable.store.commit({ roots: writtenObjectsOf([image], 3) });
     await receive(7, hello, ada, image);

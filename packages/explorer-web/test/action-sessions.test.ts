@@ -1,4 +1,4 @@
-import { decodeBlob, encodeObject, Reference } from "@estoc/object";
+import { decodeBlob, encodeObject } from "@estoc/object";
 import { link, optional, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it, vi } from "vitest";
 import { type ActionForm, readActionForms } from "../src/action-page.ts";
@@ -92,7 +92,7 @@ describe("the session of an action", () => {
     session.setText("words", "hello");
     session.setText("to", entry.link);
     await session.perform(form);
-    const { bytes } = encodeObject(greetingSchema, { text: "hello!", to: Reference.fromBlob(entry) });
+    const { bytes } = encodeObject(greetingSchema, { text: "hello!", to: entry });
     expect(session.state).toMatchObject({ kind: "performed", result: decodeBlob(bytes), commits });
   });
 
@@ -122,7 +122,7 @@ describe("the session of an action", () => {
     await session.perform(form);
     const { state } = session;
     assert(state?.kind === "performed");
-    const result = encodeObject(greetingSchema, { text: "hello!", to: Reference.fromBlob(entry) });
+    const result = encodeObject(greetingSchema, { text: "hello!", to: entry });
     expect(await state.resultRendering).toMatchObject({
       status: "fulfilled",
       value: { inspection: { link: result.link, data: result.data, schema: { link: greetingSchema.link } } },

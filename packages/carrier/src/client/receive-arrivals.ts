@@ -1,7 +1,7 @@
 import { listedAction, Trigger, type TriggerHost } from "@estoc/app";
 import { heldMailboxKeys, type mailboxKeySchema, readMailboxKey, receive } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { type DataObject, type Link, objectNaming, type Reference } from "@estoc/object";
+import { type BlobAt, type DataObject, type Link, objectNaming } from "@estoc/object";
 
 import { takeCiphertexts } from "./take-ciphertexts.ts";
 
@@ -32,7 +32,7 @@ function delayUnlessAborted(signal: AbortSignal): Promise<void> {
  *   bundle leaves out to reach the store.
  */
 async function keepReceivingAt(
-  mailboxKey: Reference<DataObject<typeof mailboxKeySchema>>,
+  mailboxKey: BlobAt<DataObject<typeof mailboxKeySchema>>,
   host: Host,
   signal: AbortSignal,
 ): Promise<void> {
@@ -41,7 +41,7 @@ async function keepReceivingAt(
     try {
       const reading = await host.reading();
       const { mailbox, opener } = await readMailboxKey(mailboxKey.link, reading);
-      const transport = objectNaming(await mailbox.data.transport.read(), httpTransport.schema);
+      const transport = objectNaming(await mailbox.readLinkedBlob(mailbox.data.transport.link), httpTransport.schema);
       if (transport === undefined) return;
       await takeCiphertexts(new URL(transport.data.url), opener, receiveCiphertext, signal);
     } catch {
@@ -61,9 +61,10 @@ export const receiveArrivals = new Trigger(listedAction(receive), async (host, s
     try {
       const reading = await host.reading();
       const keys = await reading.bind(heldMailboxKeys).readRoots();
-      for (const { data } of keys) {
-        if (receivers.has(data.key.link)) continue;
-        receivers.set(data.key.link, keepReceivingAt(data.key, host, signal));
+      for (const heldKey of keys) {
+        const { link } = heldKey.data.key;
+        if (receivers.has(link)) continue;
+        receivers.set(link, keepReceivingAt(await heldKey.readLinkedBlob(link), host, signal));
       }
       await host.revisionPast(reading.revision);
       continue;

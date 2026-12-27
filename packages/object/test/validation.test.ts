@@ -7,7 +7,7 @@ import {
   encodeSchema,
   type Field,
   type Item,
-  Reference,
+  LinkValue,
   type SchemaObject,
   setOf,
   type Value,
@@ -23,16 +23,16 @@ const setHolding = (items: Item): Field => ({ type: "set", items });
 
 const problemsOfHeld = ({ fields }: SchemaObject, data: ValueMap) => Array.from(problemsOfData(data, fields));
 
-const linkTo = (byte: number) => Reference.fromBlob(decodeBlob(Uint8Array.of(byte)));
-const [blob, later] = linkTo(1).link < linkTo(2).link ? [linkTo(1), linkTo(2)] : [linkTo(2), linkTo(1)];
-const digest = digestOf(blob.link);
+const linkTo = (byte: number) => new LinkValue(decodeBlob(Uint8Array.of(byte)).link);
+const [link, laterLink] = linkTo(1).link < linkTo(2).link ? [linkTo(1), linkTo(2)] : [linkTo(2), linkTo(1)];
+const digest = digestOf(link.link);
 const named = (value: Value) => [inspect(value, { breakLength: Number.POSITIVE_INFINITY }), value] as const;
 
 describe.each<[string, Field, readonly Value[], readonly Value[]]>([
   ["an integer", integer, [0, -1, 2 ** 53 - 1, -(2 ** 53 - 1)], [1.5, "1", true, 2 ** 53, -(2 ** 53)]],
-  ["bytes", { type: "bytes" }, [new Uint8Array(), Uint8Array.of(0, 255), digest], ["00ff", 0, [0, 255], blob]],
-  ["a link", { type: "link" }, [blob], [blob.link, digest, { link: blob.link }, {}]],
-  ["a string", string, ["", "text", "00ff"], [0, true, ["text"], blob, digest, "\ud800"]],
+  ["bytes", { type: "bytes" }, [new Uint8Array(), Uint8Array.of(0, 255), digest], ["00ff", 0, [0, 255], link]],
+  ["a link", { type: "link" }, [link], [link.link, digest, { link: link.link }, {}]],
+  ["a string", string, ["", "text", "00ff"], [0, true, ["text"], link, digest, "\ud800"]],
   ["a boolean", boolean, [true, false], [0, "true"]],
   ["an array", arrayOf(string), [[], ["a"], ["b", "a", "a"]], ["a", { 0: "a" }, Uint8Array.of(1)]],
   ["a set", setHolding(string), [[], ["a"], ["a", "b"]], ["a", { 0: "a" }, Uint8Array.of(1)]],
@@ -78,7 +78,7 @@ describe("a set", () => {
       [new Uint8Array(), Uint8Array.of(9), Uint8Array.of(0, 0), Uint8Array.of(0, 1)],
     ],
     ["false before true", boolean, [false, true]],
-    ["links as their text is ordered", { type: "link" }, [blob, later]],
+    ["links as their text is ordered", { type: "link" }, [link, laterLink]],
   ])("holds %s", (_, items, held) => {
     const holder = schema("Holder", { value: setHolding(items) });
     expect(problemsOfHeld(holder, { value: held })).toEqual([]);

@@ -1,4 +1,4 @@
-import { DataObject, encodeObject, Reference } from "@estoc/object";
+import { DataObject, encodeObject, type SchemaObject } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { statementLinksIn } from "../../record/test/statements-read.ts";
 import { contactSchema, recordCard } from "../src/index.ts";
@@ -9,7 +9,7 @@ const alice = await publish(signer, { at: 0 });
 const mailbox = mailboxNamed("alice");
 const card = cardOf("Alice", mailbox);
 const signature = await signatures.sign(card, signer, alice);
-const request = encodeObject(recordCard.requestSchema, { card: Reference.fromBlob(signature.object) });
+const request = encodeObject(recordCard.requestSchema, { card: signature.object });
 
 describe("Record Card", () => {
   it("records a Contact of the Signature of the card, and commits nothing else", async () => {
@@ -38,7 +38,8 @@ describe("Record Card", () => {
   it("fails for a link to an object that is not a Signature, and records nothing", async () => {
     const queryable = await queryableHolding(alice, card);
     const { requestSchema } = recordCard;
-    const misfitRequest = encodeObject(requestSchema, requestSchema.validate({ card: Reference.fromBlob(card) }));
+    // why: written as an object of any fields, as the compiler refuses a request whose card is no Signature.
+    const misfitRequest = new DataObject(encodeObject<SchemaObject>(requestSchema, { card }), requestSchema);
     await expect(recordCard.perform(tasksOver(queryable), misfitRequest)).rejects.toThrow("the object is written to");
     expect(await statementLinksIn(queryable)).toEqual([]);
   });

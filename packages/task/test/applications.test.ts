@@ -5,7 +5,6 @@ import {
   Closure,
   DataObject,
   encodeObject,
-  Reference,
   type SchemaObject,
   schemaRoot,
 } from "@estoc/object";
@@ -40,13 +39,12 @@ async function recordsOf<F extends SchemaObject>(queryable: Queryable, schema: F
 
 async function receive(queryable: Queryable, file: Uint8Array) {
   const root = await decodeBundle(file).readRootOver((await queryable.store.snapshot()).scope);
-  const receivedStatement = encodeObject(receivedSchema, { bundle: Reference.fromBlob(root) });
+  const receivedStatement = encodeObject(receivedSchema, { bundle: root });
   await queryable.store.commit({ roots: [receivedStatement] });
   return receivedStatement;
 }
 
-const replyTo = (object: Blob, text: string) =>
-  encodeObject(replySchema, { text, inReplyTo: Reference.fromBlob(object) });
+const replyTo = (object: Blob, text: string) => encodeObject(replySchema, { text, inReplyTo: object });
 
 describe("a reply", () => {
   it("travels as a bundle of its closure, and is read where it arrives through the record written on receiving it", async () => {

@@ -1,4 +1,4 @@
-import { type Blob, Closure, decodeBlob, encodeObject, type Link, Reference, schemaRoot } from "@estoc/object";
+import { type Blob, Closure, decodeBlob, encodeObject, type Link, schemaRoot } from "@estoc/object";
 import {
   blobType,
   committedBlobs,
@@ -23,7 +23,7 @@ describeRowsReadOf((store, functions) => new MemoryQueryable(store, functions));
 
 const pointer = schema("Pointer", { to: link() });
 const card = schema("Card", { at: integer() });
-const pointerTo = (linked: Blob) => encodeObject(pointer, { to: Reference.fromBlob(linked) });
+const pointerTo = (linked: Blob) => encodeObject(pointer, { to: linked });
 
 const plain = decodeBlob(new TextEncoder().encode("plain"));
 const inner = pointerTo(plain);

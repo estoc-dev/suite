@@ -6,7 +6,7 @@ import {
   type signatureSchema,
   type signedIdentitySchema,
 } from "@estoc/identity";
-import { type DataObject, encodeObject, Reference } from "@estoc/object";
+import { type DataObject, encodeObject, LinkValue } from "@estoc/object";
 import { ascending, heldBlobs, type Queryable, QueryableSnapshot, type RowQuery } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
@@ -81,11 +81,11 @@ describe("the honored signatures among verified ones", () => {
     const signature = await signatures.sign(hello, laptop, first);
     expect(await rowsIn(await queryableHolding(second, signature))).toEqual([
       {
-        identifier: Reference.fromBlob(first.identity.root.object),
-        signedIdentity: Reference.fromBlob(first.object),
-        signature: Reference.fromBlob(signature.object),
-        object: Reference.fromBlob(hello),
-        key: Reference.fromBlob(signature.key.object),
+        identifier: new LinkValue(first.identity.root.link),
+        signedIdentity: new LinkValue(first.link),
+        signature: new LinkValue(signature.link),
+        object: new LinkValue(hello.link),
+        key: new LinkValue(signature.key.link),
       },
     ]);
   });

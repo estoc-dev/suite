@@ -77,7 +77,8 @@ async function receiverAt(origin: string, backend = new BlobsBackend(nodeMemoryD
     await served;
   });
   const client = new Client(channel);
-  const { mailboxOffer } = (await client.perform(fetchMailboxOffer, { origin })).result.data;
+  const { result } = await client.perform(fetchMailboxOffer, { origin });
+  const mailboxOffer = await result.readLinkedBlob(result.data.mailboxOffer.link);
   return {
     queryable,
     openInbox: async () => (await client.perform(openInbox, { offer: mailboxOffer })).result.data.mailbox.link,

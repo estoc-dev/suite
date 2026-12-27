@@ -1,13 +1,5 @@
 import type { Bundle } from "@estoc/bundle";
-import {
-  AbsentLinkedBlob,
-  Closure,
-  DataObject,
-  encodeObject,
-  type Link,
-  Reference,
-  type TaggedObject,
-} from "@estoc/object";
+import { AbsentLinkedBlob, Closure, DataObject, encodeObject, type Link, type TaggedObject } from "@estoc/object";
 import { RefusedBatch } from "@estoc/store";
 import type { Tasks } from "@estoc/task";
 import type { Delivery } from "./delivery.ts";
@@ -52,11 +44,11 @@ export class Post {
     if (decodedTransport.transport === undefined) throw new Error(`no transport takes ${decodedTransport.type}`);
     const mailbox = encodeObject(mailboxSchema, {
       key: key.publicKey,
-      transport: Reference.fromBlob(decodedTransport.object),
+      transport: decodedTransport.object,
     });
     const object = encodeObject(mailboxKeySchema, {
-      mailbox: Reference.fromBlob(mailbox),
-      secret: Reference.fromBlob(key.secret),
+      mailbox,
+      secret: key.secret,
     });
     await this.#tasks.run(new RecordMailboxKeyTask(object, mailbox));
     return this.#inbox(mailbox, object.link, key);

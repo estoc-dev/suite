@@ -1,4 +1,12 @@
-import { type DataObject, type DataOf, encodeObject, type Link, Model, Reference, readObject } from "@estoc/object";
+import {
+  type DataObject,
+  type DataOf,
+  type DataWithTargetsOf,
+  encodeObject,
+  type Link,
+  type LinkValue,
+  Model,
+} from "@estoc/object";
 import { array, link, optional, schema, type UnixMilliseconds, unixMilliseconds } from "@estoc/schema";
 import type { PublicKey } from "./key/interface.ts";
 import type { Key, Keys } from "./key/keys.ts";
@@ -76,17 +84,17 @@ export class Identities {
   encode(root: PublicKey, { prior, agents = [], at }: IdentityContent): Identity {
     const rootKey = this.#keys.encode(root);
     const agentKeys = agents.map((agent) => this.#keys.encode(agent));
-    const data: IdentityData = {
-      ...(prior === undefined ? {} : { prior: Reference.fromBlob(prior.object) }),
-      root: Reference.fromBlob(rootKey.object),
-      agents: agentKeys.map(({ object }) => Reference.fromBlob(object)),
+    const data: DataWithTargetsOf<typeof identitySchema> = {
+      ...(prior === undefined ? {} : { prior: prior.object }),
+      root: rootKey.object,
+      agents: agentKeys.map(({ object }) => object),
       at,
     };
     return new Identity(encodeObject(this.schema, data), prior, rootKey, agentKeys);
   }
 
   async read(object: DataObject<typeof identitySchema>, prior: SignedIdentity | undefined): Promise<Identity> {
-    const read = async (key: Reference<unknown>) => this.#keys.read(await readObject(key));
+    const read = async ({ link }: LinkValue) => this.#keys.read(await object.readLinkedObject(link));
     // why: one at a time, so that no key is still read once the reading of another has failed.
     return new Identity(object, prior, await read(object.data.root), await Array.fromAsync(object.data.agents, read));
   }

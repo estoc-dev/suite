@@ -1,16 +1,16 @@
-import { encodeMarkdownBody, markdownBodySchema, type PostData, postSchema } from "@estoc/blog";
+import { encodeMarkdownBody, markdownBodySchema, postSchema } from "@estoc/blog";
 import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
 import {
   AbsentBlob,
   type Blob,
   Closure,
+  type DataWithTargetsOf,
   DecodedObject,
   ExtendedScope,
   emptyScope,
   encodeObject,
   ObjectValue,
   objectFormat,
-  Reference,
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
@@ -159,12 +159,12 @@ describe("the view of a reading", () => {
 });
 
 describe("the view of a post", () => {
-  const readPost = (data: Partial<PostData>) =>
+  const readPost = (data: Partial<DataWithTargetsOf<typeof postSchema>>) =>
     readReading(
       encodeObject(postSchema, {
         title: "Identity",
         publishedOn: "2026-10-20",
-        body: Reference.fromBlob(body),
+        body,
         ...data,
       }),
     );
@@ -182,7 +182,7 @@ describe("the view of a post", () => {
   });
 
   it("shows its title and its day still, and leads to its body, where no renderer takes that", async () => {
-    const view = viewOf(await readPost({ body: Reference.fromBlob(note) }));
+    const view = viewOf(await readPost({ body: note }));
     expect(textsOf(view, "p")).toEqual([
       "Read by this page as a post",
       "Identity",
@@ -195,7 +195,7 @@ describe("the view of a post", () => {
   it("shows its title and its day still, and says why its body is not read, where a renderer takes that and its data does not fit", async () => {
     const misfit = new DecodedObject(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
     const misfitBody = objectWithBlobs(misfit, markdownBodySchema, schemaRoot);
-    const view = viewOf(await readPost({ body: Reference.fromBlob(misfitBody) }));
+    const view = viewOf(await readPost({ body: misfitBody }));
     expect(textsOf(view, "p")).toEqual([
       "Read by this page as a post",
       "Identity",

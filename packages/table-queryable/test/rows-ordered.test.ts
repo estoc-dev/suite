@@ -1,4 +1,4 @@
-import { encodeObject, Reference } from "@estoc/object";
+import { encodeObject } from "@estoc/object";
 import {
   ascending,
   descending,
@@ -11,7 +11,7 @@ import { boolean, bytes, integer, link, optional, schema, string } from "@estoc/
 import { BlobsBackend, type SqliteStore, Store } from "@estoc/store";
 import { describe, expect, it } from "vitest";
 import { readRows } from "../../query/test/read-rows.ts";
-import { heldRowsInOrder, toHere, toThere } from "../../query/test/rows-held.ts";
+import { heldRowsInOrder, here, there } from "../../query/test/rows-held.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { TableQueryable } from "../src/index.ts";
 
@@ -88,10 +88,10 @@ describe("the rows a table queryable puts in order", () => {
     const pointers = await heldRowsInOrder(
       queryableOn,
       pointed,
-      [{ value: toThere }, { value: toHere }],
+      [{ value: there }, { value: here }],
       ascending("value"),
     );
-    expect(pointers.map(({ data }) => data.value.link)).toEqual([toHere.link, toThere.link].toSorted());
+    expect(pointers.map(({ data }) => data.value.link)).toEqual([here.link, there.link].toSorted());
   });
 
   it("go first where they hold nothing under a field, last where it is descending, and by a field asked after it where they hold the same", async () => {
@@ -136,7 +136,7 @@ describe("the rows a table queryable puts in order", () => {
       { weight: 2, tier: 4, aisle: "b" },
       { weight: 2, tier: 4, aisle: "a" },
       { weight: 1, tier: 8, aisle: "" },
-    ].map((data) => encodeObject(crate, { ...data, from: Reference.fromBlob(crate) }));
+    ].map((data) => encodeObject(crate, { ...data, from: crate }));
     const store = new Store(new BlobsBackend(memoryDatabase()));
     await store.commit({ roots: writtenCrates });
     const snapshot = await store.snapshot();

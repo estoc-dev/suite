@@ -1,6 +1,6 @@
 import { encodeObject } from "@estoc/object";
 import { describe, expect, it } from "vitest";
-import { givenCards, sendMessage, writeMessage } from "../src/index.ts";
+import { givenCards, sendMessage } from "../src/index.ts";
 import {
   type Correspondent,
   Correspondents,
@@ -9,7 +9,7 @@ import {
   recordCardOf,
   say,
   writeAndSend,
-  writeRequestOf,
+  writeMessageFrom,
 } from "./correspondents.ts";
 import { givenCardsIn, writtenCardsIn } from "./fixtures.ts";
 
@@ -46,7 +46,7 @@ describe("the given cards of a store", () => {
 
   it("list a card that the store wrote a message of as with no Outbound until the store sends that message", async () => {
     const { alice, bob } = await aliceAndBob();
-    const written = (await writeMessage.perform(bob.tasks, writeRequestOf(bob, alice, bob.card))).result.data;
+    const written = await writeMessageFrom(bob, alice, bob.card);
     expect((await givenCardsIn(bob.queryable)).map(({ outboundBundle }) => outboundBundle)).toEqual([undefined]);
     await sendMessage.boundTo(bob.environment).perform(bob.tasks, encodeObject(sendMessage.requestSchema, written));
     expect((await givenCardsIn(bob.queryable)).map(({ outboundBundle }) => outboundBundle)).toEqual([
@@ -76,8 +76,7 @@ describe("the given cards of a store", () => {
     const { correspondents, alice, bob, a } = await aliceAndBob();
     const carol = await correspondents.join("Carol");
     await recordCardOf(carol, bob);
-    const write = async (to: Correspondent) =>
-      (await writeMessage.perform(bob.tasks, writeRequestOf(bob, to, bob.card))).result.data;
+    const write = (to: Correspondent) => writeMessageFrom(bob, to, bob.card);
     const [toAlice, toCarol] = [await write(alice), await write(carol)];
     await sendMessage.boundTo(bob.environment).perform(bob.tasks, encodeObject(sendMessage.requestSchema, toAlice));
     const c = carol.signedIdentity.identity.identifier;

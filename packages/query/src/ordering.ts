@@ -1,7 +1,6 @@
 import { type DataObject, encodeObject, type LinkItem, type SchemaObject } from "@estoc/object";
 import { array, type IntegerItem, integer, link, schema, string } from "@estoc/schema";
 import { CollectionNode } from "./collection-node.ts";
-import { linkTo } from "./links.ts";
 import { type MemberType, RowType } from "./member-type.ts";
 import { RowQuery } from "./queries.ts";
 import { rowQueryAt, type VariantOf, variantAt } from "./query-at.ts";
@@ -44,8 +43,8 @@ class RowsOrderedBy<S extends SchemaObject = SchemaObject> extends CollectionNod
     const { data } = object;
     return new RowQuery(
       new RowsOrderedBy(
-        await rowQueryAt(data.rows),
-        await Array.fromAsync(data.by, (reference) => variantAt(reference, directedFieldSchemas)),
+        await rowQueryAt(object, data.rows),
+        await Array.fromAsync(data.by, (link) => variantAt(object, link, directedFieldSchemas)),
       ),
       orderedRowSchema(),
     );
@@ -64,8 +63,8 @@ class RowsOrderedBy<S extends SchemaObject = SchemaObject> extends CollectionNod
     this.by = by;
     this.memberType = new RowType(orderedRowSchema(), [["row", rows.node.memberType]]);
     this.object = encodeObject(RowsOrderedBy.schema, {
-      rows: linkTo(rows.node.object),
-      by: by.map(({ object }) => linkTo(object)),
+      rows: rows.node.object,
+      by: by.map(({ object }) => object),
     });
   }
 

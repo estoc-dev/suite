@@ -1,4 +1,4 @@
-import { type Blob, DataObject, decodeBlob, encodeObject, Reference } from "@estoc/object";
+import { type Blob, DataObject, decodeBlob, encodeObject } from "@estoc/object";
 import { ascending, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { statements } from "@estoc/record";
 import { integer, link, schema, string } from "@estoc/schema";
@@ -18,8 +18,7 @@ const cardSchema = schema("Card", { name: string() });
 const takenSchema = schema("Taken", { card: link(), at: integer() });
 const namedSchema = schema("Named", { name: string(), at: integer() });
 const card = (name: string) => encodeObject(cardSchema, { name });
-const takenCardAt = (card: Blob, time: number) =>
-  encodeObject(takenSchema, { card: Reference.fromBlob(card), at: time });
+const takenCardAt = (card: Blob, time: number) => encodeObject(takenSchema, { card, at: time });
 const utf8 = (text: string) => decodeBlob(new TextEncoder().encode(text));
 
 const newQueryable = () =>
@@ -42,7 +41,9 @@ describe("a store that a batch of statements is committed to", () => {
 
 describe("an index over records", () => {
   it("gives, of a reading, rows that link to what the reading reads", async () => {
-    const takenStatements = rowsOverObjects(statements, takenSchema, takenSchema, ({ data }) => [data]);
+    const takenStatements = rowsOverObjects(statements, takenSchema, takenSchema, async function* (taken) {
+      yield { ...taken.data, card: await taken.readLinkedBlob(taken.data.card.link) };
+    });
     const queryable = newQueryable();
     const alice = card("Alice");
     await wrappedStoreOf(queryable.store).commit({ roots: [alice] });

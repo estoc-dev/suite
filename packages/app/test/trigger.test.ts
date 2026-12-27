@@ -1,6 +1,6 @@
 import { getEventListeners } from "node:events";
 import { setImmediate } from "node:timers/promises";
-import { AbsentBlob, type Blob, encodeObject, Reference } from "@estoc/object";
+import { AbsentBlob, type Blob, encodeObject } from "@estoc/object";
 
 import { describe, expect, it } from "vitest";
 import { Client, Growth, type ListedAction, listedAction, Runtime, Trigger, type TriggerHost } from "../src/index.ts";
@@ -28,7 +28,7 @@ function pageOf(runtime: Runtime): { client: Client; growth: Growth } {
 
 const unabortedSignal = () => new AbortController().signal;
 
-const annotationOf = (text: string) => encodeObject(noteSchema, { text, image: Reference.fromBlob(note) });
+const annotationOf = (text: string) => encodeObject(noteSchema, { text, image: note });
 
 const handEmptyRequest = (host: TriggerHost<typeof writeThenFail.requestSchema>) => host.perform({});
 
@@ -40,7 +40,7 @@ describe("a trigger", () => {
       [],
       [
         // @ts-expect-error: the text of a request of Annotate is a string.
-        new Trigger(listedAction(annotate), (host) => host.perform({ note: Reference.fromBlob(note), text: 7 })),
+        new Trigger(listedAction(annotate), (host) => host.perform({ note, text: 7 })),
       ],
     );
   });
@@ -67,7 +67,7 @@ describe("a trigger", () => {
 describe("a runtime that runs the triggers of its app", () => {
   it("has the action of a trigger performed on a request that the trigger hands it, and tells a page the revision of the store once it wrote", async () => {
     const annotationTrigger = new Trigger(listedAction(annotate), (host) =>
-      host.perform({ note: Reference.fromBlob(note), text: "from a trigger" }),
+      host.perform({ note, text: "from a trigger" }),
     );
     const runtime = await runtimeOf([], annotationTrigger);
     const { client, growth } = pageOf(runtime);
@@ -81,11 +81,11 @@ describe("a runtime that runs the triggers of its app", () => {
 
   it("has an action performed for a trigger though the app does not list it for a page", async () => {
     const annotationTrigger = new Trigger(listedAction(annotate), (host) =>
-      host.perform({ note: Reference.fromBlob(note), text: "from a trigger" }),
+      host.perform({ note, text: "from a trigger" }),
     );
     const runtime = await runtimeOf([], annotationTrigger);
     const { client } = pageOf(runtime);
-    const request = { note: Reference.fromBlob(note), text: "from a page" };
+    const request = { note, text: "from a page" };
 
     await expect(client.perform(annotate, request)).rejects.toThrow("no action takes a request written to");
     await runtime.runTriggers(unabortedSignal());
@@ -97,7 +97,7 @@ describe("a runtime that runs the triggers of its app", () => {
 
   it("runs triggers whose actions take different requests", async () => {
     const annotationTrigger = new Trigger(listedAction(annotate), (host) =>
-      host.perform({ note: Reference.fromBlob(note), text: "from a trigger" }),
+      host.perform({ note, text: "from a trigger" }),
     );
     const lateNoteTrigger = new Trigger(listedAction(writeThenFail), (host) => host.perform({}).catch(() => {}));
     const runtime = await runtimeOf([], annotationTrigger, lateNoteTrigger);
@@ -124,7 +124,7 @@ describe("a runtime that runs the triggers of its app", () => {
 
   it("fails what a trigger has performed on data that the request schema of its action refuses, and begins no action", async () => {
     const performErrors: unknown[] = [];
-    const request = { note: Reference.fromBlob(note), text: "from a trigger", mood: "glad" };
+    const request = { note, text: "from a trigger", mood: "glad" };
     const misfitTrigger = new Trigger(listedAction(annotate), (host) =>
       host.perform(request).catch((error: unknown) => {
         performErrors.push(error);
@@ -148,7 +148,7 @@ describe("a runtime that runs the triggers of its app", () => {
     });
     const annotationEnd = Promise.withResolvers<void>();
     const annotationTrigger = new Trigger(listedAction(annotate), async (host) => {
-      await host.perform({ note: Reference.fromBlob(note), text: "from a trigger" });
+      await host.perform({ note, text: "from a trigger" });
       annotationEnd.resolve();
     });
     const runtime = await runtimeOf([], throwingTrigger, annotationTrigger);
@@ -169,7 +169,7 @@ describe("a runtime that runs the triggers of its app", () => {
     const { client } = pageOf(runtime);
 
     await runtime.runTriggers(unabortedSignal());
-    await client.perform(annotate, { note: Reference.fromBlob(note), text: "seen" });
+    await client.perform(annotate, { note, text: "seen" });
     await runtime.runTriggers(unabortedSignal());
     expect(readBlobs.map((blob) => blob?.link)).toEqual([undefined, annotation.link]);
   });
@@ -213,7 +213,7 @@ describe("a runtime that runs the triggers of its app", () => {
     const run = runtime.runTriggers(unabortedSignal());
     const revision = await readRevision.promise;
 
-    await client.perform(annotate, { note: Reference.fromBlob(note), text: "seen" });
+    await client.perform(annotate, { note, text: "seen" });
     await run;
     expect(grownRevisions).toEqual([revision + 1]);
   });
@@ -233,7 +233,7 @@ describe("a runtime that runs the triggers of its app", () => {
     const run = runtime.runTriggers(unabortedSignal());
     const revision = await readRevision.promise;
 
-    await client.perform(annotate, { note: Reference.fromBlob(note), text: "seen" });
+    await client.perform(annotate, { note, text: "seen" });
     writeCompletion.resolve();
     await run;
     expect(grownRevisions).toEqual([revision + 1]);
@@ -249,7 +249,7 @@ describe("a runtime that runs the triggers of its app", () => {
     });
     const annotationTrigger = new Trigger(listedAction(annotate), async (host) => {
       await readRevision.promise;
-      await host.perform({ note: Reference.fromBlob(note), text: "from a trigger" });
+      await host.perform({ note, text: "from a trigger" });
     });
     const runtime = await runtimeOf([], watchingTrigger, annotationTrigger);
 
@@ -269,7 +269,7 @@ describe("a runtime that runs the triggers of its app", () => {
 
     await setImmediate();
     expect(grownRevision).toBeUndefined();
-    await client.perform(annotate, { note: Reference.fromBlob(note), text: "seen" });
+    await client.perform(annotate, { note, text: "seen" });
     await run;
     expect(grownRevision).toBe(readRevision + 1);
   });
@@ -291,7 +291,7 @@ describe("a runtime that runs the triggers of its app", () => {
 
     await expect(runtime.runTriggers(unabortedSignal())).rejects.toBe(triggerError);
     const revision = await readRevision.promise;
-    await client.perform(annotate, { note: Reference.fromBlob(note), text: "seen" });
+    await client.perform(annotate, { note, text: "seen" });
     expect(await grownRevision.promise).toBe(revision + 1);
   });
 
@@ -322,9 +322,7 @@ describe("a runtime that runs the triggers of its app", () => {
       readRevision.resolve(revision);
       await abortCompletion.promise;
       await host.revisionPast(revision).catch((error: unknown) => askErrors.push(error));
-      await host
-        .perform({ note: Reference.fromBlob(note), text: "after the abort" })
-        .catch((error: unknown) => askErrors.push(error));
+      await host.perform({ note, text: "after the abort" }).catch((error: unknown) => askErrors.push(error));
       await host.reading().catch((error: unknown) => askErrors.push(error));
     });
     const runtime = await runtimeOf([listedAction(annotate)], lateTrigger);
@@ -333,7 +331,7 @@ describe("a runtime that runs the triggers of its app", () => {
     const run = runtime.runTriggers(controller.signal);
 
     await readRevision.promise;
-    await client.perform(annotate, { note: Reference.fromBlob(note), text: "seen" });
+    await client.perform(annotate, { note, text: "seen" });
     controller.abort();
     abortCompletion.resolve();
     await run;

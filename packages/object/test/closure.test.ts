@@ -2,7 +2,6 @@ import { hexToBytes } from "@noble/hashes/utils.js";
 import { assert, describe, expect, expectTypeOf, it } from "vitest";
 import {
   AbsentBlob,
-  BareLink,
   type Blob,
   Closure,
   DecodedObject,
@@ -12,9 +11,9 @@ import {
   encodeObject,
   encodeSchema,
   type Link,
+  LinkValue,
   ObjectValue,
   objectFormat,
-  Reference,
   readReachedBlobs,
   Scope,
   schemaRoot,
@@ -26,7 +25,7 @@ const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } 
 const pair = encodeSchema({ title: "Pair", fields: { a: { type: "link" }, b: { type: "link" } } });
 const group = encodeSchema({ title: "Group", fields: { members: { type: "set", items: { type: "link" } } } });
 const pointerTo = (link: Link<unknown>) =>
-  new DecodedObject(objectFormat.encode(new ObjectValue(pointer.link, { to: new BareLink(link) })));
+  new DecodedObject(objectFormat.encode(new ObjectValue(pointer.link, { to: new LinkValue(link) })));
 const scopeOf = (...blobs: Blob[]) => new ExtendedScope(emptyScope, blobs);
 
 const elsewhere = pointerTo(pointer.link);
@@ -74,7 +73,7 @@ describe("the closure of an object", () => {
 });
 
 describe("the closure read of an object", () => {
-  const pointerHolding = (blob: Blob) => encodeObject(pointer, { to: Reference.fromBlob(blob) });
+  const pointerHolding = (blob: Blob) => encodeObject(pointer, { to: blob });
   const heldOuter = pointerHolding(pointerHolding(text));
 
   it("holds what an object read of those blobs holds, where the links of the object are made of blobs", async () => {
@@ -118,27 +117,21 @@ describe("the closure read of an object", () => {
     const holdingText = pointerHolding(text);
     const closure = await Closure.readFrom(
       encodeObject(pair, {
-        a: Reference.fromBlob(new TaggedObject(holdingText, scopeOf(text, pointer, schemaRoot))),
-        b: Reference.fromBlob(pointerHolding(holdingText)),
+        a: new TaggedObject(holdingText, scopeOf(text, pointer, schemaRoot)),
+        b: pointerHolding(holdingText),
       }),
     );
     expect(closure.blobs.has(text.link)).toBe(true);
   });
 
   it.each([
-    [
-      "first",
-      (withText: Blob, readingText: Blob) => ({ a: Reference.fromBlob(withText), b: Reference.fromBlob(readingText) }),
-    ],
-    [
-      "last",
-      (withText: Blob, readingText: Blob) => ({ a: Reference.fromBlob(readingText), b: Reference.fromBlob(withText) }),
-    ],
+    ["first", (withText: Blob, readingText: Blob) => ({ a: withText, b: readingText })],
+    ["last", (withText: Blob, readingText: Blob) => ({ a: readingText, b: withText })],
   ])(
     "holds a blob that two objects link to, where the object linked %s has it at hand and the other reads it of a scope",
     async (_, dataOf) => {
       const objectReadingText = new TaggedObject(
-        encodeObject(pair, { a: Reference.fromBlob(text), b: Reference.fromBlob(text) }),
+        encodeObject(pair, { a: text, b: text }),
         scopeOf(text, pair, schemaRoot),
       );
       const closure = await Closure.readFrom(encodeObject(pair, dataOf(pointerHolding(text), objectReadingText)));
@@ -148,22 +141,17 @@ describe("the closure read of an object", () => {
     },
   );
 
-  describe("a set built from two references to the same link", () => {
+  describe("a set built from two blobs of one link", () => {
     const [left, right] = [decodeBlob(Uint8Array.of(1)), decodeBlob(Uint8Array.of(2))];
-    const objectWithBoth = encodeObject(pair, { a: Reference.fromBlob(left), b: Reference.fromBlob(right) });
-    const groupOf = (...members: Reference<unknown>[]) => encodeObject(group, { members: setOf(members) });
+    const objectWithBoth = encodeObject(pair, { a: left, b: right });
+    const groupOf = (...members: Blob[]) => encodeObject(group, { members: setOf(members) });
     const linksOfWhole = new Set(
-      [groupOf(Reference.fromBlob(objectWithBoth)), objectWithBoth, left, right, group, pair, schemaRoot].map(
-        ({ link }) => link,
-      ),
+      [groupOf(objectWithBoth), objectWithBoth, left, right, group, pair, schemaRoot].map(({ link }) => link),
     );
 
-    it("holds one member and the closure of the object in either order, where one reference has the object at hand with its closure and the other has it as one that reads what it links to of a scope", async () => {
-      const references = [
-        Reference.fromBlob(objectWithBoth),
-        Reference.fromBlob(new TaggedObject(objectWithBoth, scopeOf(left, right, pair, schemaRoot))),
-      ];
-      for (const root of [groupOf(...references), groupOf(...references.toReversed())]) {
+    it("holds one member and the closure of the object in either order, where one blob is the object with its closure at hand and the other is the object as one that reads what it links to of a scope", async () => {
+      const blobs = [objectWithBoth, new TaggedObject(objectWithBoth, scopeOf(left, right, pair, schemaRoot))];
+      for (const root of [groupOf(...blobs), groupOf(...blobs.toReversed())]) {
         expect(root.data.members).toHaveLength(1);
         expect(new Set((await Closure.readFrom(root)).blobs.keys())).toEqual(linksOfWhole);
       }
@@ -185,7 +173,7 @@ describe("the blobs reached from an object", () => {
 
   it("hold what another path reaches behind a link that is left out", async () => {
     const both = new DecodedObject(
-      objectFormat.encode(new ObjectValue(pair.link, { a: new BareLink(inner.link), b: new BareLink(text.link) })),
+      objectFormat.encode(new ObjectValue(pair.link, { a: new LinkValue(inner.link), b: new LinkValue(text.link) })),
     );
     const reachedBlobs = await readReachedBlobs(
       new TaggedObject(both, scopeOf(...blobsRead, pair)),

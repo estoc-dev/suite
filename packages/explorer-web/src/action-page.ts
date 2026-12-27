@@ -1,16 +1,16 @@
 import type { Client } from "@estoc/app";
 import {
+  type Blob,
   type DataObject,
+  type DataWithTargetsOf,
   encodeObject,
   type Field,
   isLink,
   itemsOf,
   type Link,
-  Reference,
   type SchemaObject,
   setOf,
   typeNameOf,
-  type Value,
 } from "@estoc/object";
 
 export type ActionSource = Pick<Client, "performEncoded" | "readBlob">;
@@ -79,12 +79,18 @@ export function entryOf(field: Field): Entry | undefined {
 
 type BlobSource = Pick<ActionSource, "readBlob">;
 
-async function readLinkIn(text: string, name: string, source: BlobSource): Promise<Reference<unknown>> {
+type FieldValueWithTargets = DataWithTargetsOf<SchemaObject>[string];
+
+async function readLinkIn(text: string, name: string, source: BlobSource): Promise<Blob> {
   if (!isLink(text)) throw new Error(`the field ${name} takes a link, which ${JSON.stringify(text)} is not`);
-  return Reference.fromBlob(await source.readBlob(text));
+  return source.readBlob(text);
 }
 
-async function readValueIn(text: string, { name, field }: FormField, source: BlobSource): Promise<Value | undefined> {
+async function readValueIn(
+  text: string,
+  { name, field }: FormField,
+  source: BlobSource,
+): Promise<FieldValueWithTargets | undefined> {
   const entry = entryOf(field);
   const isLeftEmpty = entry === undefined || text.trim() === "";
   if (isLeftEmpty && field.optional === true) return undefined;
@@ -101,11 +107,11 @@ export async function readRequestOf(
   texts: ReadonlyMap<string, string>,
   source: BlobSource,
 ): Promise<DataObject> {
-  const entries: [string, Value][] = [];
+  const entries: [string, FieldValueWithTargets][] = [];
   for (const field of form.fields) {
     const value = await readValueIn(texts.get(field.name) ?? "", field, source);
     if (value !== undefined) entries.push([field.name, value]);
   }
   // why: assigning each member to an object would leave out a field named `__proto__`.
-  return encodeObject(form.request, form.request.validate(Object.fromEntries(entries)));
+  return encodeObject(form.request, Object.fromEntries(entries));
 }

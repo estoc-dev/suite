@@ -1,16 +1,16 @@
 import type { SignedIdentity } from "@estoc/identity";
 import { outboundSchema, send, UndeliveredMessage } from "@estoc/mailbox";
-import { DataObject, type DataOf, encodeObject, Reference, type TaggedObject } from "@estoc/object";
+import { type Blob, DataObject, encodeObject, LinkValue, type TaggedObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
-import { messageSchema, messages, writeMessage } from "../src/index.ts";
+import { messageSchema, messages } from "../src/index.ts";
 import {
   type Correspondent,
   Correspondents,
   receiveWhatWaits,
   recordCardOf,
+  writeMessageFrom,
   writeNote,
-  writeRequestOf,
 } from "./correspondents.ts";
 import {
   contactsIn,
@@ -34,7 +34,7 @@ const noteSchema = schema("Note", { text: string() });
 const noteOf = (text: string) => encodeObject(noteSchema, { text });
 
 const messageOf = (to: SignedIdentity, body: TaggedObject, at: number) =>
-  encodeObject(messageSchema, { to: Reference.fromBlob(to.identity.root.object), body: Reference.fromBlob(body), at });
+  encodeObject(messageSchema, { to: to.identity.root.object, body, at });
 
 const signedBy = (object: TaggedObject, by = aliceKey, signedIdentity = alice) =>
   signatures.sign(object, by.signer, signedIdentity);
@@ -83,8 +83,8 @@ describe("the messages of a store", () => {
   it("list no Signature over a Message that does not verify, beside one that does", async () => {
     const [overHello, signed] = [await signatures.sign(hello, aliceKey.signer, alice), await signedBy(toBob, laptop)];
     const retargeted = encodeObject(signatures.schema, {
-      signedIdentity: Reference.fromBlob(alice.object),
-      object: Reference.fromBlob(toBob),
+      signedIdentity: alice.object,
+      object: toBob,
       signature: overHello.signature,
     });
     const queryable = await queryableHolding(retargeted, signed);
@@ -120,11 +120,11 @@ describe("the messages of a store, as to whether it records an Outbound of each"
 
   async function write(from: Correspondent, to: Correspondent, text = "hello") {
     const body = await writeNote(from, text);
-    return (await writeMessage.perform(from.tasks, writeRequestOf(from, to, body))).result.data.message;
+    return (await writeMessageFrom(from, to, body)).message;
   }
 
-  const sendRequestOf = (message: DataOf<typeof send.requestSchema>["root"], to: Correspondent) =>
-    encodeObject(send.requestSchema, { root: message, mailbox: Reference.fromBlob(to.mailbox) });
+  const sendRequestOf = (root: Blob, to: Correspondent) =>
+    encodeObject(send.requestSchema, { root, mailbox: to.mailbox });
 
   it("list a message that the store wrote as with none until the store sends it, and one that came in as with none", async () => {
     const { alice, bob } = await aliceWithContactBob();
@@ -140,15 +140,15 @@ describe("the messages of a store, as to whether it records an Outbound of each"
   it("list a message that came in as with none when the Outbound that its sender recorded came in too", async () => {
     const { alice, bob } = await aliceWithContactBob();
     const message = await write(alice, bob);
-    const { outbound } = (await send.boundTo(alice.environment).perform(alice.tasks, sendRequestOf(message, bob)))
-      .result.data;
+    const { result } = await send.boundTo(alice.environment).perform(alice.tasks, sendRequestOf(message, bob));
+    const outbound = await result.readLinkedBlob(result.data.outbound.link);
     await send.boundTo(alice.environment).perform(alice.tasks, sendRequestOf(outbound, bob));
     await receiveWhatWaits(bob);
 
     expect(
       new DataObject(await (await bob.queryable.store.snapshot()).readObject(outbound.link), outboundSchema).data
         .bundle,
-    ).toEqual(message);
+    ).toEqual(new LinkValue(message.link));
     expect(await messagesWithOutboundIn(bob.queryable)).toEqual([[message.link, undefined]]);
     expect(await messagesWithOutboundIn(alice.queryable)).toEqual([[message.link, message.link]]);
   });

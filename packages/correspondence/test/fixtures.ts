@@ -1,6 +1,6 @@
 import { ed25519, identityKit, type SecretKey, type Signature, type signatureSchema } from "@estoc/identity";
 import { mailboxSchema } from "@estoc/mailbox";
-import { type DataObject, encodeObject, type Link, Reference, TaggedObject } from "@estoc/object";
+import { type DataObject, encodeObject, type Link, TaggedObject } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { ascending, FunctionTable, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
@@ -30,17 +30,17 @@ const transportSchema = schema("Test Transport", { name: string() });
 
 export function mailboxNamed(name: string) {
   const transport = encodeObject(transportSchema, { name });
-  return encodeObject(mailboxSchema, { key: new Uint8Array(32).fill(7), transport: Reference.fromBlob(transport) });
+  return encodeObject(mailboxSchema, { key: new Uint8Array(32).fill(7), transport });
 }
 
 export const cardOf = (name: string, mailbox: DataObject<typeof mailboxSchema>, at = 0) =>
-  encodeObject(cardSchema, { name, mailbox: Reference.fromBlob(mailbox), at });
+  encodeObject(cardSchema, { name, mailbox, at });
 
 export type HeldObject = TaggedObject | { readonly object: TaggedObject };
 
 const objectOf = (held: HeldObject): TaggedObject => (held instanceof TaggedObject ? held : held.object);
 
-export const contactOf = (card: Signature) => encodeObject(contactSchema, { card: Reference.fromBlob(card.object) });
+export const contactOf = (card: Signature) => encodeObject(contactSchema, { card: card.object });
 
 export async function queryableHolding(...held: readonly HeldObject[]): Promise<Queryable> {
   const queryable = newQueryable();

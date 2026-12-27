@@ -4,10 +4,10 @@ import {
   decodeBlob,
   emptyScope,
   type Link,
+  LinkValue,
   MisfitObject,
   ObjectValue,
   objectFormat,
-  Reference,
   schemaRoot,
   TaggedObject,
   type Value,
@@ -26,7 +26,7 @@ const noteSchema = schema("Note", {
   at: optional(integer()),
 });
 const photoBlob = decodeBlob(new TextEncoder().encode("a photo"));
-const photo = Reference.fromBlob(photoBlob);
+const photo = new LinkValue(photoBlob.link);
 
 async function inspectionOf(data: ValueMap, schemaLink: Link<unknown> = noteSchema.link, ...others: readonly Blob[]) {
   const object = new TaggedObject(

@@ -1,5 +1,5 @@
 import {
-  AbsentBlob,
+  AbsentLinkedBlob,
   DecodedObject,
   decodeBlob,
   ExtendedScope,
@@ -7,7 +7,6 @@ import {
   encodeObject,
   ObjectValue,
   objectFormat,
-  Reference,
   readObject,
   schemaRoot,
   TaggedObject,
@@ -20,7 +19,7 @@ import { objectWithBlobs } from "./fixtures.ts";
 const replySchema = schema("Reply", { text: string() });
 const noteSchema = schema("Note", { text: string(), reply: link() });
 const reply = encodeObject(replySchema, { text: "a reply" });
-const note = encodeObject(noteSchema, { text: "a note", reply: Reference.fromBlob(reply) });
+const note = encodeObject(noteSchema, { text: "a note", reply });
 
 const replyRenderer: Renderer<string, typeof replySchema> = {
   name: "a reply",
@@ -64,7 +63,7 @@ describe("the rendering of a blob by renderers", () => {
       emptyScope,
       [note, reply, noteSchema, replySchema, schemaRoot].map(({ bytes }) => decodeBlob(bytes)),
     );
-    const read = await readObject(new Reference(note.link, scope));
+    const read = await readObject(note.link, scope);
     expect((await renderers.readRendering(read)).reading).toEqual({
       kind: "read",
       id: expect.any(Number),
@@ -84,7 +83,10 @@ describe("the rendering of a blob by renderers", () => {
       renderer: noteRenderer,
       value: {
         text: "a note",
-        reply: { link: reply.link, rendering: { status: "rejected", reason: new AbsentBlob(reply.link) } },
+        reply: {
+          link: reply.link,
+          rendering: { status: "rejected", reason: new AbsentLinkedBlob(note.link, reply.link) },
+        },
       },
     });
   });

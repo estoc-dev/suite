@@ -1,13 +1,13 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { type Blob, Closure, type DataObject, decodeBlob, encodeObject, Reference, schemaRoot } from "@estoc/object";
+import { type Blob, Closure, type DataObject, decodeBlob, encodeObject, schemaRoot } from "@estoc/object";
 import { array, link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { listBlobs } from "../src/blob-list.ts";
 
 const noteSchema = schema("Note", { text: string(), replies: array(link()) });
 const photo = decodeBlob(new TextEncoder().encode("a photo"));
-const reply = encodeObject(noteSchema, { text: "a reply", replies: [Reference.fromBlob(photo)] });
-const note = encodeObject(noteSchema, { text: "a note", replies: [Reference.fromBlob(reply)] });
+const reply = encodeObject(noteSchema, { text: "a reply", replies: [photo] });
+const note = encodeObject(noteSchema, { text: "a note", replies: [reply] });
 const stray = decodeBlob(new TextEncoder().encode("a stray blob"));
 
 const listOf = async (root: DataObject, blobs: Iterable<Blob>) => {

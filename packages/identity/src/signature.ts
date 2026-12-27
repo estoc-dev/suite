@@ -7,8 +7,6 @@ import {
   type Implementation,
   type Link,
   Model,
-  Reference,
-  readObject,
   type TaggedObject,
 } from "@estoc/object";
 import { bytes, link, schema } from "@estoc/schema";
@@ -84,7 +82,7 @@ export class Signatures {
   }
 
   async verify(signature: DataObject<typeof signatureSchema>): Promise<Signature> {
-    const signedIdentity = await readObject(signature.data.signedIdentity);
+    const signedIdentity = await signature.readLinkedObject(signature.data.signedIdentity.link);
     return new Signature(signature, await this.#signedIdentities.read(signedIdentity));
   }
 
@@ -95,11 +93,10 @@ export class Signatures {
   async sign(object: Blob, signer: Signer, signedIdentity: SignedIdentity): Promise<Signature> {
     const key = signedIdentity.identity.signers.find((listed) => isSameKey(listed, signer.publicKey));
     if (key === undefined) throw new Error(`the signer's key does not sign for ${signedIdentity.identity.link}`);
-    const signedObject = Reference.fromBlob(object);
-    const schemeSignature = await signer.sign(SigningText.fromObject(signedObject.link, signedIdentity.link));
+    const schemeSignature = await signer.sign(SigningText.fromObject(object.link, signedIdentity.link));
     const data = {
-      signedIdentity: Reference.fromBlob(signedIdentity.object),
-      object: signedObject,
+      signedIdentity: signedIdentity.object,
+      object,
       signature: concatBytes(digestOf(key.link), schemeSignature),
     };
     return new Signature(encodeObject(this.schema, data), signedIdentity);

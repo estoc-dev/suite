@@ -1,5 +1,6 @@
 import { sortCoreDeterministic } from "cbor2/sorts";
-import type { Value } from "./value.ts";
+import { Blob } from "./link.ts";
+import { LinkValue, type Value } from "./value.ts";
 import { encodeValue } from "./value-encoding.ts";
 
 declare const marksSet: unique symbol;
@@ -12,8 +13,9 @@ export type SetValue<T> = readonly T[] & { readonly [marksSet]: true };
 
 type EncodedItem<T> = [item: T, value: undefined, bytes: Uint8Array];
 
-function encodeItem<T extends Value>(item: T): EncodedItem<T> {
-  return [item, undefined, encodeValue(item)];
+// why: a blob is an item of the set that an object is written of, where it stands for the link to it.
+function encodeItem<T extends Value | Blob>(item: T): EncodedItem<T> {
+  return [item, undefined, encodeValue(item instanceof Blob ? new LinkValue(item.link) : item)];
 }
 
 /**
@@ -25,7 +27,7 @@ export function encodedOrderOf(a: Value, b: Value): number {
   return sortCoreDeterministic(encodeItem(a), encodeItem(b));
 }
 
-export function setOf<T extends Value>(items: Iterable<T>): SetValue<T> {
+export function setOf<T extends Value | Blob>(items: Iterable<T>): SetValue<T> {
   const uniqueItems: EncodedItem<T>[] = [];
   for (const encodedItem of Array.from(items, encodeItem).sort(sortCoreDeterministic)) {
     const last = uniqueItems.at(-1);

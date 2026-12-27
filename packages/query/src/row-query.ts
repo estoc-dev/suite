@@ -1,4 +1,4 @@
-import type { Blob, DataObject, DataOf, FieldValuesOf, Reference, SchemaObject } from "@estoc/object";
+import type { Blob, DataObject, DataOf, FieldValuesOf, LinkValue, SchemaObject } from "@estoc/object";
 import { type Grouping, rowsGroupedBy } from "./groups.ts";
 import {
   type JoinedRowSchema,
@@ -75,13 +75,13 @@ export class RowQuery<out S extends SchemaObject> extends ObjectQuery {
     return rowsOrderedBy(this, by);
   }
 
-  rowsUnnestedAt<N extends FieldGiving<FieldValuesOf<S>, readonly Reference<unknown>[]>>(
+  rowsUnnestedAt<N extends FieldGiving<FieldValuesOf<S>, readonly LinkValue<unknown>[]>>(
     field: N,
   ): RowQuery<UnnestedRowSchema<S, LinkedByItemsAt<FieldValuesOf<S>, N>>> {
     return rowsUnnestedAt(this, field);
   }
 
-  groupedBy<N extends FieldGiving<FieldValuesOf<S>, Reference<unknown> | ComparedValue>>(field: N): Grouping<S> {
+  groupedBy<N extends FieldGiving<FieldValuesOf<S>, LinkValue<unknown> | ComparedValue>>(field: N): Grouping<S> {
     return rowsGroupedBy(this, field);
   }
 

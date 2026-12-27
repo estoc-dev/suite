@@ -3,7 +3,6 @@ import { link, schema, string } from "@estoc/schema";
 import { CollectionNode, KeptRows } from "./collection-node.ts";
 import { DefinitionNode, groupsReadByAny } from "./definition-node.ts";
 import { rowsKeptBy } from "./kept-rows.ts";
-import { linkTo } from "./links.ts";
 import type { MemberType } from "./member-type.ts";
 import { type ClassOf, type Query, queryLike, type RowQuery } from "./queries.ts";
 import { groupingAt, queryAt, rowQueryAt } from "./query-at.ts";
@@ -46,7 +45,7 @@ class RowsGroupedBy<S extends SchemaObject = SchemaObject> extends DefinitionNod
 
   static async read(object: RowsGroupedBy["object"]): Promise<Grouping> {
     const { data } = object;
-    return new Grouping(new RowsGroupedBy(await rowQueryAt(data.rows), data.field));
+    return new Grouping(new RowsGroupedBy(await rowQueryAt(object, data.rows), data.field));
   }
 
   readonly of = "rowsGroupedBy";
@@ -59,7 +58,7 @@ class RowsGroupedBy<S extends SchemaObject = SchemaObject> extends DefinitionNod
     super([rows]);
     this.rows = rows;
     this.field = field;
-    this.object = encodeObject(RowsGroupedBy.schema, { rows: linkTo(rows.node.object), field });
+    this.object = encodeObject(RowsGroupedBy.schema, { rows: rows.node.object, field });
   }
 }
 
@@ -72,7 +71,7 @@ class RowsOfGroup<S extends SchemaObject = SchemaObject> extends KeptRows<typeof
 
   static async read(object: RowsOfGroup["object"]): Promise<RowQuery<SchemaObject>> {
     const { data } = object;
-    return rowsKeptBy(new RowsOfGroup(await groupingAt(data.grouping)));
+    return rowsKeptBy(new RowsOfGroup(await groupingAt(object, data.grouping)));
   }
 
   readonly of = "rowsOfGroup";
@@ -82,7 +81,7 @@ class RowsOfGroup<S extends SchemaObject = SchemaObject> extends KeptRows<typeof
   constructor(grouping: Grouping<S>) {
     super(grouping.node.rows, [grouping], [...grouping.node.groupsRead, grouping]);
     this.grouping = grouping;
-    this.object = encodeObject(RowsOfGroup.schema, { grouping: linkTo(grouping.node.object) });
+    this.object = encodeObject(RowsOfGroup.schema, { grouping: grouping.node.object });
   }
 }
 
@@ -91,8 +90,8 @@ class RowsOfEachGroup<S extends SchemaObject = SchemaObject> extends CollectionN
 
   static async read(object: RowsOfEachGroup["object"]): Promise<Query> {
     const { data } = object;
-    const membersGiven = await queryAt(data.membersGiven);
-    const grouping = await groupingAt(data.grouping);
+    const membersGiven = await queryAt(object, data.membersGiven);
+    const grouping = await groupingAt(object, data.grouping);
     return queryLike(membersGiven, new RowsOfEachGroup(grouping, membersGiven));
   }
 
@@ -112,8 +111,8 @@ class RowsOfEachGroup<S extends SchemaObject = SchemaObject> extends CollectionN
     this.membersGiven = membersGiven;
     this.memberType = membersGiven.node.memberType;
     this.object = encodeObject(RowsOfEachGroup.schema, {
-      grouping: linkTo(grouping.node.object),
-      membersGiven: linkTo(membersGiven.node.object),
+      grouping: grouping.node.object,
+      membersGiven: membersGiven.node.object,
     });
   }
 

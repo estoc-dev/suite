@@ -1,6 +1,6 @@
 import type { Bundle } from "@estoc/bundle";
-import { type DataObject, encodeObject, Reference } from "@estoc/object";
-import { type InboundData, type InboundObject, inboundSchema } from "./inbound.ts";
+import { type DataObject, type DataWithTargetsOf, encodeObject } from "@estoc/object";
+import { type InboundObject, inboundSchema } from "./inbound.ts";
 import type { Reading, Task, TaskOutcome } from "./task.ts";
 
 /**
@@ -20,8 +20,8 @@ export class ReceiveBundleTask implements Task<InboundObject> {
 
   async outcomeAt(reading: Reading): Promise<TaskOutcome<InboundObject>> {
     const [root, via] = [await this.#bundle.readRootOver(reading.scope), this.#via];
-    const data: InboundData = { bundle: Reference.fromBlob(root), at: reading.at };
-    const inbound = encodeObject(inboundSchema, via === undefined ? data : { ...data, via: Reference.fromBlob(via) });
+    const data: DataWithTargetsOf<typeof inboundSchema> = { bundle: root, at: reading.at };
+    const inbound = encodeObject(inboundSchema, via === undefined ? data : { ...data, via });
     return { output: inbound, batch: { roots: [inbound] } };
   }
 }

@@ -3,11 +3,11 @@ import { type Answer, answerCalls, answerTo, Caller, type Channel, type SharedBl
 import {
   Closure,
   type DataOf,
+  type DataWithTargetsOf,
   encodeObject,
   type Link,
+  type LinkValue,
   linkOf,
-  Reference,
-  readObject,
   SchemaObject,
   Scope,
   schemaRoot,
@@ -33,7 +33,7 @@ import {
   blobsCall,
   bundleFileCall,
   growthCall,
-  type LinkPageData,
+  type linkPageSchema,
   listSchema,
   listsCall,
   objectsCall,
@@ -59,38 +59,36 @@ async function linkPageOf<S extends SchemaObject>(
   snapshot: QueryableSnapshot,
   rows: RowQuery<S>,
   order: OrderingField<keyof DataOf<S> & string>,
-  linkOf: (data: DataOf<S>) => Reference<unknown>,
+  linkOf: (data: DataOf<S>) => LinkValue,
   start: number,
   limit: number,
-): Promise<LinkPageData> {
+): Promise<DataWithTargetsOf<typeof linkPageSchema>> {
   const linkCount = await snapshot.bind(rows).readRootCount();
   const range = indexRangeIn(linkCount, start, limit);
   const pageRows = await snapshot.rowsInOrderOf(rows.orderedBy(order).rowsWithin("index", range.start, range.end));
   return {
     start: range.start,
     linkCount,
-    links: pageRows.map(({ data }) => linkOf(data)),
+    links: await Array.fromAsync(pageRows, (row) => row.readLinkedBlob(linkOf(row.data).link)),
   };
 }
 
 const describeList = ({ name, rowSchema, order }: List) =>
   encodeObject(listSchema, {
     name,
-    rows: Reference.fromBlob(rowSchema),
+    rows: rowSchema,
     order: order.map(({ field, direction }) =>
-      Reference.fromBlob(encodeObject(orderingFieldSchema, { field, isDescending: direction === "descending" })),
+      encodeObject(orderingFieldSchema, { field, isDescending: direction === "descending" }),
     ),
   });
 
 const describeAction = ({ requestSchema, resultSchema, targetSchemas }: ListedAction) =>
   encodeObject(actionSchema, {
-    request: Reference.fromBlob(requestSchema),
-    result: Reference.fromBlob(resultSchema),
+    request: requestSchema,
+    result: resultSchema,
     targets: setOf(
       Object.entries(targetSchemas).flatMap(([field, schema]) =>
-        schema === undefined
-          ? []
-          : [Reference.fromBlob(encodeObject(actionTargetSchema, { field, schema: Reference.fromBlob(schema) }))],
+        schema === undefined ? [] : [encodeObject(actionTargetSchema, { field, schema })],
       ),
     ),
   });
@@ -156,21 +154,21 @@ export class Runtime {
       // why: a page asks for the file to hand it to another party, so it is refused what is not sent,
       // though the page reads each of those blobs by the call above.
       answerTo(bundleFileCall, async (parameters) => {
-        const root = await readObject(parameters.data.root);
+        const root = await parameters.readLinkedObject(parameters.data.root.link);
         const { blobs } = await Closure.readFrom(root);
         return { file: encodeBundle(root.link, sendableBlobs(blobs.values())) };
       }),
-      answerTo(listsCall, async () => ({ lists: lists.map((list) => Reference.fromBlob(describeList(list))) })),
+      answerTo(listsCall, async () => ({ lists: lists.map((list) => describeList(list)) })),
       answerTo(snapshotCall, async () => ({ revision: (await store.snapshot()).revision })),
       answerTo(pageCall, async ({ data: { revision, list: name, start, limit } }) => {
         const list = listsByName.get(name);
         if (list === undefined) throw new Error(`there is no list named ${name}`);
         const { rows, ...rest } = await list.page(await snapshotAt(revision), start, limit);
-        return { ...rest, rows: rows.map((row) => Reference.fromBlob(row)) };
+        return { ...rest, rows };
       }),
       answerTo(objectsCall, async (parameters) => {
         const { revision, schema, start, limit } = parameters.data;
-        const objects = heldBlobs.rowsOf(new SchemaObject(await readObject(schema)));
+        const objects = heldBlobs.rowsOf(new SchemaObject(await parameters.readLinkedObject(schema.link)));
         return linkPageOf(
           await snapshotAt(revision),
           objects.linkRows(),
@@ -189,17 +187,17 @@ export class Runtime {
         return linkPageOf(await snapshotAt(revision), rows, ascending("source"), ({ source }) => source, start, limit);
       }),
       answerTo(actionsCall, async () => ({
-        actions: actions.map((action) => Reference.fromBlob(describeAction(action))),
+        actions: actions.map((action) => describeAction(action)),
       })),
       answerTo(performCall, async (parameters) => {
-        const requestObject = await readObject(parameters.data.request);
+        const requestObject = await parameters.readLinkedObject(parameters.data.request.link);
         const action = actionsByRequestSchema.get(requestObject.type);
         if (action === undefined) throw new Error(`no action takes a request written to ${requestObject.type}`);
         const { result, commits } = await action.perform(tasks, requestObject);
         const held = await store.snapshot();
         // why: one at a time, so that no read goes on once one has failed and this has answered.
         const committedBlobs = await Array.fromAsync(commits, (link) => held.readBlob(link));
-        return { result: Reference.fromBlob(result), commits: committedBlobs.map((blob) => Reference.fromBlob(blob)) };
+        return { result, commits: committedBlobs };
       }),
     ];
   }

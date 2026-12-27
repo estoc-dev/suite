@@ -1,6 +1,6 @@
 import { type SignedIdentity, signatureSchema } from "@estoc/identity";
 import { type Inbox, MailboxKey, mailboxSchema, type Options, Post } from "@estoc/mailbox";
-import { DataObject, encodeObject, type Link, objectFitting, Reference, type TaggedObject } from "@estoc/object";
+import { DataObject, encodeObject, type Link, objectFitting, type TaggedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { Tasks } from "@estoc/task";
@@ -59,9 +59,9 @@ export class Correspondents {
     const inbox = await new Post(tasks, environment).openInbox(await MailboxKey.generate(), queue.transport);
     const mailbox = new DataObject(await readHeldObject(queryable, inbox.mailbox), mailboxSchema);
     const request = encodeObject(makeCard.requestSchema, {
-      actor: Reference.fromBlob(signedIdentity.object),
+      actor: signedIdentity.object,
       name,
-      mailbox: Reference.fromBlob(mailbox),
+      mailbox,
     });
     const written = (await makeCard.perform(tasks, request)).result.data.card;
     const card = new DataObject(await readHeldObject(queryable, written.link), signatureSchema);
@@ -71,7 +71,7 @@ export class Correspondents {
 
 export async function recordCardOf({ card }: Correspondent, at: Correspondent): Promise<void> {
   await receiveObject(at.tasks, card);
-  await recordCard.perform(at.tasks, encodeObject(recordCard.requestSchema, { card: Reference.fromBlob(card) }));
+  await recordCard.perform(at.tasks, encodeObject(recordCard.requestSchema, { card }));
 }
 
 export async function writeNote({ queryable }: Correspondent, text: string) {
@@ -80,17 +80,24 @@ export async function writeNote({ queryable }: Correspondent, text: string) {
   return note;
 }
 
+export const writeRequestDataOf = (from: Correspondent, to: Correspondent, body: TaggedObject) => ({
+  actor: from.signedIdentity.object,
+  to: to.signedIdentity.identity.root.object,
+  body,
+});
+
 export const writeRequestOf = (from: Correspondent, to: Correspondent, body: TaggedObject) =>
-  encodeObject(writeMessage.requestSchema, {
-    actor: Reference.fromBlob(from.signedIdentity.object),
-    to: Reference.fromBlob(to.signedIdentity.identity.root.object),
-    body: Reference.fromBlob(body),
-  });
+  encodeObject(writeMessage.requestSchema, writeRequestDataOf(from, to, body));
+
+export async function writeMessageFrom(from: Correspondent, to: Correspondent, body: TaggedObject) {
+  const { result } = await writeMessage.perform(from.tasks, writeRequestOf(from, to, body));
+  return { message: await result.readLinkedBlob(result.data.message.link) };
+}
 
 export async function writeAndSend(from: Correspondent, to: Correspondent, body: TaggedObject) {
-  const { result } = await writeMessage.perform(from.tasks, writeRequestOf(from, to, body));
-  await sendMessage.boundTo(from.environment).perform(from.tasks, encodeObject(sendMessage.requestSchema, result.data));
-  return result.data;
+  const written = await writeMessageFrom(from, to, body);
+  await sendMessage.boundTo(from.environment).perform(from.tasks, encodeObject(sendMessage.requestSchema, written));
+  return written;
 }
 
 export async function say(from: Correspondent, to: Correspondent, text: string): Promise<void> {

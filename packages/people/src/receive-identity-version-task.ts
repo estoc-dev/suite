@@ -1,6 +1,5 @@
 import type { Bundle } from "@estoc/bundle";
 import { identityKit } from "@estoc/identity";
-import { readObject } from "@estoc/object";
 import { type Reading, ReceiveBundleTask, type Task, type TaskOutcome } from "@estoc/task";
 
 /**
@@ -17,7 +16,7 @@ export class ReceiveIdentityVersionTask implements Task<void> {
 
   async outcomeAt(reading: Reading): Promise<TaskOutcome<void>> {
     const { output: inbound, batch } = await new ReceiveBundleTask(this.#bundle).outcomeAt(reading);
-    await identityKit.signedIdentities.read(await readObject(inbound.data.bundle));
+    await identityKit.signedIdentities.read(await inbound.readLinkedObject(inbound.data.bundle.link));
     return { output: undefined, batch };
   }
 }

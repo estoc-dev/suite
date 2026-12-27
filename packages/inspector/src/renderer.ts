@@ -4,8 +4,8 @@ import {
   type Implementation,
   Implementations,
   type Link,
+  type LinkValue,
   MisfitObject,
-  type Reference,
   type SchemaObject,
 } from "@estoc/object";
 import type { ReactNode } from "react";
@@ -17,7 +17,7 @@ export interface Embedding {
   readonly rendering: PromiseSettledResult<Rendering>;
 }
 
-export type Embed = (reference: Reference<unknown>) => Promise<Embedding>;
+export type Embed = (link: LinkValue) => Promise<Embedding>;
 
 export interface Renderer<T, S extends SchemaObject = SchemaObject> {
   readonly name: string;
@@ -59,10 +59,10 @@ export class Renderers {
         renderer,
         schema: renderer.schema,
         read: (object: DataObject) => {
-          const embed: Embed = async (reference) => {
-            const reading = reference.read().then((blob) => this.readRendering(blob));
+          const embed: Embed = async ({ link }) => {
+            const reading = object.readLinkedBlob(link).then((blob) => this.readRendering(blob));
             const [rendering] = await Promise.allSettled([reading]);
-            return { link: reference.link, rendering };
+            return { link, rendering };
           };
           return renderer.read(object, embed);
         },

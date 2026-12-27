@@ -13,8 +13,11 @@ export async function makeCardAtCarrier(
   carrierOrigin: string,
   name: string,
 ): Promise<void> {
-  const { mailboxOffer } = (await source.perform(fetchMailboxOffer, { origin: carrierOrigin })).result.data;
-  const { mailbox } = (await source.perform(openInbox, { offer: mailboxOffer })).result.data;
-  const actor = (await source.perform(createIdentity, { scheme: ed25519.name })).result.data.signedIdentity;
+  const fetched = (await source.perform(fetchMailboxOffer, { origin: carrierOrigin })).result;
+  const offer = await fetched.readLinkedBlob(fetched.data.mailboxOffer.link);
+  const opened = (await source.perform(openInbox, { offer })).result;
+  const mailbox = await opened.readLinkedBlob(opened.data.mailbox.link);
+  const created = (await source.perform(createIdentity, { scheme: ed25519.name })).result;
+  const actor = await created.readLinkedBlob(created.data.signedIdentity.link);
   await source.perform(makeCard, { actor, name, mailbox });
 }

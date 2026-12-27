@@ -2,7 +2,6 @@ import type { Client } from "@estoc/app";
 import type { ChatMessageData } from "@estoc/chat";
 import { chatMessagesList, contactsList, givenCardsList, writtenCardsList } from "@estoc/chat/app";
 import type { GivenCardData, RecordedContactData, WrittenCardData } from "@estoc/correspondence";
-import { readObject } from "@estoc/object";
 
 export interface WrittenCard extends WrittenCardData {
   readonly file: Uint8Array;
@@ -30,7 +29,7 @@ export async function readChat(source: Pick<Client, "snapshot" | "bundleFileOf">
         ? undefined
         : {
             ...writtenCard.data,
-            file: await source.bundleFileOf(await readObject(writtenCard.data.card)),
+            file: await source.bundleFileOf(await writtenCard.readLinkedObject(writtenCard.data.card.link)),
           },
     contacts: contacts.rows.map(({ data }) => data),
     givenCards: givenCards.rows.map(({ data }) => data),

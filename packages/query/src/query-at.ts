@@ -1,10 +1,10 @@
 import {
+  type Blob,
   DataObject,
   type Implementation,
   Implementations,
   type Link,
-  Reference,
-  readObject,
+  type LinkValue,
   SchemaObject,
   schemaRoot,
   TaggedObject,
@@ -97,37 +97,32 @@ export function readQuery(object: TaggedObject): Promise<Query> {
   return implementationsOfQueries().read(object);
 }
 
-export async function queryAt(reference: Reference<unknown>): Promise<Query> {
-  return readQuery(await readObject(reference));
+export async function queryAt(object: TaggedObject, { link }: LinkValue): Promise<Query> {
+  return readQuery(await object.readLinkedObject(link));
 }
 
-export async function rowQueryAt(reference: Reference<unknown>): Promise<RowQuery<SchemaObject>> {
-  const query = await queryAt(reference);
+export async function rowQueryAt(object: TaggedObject, link: LinkValue): Promise<RowQuery<SchemaObject>> {
+  const query = await queryAt(object, link);
   requireRowQuery(query);
   return query;
 }
 
-export async function groupingAt(reference: Reference<unknown>): Promise<Grouping> {
-  return RowsGroupedBy.read(await objectAt(reference, RowsGroupedBy.schema));
+export async function groupingAt(object: TaggedObject, link: LinkValue): Promise<Grouping> {
+  return RowsGroupedBy.read(await objectAt(object, link, RowsGroupedBy.schema));
 }
 
-export async function functionAt(reference: Reference<unknown>): Promise<MemberFunction> {
-  return implementationsOfFunctions().read(await readObject(reference));
+export async function functionAt(object: TaggedObject, { link }: LinkValue): Promise<MemberFunction> {
+  return implementationsOfFunctions().read(await object.readLinkedObject(link));
 }
 
-export async function schemaAt(reference: Reference<unknown>): Promise<SchemaObject> {
-  const object = await reference.read();
-  if (!(object instanceof TaggedObject) || object.type !== schemaRoot.link)
-    throw refusalOf(reference.link, "schema of rows");
-  return new SchemaObject(object);
+export async function schemaAt(object: TaggedObject, { link }: LinkValue): Promise<SchemaObject> {
+  const schema = await object.readLinkedBlob(link);
+  if (!(schema instanceof TaggedObject) || schema.type !== schemaRoot.link) throw refusalOf(link, "schema of rows");
+  return new SchemaObject(schema);
 }
 
-export function readMemberType(memberType: TaggedObject): Promise<MemberType> {
-  return memberTypeAt(Reference.fromBlob(memberType));
-}
-
-export async function memberTypeAt(reference: Reference<unknown>): Promise<MemberType> {
-  const told = await variantAt(reference, memberTypeSchemas);
+export async function readMemberType(memberType: Blob): Promise<MemberType> {
+  const told = readVariant(memberType, memberTypeSchemas);
   switch (told.of) {
     case "blob":
       return blobType;
@@ -135,46 +130,53 @@ export async function memberTypeAt(reference: Reference<unknown>): Promise<Membe
       return objectType;
     case "row": {
       const { rowSchema, links } = told.object.data;
-      const linkedTypes = await Array.fromAsync(links, async (linkedType) => {
-        const { data } = await objectAt(linkedType, linkedTypeSchema);
-        return [data.field, await memberTypeAt(data.type)] as const;
+      const linkedTypes = await Array.fromAsync(links, async (link) => {
+        const linkedType = await objectAt(told.object, link, linkedTypeSchema);
+        return [linkedType.data.field, await memberTypeAt(linkedType, linkedType.data.type)] as const;
       });
-      const memberType = new RowType(await schemaAt(rowSchema), linkedTypes);
+      const rowType = new RowType(await schemaAt(told.object, rowSchema), linkedTypes);
       // why: a type is written as one object, so one written otherwise is not read as the type that it would
       // be written as here, which is of another link.
-      if (memberType.object.link !== reference.link)
+      if (rowType.object.link !== memberType.link)
         throw new Error(
-          `a query is declared with a link to ${reference.link}, which leads to a type of rows that is written again as ${memberType.object.link}, so it is not written as a type is`,
+          `a query is declared with a link to ${memberType.link}, which leads to a type of rows that is written again as ${rowType.object.link}, so it is not written as a type is`,
         );
-      return memberType;
+      return rowType;
     }
   }
 }
 
-export async function variantAt<S extends SchemasByName>(
-  reference: Reference<unknown>,
-  schemas: S,
-): Promise<VariantOf<S>> {
-  const object = await reference.read();
+export async function memberTypeAt(object: TaggedObject, { link }: LinkValue): Promise<MemberType> {
+  return readMemberType(await object.readLinkedBlob(link));
+}
+
+function readVariant<S extends SchemasByName>(blob: Blob, schemas: S): VariantOf<S> {
   const schemaEntry =
-    object instanceof TaggedObject
-      ? Object.entries(schemas).find(([, schema]) => schema.link === object.type)
-      : undefined;
-  if (!(object instanceof TaggedObject) || schemaEntry === undefined)
+    blob instanceof TaggedObject ? Object.entries(schemas).find(([, schema]) => schema.link === blob.type) : undefined;
+  if (!(blob instanceof TaggedObject) || schemaEntry === undefined)
     throw refusalOf(
-      reference.link,
+      blob.link,
       `object of ${Object.values(schemas)
         .map(({ title }) => title)
         .join(", ")}`,
     );
   const [of, schema] = schemaEntry;
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: the name and the schema found are one entry of the schemas, which the compiler does not tie together.
-  return { of, object: new DataObject(object, schema) } as VariantOf<S>;
+  return { of, object: new DataObject(blob, schema) } as VariantOf<S>;
+}
+
+export async function variantAt<S extends SchemasByName>(
+  object: TaggedObject,
+  { link }: LinkValue,
+  schemas: S,
+): Promise<VariantOf<S>> {
+  return readVariant(await object.readLinkedBlob(link), schemas);
 }
 
 export async function objectAt<S extends SchemaObject>(
-  reference: Reference<unknown>,
+  object: TaggedObject,
+  link: LinkValue,
   schema: S,
 ): Promise<DataObject<S>> {
-  return (await variantAt(reference, { schema })).object;
+  return (await variantAt(object, link, { schema })).object;
 }

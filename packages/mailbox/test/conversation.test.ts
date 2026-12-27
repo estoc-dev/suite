@@ -29,12 +29,22 @@ const deliveriesOfStatement = new NamedFunction(crypto.randomUUID(), "deliveries
   // why: what was handed over out of band came in at no mailbox, and gives no row.
   if (inbound?.data.via !== undefined) {
     const { via, at, bundle } = inbound.data;
-    yield { direction: "inbound", mailbox: via, at, bundle };
+    yield {
+      direction: "inbound",
+      mailbox: await inbound.readLinkedBlob(via.link),
+      at,
+      bundle: await inbound.readLinkedBlob(bundle.link),
+    };
   }
   const outbound = objectFitting(object, outboundSchema);
   if (outbound !== undefined) {
     const { mailbox, at, bundle } = outbound.data;
-    yield { direction: "outbound", mailbox, at, bundle };
+    yield {
+      direction: "outbound",
+      mailbox: await outbound.readLinkedBlob(mailbox.link),
+      at,
+      bundle: await outbound.readLinkedBlob(bundle.link),
+    };
   }
 });
 const deliveries = statements.rowsOfFunction(deliveriesOfStatement);

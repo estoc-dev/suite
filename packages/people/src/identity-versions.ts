@@ -1,5 +1,5 @@
 import { identityKit, type SignedIdentity } from "@estoc/identity";
-import { type DataOf, type Link, objectFitting, Reference, readObject } from "@estoc/object";
+import { type DataOf, type DataWithTargetsOf, type Link, objectFitting } from "@estoc/object";
 import { descending, heldBlobs, NamedFunction, type Query, type RowQuery } from "@estoc/query";
 import { link, schema, unixMilliseconds } from "@estoc/schema";
 import type { Reading } from "@estoc/task";
@@ -53,12 +53,15 @@ export const currentIdentityVersions: RowQuery<typeof identityVersionSchema> = i
       .collectionLinkedAt("row", versions.memberType),
   );
 
-export function identityVersionOf({ identity, object }: SignedIdentity): IdentityVersionData {
+export function identityVersionOf({
+  identity,
+  object,
+}: SignedIdentity): DataWithTargetsOf<typeof identityVersionSchema> {
   return {
-    identifier: Reference.fromBlob(identity.root.object),
+    identifier: identity.root.object,
     at: identity.at,
-    signedIdentity: Reference.fromBlob(object),
-    identity: Reference.fromBlob(identity.object),
+    signedIdentity: object,
+    identity: identity.object,
   };
 }
 
@@ -68,7 +71,7 @@ export function peopleIn(reading: Reading): People {
     if (current === undefined) return undefined;
     return {
       identifier,
-      current: async () => signedIdentities.read(await readObject(current.data.signedIdentity)),
+      current: async () => signedIdentities.read(await current.readLinkedObject(current.data.signedIdentity.link)),
       hasSigned: (signature) => signature.signedIdentity.identity.identifier === identifier,
     };
   };

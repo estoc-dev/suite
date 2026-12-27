@@ -5,9 +5,9 @@ import {
   ExtendedScope,
   emptyScope,
   encodeObject,
+  LinkValue,
   ObjectValue,
   objectFormat,
-  Reference,
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
@@ -23,8 +23,8 @@ const noteSchema = schema("Note", { text: string() });
 const note = encodeObject(noteSchema, { text: "signed" });
 const signer = encodeObject(noteSchema, { text: "signer" });
 const signature = encodeObject(signatureSchema, {
-  signedIdentity: Reference.fromBlob(signer),
-  object: Reference.fromBlob(note),
+  signedIdentity: signer,
+  object: note,
   signature: new Uint8Array(64),
 });
 async function queryableHolding(): Promise<Queryable> {
@@ -39,7 +39,7 @@ describe("the recorded signatures", () => {
     await queryable.store.commit({ roots: writtenObjectsOf([signature], 1) });
     await queryable.store.commit({ roots: writtenObjectsOf([signature], 2) });
     expect(await dataIn(queryable, recordedSignatures)).toEqual([
-      { object: Reference.fromBlob(note), signature: Reference.fromBlob(signature) },
+      { object: new LinkValue(note.link), signature: new LinkValue(signature.link) },
     ]);
   });
 

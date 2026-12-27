@@ -5,13 +5,12 @@ import {
   type FieldValuesOf,
   itemsOf,
   type LinkItem,
+  type LinkValue,
   memberOf,
-  type Reference,
   type SchemaObject,
 } from "@estoc/object";
 import { type IntegerItem, integer, link, schema, string } from "@estoc/schema";
 import { CollectionNode } from "./collection-node.ts";
-import { linkTo } from "./links.ts";
 import { type MemberType, RowType } from "./member-type.ts";
 import { RowQuery } from "./queries.ts";
 import { rowQueryAt } from "./query-at.ts";
@@ -45,7 +44,7 @@ class RowsUnnestedAt<S extends SchemaObject = SchemaObject> extends CollectionNo
 
   static async read(object: RowsUnnestedAt["object"]): Promise<RowQuery<UnnestedRowSchema>> {
     const { data } = object;
-    return new RowQuery(new RowsUnnestedAt(await rowQueryAt(data.rows), data.field), unnestedRowSchema());
+    return new RowQuery(new RowsUnnestedAt(await rowQueryAt(object, data.rows), data.field), unnestedRowSchema());
   }
 
   readonly of = "rowsUnnestedAt";
@@ -63,7 +62,7 @@ class RowsUnnestedAt<S extends SchemaObject = SchemaObject> extends CollectionNo
       ["row", rows.node.memberType],
       ["item", rows.node.memberType.typeLinkedAt(field)],
     ]);
-    this.object = encodeObject(RowsUnnestedAt.schema, { rows: linkTo(rows.node.object), field });
+    this.object = encodeObject(RowsUnnestedAt.schema, { rows: rows.node.object, field });
   }
 
   collectionLinkedAt(field: string): RowQuery<S> | undefined {
@@ -73,7 +72,7 @@ class RowsUnnestedAt<S extends SchemaObject = SchemaObject> extends CollectionNo
 
 export { RowsUnnestedAt };
 
-export type LinkedByItemsAt<F extends FieldValues, N extends keyof F> = F[N] extends readonly Reference<infer T>[]
+export type LinkedByItemsAt<F extends FieldValues, N extends keyof F> = F[N] extends readonly LinkValue<infer T>[]
   ? T
   : unknown;
 

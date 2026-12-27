@@ -1,9 +1,10 @@
 import {
   DataObject,
   type DataOf,
+  type DataWithTargetsOf,
   encodeObject,
   type Link,
-  Reference,
+  LinkValue,
   type SchemaObject,
   type Value,
 } from "@estoc/object";
@@ -17,19 +18,19 @@ export interface ActionOutcome<R extends SchemaObject> {
 type Run<Q extends SchemaObject, R extends SchemaObject> = (
   request: DataOf<Q>,
   tasks: Tasks,
-) => DataOf<R> | Promise<DataOf<R>>;
+) => DataWithTargetsOf<R> | Promise<DataWithTargetsOf<R>>;
 
 type RunInEnvironment<Q extends SchemaObject, R extends SchemaObject, E extends object> = (
   request: DataOf<Q>,
   tasks: Tasks,
   environment: E,
-) => DataOf<R> | Promise<DataOf<R>>;
+) => DataWithTargetsOf<R> | Promise<DataWithTargetsOf<R>>;
 
 /** why: the schema of a request does not say what its links are to; there a link is to anything. */
 type TargetSchemas<Q extends SchemaObject> = {
   readonly [K in keyof DataOf<Q>]?: Exclude<DataOf<Q>[K], undefined> extends
-    | Reference<DataObject<infer S extends SchemaObject>>
-    | readonly Reference<DataObject<infer S extends SchemaObject>>[]
+    | LinkValue<DataObject<infer S extends SchemaObject>>
+    | readonly LinkValue<DataObject<infer S extends SchemaObject>>[]
     ? S
     : never;
 };
@@ -59,7 +60,7 @@ export class Action<Q extends SchemaObject, R extends SchemaObject> {
       for (const link of linksAt(request.data[field])) new DataObject(await reading.readObject(link), schema);
     }
     const notingTasks = new NotingTasks(tasks);
-    let data: DataOf<R>;
+    let data: DataWithTargetsOf<R>;
     let commits: readonly Link<unknown>[];
     try {
       data = await this.#run(request.data, notingTasks);
@@ -106,7 +107,7 @@ export class UnboundAction<Q extends SchemaObject, R extends SchemaObject, E ext
 export function actionOver<Q extends SchemaObject, R extends SchemaObject>(
   requestSchema: Q,
   resultSchema: R,
-  run: (request: DataOf<Q>, tasks: Tasks) => NoInfer<DataOf<R>> | Promise<NoInfer<DataOf<R>>>,
+  run: (request: DataOf<Q>, tasks: Tasks) => NoInfer<DataWithTargetsOf<R>> | Promise<NoInfer<DataWithTargetsOf<R>>>,
 ): Action<Q, R> {
   return new Action(requestSchema, resultSchema, run);
 }
@@ -114,14 +115,18 @@ export function actionOver<Q extends SchemaObject, R extends SchemaObject>(
 export function unboundActionOver<Q extends SchemaObject, R extends SchemaObject, E extends object>(
   requestSchema: Q,
   resultSchema: R,
-  run: (request: DataOf<Q>, tasks: Tasks, environment: E) => NoInfer<DataOf<R>> | Promise<NoInfer<DataOf<R>>>,
+  run: (
+    request: DataOf<Q>,
+    tasks: Tasks,
+    environment: E,
+  ) => NoInfer<DataWithTargetsOf<R>> | Promise<NoInfer<DataWithTargetsOf<R>>>,
 ): UnboundAction<Q, R, E> {
   return new UnboundAction(requestSchema, resultSchema, run);
 }
 
 function linksAt(value: Value | undefined): Link<unknown>[] {
   const values = Array.isArray(value) ? value : [value];
-  return values.filter((each) => each instanceof Reference).map(({ link }) => link);
+  return values.filter((each) => each instanceof LinkValue).map(({ link }) => link);
 }
 
 class NotingTasks implements Tasks {

@@ -1,7 +1,6 @@
 import { assert, describe, expect, it } from "vitest";
 import {
   AbsentLinkedBlob,
-  BareLink,
   type Blob,
   DecodedObject,
   decodeBlob,
@@ -9,9 +8,10 @@ import {
   emptyScope,
   encodeSchema,
   type Link,
+  LinkValue,
   ObjectValue,
   objectFormat,
-  Reference,
+  readObject,
   Scope,
   schemaRoot,
   TaggedObject,
@@ -23,7 +23,7 @@ const sameBytes = decodeBlob(blob.bytes);
 
 const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
 const pointerTo = (link: Link<unknown>) =>
-  new DecodedObject(objectFormat.encode(new ObjectValue(pointer.link, { to: new BareLink(link) })));
+  new DecodedObject(objectFormat.encode(new ObjectValue(pointer.link, { to: new LinkValue(link) })));
 const inner = pointerTo(blob.link);
 const outer = pointerTo(inner.link);
 
@@ -35,12 +35,6 @@ function scopeTellingReads(blobs: readonly Blob[]) {
     return held.get(link);
   });
   return { scope, linksRead };
-}
-
-async function readObjectAt(link: Link<unknown>, scope: Scope): Promise<TaggedObject> {
-  const read = await new Reference(link, scope).read();
-  assert.instanceOf(read, TaggedObject);
-  return read;
 }
 
 describe("the blob at a link", () => {
@@ -70,7 +64,7 @@ describe("a scope read extended with blobs", () => {
   it("gives the blobs, whose objects read what they link to of the scope as well", async () => {
     const lower = await emptyScope.readExtended([inner, blob, pointer, schemaRoot]);
     const extended = await lower.readExtended([outer]);
-    const innerRead = await (await readObjectAt(outer.link, extended)).readLinkedBlob(inner.link);
+    const innerRead = await (await readObject(outer.link, extended)).readLinkedBlob(inner.link);
     assert.instanceOf(innerRead, TaggedObject);
     expect(await innerRead.readLinkedBlob(blob.link)).toBe(blob);
   });
@@ -112,7 +106,7 @@ describe("a scope read extended with blobs", () => {
     const middle = await lowest.readExtended([inner]);
     const outermost = pointerTo(outer.link);
     const highest = await middle.readExtended([outermost, outer]);
-    const outerRead = await (await readObjectAt(outermost.link, highest)).readLinkedBlob(outer.link);
+    const outerRead = await (await readObject(outermost.link, highest)).readLinkedBlob(outer.link);
     assert.instanceOf(outerRead, TaggedObject);
     const innerRead = await outerRead.readLinkedBlob(inner.link);
     assert.instanceOf(innerRead, TaggedObject);

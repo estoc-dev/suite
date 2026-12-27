@@ -1,13 +1,4 @@
-import {
-  DataObject,
-  type DataOf,
-  encodeObject,
-  type Implementation,
-  Model,
-  Reference,
-  readObject,
-  type TaggedObject,
-} from "@estoc/object";
+import { DataObject, type DataOf, encodeObject, type Implementation, Model, type TaggedObject } from "@estoc/object";
 import { bytes, link, schema } from "@estoc/schema";
 import type { Identities, Identity } from "./identity.ts";
 import { isSameKey, verify } from "./key/interface.ts";
@@ -54,9 +45,11 @@ export class SignedIdentities {
   }
 
   async verify(object: DataObject<typeof signedIdentitySchema>): Promise<SignedIdentity> {
-    const identity = new DataObject(await readObject(object.data.identity), this.#identities.schema);
+    const identity = new DataObject(await object.readLinkedObject(object.data.identity.link), this.#identities.schema);
     const prior =
-      identity.data.prior === undefined ? undefined : await this.read(await readObject(identity.data.prior));
+      identity.data.prior === undefined
+        ? undefined
+        : await this.read(await identity.readLinkedObject(identity.data.prior.link));
     return new SignedIdentity(object, await this.#identities.read(identity, prior));
   }
 
@@ -69,7 +62,7 @@ export class SignedIdentities {
       throw new Error(`the signer's key is not the root of ${identity.link}`);
     }
     const signature = await root.sign(SigningText.fromIdentity(identity.link));
-    const data = { identity: Reference.fromBlob(identity.object), signature };
+    const data = { identity: identity.object, signature };
     return new SignedIdentity(encodeObject(this.schema, data), identity);
   }
 }

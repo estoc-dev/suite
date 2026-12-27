@@ -1,4 +1,4 @@
-import { BareLink, DataObject, decodeBlob, encodeObject, Reference } from "@estoc/object";
+import { DataObject, decodeBlob, encodeObject, LinkValue } from "@estoc/object";
 import { array, boolean, integer, link, optional, schema, set, string } from "@estoc/schema";
 import { assert, describe, expect, it, vi } from "vitest";
 import { ActionForms, fieldsTaking, readActionForms, readRequestOf } from "../src/action-page.ts";
@@ -122,15 +122,15 @@ describe("the request of a form", () => {
       await dataOf(greet, { words: " good day ", to: ` ${entry.link}\n`, others: `${other}\n  ${entry.link} ` }),
     ).toEqual({
       words: " good day ",
-      to: Reference.fromBlob(entry),
-      others: [Reference.fromBlob(otherBlob), Reference.fromBlob(entry)],
+      to: new LinkValue(entry.link),
+      others: [new LinkValue(other), new LinkValue(entry.link)],
     });
   });
 
   it("leaves out an optional field that nothing is typed for, and holds no link where none is", async () => {
     expect(await dataOf(greet, { words: "", to: entry.link, note: " ", others: "\n" })).toEqual({
       words: "",
-      to: Reference.fromBlob(entry),
+      to: new LinkValue(entry.link),
       others: [],
     });
   });
@@ -141,7 +141,7 @@ describe("the request of a form", () => {
     assert.exists(first);
     assert.exists(second);
     expect(await dataOf(gather, { all: `${second} ${first}\n${second}` })).toEqual({
-      all: [new BareLink(first), new BareLink(second)],
+      all: [new LinkValue(first), new LinkValue(second)],
     });
   });
 

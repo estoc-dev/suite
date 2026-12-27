@@ -1,4 +1,4 @@
-import { DataObject, encodeObject, objectFitting, Reference } from "@estoc/object";
+import { DataObject, encodeObject, objectFitting, type SchemaObject } from "@estoc/object";
 import { QueryableSnapshot } from "@estoc/query";
 import { earliestArrivals, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
@@ -20,11 +20,8 @@ import {
 const aliceKey = secretKey(1);
 const alice = await publish(aliceKey.signer, { at: 0 });
 const mailbox = mailboxNamed("alice");
-const request = encodeObject(makeCard.requestSchema, {
-  actor: Reference.fromBlob(alice.object),
-  name: "Alice",
-  mailbox: Reference.fromBlob(mailbox),
-});
+const requestData = { actor: alice.object, name: "Alice", mailbox };
+const request = encodeObject(makeCard.requestSchema, requestData);
 
 async function aliceQueryable(...held: readonly HeldObject[]) {
   const queryable = await queryableHolding(alice, ...held);
@@ -84,13 +81,17 @@ describe("Make Card", () => {
   });
 
   it.each([
-    ["actor", { actor: Reference.fromBlob(mailbox) }],
-    ["mailbox", { mailbox: Reference.fromBlob(alice.object) }],
+    ["actor", { actor: mailbox }],
+    ["mailbox", { mailbox: alice.object }],
   ])("fails for a link under %s to an object of another schema, and writes nothing", async (_, misfit) => {
     const queryable = await aliceQueryable(mailbox);
     const revision = await revisionOf(queryable);
     const { requestSchema } = makeCard;
-    const misfitRequest = encodeObject(requestSchema, requestSchema.validate({ ...request.data, ...misfit }));
+    // why: written as an object of any fields, as the compiler refuses a request that links to another schema.
+    const misfitRequest = new DataObject(
+      encodeObject<SchemaObject>(requestSchema, { ...requestData, ...misfit }),
+      requestSchema,
+    );
     await expect(makeCard.perform(tasksOver(queryable), misfitRequest)).rejects.toThrow("the object is written to");
     expect(await revisionOf(queryable)).toBe(revision);
   });

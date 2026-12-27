@@ -9,9 +9,9 @@ import {
   emptyScope,
   encodeObject,
   type Link,
+  LinkValue,
   ObjectValue,
   objectFormat,
-  Reference,
   SchemaObject,
   schemaRoot,
   TaggedObject,
@@ -90,7 +90,7 @@ describe("the view of a rendering", () => {
     const other = decodeBlob(Uint8Array.of(1));
     const view = await viewOfObject(
       albumSchema,
-      { cover: Reference.fromBlob(photo), more: [Reference.fromBlob(other)] },
+      { cover: new LinkValue(photo.link), more: [new LinkValue(other.link)] },
       photo,
       other,
     );
@@ -236,7 +236,7 @@ describe("the view of a rendering", () => {
   it("says above its fields why the page could not read the object", async () => {
     const view = await viewOfObject(
       signatureSchema,
-      { signedIdentity: Reference.fromBlob(photo), object: Reference.fromBlob(photo), signature: new Uint8Array(64) },
+      { signedIdentity: new LinkValue(photo.link), object: new LinkValue(photo.link), signature: new Uint8Array(64) },
       photo,
     );
     expect(textsOf(view, ".reading p")).toEqual([

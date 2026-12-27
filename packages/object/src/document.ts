@@ -1,13 +1,14 @@
 import type { Problem } from "./problem.ts";
 import type { SetValue } from "./set.ts";
 import { encodedOrderOf } from "./set.ts";
+import type { BlobAt } from "./tagged-object.ts";
 import {
   hasLoneSurrogate,
   isInteger,
   isValueList,
   isValueMap,
+  LinkValue,
   memberOf,
-  Reference,
   type Value,
   type ValueMap,
 } from "./value.ts";
@@ -56,19 +57,30 @@ type ValuesOfItems = {
   readonly boolean: boolean;
 };
 
-type ValueOfItem<I> = I extends { readonly type: infer K }
+/**
+ * why: a link field is read as the link alone and written of the blob that it links to, so that an object is
+ * written only of blobs at hand, and its scope gives each of them.
+ */
+type LinkForms<T> = {
+  readonly read: LinkValue<T>;
+  readonly written: BlobAt<T>;
+};
+
+export type LinkForm = keyof LinkForms<unknown>;
+
+type ValueOfItem<I, L extends LinkForm> = I extends { readonly type: infer K }
   ? K extends keyof ValuesOfItems
     ? ValuesOfItems[K]
     : K extends "link"
-      ? Reference<I extends { readonly [target]: infer T } ? T : unknown>
+      ? LinkForms<I extends { readonly [target]: infer T } ? T : unknown>[L]
       : never
   : never;
 
-type HeldFieldValue<F> = F extends { readonly type: infer K; readonly items: infer I }
+type HeldFieldValue<F, L extends LinkForm = "read"> = F extends { readonly type: infer K; readonly items: infer I }
   ? K extends "set"
-    ? SetValue<ValueOfItem<I>>
-    : readonly ValueOfItem<I>[]
-  : ValueOfItem<F>;
+    ? SetValue<ValueOfItem<I, L>>
+    : readonly ValueOfItem<I, L>[]
+  : ValueOfItem<F, L>;
 
 /**
  * - why: a field whose type does not say that it is held counts as one that may be left out, as a field read of a
@@ -95,10 +107,10 @@ type OptionalIn<F> = string extends keyof F
   ? never
   : { [N in keyof F]: undefined extends FieldValue<F[N]> ? N : never }[keyof F];
 
-export type DataOfFields<F extends SchemaDocument["fields"]> = {
-  readonly [N in Exclude<keyof F, OptionalIn<F>>]: HeldFieldValue<F[N]>;
+export type DataOfFields<F extends SchemaDocument["fields"], L extends LinkForm = "read"> = {
+  readonly [N in Exclude<keyof F, OptionalIn<F>>]: HeldFieldValue<F[N], L>;
 } & {
-  readonly [N in OptionalIn<F>]?: HeldFieldValue<F[N]>;
+  readonly [N in OptionalIn<F>]?: HeldFieldValue<F[N], L>;
 } extends infer D
   ? { readonly [N in keyof D]: D[N] }
   : never;
@@ -135,7 +147,7 @@ export const rootText = "Estoc Schema";
 const messageOf: { readonly [T in Field["type"]]: (value: Value) => string | undefined } = {
   array: (value) => (Array.isArray(value) ? undefined : "not an array"),
   set: (value) => (Array.isArray(value) ? undefined : "not a set"),
-  link: (value) => (value instanceof Reference ? undefined : "not a link"),
+  link: (value) => (value instanceof LinkValue ? undefined : "not a link"),
   bytes: (value) => (value instanceof Uint8Array ? undefined : "not bytes"),
   integer: (value) =>
     isInteger(value)

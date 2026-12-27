@@ -1,12 +1,11 @@
 import { sendMessage } from "@estoc/correspondence";
-import { encodeObject } from "@estoc/object";
 import { QueryableSnapshot } from "@estoc/query";
 import { assert, describe, expect, it } from "vitest";
 import { readHeldObject, receiveWhatWaits, recordCardOf, say } from "../../correspondence/test/correspondents.ts";
 import { messagesIn, receive } from "../../correspondence/test/fixtures.ts";
 import { readRows } from "../../query/test/read-rows.ts";
 import { chatMessages, writeTextMessage } from "../src/index.ts";
-import { chatMessagesIn, chatters, identifierOf, sayText, textRequestOf } from "./chatters.ts";
+import { chatMessagesIn, chatters, identifierOf, sayText, sendRequestOf, textRequestOf } from "./chatters.ts";
 
 async function aliceAndBob(correspondents = chatters()) {
   const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
@@ -41,9 +40,7 @@ describe("the chat messages of a store", () => {
     const { alice, bob, a, b } = await aliceAndBob();
     const { result } = await writeTextMessage.perform(alice.tasks, textRequestOf(alice, bob, "hi Bob"));
     expect(await chatMessagesIn(alice)).toEqual([[a, b, "hi Bob", false]]);
-    await sendMessage
-      .boundTo(alice.environment)
-      .perform(alice.tasks, encodeObject(sendMessage.requestSchema, result.data));
+    await sendMessage.boundTo(alice.environment).perform(alice.tasks, await sendRequestOf(result));
     expect(await chatMessagesIn(alice)).toEqual([[a, b, "hi Bob", true]]);
     const rows = await readRows(
       new QueryableSnapshot(alice.queryable, await alice.queryable.store.snapshot()),

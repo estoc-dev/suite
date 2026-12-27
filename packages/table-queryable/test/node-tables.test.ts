@@ -1,4 +1,4 @@
-import { type DataObject, encodeObject, Reference, type SchemaObject } from "@estoc/object";
+import { type Blob, type DataObject, encodeObject, type SchemaObject } from "@estoc/object";
 import { ascending, committedBlobs, committedRoots, descending, heldBlobs, type RowQuery, roots } from "@estoc/query";
 import { integer, link, schema } from "@estoc/schema";
 import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
@@ -23,8 +23,8 @@ const notes = heldBlobs.rowsOf(note);
 type Note = DataObject<typeof note>;
 
 const thread = schema("Thread", {});
-const [one, other] = [Reference.fromBlob<unknown>(note), Reference.fromBlob<unknown>(thread)] as const;
-const noteIn = (thread: Reference<unknown>, at: number): Note => encodeObject(note, { thread, at });
+const [one, other] = [note, thread] as const;
+const noteIn = (thread: Blob, at: number): Note => encodeObject(note, { thread, at });
 
 const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase()));
 
@@ -124,14 +124,14 @@ describe("the rows read at a snapshot", pastReadingEachQueryAtEachSnapshot, () =
     latestAmongThreads.blobsLinkedAt("row").rowsOf(note),
   ];
   const first = noteIn(one, 1);
-  const inFirst = noteIn(Reference.fromBlob(first), 3);
+  const inFirst = noteIn(first, 3);
   const heldAheadOfRoot = noteIn(other, 9);
   const commits = [
     (store: SqliteStore) => hold(store, first),
     (store: SqliteStore) => hold(store, noteIn(one, 3), noteIn(other, 2)),
     (store: SqliteStore) => hold(store, noteIn(other, 5), noteIn(one, 2), inFirst),
-    (store: SqliteStore) => hold(store, noteIn(Reference.fromBlob(inFirst), 1)),
-    (store: SqliteStore) => hold(store, noteIn(Reference.fromBlob(heldAheadOfRoot), 8)),
+    (store: SqliteStore) => hold(store, noteIn(inFirst, 1)),
+    (store: SqliteStore) => hold(store, noteIn(heldAheadOfRoot, 8)),
     (store: SqliteStore) => hold(store, heldAheadOfRoot),
   ];
 
@@ -300,7 +300,7 @@ describe("the table of rows of committed blobs", () => {
       linksOf(await readRows(queryable.readsAt(snapshot), ofFirstRevisionOrSecond));
     const innerNote = noteIn(one, 1);
 
-    const early = await hold(store, noteIn(Reference.fromBlob(innerNote), 2));
+    const early = await hold(store, noteIn(innerNote, 2));
     const rowsRead = await rowsAt(early);
     expect(rowsRead).toEqual(linksOf(await readRows(queryable.readsAt(early), committedBlobs)));
 
@@ -320,7 +320,7 @@ describe("the table of rows that are each given of one root", () => {
     const queryable = new TableQueryable(store, memoryDatabase());
     const rowsAt = async (snapshot: Snapshot) => linksOf(await readRows(queryable.readsAt(snapshot), rootNotes));
     const innerNote = noteIn(one, 1);
-    const outerNote = noteIn(Reference.fromBlob(innerNote), 2);
+    const outerNote = noteIn(innerNote, 2);
 
     const early = await hold(store, outerNote);
     expect(await rowsAt(early)).toEqual([outerNote.link]);

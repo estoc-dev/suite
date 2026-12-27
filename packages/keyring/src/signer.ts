@@ -1,5 +1,5 @@
 import { identityKit, type Signer } from "@estoc/identity";
-import { type Link, readObject } from "@estoc/object";
+import type { Link } from "@estoc/object";
 import type { Reading } from "@estoc/task";
 import { heldKeys } from "./held-keys.ts";
 
@@ -9,6 +9,7 @@ import { heldKeys } from "./held-keys.ts";
  */
 export async function signerFor(key: Link<unknown>, reading: Reading): Promise<Signer | undefined> {
   const keys = await reading.bind(heldKeys.rowsWhere("key", key)).readRoots();
-  for (const { data } of keys) return (await identityKit.secretKeys.read(await readObject(data.secretKey))).signer;
+  for (const key of keys)
+    return (await identityKit.secretKeys.read(await key.readLinkedObject(key.data.secretKey.link))).signer;
   return undefined;
 }

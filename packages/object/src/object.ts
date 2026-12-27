@@ -1,26 +1,15 @@
 import { DecodedObject } from "./decoded-object.ts";
-import type { Blob, Link } from "./link.ts";
+import { Blob, type Link } from "./link.ts";
 import { objectFormat, readFields } from "./object-format.ts";
 import { describeProblems, type Problem } from "./problem.ts";
-import type { DataOf, Schema, SchemaObject } from "./schema.ts";
-import type { Scope } from "./scope.ts";
-import { refusalOfObjectBytes, scopeHolding, TaggedObject } from "./tagged-object.ts";
-import { collectScopes, ObjectValue, type Reference, type ValueMap } from "./value.ts";
+import type { DataOf, DataWithTargetsOf, Schema, SchemaObject } from "./schema.ts";
+import { checkObject, scopeHolding, TaggedObject } from "./tagged-object.ts";
+import { LinkValue, ObjectValue, type Value, type ValueMap } from "./value.ts";
 import { UnreadableData } from "./value-encoding.ts";
 
-export function fieldsWrittenTo(schema: Schema, object: TaggedObject): ValueMap {
+export function fieldsWrittenTo(schema: Schema, object: DecodedObject): ValueMap {
   if (object.type !== schema.link) throw new Error(`the object is written to ${object.type}, not to ${schema.link}`);
   return readFields(object);
-}
-
-export class MalformedObject {
-  readonly blob: Blob;
-  readonly reason: string;
-
-  constructor(blob: Blob, reason: string) {
-    this.blob = blob;
-    this.reason = reason;
-  }
 }
 
 export class MisfitObject {
@@ -59,16 +48,6 @@ export function misfitOf(
   return problems.length === 0 ? undefined : new MisfitObject(object, schema, data, problems);
 }
 
-export function checkObject(blob: Blob): TaggedObject | MalformedObject {
-  if (blob instanceof TaggedObject) return blob;
-  try {
-    new DecodedObject(blob.bytes);
-  } catch (error) {
-    return new MalformedObject(blob, reasonOf(error));
-  }
-  throw refusalOfObjectBytes(blob);
-}
-
 export class DataObject<S extends SchemaObject = SchemaObject> extends TaggedObject {
   declare readonly link: Link<DataObject<S>>;
   readonly data: DataOf<S>;
@@ -76,26 +55,31 @@ export class DataObject<S extends SchemaObject = SchemaObject> extends TaggedObj
 
   constructor(object: TaggedObject, schema: S) {
     super(object, object.scope.joinedWith(scopeHolding(schema)));
-    this.data = schema.validate(fieldsWrittenTo(schema, this));
+    this.data = schema.readData(this);
     this.schema = schema;
   }
 }
 
-/** must: the scope of each reference in `data` gives the blob at the link of that reference. */
-export function encodeObject<S extends SchemaObject>(schema: S, data: NoInfer<DataOf<S>>): DataObject<S> {
-  const bytes = objectFormat.encode(new ObjectValue(schema.link, data));
-  // why: joined from the last reference, so that the scope of an earlier reference is asked ahead of a later one.
-  const scope = Array.from(collectScopes(data)).reduceRight<Scope>(
-    (lowerScope, upperScope) => lowerScope.joinedWith(upperScope),
-    scopeHolding(schema),
-  );
-  return new DataObject(new TaggedObject(new DecodedObject(bytes), scope), schema);
-}
+type ValueWithTargets = Exclude<Value, readonly Value[] | ValueMap> | Blob | readonly ValueWithTargets[];
 
-export async function readObject(reference: Reference<unknown>): Promise<TaggedObject> {
-  const object = checkObject(await reference.read());
-  if (object instanceof MalformedObject) throw new Error(`${reference.link} is not an object: ${object.reason}`);
-  return object;
+const isList = (value: ValueWithTargets): value is readonly ValueWithTargets[] => Array.isArray(value);
+
+export function encodeObject<S extends SchemaObject>(schema: S, data: NoInfer<DataWithTargetsOf<S>>): DataObject<S> {
+  const targets: Blob[] = [];
+  const valueWrittenOf = (value: ValueWithTargets): Value => {
+    // why: refused here as well as by the type of `data`, which the compiler does not hold a caller to where the
+    // schema is a type parameter of it.
+    if (value instanceof LinkValue) throw new Error(`a link to ${value.link} is given with no blob to write it of`);
+    if (!(value instanceof Blob)) return isList(value) ? value.map(valueWrittenOf) : value;
+    targets.push(value);
+    return new LinkValue(value.link);
+  };
+  const fields = Object.fromEntries(
+    Object.entries<ValueWithTargets>(data).map(([name, value]) => [name, valueWrittenOf(value)]),
+  );
+  const bytes = objectFormat.encode(new ObjectValue(schema.link, fields));
+  const scope = targets.reduce((scope, target) => scope.joinedWith(scopeHolding(target)), scopeHolding(schema));
+  return new DataObject(new TaggedObject(new DecodedObject(bytes), scope), schema);
 }
 
 export function objectNaming<S extends SchemaObject>(blob: Blob, schema: S): DataObject<S> | undefined {

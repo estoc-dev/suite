@@ -1,6 +1,7 @@
-import { decodeBundle, encodeBundle } from "@estoc/bundle";
+import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
 import {
   DataObject,
+  type DataOf,
   emptyScope,
   type Link,
   readReachedBlobs,
@@ -27,13 +28,25 @@ export async function encodeMessage(object: TaggedObject, sharedBlobs: SharedBlo
   return encodeBundle(object.link, blobs);
 }
 
-export async function decodeMessage<F extends SchemaObject>(
-  message: Uint8Array,
-  schema: F,
-  sharedBlobs: SharedBlobs,
-): Promise<DataObject<F>> {
-  // why: read over the schema as well, which this end holds and the other end may leave out. Where the scope
-  // reads a blob by a call, the reply to that call would otherwise ask for its own schema by one more call.
-  const scope = sharedBlobs.scope.joinedWith(scopeHolding(schema));
-  return new DataObject(await decodeBundle(message).readRootOver(scope), schema);
+export class ReceivedMessage<F extends SchemaObject> {
+  readonly #bundle: Bundle;
+  readonly #schema: F;
+  readonly #sharedBlobs: SharedBlobs;
+  // why: read of the root alone, before the blobs that the message leaves out are asked for, so that a message
+  // whose closure this end cannot read still tells which call it is of.
+  readonly data: DataOf<F>;
+
+  constructor(message: Uint8Array, schema: F, sharedBlobs: SharedBlobs) {
+    this.#bundle = decodeBundle(message);
+    this.#schema = schema;
+    this.#sharedBlobs = sharedBlobs;
+    this.data = schema.readData(this.#bundle.root);
+  }
+
+  async readObject(): Promise<DataObject<F>> {
+    // why: read over the schema as well, which this end holds and the other end may leave out. Where the scope
+    // reads a blob by a call, the reply to that call would otherwise ask for its own schema by one more call.
+    const scope = this.#sharedBlobs.scope.joinedWith(scopeHolding(this.#schema));
+    return new DataObject(await this.#bundle.readRootOver(scope), this.#schema);
+  }
 }

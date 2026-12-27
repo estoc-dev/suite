@@ -1,4 +1,4 @@
-import { BareLink, isValueList, type Value } from "@estoc/object";
+import { isValueList, LinkValue, type Value } from "@estoc/object";
 
 const encoder = new TextEncoder();
 
@@ -21,7 +21,7 @@ export function compareValues(one: Value | undefined, other: Value | undefined):
   if (typeof one === "boolean" && typeof other === "boolean") return Number(one) - Number(other);
   if (typeof one === "string" && typeof other === "string")
     return compareSequences(encoder.encode(one), encoder.encode(other), compareNumbers);
-  if (one instanceof BareLink && other instanceof BareLink) return compareValues(one.link, other.link);
+  if (one instanceof LinkValue && other instanceof LinkValue) return compareValues(one.link, other.link);
   if (one instanceof Uint8Array && other instanceof Uint8Array) return compareSequences(one, other, compareNumbers);
   if (isValueList(one) && isValueList(other)) return compareSequences(one, other, compareValues);
   throw new Error("values of two types have no order between them");

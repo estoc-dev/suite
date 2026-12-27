@@ -4,7 +4,6 @@ import {
   decodeBlob,
   encodeObject,
   type Link,
-  Reference,
   type SchemaObject,
   type TaggedObject,
 } from "@estoc/object";
@@ -44,9 +43,8 @@ const pointersInOrder = pointers.orderedBy(ascending("to"));
 
 const [here, there] = [decodeBlob(Uint8Array.of(1)), decodeBlob(Uint8Array.of(2))];
 const inOrder = [here, there, decodeBlob(Uint8Array.of(3))].toSorted((one, other) => (one.link < other.link ? -1 : 1));
-const cardOf = (at: number, to: Blob) =>
-  encodeObject(card, { at, to: Reference.fromBlob(to), others: [Reference.fromBlob(to)] });
-const pointerTo = (to: Blob) => encodeObject(pointer, { to: Reference.fromBlob(to) });
+const cardOf = (at: number, to: Blob) => encodeObject(card, { at, to, others: [to] });
+const pointerTo = (to: Blob) => encodeObject(pointer, { to });
 
 const linksOf = (linked: Iterable<{ readonly link: Link<unknown> }>) => [...linked].map(({ link }) => link).toSorted();
 
@@ -121,7 +119,7 @@ describe.each([
   it("include a filtered-out row when a returned row links to it", async () => {
     const snapshot = await hold(cardOf(1, here));
     const linkRows = heldBlobs.linkRows();
-    const linkRowOfCard = encodeObject(linkSchema(), { link: Reference.fromBlob(cardOf(1, here)) });
+    const linkRowOfCard = encodeObject(linkSchema(), { link: cardOf(1, here) });
     const union = linkRows.union(linkRows.linkRows());
     await expectMissing(union, snapshot, []);
     await expectMissing(union.rowsWhere("link", linkRowOfCard.link), snapshot, [linkRowOfCard]);
@@ -136,18 +134,15 @@ describe.each([
   });
 
   it("are one blob where two queries give it", async () => {
-    const snapshot = await hold(
-      cardOf(1, here),
-      encodeObject(pair, { one: Reference.fromBlob(here), two: Reference.fromBlob(there) }),
-    );
+    const snapshot = await hold(cardOf(1, here), encodeObject(pair, { one: here, two: there }));
     const pointersOfPairs = heldBlobs.rowsOf(pair).rowsTaking(pointer, (taking) => [taking.field("to", "one")]);
     const linkRows = pointers.linkRows().union(pointersOfPairs.linkRows());
     expect(await expectMissing(linkRows, snapshot, [pointerTo(here)])).toHaveLength(1);
   });
 
   it("are the rows of each layer between the rows read and the blobs held", async () => {
-    const ordered = encodeObject(orderedRowSchema(), { index: 0, row: Reference.fromBlob(pointerTo(here)) });
-    const linkRow = encodeObject(linkSchema(), { link: Reference.fromBlob(ordered) });
+    const ordered = encodeObject(orderedRowSchema(), { index: 0, row: pointerTo(here) });
+    const linkRow = encodeObject(linkSchema(), { link: ordered });
     const layers = [linkRow, ordered, pointerTo(here)];
     await expectMissing(pointersInOrder.linkRows().linkRows(), await hold(cardOf(1, here)), layers);
   });
@@ -181,8 +176,8 @@ describe.each([
 
   it("are the rows of each layer also where one of the layers is of rows given of each group", async () => {
     const layersTo = (to: Blob) => {
-      const ordered = encodeObject(orderedRowSchema(), { index: 0, row: Reference.fromBlob(pointerTo(to)) });
-      return [encodeObject(linkSchema(), { link: Reference.fromBlob(ordered) }), ordered, pointerTo(to)];
+      const ordered = encodeObject(orderedRowSchema(), { index: 0, row: pointerTo(to) });
+      return [encodeObject(linkSchema(), { link: ordered }), ordered, pointerTo(to)];
     };
     const linkRows = pointersOfEachTimeAt(0).linkRows().linkRows();
     await expectMissing(linkRows, await hold(cardOf(1, here)), layersTo(here));
@@ -217,10 +212,10 @@ describe.each([
       ]);
 
     const [early, late] = [encodeObject(moment, { at: 1 }), encodeObject(moment, { at: 2 })];
-    const pointerOfEarly = encodeObject(timedPointer, { at: 1, to: Reference.fromBlob(here) });
+    const pointerOfEarly = encodeObject(timedPointer, { at: 1, to: here });
     const rowsExpected = [
-      encodeObject(rowsAtOnce, { one: Reference.fromBlob(early), other: Reference.fromBlob(pointerOfEarly) }),
-      encodeObject(rowsAtOnce, { one: Reference.fromBlob(late) }),
+      encodeObject(rowsAtOnce, { one: early, other: pointerOfEarly }),
+      encodeObject(rowsAtOnce, { one: late }),
     ];
     const snapshot = await hold(cardOf(1, here), cardOf(2, there));
     const rowsRead = await expectMissing(rows, snapshot, [early, late, pointerOfEarly]);
@@ -229,12 +224,12 @@ describe.each([
 
   it("are the rows whose items are unnested", async () => {
     const items = cards.rowsTaking(several, (taking) => [taking.field("others", "others")]).rowsUnnestedAt("others");
-    const unnested = encodeObject(several, { others: [Reference.fromBlob(here)] });
+    const unnested = encodeObject(several, { others: [here] });
     await expectMissing(items, await hold(cardOf(1, here)), [unnested]);
   });
 
   it("are the rows given of others that a join reaches, at the links of such a row or in its closure", async () => {
-    const ordered = encodeObject(orderedRowSchema(), { index: 0, row: Reference.fromBlob(pointerTo(here)) });
+    const ordered = encodeObject(orderedRowSchema(), { index: 0, row: pointerTo(here) });
     const linkRows = pointersInOrder.linkRows();
     const [ofLinks, ofClosure] = [linkRows.rowsJoinedAtLinksOf("link"), linkRows.rowsJoinedAtClosureOf("link")].map(
       (joinedRows) => joinedRows.rowsTaking(pointing, (taking) => [taking.field("pointer", "right")]),

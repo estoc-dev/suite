@@ -1,6 +1,6 @@
 import { encodeBundle } from "@estoc/bundle";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { BareLink, Closure, DataObject, encodeObject, Reference } from "@estoc/object";
+import { Closure, DataObject, encodeObject, LinkValue, type SchemaObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
@@ -41,9 +41,7 @@ async function openReceiver(network = new MemoryNetwork()) {
     queryable,
     tasks,
     inbox,
-    mailboxKey: Reference.fromBlob(
-      new DataObject(await (await queryable.store.snapshot()).readObject(inbox.key), mailboxKeySchema),
-    ),
+    mailboxKey: new DataObject(await (await queryable.store.snapshot()).readObject(inbox.key), mailboxKeySchema),
     sendToIt,
     sealToIt: (bundle: Uint8Array) => sealBytes(mailbox.data.key, bundle),
     latestTime: () => latestTime,
@@ -60,9 +58,9 @@ describe("Receive", () => {
     expect(
       new DataObject(await (await queryable.store.snapshot()).readObject(result.data.inbound.link), inboundSchema).data,
     ).toEqual({
-      bundle: Reference.fromBlob(signature.object),
+      bundle: new LinkValue(signature.link),
       at: latestTime(),
-      via: new BareLink(inbox.mailbox),
+      via: new LinkValue(inbox.mailbox),
     });
     expect(await queryable.store.get(hello.link)).toMatchObject({ bytes: hello.bytes });
   });
@@ -119,9 +117,10 @@ describe("Receive", () => {
 
     const mailbox = await (await queryable.store.snapshot()).readObject(inbox.mailbox);
     const { requestSchema } = receive;
-    const request = encodeObject(
+    // why: written as an object of any fields, as the compiler refuses a request whose mailbox key is no Mailbox Key.
+    const request = new DataObject(
+      encodeObject<SchemaObject>(requestSchema, { mailboxKey: mailbox, ciphertext }),
       requestSchema,
-      requestSchema.validate({ mailboxKey: Reference.fromBlob(mailbox), ciphertext }),
     );
     await expect(receive.perform(tasks, request)).rejects.toThrow(mailboxKeySchema.link);
     expect(await recordedIn(queryable)).toEqual(recordedBefore);

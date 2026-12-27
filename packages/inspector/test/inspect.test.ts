@@ -8,11 +8,11 @@ import {
   emptyScope,
   encodeObject,
   type Link,
+  LinkValue,
   MalformedObject,
   MisfitObject,
   ObjectValue,
   objectFormat,
-  Reference,
   SchemaObject,
   Scope,
   schemaRoot,
@@ -36,8 +36,8 @@ const photo = decodeBlob(new TextEncoder().encode("a photo"));
 const reply = encodeObject(noteSchema, { text: "a reply", replies: [], files: [] });
 const note = encodeObject(noteSchema, {
   text: "a note",
-  replies: [Reference.fromBlob(reply)],
-  files: [Reference.fromBlob(photo)],
+  replies: [reply],
+  files: [photo],
 });
 const closure = new Closure(note, [reply, photo, noteSchema, schemaRoot]);
 
@@ -100,8 +100,8 @@ describe("the inspection of an object", () => {
   it("is a misfit with its data, its links and each problem where its data does not fit", async () => {
     const object = objectWithBlobs(
       objectOf(noteSchema.link, {
-        text: { files: [{ photo: Reference.fromBlob(photo) }] },
-        replies: [Reference.fromBlob(reply), "a reply"],
+        text: { files: [{ photo: new LinkValue(photo.link) }] },
+        replies: [new LinkValue(reply.link), "a reply"],
         files: [],
       }),
       reply,

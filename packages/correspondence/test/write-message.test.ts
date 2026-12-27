@@ -1,11 +1,18 @@
 import { signedIdentitySchema } from "@estoc/identity";
-import { DataObject, decodeBlob, encodeObject, objectFitting, Reference, type TaggedObject } from "@estoc/object";
+import { DataObject, decodeBlob, encodeObject, objectFitting, type SchemaObject } from "@estoc/object";
 import { writtenObjectSchema, writtenObjectsOf } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { statementLinksIn } from "../../record/test/statements-read.ts";
 import { wrappedStoreOf } from "../../record/test/stores.ts";
 import { messageSchema, writeMessage } from "../src/index.ts";
-import { type Correspondent, Correspondents, recordCardOf, writeNote, writeRequestOf } from "./correspondents.ts";
+import {
+  type Correspondent,
+  Correspondents,
+  recordCardOf,
+  writeNote,
+  writeRequestDataOf,
+  writeRequestOf,
+} from "./correspondents.ts";
 import { messagesIn, revisionOf, signatures, tasksOver } from "./fixtures.ts";
 
 async function aliceWithContactBob(correspondents = new Correspondents()) {
@@ -74,11 +81,15 @@ describe("Write Message", () => {
     const { alice, bob } = await aliceWithContactBob();
     const bytes = decodeBlob(new Uint8Array([1, 2, 3]));
     await alice.queryable.store.commit({ roots: writtenObjectsOf([bytes], 0) });
-    const request = encodeObject(writeMessage.requestSchema, {
-      ...writeRequestOf(alice, bob, alice.card).data,
-      // biome-ignore lint/nursery/noUnsafeTypeAssertion: a request written elsewhere can link under body to a blob that is no object.
-      body: Reference.fromBlob(bytes) as Reference<TaggedObject>,
-    });
+    // why: written as an object of any fields, as the compiler refuses a request whose body is no object, which a
+    // request written elsewhere can link to.
+    const request = new DataObject(
+      encodeObject<SchemaObject>(writeMessage.requestSchema, {
+        ...writeRequestDataOf(alice, bob, alice.card),
+        body: bytes,
+      }),
+      writeMessage.requestSchema,
+    );
     await expect(writeFrom(alice, request)).rejects.toThrow();
     expect(await messagesIn(alice.queryable)).toEqual([]);
   });
@@ -122,8 +133,8 @@ describe("Write Message", () => {
     await wrappedStoreOf(alice.queryable.store).commit({ roots: [bob.signedIdentity.object] });
     const revision = await revisionOf(alice.queryable);
     const request = encodeObject(writeMessage.requestSchema, {
-      ...writeRequestOf(alice, bob, body).data,
-      actor: Reference.fromBlob(bob.signedIdentity.object),
+      ...writeRequestDataOf(alice, bob, body),
+      actor: bob.signedIdentity.object,
     });
     await expect(writeFrom(alice, request)).rejects.toThrow(bob.signedIdentity.link);
     expect(await revisionOf(alice.queryable)).toBe(revision);

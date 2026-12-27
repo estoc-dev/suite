@@ -2,7 +2,7 @@ import { type Client, type Growth, receiveBundleFile } from "@estoc/app";
 import { type ChatMessageData, writeTextMessage } from "@estoc/chat";
 import { type RecordedContactData, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
 import type { signatureSchema } from "@estoc/identity";
-import type { DataObject, Link, Reference } from "@estoc/object";
+import { type BlobAt, type DataObject, type Link, type LinkValue, readBlob } from "@estoc/object";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cardFileIn, cardFragmentOf } from "./card-link.ts";
 import { type ChatReading, readChat, type WrittenCard } from "./chat-reading.ts";
@@ -10,7 +10,7 @@ import { type Conversation, conversationsOf } from "./conversations.ts";
 import { MessageTime } from "./message-time.tsx";
 import { makeCardAtCarrier } from "./start.ts";
 
-type ChatSource = Pick<Client, "snapshot" | "perform" | "bundleFileOf">;
+type ChatSource = Pick<Client, "snapshot" | "perform" | "bundleFileOf" | "scope">;
 
 type Failure = { readonly error: unknown };
 
@@ -334,15 +334,25 @@ function StartedChat({
   const listedConversations = [...conversations.contacts, ...conversations.others];
   const [pickedOther, setPickedOther] = useState<Link<unknown>>();
   const shownConversation = listedConversations.find(({ other }) => other.link === pickedOther);
-  const sends = useSends((message) => source.perform(sendMessage, { message }));
+  const sends = useSends(async ({ link }) =>
+    source.perform(sendMessage, { message: await readBlob(link, source.scope) }),
+  );
 
   async function giveOwnCardTo(to: RecordedContactData["identifier"]) {
-    const request = { actor: writtenCard.signedIdentity, to, body: writtenCard.card };
+    const request = {
+      actor: await readBlob(writtenCard.signedIdentity.link, source.scope),
+      to: await readBlob(to.link, source.scope),
+      body: await readBlob(writtenCard.card.link, source.scope),
+    };
     return (await source.perform(writeMessage, request)).result.data.message;
   }
 
-  async function write(to: Reference<unknown>, text: string): Promise<void> {
-    const request = { actor: writtenCard.signedIdentity, to, text };
+  async function write(to: LinkValue, text: string): Promise<void> {
+    const request = {
+      actor: await readBlob(writtenCard.signedIdentity.link, source.scope),
+      to: await readBlob(to.link, source.scope),
+      text,
+    };
     const { message } = (await source.perform(writeTextMessage, request)).result.data;
     void sends.start(message);
   }
@@ -481,9 +491,10 @@ export function ChatView({
 
   async function addCardIn(fragment: string): Promise<RecordedContactData> {
     const file = cardFileIn(fragment);
-    const { root } = (await source.perform(receiveBundleFile, { file })).result.data;
+    const received = (await source.perform(receiveBundleFile, { file })).result;
+    const root = await received.readLinkedBlob(received.data.root.link);
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: `recordCard` reads the root as a card of `signatureSchema`, and refuses one of another schema.
-    await source.perform(recordCard, { card: root as Reference<DataObject<typeof signatureSchema>> });
+    await source.perform(recordCard, { card: root as BlobAt<DataObject<typeof signatureSchema>> });
     const contact = (await read()).contacts.find(({ card }) => card.link === root.link);
     if (contact === undefined) throw new Error("The link holds no card that the contacts of this store list.");
     return contact;

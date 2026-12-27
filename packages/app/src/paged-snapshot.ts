@@ -1,13 +1,5 @@
 import type { Caller } from "@estoc/channel";
-import {
-  type Blob,
-  DataObject,
-  type Link,
-  Reference,
-  readObject,
-  type SchemaObject,
-  type TaggedObject,
-} from "@estoc/object";
+import { type Blob, DataObject, type Link, type SchemaObject, type TaggedObject } from "@estoc/object";
 import { type LinkPageData, objectsCall, pageCall, schemasCall, sourcesCall } from "./calls.ts";
 import type { List, RowPage } from "./list.ts";
 
@@ -52,7 +44,7 @@ export class RemoteSnapshot implements PagedSnapshot {
       ...(limit !== undefined && { limit }),
     });
     const { rows, ...rest } = result.data;
-    return { ...rest, rows: await Promise.all(rows.map((row) => readObject(row))) };
+    return { ...rest, rows: await Promise.all(rows.map(({ link }) => result.readLinkedObject(link))) };
   }
 
   async pageOf<F extends SchemaObject>(list: List<F>, start: number, limit?: number): Promise<RowPage<F>> {
@@ -61,7 +53,7 @@ export class RemoteSnapshot implements PagedSnapshot {
   }
 
   async objectsOf(schema: SchemaObject, start: number, limit: number): Promise<LinkPage> {
-    const parameters = { revision: this.revision, schema: Reference.fromBlob(schema), start, limit };
+    const parameters = { revision: this.revision, schema, start, limit };
     return linkPageOf((await this.#caller.call(objectsCall, parameters)).data);
   }
 
@@ -70,7 +62,7 @@ export class RemoteSnapshot implements PagedSnapshot {
   }
 
   async sourcesOf(target: Blob, start: number, limit: number): Promise<LinkPage> {
-    const parameters = { revision: this.revision, target: Reference.fromBlob(target), start, limit };
+    const parameters = { revision: this.revision, target, start, limit };
     return linkPageOf((await this.#caller.call(sourcesCall, parameters)).data);
   }
 }

@@ -6,7 +6,6 @@ import {
   encodeObject,
   type Link,
   memberOf,
-  Reference,
   type SchemaObject,
   TaggedObject,
 } from "@estoc/object";
@@ -140,7 +139,7 @@ const rowsOfFunctionSchema = schema("Rows Of Function", { name: string(), rows: 
 export function tableOfFunction(namedFunction: NamedFunction<SchemaObject>, nameTable: NamingTable): MembersGivenTable {
   const definition = encodeObject(rowsOfFunctionSchema, {
     name: namedFunction.name,
-    rows: Reference.fromBlob(namedFunction.rows),
+    rows: namedFunction.rows,
   }).link;
   return tableOfMembersGivenOfEachBlob(definition, nameTable, namedFunction.rows, async (blob) =>
     blob instanceof TaggedObject ? namedFunction.rowsGivenOf(await Closure.readFrom(blob)) : [],

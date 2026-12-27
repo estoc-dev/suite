@@ -51,7 +51,7 @@ export const pageCall = {
   }),
 };
 
-const linkPageSchema = schema("Link Page", {
+export const linkPageSchema = schema("Link Page", {
   start: integer(),
   linkCount: integer(),
   links: array(link()),

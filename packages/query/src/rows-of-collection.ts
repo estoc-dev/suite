@@ -2,7 +2,6 @@ import { type DataObject, encodeObject, type LinkItem, type SchemaObject } from 
 import { link, schema, string } from "@estoc/schema";
 import { type LinkRowSchema, linkSchema } from "./blob-rows.ts";
 import { CollectionNode } from "./collection-node.ts";
-import { linkTo } from "./links.ts";
 import { type MemberType, RowType, rowType } from "./member-type.ts";
 import type { NamedFunction } from "./named-function.ts";
 import { type MemberOf, type Query, RowQuery } from "./queries.ts";
@@ -33,8 +32,8 @@ class RowsOfFunction extends RowsOfCollection<typeof RowsOfFunction.schema> {
 
   static async read(object: RowsOfFunction["object"]): Promise<RowQuery<SchemaObject>> {
     const { data } = object;
-    const rowSchema = await schemaAt(data.rowSchema);
-    return new RowQuery(new RowsOfFunction(await queryAt(data.collection), data.name, rowSchema), rowSchema);
+    const rowSchema = await schemaAt(object, data.rowSchema);
+    return new RowQuery(new RowsOfFunction(await queryAt(object, data.collection), data.name, rowSchema), rowSchema);
   }
 
   readonly of = "rowsOfFunction";
@@ -50,9 +49,9 @@ class RowsOfFunction extends RowsOfCollection<typeof RowsOfFunction.schema> {
     this.rowSchema = rowSchema;
     this.memberType = rowType(rowSchema);
     this.object = encodeObject(RowsOfFunction.schema, {
-      collection: linkTo(collection.node.object),
+      collection: collection.node.object,
       name,
-      rowSchema: linkTo(rowSchema),
+      rowSchema,
     });
   }
 }
@@ -63,7 +62,7 @@ class LinkRows extends RowsOfCollection<typeof LinkRows.schema> {
 
   static async read(object: LinkRows["object"]): Promise<RowQuery<LinkRowSchema>> {
     const { data } = object;
-    return new RowQuery(new LinkRows(await queryAt(data.collection)), linkSchema());
+    return new RowQuery(new LinkRows(await queryAt(object, data.collection)), linkSchema());
   }
 
   readonly of = "linkRows";
@@ -73,7 +72,7 @@ class LinkRows extends RowsOfCollection<typeof LinkRows.schema> {
   constructor(collection: Query) {
     super(collection);
     this.memberType = new RowType(linkSchema(), [["link", collection.node.memberType]]);
-    this.object = encodeObject(LinkRows.schema, { collection: linkTo(collection.node.object) });
+    this.object = encodeObject(LinkRows.schema, { collection: collection.node.object });
   }
 
   override collectionLinkedAt(field: string): Query | undefined {

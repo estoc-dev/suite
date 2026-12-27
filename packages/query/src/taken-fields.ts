@@ -1,7 +1,7 @@
 import { type DataObject, encodeObject, type Field, type SchemaObject, typeNameOf } from "@estoc/object";
 import { link, schema, set, string } from "@estoc/schema";
 import { CollectionNode } from "./collection-node.ts";
-import { linkSetOf, linkTo } from "./links.ts";
+import { linkSetOf } from "./links.ts";
 import { type MemberType, membersOfTypeTold, RowType } from "./member-type.ts";
 import { type Query, queryOfType, RowQuery } from "./queries.ts";
 import { rowQueryAt, schemaAt, type VariantOf, variantAt } from "./query-at.ts";
@@ -77,9 +77,9 @@ class RowsTaking<S extends SchemaObject = SchemaObject> extends CollectionNode<t
 
   static async read(object: RowsTaking["object"]): Promise<RowQuery<SchemaObject>> {
     const { data } = object;
-    const rowSchema = await schemaAt(data.rowSchema);
-    const taken = await Array.fromAsync(data.taken, (reference) => variantAt(reference, takenFieldSchemas));
-    return new RowQuery(new RowsTaking(await rowQueryAt(data.rows), rowSchema, taken), rowSchema);
+    const rowSchema = await schemaAt(object, data.rowSchema);
+    const taken = await Array.fromAsync(data.taken, (link) => variantAt(object, link, takenFieldSchemas));
+    return new RowQuery(new RowsTaking(await rowQueryAt(object, data.rows), rowSchema, taken), rowSchema);
   }
 
   readonly of = "rowsTaking";
@@ -90,7 +90,7 @@ class RowsTaking<S extends SchemaObject = SchemaObject> extends CollectionNode<t
   readonly object: DataObject<typeof RowsTaking.schema>;
 
   constructor(rows: RowQuery<S>, rowSchema: SchemaObject, taken: readonly TakenField[]) {
-    const { links, items: takenOnce } = linkSetOf(taken, ({ object }) => object);
+    const { blobs, items: takenOnce } = linkSetOf(taken, ({ object }) => object);
     requireFieldsTaken(rows, rowSchema, takenOnce);
     super([rows]);
     this.rows = rows;
@@ -106,9 +106,9 @@ class RowsTaking<S extends SchemaObject = SchemaObject> extends CollectionNode<t
       }),
     );
     this.object = encodeObject(RowsTaking.schema, {
-      rows: linkTo(rows.node.object),
-      rowSchema: linkTo(rowSchema),
-      taken: links,
+      rows: rows.node.object,
+      rowSchema,
+      taken: blobs,
     });
   }
 
@@ -151,7 +151,7 @@ class MembersLinkedAt<S extends SchemaObject = SchemaObject> extends CollectionN
 
   static async read(object: MembersLinkedAt["object"]): Promise<Query> {
     const { data } = object;
-    return membersLinkedAt(await rowQueryAt(data.rows), data.field);
+    return membersLinkedAt(await rowQueryAt(object, data.rows), data.field);
   }
 
   readonly of = "membersLinkedAt";
@@ -166,7 +166,7 @@ class MembersLinkedAt<S extends SchemaObject = SchemaObject> extends CollectionN
     this.rows = rows;
     this.field = field;
     this.memberType = rows.node.memberType.typeLinkedAt(field);
-    this.object = encodeObject(MembersLinkedAt.schema, { rows: linkTo(rows.node.object), field });
+    this.object = encodeObject(MembersLinkedAt.schema, { rows: rows.node.object, field });
   }
 
   collectionLinkedAt(_field: string): undefined {

@@ -4,12 +4,11 @@ import {
   type Blob,
   Closure,
   type DataObject,
-  type DataOf,
+  type DataWithTargetsOf,
   decodeBlob,
   encodeObject,
   type Link,
   objectFitting,
-  Reference,
   type SchemaObject,
   schemaRoot,
 } from "@estoc/object";
@@ -57,8 +56,8 @@ type Card = DataObject<typeof card>;
 
 const here = decodeBlob(new TextEncoder().encode("here"));
 
-const cardOf = (data: Partial<DataOf<typeof card>>): Card =>
-  encodeObject(card, { at: 0, to: Reference.fromBlob(here), name: "", ...data });
+const cardOf = (data: Partial<DataWithTargetsOf<typeof card>>): Card =>
+  encodeObject(card, { at: 0, to: here, name: "", ...data });
 
 const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase()));
 
@@ -211,7 +210,7 @@ describe("the rows a table queryable reads", () => {
     await hold(store, cardHeld);
     const reads = queryable.readsAt(await store.snapshot());
     const [pointerRow, otherPointerRow] = [pointer, otherPointer].map((rowSchema) =>
-      encodeObject(rowSchema, { to: Reference.fromBlob(here) }),
+      encodeObject(rowSchema, { to: here }),
     );
     assert(pointerRow !== undefined && otherPointerRow !== undefined);
     const pairOf = (object: Link<unknown> | undefined, link: Link<unknown>) => `${object} ${link}`;
@@ -316,7 +315,7 @@ describe("the rows a table queryable reads", () => {
     expect(() =>
       reads.bind(linksOfGivenAgain.rowsJoinedAt("link", linkedOfGivenAgain.rowsWhere("to", here.link))),
     ).toThrow(heldAsLinks);
-    const pointerToHere = encodeObject(pointer, { to: Reference.fromBlob(here) });
+    const pointerToHere = encodeObject(pointer, { to: here });
     expect((await readRows(reads, linkedOfGivenAgain)).map((row) => row.link)).toEqual([pointerToHere.link]);
     const withFields = linkedOfGivenAgain.rowsOf(pointer);
     expect((await readRows(reads, withFields.rowsWhere("to", here.link))).map((row) => row.link)).toEqual([
@@ -350,10 +349,10 @@ describe("the rows a table queryable reads", () => {
 
 describe("the closed collection of the rows a table queryable reads", () => {
   const there = decodeBlob(new TextEncoder().encode("there"));
-  const [near, apart] = [cardOf({ at: 1 }), cardOf({ at: 2, to: Reference.fromBlob(there) })];
+  const [near, apart] = [cardOf({ at: 1 }), cardOf({ at: 2, to: there })];
   const nearCards = cards.rowsWhere("at", 1);
   const nearPointers = nearCards.rowsTaking(pointer, (taking) => [taking.field("to", "to")]);
-  const pointerToHere = encodeObject(pointer, { to: Reference.fromBlob(here) });
+  const pointerToHere = encodeObject(pointer, { to: here });
   const linksOf = (blobs: Iterable<{ readonly link: Link<unknown> }>) =>
     Array.from(blobs, ({ link }) => link).toSorted();
 
@@ -472,11 +471,7 @@ describe("the rows joined where fields hold the same that a table queryable read
   it("are read, where a joined row is given of the rows that hold the same alone, of a row on the left that reads none of a group the rows on the right are of", async () => {
     const store = newStore();
     const queryable = new TableQueryable(store, memoryDatabase());
-    const [here1, there1, there2] = [
-      cardOf({ at: 1 }),
-      cardOf({ at: 1, to: Reference.fromBlob(card) }),
-      cardOf({ at: 2, to: Reference.fromBlob(card) }),
-    ];
+    const [here1, there1, there2] = [cardOf({ at: 1 }), cardOf({ at: 1, to: card }), cardOf({ at: 2, to: card })];
     await hold(store, here1, there1, there2);
     const ofEach = cards
       .groupedBy("to")
@@ -576,7 +571,7 @@ describe("the rows given of each group that a table queryable reads", () => {
     const store = newStore();
     const queryable = new TableQueryable(store, memoryDatabase());
     const [first, second] = [cardOf({ at: 1 }), cardOf({ at: 2 })];
-    const linking = [first, second].map((linked, at) => cardOf({ at: 10 + at, to: Reference.fromBlob(linked) }));
+    const linking = [first, second].map((linked, at) => cardOf({ at: 10 + at, to: linked }));
     await hold(store, first, second, ...linking);
     const joinedRows = cards.groupedBy("at").rowsOfEachGroup((group) => group.rowsJoinedAt("to", cards));
     expect(
@@ -615,7 +610,7 @@ describe("a table", () => {
     const store = newStore();
     const queryable = new TableQueryable(store, memoryDatabase());
     const pointer = schema("Pointer", { to: link() });
-    await hold(store, ...variedCards.map((to) => encodeObject(pointer, { to: Reference.fromBlob(to) })));
+    await hold(store, ...variedCards.map((to) => encodeObject(pointer, { to })));
     const moment = schema("Moment", { at: integer() });
     const moments = heldBlobs
       .rowsOf(pointer)
@@ -802,7 +797,7 @@ describe("a table queryable that reads a query of a closed collection", () => {
 describe("the table of the links that blobs hold", () => {
   const pointer = schema("Pointer", { to: link() });
   const pointers = heldBlobs.rowsOf(pointer);
-  const pointerTo = (linked: DataObject) => encodeObject(pointer, { to: Reference.fromBlob(linked) });
+  const pointerTo = (linked: DataObject) => encodeObject(pointer, { to: linked });
 
   it("is made as rows joined at the links or at the closure of what they link to are first read, and for no other join", async () => {
     const store = newStore();

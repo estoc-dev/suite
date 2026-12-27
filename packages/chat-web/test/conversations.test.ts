@@ -1,47 +1,47 @@
 import type { ChatMessageData } from "@estoc/chat";
 import type { GivenCardData, RecordedContactData } from "@estoc/correspondence";
-import { type Blob, decodeBlob, type Link, Reference } from "@estoc/object";
+import { computeLink, type Link, LinkValue } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { conversationsOf } from "../src/conversations.ts";
 
-const referenceNamed = <T>(name: string): Reference<T> =>
+const linkNamed = <T>(name: string): LinkValue<T> =>
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: the conversations are told from the links alone, and what they name is not read.
-  Reference.fromBlob(decodeBlob(new TextEncoder().encode(name)) as Blob & { readonly link: Link<T> });
+  new LinkValue(computeLink(new TextEncoder().encode(name)) as Link<T>);
 
 const [self, friend, stranger, third] = [
-  referenceNamed<unknown>("self"),
-  referenceNamed<unknown>("friend"),
-  referenceNamed<unknown>("stranger"),
-  referenceNamed<unknown>("third"),
+  linkNamed("self"),
+  linkNamed("friend"),
+  linkNamed("stranger"),
+  linkNamed("third"),
 ];
 
 let messageCount = 0;
 
-function text(from: Reference<unknown>, to: Reference<unknown>): ChatMessageData {
+function text(from: LinkValue, to: LinkValue): ChatMessageData {
   messageCount += 1;
   return {
     from,
-    message: referenceNamed(`message ${messageCount}`),
+    message: linkNamed(`message ${messageCount}`),
     to,
     at: messageCount,
     text: `text ${messageCount}`,
   };
 }
 
-const cardOf = (identifier: Reference<unknown>, name: string, at = 1): RecordedContactData => ({
+const cardOf = (identifier: LinkValue, name: string, at = 1): RecordedContactData => ({
   identifier,
-  card: referenceNamed(`card ${name} ${at}`),
+  card: linkNamed(`card ${name} ${at}`),
   name,
-  mailbox: referenceNamed(`mailbox ${name} ${at}`),
+  mailbox: linkNamed(`mailbox ${name} ${at}`),
   at,
 });
 
-function givenCard({ identifier, ...card }: RecordedContactData, to: Reference<unknown>): GivenCardData {
+function givenCard({ identifier, ...card }: RecordedContactData, to: LinkValue): GivenCardData {
   messageCount += 1;
   return {
     from: identifier,
     to,
-    message: referenceNamed(`message ${messageCount}`),
+    message: linkNamed(`message ${messageCount}`),
     ...card,
   };
 }
@@ -49,8 +49,7 @@ function givenCard({ identifier, ...card }: RecordedContactData, to: Reference<u
 const ownCard = cardOf(self, "Self");
 const none = { contacts: [], givenCards: [], messages: [] };
 
-const othersOf = (conversations: readonly { readonly other: Reference<unknown> }[]) =>
-  conversations.map(({ other }) => other);
+const othersOf = (conversations: readonly { readonly other: LinkValue }[]) => conversations.map(({ other }) => other);
 
 describe("the conversations of an identifier", () => {
   it("hold the messages from it by whom each is to and the messages to it by whom each is from, in the order given", () => {
@@ -80,7 +79,7 @@ describe("the conversations of an identifier", () => {
   });
 
   it("list as contacts those it gave a card or wrote a text to, with the rows of the cards it gave, and as others those it wrote nothing to", () => {
-    const [toFriend, replier] = [givenCard(ownCard, friend), referenceNamed<unknown>("replier")];
+    const [toFriend, replier] = [givenCard(ownCard, friend), linkNamed("replier")];
     const { contacts, others } = conversationsOf(self.link, {
       contacts: [cardOf(third, "Third")],
       givenCards: [
@@ -114,9 +113,9 @@ describe("the conversations of an identifier", () => {
     const { contacts, others } = conversationsOf(self.link, {
       contacts: [cardOf(third, "Bea"), cardOf(friend, "Abe")],
       givenCards: [givenCard(ownCard, third), givenCard(ownCard, friend), givenCard(ownCard, stranger)],
-      messages: [text(referenceNamed<unknown>("nameless"), self)],
+      messages: [text(linkNamed("nameless"), self)],
     });
     expect(othersOf(contacts)).toEqual([friend, third, stranger]);
-    expect(othersOf(others)).toEqual([referenceNamed<unknown>("nameless")]);
+    expect(othersOf(others)).toEqual([linkNamed("nameless")]);
   });
 });

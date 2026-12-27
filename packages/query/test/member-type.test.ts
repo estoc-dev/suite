@@ -1,4 +1,4 @@
-import { type Blob, type DataObject, encodeObject, Reference, setOf, type TaggedObject } from "@estoc/object";
+import { type Blob, type DataObject, encodeObject, LinkValue, setOf, type TaggedObject } from "@estoc/object";
 import { array, integer, link, optional, schema } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
@@ -45,7 +45,7 @@ const typeLinkedAt = (query: Query, ...fields: readonly string[]) =>
 
 const declaredBy = ({ node }: Query | Grouping) => ({ schema: node.object.schema.title, data: node.object.data });
 
-const linkTo = ({ node }: Query) => Reference.fromBlob<unknown>(node.object);
+const linkTo = ({ node }: Query) => new LinkValue<unknown>(node.object.link);
 
 describe("the type of the members of a query", () => {
   it("is that of blobs, of objects, or of rows of a schema with no link told of", () => {
@@ -217,11 +217,9 @@ describe("the type of the members of a query", () => {
 
   it("is not read of an object that tells two types under a field, or a link to lead to blobs", async () => {
     const linkedTypeOf = (field: string, type: MemberType) =>
-      Reference.fromBlob<unknown>(
-        encodeObject(linkedTypeSchema, { field, type: Reference.fromBlob<unknown>(type.object) }),
-      );
-    const writtenWith = (...links: readonly Reference<unknown>[]) =>
-      encodeObject(memberTypeSchemas.row, { rowSchema: Reference.fromBlob<unknown>(parcel), links: setOf(links) });
+      encodeObject(linkedTypeSchema, { field, type: type.object });
+    const writtenWith = (...linkedTypes: readonly Blob[]) =>
+      encodeObject(memberTypeSchemas.row, { rowSchema: parcel, links: setOf(linkedTypes) });
     const ofTwoTypes = writtenWith(linkedTypeOf("to", objectType), linkedTypeOf("to", parcels.memberType));
     await expect(readMemberType(ofTwoTypes)).rejects.toThrow(
       "a row of Parcel is told to link to members of two types under to",
@@ -264,7 +262,7 @@ describe("an input", () => {
     const input = inputOf(receiptsOfParcels.memberType);
     expect(declaredBy(input)).toEqual({
       schema: "Input",
-      data: { memberType: Reference.fromBlob(receiptsOfParcels.memberType.object) },
+      data: { memberType: new LinkValue(receiptsOfParcels.memberType.object.link) },
     });
     expect(inputOf(objectType).node.object.link).toBe(inputOf(objectType).node.object.link);
     expect(inputOf(objectType).node.object.link).not.toBe(inputOf(blobType).node.object.link);

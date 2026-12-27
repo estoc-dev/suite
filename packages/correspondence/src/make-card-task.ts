@@ -1,6 +1,6 @@
 import type { Signature } from "@estoc/identity";
 import { mailboxSchema } from "@estoc/mailbox";
-import { DataObject, encodeObject, type Link, Reference } from "@estoc/object";
+import { DataObject, encodeObject, type Link } from "@estoc/object";
 import type { Actor } from "@estoc/people";
 import { type Reading, type Task, type TaskOutcome, writtenObjectsOf } from "@estoc/task";
 import { cardSchema } from "./card.ts";
@@ -19,7 +19,7 @@ export class MakeCardTask implements Task<Signature> {
   async outcomeAt(reading: Reading): Promise<TaskOutcome<Signature>> {
     const card = encodeObject(cardSchema, {
       name: this.#name,
-      mailbox: Reference.fromBlob(new DataObject(await reading.readObject(this.#mailbox), mailboxSchema)),
+      mailbox: new DataObject(await reading.readObject(this.#mailbox), mailboxSchema),
       at: reading.at,
     });
     const signature = await this.#actor.sign(card, reading);

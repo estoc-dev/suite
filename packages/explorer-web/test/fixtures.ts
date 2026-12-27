@@ -3,11 +3,15 @@ import {
   AbsentBlob,
   type Blob,
   DataObject,
+  type DataWithTargetsOf,
+  DecodedObject,
   ExtendedScope,
   emptyScope,
   encodeObject,
   type Link,
-  Reference,
+  ObjectValue,
+  objectFormat,
+  readBlob,
   type SchemaObject,
   Scope,
   schemaRoot,
@@ -31,11 +35,13 @@ type BlobSource = Pick<PlaceSource, "readBlob">;
 
 type SnapshotSource = Pick<PlaceSource, "snapshot" | "snapshotAt">;
 
-const blobSourceOf = (scope: Scope): BlobSource => ({ readBlob: (link) => new Reference(link, scope).read() });
+const blobSourceOf = (scope: Scope): BlobSource => ({ readBlob: (link) => readBlob(link, scope) });
+
+export type GivenRow = DataWithTargetsOf<SchemaObject>;
 
 export interface GivenList {
   readonly description: ListDescription;
-  readonly rows: ValueMap[];
+  readonly rows: GivenRow[];
 }
 
 export const ascendingBy = (...fields: readonly string[]): OrderingFieldData[] =>
@@ -43,7 +49,7 @@ export const ascendingBy = (...fields: readonly string[]): OrderingFieldData[] =
 
 export function listOf(
   name: string,
-  rows: ValueMap[],
+  rows: GivenRow[],
   order: readonly OrderingFieldData[] = [],
   rowSchema: SchemaObject = entrySchema,
 ): GivenList {
@@ -72,10 +78,7 @@ export function sourceOf(...lists: readonly GivenList[]): ExplorerSource {
       return {
         start: page.start,
         rowCount: rows.length,
-        rows: page.items.map((row) => {
-          const { rowSchema } = list.description;
-          return encodeObject(rowSchema, rowSchema.validate(row));
-        }),
+        rows: page.items.map((row) => encodeObject(list.description.rowSchema, row)),
       };
     },
     pageOf: async () => {
@@ -189,8 +192,8 @@ export function sourceWithActions<S extends BlobSource>(
       if (action === undefined) throw new Error("no action takes that request");
       const { result, commits } = await action.perform(new DataObject(request, action.requestSchema).data);
       const replyBlobs = new ExtendedScope(scopeOfSource(source), [action.resultSchema, schemaRoot]);
-      const encodedResult = encodeObject(action.resultSchema, action.resultSchema.validate(result));
-      return { result: new TaggedObject(encodedResult, replyBlobs), commits };
+      const resultValue = new ObjectValue(action.resultSchema.link, action.resultSchema.validate(result));
+      return { result: new TaggedObject(new DecodedObject(objectFormat.encode(resultValue)), replyBlobs), commits };
     },
   };
 }

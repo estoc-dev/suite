@@ -1,5 +1,4 @@
 import {
-  BareLink,
   type Blob,
   Closure,
   DecodedObject,
@@ -8,9 +7,9 @@ import {
   emptyScope,
   encodeObject,
   type Link,
+  LinkValue,
   ObjectValue,
   objectFormat,
-  Reference,
   type SchemaObject,
   schemaRoot,
   TaggedObject,
@@ -29,15 +28,15 @@ const takenSchema = schema("Taken", { card: link(), at: integer() });
 const shownSchema = schema("Shown", { card: link() });
 const card = (name: string) => encodeObject(cardSchema, { name });
 const encodeTaken = (takenCard: Blob, timestamp: number) =>
-  encodeObject(takenSchema, { card: Reference.fromBlob(takenCard), at: timestamp });
-const shown = (shownCard: Blob) => encodeObject(shownSchema, { card: Reference.fromBlob(shownCard) });
+  encodeObject(takenSchema, { card: takenCard, at: timestamp });
+const shown = (shownCard: Blob) => encodeObject(shownSchema, { card: shownCard });
 const utf8 = (text: string) => decodeBlob(new TextEncoder().encode(text));
 const scopeOf = (...blobs: Blob[]) => new ExtendedScope(emptyScope, blobs);
 /** why: written of links alone and read of the blobs given, so that an object links to what it does not read. */
 const objectReading = (objectSchema: SchemaObject, data: ValueMap, ...blobs: Blob[]) =>
   new TaggedObject(new DecodedObject(objectFormat.encode(new ObjectValue(objectSchema.link, data))), scopeOf(...blobs));
 const shownReading = (shownCard: Link<unknown>, ...blobs: Blob[]) =>
-  objectReading(shownSchema, { card: new BareLink(shownCard) }, shownSchema, schemaRoot, ...blobs);
+  objectReading(shownSchema, { card: new LinkValue(shownCard) }, shownSchema, schemaRoot, ...blobs);
 
 function sides() {
   const backend = new BlobsBackend(memoryDatabase());

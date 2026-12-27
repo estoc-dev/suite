@@ -5,7 +5,6 @@ import {
   ExtendedScope,
   emptyScope,
   encodeObject,
-  Reference,
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
@@ -17,7 +16,7 @@ import { sortedLinksIn, sortedRootsIn } from "./blobs-backend.ts";
 import { memoryDatabase } from "./databases.ts";
 
 const pointerSchema = schema("Pointer", { name: string(), to: link() });
-const pointer = (name: string, to: Blob) => encodeObject(pointerSchema, { name, to: Reference.fromBlob(to) });
+const pointer = (name: string, to: Blob) => encodeObject(pointerSchema, { name, to });
 
 const plain = decodeBlob(new TextEncoder().encode("P"));
 const inner = pointer("B", plain);

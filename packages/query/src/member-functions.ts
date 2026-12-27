@@ -4,13 +4,11 @@ import {
   type DataObject,
   encodeObject,
   objectFitting,
-  Reference,
   type SchemaObject,
   TaggedObject,
 } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { heldBlobOf, heldBlobSchema } from "./blob-rows.ts";
-import { linkTo } from "./links.ts";
 import { type MemberType, objectType, RowType, rowType } from "./member-type.ts";
 import { MembersOf } from "./members-of.ts";
 import { membersTold, ObjectQuery, type Query, RowQuery } from "./queries.ts";
@@ -68,7 +66,7 @@ class RowOfSchema<T extends SchemaObject = SchemaObject> extends DeclaredFunctio
 
   static async read(object: RowOfSchema["object"]): Promise<RowOfSchema> {
     const { data } = object;
-    return new RowOfSchema(await schemaAt(data.rowSchema));
+    return new RowOfSchema(await schemaAt(object, data.rowSchema));
   }
 
   readonly of = "rowOfSchema";
@@ -78,7 +76,7 @@ class RowOfSchema<T extends SchemaObject = SchemaObject> extends DeclaredFunctio
   constructor(rowSchema: T) {
     super();
     this.rowSchema = rowSchema;
-    this.object = encodeObject(RowOfSchema.schema, { rowSchema: linkTo(rowSchema) });
+    this.object = encodeObject(RowOfSchema.schema, { rowSchema });
   }
 
   async membersGivenOf(member: Blob): Promise<readonly TaggedObject[]> {
@@ -111,9 +109,7 @@ class HeldObjectOfObject extends DeclaredFunction<typeof HeldObjectOfObject.sche
     const object = checkObject(member);
     if (!(object instanceof TaggedObject)) return [];
     const schemaBlob = await object.readLinkedBlob(object.type);
-    return [
-      encodeObject(heldObjectSchema, { schema: Reference.fromBlob(schemaBlob), object: Reference.fromBlob(object) }),
-    ];
+    return [encodeObject(heldObjectSchema, { schema: schemaBlob, object })];
   }
 
   typeGivenOf(memberType: MemberType): MemberType {

@@ -1,4 +1,4 @@
-import { encodeObject, type Link, Reference } from "@estoc/object";
+import { encodeObject, type Link } from "@estoc/object";
 import { ascending, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { describe, expect, it } from "vitest";
 import { readRows } from "../../query/test/read-rows.ts";
@@ -57,7 +57,7 @@ describe("the current notes", () => {
     const calls = await write(queryable, "call Bob", 1500);
     await revise(queryable, groceries, "milk, eggs", 2000);
     const latestGroceries = await revise(queryable, groceries, "milk, eggs, flour", 3000);
-    const firstCalls = encodeObject(noteVersionSchema, { note: Reference.fromBlob(calls), text: "call Bob", at: 1500 });
+    const firstCalls = encodeObject(noteVersionSchema, { note: calls, text: "call Bob", at: 1500 });
     const latestVersions = [latestGroceries, firstCalls.link].sort();
     expect(await currentVersions(queryable)).toEqual(latestVersions);
     const objectRows = await readRows(await snapshotOf(queryable), currentNoteVersions.objectRows());

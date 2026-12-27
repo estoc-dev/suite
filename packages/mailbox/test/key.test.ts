@@ -1,5 +1,5 @@
 import { encodeBundle } from "@estoc/bundle";
-import { Closure, decodeBlob, encodeObject, Reference } from "@estoc/object";
+import { Closure, decodeBlob, encodeObject } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { MailboxKey, MailboxPublicKey } from "../src/index.ts";
@@ -10,7 +10,7 @@ const bob = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(2));
 const carol = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(3));
 const pointer = schema("Pointer", { file: link() });
 const blob = decodeBlob(utf8("blob"));
-const root = encodeObject(pointer, { file: Reference.fromBlob(blob) });
+const root = encodeObject(pointer, { file: blob });
 const bobPublicKey = await MailboxPublicKey.decode(bob.publicKey);
 const ciphertext = await bobPublicKey.seal(await Closure.readFrom(root));
 const sealBytesToBob = (plaintext: Uint8Array) => sealBytes(bob.publicKey, plaintext);

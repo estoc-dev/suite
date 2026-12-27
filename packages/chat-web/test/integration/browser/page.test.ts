@@ -13,7 +13,7 @@ import { DataObject, type Link } from "@estoc/object";
 import { FunctionTable } from "@estoc/query";
 import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
-import { TableQueryable } from "@estoc/table";
+import { TableQueryable } from "@estoc/table-queryable";
 import { type Browser, chromium, type Page } from "playwright";
 import { build, preview } from "vite";
 import { assert, beforeAll, describe, expect, it, onTestFinished } from "vitest";

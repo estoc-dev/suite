@@ -8,7 +8,7 @@ import { type DataObject, type Link, Reference } from "@estoc/object";
 import { FunctionTable } from "@estoc/query";
 import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
-import { TableQueryable } from "@estoc/table";
+import { TableQueryable } from "@estoc/table-queryable";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { startCarrier, terms } from "../../carrier/test/fixtures.ts";
 import { newRecordStore } from "../../record/test/stores.ts";

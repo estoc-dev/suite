@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { Client, Runtime } from "@estoc/app";
 import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
-import { TableQueryable } from "@estoc/table";
+import { TableQueryable } from "@estoc/table-queryable";
 import { socketChannel } from "@estoc/websocket";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket } from "ws";

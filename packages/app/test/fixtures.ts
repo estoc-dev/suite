@@ -13,7 +13,7 @@ import { FunctionTable, type NamedFunction, type Queryable } from "@estoc/query"
 import { integer, link, optional, schema, string } from "@estoc/schema";
 import { type Batch, BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
-import { TableQueryable } from "@estoc/table";
+import { TableQueryable } from "@estoc/table-queryable";
 import { actionOver, type Task, unboundActionOver } from "@estoc/task";
 import { onTestFinished } from "vitest";
 import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";

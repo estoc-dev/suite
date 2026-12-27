@@ -3,7 +3,7 @@ import { type Blob, Closure, DataObject, encodeObject, Reference, type SchemaObj
 import { ascending, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
-import { TableQueryable } from "@estoc/table";
+import { TableQueryable } from "@estoc/table-queryable";
 import { assert, describe, expect, it } from "vitest";
 import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
 import { statementLinksIn } from "../../record/test/statements-read.ts";

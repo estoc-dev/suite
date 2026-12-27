@@ -47,9 +47,9 @@ importers:
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
-      '@estoc/table':
+      '@estoc/table-queryable':
         specifier: workspace:*
-        version: link:../table
+        version: link:../table-queryable
       '@estoc/task':
         specifier: workspace:*
         version: link:../task
@@ -159,9 +159,9 @@ importers:
       '@estoc/record':
         specifier: workspace:*
         version: link:../record
-      '@estoc/table':
+      '@estoc/table-queryable':
         specifier: workspace:*
-        version: link:../table
+        version: link:../table-queryable
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5
@@ -245,9 +245,9 @@ importers:
       '@estoc/record':
         specifier: workspace:*
         version: link:../record
-      '@estoc/table':
+      '@estoc/table-queryable':
         specifier: workspace:*
-        version: link:../table
+        version: link:../table-queryable
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5
@@ -309,9 +309,9 @@ importers:
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
-      '@estoc/table':
+      '@estoc/table-queryable':
         specifier: workspace:*
-        version: link:../table
+        version: link:../table-queryable
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5
@@ -392,9 +392,9 @@ importers:
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
-      '@estoc/table':
+      '@estoc/table-queryable':
         specifier: workspace:*
-        version: link:../table
+        version: link:../table-queryable
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5
@@ -443,9 +443,9 @@ importers:
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
-      '@estoc/table':
+      '@estoc/table-queryable':
         specifier: workspace:*
-        version: link:../table
+        version: link:../table-queryable
       '@estoc/task':
         specifier: workspace:*
         version: link:../task
@@ -704,9 +704,9 @@ importers:
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
-      '@estoc/table':
+      '@estoc/table-queryable':
         specifier: workspace:*
-        version: link:../table
+        version: link:../table-queryable
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5
@@ -735,9 +735,9 @@ importers:
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
-      '@estoc/table':
+      '@estoc/table-queryable':
         specifier: workspace:*
-        version: link:../table
+        version: link:../table-queryable
       '@estoc/task':
         specifier: workspace:*
         version: link:../task
@@ -787,9 +787,9 @@ importers:
       '@estoc/identity':
         specifier: workspace:*
         version: link:../identity
-      '@estoc/table':
+      '@estoc/table-queryable':
         specifier: workspace:*
-        version: link:../table
+        version: link:../table-queryable
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5
@@ -855,9 +855,9 @@ importers:
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
-      '@estoc/table':
+      '@estoc/table-queryable':
         specifier: workspace:*
-        version: link:../table
+        version: link:../table-queryable
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5
@@ -898,9 +898,9 @@ importers:
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
-      '@estoc/table':
+      '@estoc/table-queryable':
         specifier: workspace:*
-        version: link:../table
+        version: link:../table-queryable
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5
@@ -981,9 +981,9 @@ importers:
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
-      '@estoc/table':
+      '@estoc/table-queryable':
         specifier: workspace:*
-        version: link:../table
+        version: link:../table-queryable
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5
@@ -1046,9 +1046,9 @@ importers:
       '@estoc/memory-queryable':
         specifier: workspace:*
         version: link:../memory-queryable
-      '@estoc/table':
+      '@estoc/table-queryable':
         specifier: workspace:*
-        version: link:../table
+        version: link:../table-queryable
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5
@@ -1131,7 +1131,7 @@ importers:
         specifier: ^5.1.1
         version: 5.1.1(@types/node@26.6.5)(happy-dom@21.0.4)(vite@8.3.8(@types/node@26.6.5))
 
-  packages/table:
+  packages/table-queryable:
     dependencies:
       '@estoc/collection':
         specifier: workspace:*
@@ -1186,9 +1186,9 @@ importers:
         specifier: workspace:*
         version: link:../store
     devDependencies:
-      '@estoc/table':
+      '@estoc/table-queryable':
         specifier: workspace:*
-        version: link:../table
+        version: link:../table-queryable
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5

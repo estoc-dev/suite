@@ -6,7 +6,7 @@ import { ascending, FunctionTable, type Queryable, QueryableSnapshot } from "@es
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, type Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
-import { TableQueryable } from "@estoc/table";
+import { TableQueryable } from "@estoc/table-queryable";
 import { Tasks } from "@estoc/task";
 import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import { receiveObject } from "../../task/test/tasks.ts";

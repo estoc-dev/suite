@@ -20,7 +20,7 @@
     "@estoc/query": "workspace:*",
     "@estoc/record": "workspace:*",
     "@estoc/store": "workspace:*",
-    "@estoc/table": "workspace:*",
+    "@estoc/table-queryable": "workspace:*",
     "@types/node": "^26.6.2",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",

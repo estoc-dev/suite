@@ -18,7 +18,7 @@ import { ascending, QueryableSnapshot } from "@estoc/query";
 import { recordOf, statements } from "@estoc/record";
 import { integer, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch } from "@estoc/store";
-import { TableQueryable } from "@estoc/table";
+import { TableQueryable } from "@estoc/table-queryable";
 import { describe, expect, it } from "vitest";
 import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
 import { statementLinksIn } from "../../record/test/statements-read.ts";

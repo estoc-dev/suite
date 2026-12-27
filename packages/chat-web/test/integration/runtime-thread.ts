@@ -6,7 +6,7 @@ import { chatApp } from "@estoc/chat/app";
 import { FunctionTable } from "@estoc/query";
 import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
-import { TableQueryable } from "@estoc/table";
+import { TableQueryable } from "@estoc/table-queryable";
 import { newRecordStore } from "../../../record/test/stores.ts";
 
 const { calls, growth } = workerData;

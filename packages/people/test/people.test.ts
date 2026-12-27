@@ -5,7 +5,7 @@ import { ascending, FunctionTable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
-import { TableQueryable } from "@estoc/table";
+import { TableQueryable } from "@estoc/table-queryable";
 import { earliestArrivals } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { readRows } from "../../query/test/read-rows.ts";

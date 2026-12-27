@@ -3,7 +3,7 @@ import { portChannel } from "@estoc/channel";
 import { FunctionTable } from "@estoc/query";
 import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
-import { TableQueryable } from "@estoc/table";
+import { TableQueryable } from "@estoc/table-queryable";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { newRecordStore } from "../../record/test/stores.ts";
 import { notesApp, notesList } from "../src/app.ts";

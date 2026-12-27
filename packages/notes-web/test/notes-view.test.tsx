@@ -5,7 +5,7 @@ import { notesApp } from "@estoc/notes/app";
 import { FunctionTable } from "@estoc/query";
 import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
-import { TableQueryable } from "@estoc/table";
+import { TableQueryable } from "@estoc/table-queryable";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { assert, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";

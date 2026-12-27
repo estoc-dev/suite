@@ -60,8 +60,8 @@ Schemas are specified in [docs/schema.md](docs/schema.md).
   the Secrets, which they keep to themselves, among them.
 - `@estoc/query`: rows of the blobs of a store, written as queries to
   read at a snapshot, and the functions that give rows of a blob.
-- `@estoc/table`: a queryable that reads those queries in SQL, from
-  tables of the rows that functions give, kept beside the store.
+- `@estoc/table-queryable`: a queryable that reads those queries in SQL,
+  from tables of the rows that functions give, kept beside the store.
 - `@estoc/task`: what a program reads of a store at one time and what it
   writes of that, as tasks and the actions a user performs; with what
   receives a bundle from elsewhere and tells when it came.

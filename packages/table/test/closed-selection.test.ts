@@ -1,11 +1,13 @@
 import { type Blob, Closure, decodeBlob, encodeObject, type Link, Reference, type TaggedObject } from "@estoc/object";
 import { heldObjects } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
+import { BlobsBackend, Store } from "@estoc/store";
 import { joined, runOn, type Sql, sql } from "@estoc/store/sqlite";
 import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { ClosedSelection } from "../src/closed-selection.ts";
 import { columnOf } from "../src/columns.ts";
+import { StoreRevisions } from "../src/store-revisions.ts";
 
 const pointer = schema("Pointer", { to: link() });
 const pointerTo = (to: Blob) => encodeObject(pointer, { to: Reference.fromBlob(to) });
@@ -30,7 +32,9 @@ describe("a closed selection of objects of no one schema", () => {
     FROM ${valuesOf(linksOfHeld.map(([object, each]) => sql`(${object}, ${each})`))})`;
   const sqlMembers = sql`
     SELECT column1 AS ${columnOf()} FROM ${valuesOf(members.map((member) => sql`(${member.link})`))}`;
-  const closedSelection = new ClosedSelection(heldObjects, sql`SELECT NULL AS link WHERE false`, sqlMembers, []);
+  const emptyStore = new Store(new BlobsBackend(memoryDatabase()));
+  const input = new StoreRevisions(emptyStore, { after: 0, upTo: 0 });
+  const closedSelection = new ClosedSelection(heldObjects, input, sqlMembers, []);
 
   const read = (statement: Sql) =>
     runOn(memoryDatabase().open(), statement)

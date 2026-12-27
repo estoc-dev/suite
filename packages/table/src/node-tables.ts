@@ -1,15 +1,15 @@
 import { encodeObject, type Link, type LinkItem, Reference, type SchemaObject } from "@estoc/object";
 import { type Grouping, isGrouping, type Query, type RowsOfEachGroup } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
-import type { SqliteStore } from "@estoc/store";
 import { joined, quoted, type Sql, sql } from "@estoc/store/sqlite";
 import { ClosedSelection } from "./closed-selection.ts";
 import { columnOf } from "./columns.ts";
 import { tableUnder } from "./filled-tables.ts";
 import { columnsPutTogetherBy } from "./groups.ts";
-import { dependenciesReadOf, queryKeptByStore } from "./kept-by-store.ts";
+import { queryKeptByStore } from "./kept-by-store.ts";
 import { isGroupAmong } from "./query-node.ts";
-import type { RevisionRange, RowsNarrowed, Statement } from "./statement.ts";
+import type { RowsNarrowed, Statement } from "./statement.ts";
+import type { StoreRevisions } from "./store-revisions.ts";
 
 type NodeRowsSchema = SchemaObject<{ readonly title: string; readonly fields: { readonly rows: LinkItem } }>;
 
@@ -74,15 +74,9 @@ export abstract class NodeTable {
    * why: the table does not keep the revision that each row is given at, so it gives the rows of every revision up
    * to the one it is filled to, or none.
    */
-  closedSelectionIn(
-    { after, upTo }: RevisionRange,
-    filledRevision: number,
-    store: SqliteStore,
-  ): ClosedSelection | undefined {
-    return after === 0 && upTo === filledRevision
-      ? new ClosedSelection(this.rows, store.blobsAtRevision(upTo), this.sqlRows, [
-          sql`SELECT link, bytes FROM ${this.#closureName}`,
-        ])
+  closedSelectionIn(revisions: StoreRevisions, filledRevision: number): ClosedSelection | undefined {
+    return revisions.after === 0 && revisions.upTo === filledRevision
+      ? new ClosedSelection(this.rows, revisions, this.sqlRows, [sql`SELECT link, bytes FROM ${this.#closureName}`])
       : undefined;
   }
 }
@@ -217,7 +211,8 @@ export const growingTableOf = (rows: Query): NodeTable | undefined =>
 function isReadOfGroupAlone(dependency: Query | Grouping, grouping: Grouping): boolean {
   const { node } = dependency;
   if (node.of === "rowsOfGroup" && isGroupAmong([grouping], node.grouping)) return true;
-  const dependencies = dependenciesReadOf(dependency);
+  if (queryKeptByStore(dependency) !== undefined) return false;
+  const { dependencies } = node;
   return dependencies.length > 0 && dependencies.every((each) => isReadOfGroupAlone(each, grouping));
 }
 

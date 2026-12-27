@@ -74,8 +74,8 @@ describe("the roots of a snapshot, read as the input of a query", () => {
 
   it("hold as their blobs the rows, the closure of the schema of the rows and each blob that the snapshot holds", async () => {
     const reads = await readsOf(await given());
-    const { members } = await reads.bind(committedRoots).readBlobs();
-    expect(sortedLinksOf(members.values())).toEqual(
+    const blobs = await reads.bind(committedRoots).readBlobs();
+    expect(sortedLinksOf(blobs)).toEqual(
       sortedLinksOf([
         ...(await readRows(reads, committedRoots)),
         ...[committedRootSchema, schemaRoot, outer, inner, plain, pointer, apart, card],

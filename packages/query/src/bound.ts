@@ -34,6 +34,6 @@ export class Bound<Q extends Query> implements Closed<Collection<MemberOf<Q>>> {
   }
 
   async get(link: Link<unknown>): Promise<Blob | undefined> {
-    return (await this.readBlobs()).members.get(link);
+    return (await this.readBlobs()).get(link);
   }
 }

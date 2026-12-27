@@ -23,8 +23,8 @@ export class QueryableSnapshot {
   async rowsInOrderOf<S extends SchemaObject>(orderedRows: RowQuery<OrderedRowSchema<S>>): Promise<DataObject<S>[]> {
     const { ordering } = orderedRows.node;
     if (ordering === undefined) throw new Error(`${membersTold(orderedRows)} are not those of one ordering`);
-    const { members } = await this.bind(orderedRows).readRoots();
-    const rowsInOrder = rowsInIndexOrder([...members.values()]);
+    const rows = await this.bind(orderedRows).readRoots();
+    const rowsInOrder = rowsInIndexOrder([...rows]);
     const rowsOrdered = await valuesAt(
       rowsInOrder.map(({ data }) => data.row),
       async (reference) => new DataObject(await readObject(reference), ordering.rows.rowSchema),

@@ -31,7 +31,7 @@ async function readRowClosures(rows: readonly DataObject[]): Promise<ClosureOfRo
 
 async function readResultLinks(rowsRead: Closed<Collection<DataObject>>) {
   const [rows, blobs] = [await rowsRead.readRoots(), await rowsRead.readBlobs()];
-  return { closures: await readRowClosures([...rows.members.values()]), blobs: [...blobs.members.keys()].toSorted() };
+  return { closures: await readRowClosures([...rows]), blobs: Array.from(blobs, ({ link }) => link).toSorted() };
 }
 
 const rowsDeclaredOf = (query: Query): RowQuery<SchemaObject> => (isRowQuery(query) ? query : query.linkRows());

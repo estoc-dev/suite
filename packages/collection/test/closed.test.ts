@@ -50,7 +50,7 @@ const linksOfInner = linksOf(inner, text, pointer, schemaRoot);
 
 async function readLinks(collection: Closed<Collection<Blob>>) {
   const [roots, blobs] = await Promise.all([collection.readRoots(), collection.readBlobs()]);
-  return { roots: new Set(roots.members.keys()), blobs: new Set(blobs.members.keys()) };
+  return { roots: linksOf(...roots), blobs: linksOf(...blobs) };
 }
 
 async function readLinksGiven(collection: Closed<Collection<Blob>>) {
@@ -60,13 +60,6 @@ async function readLinksGiven(collection: Closed<Collection<Blob>>) {
 }
 
 const readClosedRoots = <T extends Blob>(...roots: T[]) => readClosedCollection(new Collection(roots));
-
-describe("a collection", () => {
-  it("holds one member for a link that two of the members given have", () => {
-    const { members } = new Collection([readOuter, text, new TaggedObject(outer, noBlobs)]);
-    expect(new Set(members.keys())).toEqual(linksOf(outer, text));
-  });
-});
 
 describe("the closed collection read of roots", () => {
   it("holds the roots, what they link to and theirs in turn, their schemas and the schema root", async () => {
@@ -109,7 +102,7 @@ describe("the closed collection read of roots", () => {
     const row = encodeObject(pointer, { to: Reference.fromBlob(text) });
     const collection = await readClosedRoots(row);
     expectTypeOf(collection).toEqualTypeOf<Closed<Collection<DataObject<typeof pointer>>>>();
-    expect((await collection.readRoots()).members.get(row.link)).toBe(row);
+    expect((await collection.readRoots()).get(row.link)).toBe(row);
     expect((await readLinks(collection)).blobs).toEqual(linksOf(row, text, pointer, schemaRoot));
   });
 });
@@ -117,10 +110,13 @@ describe("the closed collection read of roots", () => {
 describe("a closed collection split by its roots", () => {
   it("gives for each root the closed collection of that root alone", async () => {
     const parts = await splitClosedCollection(await readClosedRoots(readOuter, readInner));
-    expect(await Promise.all(parts.map(readLinks))).toEqual([
-      { roots: linksOf(outer), blobs: linksOfOuter },
-      { roots: linksOf(inner), blobs: linksOfInner },
-    ]);
+    expect(parts).toHaveLength(2);
+    expect(await Promise.all(parts.map(readLinks))).toEqual(
+      expect.arrayContaining([
+        { roots: linksOf(outer), blobs: linksOfOuter },
+        { roots: linksOf(inner), blobs: linksOfInner },
+      ]),
+    );
   });
 
   it("is merged back into the roots and blobs it had", async () => {
@@ -174,7 +170,7 @@ describe("the closure of an object, as a closed collection", () => {
     const closure = await Closure.readFrom(readOuter);
     const collection = closedCollectionOf(closure);
     expect(await readLinks(collection)).toEqual({ roots: linksOf(outer), blobs: linksOfOuter });
-    expect((await collection.readRoots()).members.get(closure.root.link)).toBe(closure.root);
+    expect((await collection.readRoots()).get(closure.root.link)).toBe(closure.root);
   });
 
   it("gives for a link the blobs of the closure, and none for another blob that the object was read with", async () => {

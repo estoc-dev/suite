@@ -1,4 +1,4 @@
-import { type Blobs, committedRoots, isRows } from "@estoc/query";
+import { committedRoots, isRowQuery, type Query } from "@estoc/query";
 import { type Sql, sql } from "@estoc/store/sqlite";
 import { columnOf } from "./columns.ts";
 import { committedBlobsTable } from "./filled-tables.ts";
@@ -13,9 +13,9 @@ const sqlCommittedRoots = ({ store, revisions: { after, upTo } }: Statement): Sq
   FROM (${store.rootsAtRevision(upTo)}) WHERE revision > ${after}`;
 
 /** why: an input read as blobs or as objects is the same rows held as their links alone. */
-export function sqlInput(collection: Blobs, statement: Statement): Sql {
+export function sqlInput(query: Query, statement: Statement): Sql {
   const rows = sqlLinked(committedRoots, sqlCommittedRoots(statement));
-  return isRows(collection) ? rows : sql`SELECT ${columnOf()} FROM (${rows})`;
+  return isRowQuery(query) ? rows : sql`SELECT ${columnOf()} FROM (${rows})`;
 }
 
 export function sqlCommittedBlobs(statement: Statement): Sql {

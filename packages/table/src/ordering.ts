@@ -1,10 +1,10 @@
-import type { CollectionQuery } from "@estoc/query";
+import type { QueryNode } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, columnsLinkedAt, fieldNamesOf } from "./columns.ts";
 import { sqlValueComparedOf } from "./list-order.ts";
 import type { Statement } from "./statement.ts";
 
-type OrderedRows = Extract<CollectionQuery, { readonly of: "rowsOrderedBy" }>;
+type OrderedRows = Extract<QueryNode, { readonly of: "rowsOrderedBy" }>;
 
 const sqlClause = (keywords: "PARTITION BY" | "ORDER BY", values: readonly Sql[]): Sql =>
   values.length === 0 ? sql`` : sql`${verbatim(keywords)} ${joined(values, ", ")}`;
@@ -23,7 +23,7 @@ export function sqlRowsOrdered({ rows, by }: OrderedRows, statement: Statement):
     ),
     ...others.map(valueOrdered),
   ];
-  const keys = statement.keysOf(rows.query.groupsRead, verbatim("ordered"));
+  const keys = statement.keysOf(rows.node.groupsRead, verbatim("ordered"));
   const window = joined([sqlClause("PARTITION BY", keys), sqlClause("ORDER BY", values)], " ");
   const columns = [
     sql`row_number() OVER (${window}) - 1 AS ${columnOf("index")}`,

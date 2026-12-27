@@ -4,7 +4,7 @@ import { link, schema } from "@estoc/schema";
 import { joined, runOn, type Sql, sql } from "@estoc/store/sqlite";
 import { describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { ClosedCollection } from "../src/closed-collection.ts";
+import { ClosedSelection } from "../src/closed-selection.ts";
 import { columnOf } from "../src/columns.ts";
 
 const pointer = schema("Pointer", { to: link() });
@@ -19,7 +19,7 @@ const closureOf = async (object: TaggedObject): Promise<LinkOfObject[]> =>
 
 const valuesOf = (rows: readonly Sql[]) => sql`(VALUES ${joined(rows, ", ")})`;
 
-describe("a closed collection of objects of no one schema", () => {
+describe("a closed selection of objects of no one schema", () => {
   const first = pointerTo(decodeBlob(Uint8Array.of(1)));
   const members = [pointer, first];
   const objectsHeldSince = [pointerTo(first)];
@@ -30,7 +30,7 @@ describe("a closed collection of objects of no one schema", () => {
     FROM ${valuesOf(linksOfHeld.map(([object, each]) => sql`(${object}, ${each})`))})`;
   const sqlMembers = sql`
     SELECT column1 AS ${columnOf()} FROM ${valuesOf(members.map((member) => sql`(${member.link})`))}`;
-  const closedCollection = new ClosedCollection(heldObjects, sql`SELECT NULL AS link WHERE false`, sqlMembers, []);
+  const closedSelection = new ClosedSelection(heldObjects, sql`SELECT NULL AS link WHERE false`, sqlMembers, []);
 
   const read = (statement: Sql) =>
     runOn(memoryDatabase().open(), statement)
@@ -38,11 +38,11 @@ describe("a closed collection of objects of no one schema", () => {
       .toSorted();
 
   it("gives the links of each member alone", () => {
-    expect(read(closedCollection.sqlLinks(sqlLinksOfHeld))).toEqual(members.flatMap(linksOf).toSorted());
+    expect(read(closedSelection.sqlLinks(sqlLinksOfHeld))).toEqual(members.flatMap(linksOf).toSorted());
   });
 
   it("gives the closure of each member alone", async () => {
     const closures = await Promise.all(members.map(closureOf));
-    expect(read(closedCollection.sqlClosures(sqlLinksOfHeld))).toEqual(closures.flat().toSorted());
+    expect(read(closedSelection.sqlClosures(sqlLinksOfHeld))).toEqual(closures.flat().toSorted());
   });
 });

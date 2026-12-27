@@ -1,4 +1,4 @@
-import { isRows, type MembersOf } from "@estoc/query";
+import { isRowQuery, type MembersOf } from "@estoc/query";
 import { holdsFields } from "./columns.ts";
 
 /**
@@ -7,7 +7,7 @@ import { holdsFields } from "./columns.ts";
  *   their fields to hand on.
  */
 export function tellMembersGiven({ collection, memberFunction }: MembersOf): "sameRows" | "noRows" | "untold" {
-  if (memberFunction.of !== "rowOfSchema" || !isRows(collection)) return "untold";
+  if (memberFunction.of !== "rowOfSchema" || !isRowQuery(collection)) return "untold";
   if (collection.rowSchema.link !== memberFunction.rowSchema.link) return "noRows";
   return holdsFields(collection) ? "sameRows" : "untold";
 }

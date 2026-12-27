@@ -29,7 +29,7 @@ import {
   NamedFunction,
   type OrderedRowSchema,
   QueryableSnapshot,
-  type Rows,
+  type RowQuery,
   roots,
   rowType,
   type SnapshotReads,
@@ -82,7 +82,7 @@ const pointersReadAgainInOrder = pointersInOrder.blobsLinkedAt("row").rowsOf(poi
 const otherPointer = schema("Other Pointer", { to: link() });
 const otherPointers = cards.rowsTaking(otherPointer, (taking) => [taking.field("to", "to")]);
 // why: typed as ordered rows of any schema, as each union below is of ordered rows that link to rows of two schemas.
-const rowsOfAnySchemaInOrder: Rows<OrderedRowSchema<SchemaObject>> = pointersInOrder;
+const rowsOfAnySchemaInOrder: RowQuery<OrderedRowSchema<SchemaObject>> = pointersInOrder;
 const pointersOfTwoSchemasInOrder = rowsOfAnySchemaInOrder.union(otherPointers.orderedBy(ascending("to")));
 const pointersAndCardsInOrder = rowsOfAnySchemaInOrder.union(cards.orderedBy(ascending("at")));
 
@@ -101,7 +101,7 @@ describe("the rows a table queryable reads", () => {
 
   describe("of a schema with fields of any name", () => {
     const fieldNames = [
-      ...["_source", "_place", "_input", "_group0", "_", "__proto__"],
+      ...["_source", "_place", "_input", "_group0", "_", "[object Object]"],
       ...["place", "input", "group0", "true", "", "[]", '["title"]', "title"],
       ...["VALUE", "value", "\\u0056ALUE"],
     ];
@@ -226,7 +226,7 @@ describe("the rows a table queryable reads", () => {
       const objectsByRow = new Map<Link<unknown>, Link<unknown>>(
         (await readRows(reads, ordered)).map(({ link, data }) => [link, data.row.link]),
       );
-      const pairsJoinedIn = async (joinedRows: Rows<JoinedRowSchema>) =>
+      const pairsJoinedIn = async (joinedRows: RowQuery<JoinedRowSchema>) =>
         (await readRows(reads, joinedRows))
           .map(({ data }) => pairOf(objectsByRow.get(data.left.link), data.right.link))
           .toSorted();
@@ -253,7 +253,7 @@ describe("the rows a table queryable reads", () => {
       .rowsTaking(pointing, (taking) => [taking.link("pointer")])
       .orderedBy(ascending("pointer"))
       .rowsTaking(pointing, (taking) => [taking.fieldAt("pointer", "row", "pointer")]);
-    const rowCounts: readonly (readonly [Rows<SchemaObject>, number])[] = [
+    const rowCounts: readonly (readonly [RowQuery<SchemaObject>, number])[] = [
       [pointersOfTwoSchemasInOrder.blobsLinkedAt("row").rowsOf(pointer), 1],
       [pointersInOrder.rowsJoinedAtLinksOf("row").blobsLinkedAt("right").rowsOf(pointer), 0],
       [pointersInOrder.rowsJoinedAtClosureOf("row").blobsLinkedAt("right").rowsOf(pointer), 1],
@@ -282,7 +282,7 @@ describe("the rows a table queryable reads", () => {
     const takingDestination = (rows: typeof pointersInOrder) =>
       rows.rowsTaking(pointer, (taking) => [taking.fieldAt("to", "row", "to")]);
     const notBesideLink = "whose fields no table holds beside that link, and tables do not read those";
-    const refusedReads: readonly (readonly [Rows<SchemaObject>, string])[] = [
+    const refusedReads: readonly (readonly [RowQuery<SchemaObject>, string])[] = [
       [linkedOfGivenAgain.rowsWhere("to", here.link), heldAsLinks],
       [linkedOfGivenAgain.orderedBy(), heldAsLinks],
       [linkedOfGivenAgain.union(pointers).rowsWhere("to", here.link), heldAsLinks],
@@ -309,7 +309,7 @@ describe("the rows a table queryable reads", () => {
     await hold(store, ...variedCards);
     const reads = new TableQueryable(store, memoryDatabase()).readsAt(await store.snapshot());
     const blobsOfGivenAgain = givenAgain.blobsLinkedAt("row");
-    expect(blobsOfGivenAgain.query.object.link).toBe(linkedOfGivenAgain.query.object.link);
+    expect(blobsOfGivenAgain.node.object.link).toBe(linkedOfGivenAgain.node.object.link);
     const linksOfGivenAgain = blobsOfGivenAgain.linkRows();
     expect(await reads.rowCountOf(linkedOfGivenAgain)).toBe(1);
     expect(await reads.rowCountOf(linksOfGivenAgain)).toBe(1);
@@ -366,8 +366,8 @@ describe("the closed collection of the rows a table queryable reads", () => {
     return { snapshot, tables: new TableQueryable(store, memoryDatabase()).readsAt(snapshot) };
   }
 
-  type LinksOfLinked = Rows<LinkRowSchema<Blob>>;
-  const rowsRead: readonly (readonly [string, Rows<SchemaObject>, readonly Blob[], LinksOfLinked])[] = [
+  type LinksOfLinked = RowQuery<LinkRowSchema<Blob>>;
+  const rowsRead: readonly (readonly [string, RowQuery<SchemaObject>, readonly Blob[], LinksOfLinked])[] = [
     [
       "rows that the store holds",
       nearCards,
@@ -502,7 +502,7 @@ describe("the rows given of each group that a table queryable reads", () => {
     const queryable = new TableQueryable(store, memoryDatabase());
     const snapshot = await store.snapshot();
     const refusal = "rows of Joined Row are given of each group of Card and read none of it, which tables do not read";
-    type Group = Rows<typeof card>;
+    type Group = RowQuery<typeof card>;
     const grouped = cards.groupedBy("name");
     const pairsOf = (left: Group, right: Group) => left.rowsJoinedWhere(right, (sides) => [sides.same("at", "at")]);
     const pairsJoinedToOuter = (left: (outer: Group, inner: Group) => Group) =>
@@ -510,7 +510,7 @@ describe("the rows given of each group that a table queryable reads", () => {
         grouped.rowsOfEachGroup((inner) => pairsOf(left(outer, inner), inner).rowsJoinedAt("left", outer)),
       );
 
-    const expectRefused = async <F extends SchemaObject>(rows: Rows<F>) => {
+    const expectRefused = async <F extends SchemaObject>(rows: RowQuery<F>) => {
       await expect(queryable.readsAt(snapshot).rowsOf(rows)).rejects.toThrow(refusal);
       await expect(queryable.readsAt(snapshot).rowCountOf(rows)).rejects.toThrow(refusal);
     };
@@ -524,10 +524,10 @@ describe("the rows given of each group that a table queryable reads", () => {
   it("are refused where they read a group within the group of which rows are given elsewhere, whether or not there are rows to group, and no table is made", async () => {
     const refusal =
       "are given of each group of Card and read a group within it of which rows are given elsewhere, which tables do not read";
-    type Group = Rows<typeof card>;
+    type Group = RowQuery<typeof card>;
     const named = cards.groupedBy("name");
     const pairsOf = (left: Group, right: Group) => left.rowsJoinedWhere(right, (sides) => [sides.same("at", "at")]);
-    const ofEachPartByAt = <F extends SchemaObject>(rowsGivenOf: (part: Group) => Rows<F>) =>
+    const ofEachPartByAt = <F extends SchemaObject>(rowsGivenOf: (part: Group) => RowQuery<F>) =>
       named.rowsOfEachGroup((ofOneName) => ofOneName.groupedBy("at").rowsOfEachGroup(rowsGivenOf));
     const pairedWithAnyName = (part: Group) => named.rowsOfEachGroup((ofOneName) => pairsOf(part, ofOneName));
     const pairedWithPartAgain = (left: Group, right: Group) =>
@@ -538,7 +538,7 @@ describe("the rows given of each group that a table queryable reads", () => {
     for (const store of [newStore(), filledStore]) {
       const queryable = new TableQueryable(store, memoryDatabase());
       const snapshot = await store.snapshot();
-      const expectRefused = async <F extends SchemaObject>(rows: Rows<F>) => {
+      const expectRefused = async <F extends SchemaObject>(rows: RowQuery<F>) => {
         await expect(queryable.readsAt(snapshot).rowsOf(rows)).rejects.toThrow(refusal);
         await expect(queryable.readsAt(snapshot).rowCountOf(rows)).rejects.toThrow(refusal);
       };

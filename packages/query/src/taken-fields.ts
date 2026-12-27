@@ -1,10 +1,10 @@
 import { type DataObject, encodeObject, type Field, type SchemaObject, typeNameOf } from "@estoc/object";
 import { link, schema, set, string } from "@estoc/schema";
-import { type Blobs, collectionOfType, Rows } from "./collection.ts";
-import { rowsAt, schemaAt, type VariantOf, valuesAt, variantAt } from "./collection-at.ts";
-import { CollectionDerivation } from "./collection-derivation.ts";
+import { CollectionNode } from "./collection-node.ts";
 import { linkSetOf, linkTo } from "./links.ts";
 import { type MemberType, membersOfTypeTold, RowType } from "./member-type.ts";
+import { type Query, queryOfType, RowQuery } from "./queries.ts";
+import { rowQueryAt, schemaAt, type VariantOf, valuesAt, variantAt } from "./query-at.ts";
 import { fieldOf, holdsLinks, requireFieldIn, requireLinkAt } from "./row-fields.ts";
 
 const takenFieldSchemas = {
@@ -26,7 +26,7 @@ function typeLinkedThrough(typeRead: MemberType, takenField: TakenField): Member
   }
 }
 
-function requireFieldsTaken(rows: Rows<SchemaObject>, rowSchema: SchemaObject, taken: readonly TakenField[]): void {
+function requireFieldsTaken(rows: RowQuery<SchemaObject>, rowSchema: SchemaObject, taken: readonly TakenField[]): void {
   requireFieldIn(rowSchema);
   const told = (rowField: string) => `the field ${rowField} of ${rowSchema.title}`;
   const fieldTakenOf = (schemaRead: SchemaObject, rowField: string, field: string): Field => {
@@ -45,7 +45,7 @@ function requireFieldsTaken(rows: Rows<SchemaObject>, rowSchema: SchemaObject, t
       case "fieldAt": {
         const { rowField, link: linkField, name } = takenField.object.data;
         const schemaRead = rows.rowSchema;
-        const typeLinked = rows.query.memberType.typeLinkedAt(linkField);
+        const typeLinked = rows.node.memberType.typeLinkedAt(linkField);
         // why: a link alone, as a field of what an array or a set links to is one of each item, and a row holds one.
         if (!(typeLinked instanceof RowType) || fieldOf(schemaRead, linkField).type !== "link")
           throw new Error(
@@ -72,24 +72,24 @@ function requireFieldsTaken(rows: Rows<SchemaObject>, rowSchema: SchemaObject, t
   if (untold.length > 0) throw new Error(`rows of ${title} are not told what they take for ${untold.join(", ")}`);
 }
 
-class RowsTaking<S extends SchemaObject = SchemaObject> extends CollectionDerivation<typeof RowsTaking.schema> {
+class RowsTaking<S extends SchemaObject = SchemaObject> extends CollectionNode<typeof RowsTaking.schema> {
   static readonly schema = schema("Rows Taking", { rows: link(), rowSchema: link(), taken: set(link()) });
 
-  static async read(object: RowsTaking["object"]): Promise<Rows<SchemaObject>> {
+  static async read(object: RowsTaking["object"]): Promise<RowQuery<SchemaObject>> {
     const { data } = object;
     const rowSchema = await schemaAt(data.rowSchema);
     const taken = await valuesAt(data.taken, (reference) => variantAt(reference, takenFieldSchemas));
-    return new Rows(new RowsTaking(await rowsAt(data.rows), rowSchema, taken), rowSchema);
+    return new RowQuery(new RowsTaking(await rowQueryAt(data.rows), rowSchema, taken), rowSchema);
   }
 
   readonly of = "rowsTaking";
-  readonly rows: Rows<S>;
+  readonly rows: RowQuery<S>;
   readonly rowSchema: SchemaObject;
   readonly taken: readonly TakenField[];
   readonly memberType: MemberType;
   readonly object: DataObject<typeof RowsTaking.schema>;
 
-  constructor(rows: Rows<S>, rowSchema: SchemaObject, taken: readonly TakenField[]) {
+  constructor(rows: RowQuery<S>, rowSchema: SchemaObject, taken: readonly TakenField[]) {
     const { links, items: takenOnce } = linkSetOf(taken, ({ object }) => object);
     requireFieldsTaken(rows, rowSchema, takenOnce);
     super([rows]);
@@ -101,21 +101,21 @@ class RowsTaking<S extends SchemaObject = SchemaObject> extends CollectionDeriva
       takenOnce.flatMap((takenField) => {
         const { rowField } = takenField.object.data;
         return holdsLinks(fieldOf(rowSchema, rowField))
-          ? [[rowField, typeLinkedThrough(rows.query.memberType, takenField)] as const]
+          ? [[rowField, typeLinkedThrough(rows.node.memberType, takenField)] as const]
           : [];
       }),
     );
     this.object = encodeObject(RowsTaking.schema, {
-      rows: linkTo(rows.query.object),
+      rows: linkTo(rows.node.object),
       rowSchema: linkTo(rowSchema),
       taken: links,
     });
   }
 
-  collectionLinkedAt(field: string): Blobs | undefined {
+  collectionLinkedAt(field: string): Query | undefined {
     const takenField = this.taken.find(({ object }) => object.data.rowField === field);
     if (takenField?.of === "link") return this.rows;
-    return takenField?.of === "field" ? this.rows.query.collectionLinkedAt(takenField.object.data.name) : undefined;
+    return takenField?.of === "field" ? this.rows.node.collectionLinkedAt(takenField.object.data.name) : undefined;
   }
 }
 
@@ -143,32 +143,30 @@ function takenFieldOf([rowField, told]: TakenFieldTold): TakenField {
 }
 
 /**
- * why: `collectionLinkedAt` tells no collection for a field of the rows linked to, since a table that reads
+ * why: `collectionLinkedAt` tells no query for a field of the rows linked to, since a table that reads
  * them holds their fields beside the link, and none of what they link to in turn.
  */
-class MembersLinkedAt<S extends SchemaObject = SchemaObject> extends CollectionDerivation<
-  typeof MembersLinkedAt.schema
-> {
+class MembersLinkedAt<S extends SchemaObject = SchemaObject> extends CollectionNode<typeof MembersLinkedAt.schema> {
   static readonly schema = schema("Members Linked At", { rows: link(), field: string() });
 
-  static async read(object: MembersLinkedAt["object"]): Promise<Blobs> {
+  static async read(object: MembersLinkedAt["object"]): Promise<Query> {
     const { data } = object;
-    return membersLinkedAt(await rowsAt(data.rows), data.field);
+    return membersLinkedAt(await rowQueryAt(data.rows), data.field);
   }
 
   readonly of = "membersLinkedAt";
-  readonly rows: Rows<S>;
+  readonly rows: RowQuery<S>;
   readonly field: string;
   readonly memberType: MemberType;
   readonly object: DataObject<typeof MembersLinkedAt.schema>;
 
-  constructor(rows: Rows<S>, field: string) {
+  constructor(rows: RowQuery<S>, field: string) {
     requireLinkAt(rows.rowSchema, field);
     super([rows]);
     this.rows = rows;
     this.field = field;
-    this.memberType = rows.query.memberType.typeLinkedAt(field);
-    this.object = encodeObject(MembersLinkedAt.schema, { rows: linkTo(rows.query.object), field });
+    this.memberType = rows.node.memberType.typeLinkedAt(field);
+    this.object = encodeObject(MembersLinkedAt.schema, { rows: linkTo(rows.node.object), field });
   }
 
   collectionLinkedAt(_field: string): undefined {
@@ -179,25 +177,25 @@ class MembersLinkedAt<S extends SchemaObject = SchemaObject> extends CollectionD
 export { MembersLinkedAt };
 
 export const rowsTaking = <S extends SchemaObject, T extends SchemaObject>(
-  rows: Rows<S>,
+  rows: RowQuery<S>,
   rowSchema: T,
   taken: readonly TakenFieldTold[],
-): Rows<T> => new Rows(new RowsTaking(rows, rowSchema, taken.map(takenFieldOf)), rowSchema);
+): RowQuery<T> => new RowQuery(new RowsTaking(rows, rowSchema, taken.map(takenFieldOf)), rowSchema);
 
 /**
  * why: of the class that the type of the rows tells under the field and not of what the schema says of it, as a
  * stranger writes an object that links anywhere under any field.
  */
-export function membersLinkedAt<S extends SchemaObject>(rows: Rows<S>, field: string): Blobs {
-  const query = new MembersLinkedAt(rows, field);
-  return collectionOfType(query.memberType, query);
+export function membersLinkedAt<S extends SchemaObject>(rows: RowQuery<S>, field: string): Query {
+  const node = new MembersLinkedAt(rows, field);
+  return queryOfType(node.memberType, node);
 }
 
-export function linkedCollectionAt<S extends SchemaObject>(rows: Rows<S>, field: string, type: MemberType): Blobs {
-  const collection = membersLinkedAt(rows, field);
-  if (!collection.query.memberType.fits(type))
+export function linkedCollectionAt<S extends SchemaObject>(rows: RowQuery<S>, field: string, type: MemberType): Query {
+  const query = membersLinkedAt(rows, field);
+  if (!query.node.memberType.fits(type))
     throw new Error(
       `nothing tells that a row of ${rows.rowSchema.title} links to ${membersOfTypeTold(type)} under ${field}, and a row that a stranger wrote may link to any blob there`,
     );
-  return collection;
+  return query;
 }

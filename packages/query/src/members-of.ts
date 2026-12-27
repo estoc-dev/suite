@@ -1,33 +1,33 @@
 import { type DataObject, encodeObject } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
-import type { Blobs } from "./collection.ts";
-import { collectionAt, functionAt } from "./collection-at.ts";
-import { CollectionDerivation } from "./collection-derivation.ts";
+import { CollectionNode } from "./collection-node.ts";
 import { linkTo } from "./links.ts";
 import type { MemberFunction } from "./member-functions.ts";
 import type { MemberType } from "./member-type.ts";
+import type { Query } from "./queries.ts";
+import { functionAt, queryAt } from "./query-at.ts";
 
-export class MembersOf extends CollectionDerivation<typeof MembersOf.schema> {
+export class MembersOf extends CollectionNode<typeof MembersOf.schema> {
   static readonly schema = schema("Members Of", { collection: link(), function: link() });
 
-  static async read(object: MembersOf["object"]): Promise<Blobs> {
+  static async read(object: MembersOf["object"]): Promise<Query> {
     const { data } = object;
-    return (await functionAt(data.function)).membersOf(await collectionAt(data.collection));
+    return (await functionAt(data.function)).membersOf(await queryAt(data.collection));
   }
 
   readonly of = "membersOf";
-  readonly collection: Blobs;
+  readonly collection: Query;
   readonly memberFunction: MemberFunction;
   readonly memberType: MemberType;
   readonly object: DataObject<typeof MembersOf.schema>;
 
-  constructor(collection: Blobs, memberFunction: MemberFunction) {
+  constructor(collection: Query, memberFunction: MemberFunction) {
     super([collection]);
     this.collection = collection;
     this.memberFunction = memberFunction;
-    this.memberType = memberFunction.typeGivenOf(collection.query.memberType);
+    this.memberType = memberFunction.typeGivenOf(collection.node.memberType);
     this.object = encodeObject(MembersOf.schema, {
-      collection: linkTo(collection.query.object),
+      collection: linkTo(collection.node.object),
       function: linkTo(memberFunction.object),
     });
   }

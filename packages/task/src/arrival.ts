@@ -1,4 +1,4 @@
-import { ascending, type Rows } from "@estoc/query";
+import { ascending, type RowQuery } from "@estoc/query";
 import { statements } from "@estoc/record";
 import { link, schema, unixMilliseconds } from "@estoc/schema";
 import { inboundSchema } from "./inbound.ts";
@@ -21,7 +21,7 @@ const statementArrivals = statements
  * by someone else change no time unless they are recorded as coming in.
  * why: a Written Object can link to a blob with no closure of its own, so the closure join alone would omit that blob.
  */
-export const earliestArrivals: Rows<typeof arrivalSchema> = statementArrivals
+export const earliestArrivals: RowQuery<typeof arrivalSchema> = statementArrivals
   .rowsJoinedAtClosureOf("object")
   .rowsTaking(arrivalSchema, (taking) => [taking.field("object", "right"), taking.fieldAt("at", "left", "at")])
   .union(statementArrivals)

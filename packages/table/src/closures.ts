@@ -11,9 +11,9 @@ const member = verbatim("member");
  * beside what they reach.
  */
 export function sqlClosureOf({ collection }: ClosureOf, statement: Statement): Sql {
-  const sqlClosures = statement.closedCollectionOf(collection).sqlClosures(statement.nameTable(linksOfObjectsTable));
+  const sqlClosures = statement.closedSelectionOf(collection).sqlClosures(statement.nameTable(linksOfObjectsTable));
   const members = statement.nameRows(collection);
-  const keys = statement.keysOf(collection.query.groupsRead, member);
+  const keys = statement.keysOf(collection.node.groupsRead, member);
   return sql`
     SELECT ${joined([sql`member.${columnOf()}`, ...keys], ", ")} FROM ${members} member
     UNION

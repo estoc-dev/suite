@@ -8,11 +8,11 @@ import {
   typeNameOf,
 } from "@estoc/object";
 import { link, type OptionalField, optional, type SetField, type StringItem, schema, set, string } from "@estoc/schema";
-import { type Blobs, type MemberOf, Rows } from "./collection.ts";
-import { collectionAt, objectAt, rowsAt, valuesAt } from "./collection-at.ts";
-import { CollectionDerivation } from "./collection-derivation.ts";
+import { CollectionNode } from "./collection-node.ts";
 import { linkSetOf, linkTo } from "./links.ts";
 import { type MemberType, RowType } from "./member-type.ts";
+import { type MemberOf, type Query, RowQuery } from "./queries.ts";
+import { objectAt, queryAt, rowQueryAt, valuesAt } from "./query-at.ts";
 import { fieldOf, requireLinkAt } from "./row-fields.ts";
 import { membersLinkedAt } from "./taken-fields.ts";
 import { comparedTypes } from "./value-objects.ts";
@@ -35,48 +35,48 @@ abstract class RowsJoined<
     readonly fields: { readonly left: LinkItem; readonly right: LinkItem };
   }>,
   S extends SchemaObject,
-  R extends Blobs,
-> extends CollectionDerivation<O> {
-  readonly left: Rows<S>;
+  R extends Query,
+> extends CollectionNode<O> {
+  readonly left: RowQuery<S>;
   readonly right: R;
   readonly memberType: MemberType;
 
-  constructor(left: Rows<S>, right: R, joinedSchema: SchemaObject) {
+  constructor(left: RowQuery<S>, right: R, joinedSchema: SchemaObject) {
     super([left, right]);
     this.left = left;
     this.right = right;
     this.memberType = new RowType(joinedSchema, [
-      ["left", left.query.memberType],
-      ["right", right.query.memberType],
+      ["left", left.node.memberType],
+      ["right", right.node.memberType],
     ]);
   }
 
-  collectionLinkedAt(field: string): Rows<S> | R | undefined {
+  collectionLinkedAt(field: string): RowQuery<S> | R | undefined {
     if (field === "left") return this.left;
     return field === "right" ? this.right : undefined;
   }
 }
 
-class RowsJoinedAt<S extends SchemaObject = SchemaObject> extends RowsJoined<typeof RowsJoinedAt.schema, S, Blobs> {
+class RowsJoinedAt<S extends SchemaObject = SchemaObject> extends RowsJoined<typeof RowsJoinedAt.schema, S, Query> {
   static readonly schema = schema("Rows Joined At", { left: link(), field: string(), right: link() });
 
   static async read(object: RowsJoinedAt["object"]) {
     const { data } = object;
-    return rowsJoinedAt(await rowsAt(data.left), data.field, await collectionAt(data.right));
+    return rowsJoinedAt(await rowQueryAt(data.left), data.field, await queryAt(data.right));
   }
 
   readonly of = "rowsJoinedAt";
   readonly field: string;
   readonly object: DataObject<typeof RowsJoinedAt.schema>;
 
-  constructor(left: Rows<S>, field: string, right: Blobs) {
+  constructor(left: RowQuery<S>, field: string, right: Query) {
     requireLinkAt(left.rowSchema, field);
     super(left, right, joinedRowSchema());
     this.field = field;
     this.object = encodeObject(RowsJoinedAt.schema, {
-      left: linkTo(left.query.object),
+      left: linkTo(left.node.object),
       field,
-      right: linkTo(right.query.object),
+      right: linkTo(right.node.object),
     });
   }
 }
@@ -90,21 +90,21 @@ type RowsReachedSchema = SchemaObject<{
  * why: no rows stand on the right, as what a row on the left links to tells every link its joined rows
  * reach, and joined rows are kept to the rows of others by joining them at `right`.
  */
-abstract class RowsReached<O extends RowsReachedSchema, S extends SchemaObject> extends CollectionDerivation<O> {
-  readonly left: Rows<S>;
+abstract class RowsReached<O extends RowsReachedSchema, S extends SchemaObject> extends CollectionNode<O> {
+  readonly left: RowQuery<S>;
   readonly field: string;
-  readonly membersLinked: Blobs;
+  readonly membersLinked: Query;
   readonly memberType: MemberType;
 
-  constructor(left: Rows<S>, field: string) {
+  constructor(left: RowQuery<S>, field: string) {
     super([left]);
     this.left = left;
     this.field = field;
     this.membersLinked = membersLinkedAt(left, field);
-    this.memberType = new RowType(joinedRowSchema(), [["left", left.query.memberType]]);
+    this.memberType = new RowType(joinedRowSchema(), [["left", left.node.memberType]]);
   }
 
-  collectionLinkedAt(field: string): Rows<S> | undefined {
+  collectionLinkedAt(field: string): RowQuery<S> | undefined {
     return field === "left" ? this.left : undefined;
   }
 }
@@ -117,15 +117,15 @@ class RowsJoinedAtLinksOf<S extends SchemaObject = SchemaObject> extends RowsRea
 
   static async read(object: RowsJoinedAtLinksOf["object"]) {
     const { data } = object;
-    return rowsJoinedAtLinksOf(await rowsAt(data.left), data.field);
+    return rowsJoinedAtLinksOf(await rowQueryAt(data.left), data.field);
   }
 
   readonly of = "rowsJoinedAtLinksOf";
   readonly object: DataObject<typeof RowsJoinedAtLinksOf.schema>;
 
-  constructor(left: Rows<S>, field: string) {
+  constructor(left: RowQuery<S>, field: string) {
     super(left, field);
-    this.object = encodeObject(RowsJoinedAtLinksOf.schema, { left: linkTo(left.query.object), field });
+    this.object = encodeObject(RowsJoinedAtLinksOf.schema, { left: linkTo(left.node.object), field });
   }
 }
 
@@ -137,15 +137,15 @@ class RowsJoinedAtClosureOf<S extends SchemaObject = SchemaObject> extends RowsR
 
   static async read(object: RowsJoinedAtClosureOf["object"]) {
     const { data } = object;
-    return rowsJoinedAtClosureOf(await rowsAt(data.left), data.field);
+    return rowsJoinedAtClosureOf(await rowQueryAt(data.left), data.field);
   }
 
   readonly of = "rowsJoinedAtClosureOf";
   readonly object: DataObject<typeof RowsJoinedAtClosureOf.schema>;
 
-  constructor(left: Rows<S>, field: string) {
+  constructor(left: RowQuery<S>, field: string) {
     super(left, field);
-    this.object = encodeObject(RowsJoinedAtClosureOf.schema, { left: linkTo(left.query.object), field });
+    this.object = encodeObject(RowsJoinedAtClosureOf.schema, { left: linkTo(left.node.object), field });
   }
 }
 
@@ -187,11 +187,11 @@ abstract class RowsJoinedBySame<
   O extends RowsJoinedBySameSchema,
   S extends SchemaObject,
   T extends SchemaObject,
-> extends RowsJoined<O, S, Rows<T>> {
+> extends RowsJoined<O, S, RowQuery<T>> {
   readonly same: readonly SameFields[];
   readonly #linksToSame: SetValue<Reference<unknown>>;
 
-  constructor(left: Rows<S>, right: Rows<T>, same: readonly SameFields[], joinedSchema: SchemaObject) {
+  constructor(left: RowQuery<S>, right: RowQuery<T>, same: readonly SameFields[], joinedSchema: SchemaObject) {
     const { links, items: sameOnce } = linkSetOf(same, (sameFields) => sameFields);
     if (sameOnce.length === 0)
       throw new Error("rows are joined where fields hold the same, and no two fields are told here");
@@ -207,8 +207,8 @@ abstract class RowsJoinedBySame<
    */
   protected get objectData() {
     return {
-      left: linkTo(this.left.query.object),
-      right: linkTo(this.right.query.object),
+      left: linkTo(this.left.node.object),
+      right: linkTo(this.right.node.object),
       same: this.#linksToSame,
     };
   }
@@ -222,13 +222,13 @@ class RowsJoinedWhere<
 
   static async read(object: RowsJoinedWhere["object"]) {
     const { data } = object;
-    return rowsJoinedWhere(await rowsAt(data.left), await rowsAt(data.right), await sameFieldsAt(data.same));
+    return rowsJoinedWhere(await rowQueryAt(data.left), await rowQueryAt(data.right), await sameFieldsAt(data.same));
   }
 
   readonly of = "rowsJoinedWhere";
   readonly object: DataObject<typeof RowsJoinedWhere.schema>;
 
-  constructor(left: Rows<S>, right: Rows<T>, same: readonly SameFields[]) {
+  constructor(left: RowQuery<S>, right: RowQuery<T>, same: readonly SameFields[]) {
     super(left, right, same, joinedRowSchema());
     this.object = encodeObject(RowsJoinedWhere.schema, this.objectData);
   }
@@ -242,13 +242,17 @@ class RowsLeftJoinedWhere<
 
   static async read(object: RowsLeftJoinedWhere["object"]) {
     const { data } = object;
-    return rowsLeftJoinedWhere(await rowsAt(data.left), await rowsAt(data.right), await sameFieldsAt(data.same));
+    return rowsLeftJoinedWhere(
+      await rowQueryAt(data.left),
+      await rowQueryAt(data.right),
+      await sameFieldsAt(data.same),
+    );
   }
 
   readonly of = "rowsLeftJoinedWhere";
   readonly object: DataObject<typeof RowsLeftJoinedWhere.schema>;
 
-  constructor(left: Rows<S>, right: Rows<T>, same: readonly SameFields[]) {
+  constructor(left: RowQuery<S>, right: RowQuery<T>, same: readonly SameFields[]) {
     super(left, right, same, leftJoinedRowSchema());
     this.object = encodeObject(RowsLeftJoinedWhere.schema, this.objectData);
   }
@@ -259,33 +263,35 @@ export { RowsJoinedAt, RowsJoinedAtClosureOf, RowsJoinedAtLinksOf, RowsJoinedWhe
 const sameFieldsAt = (same: readonly Reference<unknown>[]): Promise<SameFields[]> =>
   valuesAt(same, (reference) => objectAt(reference, sameFieldsSchema));
 
-export const rowsJoinedAt = <S extends SchemaObject, R extends Blobs>(
-  left: Rows<S>,
+export const rowsJoinedAt = <S extends SchemaObject, R extends Query>(
+  left: RowQuery<S>,
   field: string,
   right: R,
-): Rows<JoinedRowSchema<S, MemberOf<R>>> =>
-  new Rows(new RowsJoinedAt(left, field, right), joinedRowSchema<S, MemberOf<R>>());
+): RowQuery<JoinedRowSchema<S, MemberOf<R>>> =>
+  new RowQuery(new RowsJoinedAt(left, field, right), joinedRowSchema<S, MemberOf<R>>());
 
 export const rowsJoinedAtLinksOf = <S extends SchemaObject>(
-  left: Rows<S>,
+  left: RowQuery<S>,
   field: string,
-): Rows<JoinedRowSchema<S, unknown>> => new Rows(new RowsJoinedAtLinksOf(left, field), joinedRowSchema<S, unknown>());
+): RowQuery<JoinedRowSchema<S, unknown>> =>
+  new RowQuery(new RowsJoinedAtLinksOf(left, field), joinedRowSchema<S, unknown>());
 
 export const rowsJoinedAtClosureOf = <S extends SchemaObject>(
-  left: Rows<S>,
+  left: RowQuery<S>,
   field: string,
-): Rows<JoinedRowSchema<S, unknown>> => new Rows(new RowsJoinedAtClosureOf(left, field), joinedRowSchema<S, unknown>());
+): RowQuery<JoinedRowSchema<S, unknown>> =>
+  new RowQuery(new RowsJoinedAtClosureOf(left, field), joinedRowSchema<S, unknown>());
 
 export const rowsJoinedWhere = <S extends SchemaObject, T extends SchemaObject>(
-  left: Rows<S>,
-  right: Rows<T>,
+  left: RowQuery<S>,
+  right: RowQuery<T>,
   same: readonly SameFields[],
-): Rows<JoinedRowSchema<S, DataObject<T>>> =>
-  new Rows(new RowsJoinedWhere(left, right, same), joinedRowSchema<S, DataObject<T>>());
+): RowQuery<JoinedRowSchema<S, DataObject<T>>> =>
+  new RowQuery(new RowsJoinedWhere(left, right, same), joinedRowSchema<S, DataObject<T>>());
 
 export const rowsLeftJoinedWhere = <S extends SchemaObject, T extends SchemaObject>(
-  left: Rows<S>,
-  right: Rows<T>,
+  left: RowQuery<S>,
+  right: RowQuery<T>,
   same: readonly SameFields[],
-): Rows<LeftJoinedRowSchema<S, DataObject<T>>> =>
-  new Rows(new RowsLeftJoinedWhere(left, right, same), leftJoinedRowSchema<S, DataObject<T>>());
+): RowQuery<LeftJoinedRowSchema<S, DataObject<T>>> =>
+  new RowQuery(new RowsLeftJoinedWhere(left, right, same), leftJoinedRowSchema<S, DataObject<T>>());

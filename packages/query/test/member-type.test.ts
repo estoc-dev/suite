@@ -3,7 +3,6 @@ import { array, integer, link, optional, schema } from "@estoc/schema";
 import { assert, describe, expect, expectTypeOf, it } from "vitest";
 import {
   ascending,
-  type Blobs,
   blobType,
   committedRootSchema,
   committedRoots,
@@ -15,12 +14,13 @@ import {
   type MemberType,
   membersTold,
   NamedFunction,
-  type Objects,
+  type ObjectQuery,
   objectType,
-  type Rows,
+  type Query,
+  type RowQuery,
   RowType,
-  readCollection,
   readMemberType,
+  readQuery,
   rowType,
 } from "../src/index.ts";
 import { linkedTypeSchema, memberTypeSchemas } from "../src/member-type.ts";
@@ -42,14 +42,14 @@ const moment = schema("Moment", { at: integer() });
 
 const typeLinkOf = (memberType: MemberType) => memberType.object.link;
 
-const typeLinkedAt = (collection: Blobs, ...fields: readonly string[]) =>
-  typeLinkOf(fields.reduce<MemberType>((type, field) => type.typeLinkedAt(field), collection.memberType));
+const typeLinkedAt = (query: Query, ...fields: readonly string[]) =>
+  typeLinkOf(fields.reduce<MemberType>((type, field) => type.typeLinkedAt(field), query.memberType));
 
-const declaredBy = ({ query }: Blobs | Grouping) => ({ schema: query.object.schema.title, data: query.object.data });
+const declaredBy = ({ node }: Query | Grouping) => ({ schema: node.object.schema.title, data: node.object.data });
 
-const linkTo = ({ query }: Blobs) => Reference.fromBlob<unknown>(query.object);
+const linkTo = ({ node }: Query) => Reference.fromBlob<unknown>(node.object);
 
-describe("the type of the members of a collection", () => {
+describe("the type of the members of a query", () => {
   it("is that of blobs, of objects, or of rows of a schema with no link told of", () => {
     expect(heldBlobs.memberType).toBe(blobType);
     expect(heldObjects.memberType).toBe(objectType);
@@ -145,15 +145,15 @@ describe("the type of the members of a collection", () => {
   });
 
   it("is, of rows read back through the rows that link to each, the type and the class of those rows", () => {
-    for (const collection of [heldBlobs, heldObjects, parcels, receiptsOfParcels]) {
-      const readBack = collection.linkRows().blobsLinkedAt("link");
-      expect(typeLinkOf(readBack.memberType)).toBe(typeLinkOf(collection.memberType));
-      expect(membersTold(readBack)).toBe(membersTold(collection));
+    for (const query of [heldBlobs, heldObjects, parcels, receiptsOfParcels]) {
+      const readBack = query.linkRows().blobsLinkedAt("link");
+      expect(typeLinkOf(readBack.memberType)).toBe(typeLinkOf(query.memberType));
+      expect(membersTold(readBack)).toBe(membersTold(query));
     }
   });
 
-  it("is, of a union, the type that tells the most of those each collection put together is of", () => {
-    const linkRowsOf = (collection: Blobs) => collection.linkRows();
+  it("is, of a union, the type that tells the most of those each query put together is of", () => {
+    const linkRowsOf = (query: Query) => query.linkRows();
     expect(typeLinkedAt(linkRowsOf(parcels).union(linkRowsOf(receipts)), "link")).toBe(typeLinkOf(objectType));
     expect(typeLinkedAt(linkRowsOf(parcels).union(linkRowsOf(heldBlobs)), "link")).toBe(typeLinkOf(blobType));
     const reached = receiptsOfParcels.union(receipts.rowsJoinedAtClosureOf("parcel"));
@@ -256,28 +256,28 @@ describe("an input", () => {
     expect(membersTold(inputOf(blobType))).toBe("blobs");
     expect(membersTold(inputOf(objectType))).toBe("objects");
     expect(inputOf(parcels.memberType).rowSchema).toBe(parcel);
-    expectTypeOf(inputOf(blobType)).toEqualTypeOf<Blobs>();
-    expectTypeOf(inputOf(objectType)).toEqualTypeOf<Objects>();
-    expectTypeOf(inputOf(parcels.memberType)).toEqualTypeOf<Rows<typeof parcel>>();
+    expectTypeOf(inputOf(blobType)).toEqualTypeOf<Query>();
+    expectTypeOf(inputOf(objectType)).toEqualTypeOf<ObjectQuery>();
+    expectTypeOf(inputOf(parcels.memberType)).toEqualTypeOf<RowQuery<typeof parcel>>();
     expectTypeOf(inputOf(receiptsOfParcels.memberType)).toEqualTypeOf(receiptsOfParcels);
   });
 
-  it("is declared by its type alone, so the inputs of one type are one collection", () => {
+  it("is declared by its type alone, so the inputs of one type are one query", () => {
     const input = inputOf(receiptsOfParcels.memberType);
     expect(declaredBy(input)).toEqual({
       schema: "Input",
       data: { memberType: Reference.fromBlob(receiptsOfParcels.memberType.object) },
     });
-    expect(inputOf(objectType).query.object.link).toBe(inputOf(objectType).query.object.link);
-    expect(inputOf(objectType).query.object.link).not.toBe(inputOf(blobType).query.object.link);
+    expect(inputOf(objectType).node.object.link).toBe(inputOf(objectType).node.object.link);
+    expect(inputOf(objectType).node.object.link).not.toBe(inputOf(blobType).node.object.link);
     expect(input.rowsTaking(moment, (taking) => [taking.fieldAt("at", "left", "at")]).rowSchema).toBe(moment);
   });
 
   it("is read back of its object as an input of the same type and class", async () => {
     for (const input of [inputOf(blobType), inputOf(objectType), inputOf(receiptsOfParcels.memberType)]) {
-      const readBack = await readCollection(input.query.object);
-      expect(readBack.query.of).toBe("input");
-      expect(readBack.query.object.link).toBe(input.query.object.link);
+      const readBack = await readQuery(input.node.object);
+      expect(readBack.node.of).toBe("input");
+      expect(readBack.node.object.link).toBe(input.node.object.link);
       expect(typeLinkOf(readBack.memberType)).toBe(typeLinkOf(input.memberType));
       expect(membersTold(readBack)).toBe(membersTold(input));
     }
@@ -289,37 +289,37 @@ describe("the closure of a collection", () => {
     const closure = receiptsOfParcels.closure();
     expect(membersTold(closure)).toBe("blobs");
     expect(closure.memberType).toBe(blobType);
-    expectTypeOf(closure).toEqualTypeOf<Blobs>();
+    expectTypeOf(closure).toEqualTypeOf<Query>();
     expect(declaredBy(closure)).toEqual({ schema: "Closure Of", data: { collection: linkTo(receiptsOfParcels) } });
   });
 
   it("is read back of its object", async () => {
     const closure = parcels.closure();
-    const readBack = await readCollection(closure.query.object);
-    expect(readBack.query).toMatchObject({ of: "closureOf", collection: { rowSchema: { title: "Parcel" } } });
-    expect(readBack.query.object.link).toBe(closure.query.object.link);
+    const readBack = await readQuery(closure.node.object);
+    expect(readBack.node).toMatchObject({ of: "closureOf", collection: { rowSchema: { title: "Parcel" } } });
+    expect(readBack.node.object.link).toBe(closure.node.object.link);
   });
 });
 
-describe("a collection bound to another", () => {
+describe("a query bound to another", () => {
   const atsOfLeft = inputOf(receiptsOfParcels.memberType).rowsTaking(moment, (taking) => [
     taking.fieldAt("at", "left", "at"),
   ]);
 
-  it("is the collection declared of the other wherever it reads its input, and of its class and its type", () => {
+  it("is the query declared of the other wherever it reads its input, and of its class and its type", () => {
     const bound = atsOfLeft.boundTo(receiptsOfParcels);
     expect(bound.rowSchema).toBe(moment);
     expect(typeLinkOf(bound.memberType)).toBe(typeLinkOf(atsOfLeft.memberType));
-    expectTypeOf(bound).toEqualTypeOf<Rows<typeof moment>>();
+    expectTypeOf(bound).toEqualTypeOf<RowQuery<typeof moment>>();
     expect(declaredBy(bound)).toEqual(
       declaredBy(receiptsOfParcels.rowsTaking(moment, (taking) => [taking.fieldAt("at", "left", "at")])),
     );
     expect(declaredBy(parcels.boundTo(committedRoots))).toEqual(declaredBy(parcels));
   });
 
-  it("is of a narrower class where the other tells more of its members than the collection reads its input as", () => {
+  it("is of a narrower class where the other tells more of its members than the query reads its input as", () => {
     const bound = inputOf(blobType).boundTo(parcels);
-    expectTypeOf(bound).toEqualTypeOf<Blobs>();
+    expectTypeOf(bound).toEqualTypeOf<Query>();
     expect(membersTold(bound)).toBe("rows of Parcel");
     expect(membersTold(inputOf(blobType).linkRows().blobsLinkedAt("link").boundTo(heldObjects))).toBe("objects");
   });
@@ -368,9 +368,9 @@ describe("a collection bound to another", () => {
     const rootRowsOfInput = inputOf(rowType(committedRootSchema));
     const pairs = pairsOfEach(committedRoots, rootRowsOfInput);
     const early = committedRoots.rowsWithin("revision", 1, 2);
-    const groupingsOf = ({ query }: Blobs) => {
-      assert(query.of === "rowsOfEachGroup" && query.membersGiven.query.of === "rowsOfEachGroup");
-      return [query.grouping, query.membersGiven.query.grouping].map(declaredBy);
+    const groupingsOf = ({ node }: Query) => {
+      assert(node.of === "rowsOfEachGroup" && node.membersGiven.node.of === "rowsOfEachGroup");
+      return [node.grouping, node.membersGiven.node.grouping].map(declaredBy);
     };
     const groupingOf = (rows: RootRows, ordinal: number) => ({
       schema: "Rows Grouped By",
@@ -383,8 +383,8 @@ describe("a collection bound to another", () => {
       expect(groupingsOf(bound)).toEqual([groupingOf(committedRoots, 0), groupingOf(committedRoots, 1)]);
       expect(groupingsOf(bound.boundTo(early))).toEqual([groupingOf(early, 0), groupingOf(early, 1)]);
       expect(groupingsOf(pairs.boundTo(early))).toEqual([groupingOf(early, 0), groupingOf(early, 1)]);
-      const readBack = await readCollection(bound.query.object);
-      expect(readBack.query.object.link).toBe(bound.query.object.link);
+      const readBack = await readQuery(bound.node.object);
+      expect(readBack.node.object.link).toBe(bound.node.object.link);
       expect(groupingsOf(readBack)).toEqual(groupingsOf(bound));
     });
 
@@ -406,7 +406,7 @@ describe("a collection bound to another", () => {
     });
   });
 
-  it("is not declared of members that are not of each type the collection reads its input as", () => {
+  it("is not declared of members that are not of each type the query reads its input as", () => {
     const refusal = "a query is bound to members that are not of a type it reads its input as";
     expect(() => atsOfLeft.boundTo(receiptsOfParcels.rowsWhere("right", parcel.link))).not.toThrow();
     expect(() => atsOfLeft.boundTo(receipts.rowsJoinedAtClosureOf("parcel"))).toThrow(refusal);
@@ -429,11 +429,11 @@ describe("a collection bound to another", () => {
     expect(() => bound.boundTo(heldBlobs)).toThrow(refusal);
   });
 
-  it("is read back of its object as any collection declared of one input is", async () => {
+  it("is read back of its object as any query declared of one input is", async () => {
     const bound = atsOfLeft.boundTo(receiptsOfParcels);
-    const readBack = await readCollection(bound.query.object);
-    expect(readBack.query).toMatchObject({ of: "rowsTaking", rows: { query: { of: "rowsJoinedAt" } } });
-    expect(readBack.query.object.link).toBe(bound.query.object.link);
+    const readBack = await readQuery(bound.node.object);
+    expect(readBack.node).toMatchObject({ of: "rowsTaking", rows: { node: { of: "rowsJoinedAt" } } });
+    expect(readBack.node.object.link).toBe(bound.node.object.link);
     expect(typeLinkOf(readBack.memberType)).toBe(typeLinkOf(bound.memberType));
   });
 });

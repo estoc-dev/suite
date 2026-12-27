@@ -1,16 +1,16 @@
-import type { CollectionQuery } from "@estoc/query";
+import type { QueryNode } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, columnsLinkedAt } from "./columns.ts";
 import type { Statement } from "./statement.ts";
 
-type UnnestedRows = Extract<CollectionQuery, { readonly of: "rowsUnnestedAt" }>;
+type UnnestedRows = Extract<QueryNode, { readonly of: "rowsUnnestedAt" }>;
 
 export function sqlRowsUnnested({ rows, field }: UnnestedRows, statement: Statement): Sql {
   const columns = [
     ...columnsLinkedAt("row", rows, verbatim("opened")),
     sql`held.key AS ${columnOf("index")}`,
     sql`held.value AS ${columnOf("item")}`,
-    ...statement.keysOf(rows.query.groupsRead, verbatim("opened")),
+    ...statement.keysOf(rows.node.groupsRead, verbatim("opened")),
   ];
   return sql`
     SELECT ${joined(columns, ", ")}

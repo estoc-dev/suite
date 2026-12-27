@@ -1,23 +1,23 @@
 import {
-  type Blobs,
   committedBlobs,
   type committedRootSchema,
   committedRoots,
   type Grouping,
   heldBlobs,
-  isRows,
-  type Rows,
+  isRowQuery,
+  type Query,
+  type RowQuery,
 } from "@estoc/query";
 
 /**
  * why: read of the blobs that the store keeps, and of no closure walked from its roots. A store holds the closure
  * of its roots, each blob since the revision of the first root that reached it, which is what these two
- * collections are declared of the input as.
+ * queries are declared of the input as.
  */
-export function collectionKeptByStore({ query }: Blobs | Grouping): "heldBlobs" | "committedBlobs" | undefined {
-  const { link } = query.object;
-  if (link === heldBlobs.query.object.link) return "heldBlobs";
-  return link === committedBlobs.query.object.link ? "committedBlobs" : undefined;
+export function queryKeptByStore({ node }: Query | Grouping): "heldBlobs" | "committedBlobs" | undefined {
+  const { link } = node.object;
+  if (link === heldBlobs.node.object.link) return "heldBlobs";
+  return link === committedBlobs.node.object.link ? "committedBlobs" : undefined;
 }
 
 /**
@@ -25,8 +25,8 @@ export function collectionKeptByStore({ query }: Blobs | Grouping): "heldBlobs" 
  * those rows. So where they are read as blobs or as objects, and held as their links alone, these rows are what
  * gives the object of each link.
  */
-export const rowsOfInputHeldAsLinks = (collection: Blobs): Rows<typeof committedRootSchema> | undefined =>
-  collection.query.of === "input" && !isRows(collection) ? committedRoots : undefined;
+export const rowsOfInputHeldAsLinks = (query: Query): RowQuery<typeof committedRootSchema> | undefined =>
+  query.node.of === "input" && !isRowQuery(query) ? committedRoots : undefined;
 
-export const dependenciesReadOf = (dependency: Blobs | Grouping): readonly (Blobs | Grouping)[] =>
-  collectionKeptByStore(dependency) === undefined ? dependency.query.dependencies : [];
+export const dependenciesReadOf = (dependency: Query | Grouping): readonly (Query | Grouping)[] =>
+  queryKeptByStore(dependency) === undefined ? dependency.node.dependencies : [];

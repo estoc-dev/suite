@@ -1,10 +1,10 @@
 import type { Closed, Collection } from "@estoc/collection";
 import { DataObject, readObject, type SchemaObject } from "@estoc/object";
 import type { Snapshot } from "@estoc/store";
-import { type Blobs, membersTold, type Rows } from "./collection.ts";
-import { valuesAt } from "./collection-at.ts";
 import { rowsInIndexOrder } from "./ordered-rows.ts";
 import type { OrderedRowSchema } from "./ordering.ts";
+import { membersTold, type Query, type RowQuery } from "./queries.ts";
+import { valuesAt } from "./query-at.ts";
 import type { Queryable, SnapshotReads } from "./queryable.ts";
 
 export class QueryableSnapshot {
@@ -17,16 +17,16 @@ export class QueryableSnapshot {
   }
 
   /** must: the order the rows come in is no part of what is read; ask for one with `orderedBy`, which gives each row its index. */
-  rowsOf<S extends SchemaObject>(rows: Rows<S>): Promise<Closed<Collection<DataObject<S>>>> {
+  rowsOf<S extends SchemaObject>(rows: RowQuery<S>): Promise<Closed<Collection<DataObject<S>>>> {
     return this.#reads.rowsOf(rows);
   }
 
-  rowCountOf(collection: Blobs): Promise<number> {
-    return this.#reads.rowCountOf(collection);
+  rowCountOf(query: Query): Promise<number> {
+    return this.#reads.rowCountOf(query);
   }
 
-  async rowsInOrderOf<S extends SchemaObject>(orderedRows: Rows<OrderedRowSchema<S>>): Promise<DataObject<S>[]> {
-    const { ordering } = orderedRows.query;
+  async rowsInOrderOf<S extends SchemaObject>(orderedRows: RowQuery<OrderedRowSchema<S>>): Promise<DataObject<S>[]> {
+    const { ordering } = orderedRows.node;
     if (ordering === undefined) throw new Error(`${membersTold(orderedRows)} are not those of one ordering`);
     const { members } = await (await this.#reads.rowsOf(orderedRows)).readRoots();
     const rowsInOrder = rowsInIndexOrder([...members.values()]);

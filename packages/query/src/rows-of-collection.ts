@@ -1,25 +1,25 @@
 import { type DataObject, encodeObject, type LinkItem, type SchemaObject } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { type LinkRowSchema, linkSchema } from "./blob-rows.ts";
-import { type Blobs, type MemberOf, Rows } from "./collection.ts";
-import { collectionAt, schemaAt } from "./collection-at.ts";
-import { CollectionDerivation } from "./collection-derivation.ts";
+import { CollectionNode } from "./collection-node.ts";
 import { linkTo } from "./links.ts";
 import { type MemberType, RowType, rowType } from "./member-type.ts";
 import type { NamedFunction } from "./named-function.ts";
+import { type MemberOf, type Query, RowQuery } from "./queries.ts";
+import { queryAt, schemaAt } from "./query-at.ts";
 import { requireFieldIn } from "./row-fields.ts";
 
 abstract class RowsOfCollection<
   O extends SchemaObject<{ readonly title: string; readonly fields: { readonly collection: LinkItem } }>,
-> extends CollectionDerivation<O> {
-  readonly collection: Blobs;
+> extends CollectionNode<O> {
+  readonly collection: Query;
 
-  constructor(collection: Blobs) {
+  constructor(collection: Query) {
     super([collection]);
     this.collection = collection;
   }
 
-  collectionLinkedAt(_field: string): Blobs | undefined {
+  collectionLinkedAt(_field: string): Query | undefined {
     return undefined;
   }
 }
@@ -31,10 +31,10 @@ abstract class RowsOfCollection<
 class RowsOfFunction extends RowsOfCollection<typeof RowsOfFunction.schema> {
   static readonly schema = schema("Rows Of Function", { collection: link(), name: string(), rowSchema: link() });
 
-  static async read(object: RowsOfFunction["object"]): Promise<Rows<SchemaObject>> {
+  static async read(object: RowsOfFunction["object"]): Promise<RowQuery<SchemaObject>> {
     const { data } = object;
     const rowSchema = await schemaAt(data.rowSchema);
-    return new Rows(new RowsOfFunction(await collectionAt(data.collection), data.name, rowSchema), rowSchema);
+    return new RowQuery(new RowsOfFunction(await queryAt(data.collection), data.name, rowSchema), rowSchema);
   }
 
   readonly of = "rowsOfFunction";
@@ -43,14 +43,14 @@ class RowsOfFunction extends RowsOfCollection<typeof RowsOfFunction.schema> {
   readonly memberType: MemberType;
   readonly object: DataObject<typeof RowsOfFunction.schema>;
 
-  constructor(collection: Blobs, name: string, rowSchema: SchemaObject) {
+  constructor(collection: Query, name: string, rowSchema: SchemaObject) {
     requireFieldIn(rowSchema);
     super(collection);
     this.name = name;
     this.rowSchema = rowSchema;
     this.memberType = rowType(rowSchema);
     this.object = encodeObject(RowsOfFunction.schema, {
-      collection: linkTo(collection.query.object),
+      collection: linkTo(collection.node.object),
       name,
       rowSchema: linkTo(rowSchema),
     });
@@ -61,30 +61,32 @@ class RowsOfFunction extends RowsOfCollection<typeof RowsOfFunction.schema> {
 class LinkRows extends RowsOfCollection<typeof LinkRows.schema> {
   static readonly schema = schema("Link Rows", { collection: link() });
 
-  static async read(object: LinkRows["object"]): Promise<Rows<LinkRowSchema>> {
+  static async read(object: LinkRows["object"]): Promise<RowQuery<LinkRowSchema>> {
     const { data } = object;
-    return new Rows(new LinkRows(await collectionAt(data.collection)), linkSchema());
+    return new RowQuery(new LinkRows(await queryAt(data.collection)), linkSchema());
   }
 
   readonly of = "linkRows";
   readonly memberType: MemberType;
   readonly object: DataObject<typeof LinkRows.schema>;
 
-  constructor(collection: Blobs) {
+  constructor(collection: Query) {
     super(collection);
-    this.memberType = new RowType(linkSchema(), [["link", collection.query.memberType]]);
-    this.object = encodeObject(LinkRows.schema, { collection: linkTo(collection.query.object) });
+    this.memberType = new RowType(linkSchema(), [["link", collection.node.memberType]]);
+    this.object = encodeObject(LinkRows.schema, { collection: linkTo(collection.node.object) });
   }
 
-  override collectionLinkedAt(field: string): Blobs | undefined {
+  override collectionLinkedAt(field: string): Query | undefined {
     return field === "link" ? this.collection : undefined;
   }
 }
 
 export { LinkRows, RowsOfFunction };
 
-export const rowsOfFunction = <T extends SchemaObject>(collection: Blobs, { name, rows }: NamedFunction<T>): Rows<T> =>
-  new Rows(new RowsOfFunction(collection, name, rows), rows);
+export const rowsOfFunction = <T extends SchemaObject>(
+  collection: Query,
+  { name, rows }: NamedFunction<T>,
+): RowQuery<T> => new RowQuery(new RowsOfFunction(collection, name, rows), rows);
 
-export const linkRows = <C extends Blobs>(collection: C): Rows<LinkRowSchema<MemberOf<C>>> =>
-  new Rows(new LinkRows(collection), linkSchema<MemberOf<C>>());
+export const linkRows = <C extends Query>(collection: C): RowQuery<LinkRowSchema<MemberOf<C>>> =>
+  new RowQuery(new LinkRows(collection), linkSchema<MemberOf<C>>());

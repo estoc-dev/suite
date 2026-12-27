@@ -1,6 +1,6 @@
 import { ed25519, eip191, type signatureSchema, type signedIdentitySchema } from "@estoc/identity";
 import { type DataObject, encodeObject, Reference, TaggedObject } from "@estoc/object";
-import { ascending, FunctionTable, heldBlobs, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
+import { ascending, FunctionTable, heldBlobs, type Queryable, QueryableSnapshot, type RowQuery } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
@@ -34,7 +34,7 @@ const signedNoteSchema = schema("Signed Note", {
   text: string(),
 });
 
-const signedNotesAmong = (verifiedSignatures: Rows<typeof verifiedSignatureSchema>) =>
+const signedNotesAmong = (verifiedSignatures: RowQuery<typeof verifiedSignatureSchema>) =>
   verifiedSignatures
     .rowsJoinedAt("object", heldBlobs.rowsOf(noteSchema))
     .rowsTaking(signedNoteSchema, (taking) => [
@@ -74,7 +74,7 @@ async function queryableHolding(...arrivals: readonly (readonly [HeldObject, num
   return queryable;
 }
 
-async function rowsIn(queryable: Queryable, rows: Rows<SchemaWithVerifiedSignature>) {
+async function rowsIn(queryable: Queryable, rows: RowQuery<SchemaWithVerifiedSignature>) {
   const read: VerifiedSignatureData[] = [];
   for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(
     rows.orderedBy(ascending("signature")),
@@ -85,7 +85,7 @@ async function rowsIn(queryable: Queryable, rows: Rows<SchemaWithVerifiedSignatu
 
 const signaturesIn = async (
   queryable: Queryable,
-  rows: Rows<SchemaWithVerifiedSignature> = signaturesHonoredAsOfArrival,
+  rows: RowQuery<SchemaWithVerifiedSignature> = signaturesHonoredAsOfArrival,
 ) => (await rowsIn(queryable, rows)).map(({ signature }) => signature.link);
 
 describe("the signatures honored as of when each came, among verified ones", () => {

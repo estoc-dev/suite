@@ -1,10 +1,10 @@
 import { type DataObject, encodeObject, type LinkItem, type SchemaObject } from "@estoc/object";
 import { array, type IntegerItem, integer, link, schema, string } from "@estoc/schema";
-import { Rows } from "./collection.ts";
-import { rowsAt, type VariantOf, valuesAt, variantAt } from "./collection-at.ts";
-import { CollectionDerivation } from "./collection-derivation.ts";
+import { CollectionNode } from "./collection-node.ts";
 import { linkTo } from "./links.ts";
 import { type MemberType, RowType } from "./member-type.ts";
+import { RowQuery } from "./queries.ts";
+import { rowQueryAt, type VariantOf, valuesAt, variantAt } from "./query-at.ts";
 import { fieldOf } from "./row-fields.ts";
 
 export type OrderedRowSchema<S extends SchemaObject = SchemaObject> = SchemaObject<{
@@ -37,14 +37,14 @@ export type DirectedField = VariantOf<typeof directedFieldSchemas>;
  * - must: which value goes first is the queryable's to tell, and it puts the rows in one order each time
  *   it reads a snapshot, also those that hold the same under each field of `by`.
  */
-class RowsOrderedBy<S extends SchemaObject = SchemaObject> extends CollectionDerivation<typeof RowsOrderedBy.schema> {
+class RowsOrderedBy<S extends SchemaObject = SchemaObject> extends CollectionNode<typeof RowsOrderedBy.schema> {
   static readonly schema = schema("Rows Ordered By", { rows: link(), by: array(link()) });
 
-  static async read(object: RowsOrderedBy["object"]): Promise<Rows<OrderedRowSchema>> {
+  static async read(object: RowsOrderedBy["object"]): Promise<RowQuery<OrderedRowSchema>> {
     const { data } = object;
-    return new Rows(
+    return new RowQuery(
       new RowsOrderedBy(
-        await rowsAt(data.rows),
+        await rowQueryAt(data.rows),
         await valuesAt(data.by, (reference) => variantAt(reference, directedFieldSchemas)),
       ),
       orderedRowSchema(),
@@ -52,24 +52,24 @@ class RowsOrderedBy<S extends SchemaObject = SchemaObject> extends CollectionDer
   }
 
   readonly of = "rowsOrderedBy";
-  readonly rows: Rows<S>;
+  readonly rows: RowQuery<S>;
   readonly by: readonly DirectedField[];
   readonly memberType: MemberType;
   readonly object: DataObject<typeof RowsOrderedBy.schema>;
 
-  constructor(rows: Rows<S>, by: readonly DirectedField[]) {
+  constructor(rows: RowQuery<S>, by: readonly DirectedField[]) {
     for (const directedField of by) fieldOf(rows.rowSchema, directedField.object.data.field);
     super([rows]);
     this.rows = rows;
     this.by = by;
-    this.memberType = new RowType(orderedRowSchema(), [["row", rows.query.memberType]]);
+    this.memberType = new RowType(orderedRowSchema(), [["row", rows.node.memberType]]);
     this.object = encodeObject(RowsOrderedBy.schema, {
-      rows: linkTo(rows.query.object),
+      rows: linkTo(rows.node.object),
       by: by.map(({ object }) => linkTo(object)),
     });
   }
 
-  collectionLinkedAt(field: string): Rows<S> | undefined {
+  collectionLinkedAt(field: string): RowQuery<S> | undefined {
     return field === "row" ? this.rows : undefined;
   }
 
@@ -86,6 +86,7 @@ const directedFieldOf = ({ field, direction }: OrderingField): DirectedField =>
     : { of: direction, object: encodeObject(directedFieldSchemas.descending, { field }) };
 
 export const rowsOrderedBy = <S extends SchemaObject>(
-  rows: Rows<S>,
+  rows: RowQuery<S>,
   by: readonly OrderingField[],
-): Rows<OrderedRowSchema<S>> => new Rows(new RowsOrderedBy(rows, by.map(directedFieldOf)), orderedRowSchema<S>());
+): RowQuery<OrderedRowSchema<S>> =>
+  new RowQuery(new RowsOrderedBy(rows, by.map(directedFieldOf)), orderedRowSchema<S>());

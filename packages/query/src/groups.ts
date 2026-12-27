@@ -1,12 +1,12 @@
 import { type DataObject, encodeObject, type SchemaObject, typeNameOf } from "@estoc/object";
 import { integer, link, schema, string } from "@estoc/schema";
-import { type Blobs, type ClassOf, collectionLike, type Rows } from "./collection.ts";
-import { collectionAt, groupingAt, rowsAt } from "./collection-at.ts";
-import { CollectionDerivation, KeptRows } from "./collection-derivation.ts";
-import { Derivation, groupsReadByAny } from "./derivation.ts";
+import { CollectionNode, KeptRows } from "./collection-node.ts";
+import { DefinitionNode, groupsReadByAny } from "./definition-node.ts";
 import { rowsKeptBy } from "./kept-rows.ts";
 import { linkTo } from "./links.ts";
 import type { MemberType } from "./member-type.ts";
+import { type ClassOf, type Query, queryLike, type RowQuery } from "./queries.ts";
+import { groupingAt, queryAt, rowQueryAt } from "./query-at.ts";
 import { fieldOf } from "./row-fields.ts";
 import { comparedTypes } from "./value-objects.ts";
 
@@ -20,53 +20,53 @@ function requireKeyAt(rowSchema: SchemaObject, name: string): void {
 }
 
 /**
- * why: not a collection, since what is read of a grouping is what is given of each of its groups, which
+ * why: not a query, since what is read of a grouping is what is given of each of its groups, which
  * `rowsOfEachGroup` declares.
  */
 export class Grouping<out S extends SchemaObject = SchemaObject> {
-  readonly query: RowsGroupedBy<S>;
+  readonly node: RowsGroupedBy<S>;
 
-  constructor(query: RowsGroupedBy<S>) {
-    this.query = query;
+  constructor(node: RowsGroupedBy<S>) {
+    this.node = node;
   }
 
   /**
    * must: `membersGivenOf` declares what is given of any one group, of the rows it is handed, since it is
    * called once as the rows are declared and for no group in turn.
    */
-  rowsOfEachGroup<C extends Blobs>(membersGivenOf: (group: Rows<S>) => C): ClassOf<C> {
+  rowsOfEachGroup<C extends Query>(membersGivenOf: (group: RowQuery<S>) => C): ClassOf<C> {
     const membersGiven = membersGivenOf(rowsKeptBy(new RowsOfGroup(this)));
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: the members are those given of a group, which are of the class of `C` or narrower.
-    return collectionLike(membersGiven, new RowsOfEachGroup(this, membersGiven)) as ClassOf<C>;
+    return queryLike(membersGiven, new RowsOfEachGroup(this, membersGiven)) as ClassOf<C>;
   }
 }
 
 /**
  * why: `ordinal` tells apart groupings of the same rows by the same field. The rows of a group tell their
- * grouping by its link alone, and a collection bound to an input may give, within each group of one grouping,
+ * grouping by its link alone, and a query bound to an input may give, within each group of one grouping,
  * rows of each group of another that the input makes a grouping of the same rows.
  */
-class RowsGroupedBy<S extends SchemaObject = SchemaObject> extends Derivation<typeof RowsGroupedBy.schema> {
+class RowsGroupedBy<S extends SchemaObject = SchemaObject> extends DefinitionNode<typeof RowsGroupedBy.schema> {
   static readonly schema = schema("Rows Grouped By", { rows: link(), field: string(), ordinal: integer() });
 
   static async read(object: RowsGroupedBy["object"]): Promise<Grouping> {
     const { data } = object;
-    return new Grouping(new RowsGroupedBy(await rowsAt(data.rows), data.field, data.ordinal));
+    return new Grouping(new RowsGroupedBy(await rowQueryAt(data.rows), data.field, data.ordinal));
   }
 
   readonly of = "rowsGroupedBy";
-  readonly rows: Rows<S>;
+  readonly rows: RowQuery<S>;
   readonly field: string;
   readonly ordinal: number;
   readonly object: DataObject<typeof RowsGroupedBy.schema>;
 
-  constructor(rows: Rows<S>, field: string, ordinal: number) {
+  constructor(rows: RowQuery<S>, field: string, ordinal: number) {
     requireKeyAt(rows.rowSchema, field);
     super([rows]);
     this.rows = rows;
     this.field = field;
     this.ordinal = ordinal;
-    this.object = encodeObject(RowsGroupedBy.schema, { rows: linkTo(rows.query.object), field, ordinal });
+    this.object = encodeObject(RowsGroupedBy.schema, { rows: linkTo(rows.node.object), field, ordinal });
   }
 }
 
@@ -77,7 +77,7 @@ class RowsGroupedBy<S extends SchemaObject = SchemaObject> extends Derivation<ty
 class RowsOfGroup<S extends SchemaObject = SchemaObject> extends KeptRows<typeof RowsOfGroup.schema, S> {
   static readonly schema = schema("Rows Of Group", { grouping: link() });
 
-  static async read(object: RowsOfGroup["object"]): Promise<Rows<SchemaObject>> {
+  static async read(object: RowsOfGroup["object"]): Promise<RowQuery<SchemaObject>> {
     const { data } = object;
     return rowsKeptBy(new RowsOfGroup(await groupingAt(data.grouping)));
   }
@@ -87,42 +87,40 @@ class RowsOfGroup<S extends SchemaObject = SchemaObject> extends KeptRows<typeof
   readonly object: DataObject<typeof RowsOfGroup.schema>;
 
   constructor(grouping: Grouping<S>) {
-    super(grouping.query.rows, [grouping], [...grouping.query.groupsRead, grouping]);
+    super(grouping.node.rows, [grouping], [...grouping.node.groupsRead, grouping]);
     this.grouping = grouping;
-    this.object = encodeObject(RowsOfGroup.schema, { grouping: linkTo(grouping.query.object) });
+    this.object = encodeObject(RowsOfGroup.schema, { grouping: linkTo(grouping.node.object) });
   }
 }
 
-class RowsOfEachGroup<S extends SchemaObject = SchemaObject> extends CollectionDerivation<
-  typeof RowsOfEachGroup.schema
-> {
+class RowsOfEachGroup<S extends SchemaObject = SchemaObject> extends CollectionNode<typeof RowsOfEachGroup.schema> {
   static readonly schema = schema("Rows Of Each Group", { grouping: link(), membersGiven: link() });
 
-  static async read(object: RowsOfEachGroup["object"]): Promise<Blobs> {
+  static async read(object: RowsOfEachGroup["object"]): Promise<Query> {
     const { data } = object;
-    const membersGiven = await collectionAt(data.membersGiven);
+    const membersGiven = await queryAt(data.membersGiven);
     const grouping = await groupingAt(data.grouping);
-    return collectionLike(membersGiven, new RowsOfEachGroup(grouping, membersGiven));
+    return queryLike(membersGiven, new RowsOfEachGroup(grouping, membersGiven));
   }
 
   readonly of = "rowsOfEachGroup";
   readonly grouping: Grouping<S>;
-  readonly membersGiven: Blobs;
+  readonly membersGiven: Query;
   readonly memberType: MemberType;
   readonly object: DataObject<typeof RowsOfEachGroup.schema>;
 
-  constructor(grouping: Grouping<S>, membersGiven: Blobs) {
+  constructor(grouping: Grouping<S>, membersGiven: Query) {
     const dependencies = [grouping, membersGiven];
     super(
       dependencies,
-      groupsReadByAny(dependencies).filter(({ query }) => query.object.link !== grouping.query.object.link),
+      groupsReadByAny(dependencies).filter(({ node }) => node.object.link !== grouping.node.object.link),
     );
     this.grouping = grouping;
     this.membersGiven = membersGiven;
-    this.memberType = membersGiven.query.memberType;
+    this.memberType = membersGiven.node.memberType;
     this.object = encodeObject(RowsOfEachGroup.schema, {
-      grouping: linkTo(grouping.query.object),
-      membersGiven: linkTo(membersGiven.query.object),
+      grouping: linkTo(grouping.node.object),
+      membersGiven: linkTo(membersGiven.node.object),
     });
   }
 
@@ -135,30 +133,30 @@ export { RowsGroupedBy, RowsOfEachGroup, RowsOfGroup };
 
 export const refusalOfGroupRead = (grouping: Grouping): Error =>
   new Error(
-    `the rows of a group of ${grouping.query.rows.rowSchema.title} are read outside what is given of each group`,
+    `the rows of a group of ${grouping.node.rows.rowSchema.title} are read outside what is given of each group`,
   );
 
 /**
- * why: asked of what a collection is declared of, before any of it is read, so a group that nothing gives the rows
+ * why: asked of what a query is declared of, before any of it is read, so a group that nothing gives the rows
  * of is refused whatever rows there are to group.
  */
-export function requireEachGroupGiven({ query }: Blobs): void {
-  for (const grouping of query.groupsRead) throw refusalOfGroupRead(grouping);
+export function requireEachGroupGiven({ node }: Query): void {
+  for (const grouping of node.groupsRead) throw refusalOfGroupRead(grouping);
 }
 
-export const isGrouping = (dependency: Blobs | Grouping): dependency is Grouping => dependency instanceof Grouping;
+export const isGrouping = (dependency: Query | Grouping): dependency is Grouping => dependency instanceof Grouping;
 
-export const rowsGroupedBy = <S extends SchemaObject>(rows: Rows<S>, field: string): Grouping<S> =>
+export const rowsGroupedBy = <S extends SchemaObject>(rows: RowQuery<S>, field: string): Grouping<S> =>
   new Grouping(new RowsGroupedBy(rows, field, 0));
 
 export function rowsGroupedApartFrom<S extends SchemaObject>(
-  rows: Rows<S>,
+  rows: RowQuery<S>,
   field: string,
   groupings: readonly Grouping[],
 ): Grouping<S> {
-  const links = new Set(groupings.map(({ query }) => query.object.link));
+  const links = new Set(groupings.map(({ node }) => node.object.link));
   let grouping = rowsGroupedBy(rows, field);
-  while (links.has(grouping.query.object.link))
-    grouping = new Grouping(new RowsGroupedBy(rows, field, grouping.query.ordinal + 1));
+  while (links.has(grouping.node.object.link))
+    grouping = new Grouping(new RowsGroupedBy(rows, field, grouping.node.ordinal + 1));
   return grouping;
 }

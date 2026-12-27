@@ -1,12 +1,12 @@
 import type { Closed, Collection } from "@estoc/collection";
 import { Closure, type DataObject, type Link, type SchemaObject } from "@estoc/object";
-import { type Blobs, isRows, MemberQueryable, type Rows } from "@estoc/query";
+import { isRowQuery, MemberQueryable, type Query, type RowQuery } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { requireReadOfTables } from "../src/collection-query.ts";
 import { TableQueryable } from "../src/index.ts";
 import { tableOf } from "../src/node-tables.ts";
+import { requireReadOfTables } from "../src/query-node.ts";
 import { commitRandomRoots, functions, randomOf, randomQuery } from "./random-queries.ts";
 import { noTable, rebuiltTableOfEach, updatedTableOfEachThatCan } from "./table-choices.ts";
 
@@ -34,10 +34,9 @@ async function readResultLinks(rowsRead: Closed<Collection<DataObject>>) {
   return { closures: await readRowClosures([...rows.members.values()]), blobs: [...blobs.members.keys()].toSorted() };
 }
 
-const rowsDeclaredOf = (collection: Blobs): Rows<SchemaObject> =>
-  isRows(collection) ? collection : collection.linkRows();
+const rowsDeclaredOf = (query: Query): RowQuery<SchemaObject> => (isRowQuery(query) ? query : query.linkRows());
 
-function isReadOfTables(rows: Rows<SchemaObject>): boolean {
+function isReadOfTables(rows: RowQuery<SchemaObject>): boolean {
   try {
     requireReadOfTables(rows);
     return true;
@@ -73,21 +72,21 @@ function describeRowsOfRandomQueries(): void {
 describe("the rows that tables give of queries made at random", () => {
   describeRowsOfRandomQueries();
 
-  describe("where no collection has a table of its rows", () => {
+  describe("where no query has a table of its rows", () => {
     beforeEach(() => {
       vi.mocked(tableOf).mockImplementation(noTable);
     });
     describeRowsOfRandomQueries();
   });
 
-  describe("where each collection that reads no group has a table of its rows that is rebuilt", () => {
+  describe("where each query that reads no group has a table of its rows that is rebuilt", () => {
     beforeEach(() => {
       vi.mocked(tableOf).mockImplementation(rebuiltTableOfEach);
     });
     describeRowsOfRandomQueries();
   });
 
-  describe("where each collection that reads no group has a table of its rows, which is not rebuilt where it need not be", () => {
+  describe("where each query that reads no group has a table of its rows, which is not rebuilt where it need not be", () => {
     beforeEach(() => {
       vi.mocked(tableOf).mockImplementation(updatedTableOfEachThatCan);
     });

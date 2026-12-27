@@ -5,8 +5,8 @@ import { test } from "vitest";
 
 const sourceDirectory = new URL("../src/", import.meta.url);
 
-test("the package loads with any of its modules imported first, but blobs.ts and objects.ts", async () => {
-  const names = (await readdir(sourceDirectory)).filter((name) => name !== "blobs.ts" && name !== "objects.ts");
+test("the package loads with any of its modules imported first, but query.ts and object-query.ts", async () => {
+  const names = (await readdir(sourceDirectory)).filter((name) => name !== "query.ts" && name !== "object-query.ts");
   const hrefOf = (name: string) => JSON.stringify(new URL(name, sourceDirectory).href);
   await Promise.all(
     names.map((name) =>

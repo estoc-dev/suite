@@ -1,5 +1,5 @@
 import { type DataObject, encodeObject, Reference, type SchemaObject } from "@estoc/object";
-import { ascending, committedBlobs, committedRoots, descending, heldBlobs, type Rows, roots } from "@estoc/query";
+import { ascending, committedBlobs, committedRoots, descending, heldBlobs, type RowQuery, roots } from "@estoc/query";
 import { integer, link, schema } from "@estoc/schema";
 import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { runOn, sql } from "@estoc/store/sqlite";
@@ -31,7 +31,7 @@ const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase())
 const hold = async (store: SqliteStore, ...writtenNotes: readonly Note[]): Promise<Snapshot> =>
   store.snapshotAt(await store.commit({ roots: writtenNotes }));
 
-const latestNoteOf = (group: Rows<typeof note>) =>
+const latestNoteOf = (group: RowQuery<typeof note>) =>
   group
     .orderedBy(descending("at"))
     .rowsWithin("index", 0, 1)
@@ -62,16 +62,16 @@ const linksOf = (rows: readonly DataObject[]) => rows.map(({ link }) => link).to
 
 const inThread = schema("In Thread", { thread: link() });
 
-const linksToLatestThreadOf = (group: Rows<typeof note>) =>
+const linksToLatestThreadOf = (group: RowQuery<typeof note>) =>
   latestNoteOf(group)
     .rowsTaking(inThread, (taking) => [taking.field("thread", "thread")])
     .linkRows();
 
 const linksToThreadOfEachTime = notes.groupedBy("at").rowsOfEachGroup(linksToLatestThreadOf);
 
-const pastReadingEachCollectionAtEachSnapshot = { timeout: 30_000 };
+const pastReadingEachQueryAtEachSnapshot = { timeout: 30_000 };
 
-describe("the rows read at a snapshot", pastReadingEachCollectionAtEachSnapshot, () => {
+describe("the rows read at a snapshot", pastReadingEachQueryAtEachSnapshot, () => {
   const besideLatest = notes.rowsLeftJoinedWhere(latestOfEachThread, (sides) => [
     sides.same("thread", "thread"),
     sides.same("at", "at"),
@@ -93,7 +93,7 @@ describe("the rows read at a snapshot", pastReadingEachCollectionAtEachSnapshot,
   const linksToThreads = notes.rowsTaking(inThread, (taking) => [taking.field("thread", "thread")]).linkRows();
   const notesLinked = notes.blobsLinkedAt("thread").rowsOf(note);
   const rootNotes = roots.rowsOf(note);
-  const collections: readonly Rows<SchemaObject>[] = [
+  const queries: readonly RowQuery<SchemaObject>[] = [
     notes,
     moments,
     notesLinked,
@@ -142,8 +142,7 @@ describe("the rows read at a snapshot", pastReadingEachCollectionAtEachSnapshot,
     const results: unknown[] = [];
     const readAllAt = async (snapshot: Snapshot) => {
       const reads = queryable.readsAt(snapshot);
-      for (const rows of collections)
-        results.push([linksOf(await readRows(reads, rows)), await reads.rowCountOf(rows)]);
+      for (const rows of queries) results.push([linksOf(await readRows(reads, rows)), await reads.rowCountOf(rows)]);
     };
     for (const commit of commits) {
       snapshots.push(await commit(store));
@@ -160,10 +159,10 @@ describe("the rows read at a snapshot", pastReadingEachCollectionAtEachSnapshot,
 
   beforeAll(async () => {
     resultsByDefault = await rowsReadEachTime();
-  }, pastReadingEachCollectionAtEachSnapshot.timeout);
+  }, pastReadingEachQueryAtEachSnapshot.timeout);
 
   it.each([
-    ["no collection has a table", noTable],
+    ["no query has a table", noTable],
     ["each has one that is rebuilt", rebuiltTableOfEach],
     ["each has one, which is not rebuilt where it need not be", updatedTableOfEachThatCan],
   ])("are the same where %s, in whatever order the snapshots are read", async (_, tableChoice) => {
@@ -207,7 +206,7 @@ describe.each([
     expect(await rowsAt(late)).toEqual([]);
   });
 
-  it("is read by each collection given of those rows", async () => {
+  it("is read by each query given of those rows", async () => {
     const store = newStore();
     const reads = new TableQueryable(store, memoryDatabase()).readsAt(await hold(store, noteIn(one, 1)));
     expect(await reads.rowCountOf(rows.rowsWhere("at", 1))).toBe(1);
@@ -217,7 +216,7 @@ describe.each([
 });
 
 describe("the table of what is given of each group of rows that are each given of one blob", () => {
-  const rowsReadOf = async (queryable: TableQueryable, snapshot: Snapshot, rows: Rows<SchemaObject>) =>
+  const rowsReadOf = async (queryable: TableQueryable, snapshot: Snapshot, rows: RowQuery<SchemaObject>) =>
     linksOf(await readRows(queryable.readsAt(snapshot), rows));
 
   it("replaces the rows of the groups alone that the rows of later blobs are of", async () => {

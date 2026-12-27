@@ -1,5 +1,5 @@
 import { type Blob, type DataObject, encodeObject, Reference } from "@estoc/object";
-import type { Rows } from "@estoc/query";
+import type { RowQuery } from "@estoc/query";
 import { statements } from "@estoc/record";
 import { link, schema, type UnixMilliseconds, unixMilliseconds } from "@estoc/schema";
 
@@ -11,4 +11,4 @@ export function writtenObjectsOf(objects: Iterable<Blob>, at: UnixMilliseconds):
   return Array.from(objects, (object) => encodeObject(writtenObjectSchema, { object: Reference.fromBlob(object), at }));
 }
 
-export const recordedWrittenObjects: Rows<typeof writtenObjectSchema> = statements.rowsOf(writtenObjectSchema);
+export const recordedWrittenObjects: RowQuery<typeof writtenObjectSchema> = statements.rowsOf(writtenObjectSchema);

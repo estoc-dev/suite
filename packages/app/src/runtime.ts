@@ -20,7 +20,7 @@ import {
   type OrderingField,
   type Queryable,
   QueryableSnapshot,
-  type Rows,
+  type RowQuery,
 } from "@estoc/query";
 import type { Store } from "@estoc/store";
 import { sendableBlobs, Tasks } from "@estoc/task";
@@ -57,7 +57,7 @@ import type { Trigger } from "./trigger.ts";
  */
 async function linkPageOf<S extends SchemaObject>(
   snapshot: QueryableSnapshot,
-  rows: Rows<S>,
+  rows: RowQuery<S>,
   order: OrderingField<keyof DataOf<S> & string>,
   linkOf: (data: DataOf<S>) => Reference<unknown>,
   start: number,

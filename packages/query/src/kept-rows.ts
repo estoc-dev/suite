@@ -1,11 +1,11 @@
 import { type DataObject, encodeObject, isInteger, type SchemaObject, typeNameOf } from "@estoc/object";
 import { integer, link, schema, set, string } from "@estoc/schema";
-import { type Blobs, type ClassOf, collectionOfType, isRows, Rows } from "./collection.ts";
-import { collectionAt, rowsAt, valuesAt, variantAt } from "./collection-at.ts";
-import { CollectionDerivation, KeptRows } from "./collection-derivation.ts";
+import { CollectionNode, KeptRows } from "./collection-node.ts";
 import type { RowsOfGroup } from "./groups.ts";
 import { linkSetOf, linkTo } from "./links.ts";
 import { type MemberType, typeCommonTo } from "./member-type.ts";
+import { type ClassOf, isRowQuery, type Query, queryOfType, RowQuery } from "./queries.ts";
+import { queryAt, rowQueryAt, valuesAt, variantAt } from "./query-at.ts";
 import { fieldOf } from "./row-fields.ts";
 import {
   type ComparedValue,
@@ -28,9 +28,11 @@ function requireFieldComparedWith(rowSchema: SchemaObject, name: string, value: 
 class RowsWhere<S extends SchemaObject = SchemaObject> extends KeptRows<typeof RowsWhere.schema, S> {
   static readonly schema = schema("Rows Where", { rows: link(), field: string(), value: link() });
 
-  static async read(object: RowsWhere["object"]): Promise<Rows<SchemaObject>> {
+  static async read(object: RowsWhere["object"]): Promise<RowQuery<SchemaObject>> {
     const { data } = object;
-    return rowsKeptBy(new RowsWhere(await rowsAt(data.rows), data.field, await variantAt(data.value, valueSchemas)));
+    return rowsKeptBy(
+      new RowsWhere(await rowQueryAt(data.rows), data.field, await variantAt(data.value, valueSchemas)),
+    );
   }
 
   readonly of = "rowsWhere";
@@ -43,65 +45,65 @@ class RowsWhere<S extends SchemaObject = SchemaObject> extends KeptRows<typeof R
   readonly comparedValue: ComparedValue;
   readonly object: DataObject<typeof RowsWhere.schema>;
 
-  constructor(rows: Rows<S>, field: string, value: ValueObject) {
+  constructor(rows: RowQuery<S>, field: string, value: ValueObject) {
     requireFieldComparedWith(rows.rowSchema, field, value);
     super(rows);
     this.field = field;
     this.value = value;
     this.comparedValue = valueHeldBy(value);
     this.object = encodeObject(RowsWhere.schema, {
-      rows: linkTo(rows.query.object),
+      rows: linkTo(rows.node.object),
       field,
       value: linkTo(value.object),
     });
   }
 }
 
-class RowsUnion extends CollectionDerivation<typeof RowsUnion.schema> {
+class RowsUnion extends CollectionNode<typeof RowsUnion.schema> {
   static readonly schema = schema("Rows Union", { rows: set(link()) });
 
-  static async read(object: RowsUnion["object"]): Promise<Blobs> {
+  static async read(object: RowsUnion["object"]): Promise<Query> {
     const { data } = object;
-    return collectionPutTogether(await valuesAt(data.rows, collectionAt));
+    return uniteQueries(await valuesAt(data.rows, queryAt));
   }
 
   readonly of = "rowsUnion";
-  readonly rows: readonly [Blobs, ...Blobs[]];
+  readonly rows: readonly [Query, ...Query[]];
   readonly memberType: MemberType;
   readonly object: DataObject<typeof RowsUnion.schema>;
 
-  constructor(rows: readonly Blobs[]) {
+  constructor(rows: readonly Query[]) {
     const {
       links,
       items: [first, ...others],
-    } = linkSetOf(rows, (each) => each.query.object);
+    } = linkSetOf(rows, (each) => each.node.object);
     if (first === undefined) throw new Error("a union is of rows put together, and no rows are told here");
     const inputs = [first, ...others] as const;
     super(inputs);
     this.rows = inputs;
-    this.memberType = typeCommonTo([first.query.memberType, ...others.map(({ query }) => query.memberType)]);
+    this.memberType = typeCommonTo([first.node.memberType, ...others.map(({ node }) => node.memberType)]);
     this.object = encodeObject(RowsUnion.schema, { rows: links });
   }
 
-  collectionLinkedAt(field: string): Blobs | undefined {
-    const [first, ...others] = this.rows.map((rows) => rows.query.collectionLinkedAt(field));
+  collectionLinkedAt(field: string): Query | undefined {
+    const [first, ...others] = this.rows.map((rows) => rows.node.collectionLinkedAt(field));
     if (first === undefined) return undefined;
-    const othersTold = others.filter((each): each is Blobs => each !== undefined);
+    const othersTold = others.filter((each): each is Query => each !== undefined);
     if (othersTold.length !== others.length) return undefined;
-    return holdRowsOfTwoSchemas([first, ...othersTold]) ? undefined : collectionPutTogether([first, ...othersTold]);
+    return holdRowsOfTwoSchemas([first, ...othersTold]) ? undefined : uniteQueries([first, ...othersTold]);
   }
 }
 
-const holdRowsOfTwoSchemas = (collections: readonly Blobs[]): boolean =>
-  collections.every(isRows) && new Set(collections.map(({ rowSchema }) => rowSchema.link)).size > 1;
+const holdRowsOfTwoSchemas = (queries: readonly Query[]): boolean =>
+  queries.every(isRowQuery) && new Set(queries.map(({ rowSchema }) => rowSchema.link)).size > 1;
 
 /**
- * why: of the class that the type common to the collections tells, which is objects for rows of two schemas, as a
- * collection bound to rows may put those together where it was declared of objects.
+ * why: of the class that the type common to the queries tells, which is objects for rows of two schemas, as a
+ * query bound to rows may put those together where it was declared of objects.
  */
-export function collectionPutTogether(rows: readonly Blobs[]): Blobs {
-  const query = new RowsUnion(rows);
-  return collectionOfType(query.memberType, query);
+export function uniteQueries(rows: readonly Query[]): Query {
+  const node = new RowsUnion(rows);
+  return queryOfType(node.memberType, node);
 }
 
 function requireIntegerAt(rowSchema: SchemaObject, name: string): void {
@@ -113,9 +115,9 @@ function requireIntegerAt(rowSchema: SchemaObject, name: string): void {
 class RowsWithin<S extends SchemaObject = SchemaObject> extends KeptRows<typeof RowsWithin.schema, S> {
   static readonly schema = schema("Rows Within", { rows: link(), field: string(), start: integer(), end: integer() });
 
-  static async read(object: RowsWithin["object"]): Promise<Rows<SchemaObject>> {
+  static async read(object: RowsWithin["object"]): Promise<RowQuery<SchemaObject>> {
     const { data } = object;
-    return rowsKeptBy(new RowsWithin(await rowsAt(data.rows), data.field, data.start, data.end));
+    return rowsKeptBy(new RowsWithin(await rowQueryAt(data.rows), data.field, data.start, data.end));
   }
 
   readonly of = "rowsWithin";
@@ -124,7 +126,7 @@ class RowsWithin<S extends SchemaObject = SchemaObject> extends KeptRows<typeof 
   readonly end: number;
   readonly object: DataObject<typeof RowsWithin.schema>;
 
-  constructor(rows: Rows<S>, field: string, start: number, end: number) {
+  constructor(rows: RowQuery<S>, field: string, start: number, end: number) {
     requireIntegerAt(rows.rowSchema, field);
     if (!isInteger(start) || !isInteger(end))
       throw new Error(`rows are kept within integers of magnitude up to 2^53 - 1, and ${start} and ${end} are told`);
@@ -132,7 +134,7 @@ class RowsWithin<S extends SchemaObject = SchemaObject> extends KeptRows<typeof 
     this.field = field;
     this.start = start;
     this.end = end;
-    this.object = encodeObject(RowsWithin.schema, { rows: linkTo(rows.query.object), field, start, end });
+    this.object = encodeObject(RowsWithin.schema, { rows: linkTo(rows.node.object), field, start, end });
   }
 }
 
@@ -153,9 +155,9 @@ function requireFieldsOfOneType(rowSchema: SchemaObject, field: string, boundFie
 class RowsAtMost<S extends SchemaObject = SchemaObject> extends KeptRows<typeof RowsAtMost.schema, S> {
   static readonly schema = schema("Rows At Most", { rows: link(), field: string(), boundField: string() });
 
-  static async read(object: RowsAtMost["object"]): Promise<Rows<SchemaObject>> {
+  static async read(object: RowsAtMost["object"]): Promise<RowQuery<SchemaObject>> {
     const { data } = object;
-    return rowsKeptBy(new RowsAtMost(await rowsAt(data.rows), data.field, data.boundField));
+    return rowsKeptBy(new RowsAtMost(await rowQueryAt(data.rows), data.field, data.boundField));
   }
 
   readonly of = "rowsAtMost";
@@ -163,12 +165,12 @@ class RowsAtMost<S extends SchemaObject = SchemaObject> extends KeptRows<typeof 
   readonly boundField: string;
   readonly object: DataObject<typeof RowsAtMost.schema>;
 
-  constructor(rows: Rows<S>, field: string, boundField: string) {
+  constructor(rows: RowQuery<S>, field: string, boundField: string) {
     requireFieldsOfOneType(rows.rowSchema, field, boundField);
     super(rows);
     this.field = field;
     this.boundField = boundField;
-    this.object = encodeObject(RowsAtMost.schema, { rows: linkTo(rows.query.object), field, boundField });
+    this.object = encodeObject(RowsAtMost.schema, { rows: linkTo(rows.node.object), field, boundField });
   }
 }
 
@@ -180,20 +182,20 @@ function requireOptionalAt(rowSchema: SchemaObject, name: string): void {
 class RowsLacking<S extends SchemaObject = SchemaObject> extends KeptRows<typeof RowsLacking.schema, S> {
   static readonly schema = schema("Rows Lacking", { rows: link(), field: string() });
 
-  static async read(object: RowsLacking["object"]): Promise<Rows<SchemaObject>> {
+  static async read(object: RowsLacking["object"]): Promise<RowQuery<SchemaObject>> {
     const { data } = object;
-    return rowsKeptBy(new RowsLacking(await rowsAt(data.rows), data.field));
+    return rowsKeptBy(new RowsLacking(await rowQueryAt(data.rows), data.field));
   }
 
   readonly of = "rowsLacking";
   readonly field: string;
   readonly object: DataObject<typeof RowsLacking.schema>;
 
-  constructor(rows: Rows<S>, field: string) {
+  constructor(rows: RowQuery<S>, field: string) {
     requireOptionalAt(rows.rowSchema, field);
     super(rows);
     this.field = field;
-    this.object = encodeObject(RowsLacking.schema, { rows: linkTo(rows.query.object), field });
+    this.object = encodeObject(RowsLacking.schema, { rows: linkTo(rows.node.object), field });
   }
 }
 
@@ -201,25 +203,33 @@ export { RowsAtMost, RowsLacking, RowsUnion, RowsWhere, RowsWithin };
 
 type RowsKept<S extends SchemaObject> = RowsWhere<S> | RowsWithin<S> | RowsAtMost<S> | RowsLacking<S> | RowsOfGroup<S>;
 
-export const rowsKeptBy = <S extends SchemaObject>(query: RowsKept<S>): Rows<S> =>
-  new Rows(query, query.rows.rowSchema);
+export const rowsKeptBy = <S extends SchemaObject>(node: RowsKept<S>): RowQuery<S> =>
+  new RowQuery(node, node.rows.rowSchema);
 
-export const rowsWhere = <S extends SchemaObject>(rows: Rows<S>, field: string, value: ComparedValue): Rows<S> =>
+export const rowsWhere = <S extends SchemaObject>(
+  rows: RowQuery<S>,
+  field: string,
+  value: ComparedValue,
+): RowQuery<S> =>
   rowsKeptBy(new RowsWhere(rows, field, valueObjectOf(value, typeNameOf(fieldOf(rows.rowSchema, field)))));
 
-export function rowsUnion<C extends Blobs>(rows: readonly [C, ...C[]]): ClassOf<C> {
+export function rowsUnion<C extends Query>(rows: readonly [C, ...C[]]): ClassOf<C> {
   // why: `C` may be rows of any schema, which holds rows of two, and those put together are objects, while `ClassOf<C>` would tell rows, whose fields are read as those of one schema.
   if (holdRowsOfTwoSchemas(rows))
     throw new Error("the rows in a union are of one schema, and some of these are of another");
-  // biome-ignore lint/nursery/noUnsafeTypeAssertion: each collection put together is of the class of `C` or narrower, and so is the class common to them, which the types do not work out.
-  return collectionPutTogether(rows) as ClassOf<C>;
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: each query put together is of the class of `C` or narrower, and so is the class common to them, which the types do not work out.
+  return uniteQueries(rows) as ClassOf<C>;
 }
 
-export const rowsWithin = <S extends SchemaObject>(rows: Rows<S>, field: string, start: number, end: number): Rows<S> =>
-  rowsKeptBy(new RowsWithin(rows, field, start, end));
+export const rowsWithin = <S extends SchemaObject>(
+  rows: RowQuery<S>,
+  field: string,
+  start: number,
+  end: number,
+): RowQuery<S> => rowsKeptBy(new RowsWithin(rows, field, start, end));
 
-export const rowsAtMost = <S extends SchemaObject>(rows: Rows<S>, field: string, boundField: string): Rows<S> =>
+export const rowsAtMost = <S extends SchemaObject>(rows: RowQuery<S>, field: string, boundField: string): RowQuery<S> =>
   rowsKeptBy(new RowsAtMost(rows, field, boundField));
 
-export const rowsLacking = <S extends SchemaObject>(rows: Rows<S>, field: string): Rows<S> =>
+export const rowsLacking = <S extends SchemaObject>(rows: RowQuery<S>, field: string): RowQuery<S> =>
   rowsKeptBy(new RowsLacking(rows, field));

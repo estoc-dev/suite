@@ -16,21 +16,21 @@ const describeRowsRead = () =>
 
 describeRowsRead();
 
-describe("where no collection has a table of its rows", () => {
+describe("where no query has a table of its rows", () => {
   beforeEach(() => {
     vi.mocked(tableOf).mockImplementation(noTable);
   });
   describeRowsRead();
 });
 
-describe("where each collection that reads no group has a table of its rows that is rebuilt", () => {
+describe("where each query that reads no group has a table of its rows that is rebuilt", () => {
   beforeEach(() => {
     vi.mocked(tableOf).mockImplementation(rebuiltTableOfEach);
   });
   describeRowsRead();
 });
 
-describe("where each collection that reads no group has a table of its rows, which is not rebuilt where it need not be", () => {
+describe("where each query that reads no group has a table of its rows, which is not rebuilt where it need not be", () => {
   beforeEach(() => {
     vi.mocked(tableOf).mockImplementation(updatedTableOfEachThatCan);
   });

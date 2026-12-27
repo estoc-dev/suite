@@ -2,7 +2,7 @@ import type { signatureSchema } from "@estoc/identity";
 import { recordedOutbounds } from "@estoc/mailbox";
 import type { DataObject } from "@estoc/object";
 import { signaturesHonoredAsOfArrivalAmong, verifiedSignaturesOf } from "@estoc/people";
-import { heldBlobs, type Rows } from "@estoc/query";
+import { heldBlobs, type RowQuery } from "@estoc/query";
 import { link, optional, schema, unixMilliseconds } from "@estoc/schema";
 import { messageSchema } from "./message.ts";
 
@@ -45,7 +45,7 @@ const messagesOfSigners = honoredMessages.rowsTaking(messageOfSignerSchema, (tak
  * - must: the function table of a queryable that reads these rows holds the `peopleFunctions`
  *   of `@estoc/people`.
  */
-export const messages: Rows<typeof signedMessageSchema> = messagesOfSigners
+export const messages: RowQuery<typeof signedMessageSchema> = messagesOfSigners
   .rowsLeftJoinedWhere(recordedOutbounds, (sides) => [sides.same("message", "bundle")])
   .rowsTaking(signedMessageSchema, (taking) => [
     taking.fieldAt("from", "left", "from"),

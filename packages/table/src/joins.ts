@@ -1,15 +1,15 @@
-import type { CollectionQuery } from "@estoc/query";
+import type { QueryNode } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
-import { isGroupAmong } from "./collection-query.ts";
 import { columnOf, columnsLinkedAt } from "./columns.ts";
 import { linksOfObjectsTable } from "./filled-tables.ts";
+import { isGroupAmong } from "./query-node.ts";
 import type { Statement } from "./statement.ts";
 
-type JoinedRows = Extract<CollectionQuery, { readonly of: "rowsJoinedAt" }>;
+type JoinedRows = Extract<QueryNode, { readonly of: "rowsJoinedAt" }>;
 
-type ReachedRows = Extract<CollectionQuery, { readonly of: "rowsJoinedAtLinksOf" | "rowsJoinedAtClosureOf" }>;
+type ReachedRows = Extract<QueryNode, { readonly of: "rowsJoinedAtLinksOf" | "rowsJoinedAtClosureOf" }>;
 
-type RowsJoinedBySame = Extract<CollectionQuery, { readonly of: "rowsJoinedWhere" | "rowsLeftJoinedWhere" }>;
+type RowsJoinedBySame = Extract<QueryNode, { readonly of: "rowsJoinedWhere" | "rowsLeftJoinedWhere" }>;
 
 const [leftRow, rightRow] = [verbatim("leftRow"), verbatim("rightRow")];
 
@@ -19,7 +19,7 @@ interface KeysJoined {
 }
 
 /** why: a row of one group is joined to those of the same group alone, where the two sides read the rows of one. */
-function keysJoinedOf(left: CollectionQuery, right: CollectionQuery, statement: Statement): KeysJoined {
+function keysJoinedOf(left: QueryNode, right: QueryNode, statement: Statement): KeysJoined {
   const [groupsOfBoth, groupsOnRightAlone] = [
     right.groupsRead.filter((group) => isGroupAmong(left.groupsRead, group)),
     right.groupsRead.filter((group) => !isGroupAmong(left.groupsRead, group)),
@@ -32,9 +32,9 @@ function keysJoinedOf(left: CollectionQuery, right: CollectionQuery, statement: 
   };
 }
 
-export function sqlRowsJoined(query: JoinedRows, statement: Statement): Sql {
-  const { left, right, field } = query;
-  const keys = keysJoinedOf(left.query, right.query, statement);
+export function sqlRowsJoined(node: JoinedRows, statement: Statement): Sql {
+  const { left, right, field } = node;
+  const keys = keysJoinedOf(left.node, right.node, statement);
   const columns = [
     ...columnsLinkedAt("left", left, leftRow),
     ...columnsLinkedAt("right", right, rightRow),
@@ -47,18 +47,18 @@ export function sqlRowsJoined(query: JoinedRows, statement: Statement): Sql {
     JOIN ${statement.nameRows(right)} rightRow ON ${joinCondition}`;
 }
 
-export function sqlRowsReached(query: ReachedRows, statement: Statement): Sql {
-  const { left, field, membersLinked } = query;
-  const closedCollection = statement.closedCollectionOf(membersLinked);
+export function sqlRowsReached(node: ReachedRows, statement: Statement): Sql {
+  const { left, field, membersLinked } = node;
+  const closedSelection = statement.closedSelectionOf(membersLinked);
   const linksOfHeld = statement.nameTable(linksOfObjectsTable);
   const sqlLinksReached =
-    query.of === "rowsJoinedAtLinksOf"
-      ? closedCollection.sqlLinks(linksOfHeld)
-      : closedCollection.sqlClosures(linksOfHeld);
+    node.of === "rowsJoinedAtLinksOf"
+      ? closedSelection.sqlLinks(linksOfHeld)
+      : closedSelection.sqlClosures(linksOfHeld);
   const columns = [
     ...columnsLinkedAt("left", left, leftRow),
     sql`reached.link AS ${columnOf("right")}`,
-    ...statement.keysOf(left.query.groupsRead, leftRow),
+    ...statement.keysOf(left.node.groupsRead, leftRow),
   ];
   return sql`
     SELECT ${joined(columns, ", ")}
@@ -66,9 +66,9 @@ export function sqlRowsReached(query: ReachedRows, statement: Statement): Sql {
     JOIN (${sqlLinksReached}) reached ON reached.object = leftRow.${columnOf(field)}`;
 }
 
-export function sqlRowsJoinedBySame(query: RowsJoinedBySame, statement: Statement): Sql {
-  const { left, right, same } = query;
-  const keys = keysJoinedOf(left.query, right.query, statement);
+export function sqlRowsJoinedBySame(node: RowsJoinedBySame, statement: Statement): Sql {
+  const { left, right, same } = node;
+  const keys = keysJoinedOf(left.node, right.node, statement);
   const columns = [
     ...columnsLinkedAt("left", left, leftRow),
     ...columnsLinkedAt("right", right, rightRow),
@@ -80,6 +80,6 @@ export function sqlRowsJoinedBySame(query: RowsJoinedBySame, statement: Statemen
   return sql`
     SELECT ${joined(columns, ", ")}
     FROM ${statement.nameRows(left)} leftRow
-    ${verbatim(query.of === "rowsLeftJoinedWhere" ? "LEFT JOIN" : "JOIN")} ${statement.nameRows(right)} rightRow
+    ${verbatim(node.of === "rowsLeftJoinedWhere" ? "LEFT JOIN" : "JOIN")} ${statement.nameRows(right)} rightRow
       ON ${joined([...holdingSame, ...keys.conditions], " AND ")}`;
 }

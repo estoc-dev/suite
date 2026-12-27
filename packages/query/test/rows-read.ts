@@ -923,17 +923,17 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       expectTypeOf(blobs.readRoots).returns.resolves.toEqualTypeOf<Collection<Blob>>();
 
       expect(rows.query).toBe(atOne);
-      expect(Array.from((await rows.readRoots()).members.values(), ({ data }) => data.at)).toEqual([1]);
-      const [object] = (await objects.readRoots()).members.values();
+      expect(Array.from(await rows.readRoots(), ({ data }) => data.at)).toEqual([1]);
+      const [object] = await objects.readRoots();
       assert.instanceOf(object, TaggedObject);
       expect(object.link).toBe(sent.link);
       const reached = await sortedLinksOfClosures([sent]);
       for (const bound of [rows, objects, blobs]) {
-        expect([...(await bound.readBlobs()).members.keys()].toSorted()).toEqual(reached);
+        expect(Array.from(await bound.readBlobs(), ({ link }) => link).toSorted()).toEqual(reached);
         expect((await bound.get(here.link))?.link).toBe(here.link);
         expect(await bound.get(there.link)).toBeUndefined();
       }
-      expect([...(await blobs.readRoots()).members.keys()].toSorted()).toEqual(reached);
+      expect(Array.from(await blobs.readRoots(), ({ link }) => link).toSorted()).toEqual(reached);
       expect(await rows.readRootCount()).toBe(1);
       expect(await blobs.readRootCount()).toBe(reached.length);
     });

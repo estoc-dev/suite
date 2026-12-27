@@ -41,7 +41,7 @@ export class MemberQueryable implements Queryable {
     const reads = new MemberReads(
       new Bound(committedRoots, {
         readRoots: () => readCommittedRoots(snapshot),
-        readRootCount: async () => (await readCommittedRoots(snapshot)).members.size,
+        readRootCount: async () => (await readCommittedRoots(snapshot)).size,
       }),
       this.#functions,
     );

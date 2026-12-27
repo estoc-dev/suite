@@ -5,6 +5,5 @@ export async function readRows<S extends SchemaObject>(
   reads: Pick<SnapshotReads, "bind">,
   rows: RowQuery<S>,
 ): Promise<DataObject<S>[]> {
-  const { members } = await reads.bind(rows).readRoots();
-  return [...members.values()];
+  return [...(await reads.bind(rows).readRoots())];
 }

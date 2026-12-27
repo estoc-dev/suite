@@ -87,12 +87,10 @@ const closureLinksOfEach = async (members: readonly Blob[]) =>
 const readInput = (members: Iterable<Blob>) => readClosedCollection(new Collection(members));
 
 const readRoots = async <M extends Blob>(collection: Closed<Collection<M>>): Promise<M[]> => [
-  ...(await collection.readRoots()).members.values(),
+  ...(await collection.readRoots()),
 ];
 
-const readBlobs = async (collection: Closed<Collection<Blob>>): Promise<Blob[]> => [
-  ...(await collection.readBlobs()).members.values(),
-];
+const readBlobs = async (collection: Closed<Collection<Blob>>): Promise<Blob[]> => [...(await collection.readBlobs())];
 
 const readMembers = async <C extends Query>(input: readonly Blob[], query: C, functions?: FunctionTable) =>
   readRoots(new MemberReads(await readInput(input), functions).bind(query));

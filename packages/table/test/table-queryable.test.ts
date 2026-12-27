@@ -395,7 +395,7 @@ describe("the closed collection of the rows a table queryable reads", () => {
       const { snapshot, tables } = await readsOfStoreHolding();
       const read = tables.bind(rows);
       const blobs = [...rowsAndSchema, here, schemaRoot];
-      expect(linksOf((await read.readBlobs()).members.values())).toEqual(linksOf(blobs));
+      expect(linksOf(await read.readBlobs())).toEqual(linksOf(blobs));
       for (const { link } of blobs) expect((await read.get(link))?.link).toBe(link);
       for (const { link } of [apart, there]) {
         expect(await read.get(link)).toBeUndefined();
@@ -408,9 +408,9 @@ describe("the closed collection of the rows a table queryable reads", () => {
     const store = newStore();
     await hold(store, near, apart);
     const rows = new TableQueryable(store, memoryDatabase()).readsAt(await store.snapshot()).bind(cards);
-    const links = linksOf((await rows.readRoots()).members.values());
+    const links = linksOf(await rows.readRoots());
     runOn(store.connection, sql`DELETE FROM blobs WHERE link = ${here.link}`);
-    expect(linksOf((await rows.readRoots()).members.values())).toEqual(links);
+    expect(linksOf(await rows.readRoots())).toEqual(links);
     await expect(rows.readBlobs()).rejects.toMatchObject({ name: "AbsentBlob", link: here.link });
   });
 
@@ -420,12 +420,10 @@ describe("the closed collection of the rows a table queryable reads", () => {
       const { tables } = await readsOfStoreHolding();
       const inTwoSteps = new MemberReads(tables.bind(rows)).bind(linksOfLinked);
       const inOneStep = tables.bind(linksOfLinkedOfRows);
-      const rowsOfOneStep = [...(await inOneStep.readRoots()).members.values()];
+      const rowsOfOneStep = [...(await inOneStep.readRoots())];
       expect(rowsOfOneStep.map(({ data }) => data.link.link)).toEqual([here.link]);
-      expect(linksOf((await inTwoSteps.readRoots()).members.values())).toEqual(linksOf(rowsOfOneStep));
-      expect(linksOf((await inTwoSteps.readBlobs()).members.values())).toEqual(
-        linksOf((await inOneStep.readBlobs()).members.values()),
-      );
+      expect(linksOf(await inTwoSteps.readRoots())).toEqual(linksOf(rowsOfOneStep));
+      expect(linksOf(await inTwoSteps.readBlobs())).toEqual(linksOf(await inOneStep.readBlobs()));
     },
   );
 });

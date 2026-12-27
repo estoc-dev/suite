@@ -3,10 +3,13 @@ import {
   DataObject,
   type DataOf,
   encodeObject,
+  type Link,
   linksIn,
   type SchemaObject,
   TaggedObject,
 } from "@estoc/object";
+import type { Grouping } from "./groups.ts";
+import type { Query } from "./queries.ts";
 
 /** must: pick the name at random where the function is written, as `crypto.randomUUID()` gives one. */
 export type FunctionName = `${string}-${string}-${string}-${string}-${string}`;
@@ -88,4 +91,19 @@ export class FunctionTable {
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: two schemas of one link are one schema, which the compiler cannot tell.
     return namedFunction as NamedFunction<S>;
   }
+}
+
+/**
+ * why: asked of what a query is declared of, before any of it is read, so a function that the table does not hold is
+ * refused whatever members there are to give it.
+ */
+export function requireFunctionsHeld(query: Query, functions: FunctionTable): void {
+  const visited = new Set<Link<unknown>>();
+  const visit = ({ node }: Query | Grouping): void => {
+    if (visited.has(node.object.link)) return;
+    visited.add(node.object.link);
+    if (node.of === "rowsOfFunction") functions.functionNamed(node.name, node.rowSchema);
+    node.dependencies.forEach(visit);
+  };
+  visit(query);
 }

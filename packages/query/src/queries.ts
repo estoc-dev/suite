@@ -107,7 +107,7 @@ export class SameFieldsTold {
  * - why: the variance is written out, since `S` and `T` stand only in the bounds of `same`, which the
  *   compiler does not compare, and a function written for sides of other fields would be taken.
  * - why: `S` is `out`, and the list that a function gives is not held to both sides as the fields that rows
- *   take are, since `Rows` hands `S` on and takes rows of narrower types for rows of wider ones, while two
+ *   take are, since `RowQuery` hands `S` on and takes rows of narrower types for rows of wider ones, while two
  *   fields that hold the same hold one type. A function written for wider types is taken, and declaring the
  *   rows refuses two fields it tells that hold two types here.
  */

@@ -1,5 +1,5 @@
 import { type DataObject, encodeObject, type SchemaObject, typeNameOf } from "@estoc/object";
-import { integer, link, schema, string } from "@estoc/schema";
+import { link, schema, string } from "@estoc/schema";
 import { CollectionNode, KeptRows } from "./collection-node.ts";
 import { DefinitionNode, groupsReadByAny } from "./definition-node.ts";
 import { rowsKeptBy } from "./kept-rows.ts";
@@ -41,32 +41,25 @@ export class Grouping<out S extends SchemaObject = SchemaObject> {
   }
 }
 
-/**
- * why: `ordinal` tells apart groupings of the same rows by the same field. The rows of a group tell their
- * grouping by its link alone, and a query bound to an input may give, within each group of one grouping,
- * rows of each group of another that the input makes a grouping of the same rows.
- */
 class RowsGroupedBy<S extends SchemaObject = SchemaObject> extends DefinitionNode<typeof RowsGroupedBy.schema> {
-  static readonly schema = schema("Rows Grouped By", { rows: link(), field: string(), ordinal: integer() });
+  static readonly schema = schema("Rows Grouped By", { rows: link(), field: string() });
 
   static async read(object: RowsGroupedBy["object"]): Promise<Grouping> {
     const { data } = object;
-    return new Grouping(new RowsGroupedBy(await rowQueryAt(data.rows), data.field, data.ordinal));
+    return new Grouping(new RowsGroupedBy(await rowQueryAt(data.rows), data.field));
   }
 
   readonly of = "rowsGroupedBy";
   readonly rows: RowQuery<S>;
   readonly field: string;
-  readonly ordinal: number;
   readonly object: DataObject<typeof RowsGroupedBy.schema>;
 
-  constructor(rows: RowQuery<S>, field: string, ordinal: number) {
+  constructor(rows: RowQuery<S>, field: string) {
     requireKeyAt(rows.rowSchema, field);
     super([rows]);
     this.rows = rows;
     this.field = field;
-    this.ordinal = ordinal;
-    this.object = encodeObject(RowsGroupedBy.schema, { rows: linkTo(rows.node.object), field, ordinal });
+    this.object = encodeObject(RowsGroupedBy.schema, { rows: linkTo(rows.node.object), field });
   }
 }
 
@@ -147,16 +140,4 @@ export function requireEachGroupGiven({ node }: Query): void {
 export const isGrouping = (dependency: Query | Grouping): dependency is Grouping => dependency instanceof Grouping;
 
 export const rowsGroupedBy = <S extends SchemaObject>(rows: RowQuery<S>, field: string): Grouping<S> =>
-  new Grouping(new RowsGroupedBy(rows, field, 0));
-
-export function rowsGroupedApartFrom<S extends SchemaObject>(
-  rows: RowQuery<S>,
-  field: string,
-  groupings: readonly Grouping[],
-): Grouping<S> {
-  const links = new Set(groupings.map(({ node }) => node.object.link));
-  let grouping = rowsGroupedBy(rows, field);
-  while (links.has(grouping.node.object.link))
-    grouping = new Grouping(new RowsGroupedBy(rows, field, grouping.node.ordinal + 1));
-  return grouping;
-}
+  new Grouping(new RowsGroupedBy(rows, field));

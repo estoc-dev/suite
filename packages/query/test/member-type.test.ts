@@ -1,11 +1,9 @@
 import { type Blob, type DataObject, encodeObject, Reference, setOf, type TaggedObject } from "@estoc/object";
 import { array, integer, link, optional, schema } from "@estoc/schema";
-import { assert, describe, expect, expectTypeOf, it } from "vitest";
+import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   ascending,
   blobType,
-  committedRootSchema,
-  committedRoots,
   type Grouping,
   heldBlobs,
   heldObjects,
@@ -298,142 +296,5 @@ describe("the closure of a collection", () => {
     const readBack = await readQuery(closure.node.object);
     expect(readBack.node).toMatchObject({ of: "closureOf", collection: { rowSchema: { title: "Parcel" } } });
     expect(readBack.node.object.link).toBe(closure.node.object.link);
-  });
-});
-
-describe("a query bound to another", () => {
-  const atsOfLeft = inputOf(receiptsOfParcels.memberType).rowsTaking(moment, (taking) => [
-    taking.fieldAt("at", "left", "at"),
-  ]);
-
-  it("is the query declared of the other wherever it reads its input, and of its class and its type", () => {
-    const bound = atsOfLeft.boundTo(receiptsOfParcels);
-    expect(bound.rowSchema).toBe(moment);
-    expect(typeLinkOf(bound.memberType)).toBe(typeLinkOf(atsOfLeft.memberType));
-    expectTypeOf(bound).toEqualTypeOf<RowQuery<typeof moment>>();
-    expect(declaredBy(bound)).toEqual(
-      declaredBy(receiptsOfParcels.rowsTaking(moment, (taking) => [taking.fieldAt("at", "left", "at")])),
-    );
-    expect(declaredBy(parcels.boundTo(committedRoots))).toEqual(declaredBy(parcels));
-  });
-
-  it("is of a narrower class where the other tells more of its members than the query reads its input as", () => {
-    const bound = inputOf(blobType).boundTo(parcels);
-    expectTypeOf(bound).toEqualTypeOf<Query>();
-    expect(membersTold(bound)).toBe("rows of Parcel");
-    expect(membersTold(inputOf(blobType).linkRows().blobsLinkedAt("link").boundTo(heldObjects))).toBe("objects");
-  });
-
-  it("reads the rows of a group of the grouping bound where it gives rows of each group, and as they are elsewhere", () => {
-    const receiptsOfInput = inputOf(receipts.memberType);
-    const firstOfEachGroup = receiptsOfInput
-      .groupedBy("parcel")
-      .rowsOfEachGroup((group) => group.orderedBy(ascending("at")).rowsWithin("index", 0, 1));
-    const early = receipts.rowsWithin("at", 0, 9);
-    expect(declaredBy(firstOfEachGroup.boundTo(early))).toEqual(
-      declaredBy(
-        early
-          .groupedBy("parcel")
-          .rowsOfEachGroup((group) => group.orderedBy(ascending("at")).rowsWithin("index", 0, 1)),
-      ),
-    );
-    const joinedInGroup = receipts.groupedBy("parcel").rowsOfEachGroup((group) => {
-      const joinedOfInput = inputOf(group.memberType).rowsJoinedWhere(group, (sides) => [sides.same("at", "at")]);
-      expect(declaredBy(joinedOfInput.boundTo(early))).toEqual(
-        declaredBy(early.rowsJoinedWhere(group, (sides) => [sides.same("at", "at")])),
-      );
-      return joinedOfInput.boundTo(group);
-    });
-    expect(declaredBy(joinedInGroup)).toEqual(
-      declaredBy(
-        receipts
-          .groupedBy("parcel")
-          .rowsOfEachGroup((group) => group.rowsJoinedWhere(group, (sides) => [sides.same("at", "at")])),
-      ),
-    );
-  });
-
-  describe("that gives rows of each group within those of a grouping it tells apart", () => {
-    type RootRows = typeof committedRoots;
-    const pairsOfEach = (one: RootRows, other: RootRows) =>
-      one
-        .groupedBy("root")
-        .rowsOfEachGroup((ofOne) =>
-          other
-            .groupedBy("root")
-            .rowsOfEachGroup((ofOther) =>
-              ofOne.rowsJoinedWhere(ofOther, (sides) => [sides.same("revision", "revision")]),
-            ),
-        );
-    const rootRowsOfInput = inputOf(rowType(committedRootSchema));
-    const pairs = pairsOfEach(committedRoots, rootRowsOfInput);
-    const early = committedRoots.rowsWithin("revision", 1, 2);
-    const groupingsOf = ({ node }: Query) => {
-      assert(node.of === "rowsOfEachGroup" && node.membersGiven.node.of === "rowsOfEachGroup");
-      return [node.grouping, node.membersGiven.node.grouping].map(declaredBy);
-    };
-    const groupingOf = (rows: RootRows, ordinal: number) => ({
-      schema: "Rows Grouped By",
-      data: { rows: linkTo(rows), field: "root", ordinal },
-    });
-
-    it("tells them apart by their ordinals where bound both group the same rows, also once it is bound again or read back", async () => {
-      expect(groupingsOf(pairs)).toEqual([groupingOf(committedRoots, 0), groupingOf(rootRowsOfInput, 0)]);
-      const bound = pairs.boundTo(committedRoots);
-      expect(groupingsOf(bound)).toEqual([groupingOf(committedRoots, 0), groupingOf(committedRoots, 1)]);
-      expect(groupingsOf(bound.boundTo(early))).toEqual([groupingOf(early, 0), groupingOf(early, 1)]);
-      expect(groupingsOf(pairs.boundTo(early))).toEqual([groupingOf(early, 0), groupingOf(early, 1)]);
-      const readBack = await readQuery(bound.node.object);
-      expect(readBack.node.object.link).toBe(bound.node.object.link);
-      expect(groupingsOf(readBack)).toEqual(groupingsOf(bound));
-    });
-
-    it("keeps one grouping given within itself as one", () => {
-      const ofOneGrouping = pairsOfEach(committedRoots, committedRoots);
-      expect(declaredBy(ofOneGrouping.boundTo(committedRoots))).toEqual(declaredBy(ofOneGrouping));
-      expect(groupingsOf(ofOneGrouping.boundTo(early))).toEqual([groupingOf(early, 0), groupingOf(early, 0)]);
-    });
-
-    it("tells a grouping bound apart from one that it reads a group of and gives no rows of each group of", () => {
-      const boundWithin = committedRoots.groupedBy("root").rowsOfEachGroup((ofOne) =>
-        rootRowsOfInput
-          .groupedBy("root")
-          .rowsOfEachGroup((ofOther) => ofOne.rowsJoinedWhere(ofOther, (sides) => [sides.same("revision", "revision")]))
-          .boundTo(committedRoots),
-      );
-      expect(groupingsOf(boundWithin)).toEqual([groupingOf(committedRoots, 0), groupingOf(committedRoots, 1)]);
-      expect(declaredBy(boundWithin)).toEqual(declaredBy(pairs.boundTo(committedRoots)));
-    });
-  });
-
-  it("is not declared of members that are not of each type the query reads its input as", () => {
-    const refusal = "a query is bound to members that are not of a type it reads its input as";
-    expect(() => atsOfLeft.boundTo(receiptsOfParcels.rowsWhere("right", parcel.link))).not.toThrow();
-    expect(() => atsOfLeft.boundTo(receipts.rowsJoinedAtClosureOf("parcel"))).toThrow(refusal);
-    expect(() => atsOfLeft.boundTo(heldBlobs.rowsOf(joinedRowSchema()))).toThrow(refusal);
-    expect(() => atsOfLeft.boundTo(parcels)).toThrow(refusal);
-    expect(() => inputOf(objectType).boundTo(heldBlobs)).toThrow(refusal);
-    const readAsTwoTypes = inputOf(blobType).union(inputOf(objectType).rowsOf(parcel));
-    expect(() => readAsTwoTypes.boundTo(parcels)).not.toThrow();
-    expect(() => readAsTwoTypes.boundTo(heldBlobs)).toThrow(refusal);
-    expect(() => receiptsOfParcels.boundTo(committedRoots)).not.toThrow();
-    expect(() => receiptsOfParcels.boundTo(heldBlobs)).toThrow(refusal);
-  });
-
-  it("is held, where it is bound again, to the types that the members it was bound to read their input as", () => {
-    const refusal = "a query is bound to members that are not of a type it reads its input as";
-    const objectsOfInput = inputOf(objectType);
-    const joinedOfInput = objectsOfInput.rowsOf(receipt).rowsJoinedAt("parcel", objectsOfInput.rowsOf(parcel));
-    const bound = atsOfLeft.boundTo(joinedOfInput);
-    expect(() => bound.boundTo(heldObjects)).not.toThrow();
-    expect(() => bound.boundTo(heldBlobs)).toThrow(refusal);
-  });
-
-  it("is read back of its object as any query declared of one input is", async () => {
-    const bound = atsOfLeft.boundTo(receiptsOfParcels);
-    const readBack = await readQuery(bound.node.object);
-    expect(readBack.node).toMatchObject({ of: "rowsTaking", rows: { node: { of: "rowsJoinedAt" } } });
-    expect(readBack.node.object.link).toBe(bound.node.object.link);
-    expect(typeLinkOf(readBack.memberType)).toBe(typeLinkOf(bound.memberType));
   });
 });

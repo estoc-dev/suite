@@ -1,39 +1,14 @@
-import { type Closed, Collection, readClosedCollection } from "@estoc/collection";
-import { type Blob, checkObject, DataObject, type Link, MalformedObject, type SchemaObject } from "@estoc/object";
-import { FunctionTable, type Queryable, type RowQuery, type SnapshotReads } from "@estoc/query";
+import { Collection } from "@estoc/collection";
+import { Bound, FunctionTable, type Queryable, requireFunctionsHeld, type SnapshotReads } from "@estoc/query";
 import type { Snapshot, SqliteStore, Store } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
+import { requireReadOfTables } from "./query-node.ts";
 import { TablesBackend } from "./tables-backend.ts";
-
-/**
- * why: the blobs are read from the rows where they are asked for, and not as the rows are read, so that a blob that
- * one row links to and that is not read keeps no caller from the other rows.
- */
-class ClosedRows<S extends SchemaObject> implements Closed<Collection<DataObject<S>>> {
-  readonly #rows: Collection<DataObject<S>>;
-
-  constructor(rows: Iterable<DataObject<S>>) {
-    this.#rows = new Collection(rows);
-  }
-
-  async readRoots(): Promise<Collection<DataObject<S>>> {
-    return this.#rows;
-  }
-
-  async readBlobs(): Promise<Collection<Blob>> {
-    return (await readClosedCollection(this.#rows)).readBlobs();
-  }
-
-  async get(link: Link<unknown>): Promise<Blob | undefined> {
-    return (await this.readBlobs()).members.get(link);
-  }
-}
 
 /**
  * - why: given its store and makes none, since a snapshot is of one store, and what else queries the same
  *   blobs is built on that store to read the same snapshot.
- * - must: keep the store readable for as long as the rows read of it are used, as their blobs are read from it
- *   where they are asked for.
+ * - must: keep the store readable while reading a bound query or following links from any object it returns.
  * - must: give `database` a file of its own that no queryable of another store fills, since the file tells up to
  *   which revision each table is filled and not of which store.
  * - must: which objects a table holds, the revision of each and how far the table is filled are taken
@@ -47,9 +22,11 @@ class ClosedRows<S extends SchemaObject> implements Closed<Collection<DataObject
 export class TableQueryable implements Queryable {
   readonly store: Store;
   readonly #backend: TablesBackend;
+  readonly #functions: FunctionTable;
 
   constructor(store: SqliteStore, database: SqliteDatabase, functions: FunctionTable = new FunctionTable([])) {
     this.store = store;
+    this.#functions = functions;
     this.#backend = new TablesBackend(store, database, functions);
   }
 
@@ -57,19 +34,17 @@ export class TableQueryable implements Queryable {
     if (!snapshot.isOf(this.store))
       throw new Error("the snapshot is of another store than the one this queryable reads");
     return {
-      rowsOf: (rows) => this.#rowsAt(snapshot, rows),
-      rowCountOf: (rows) => this.#backend.rowCountOf(rows, snapshot),
+      bind: (query) => {
+        requireReadOfTables(query);
+        requireFunctionsHeld(query, this.#functions);
+        return new Bound(query, {
+          readRoots: async () => {
+            const { members } = await this.#backend.membersOf(query, snapshot);
+            return new Collection(members.map((member) => query.memberType.parseMember(member)));
+          },
+          readRootCount: () => this.#backend.memberCountOf(query, snapshot),
+        });
+      },
     };
-  }
-
-  async #rowsAt<F extends SchemaObject>(snapshot: Snapshot, rowsRead: RowQuery<F>): Promise<ClosedRows<F>> {
-    const { members } = await this.#backend.membersOf(rowsRead, snapshot);
-    return new ClosedRows(
-      members.map((member) => {
-        const object = checkObject(member);
-        if (object instanceof MalformedObject) throw new Error(`${member.link} is not an object: ${object.reason}`);
-        return new DataObject(object, rowsRead.rowSchema);
-      }),
-    );
   }
 }

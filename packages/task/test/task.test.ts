@@ -72,7 +72,7 @@ describe("a reading", () => {
     const reading = await new Tasks(queryable, tickingClock(1000)).reading();
     await record(queryable, "salad", reading.at);
     expect(await textsOfNotesListedIn(reading)).toEqual(["soup"]);
-    expect(await reading.rowCountOf(listedNotes)).toBe(1);
+    expect(await reading.bind(listedNotes).readRootCount()).toBe(1);
   });
 
   it("gives by link the blobs the store held when it began, and none that the store came to hold since", async () => {

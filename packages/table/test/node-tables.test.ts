@@ -142,7 +142,8 @@ describe("the rows read at a snapshot", pastReadingEachQueryAtEachSnapshot, () =
     const results: unknown[] = [];
     const readAllAt = async (snapshot: Snapshot) => {
       const reads = queryable.readsAt(snapshot);
-      for (const rows of queries) results.push([linksOf(await readRows(reads, rows)), await reads.rowCountOf(rows)]);
+      for (const rows of queries)
+        results.push([linksOf(await readRows(reads, rows)), await reads.bind(rows).readRootCount()]);
     };
     for (const commit of commits) {
       snapshots.push(await commit(store));
@@ -209,9 +210,9 @@ describe.each([
   it("is read by each query given of those rows", async () => {
     const store = newStore();
     const reads = new TableQueryable(store, memoryDatabase()).readsAt(await hold(store, noteIn(one, 1)));
-    expect(await reads.rowCountOf(rows.rowsWhere("at", 1))).toBe(1);
+    expect(await reads.bind(rows.rowsWhere("at", 1)).readRootCount()).toBe(1);
     emptyTableOn(store, table);
-    expect(await reads.rowCountOf(rows.orderedBy(ascending("at")))).toBe(0);
+    expect(await reads.bind(rows.orderedBy(ascending("at"))).readRootCount()).toBe(0);
   });
 });
 
@@ -235,7 +236,7 @@ describe("the table of what is given of each group of rows that are each given o
     expect(await rowsReadOf(queryable, early, latestWhereAtOne)).toEqual(linksOf([noteIn(one, 1), noteIn(other, 1)]));
     const late = await hold(store, noteIn(one, 2));
     expect(await rowsReadOf(queryable, late, latestWhereAtOne)).toEqual([noteIn(other, 1).link]);
-    expect(await queryable.readsAt(late).rowCountOf(latestWhereAtOne)).toBe(1);
+    expect(await queryable.readsAt(late).bind(latestWhereAtOne).readRootCount()).toBe(1);
   });
 
   it("keeps a row that two groups gave where one of them still gives it", async () => {
@@ -279,7 +280,7 @@ describe("the table of rows that are each given of one blob", () => {
     expect(await rowsAt(await hold(store, first))).toEqual(linksOf([first]));
     const middle = await hold(store, second);
     const late = await hold(store, third);
-    for (const rows of [notes, notesOfCommittedBlobs]) await queryable.readsAt(late).rowCountOf(rows);
+    for (const rows of [notes, notesOfCommittedBlobs]) await queryable.readsAt(late).bind(rows).readRootCount();
 
     expect(await rowsAt(middle)).toEqual(linksOf([first, second]));
     expect(await rowsAt(late)).toEqual(linksOf([first, second, third]));

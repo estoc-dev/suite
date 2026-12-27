@@ -55,14 +55,14 @@ function describeRowsOfRandomQueries(): void {
       const rows = rowsDeclaredOf(randomQuery(random));
       const [early, latest] = [await store.snapshotAt(1), await store.snapshot()];
       const inMemory = new MemberQueryable(store, functions);
-      if (!isReadOfTables(rows) || (await inMemory.readsAt(latest).rowCountOf(rows)) > mostRowsRead) continue;
+      if (!isReadOfTables(rows) || (await inMemory.readsAt(latest).bind(rows).readRootCount()) > mostRowsRead) continue;
       queriesRead += 1;
       const tables = new TableQueryable(store, memoryDatabase(), functions);
       for (const snapshot of [early, latest, early]) {
-        const toldInMemory = await readResultLinks(await inMemory.readsAt(snapshot).rowsOf(rows));
-        const reads = tables.readsAt(snapshot);
-        expect(await readResultLinks(await reads.rowsOf(rows)), `of seed ${seed}`).toEqual(toldInMemory);
-        expect(await reads.rowCountOf(rows), `of seed ${seed}`).toBe(toldInMemory.closures.length);
+        const toldInMemory = await readResultLinks(inMemory.readsAt(snapshot).bind(rows));
+        const bound = tables.readsAt(snapshot).bind(rows);
+        expect(await readResultLinks(bound), `of seed ${seed}`).toEqual(toldInMemory);
+        expect(await bound.readRootCount(), `of seed ${seed}`).toBe(toldInMemory.closures.length);
       }
     }
     expect(queriesRead).toBeGreaterThan(seedCount / 2);

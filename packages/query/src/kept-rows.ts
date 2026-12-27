@@ -99,7 +99,7 @@ const holdRowsOfTwoSchemas = (queries: readonly Query[]): boolean =>
 
 /**
  * why: of the class that the type common to the queries tells, which is objects for rows of two schemas, as a
- * query bound to rows may put those together where it was declared of objects.
+ * query given rows as its input may put those together where it was declared of objects.
  */
 export function uniteQueries(rows: readonly Query[]): Query {
   const node = new RowsUnion(rows);

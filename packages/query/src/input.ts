@@ -69,13 +69,9 @@ function typesReadOfInput(dependency: Query | Grouping): MemberType[] {
   return node.of === "rowsOfGroup" ? [] : node.dependencies.flatMap(typesReadOfInput);
 }
 
-export function requireTypeFitting(input: Query, typeRead: MemberType): void {
-  if (!input.node.memberType.fits(typeRead))
-    throw new Error("a query is bound to members that are not of a type it reads its input as");
-}
-
 export function requireInputFitting(query: Query, input: Query): void {
-  for (const typeRead of typesReadOfInput(query)) requireTypeFitting(input, typeRead);
+  if (!typesReadOfInput(query).every((typeRead) => input.node.memberType.fits(typeRead)))
+    throw new Error("a query is given an input of members that are not of a type it reads its input as");
 }
 
 export { ClosureOf, Input };

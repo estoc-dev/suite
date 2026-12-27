@@ -49,7 +49,6 @@ import {
   heldBlobs,
   heldObjectSchema,
   heldObjects,
-  inputOf,
   type JoinedRowSchema,
   type JoinedSides,
   joinedRowSchema,
@@ -1116,7 +1115,7 @@ describe("the rows given of each group", () => {
     assert.exists(group);
     expect(declaredBy(grouping)).toEqual({
       schema: "Rows Grouped By",
-      data: { rows: linkTo(parcels), field: "to", ordinal: 0 },
+      data: { rows: linkTo(parcels), field: "to" },
     });
     expect(declaredBy(group)).toEqual({ schema: "Rows Of Group", data: { grouping: linkTo(grouping) } });
     expect(group.rowSchema).toBe(parcel);
@@ -1758,17 +1757,13 @@ describe("rows declared", () => {
       await expect(readQuery(grouping.object)).rejects.toThrow(unreadType(grouping.object));
     });
 
-    it("are objects where they are put together of rows of two schemas, as a query of objects bound to rows is", async () => {
+    it("are objects where they are put together of rows of two schemas", async () => {
       const receiptsOfParcels = parcels.rowsOf(receipt);
       const ofTwoSchemas = await declaredBy(
         writtenAs(parcels.union(light), { rows: setOf([linkTo(parcels), linkTo(receiptsOfParcels)]) }),
         ...collectQueryObjects(parcels, receiptsOfParcels),
       );
       expect(membersTold(ofTwoSchemas)).toBe("objects");
-      const objectsOfInput = inputOf(objectType);
-      const bound = objectsOfInput.union(objectsOfInput.rowsOf(receipt)).boundTo(parcels);
-      expect(membersTold(bound)).toBe("objects");
-      expect(bound.node.object.link).toBe(ofTwoSchemas.node.object.link);
     });
 
     it("are refused as those declared here are, by the fields of the rows they read and by what they are told", async () => {

@@ -23,7 +23,7 @@ export async function readMailboxKey(
   key: Link<DataObject<typeof mailboxKeySchema>>,
   reading: Reading,
 ): Promise<{ readonly mailbox: DataObject<typeof mailboxSchema>; readonly opener: MailboxKey }> {
-  const { members } = await (await reading.rowsOf(heldMailboxKeys.rowsWhere("key", key))).readRoots();
+  const { members } = await reading.bind(heldMailboxKeys.rowsWhere("key", key)).readRoots();
   for (const { data } of members.values()) {
     const mailbox = new DataObject(await readObject(data.mailbox), mailboxSchema);
     const secret = new DataObject(await readObject(data.secret), secretSchema);

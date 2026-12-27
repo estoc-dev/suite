@@ -5,7 +5,7 @@ import { CollectionNode } from "./collection-node.ts";
 import { collectDefinitions } from "./definitions.ts";
 import { blobType, type MemberType } from "./member-type.ts";
 import { Query, type QueryOf, queryOfType } from "./queries.ts";
-import { memberTypeAt, queryAt } from "./query-at.ts";
+import { readLinkedMemberType, readLinkedQuery } from "./read-query.ts";
 
 /**
  * why: a query reads one input, so each of these in a query stands for the same members, and its type tells what the
@@ -16,7 +16,7 @@ class Input extends CollectionNode<typeof Input.schema> {
 
   static async read(object: Input["object"]): Promise<Query> {
     const { data } = object;
-    return inputOf(await memberTypeAt(object, data.memberType));
+    return inputOf(await readLinkedMemberType(object, data.memberType));
   }
 
   readonly of = "input";
@@ -39,7 +39,7 @@ class ClosureOf extends CollectionNode<typeof ClosureOf.schema> {
 
   static async read(object: ClosureOf["object"]): Promise<Query> {
     const { data } = object;
-    return closureOf(await queryAt(object, data.collection));
+    return closureOf(await readLinkedQuery(object, data.collection));
   }
 
   readonly of = "closureOf";

@@ -1,4 +1,4 @@
-import { Closure, DataObject, encodeObject, LinkValue, type SchemaObject } from "@estoc/object";
+import { Closure, DataObject, encodeObject, LinkValue } from "@estoc/object";
 import { ascending, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
@@ -6,6 +6,7 @@ import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
 import { ReceiveBundleTask, Tasks } from "@estoc/task";
 import { describe, expect, it } from "vitest";
+import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-anywhere.ts";
 import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import {
   MailboxKey,
@@ -97,12 +98,7 @@ describe("Send", () => {
     const { queryable, tasks, queue, environment } = await prepareSender();
     const recordedBefore = await recordedIn(queryable);
 
-    const { requestSchema } = send;
-    // why: written as an object of any fields, as the compiler refuses a request whose mailbox is no Mailbox.
-    const request = new DataObject(
-      encodeObject<SchemaObject>(requestSchema, { root: hello, mailbox: hello }),
-      requestSchema,
-    );
+    const request = encodeObjectLinkingAnywhere(send.requestSchema, { root: hello, mailbox: hello });
     await expect(send.boundTo(environment).perform(tasks, request)).rejects.toThrow(mailboxSchema.link);
     expect(queue.take()).toEqual([]);
     expect(await recordedIn(queryable)).toEqual(recordedBefore);

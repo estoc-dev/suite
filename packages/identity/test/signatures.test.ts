@@ -17,7 +17,7 @@ import {
 } from "@estoc/object";
 import { bytes, link, schema, string } from "@estoc/schema";
 import { bytesToHex, concatBytes } from "@noble/hashes/utils.js";
-import { describe, expect, expectTypeOf, it, test } from "vitest";
+import { describe, expect, expectTypeOf, it, test, vi } from "vitest";
 import {
   type CurveScheme,
   curveScheme,
@@ -366,11 +366,13 @@ describe("a signer", () => {
     await expect(signatures.sign(hello, wrong, signedIdentity)).rejects.toThrow(/does not verify/);
   });
 
-  it("gives no signature of an object given as bytes with nothing that reads what it links to", async () => {
+  it("is not asked to sign an object given as bytes with nothing that reads what it links to", async () => {
     const signedIdentity = await publish(root, { at: 0 });
-    await expect(signatures.sign(decodeBlob(hello.bytes), root, signedIdentity)).rejects.toThrow(
-      `${hello.link} is an object, and is given as bytes`,
-    );
+    const sign = vi.fn((text: SigningText) => root.sign(text));
+    await expect(
+      signatures.sign(decodeBlob(hello.bytes), { publicKey: root.publicKey, sign }, signedIdentity),
+    ).rejects.toThrow(`${hello.link} is an object, and is given as bytes`);
+    expect(sign).not.toHaveBeenCalled();
   });
 
   it("signs by the identity versions that list its key, and by none before it was listed or after it was removed", async () => {

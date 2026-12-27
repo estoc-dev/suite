@@ -173,7 +173,9 @@ describe("a caller", () => {
   });
 
   describe("whose call is still written when a reply that names it comes", () => {
-    const callRepliedToEarly = (earlyReply: ValueMap) => {
+    // why: the early reply gives its whole closure and another half than the far end answers with, so that what the
+    // call is given tells which of the two replies it took.
+    const callRepliedToEarly = () => {
       const [near, far] = channelEnds();
       answerCalls(far, [halfAnswer]);
       const written = Promise.withResolvers<void>();
@@ -192,21 +194,20 @@ describe("a caller", () => {
         isKnownToHold: () => written.promise.then(() => false),
       });
       const call = caller.call(halfCall, { dividend: 4 });
-      const reply = encodeUnderSchema(replySchema, earlyReply);
-      far.send(encodeBundle(reply.link, [reply]));
+      const earlyResult = encodeObject(halfCall.result, { half: 7 });
+      far.send(encodeMessage(replySchema, { id: 1, result: earlyResult }, [earlyResult, halfCall.result]));
       return { call, written, earlyReplyArrival: earlyReplyArrival.promise };
     };
 
     it("takes the reply that comes once the call is sent, and not the one before it", async () => {
-      const { call, written, earlyReplyArrival } = callRepliedToEarly({ id: 1, error: "nothing is halved today" });
+      const { call, written, earlyReplyArrival } = callRepliedToEarly();
       await earlyReplyArrival;
       written.resolve();
       expect((await call).data).toEqual({ half: 2 });
     });
 
     it("fails where the call cannot be written, and takes no reply", async () => {
-      const half = encodeObject(halfCall.result, { half: 2 });
-      const { call, written, earlyReplyArrival } = callRepliedToEarly({ id: 1, result: new LinkValue(half.link) });
+      const { call, written, earlyReplyArrival } = callRepliedToEarly();
       await earlyReplyArrival;
       written.reject(new Error("the blobs cannot be read"));
       await expect(call).rejects.toThrow("the blobs cannot be read");
@@ -327,22 +328,21 @@ describe("answerCalls", () => {
           return { half: 2 };
         }),
       ]);
-      const replies: ValueMap[] = [];
-      const areBothAnswered = Promise.withResolvers<void>();
-      near.receive((message) => {
-        replies.push(new ReceivedMessage(message, replySchema, noSharedBlobs).data);
-        if (replies.length === 2) areBothAnswered.resolve();
-      }, areBothAnswered.reject);
+      const arrivals = [Promise.withResolvers<ValueMap>(), Promise.withResolvers<ValueMap>()];
+      let arrivalCount = 0;
+      near.receive(
+        (message) => {
+          arrivals[arrivalCount]?.resolve(new ReceivedMessage(message, replySchema, noSharedBlobs).data);
+          arrivalCount += 1;
+        },
+        () => {},
+      );
       const parameters = encodeUnderSchema(halfCall.parameters, { dividend: 4 });
       near.send(encodeCall(parameters, attachments));
-      await setImmediate();
+      expect(await arrivals[0]?.promise).toEqual({ id: 7, error: expect.stringMatching(/sha256:[0-9a-f]{64}/) });
       expect(isAnswered).toBe(false);
       near.send(encodeCall(parameters, [parameters, halfCall.parameters]));
-      await areBothAnswered.promise;
-      expect(replies).toEqual([
-        { id: 7, error: expect.stringMatching(/sha256:[0-9a-f]{64}/) },
-        { id: 7, result: expect.any(LinkValue) },
-      ]);
+      expect(await arrivals[1]?.promise).toEqual({ id: 7, result: expect.any(LinkValue) });
     },
   );
 

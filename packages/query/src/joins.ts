@@ -14,7 +14,7 @@ import { CollectionNode } from "./collection-node.ts";
 import { linkSetOf } from "./links.ts";
 import { type MemberType, RowType } from "./member-type.ts";
 import { type MemberOf, type Query, RowQuery } from "./queries.ts";
-import { objectAt, queryAt, rowQueryAt } from "./query-at.ts";
+import { readLinkedDataObject, readLinkedQuery, readLinkedRowQuery } from "./read-query.ts";
 import { fieldOf, requireLinkAt } from "./row-fields.ts";
 import { membersLinkedAt } from "./taken-fields.ts";
 import { comparedTypes } from "./value-objects.ts";
@@ -64,7 +64,11 @@ class RowsJoinedAt<S extends SchemaObject = SchemaObject> extends RowsJoined<typ
 
   static async read(object: RowsJoinedAt["object"]) {
     const { data } = object;
-    return rowsJoinedAt(await rowQueryAt(object, data.left), data.field, await queryAt(object, data.right));
+    return rowsJoinedAt(
+      await readLinkedRowQuery(object, data.left),
+      data.field,
+      await readLinkedQuery(object, data.right),
+    );
   }
 
   readonly of = "rowsJoinedAt";
@@ -119,7 +123,7 @@ class RowsJoinedAtLinksOf<S extends SchemaObject = SchemaObject> extends RowsRea
 
   static async read(object: RowsJoinedAtLinksOf["object"]) {
     const { data } = object;
-    return rowsJoinedAtLinksOf(await rowQueryAt(object, data.left), data.field);
+    return rowsJoinedAtLinksOf(await readLinkedRowQuery(object, data.left), data.field);
   }
 
   readonly of = "rowsJoinedAtLinksOf";
@@ -139,7 +143,7 @@ class RowsJoinedAtClosureOf<S extends SchemaObject = SchemaObject> extends RowsR
 
   static async read(object: RowsJoinedAtClosureOf["object"]) {
     const { data } = object;
-    return rowsJoinedAtClosureOf(await rowQueryAt(object, data.left), data.field);
+    return rowsJoinedAtClosureOf(await readLinkedRowQuery(object, data.left), data.field);
   }
 
   readonly of = "rowsJoinedAtClosureOf";
@@ -225,8 +229,8 @@ class RowsJoinedWhere<
   static async read(object: RowsJoinedWhere["object"]) {
     const { data } = object;
     return rowsJoinedWhere(
-      await rowQueryAt(object, data.left),
-      await rowQueryAt(object, data.right),
+      await readLinkedRowQuery(object, data.left),
+      await readLinkedRowQuery(object, data.right),
       await sameFieldsAt(object, data.same),
     );
   }
@@ -249,8 +253,8 @@ class RowsLeftJoinedWhere<
   static async read(object: RowsLeftJoinedWhere["object"]) {
     const { data } = object;
     return rowsLeftJoinedWhere(
-      await rowQueryAt(object, data.left),
-      await rowQueryAt(object, data.right),
+      await readLinkedRowQuery(object, data.left),
+      await readLinkedRowQuery(object, data.right),
       await sameFieldsAt(object, data.same),
     );
   }
@@ -267,7 +271,7 @@ class RowsLeftJoinedWhere<
 export { RowsJoinedAt, RowsJoinedAtClosureOf, RowsJoinedAtLinksOf, RowsJoinedWhere, RowsLeftJoinedWhere };
 
 const sameFieldsAt = (object: TaggedObject, same: readonly LinkValue[]): Promise<SameFields[]> =>
-  Array.fromAsync(same, (sameFields) => objectAt(object, sameFields, sameFieldsSchema));
+  Array.fromAsync(same, (sameFields) => readLinkedDataObject(object, sameFields, sameFieldsSchema));
 
 export const rowsJoinedAt = <S extends SchemaObject, R extends Query>(
   left: RowQuery<S>,

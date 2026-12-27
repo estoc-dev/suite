@@ -1,7 +1,8 @@
-import { DataObject, encodeObject, objectFitting, type SchemaObject } from "@estoc/object";
+import { DataObject, encodeObject, objectFitting } from "@estoc/object";
 import { QueryableSnapshot } from "@estoc/query";
 import { earliestArrivals, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
+import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-anywhere.ts";
 import { readRows } from "../../query/test/read-rows.ts";
 import { statementLinksIn } from "../../record/test/statements-read.ts";
 import { cardSchema, makeCard } from "../src/index.ts";
@@ -86,12 +87,7 @@ describe("Make Card", () => {
   ])("fails for a link under %s to an object of another schema, and writes nothing", async (_, misfit) => {
     const queryable = await aliceQueryable(mailbox);
     const revision = await revisionOf(queryable);
-    const { requestSchema } = makeCard;
-    // why: written as an object of any fields, as the compiler refuses a request that links to another schema.
-    const misfitRequest = new DataObject(
-      encodeObject<SchemaObject>(requestSchema, { ...requestData, ...misfit }),
-      requestSchema,
-    );
+    const misfitRequest = encodeObjectLinkingAnywhere(makeCard.requestSchema, { ...requestData, ...misfit });
     await expect(makeCard.perform(tasksOver(queryable), misfitRequest)).rejects.toThrow("the object is written to");
     expect(await revisionOf(queryable)).toBe(revision);
   });

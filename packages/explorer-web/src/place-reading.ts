@@ -2,12 +2,13 @@ import type { Client, ListDescription, PagedSnapshot } from "@estoc/app";
 import { type Rendering, readRendering } from "@estoc/inspector";
 import { AbsentBlob, type Blob, DataObject, type Link, type SchemaObject, schemaRoot } from "@estoc/object";
 import { type ActionForm, ActionForms, entryOf, fieldsTaking, type TakingField } from "./action-page.ts";
+import type { BlobSource } from "./blob-source.ts";
 import { type LinkSetPage, type LinksAtRevision, readLinkSetPage, shownLinkLimit } from "./link-page.ts";
 import { type ListPage, readListPage } from "./list-page.ts";
 import type { LinksPlace, Place } from "./place.ts";
 import { settleReading } from "./settle-reading.ts";
 
-export type PlaceSource = Pick<Client, "actions" | "lists" | "readBlob" | "snapshot" | "snapshotAt">;
+export type PlaceSource = Pick<Client, "actions" | "lists" | "snapshot" | "snapshotAt"> & BlobSource;
 
 export interface BlobReading {
   readonly link: Link<unknown>;

@@ -181,7 +181,7 @@ type MemberLinkedThrough<T> =
  * has not.
  */
 export class LinkedTypes<S extends SchemaObject> {
-  at<N extends FieldHoldingLinks<FieldValuesOf<S>>>(
+  typeForField<N extends FieldHoldingLinks<FieldValuesOf<S>>>(
     field: N,
     type: MemberType<MemberLinkedThrough<FieldValuesOf<S>[N]>>,
   ): readonly [N, MemberType] {

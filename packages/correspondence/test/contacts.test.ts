@@ -1,8 +1,9 @@
 import type { Signature, signatureSchema } from "@estoc/identity";
-import { DataObject, encodeObject, type SchemaObject, type TaggedObject } from "@estoc/object";
+import { DataObject, encodeObject, type TaggedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
+import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-anywhere.ts";
 import { cardSchema, contacts, makeCard, recordCard } from "../src/index.ts";
 import { readHeldObject } from "./correspondents.ts";
 import {
@@ -116,12 +117,7 @@ describe("the contacts of a store", () => {
   });
 
   it("list no card whose Card links under mailbox to what is not a Mailbox, beside one that links to a Mailbox", async () => {
-    // why: written as an object of any fields, as the compiler refuses a card whose mailbox is no Mailbox, which a
-    // card written elsewhere can link to.
-    const misfit = new DataObject(
-      encodeObject<SchemaObject>(cardSchema, { name: "Alice", mailbox: alice.object, at: 0 }),
-      cardSchema,
-    );
+    const misfit = encodeObjectLinkingAnywhere(cardSchema, { name: "Alice", mailbox: alice.object, at: 0 });
     const [misfitCard, card] = [await signedBy(misfit), await signedBy(homeCard)];
     const queryable = newQueryable();
     await receive(misfitCard, queryable);

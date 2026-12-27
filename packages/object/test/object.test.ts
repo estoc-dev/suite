@@ -489,20 +489,20 @@ describe("a set of blobs", () => {
   );
 });
 
-describe("the links read of the data of an object", () => {
+describe("an object whose data holds links", () => {
   const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
   const photo = decodeBlob(Uint8Array.of(0x89, 0x50, 0x4e, 0x47));
   const inner = encodeObject(pointer, { to: photo });
   const outer = encodeObject(pointer, { to: inner });
 
-  it("read the blobs that the object was written of", async () => {
+  it("reads at them the blobs that it was written of", async () => {
     const innerRead = await outer.readLinkedBlob(outer.data.to.link);
     expect(innerRead.link).toBe(inner.link);
     assert.instanceOf(innerRead, TaggedObject);
     expect(await innerRead.readLinkedBlob(photo.link)).toBe(photo);
   });
 
-  it("read what the object reads, so an object written again of the blobs read holds what it held", async () => {
+  it("holds the closure that it held, where it is written again of the blobs read at them", async () => {
     const written = encodeObject(pointer, { to: await outer.readLinkedBlob(outer.data.to.link) });
     expect(written.link).toBe(outer.link);
     expect(new Set((await Closure.readFrom(written)).blobs.keys())).toEqual(
@@ -510,7 +510,7 @@ describe("the links read of the data of an object", () => {
     );
   });
 
-  it("read what the object was read of, where the object is read of a scope", async () => {
+  it("passes the scope that it is read of to an object written of the blobs read at them", async () => {
     const outerRead = new DataObject(
       new TaggedObject(new DecodedObject(outer.bytes), scopeOf(inner, photo, pointer, schemaRoot)),
       pointer,

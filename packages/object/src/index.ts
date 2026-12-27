@@ -35,6 +35,7 @@ export {
   MalformedObject,
   readBlob,
   readObject,
+  refuseObjectBytes,
   scopeHolding,
   TaggedObject,
 } from "./tagged-object.ts";

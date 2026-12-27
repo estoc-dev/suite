@@ -175,7 +175,7 @@ describe("two stores given the same roots, one after the other and the other way
 });
 
 describe("a query that reads its input as more than the roots of a snapshot are told to be", () => {
-  const rootsOfCards = inputOf(rowType(committedRootSchema, (links) => [links.at("root", rowType(card))]));
+  const rootsOfCards = inputOf(rowType(committedRootSchema, (links) => [links.typeForField("root", rowType(card))]));
   const refusal = "a query is given an input of members that are not of a type it reads its input as";
 
   it("is refused, whether the snapshot holds a root or none", async () => {

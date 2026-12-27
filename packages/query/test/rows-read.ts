@@ -980,7 +980,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
 
     it("is refused where a member is linked to in a set, and is of another type than the one told of it", async () => {
       const holder = schema("Holder", { of: set(link<DataObject<typeof parcel>>()) });
-      const holders = inputOf(rowType(holder, (links) => [links.at("of", parcelsGiven.memberType)]));
+      const holders = inputOf(rowType(holder, (links) => [links.typeForField("of", parcelsGiven.memberType)]));
       const holding = (...held: readonly TaggedObject[]) =>
         new DataObject(
           encodeObject(schema("Holder", { of: set(link()) }), {
@@ -1014,7 +1014,8 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
         });
         return { root: new TaggedObject(root, scopeTellingReads), linksRead };
       };
-      const labelsLinkingTo = (type: MemberType) => inputOf(rowType(label, (links) => [links.at("to", type)]));
+      const labelsLinkingTo = (type: MemberType) =>
+        inputOf(rowType(label, (links) => [links.typeForField("to", type)]));
       const labelsOfOthers = labelsLinkingTo(rowType(other));
       const readsOfRoots = (...written: readonly TaggedObject[]) => {
         const members = new Collection<Blob>(written);

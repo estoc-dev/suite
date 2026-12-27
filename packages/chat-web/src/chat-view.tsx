@@ -2,7 +2,7 @@ import { type Client, type Growth, receiveBundleFile } from "@estoc/app";
 import { type ChatMessageData, writeTextMessage } from "@estoc/chat";
 import { type RecordedContactData, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
 import type { signatureSchema } from "@estoc/identity";
-import { type BlobAt, type DataObject, type Link, type LinkValue, readBlob } from "@estoc/object";
+import type { BlobAt, DataObject, Link, LinkValue } from "@estoc/object";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cardFileIn, cardFragmentOf } from "./card-link.ts";
 import { type ChatReading, readChat, type WrittenCard } from "./chat-reading.ts";
@@ -10,7 +10,7 @@ import { type Conversation, conversationsOf } from "./conversations.ts";
 import { MessageTime } from "./message-time.tsx";
 import { makeCardAtCarrier } from "./start.ts";
 
-type ChatSource = Pick<Client, "snapshot" | "perform" | "bundleFileOf" | "scope">;
+type ChatSource = Pick<Client, "snapshot" | "perform" | "bundleFileOf" | "readBlob">;
 
 type Failure = { readonly error: unknown };
 
@@ -334,23 +334,21 @@ function StartedChat({
   const listedConversations = [...conversations.contacts, ...conversations.others];
   const [pickedOther, setPickedOther] = useState<Link<unknown>>();
   const shownConversation = listedConversations.find(({ other }) => other.link === pickedOther);
-  const sends = useSends(async ({ link }) =>
-    source.perform(sendMessage, { message: await readBlob(link, source.scope) }),
-  );
+  const sends = useSends(async ({ link }) => source.perform(sendMessage, { message: await source.readBlob(link) }));
 
   async function giveOwnCardTo(to: RecordedContactData["identifier"]) {
     const request = {
-      actor: await readBlob(writtenCard.signedIdentity.link, source.scope),
-      to: await readBlob(to.link, source.scope),
-      body: await readBlob(writtenCard.card.link, source.scope),
+      actor: await source.readBlob(writtenCard.signedIdentity.link),
+      to: await source.readBlob(to.link),
+      body: await source.readBlob(writtenCard.card.link),
     };
     return (await source.perform(writeMessage, request)).result.data.message;
   }
 
   async function write(to: LinkValue, text: string): Promise<void> {
     const request = {
-      actor: await readBlob(writtenCard.signedIdentity.link, source.scope),
-      to: await readBlob(to.link, source.scope),
+      actor: await source.readBlob(writtenCard.signedIdentity.link),
+      to: await source.readBlob(to.link),
       text,
     };
     const { message } = (await source.perform(writeTextMessage, request)).result.data;

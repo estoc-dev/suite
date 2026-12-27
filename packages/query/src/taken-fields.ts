@@ -4,7 +4,7 @@ import { CollectionNode } from "./collection-node.ts";
 import { linkSetOf } from "./links.ts";
 import { type MemberType, membersOfTypeTold, RowType } from "./member-type.ts";
 import { type Query, queryOfType, RowQuery } from "./queries.ts";
-import { rowQueryAt, schemaAt, type VariantOf, variantAt } from "./query-at.ts";
+import { readLinkedRowQuery, readLinkedSchema, readLinkedVariant, type VariantOf } from "./read-query.ts";
 import { fieldOf, holdsLinks, requireFieldIn, requireLinkAt } from "./row-fields.ts";
 
 const takenFieldSchemas = {
@@ -77,9 +77,9 @@ class RowsTaking<S extends SchemaObject = SchemaObject> extends CollectionNode<t
 
   static async read(object: RowsTaking["object"]): Promise<RowQuery<SchemaObject>> {
     const { data } = object;
-    const rowSchema = await schemaAt(object, data.rowSchema);
-    const taken = await Array.fromAsync(data.taken, (link) => variantAt(object, link, takenFieldSchemas));
-    return new RowQuery(new RowsTaking(await rowQueryAt(object, data.rows), rowSchema, taken), rowSchema);
+    const rowSchema = await readLinkedSchema(object, data.rowSchema);
+    const taken = await Array.fromAsync(data.taken, (link) => readLinkedVariant(object, link, takenFieldSchemas));
+    return new RowQuery(new RowsTaking(await readLinkedRowQuery(object, data.rows), rowSchema, taken), rowSchema);
   }
 
   readonly of = "rowsTaking";
@@ -151,7 +151,7 @@ class MembersLinkedAt<S extends SchemaObject = SchemaObject> extends CollectionN
 
   static async read(object: MembersLinkedAt["object"]): Promise<Query> {
     const { data } = object;
-    return membersLinkedAt(await rowQueryAt(object, data.rows), data.field);
+    return membersLinkedAt(await readLinkedRowQuery(object, data.rows), data.field);
   }
 
   readonly of = "membersLinkedAt";

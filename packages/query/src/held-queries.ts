@@ -10,7 +10,7 @@ import type { ObjectQuery, Query, RowQuery } from "./queries.ts";
  * other, and a query made at the top of one of them may come before the class it is of.
  */
 export const committedRoots: RowQuery<typeof committedRootSchema> = inputOf(
-  rowType(committedRootSchema, (links) => [links.at("root", objectType)]),
+  rowType(committedRootSchema, (links) => [links.typeForField("root", objectType)]),
 );
 
 /**

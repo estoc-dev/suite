@@ -78,10 +78,10 @@ export {
   type TakenFields,
   type ValueComparedWith,
 } from "./queries.ts";
-export { readMemberType, readQuery } from "./query-at.ts";
 export type { QueryNode } from "./query-node.ts";
 export type { InputReads, Queryable } from "./queryable.ts";
 export { QueryableSnapshot } from "./queryable-snapshot.ts";
+export { readMemberType, readQuery } from "./read-query.ts";
 export { fieldOf } from "./row-fields.ts";
 export type { LinkRows, RowsOfFunction } from "./rows-of-collection.ts";
 export type { MembersLinkedAt, RowsTaking, TakenField } from "./taken-fields.ts";

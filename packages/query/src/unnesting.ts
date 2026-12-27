@@ -13,7 +13,7 @@ import { type IntegerItem, integer, link, schema, string } from "@estoc/schema";
 import { CollectionNode } from "./collection-node.ts";
 import { type MemberType, RowType } from "./member-type.ts";
 import { RowQuery } from "./queries.ts";
-import { rowQueryAt } from "./query-at.ts";
+import { readLinkedRowQuery } from "./read-query.ts";
 
 export type UnnestedRowSchema<S extends SchemaObject = SchemaObject, T = unknown> = SchemaObject<{
   readonly title: "Unnested Row";
@@ -44,7 +44,10 @@ class RowsUnnestedAt<S extends SchemaObject = SchemaObject> extends CollectionNo
 
   static async read(object: RowsUnnestedAt["object"]): Promise<RowQuery<UnnestedRowSchema>> {
     const { data } = object;
-    return new RowQuery(new RowsUnnestedAt(await rowQueryAt(object, data.rows), data.field), unnestedRowSchema());
+    return new RowQuery(
+      new RowsUnnestedAt(await readLinkedRowQuery(object, data.rows), data.field),
+      unnestedRowSchema(),
+    );
   }
 
   readonly of = "rowsUnnestedAt";

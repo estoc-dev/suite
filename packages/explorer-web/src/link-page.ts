@@ -1,5 +1,6 @@
-import type { Client, LinkPage, PagedSnapshot } from "@estoc/app";
+import type { LinkPage, PagedSnapshot } from "@estoc/app";
 import { DecodedObject, type Link, SchemaObject } from "@estoc/object";
+import type { BlobSource } from "./blob-source.ts";
 import { pageSize } from "./list-page.ts";
 import type { LinkSet } from "./place.ts";
 
@@ -14,14 +15,14 @@ export interface LinkSetPage extends LinksAtRevision {
   readonly next?: number;
 }
 
-async function readSchema(source: Pick<Client, "readBlob">, link: Link<unknown>): Promise<SchemaObject> {
+async function readSchema(source: BlobSource, link: Link<unknown>): Promise<SchemaObject> {
   const blob = await source.readBlob(link);
   if (!(blob instanceof DecodedObject)) throw new Error(`${link} is not a schema, as it is not an object`);
   return new SchemaObject(blob);
 }
 
 export async function readLinkSetPage(
-  source: Pick<Client, "readBlob">,
+  source: BlobSource,
   snapshot: PagedSnapshot,
   set: LinkSet,
   from: number | undefined,

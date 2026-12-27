@@ -5,7 +5,7 @@ import { CollectionNode } from "./collection-node.ts";
 import { type MemberType, RowType, rowType } from "./member-type.ts";
 import type { NamedFunction } from "./named-function.ts";
 import { type MemberOf, type Query, RowQuery } from "./queries.ts";
-import { queryAt, schemaAt } from "./query-at.ts";
+import { readLinkedQuery, readLinkedSchema } from "./read-query.ts";
 import { requireFieldIn } from "./row-fields.ts";
 
 abstract class RowsOfCollection<
@@ -32,8 +32,11 @@ class RowsOfFunction extends RowsOfCollection<typeof RowsOfFunction.schema> {
 
   static async read(object: RowsOfFunction["object"]): Promise<RowQuery<SchemaObject>> {
     const { data } = object;
-    const rowSchema = await schemaAt(object, data.rowSchema);
-    return new RowQuery(new RowsOfFunction(await queryAt(object, data.collection), data.name, rowSchema), rowSchema);
+    const rowSchema = await readLinkedSchema(object, data.rowSchema);
+    return new RowQuery(
+      new RowsOfFunction(await readLinkedQuery(object, data.collection), data.name, rowSchema),
+      rowSchema,
+    );
   }
 
   readonly of = "rowsOfFunction";
@@ -62,7 +65,7 @@ class LinkRows extends RowsOfCollection<typeof LinkRows.schema> {
 
   static async read(object: LinkRows["object"]): Promise<RowQuery<LinkRowSchema>> {
     const { data } = object;
-    return new RowQuery(new LinkRows(await queryAt(object, data.collection)), linkSchema());
+    return new RowQuery(new LinkRows(await readLinkedQuery(object, data.collection)), linkSchema());
   }
 
   readonly of = "linkRows";

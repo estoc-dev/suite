@@ -12,8 +12,9 @@ import {
   setOf,
   typeNameOf,
 } from "@estoc/object";
+import type { BlobSource } from "./blob-source.ts";
 
-export type ActionSource = Pick<Client, "performEncoded" | "readBlob">;
+export type ActionSource = Pick<Client, "performEncoded"> & BlobSource;
 
 export interface FormField {
   readonly name: string;
@@ -77,11 +78,9 @@ export function entryOf(field: Field): Entry | undefined {
   return undefined;
 }
 
-type BlobSource = Pick<ActionSource, "readBlob">;
-
 type FieldValueWithTargets = DataWithTargetsOf<SchemaObject>[string];
 
-async function readLinkIn(text: string, name: string, source: BlobSource): Promise<Blob> {
+async function readTarget(text: string, name: string, source: BlobSource): Promise<Blob> {
   if (!isLink(text)) throw new Error(`the field ${name} takes a link, which ${JSON.stringify(text)} is not`);
   return source.readBlob(text);
 }
@@ -96,10 +95,10 @@ async function readValueIn(
   if (isLeftEmpty && field.optional === true) return undefined;
   if (entry === undefined) throw new Error(`the page has no input for the field ${name}, ${typeNameOf(field)}`);
   if (entry === "text") return text;
-  if (entry === "link") return readLinkIn(text.trim(), name, source);
+  if (entry === "link") return readTarget(text.trim(), name, source);
   const parts = isLeftEmpty ? [] : text.trim().split(/\s+/);
-  const links = await Promise.all(parts.map((part) => readLinkIn(part, name, source)));
-  return field.type === "set" ? setOf(links) : links;
+  const targets = await Promise.all(parts.map((part) => readTarget(part, name, source)));
+  return field.type === "set" ? setOf(targets) : targets;
 }
 
 export async function readRequestOf(

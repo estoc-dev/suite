@@ -5,7 +5,7 @@ import type { RowsOfGroup } from "./groups.ts";
 import { linkSetOf } from "./links.ts";
 import { type MemberType, typeCommonTo } from "./member-type.ts";
 import { type ClassOf, isRowQuery, type Query, queryOfType, RowQuery } from "./queries.ts";
-import { queryAt, rowQueryAt, variantAt } from "./query-at.ts";
+import { readLinkedQuery, readLinkedRowQuery, readLinkedVariant } from "./read-query.ts";
 import { fieldOf } from "./row-fields.ts";
 import {
   type ComparedValue,
@@ -31,7 +31,11 @@ class RowsWhere<S extends SchemaObject = SchemaObject> extends KeptRows<typeof R
   static async read(object: RowsWhere["object"]): Promise<RowQuery<SchemaObject>> {
     const { data } = object;
     return rowsKeptBy(
-      new RowsWhere(await rowQueryAt(object, data.rows), data.field, await variantAt(object, data.value, valueSchemas)),
+      new RowsWhere(
+        await readLinkedRowQuery(object, data.rows),
+        data.field,
+        await readLinkedVariant(object, data.value, valueSchemas),
+      ),
     );
   }
 
@@ -64,7 +68,7 @@ class RowsUnion extends CollectionNode<typeof RowsUnion.schema> {
 
   static async read(object: RowsUnion["object"]): Promise<Query> {
     const { data } = object;
-    return uniteQueries(await Array.fromAsync(data.rows, (rows) => queryAt(object, rows)));
+    return uniteQueries(await Array.fromAsync(data.rows, (rows) => readLinkedQuery(object, rows)));
   }
 
   readonly of = "rowsUnion";
@@ -117,7 +121,7 @@ class RowsWithin<S extends SchemaObject = SchemaObject> extends KeptRows<typeof 
 
   static async read(object: RowsWithin["object"]): Promise<RowQuery<SchemaObject>> {
     const { data } = object;
-    return rowsKeptBy(new RowsWithin(await rowQueryAt(object, data.rows), data.field, data.start, data.end));
+    return rowsKeptBy(new RowsWithin(await readLinkedRowQuery(object, data.rows), data.field, data.start, data.end));
   }
 
   readonly of = "rowsWithin";
@@ -157,7 +161,7 @@ class RowsAtMost<S extends SchemaObject = SchemaObject> extends KeptRows<typeof 
 
   static async read(object: RowsAtMost["object"]): Promise<RowQuery<SchemaObject>> {
     const { data } = object;
-    return rowsKeptBy(new RowsAtMost(await rowQueryAt(object, data.rows), data.field, data.boundField));
+    return rowsKeptBy(new RowsAtMost(await readLinkedRowQuery(object, data.rows), data.field, data.boundField));
   }
 
   readonly of = "rowsAtMost";
@@ -184,7 +188,7 @@ class RowsLacking<S extends SchemaObject = SchemaObject> extends KeptRows<typeof
 
   static async read(object: RowsLacking["object"]): Promise<RowQuery<SchemaObject>> {
     const { data } = object;
-    return rowsKeptBy(new RowsLacking(await rowQueryAt(object, data.rows), data.field));
+    return rowsKeptBy(new RowsLacking(await readLinkedRowQuery(object, data.rows), data.field));
   }
 
   readonly of = "rowsLacking";

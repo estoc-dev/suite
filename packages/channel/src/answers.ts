@@ -57,7 +57,8 @@ function answerEach(channel: Channel, sharedBlobs: SharedBlobs, writeResult: Wri
         try {
           call = new ReceivedMessage(message, callSchema, sharedBlobs);
         } catch {
-          // why: what is no call has no id to answer with why.
+          // why: an answer names the id of a message that fits the Call schema whole, so what does not fit is given
+          // none.
           channel.close();
           return;
         }

@@ -1,6 +1,6 @@
 import { encodeBundle } from "@estoc/bundle";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { Closure, DataObject, encodeObject, LinkValue, type SchemaObject } from "@estoc/object";
+import { Closure, DataObject, encodeObject, LinkValue } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
@@ -8,6 +8,7 @@ import { TableQueryable } from "@estoc/table-queryable";
 import { inboundSchema, Tasks } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { publish, readClosureBlobs } from "../../identity/test/fixtures.ts";
+import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-anywhere.ts";
 import { newRecordStore } from "../../record/test/stores.ts";
 import { MailboxKey, mailboxKeySchema, mailboxSchema, Post, readMailbox, receive } from "../src/index.ts";
 import { MemoryNetwork } from "./memory-network.ts";
@@ -116,12 +117,7 @@ describe("Receive", () => {
     const recordedBefore = await recordedIn(queryable);
 
     const mailbox = await (await queryable.store.snapshot()).readObject(inbox.mailbox);
-    const { requestSchema } = receive;
-    // why: written as an object of any fields, as the compiler refuses a request whose mailbox key is no Mailbox Key.
-    const request = new DataObject(
-      encodeObject<SchemaObject>(requestSchema, { mailboxKey: mailbox, ciphertext }),
-      requestSchema,
-    );
+    const request = encodeObjectLinkingAnywhere(receive.requestSchema, { mailboxKey: mailbox, ciphertext });
     await expect(receive.perform(tasks, request)).rejects.toThrow(mailboxKeySchema.link);
     expect(await recordedIn(queryable)).toEqual(recordedBefore);
   });

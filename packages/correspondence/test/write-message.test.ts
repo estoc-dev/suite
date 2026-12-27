@@ -1,7 +1,8 @@
 import { signedIdentitySchema } from "@estoc/identity";
-import { DataObject, decodeBlob, encodeObject, objectFitting, type SchemaObject } from "@estoc/object";
+import { DataObject, decodeBlob, encodeObject, objectFitting } from "@estoc/object";
 import { writtenObjectSchema, writtenObjectsOf } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
+import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-anywhere.ts";
 import { statementLinksIn } from "../../record/test/statements-read.ts";
 import { wrappedStoreOf } from "../../record/test/stores.ts";
 import { messageSchema, writeMessage } from "../src/index.ts";
@@ -81,15 +82,10 @@ describe("Write Message", () => {
     const { alice, bob } = await aliceWithContactBob();
     const bytes = decodeBlob(new Uint8Array([1, 2, 3]));
     await alice.queryable.store.commit({ roots: writtenObjectsOf([bytes], 0) });
-    // why: written as an object of any fields, as the compiler refuses a request whose body is no object, which a
-    // request written elsewhere can link to.
-    const request = new DataObject(
-      encodeObject<SchemaObject>(writeMessage.requestSchema, {
-        ...writeRequestDataOf(alice, bob, alice.card),
-        body: bytes,
-      }),
-      writeMessage.requestSchema,
-    );
+    const request = encodeObjectLinkingAnywhere(writeMessage.requestSchema, {
+      ...writeRequestDataOf(alice, bob, alice.card),
+      body: bytes,
+    });
     await expect(writeFrom(alice, request)).rejects.toThrow();
     expect(await messagesIn(alice.queryable)).toEqual([]);
   });

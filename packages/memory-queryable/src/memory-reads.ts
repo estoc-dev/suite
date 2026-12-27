@@ -259,7 +259,6 @@ function rowsHoldingSame(
   );
 }
 
-/** why: a row is written of the blobs that it links to, and the row that holds a link is what reads the blob there. */
 async function readValueWithTargetsAt(row: Row, field: string): Promise<FieldValueWithTargets | undefined> {
   const value = valueAt(row, field);
   if (value instanceof LinkValue) return row.readLinkedBlob(value.link);

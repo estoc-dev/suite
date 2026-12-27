@@ -77,7 +77,6 @@ export function bytesOrderedAsList(fieldValue: FieldValue): Uint8Array {
   return Uint8Array.from([...items.flatMap((item) => [1, ...bytesOrderedAsItem(item)]), 0]);
 }
 
-/** why: a link is given bare, as a table keeps the link and not the blob it leads to. */
 export function valueKeptAs(field: Field, fieldValue: FieldValue): Value {
   const items = itemsOf(field);
   if (items !== undefined)

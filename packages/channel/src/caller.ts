@@ -28,7 +28,8 @@ export class Caller {
         try {
           reply = new ReceivedMessage(message, replySchema, sharedBlobs);
         } catch {
-          // why: what is no reply has no id of a call to fail alone.
+          // why: a call is told by the id of a message that fits the Reply schema whole, so what does not fit names
+          // no call to fail alone.
           channel.close();
           return;
         }

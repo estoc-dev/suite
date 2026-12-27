@@ -46,7 +46,7 @@ function startChatPage(): Page {
   return { client: new Client(callsChannel), growth: new Growth(growthChannel) };
 }
 
-type Source = Pick<Client, "snapshot" | "perform" | "bundleFileOf" | "scope">;
+type Source = Pick<Client, "snapshot" | "perform" | "bundleFileOf" | "readBlob">;
 
 function show({ client, growth }: Page, carrierOrigin: string, source: Source = client): HTMLElement {
   const root = document.createElement("div");
@@ -360,7 +360,7 @@ describe("the page of a chat that is opened at the link of a card", () => {
         return alice.client.perform(action, request);
       },
       bundleFileOf: (card) => alice.client.bundleFileOf(card),
-      scope: alice.client.scope,
+      readBlob: (link) => alice.client.readBlob(link),
     });
     await expect.poll(() => buttonNamed(root, "Add to contacts")).toBeDefined();
     const askingOfBob = buttonNamed(root, "Add to contacts");
@@ -486,7 +486,7 @@ describe("the page of a chat with a contact", () => {
       snapshot: () => (areListsRead ? alice.client.snapshot() : Promise.reject(new Error("the list is not read"))),
       perform: (action, request) => alice.client.perform(action, request),
       bundleFileOf: (card) => alice.client.bundleFileOf(card),
-      scope: alice.client.scope,
+      readBlob: (link) => alice.client.readBlob(link),
     });
     await pickContact(root, "Bob");
     await expect.poll(() => sendsOfferedIn(root)).toEqual(["Send it"]);
@@ -526,7 +526,7 @@ describe("the page of a chat with a contact", () => {
       snapshot: () => (areListsRead ? alice.client.snapshot() : Promise.reject(new Error("the list is not read"))),
       perform: (action, request) => alice.client.perform(action, request),
       bundleFileOf: (card) => alice.client.bundleFileOf(card),
-      scope: alice.client.scope,
+      readBlob: (link) => alice.client.readBlob(link),
     });
     await pickContact(root, "Bob");
     areListsRead = false;
@@ -608,7 +608,7 @@ describe("the page of a chat with two contacts", () => {
         return heldWriting.promise;
       },
       bundleFileOf: (card) => client.bundleFileOf(card),
-      scope: client.scope,
+      readBlob: (link) => client.readBlob(link),
     }));
     contactNamed(root, "Bob")?.click();
     await expect.poll(() => conversationHeadOf(root)[0]).toBe("Bob");
@@ -655,7 +655,7 @@ describe("the page of a chat with two contacts", () => {
         return heldSend.promise;
       },
       bundleFileOf: (card) => client.bundleFileOf(card),
-      scope: client.scope,
+      readBlob: (link) => client.readBlob(link),
     }));
     contactNamed(root, "Bob")?.click();
     await expect.poll(() => conversationHeadOf(root)[0]).toBe("Bob");

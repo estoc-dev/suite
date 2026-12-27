@@ -4,14 +4,14 @@ import { CollectionNode } from "./collection-node.ts";
 import type { MemberFunction } from "./member-functions.ts";
 import type { MemberType } from "./member-type.ts";
 import type { Query } from "./queries.ts";
-import { functionAt, queryAt } from "./query-at.ts";
+import { readLinkedFunction, readLinkedQuery } from "./read-query.ts";
 
 export class MembersOf extends CollectionNode<typeof MembersOf.schema> {
   static readonly schema = schema("Members Of", { collection: link(), function: link() });
 
   static async read(object: MembersOf["object"]): Promise<Query> {
     const { data } = object;
-    return (await functionAt(object, data.function)).membersOf(await queryAt(object, data.collection));
+    return (await readLinkedFunction(object, data.function)).membersOf(await readLinkedQuery(object, data.collection));
   }
 
   readonly of = "membersOf";

@@ -1,6 +1,7 @@
 import { Caller, type Channel } from "@estoc/channel";
 import {
   type Blob,
+  type BlobAt,
   DataObject,
   type DataWithTargetsOf,
   decodeBlob,
@@ -76,7 +77,7 @@ export class Client {
     return this.scope.get(link);
   }
 
-  async readBlob(link: Link<unknown>): Promise<Blob> {
+  async readBlob<T>(link: Link<T>): Promise<BlobAt<T>> {
     return readBlob(link, this.scope);
   }
 

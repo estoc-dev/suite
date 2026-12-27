@@ -7,6 +7,7 @@ import {
   type Implementation,
   type Link,
   Model,
+  refuseObjectBytes,
   type TaggedObject,
 } from "@estoc/object";
 import { bytes, link, schema } from "@estoc/schema";
@@ -93,6 +94,8 @@ export class Signatures {
   async sign(object: Blob, signer: Signer, signedIdentity: SignedIdentity): Promise<Signature> {
     const key = signedIdentity.identity.signers.find((listed) => isSameKey(listed, signer.publicKey));
     if (key === undefined) throw new Error(`the signer's key does not sign for ${signedIdentity.identity.link}`);
+    // why: refused before the signer is asked, as what a wallet has signed is not taken back.
+    refuseObjectBytes(object);
     const schemeSignature = await signer.sign(SigningText.fromObject(object.link, signedIdentity.link));
     const data = {
       signedIdentity: signedIdentity.object,

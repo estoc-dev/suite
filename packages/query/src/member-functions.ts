@@ -12,7 +12,7 @@ import { heldBlobOf, heldBlobSchema } from "./blob-rows.ts";
 import { type MemberType, objectType, RowType, rowType } from "./member-type.ts";
 import { MembersOf } from "./members-of.ts";
 import { membersTold, ObjectQuery, type Query, RowQuery } from "./queries.ts";
-import { schemaAt } from "./query-at.ts";
+import { readLinkedSchema } from "./read-query.ts";
 
 /**
  * - why: an object of its own that links to nothing of the collection it is run on, so one function is told
@@ -66,7 +66,7 @@ class RowOfSchema<T extends SchemaObject = SchemaObject> extends DeclaredFunctio
 
   static async read(object: RowOfSchema["object"]): Promise<RowOfSchema> {
     const { data } = object;
-    return new RowOfSchema(await schemaAt(object, data.rowSchema));
+    return new RowOfSchema(await readLinkedSchema(object, data.rowSchema));
   }
 
   readonly of = "rowOfSchema";

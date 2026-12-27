@@ -1,6 +1,6 @@
 import { digestOf, encodeObject, isLink, type Link, linkOf } from "@estoc/object";
 import { boolean, bytes, integer, schema, string } from "@estoc/schema";
-import type { VariantOf } from "./query-at.ts";
+import type { VariantOf } from "./read-query.ts";
 
 export type ComparedValue = Link<unknown> | string | number | boolean;
 

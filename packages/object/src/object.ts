@@ -64,21 +64,24 @@ type ValueWithTargets = Exclude<Value, readonly Value[] | ValueMap> | Blob | rea
 
 const isList = (value: ValueWithTargets): value is readonly ValueWithTargets[] => Array.isArray(value);
 
+const findTargets = (value: ValueWithTargets): Blob[] =>
+  value instanceof Blob ? [value] : isList(value) ? value.flatMap(findTargets) : [];
+
+function replaceTargetsWithLinks(value: ValueWithTargets): Value {
+  // why: refused here as well as by the type of the data, which the compiler does not hold a caller to where the
+  // schema is a type parameter of it.
+  if (value instanceof LinkValue) throw new Error(`a link to ${value.link} is given with no blob to write it of`);
+  if (value instanceof Blob) return new LinkValue(value.link);
+  return isList(value) ? value.map(replaceTargetsWithLinks) : value;
+}
+
 export function encodeObject<S extends SchemaObject>(schema: S, data: NoInfer<DataWithTargetsOf<S>>): DataObject<S> {
-  const targets: Blob[] = [];
-  const valueWrittenOf = (value: ValueWithTargets): Value => {
-    // why: refused here as well as by the type of `data`, which the compiler does not hold a caller to where the
-    // schema is a type parameter of it.
-    if (value instanceof LinkValue) throw new Error(`a link to ${value.link} is given with no blob to write it of`);
-    if (!(value instanceof Blob)) return isList(value) ? value.map(valueWrittenOf) : value;
-    targets.push(value);
-    return new LinkValue(value.link);
-  };
-  const fields = Object.fromEntries(
-    Object.entries<ValueWithTargets>(data).map(([name, value]) => [name, valueWrittenOf(value)]),
-  );
+  const values = Object.entries<ValueWithTargets>(data);
+  const fields = Object.fromEntries(values.map(([name, value]) => [name, replaceTargetsWithLinks(value)]));
   const bytes = objectFormat.encode(new ObjectValue(schema.link, fields));
-  const scope = targets.reduce((scope, target) => scope.joinedWith(scopeHolding(target)), scopeHolding(schema));
+  const scope = values
+    .flatMap(([, value]) => findTargets(value))
+    .reduce((scope, target) => scope.joinedWith(scopeHolding(target)), scopeHolding(schema));
   return new DataObject(new TaggedObject(new DecodedObject(bytes), scope), schema);
 }
 

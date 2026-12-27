@@ -442,6 +442,25 @@ describe("an inbox", () => {
     ]).toEqual(expect.arrayContaining([written.link, httpTransport.schema.link, schemaRoot.link]));
   });
 
+  it("receives once the store that its transport object was read of has closed, and keeps an Inbound whose closure its own store reads", async () => {
+    const elsewhereBackend = new BlobsBackend(nodeMemoryDatabase());
+    const elsewhere = new Store(elsewhereBackend);
+    const written = encodeObject(httpTransport.schema, { url: "https://mail.example/inbox" });
+    await elsewhere.commit({ roots: [written] });
+    const transport = await (await elsewhere.snapshot()).readObject(written.link);
+    const queryable = new TableQueryable(newRecordStore(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
+    const key = await MailboxKey.generate();
+    const inbox = await new Post(tasksAt(queryable), { transports: [httpTransport] }).openInbox(key, transport);
+    elsewhereBackend.close();
+
+    const delivery = await inbox.receive(await sealBytes(key.publicKey, encodeBundle(signature.link, signatureBlobs)));
+    assert.exists(delivery);
+    const inbound = await (await queryable.store.snapshot()).readObject(delivery.object.link);
+    expect([...(await Closure.readFrom(inbound)).blobs.keys()]).toEqual(
+      expect.arrayContaining([signature.link, hello.link, inbox.mailbox, written.link]),
+    );
+  });
+
   it("is refused by the compiler where the transport it is given is a blob, which may hold no object", () => {
     expectTypeOf<Blob>().not.toExtend<Parameters<Post["openInbox"]>[1]>();
   });

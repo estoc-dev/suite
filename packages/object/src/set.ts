@@ -13,7 +13,6 @@ export type SetValue<T> = readonly T[] & { readonly [marksSet]: true };
 
 type EncodedItem<T> = [item: T, value: undefined, bytes: Uint8Array];
 
-// why: a blob is an item of the set that an object is written of, where it stands for the link to it.
 function encodeItem<T extends Value | Blob>(item: T): EncodedItem<T> {
   return [item, undefined, encodeValue(item instanceof Blob ? new LinkValue(item.link) : item)];
 }

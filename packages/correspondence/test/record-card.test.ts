@@ -1,5 +1,6 @@
-import { DataObject, encodeObject, type SchemaObject } from "@estoc/object";
+import { DataObject, encodeObject } from "@estoc/object";
 import { describe, expect, it } from "vitest";
+import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-anywhere.ts";
 import { statementLinksIn } from "../../record/test/statements-read.ts";
 import { contactSchema, recordCard } from "../src/index.ts";
 import { cardOf, mailboxNamed, publish, queryableHolding, secretKey, signatures, tasksOver } from "./fixtures.ts";
@@ -37,9 +38,7 @@ describe("Record Card", () => {
 
   it("fails for a link to an object that is not a Signature, and records nothing", async () => {
     const queryable = await queryableHolding(alice, card);
-    const { requestSchema } = recordCard;
-    // why: written as an object of any fields, as the compiler refuses a request whose card is no Signature.
-    const misfitRequest = new DataObject(encodeObject<SchemaObject>(requestSchema, { card }), requestSchema);
+    const misfitRequest = encodeObjectLinkingAnywhere(recordCard.requestSchema, { card });
     await expect(recordCard.perform(tasksOver(queryable), misfitRequest)).rejects.toThrow("the object is written to");
     expect(await statementLinksIn(queryable)).toEqual([]);
   });

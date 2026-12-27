@@ -81,7 +81,7 @@ export async function readObject(link: Link<unknown>, scope: Scope): Promise<Tag
 }
 
 export function scopeHolding(blob: Blob): Scope {
-  if (blob instanceof DecodedObject && !(blob instanceof TaggedObject)) throw refusalOfObjectBytes(blob);
+  refuseObjectBytes(blob);
   return new ExtendedScope(blob instanceof TaggedObject ? blob.scope : emptyScope, [blob]);
 }
 
@@ -89,5 +89,9 @@ export function scopeHolding(blob: Blob): Scope {
  * why: refused, as an object made of the bytes with nothing at hand would hide that whoever gave them left out the
  * blobs they link to.
  */
-export const refusalOfObjectBytes = (blob: Blob): Error =>
+export function refuseObjectBytes(blob: Blob): void {
+  if (blob instanceof DecodedObject && !(blob instanceof TaggedObject)) throw refusalOfObjectBytes(blob);
+}
+
+const refusalOfObjectBytes = (blob: Blob): Error =>
   new Error(`${blob.link} is an object, and is given as bytes with nothing that reads what it links to`);

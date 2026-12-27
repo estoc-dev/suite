@@ -5,7 +5,7 @@ import { DefinitionNode, groupsReadByAny } from "./definition-node.ts";
 import { rowsKeptBy } from "./kept-rows.ts";
 import type { MemberType } from "./member-type.ts";
 import { type ClassOf, type Query, queryLike, type RowQuery } from "./queries.ts";
-import { groupingAt, queryAt, rowQueryAt } from "./query-at.ts";
+import { readLinkedGrouping, readLinkedQuery, readLinkedRowQuery } from "./read-query.ts";
 import { fieldOf } from "./row-fields.ts";
 import { comparedTypes } from "./value-objects.ts";
 
@@ -45,7 +45,7 @@ class RowsGroupedBy<S extends SchemaObject = SchemaObject> extends DefinitionNod
 
   static async read(object: RowsGroupedBy["object"]): Promise<Grouping> {
     const { data } = object;
-    return new Grouping(new RowsGroupedBy(await rowQueryAt(object, data.rows), data.field));
+    return new Grouping(new RowsGroupedBy(await readLinkedRowQuery(object, data.rows), data.field));
   }
 
   readonly of = "rowsGroupedBy";
@@ -71,7 +71,7 @@ class RowsOfGroup<S extends SchemaObject = SchemaObject> extends KeptRows<typeof
 
   static async read(object: RowsOfGroup["object"]): Promise<RowQuery<SchemaObject>> {
     const { data } = object;
-    return rowsKeptBy(new RowsOfGroup(await groupingAt(object, data.grouping)));
+    return rowsKeptBy(new RowsOfGroup(await readLinkedGrouping(object, data.grouping)));
   }
 
   readonly of = "rowsOfGroup";
@@ -90,8 +90,8 @@ class RowsOfEachGroup<S extends SchemaObject = SchemaObject> extends CollectionN
 
   static async read(object: RowsOfEachGroup["object"]): Promise<Query> {
     const { data } = object;
-    const membersGiven = await queryAt(object, data.membersGiven);
-    const grouping = await groupingAt(object, data.grouping);
+    const membersGiven = await readLinkedQuery(object, data.membersGiven);
+    const grouping = await readLinkedGrouping(object, data.grouping);
     return queryLike(membersGiven, new RowsOfEachGroup(grouping, membersGiven));
   }
 

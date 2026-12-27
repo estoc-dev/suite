@@ -2,7 +2,6 @@ import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
 import {
   decodeBlob,
-  emptyScope,
   isLink,
   type Link,
   LinkValue,
@@ -10,7 +9,6 @@ import {
   memberOf,
   ObjectValue,
   objectFormat,
-  TaggedObject,
   type Value,
   type ValueMap,
 } from "../src/index.ts";
@@ -28,7 +26,7 @@ const objectHex = (fields: string, typeHex = linkHex(type)) => `${objectHead}${t
 const objectHexHolding = (value: string) => objectHex(`a16176${value}`);
 
 const decodeHex = (hex: string) => objectFormat.decode(hexToBytes(hex));
-const fieldsOfBytes = (bytes: Uint8Array) => readFields(new TaggedObject(objectFormat.decode(bytes), emptyScope));
+const fieldsOfBytes = (bytes: Uint8Array) => readFields(objectFormat.decode(bytes));
 const fieldsOfHex = (hex: string) => fieldsOfBytes(hexToBytes(hex));
 const encodeFields = (data: ValueMap) => objectFormat.encode(new ObjectValue(type, data));
 

@@ -1,5 +1,6 @@
-import { DataObject, encodeObject, LinkValue, type SchemaObject } from "@estoc/object";
+import { DataObject, encodeObject, LinkValue } from "@estoc/object";
 import { describe, expect, it } from "vitest";
+import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-anywhere.ts";
 import { statementLinksIn } from "../../record/test/statements-read.ts";
 import { noteSchema, noteVersionSchema, reviseNote, writeNote } from "../src/index.ts";
 import { newQueryable, tasksAt, write } from "./store.ts";
@@ -47,12 +48,7 @@ describe("Revise Note", () => {
       at: 1000,
     });
     const records = await statementLinksIn(queryable);
-    const { requestSchema } = reviseNote;
-    // why: written as an object of any fields, as the compiler refuses a request whose note is no Note.
-    const request = new DataObject(
-      encodeObject<SchemaObject>(requestSchema, { note: version, text: "eggs" }),
-      requestSchema,
-    );
+    const request = encodeObjectLinkingAnywhere(reviseNote.requestSchema, { note: version, text: "eggs" });
     await expect(reviseNote.perform(tasksAt(queryable, 2000), request)).rejects.toThrow(noteSchema.link);
     expect(await statementLinksIn(queryable)).toEqual(records);
   });

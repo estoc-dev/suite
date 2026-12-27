@@ -1,5 +1,6 @@
+import { MemoryQueryable } from "@estoc/memory-queryable";
 import { type Blob, encodeObject, type Link, Reference } from "@estoc/object";
-import { committedBlobs, heldBlobs, MemberQueryable, type Queryable, QueryableSnapshot, roots } from "@estoc/query";
+import { committedBlobs, heldBlobs, type Queryable, QueryableSnapshot, roots } from "@estoc/query";
 import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, type SqliteStore, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table";
@@ -36,7 +37,7 @@ const committedIn = async (queryable: Queryable) => {
 };
 
 const queryables: readonly (readonly [string, (store: SqliteStore) => Queryable])[] = [
-  ["its members alone", (store) => new MemberQueryable(store)],
+  ["memory", (store) => new MemoryQueryable(store)],
   ["tables", (store) => new TableQueryable(store, memoryDatabase())],
 ];
 
@@ -114,8 +115,8 @@ describe.each(queryables)("the blobs held by a RecordStore, read of %s", (_, que
 
 describe("the recorded statements, read of the store that a RecordStore wraps", () => {
   it("are those read of the RecordStore", async () => {
-    const { wrappedStore, store } = sides((recordStore) => new MemberQueryable(recordStore));
+    const { wrappedStore, store } = sides((recordStore) => new MemoryQueryable(recordStore));
     const revision = await store.commit({ roots: [alice] });
-    expect(await recordedIn(new MemberQueryable(wrappedStore))).toEqual(new Map([[alice.link, revision]]));
+    expect(await recordedIn(new MemoryQueryable(wrappedStore))).toEqual(new Map([[alice.link, revision]]));
   });
 });

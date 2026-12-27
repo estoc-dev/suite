@@ -1,13 +1,16 @@
 import { type Closed, Collection } from "@estoc/collection";
 import { type Blob, Closure, type DataObject, encodeObject, Reference } from "@estoc/object";
+import {
+  Bound,
+  committedRootSchema,
+  committedRoots,
+  FunctionTable,
+  type InputReads,
+  type Queryable,
+  requireInputFitting,
+} from "@estoc/query";
 import type { Snapshot, Store } from "@estoc/store";
-import { committedRootSchema } from "./blob-rows.ts";
-import { Bound } from "./bound.ts";
-import { committedRoots } from "./held-queries.ts";
-import { requireInputFitting } from "./input.ts";
-import { MemberReads } from "./member-reads.ts";
-import { FunctionTable } from "./named-function.ts";
-import type { InputReads, Queryable } from "./queryable.ts";
+import { MemoryReads } from "./memory-reads.ts";
 
 async function readCommittedRoots(snapshot: Snapshot): Promise<Collection<DataObject<typeof committedRootSchema>>> {
   const rows: DataObject<typeof committedRootSchema>[] = [];
@@ -20,7 +23,7 @@ async function readCommittedRoots(snapshot: Snapshot): Promise<Collection<DataOb
   return new Collection(rows);
 }
 
-export class MemberQueryable implements Queryable {
+export class MemoryQueryable implements Queryable {
   readonly store: Store;
   readonly #functions: FunctionTable;
 
@@ -49,6 +52,6 @@ export class MemberQueryable implements Queryable {
   }
 
   readsOf(input: Closed<Collection<Blob>>): InputReads {
-    return new MemberReads(input, this.#functions);
+    return new MemoryReads(input, this.#functions);
   }
 }

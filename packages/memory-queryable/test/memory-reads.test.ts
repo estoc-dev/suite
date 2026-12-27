@@ -16,8 +16,6 @@ import {
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
-import { array, integer, link, optional, schema, string } from "@estoc/schema";
-import { assert, describe, expect, it } from "vitest";
 import {
   ascending,
   blobType,
@@ -26,7 +24,6 @@ import {
   descending,
   FunctionTable,
   inputOf,
-  MemberReads,
   type MemberType,
   NamedFunction,
   ObjectType,
@@ -38,8 +35,11 @@ import {
   readQuery,
   rowsInIndexOrder,
   rowType,
-} from "../src/index.ts";
-import { readRows } from "./read-rows.ts";
+} from "@estoc/query";
+import { array, integer, link, optional, schema, string } from "@estoc/schema";
+import { assert, describe, expect, it } from "vitest";
+import { readRows } from "../../query/test/read-rows.ts";
+import { MemoryReads } from "../src/index.ts";
 
 const noBlobs: Scope = { get: async () => undefined };
 
@@ -93,10 +93,10 @@ const readRoots = async <M extends Blob>(collection: Closed<Collection<M>>): Pro
 const readBlobs = async (collection: Closed<Collection<Blob>>): Promise<Blob[]> => [...(await collection.readBlobs())];
 
 const readMembers = async <C extends Query>(input: readonly Blob[], query: C, functions?: FunctionTable) =>
-  readRoots(new MemberReads(await readInput(input), functions).bind(query));
+  readRoots(new MemoryReads(await readInput(input), functions).bind(query));
 
 const readInTwoSteps = async (input: readonly Blob[], first: Query, next: Query) =>
-  readRoots(new MemberReads(new MemberReads(await readInput(input), functions).bind(first), functions).bind(next));
+  readRoots(new MemoryReads(new MemoryReads(await readInput(input), functions).bind(first), functions).bind(next));
 
 const anyBlobs = inputOf(blobType);
 const pointers = anyBlobs.rowsOf(pointer);
@@ -123,11 +123,11 @@ describe("the members given as the input of a query", () => {
     const closure = await readMembers(input, anyBlobs.closure());
     expect(linksOf(closure)).toEqual(linksOf(await blobsReachedFrom(input)));
     expect(linksOf(closure)).toEqual(linksOf([far, near, plain, apart, pointer, card, schemaRoot]));
-    expect(await new MemberReads(await readInput(input)).bind(anyBlobs.closure()).readRootCount()).toBe(7);
+    expect(await new MemoryReads(await readInput(input)).bind(anyBlobs.closure()).readRootCount()).toBe(7);
   });
 
   it("are kept one by one where a query selects among them, and one kept still reads what it links to", async () => {
-    const [kept, ...others] = await readRows(new MemberReads(await readInput(input)), selectingFar);
+    const [kept, ...others] = await readRows(new MemoryReads(await readInput(input)), selectingFar);
     assert.exists(kept);
     expect(others).toEqual([]);
     expect(kept.link).toBe(far.link);
@@ -136,7 +136,7 @@ describe("the members given as the input of a query", () => {
   });
 
   it("are given, where a query selects among them, with the blobs that they reach, which the closure of the query gives as members", async () => {
-    const reads = new MemberReads(await readInput(input));
+    const reads = new MemoryReads(await readInput(input));
     const kept = reads.bind(selectingFar);
     expect(linksOf(await readRoots(kept))).toEqual([far.link]);
     expect((await readRoots(kept)).map(({ data }) => data.to.link)).toEqual([near.link]);
@@ -246,7 +246,7 @@ describe("the members a query gives, passed as they are to a second query", () =
 
   it("hold, where they are rows that link to each member, the schema of the rows and the members linked to", async () => {
     const linkRows = anyBlobs.linkRows();
-    const given = new MemberReads(await readInput(input)).bind(linkRows);
+    const given = new MemoryReads(await readInput(input)).bind(linkRows);
     const rows = await readRoots(given);
     expect(rows).toHaveLength(3);
     expect(linksOf(await readBlobs(given))).toEqual(
@@ -382,9 +382,9 @@ describe("the rows read of members", () => {
   const input = [...written, near, plain];
   const namesOf = (rows: readonly Card[]) => rows.map(({ data }) => data.name);
   const namesRead = async (rows: RowQuery<typeof card>) =>
-    namesOf(await readRows(new MemberReads(await readInput(input)), rows)).toSorted();
+    namesOf(await readRows(new MemoryReads(await readInput(input)), rows)).toSorted();
   const namesInOrder = async (ordered: ReturnType<typeof cards.orderedBy>) => {
-    const reads = new MemberReads(await readInput(input));
+    const reads = new MemoryReads(await readInput(input));
     const rows = rowsInIndexOrder(await readRows(reads, ordered));
     expect(rows.map(({ data }) => data.index)).toEqual(rows.map((_, index) => index));
     return namesOf(
@@ -425,7 +425,7 @@ describe("the rows read of members", () => {
     const list = schema("List", { items: array(integer()) });
     const lists = [[10], [2, 1], [2], []].map((items) => encodeObject(list, { items }));
     const ordered = rowsInIndexOrder(
-      await readRows(new MemberReads(await readInput(lists)), anyBlobs.rowsOf(list).orderedBy(ascending("items"))),
+      await readRows(new MemoryReads(await readInput(lists)), anyBlobs.rowsOf(list).orderedBy(ascending("items"))),
     );
     const itemsInOrder: (readonly number[] | undefined)[] = [];
     for (const { data } of ordered) itemsInOrder.push(objectFitting(await data.row.read(), list)?.data.items);
@@ -433,7 +433,7 @@ describe("the rows read of members", () => {
   });
 
   it("are joined where fields hold the same, and each row on the left is given alone where none on the right does", async () => {
-    const reads = new MemberReads(await readInput(input));
+    const reads = new MemoryReads(await readInput(input));
     const namesJoined = async (
       rows: RowQuery<ReturnType<typeof cards.rowsLeftJoinedWhere<typeof card>>["rowSchema"]>,
     ) => {
@@ -461,7 +461,7 @@ describe("the rows read of members", () => {
   });
 
   it("are joined at the links of what a link leads to, and unnested of the items of an array", async () => {
-    const reads = new MemberReads(await readInput(input));
+    const reads = new MemoryReads(await readInput(input));
     const atLinks = await readRows(reads, cards.rowsWhere("name", "b").rowsJoinedAtLinksOf("to"));
     expect(linksOf(atLinks.map(({ data }) => data.right))).toEqual(linksOf([pointer, plain]));
     const unnested = rowsInIndexOrder(await readRows(reads, cards.rowsUnnestedAt("others")));
@@ -482,7 +482,7 @@ describe("the rows read of members", () => {
     };
     const members = new Collection<Blob>([new TaggedObject(pointerTo(apart), { get })]);
     const read = async () => members;
-    const joined = new MemberReads({ get, readRoots: read, readBlobs: read }).bind(pointers.rowsJoinedAtLinksOf("to"));
+    const joined = new MemoryReads({ get, readRoots: read, readBlobs: read }).bind(pointers.rowsJoinedAtLinksOf("to"));
     await expect(joined.readRoots()).rejects.toMatchObject({ link: apart.links[0] });
     expect(linksRead).toEqual([apart.link, apart.links[0]]);
   });

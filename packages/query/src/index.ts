@@ -9,7 +9,7 @@ export {
 export { Bound } from "./bound.ts";
 export { collectDefinitions } from "./definitions.ts";
 export type { Grouping, RowsGroupedBy, RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
-export { isGrouping, requireEachGroupGiven } from "./groups.ts";
+export { isGrouping, refusalOfGroupRead, requireEachGroupGiven } from "./groups.ts";
 export {
   committedBlobs,
   committedRoots,
@@ -38,8 +38,6 @@ export {
   type ObjectOfBlob,
   type RowOfSchema,
 } from "./member-functions.ts";
-export { MemberQueryable } from "./member-queryable.ts";
-export { MemberReads } from "./member-reads.ts";
 export {
   blobType,
   type LinkedTypes,
@@ -69,6 +67,7 @@ export {
   isRowQuery,
   type JoinedSides,
   type LinkedField,
+  type MemberOf,
   membersTold,
   type ObjectQuery,
   type OptionalField,

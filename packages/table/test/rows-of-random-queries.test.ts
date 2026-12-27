@@ -1,6 +1,7 @@
 import type { Closed, Collection } from "@estoc/collection";
+import { MemoryQueryable } from "@estoc/memory-queryable";
 import { Closure, type DataObject, type Link, type SchemaObject } from "@estoc/object";
-import { committedRoots, isRowQuery, MemberQueryable, type Query, type RowQuery } from "@estoc/query";
+import { committedRoots, isRowQuery, type Query, type RowQuery } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
@@ -54,7 +55,7 @@ function describeRowsOfRandomQueries(): void {
       await commitRandomRoots(random, store);
       const rows = rowsDeclaredOf(randomQuery(random));
       const [early, latest] = [await store.snapshotAt(1), await store.snapshot()];
-      const inMemory = new MemberQueryable(store, functions);
+      const inMemory = new MemoryQueryable(store, functions);
       if (!isReadOfTables(rows) || (await inMemory.readsAt(latest).bind(rows).readRootCount()) > mostRowsRead) continue;
       queriesRead += 1;
       const tables = new TableQueryable(store, memoryDatabase(), functions);
@@ -101,7 +102,7 @@ describe("the rows that tables give of queries made at random of a closed collec
       const random = randomOf(seed);
       const store = new Store(new BlobsBackend(memoryDatabase()));
       await commitRandomRoots(random, store);
-      const inMemory = new MemberQueryable(store, functions);
+      const inMemory = new MemoryQueryable(store, functions);
       const given = rowsDeclaredOf(randomQuery(random));
       const input = inMemory.readsAt(await store.snapshot()).bind(given);
       const rows = rowsDeclaredOf(randomQuery(random, (each) => queryOfMembers(each, given)));

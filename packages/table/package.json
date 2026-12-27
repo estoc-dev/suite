@@ -18,6 +18,7 @@
     "@noble/hashes": "^2.4.0"
   },
   "devDependencies": {
+    "@estoc/memory-queryable": "workspace:*",
     "@types/node": "^26.6.2",
     "typescript": "~7.0.0",
     "vitest": "^5.1.1"

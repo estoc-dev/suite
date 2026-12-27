@@ -1,4 +1,5 @@
 import { Collection, readClosedCollection } from "@estoc/collection";
+import { MemoryQueryable, MemoryReads } from "@estoc/memory-queryable";
 import {
   type Blob,
   Closure,
@@ -25,8 +26,6 @@ import {
   inputOf,
   type JoinedRowSchema,
   type LinkRowSchema,
-  MemberQueryable,
-  MemberReads,
   NamedFunction,
   type OrderedRowSchema,
   QueryableSnapshot,
@@ -246,7 +245,7 @@ describe("the rows a table queryable reads", () => {
     const store = newStore();
     await hold(store, ...variedCards);
     const snapshot = await store.snapshot();
-    const inMemory = new MemberQueryable(store).readsAt(snapshot);
+    const inMemory = new MemoryQueryable(store).readsAt(snapshot);
     const tables = new TableQueryable(store, memoryDatabase()).readsAt(snapshot);
     const pointing = schema("Pointing", { pointer: link<DataObject<typeof pointer>>() });
     const copiedTwice = pointers
@@ -422,7 +421,7 @@ describe("the closed collection of the rows a table queryable reads", () => {
       const inOneStep = tables.bind(linksOfLinkedOfRows);
       const rowsOfOneStep = [...(await inOneStep.readRoots())];
       expect(rowsOfOneStep.map(({ data }) => data.link.link)).toEqual([here.link]);
-      for (const readsOfRows of [new MemberReads(tables.bind(rows)), queryable.readsOf(tables.bind(rows))]) {
+      for (const readsOfRows of [new MemoryReads(tables.bind(rows)), queryable.readsOf(tables.bind(rows))]) {
         const inTwoSteps = readsOfRows.bind(linksOfLinked);
         expect(linksOf(await inTwoSteps.readRoots())).toEqual(linksOf(rowsOfOneStep));
         expect(linksOf(await inTwoSteps.readBlobs())).toEqual(linksOf(await inOneStep.readBlobs()));

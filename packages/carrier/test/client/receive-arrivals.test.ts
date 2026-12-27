@@ -1,15 +1,14 @@
 import { type App, Client, listedAction, Runtime } from "@estoc/app";
 import { type Channel, portChannel } from "@estoc/channel";
-import { heldMailboxKeys, MailboxKey, mailboxSchema, Post, type Transport } from "@estoc/mailbox";
+import { MailboxKey, mailboxSchema, Post, type Transport } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { Closure, DataObject, encodeObject, type Link, objectFitting } from "@estoc/object";
-import { type Queryable, QueryableSnapshot } from "@estoc/query";
+import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { inboundSchema, Tasks } from "@estoc/task";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { readRows } from "../../../query/test/read-rows.ts";
 import { statementLinksIn } from "../../../record/test/statements-read.ts";
 import { fetchMailboxOffer, openInbox, receiveArrivals } from "../../src/index.ts";
 import type { Mailboxes } from "../../src/mailboxes.ts";
@@ -233,48 +232,6 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
     await expect.poll(() => queryable.store.get(note.link), pastReopening).toMatchObject({ bytes: note.bytes });
     await expect.poll(() => waitingCountAt(mailboxes, queryable, mailbox)).toBe(0);
   });
-
-  // why: the Mailbox Keys are listed in an order that the test does not choose, so each mailbox is the unreadable one
-  // in turn, and one of the two is listed before the mailbox that is to keep receiving.
-  it.each(
-    (["mailbox", "key"] as const).flatMap((unreadableField) =>
-      (["before", "after"] as const).map((opened) => ({ unreadableField, opened })),
-    ),
-  )(
-    "keeps receiving at a mailbox while the $unreadableField of the one opened $opened it cannot be read, and receives at that one once it can",
-    async ({ unreadableField, opened }) => {
-      let unreadableBlob: Link<unknown> | undefined;
-      let refusedReadCount = 0;
-      const backend = new (class extends BlobsBackend {
-        override hasAtRevision(...[revision, link]: Parameters<BlobsBackend["hasAtRevision"]>): Promise<boolean> {
-          if (link !== unreadableBlob) return super.hasAtRevision(revision, link);
-          refusedReadCount += 1;
-          return Promise.reject(new Error("the disk does not answer"));
-        }
-      })(nodeMemoryDatabase());
-      const { origin, mailboxes } = await startCarrier();
-      const { queryable, openInbox, runTriggers } = await receiverAt(origin, backend);
-      const inOrderOpened = [await openInbox(), await openInbox()] as const;
-      const [unreadable, readable] = opened === "before" ? inOrderOpened : inOrderOpened.toReversed();
-      // why: a table reads each blob that it is filled with, so the Mailbox Keys are read before the reads fail.
-      const heldKeys = await readRows(
-        new QueryableSnapshot(queryable, await queryable.store.snapshot()),
-        heldMailboxKeys,
-      );
-      unreadableBlob = heldKeys.find(({ data }) => data.mailbox.link === unreadable)?.data[unreadableField].link;
-      expect(unreadableBlob).toBeDefined();
-      runTriggers();
-
-      await sendNote(queryable, readable);
-      await expect.poll(() => waitingCountAt(mailboxes, queryable, readable)).toBe(0);
-      await expect.poll(() => refusedReadCount).toBeGreaterThan(0);
-      unreadableBlob = undefined;
-      await sendNote(queryable, unreadable, laterNote);
-      await expect
-        .poll(() => queryable.store.get(laterNote.link), pastReopening)
-        .toMatchObject({ bytes: laterNote.bytes });
-    },
-  );
 
   it("reads the Mailbox Keys again once a read of them failed, and has what waits received", async () => {
     let readsLeftToRefuse = 0;

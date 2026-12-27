@@ -18,7 +18,7 @@ import {
 } from "@estoc/query";
 import { array, integer, link, optional, schema } from "@estoc/schema";
 import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
-import { quoted, runOn, sql } from "@estoc/store/sqlite";
+import { quoted, readLink, runOn, sql } from "@estoc/store/sqlite";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { growingTableOf, RebuiltTable, regroupedTableOf, tableOf } from "../src/node-tables.ts";
@@ -271,11 +271,13 @@ describe.each([
     const early = await store.snapshotAt(await store.commit({ roots: [cardOf(1, here)] }));
     expect(await missingAt(early)).toEqual([pointerTo(here).link]);
     assert.exists(table);
-    runOn(store.connection, sql`DELETE FROM tables.${quoted(`${table.definition} closure`)}`);
-    expect(await missingAt(early)).toEqual([]);
+    const blobsKept = sql`tables.${quoted(`${table.definition} closure`)}`;
+    runOn(store.connection, sql`DELETE FROM ${blobsKept}`);
 
     const late = await store.snapshotAt(await store.commit({ roots: [cardOf(2, there)] }));
-    expect(await missingAt(late)).toEqual(linksOf(blobsKeptAgain));
+    await backend.readsAt(late, rows).readMemberCount();
+    const linksKept = runOn(store.connection, sql`SELECT link FROM ${blobsKept}`).map(({ link }) => readLink(link));
+    expect(linksKept.toSorted()).toEqual(linksOf(blobsKeptAgain));
   });
 });
 
@@ -296,10 +298,11 @@ describe.each([
     const table = tableOf(rowsOfTable);
     assert.exists(table);
     runOn(store.connection, sql`DELETE FROM tables.${quoted(`${table.definition} closure`)}`);
-    expect(await missingAt(early)).toEqual([]);
+    const lackingPointerToHere = { name: "AbsentBlob", link: pointerTo(here).link };
+    await expect(missingAt(early)).rejects.toMatchObject(lackingPointerToHere);
 
     const late = await store.snapshotAt(await store.commit({ roots: [cardOf(2, there)] }));
-    expect(await missingAt(late)).toEqual([pointerTo(there).link]);
+    await expect(missingAt(late)).rejects.toMatchObject(lackingPointerToHere);
     expect(await missingAt(early)).toEqual([pointerTo(here).link]);
   });
 });

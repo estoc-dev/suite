@@ -3,15 +3,12 @@ import {
   AbsentLinkedBlob,
   type Blob,
   Closure,
-  DataObject,
+  type DataObject,
   type DataWithTargetsOf,
-  DecodedObject,
   decodeBlob,
-  emptyScope,
   encodeObject,
   LinkValue,
   schemaRoot,
-  TaggedObject,
   type ValueMap,
 } from "@estoc/object";
 import { ascending, QueryableSnapshot } from "@estoc/query";
@@ -204,19 +201,6 @@ describe("ReceiveBundleTask", () => {
     expect(await statementLinksIn(queryable)).toEqual([heldNote.link]);
     const inbound = await receive(await bundleOfRecord(recordOf(heldNote)), 1000);
     expect(await statementLinksIn(queryable)).toEqual([heldNote.link, inbound.link].sort());
-  });
-
-  it("keeps neither the bundle nor a record of it when the channel links to a blob that nothing holds", async () => {
-    const { queryable, receive } = sides();
-    const mailbox = object({ name: "a mailbox", icon: utf8("not held") });
-    const mailboxReadingNoIcon = new DataObject(
-      new TaggedObject(new DecodedObject(mailbox.bytes), await emptyScope.readExtended([anything, schemaRoot])),
-      anything,
-    );
-    const note = object({ text: "hello" });
-    await expect(receive(bundleOf(note), 1000, mailboxReadingNoIcon)).rejects.toThrow(RefusedBatch);
-    expect(await queryable.store.get(note.link)).toBeUndefined();
-    expect(await statementLinksIn(queryable)).toEqual([]);
   });
 });
 

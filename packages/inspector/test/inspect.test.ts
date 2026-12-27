@@ -5,7 +5,6 @@ import {
   DecodedObject,
   decodeBlob,
   digestOf,
-  emptyScope,
   encodeObject,
   type Link,
   LinkValue,
@@ -42,7 +41,7 @@ const note = encodeObject(noteSchema, {
 const closure = new Closure(note, [reply, photo, noteSchema, schemaRoot]);
 
 const objectOf = (schemaLink: Link<unknown>, data: ValueMap) =>
-  new TaggedObject(new DecodedObject(objectFormat.encode(new ObjectValue(schemaLink, data))), emptyScope);
+  new DecodedObject(objectFormat.encode(new ObjectValue(schemaLink, data)));
 
 describe("the inspection of a blob", () => {
   it("is the blob where that does not say it is an object", async () => {
@@ -123,16 +122,13 @@ describe("the inspection of an object", () => {
   it("is a misfit with its links and no data where its data is not a map of fields", async () => {
     const linkBytes = (link: Link<unknown>) => [0xda, 0x65, 0x6f, 0x66, 0x21, 0x58, 0x20, ...digestOf(link)];
     // why: written out by hand, as nothing in the packages writes data that is not a map of fields.
-    const listing = new TaggedObject(
-      new DecodedObject(
-        Uint8Array.of(
-          ...[0xda, 0x65, 0x6f, 0x66, 0x3f, 0x82],
-          ...linkBytes(noteSchema.link),
-          0x81,
-          ...linkBytes(photo.link),
-        ),
+    const listing = new DecodedObject(
+      Uint8Array.of(
+        ...[0xda, 0x65, 0x6f, 0x66, 0x3f, 0x82],
+        ...linkBytes(noteSchema.link),
+        0x81,
+        ...linkBytes(photo.link),
       ),
-      emptyScope,
     );
     const inspection = await inspectObject(objectWithBlobs(listing, photo, noteSchema, schemaRoot));
     assert.instanceOf(inspection, MisfitObject);
@@ -143,7 +139,7 @@ describe("the inspection of an object", () => {
 
   it("is a misfit of the schema root where it names that and no schema holds its data", async () => {
     const float = objectOf(schemaRoot.link, { title: "Float", fields: { value: { type: "float" }, at: 7 } });
-    const inspection = await inspectObject(float);
+    const inspection = await inspectObject(objectWithBlobs(float, schemaRoot));
     assert.instanceOf(inspection, MisfitObject);
     expect(schemaOf(inspection)).toBe(schemaRoot);
     expect(inspection.problems.map(({ path }) => path)).toEqual([
@@ -154,7 +150,7 @@ describe("the inspection of an object", () => {
 });
 
 describe("an object without a schema to check it", () => {
-  async function uncheckedObject(object: TaggedObject, ...blobs: readonly Blob[]) {
+  async function uncheckedObject(object: DecodedObject, ...blobs: readonly Blob[]) {
     const held = objectWithBlobs(object, ...blobs);
     const inspection = await inspectObject(held);
     assert.instanceOf(inspection, UncheckedObject);

@@ -23,7 +23,7 @@ import { readRendering } from "../src/rendering.ts";
 import { signatureRenderer } from "../src/signature-renderer.tsx";
 import { objectWithBlobs } from "./fixtures.ts";
 
-const readingOf = async (object: TaggedObject, ...blobs: readonly Blob[]) =>
+const readingOf = async (object: DecodedObject, ...blobs: readonly Blob[]) =>
   (await readRendering(objectWithBlobs(object, ...blobs))).reading;
 
 const body = encodeMarkdownBody("## Identity\n");
@@ -80,7 +80,7 @@ describe("the reading of a blob", () => {
 
   it("is that a body does not fit its schema, where its data does not, and is left to no frame", async () => {
     const misfit = new DecodedObject(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
-    expect(await readingOf(new TaggedObject(misfit, emptyScope), markdownBodySchema, schemaRoot)).toEqual({
+    expect(await readingOf(misfit, markdownBodySchema, schemaRoot)).toEqual({
       kind: "unread",
       renderer: bodyRenderer,
       error: new Error('the data does not fit its schema: ["text"]: not a string'),

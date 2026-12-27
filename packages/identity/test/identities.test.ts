@@ -1,5 +1,4 @@
 import {
-  AbsentBlob,
   type Blob,
   DataObject,
   DecodedObject,
@@ -165,14 +164,15 @@ describe("an identity", () => {
     const identity = identities.encode(key(ed25519), { at: 0 });
     const other = identities.encode(key(ed25519, 2), { at: 0 });
     const signedIdentityBlob = wrapWithEmptySignature(identity.link);
-    const scope = new Scope(async (link) => (link === identity.link ? other.object : undefined));
+    const scopeOfSchema = await emptyScope.readExtended([signedIdentities.schema, schemaRoot]);
+    const scope = new Scope(async (link) => (link === identity.link ? other.object : scopeOfSchema.get(link)));
     await expect(signedIdentities.read(new TaggedObject(signedIdentityBlob, scope))).rejects.toThrow(/another blob/);
   });
 });
 
 describe("a signed identity", () => {
   const readSignedFrom = async (blob: DecodedObject, ...blobs: readonly Blob[]) =>
-    signedIdentities.read(await objectReading(blob, ...blobs));
+    signedIdentities.read(await objectReading(blob, signedIdentities.schema, schemaRoot, ...blobs));
   const signedBy = async (by: SoftwareSigner, identity = identities.encode(by.publicKey, { at: 0 })) => ({
     identity: new LinkValue(identity.link),
     signature: await by.sign(SigningText.fromIdentity(identity.link)),
@@ -258,12 +258,6 @@ describe("a signed identity", () => {
       identity: other.object,
     });
     expect(() => new SignedIdentity(object, identity)).toThrow(/does not link to/);
-  });
-
-  it("is refused without the blobs of its identity", async () => {
-    await expect(readSignedFrom(encodeSignedIdentityBlob(await signedBy(signer(ed25519))))).rejects.toThrow(
-      /no blob is given/,
-    );
   });
 
   it.each<[string, (fields: SignedIdentityData) => ValueMap]>([
@@ -491,12 +485,5 @@ describe("the implementation of the signed identity schema", () => {
       signature: await signer(ed25519, 9).sign(SigningText.fromIdentity(identity.link)),
     });
     await expect(read(forgedBlob, blobs)).rejects.toThrow(/did not sign/);
-  });
-
-  it("refuses a signed identity without the blob of its identity, by an error that has its link", async () => {
-    const signedIdentity = await publish(root, { at: 1_000 });
-    const error = await read(signedIdentity.object, []).catch((error: unknown) => error);
-    expect(error).toBeInstanceOf(AbsentBlob);
-    expect(error).toHaveProperty("link", signedIdentity.identity.link);
   });
 });

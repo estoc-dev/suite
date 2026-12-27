@@ -532,11 +532,14 @@ describe("the rows read of members", () => {
     );
   });
 
-  it("are joined at none of the links after one that no blob is given for", async () => {
+  it("are joined at none of the links after one that fails to be read", async () => {
     const linksRead: Link<unknown>[] = [];
+    const failure = new Error("the schema is not read");
+    const closure = await Closure.readFrom(pointerTo(apart));
     const get = async (link: Link<unknown>) => {
       linksRead.push(link);
-      return link === apart.link ? apart : undefined;
+      if (link === apart.links[0]) throw failure;
+      return closure.get(link);
     };
     const scope = new Scope(get);
     const members = new Collection<Blob>([new TaggedObject(pointerTo(apart), scope)]);
@@ -544,7 +547,7 @@ describe("the rows read of members", () => {
     const joined = new MemoryReads({ scope, get, readRoots: read, readBlobs: read }).bind(
       pointers.rowsJoinedAtLinksOf("to"),
     );
-    await expect(joined.readRoots()).rejects.toMatchObject({ link: apart.links[0] });
+    await expect(joined.readRoots()).rejects.toBe(failure);
     expect(linksRead).toEqual([apart.link, apart.links[0]]);
   });
 

@@ -1,5 +1,4 @@
 import {
-  AbsentBlob,
   type Blob,
   Closure,
   type DataObject,
@@ -1593,16 +1592,27 @@ describe("rows declared", () => {
       return emptyScope.readExtended(held.values());
     };
     const collectQueryObjects = (...declared: readonly RowsOfAnyFields[]) => declared.map(({ node }) => node.object);
-    const writtenAs = ({ node }: RowsOfAnyFields, data: ValueMap) =>
-      new DecodedObject(objectFormat.encode(new ObjectValue(node.object.schema.link, data)));
+    const schemasWrittenTo = new Map<Link<unknown>, SchemaObject>();
+    const writtenTo = (schemaOfObject: SchemaObject, data: ValueMap) => {
+      schemasWrittenTo.set(schemaOfObject.link, schemaOfObject);
+      return new DecodedObject(objectFormat.encode(new ObjectValue(schemaOfObject.link, data)));
+    };
+    const writtenAs = ({ node }: RowsOfAnyFields, data: ValueMap) => writtenTo(node.object.schema, data);
     const functionOf = ({ node }: RowsOfAnyFields) => {
       assert(node.of === "membersOf");
       return node.memberFunction;
     };
     const functionWrittenAs = (declared: RowsOfAnyFields, data: ValueMap) =>
-      new DecodedObject(objectFormat.encode(new ObjectValue(functionOf(declared).object.schema.link, data)));
-    const declaredBy = async (object: DecodedObject, ...others: readonly Blob[]) =>
-      readQuery(new TaggedObject(object, await readScopePreferringGivenBlobs(...others)));
+      writtenTo(functionOf(declared).object.schema, data);
+    // why: the object is among the blobs read, so that one written here with a link to a blob that is not given
+    // is refused before a query is read of it.
+    const declaredBy = async (object: DecodedObject, ...others: readonly Blob[]) => {
+      const schemas = [object, ...others].flatMap((blob) =>
+        blob instanceof DecodedObject ? (schemasWrittenTo.get(blob.type) ?? []) : [],
+      );
+      const scope = await readScopePreferringGivenBlobs(object, ...others, ...schemas, schemaRoot);
+      return readQuery(new TaggedObject(object, scope));
+    };
     const linkOfBlob = ({ link }: Blob) => new LinkValue(link);
 
     const aParcel = encodeObject(parcel, { at: 1, to: parcel, note: "", stops: [] });
@@ -1651,31 +1661,34 @@ describe("rows declared", () => {
       expect(read.node.groupsRead).toEqual([]);
     });
 
-    it("are refused at an object of a schema that declares no rows, and where a blob they link to is not at hand", async () => {
+    it("are refused at an object of a schema that declares no rows", async () => {
       await expect(declaredBy(aParcel, parcel, schemaRoot)).rejects.toThrow(`${parcel.link} is not a schema read here`);
       await expect(declaredBy(parcel, schemaRoot)).rejects.toThrow(`${schemaRoot.link} is not a schema read here`);
-      await expect(declaredBy(light.node.object)).rejects.toThrow(AbsentBlob);
     });
 
-    it("are read one link after another, so nothing is read once they are refused", async () => {
+    it("are read one link after another, so nothing is read once reading one fails", async () => {
       const united = light.union(late);
       const linksRead: Link<unknown>[] = [];
+      const failure = new Error("the rows are not read");
       const { blobs } = await Closure.readFrom(united.node.object);
       const scope = new Scope(async (link) => {
         linksRead.push(link);
-        return link === late.node.object.link ? undefined : blobs.get(link);
+        if (link === late.node.object.link) throw failure;
+        return blobs.get(link);
       });
-      await expect(readQuery(new TaggedObject(new DecodedObject(united.node.object.bytes), scope))).rejects.toThrow(
-        `no blob is given for ${late.node.object.link}`,
+      await expect(readQuery(new TaggedObject(new DecodedObject(united.node.object.bytes), scope))).rejects.toBe(
+        failure,
       );
       const readsAtRefusal = linksRead.length;
       await new Promise((resolve) => setTimeout(resolve));
       expect(linksRead).toHaveLength(readsAtRefusal);
     });
 
-    it("are refused of an object that does not fit the schema it names, before what it links to is read", async () => {
+    it("are refused of an object that does not fit the schema it names", async () => {
       const misfit = writtenAs(light, { rows: linkTo(parcels), field: 1, value: toTwo });
-      await expect(declaredBy(misfit)).rejects.toThrow("the data does not fit its schema");
+      await expect(declaredBy(misfit, ...collectQueryObjects(parcels), two)).rejects.toThrow(
+        "the data does not fit its schema",
+      );
     });
 
     it("are refused where a link leads to none of the rows, the function, the schema or the object that their kind reads there", async () => {

@@ -6,7 +6,6 @@ import {
   DecodedObject,
   decodeBlob,
   digestOf,
-  emptyScope,
   encodeObject,
   type Link,
   LinkValue,
@@ -14,7 +13,6 @@ import {
   objectFormat,
   SchemaObject,
   schemaRoot,
-  TaggedObject,
   type ValueMap,
 } from "@estoc/object";
 import { array, bytes, link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
@@ -39,7 +37,7 @@ async function viewOf(blob: Blob): Promise<HTMLElement> {
   return root;
 }
 
-const objectOf = (bytes: Uint8Array) => new TaggedObject(new DecodedObject(bytes), emptyScope);
+const objectOf = (bytes: Uint8Array) => new DecodedObject(bytes);
 
 function viewOfObject(
   objectSchema: SchemaObject | typeof schemaRoot,

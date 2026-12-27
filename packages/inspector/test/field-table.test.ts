@@ -2,14 +2,12 @@ import {
   type Blob,
   DecodedObject,
   decodeBlob,
-  emptyScope,
   type Link,
   LinkValue,
   MisfitObject,
   ObjectValue,
   objectFormat,
   schemaRoot,
-  TaggedObject,
   type Value,
   type ValueMap,
 } from "@estoc/object";
@@ -29,10 +27,7 @@ const photoBlob = decodeBlob(new TextEncoder().encode("a photo"));
 const photo = new LinkValue(photoBlob.link);
 
 async function inspectionOf(data: ValueMap, schemaLink: Link<unknown> = noteSchema.link, ...others: readonly Blob[]) {
-  const object = new TaggedObject(
-    new DecodedObject(objectFormat.encode(new ObjectValue(schemaLink, data))),
-    emptyScope,
-  );
+  const object = new DecodedObject(objectFormat.encode(new ObjectValue(schemaLink, data)));
   return inspectObject(objectWithBlobs(object, photoBlob, noteSchema, schemaRoot, ...others));
 }
 
@@ -267,10 +262,7 @@ describe("an object whose data is not read as fields", () => {
   });
 
   it("has no table when its data is not a map", async () => {
-    const listing = new TaggedObject(
-      new DecodedObject(Uint8Array.from(Buffer.from(objectBytesHex("80"), "hex"))),
-      emptyScope,
-    );
+    const listing = new DecodedObject(Uint8Array.from(Buffer.from(objectBytesHex("80"), "hex")));
     expect(fieldTableOf(await inspectObject(objectWithBlobs(listing, noteSchema, schemaRoot)))).toBeUndefined();
   });
 });

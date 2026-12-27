@@ -1,16 +1,5 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import {
-  AbsentLinkedBlob,
-  type Blob,
-  Closure,
-  DataObject,
-  DecodedObject,
-  emptyScope,
-  encodeObject,
-  LinkValue,
-  schemaRoot,
-  TaggedObject,
-} from "@estoc/object";
+import { AbsentLinkedBlob, type Blob, Closure, DataObject, encodeObject, LinkValue, schemaRoot } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { inboundSchema, Tasks } from "@estoc/task";
@@ -71,15 +60,6 @@ describe("a client of a runtime", () => {
         sortedLinksOf([pair, pairSchema, pageNote, writtenSchema, ...noteBlobs]),
       );
     }
-  });
-
-  it("is refused the bundle file of a root that links to a blob which neither it nor the store holds", async () => {
-    const client = clientOf(emptyQueryable());
-    const noteReadingNoImage = new TaggedObject(
-      new DecodedObject(note.bytes),
-      await emptyScope.readExtended([noteSchema, schemaRoot]),
-    );
-    await expect(client.bundleFileOf(noteReadingNoImage)).rejects.toThrow(`no blob is given for ${image.link}`);
   });
 
   it("is refused the bundle file of a root whose closure holds a Secret, which it reads as a blob", async () => {

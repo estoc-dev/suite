@@ -1,5 +1,6 @@
-import { type Blob, DataObject, DecodedObject, emptyScope, encodeObject, TaggedObject } from "@estoc/object";
+import { type Blob, DataObject, encodeObject } from "@estoc/object";
 import { ascending, type Queryable } from "@estoc/query";
+import { recordOf } from "@estoc/record";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch } from "@estoc/store";
 import { TableQueryable } from "@estoc/table-queryable";
@@ -39,7 +40,6 @@ const tickingClock = (start: number) => {
 };
 
 const note = (text: string) => encodeObject(noteSchema, { text });
-const noteReadingNothing = (text: string) => new TaggedObject(new DecodedObject(note(text).bytes), emptyScope);
 
 const taskWritingNote = (text: string): Task<ReturnType<typeof note>> => ({
   async outcomeAt({ at }) {
@@ -152,7 +152,7 @@ describe("a task", () => {
     const toldRevisions: number[] = [];
     const tasks = new Tasks(newQueryable(), tickingClock(1000), (revision) => toldRevisions.push(revision));
     const run = tasks.run({
-      outcomeAt: async () => ({ output: "soup", batch: { roots: [noteReadingNothing("soup")] } }),
+      outcomeAt: async () => ({ output: "soup", batch: { roots: [recordOf(note("soup"))] } }),
     });
     await expect(run).rejects.toThrow(RefusedBatch);
     expect(toldRevisions).toEqual([]);
@@ -187,30 +187,30 @@ describe("a task", () => {
   it("fails as the store refuses its batch, which leaves the store as it was", async () => {
     const queryable = newQueryable();
     const run = new Tasks(queryable, tickingClock(1000)).run({
-      outcomeAt: async () => ({ output: "soup", batch: { roots: [noteReadingNothing("soup")] } }),
+      outcomeAt: async () => ({ output: "soup", batch: { roots: [recordOf(note("soup"))] } }),
     });
     await expect(run).rejects.toThrow(RefusedBatch);
     expect(await heldLinksIn(queryable)).toEqual([]);
   });
 
-  it("fails where a root of its batch links to a blob that it does not read and its reading lacks, though another batch brings the blob in before its batch is put", async () => {
+  it("fails where a root of its batch is a Record that its reading lacks, though another batch brings the Record in before its batch is put", async () => {
     const queryable = newQueryable();
     const [read, broughtIn] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
     const run = new Tasks(queryable, tickingClock(1000)).run({
       async outcomeAt() {
         read.resolve();
         await broughtIn.promise;
-        return { output: "soup", batch: { roots: [noteReadingNothing("soup")] } };
+        return { output: "soup", batch: { roots: [recordOf(note("soup"))] } };
       },
     });
     await read.promise;
-    await wrappedStoreOf(queryable.store).commit({ roots: [note("soup")] });
+    await queryable.store.commit({ roots: [note("soup")] });
     broughtIn.resolve();
     await expect(run).rejects.toThrow(RefusedBatch);
-    expect(await statementLinksIn(queryable)).toEqual([]);
-    const later = new Tasks(queryable, tickingClock(2000));
-    await later.run({ outcomeAt: async () => ({ output: "soup", batch: { roots: [noteReadingNothing("soup")] } }) });
     expect(await statementLinksIn(queryable)).toEqual([note("soup").link]);
+    const later = new Tasks(queryable, tickingClock(2000));
+    await later.run({ outcomeAt: async () => ({ output: "soup", batch: { roots: [recordOf(note("soup"))] } }) });
+    expect(await statementLinksIn(queryable)).toEqual([note("soup").link, recordOf(note("soup")).link].sort());
   });
 
   it("is followed by one that reads what it proposed, at a later time", async () => {

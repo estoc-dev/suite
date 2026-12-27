@@ -12,7 +12,8 @@
     "fix": "biome check --write",
     "typecheck": "pnpm -r run typecheck",
     "test": "vitest run --project '!*integration*'",
-    "test:all": "vitest run"
+    "test:all": "vitest run",
+    "verify": "node verify.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.3",

@@ -142,4 +142,8 @@ line installs once.
 page against a carrier started as a process of its own and take
 the longest. `pnpm test:all` runs them as well, as CI does.
 
+`pnpm verify` runs all that CI runs on the commit checked out, and adds the
+result to `runs.log` in the main checkout, which the worktrees share. A
+commit that has passed is not run again.
+
 Biome formats and lints the code; `pnpm fix` applies what it can.

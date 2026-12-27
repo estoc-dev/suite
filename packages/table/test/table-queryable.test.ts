@@ -71,7 +71,7 @@ const tablesKeptOn = ({ connection }: SqliteStore) =>
   );
 
 const blobCountAt = (queryable: TableQueryable, snapshot: Snapshot) =>
-  queryable.readsAt(snapshot).rowCountOf(heldBlobs);
+  queryable.readsAt(snapshot).bind(heldBlobs).readRootCount();
 
 const variedCards = [cardOf({ at: 300 }), cardOf({ at: 5 }), cardOf({ at: 23 })] as const;
 
@@ -96,7 +96,7 @@ describe("the rows a table queryable reads", () => {
     const [table] = tablesKeptOn(store);
     assert.exists(table);
     runOn(store.connection, sql`UPDATE tables.${quoted(table)} SET ${quoted('["at"]')} = ${6}`);
-    await expect(queryable.readsAt(snapshot).rowsOf(cards)).rejects.toThrow("is another object");
+    await expect(queryable.readsAt(snapshot).bind(cards).readRoots()).rejects.toThrow("is another object");
   });
 
   describe("of a schema with fields of any name", () => {
@@ -129,7 +129,7 @@ describe("the rows a table queryable reads", () => {
       const reads = await readsOf();
       for (const rows of [namedRows, roots.rowsOf(named)]) {
         expect(linksOf(await readRows(reads, rows))).toEqual(linksOf(namedObjects));
-        expect(await reads.rowCountOf(rows)).toBe(namedObjects.length);
+        expect(await reads.bind(rows).readRootCount()).toBe(namedObjects.length);
       }
     });
 
@@ -264,7 +264,7 @@ describe("the rows a table queryable reads", () => {
       const linksRead = (await readRows(tables, rows)).map((row) => row.link);
       expect(linksRead).toEqual((await readRows(inMemory, rows)).map((row) => row.link));
       expect(linksRead).toHaveLength(rowCount);
-      expect(await tables.rowCountOf(rows)).toBe(rowCount);
+      expect(await tables.bind(rows).readRootCount()).toBe(rowCount);
     }
   });
 
@@ -296,12 +296,11 @@ describe("the rows a table queryable reads", () => {
       ],
     ];
     for (const [rows, refusal] of refusedReads) {
-      await expect(queryable.readsAt(snapshot).rowsOf(rows)).rejects.toThrow(refusal);
-      await expect(queryable.readsAt(snapshot).rowCountOf(rows)).rejects.toThrow(refusal);
+      expect(() => queryable.readsAt(snapshot).bind(rows)).toThrow(refusal);
     }
     expect(tablesKeptOn(store)).toEqual([]);
-    expect(await queryable.readsAt(snapshot).rowCountOf(readBack)).toBe(1);
-    expect(await queryable.readsAt(snapshot).rowCountOf(takingDestination(pointersInOrder))).toBe(1);
+    expect(await queryable.readsAt(snapshot).bind(readBack).readRootCount()).toBe(1);
+    expect(await queryable.readsAt(snapshot).bind(takingDestination(pointersInOrder)).readRootCount()).toBe(1);
   });
 
   it("are read as their links alone where no table holds their fields beside the link they are read of, and with their fields once read as rows of their schema", async () => {
@@ -311,22 +310,22 @@ describe("the rows a table queryable reads", () => {
     const blobsOfGivenAgain = givenAgain.blobsLinkedAt("row");
     expect(blobsOfGivenAgain.node.object.link).toBe(linkedOfGivenAgain.node.object.link);
     const linksOfGivenAgain = blobsOfGivenAgain.linkRows();
-    expect(await reads.rowCountOf(linkedOfGivenAgain)).toBe(1);
-    expect(await reads.rowCountOf(linksOfGivenAgain)).toBe(1);
-    expect(await reads.rowCountOf(linkedOfGivenAgain.union(pointers))).toBe(1);
-    expect(await reads.rowCountOf(linksOfGivenAgain.rowsJoinedAt("link", linkedOfGivenAgain))).toBe(1);
-    await expect(
-      reads.rowCountOf(linksOfGivenAgain.rowsJoinedAt("link", linkedOfGivenAgain.rowsWhere("to", here.link))),
-    ).rejects.toThrow(heldAsLinks);
+    expect(await reads.bind(linkedOfGivenAgain).readRootCount()).toBe(1);
+    expect(await reads.bind(linksOfGivenAgain).readRootCount()).toBe(1);
+    expect(await reads.bind(linkedOfGivenAgain.union(pointers)).readRootCount()).toBe(1);
+    expect(await reads.bind(linksOfGivenAgain.rowsJoinedAt("link", linkedOfGivenAgain)).readRootCount()).toBe(1);
+    expect(() =>
+      reads.bind(linksOfGivenAgain.rowsJoinedAt("link", linkedOfGivenAgain.rowsWhere("to", here.link))),
+    ).toThrow(heldAsLinks);
     const pointerToHere = encodeObject(pointer, { to: Reference.fromBlob(here) });
     expect((await readRows(reads, linkedOfGivenAgain)).map((row) => row.link)).toEqual([pointerToHere.link]);
     const withFields = linkedOfGivenAgain.rowsOf(pointer);
     expect((await readRows(reads, withFields.rowsWhere("to", here.link))).map((row) => row.link)).toEqual([
       pointerToHere.link,
     ]);
-    expect(await reads.rowCountOf(linksOfGivenAgain.rowsJoinedAt("link", withFields.rowsWhere("to", here.link)))).toBe(
-      1,
-    );
+    expect(
+      await reads.bind(linksOfGivenAgain.rowsJoinedAt("link", withFields.rowsWhere("to", here.link))).readRootCount(),
+    ).toBe(1);
   });
 
   it("are read of the input where it is read as what the roots of the store are, and refused where it is read as other rows", async () => {
@@ -341,9 +340,9 @@ describe("the rows a table queryable reads", () => {
     expect((await readRows(reads, inputOf(rowType(committedRootSchema)))).map(({ link }) => link).toSorted()).toEqual(
       rootRows.map(({ link }) => link).toSorted(),
     );
-    expect(await reads.rowCountOf(inputOf(blobType))).toBe(variedCards.length);
-    expect(await reads.rowCountOf(inputOf(blobType).linkRows())).toBe(variedCards.length);
-    await expect(reads.rowCountOf(inputOf(cards.memberType))).rejects.toThrow(
+    expect(await reads.bind(inputOf(blobType)).readRootCount()).toBe(variedCards.length);
+    expect(await reads.bind(inputOf(blobType).linkRows()).readRootCount()).toBe(variedCards.length);
+    expect(() => reads.bind(inputOf(cards.memberType))).toThrow(
       "the input is read as rows of Card of a type that the roots of a store are not told to be of, so tables do not read it",
     );
     expect(tablesKeptOn(store)).toEqual([]);
@@ -386,7 +385,7 @@ describe("the closed collection of the rows a table queryable reads", () => {
     "holds, of %s, the rows, their schema and what they link to, gives each of those for its link, and gives none for the link of another blob that the snapshot holds",
     async ([, rows, rowsAndSchema]) => {
       const { snapshot, tables } = await readsOfStoreHolding();
-      const read = await tables.rowsOf(rows);
+      const read = tables.bind(rows);
       const blobs = [...rowsAndSchema, here, schemaRoot];
       expect(linksOf((await read.readBlobs()).members.values())).toEqual(linksOf(blobs));
       for (const { link } of blobs) expect((await read.get(link))?.link).toBe(link);
@@ -397,17 +396,27 @@ describe("the closed collection of the rows a table queryable reads", () => {
     },
   );
 
+  it("gives its rows where a blob that one of them links to is lost, and is refused where its blobs are read", async () => {
+    const store = newStore();
+    await hold(store, near, apart);
+    const rows = new TableQueryable(store, memoryDatabase()).readsAt(await store.snapshot()).bind(cards);
+    const links = linksOf((await rows.readRoots()).members.values());
+    runOn(store.connection, sql`DELETE FROM blobs WHERE link = ${here.link}`);
+    expect(linksOf((await rows.readRoots()).members.values())).toEqual(links);
+    await expect(rows.readBlobs()).rejects.toMatchObject({ name: "AbsentBlob", link: here.link });
+  });
+
   it.for(rowsRead)(
-    "is, of %s, the input of a query read in memory, which gives what tables read of the query bound to those rows",
+    "is, of %s, the input of a query read in memory, which gives what tables read of the query with those rows in place of its input",
     async ([, rows, , linksOfLinked]) => {
       const { tables } = await readsOfStoreHolding();
-      const inTwoSteps = await new MemberReads(await tables.rowsOf(rows)).rowsOf(linksOfLinked);
-      const bound = await tables.rowsOf(linksOfLinked.boundTo(rows));
-      const rowsBound = [...(await bound.readRoots()).members.values()];
-      expect(rowsBound.map(({ data }) => data.link.link)).toEqual([here.link]);
-      expect(linksOf((await inTwoSteps.readRoots()).members.values())).toEqual(linksOf(rowsBound));
+      const inTwoSteps = new MemberReads(tables.bind(rows)).bind(linksOfLinked);
+      const inOneStep = tables.bind(linksOfLinked.replacingInputWith(rows));
+      const rowsOfOneStep = [...(await inOneStep.readRoots()).members.values()];
+      expect(rowsOfOneStep.map(({ data }) => data.link.link)).toEqual([here.link]);
+      expect(linksOf((await inTwoSteps.readRoots()).members.values())).toEqual(linksOf(rowsOfOneStep));
       expect(linksOf((await inTwoSteps.readBlobs()).members.values())).toEqual(
-        linksOf((await bound.readBlobs()).members.values()),
+        linksOf((await inOneStep.readBlobs()).members.values()),
       );
     },
   );
@@ -421,9 +430,9 @@ describe("the blobs that a table queryable reads", () => {
     const snapshot = await store.snapshot();
     expect(await blobCountAt(queryable, snapshot)).toBe([...variedCards, here, card, schemaRoot].length);
     const linkOfCard = heldBlobs.linkRows().rowsWhere("link", card.link);
-    expect(await queryable.readsAt(snapshot).rowCountOf(linkOfCard)).toBe(1);
+    expect(await queryable.readsAt(snapshot).bind(linkOfCard).readRootCount()).toBe(1);
     expect(tablesKeptOn(store)).toEqual([]);
-    expect(await queryable.readsAt(snapshot).rowCountOf(cards.blobsLinkedAt("to"))).toBe(1);
+    expect(await queryable.readsAt(snapshot).bind(cards.blobsLinkedAt("to")).readRootCount()).toBe(1);
     expect(tablesKeptOn(store)).toHaveLength(1);
   });
 });
@@ -447,8 +456,7 @@ describe("the rows joined where fields hold the same that a table queryable read
       );
 
     for (const rows of [ofEach, ofInnerGroups]) {
-      await expect(queryable.readsAt(snapshot).rowsOf(rows)).rejects.toThrow(refusal);
-      await expect(queryable.readsAt(snapshot).rowCountOf(rows)).rejects.toThrow(refusal);
+      expect(() => queryable.readsAt(snapshot).bind(rows)).toThrow(refusal);
     }
     expect(tablesKeptOn(store)).toEqual([]);
   });
@@ -465,7 +473,12 @@ describe("the rows joined where fields hold the same that a table queryable read
     const ofEach = cards
       .groupedBy("to")
       .rowsOfEachGroup((group) => cards.rowsJoinedWhere(group, (sides) => [sides.same("at", "at")]));
-    expect(await queryable.readsAt(await store.snapshot()).rowCountOf(ofEach)).toBe(5);
+    expect(
+      await queryable
+        .readsAt(await store.snapshot())
+        .bind(ofEach)
+        .readRootCount(),
+    ).toBe(5);
   });
 });
 
@@ -479,8 +492,7 @@ describe("the rows given of each group that a table queryable reads", () => {
     const mixed = cards.groupedBy("to").rowsOfEachGroup((group) => group.union(cards.rowsWhere("at", 5)));
 
     for (const rows of [mixed, mixed.rowsWhere("at", 5)]) {
-      await expect(queryable.readsAt(snapshot).rowsOf(rows)).rejects.toThrow(refusal);
-      await expect(queryable.readsAt(snapshot).rowCountOf(rows)).rejects.toThrow(refusal);
+      expect(() => queryable.readsAt(snapshot).bind(rows)).toThrow(refusal);
     }
     expect(tablesKeptOn(store)).toEqual([]);
   });
@@ -492,8 +504,7 @@ describe("the rows given of each group that a table queryable reads", () => {
     const refusal = "rows of Other are given of each group of Card and read none of it, which tables do not read";
     const others = cards.groupedBy("to").rowsOfEachGroup(() => heldBlobs.rowsOf(other));
 
-    await expect(queryable.readsAt(snapshot).rowsOf(others)).rejects.toThrow(refusal);
-    await expect(queryable.readsAt(snapshot).rowCountOf(others)).rejects.toThrow(refusal);
+    expect(() => queryable.readsAt(snapshot).bind(others)).toThrow(refusal);
     expect(tablesKeptOn(store)).toEqual([]);
   });
 
@@ -510,14 +521,13 @@ describe("the rows given of each group that a table queryable reads", () => {
         grouped.rowsOfEachGroup((inner) => pairsOf(left(outer, inner), inner).rowsJoinedAt("left", outer)),
       );
 
-    const expectRefused = async <F extends SchemaObject>(rows: RowQuery<F>) => {
-      await expect(queryable.readsAt(snapshot).rowsOf(rows)).rejects.toThrow(refusal);
-      await expect(queryable.readsAt(snapshot).rowCountOf(rows)).rejects.toThrow(refusal);
+    const expectRefused = <F extends SchemaObject>(rows: RowQuery<F>) => {
+      expect(() => queryable.readsAt(snapshot).bind(rows)).toThrow(refusal);
     };
 
-    await expectRefused(grouped.rowsOfEachGroup((outer) => grouped.rowsOfEachGroup((inner) => pairsOf(outer, inner))));
-    await expectRefused(pairsJoinedToOuter((outer) => outer.rowsWhere("at", 1)));
-    await expectRefused(pairsJoinedToOuter((_, inner) => inner.rowsWhere("at", 1)));
+    expectRefused(grouped.rowsOfEachGroup((outer) => grouped.rowsOfEachGroup((inner) => pairsOf(outer, inner))));
+    expectRefused(pairsJoinedToOuter((outer) => outer.rowsWhere("at", 1)));
+    expectRefused(pairsJoinedToOuter((_, inner) => inner.rowsWhere("at", 1)));
     expect(tablesKeptOn(store)).toEqual([]);
   });
 
@@ -538,17 +548,16 @@ describe("the rows given of each group that a table queryable reads", () => {
     for (const store of [newStore(), filledStore]) {
       const queryable = new TableQueryable(store, memoryDatabase());
       const snapshot = await store.snapshot();
-      const expectRefused = async <F extends SchemaObject>(rows: RowQuery<F>) => {
-        await expect(queryable.readsAt(snapshot).rowsOf(rows)).rejects.toThrow(refusal);
-        await expect(queryable.readsAt(snapshot).rowCountOf(rows)).rejects.toThrow(refusal);
+      const expectRefused = <F extends SchemaObject>(rows: RowQuery<F>) => {
+        expect(() => queryable.readsAt(snapshot).bind(rows)).toThrow(refusal);
       };
 
-      await expectRefused(ofEachPartByAt(pairedWithAnyName));
-      await expectRefused(ofEachPartByAt((part) => pairedWithPartAgain(part, part)));
-      await expectRefused(
+      expectRefused(ofEachPartByAt(pairedWithAnyName));
+      expectRefused(ofEachPartByAt((part) => pairedWithPartAgain(part, part)));
+      expectRefused(
         ofEachPartByAt((part) => pairedWithPartAgain(part.rowsWhere("name", "a"), part.rowsWhere("name", "b"))),
       );
-      await expectRefused(
+      expectRefused(
         ofEachPartByAt((part) => part.rowsWithin("at", 0, 2).groupedBy("name").rowsOfEachGroup(pairedWithAnyName)),
       );
       expect(tablesKeptOn(store)).toEqual([]);
@@ -562,7 +571,12 @@ describe("the rows given of each group that a table queryable reads", () => {
     const linking = [first, second].map((linked, at) => cardOf({ at: 10 + at, to: Reference.fromBlob(linked) }));
     await hold(store, first, second, ...linking);
     const joinedRows = cards.groupedBy("at").rowsOfEachGroup((group) => group.rowsJoinedAt("to", cards));
-    expect(await queryable.readsAt(await store.snapshot()).rowCountOf(joinedRows)).toBe(2);
+    expect(
+      await queryable
+        .readsAt(await store.snapshot())
+        .bind(joinedRows)
+        .readRootCount(),
+    ).toBe(2);
   });
 });
 
@@ -612,7 +626,12 @@ describe("a table", () => {
     const moments = cards
       .rowsTaking(moment, (taking) => [taking.field("at", "at")])
       .union(heldBlobs.rowsOf(other).rowsTaking(moment, (taking) => [taking.field("at", "at")]));
-    expect(await queryable.readsAt(await store.snapshot()).rowCountOf(moments)).toBe(variedCards.length);
+    expect(
+      await queryable
+        .readsAt(await store.snapshot())
+        .bind(moments)
+        .readRootCount(),
+    ).toBe(variedCards.length);
     expect(tablesKeptOn(store)).toHaveLength(2);
   });
 
@@ -630,14 +649,25 @@ describe("a table", () => {
     const early = await store.snapshotAt(await hold(store, first));
     const middle = await store.snapshotAt(await hold(store, second));
     const middleBlobCount = await blobCountAt(queryable, middle);
-    expect(await countReadBy(() => queryable.readsAt(middle).rowsOf(cards))).toBe(middleBlobCount);
-    expect(await countReadBy(() => queryable.readsAt(middle).rowsOf(cards.orderedBy(ascending("at"))))).toBe(0);
-    expect(await countReadBy(() => queryable.readsAt(early).rowsOf(cards))).toBe(0);
+    expect(await countReadBy(() => queryable.readsAt(middle).bind(cards).readRoots())).toBe(middleBlobCount);
+    expect(
+      await countReadBy(() =>
+        queryable
+          .readsAt(middle)
+          .bind(cards.orderedBy(ascending("at")))
+          .readRoots(),
+      ),
+    ).toBe(0);
+    expect(await countReadBy(() => queryable.readsAt(early).bind(cards).readRoots())).toBe(0);
 
     const late = await store.snapshotAt(await hold(store, third));
     const lateBlobCount = await blobCountAt(queryable, late);
-    expect(await countReadBy(() => queryable.readsAt(late).rowsOf(cards))).toBe(lateBlobCount - middleBlobCount);
-    expect(await countReadBy(() => queryable.readsAt(late).rowsOf(heldBlobs.rowsOf(other)))).toBe(lateBlobCount);
+    expect(await countReadBy(() => queryable.readsAt(late).bind(cards).readRoots())).toBe(
+      lateBlobCount - middleBlobCount,
+    );
+    expect(await countReadBy(() => queryable.readsAt(late).bind(heldBlobs.rowsOf(other)).readRoots())).toBe(
+      lateBlobCount,
+    );
   });
 });
 
@@ -657,7 +687,12 @@ describe("the table of the rows a function gives", () => {
     await hold(store, ...variedCards);
     const momentRows = heldBlobs.rowsOfFunction(moments);
     expect(tablesKeptOn(store)).toEqual([]);
-    expect(await queryable.readsAt(await store.snapshot()).rowCountOf(momentRows)).toBe(variedCards.length);
+    expect(
+      await queryable
+        .readsAt(await store.snapshot())
+        .bind(momentRows)
+        .readRootCount(),
+    ).toBe(variedCards.length);
     expect(tablesKeptOn(store)).toHaveLength(1);
   });
 
@@ -667,7 +702,7 @@ describe("the table of the rows a function gives", () => {
     const queryable = new TableQueryable(store, memoryDatabase(), new FunctionTable([moments, others]));
     await hold(store, ...variedCards);
     const snapshot = await store.snapshot();
-    await queryable.readsAt(snapshot).rowCountOf(roots);
+    await queryable.readsAt(snapshot).bind(roots).readRootCount();
     const tablesKeptBefore = tablesKeptOn(store);
     const expectedRowCounts = [
       [heldBlobs.rowsOfFunction(moments), variedCards.length],
@@ -675,7 +710,7 @@ describe("the table of the rows a function gives", () => {
       [roots.rowsOfFunction(moments), variedCards.length],
     ] as const;
     for (const [rows, rowCount] of expectedRowCounts)
-      expect(await queryable.readsAt(snapshot).rowCountOf(rows)).toBe(rowCount);
+      expect(await queryable.readsAt(snapshot).bind(rows).readRootCount()).toBe(rowCount);
     expect(tablesKeptOn(store)).toHaveLength(tablesKeptBefore.length + 2);
   });
 
@@ -701,7 +736,7 @@ describe("the table of the rows a function gives", () => {
       runCount = 0;
       expect((await readRows(reads, momentRows)).map(({ data }) => data.at).toSorted()).toEqual(timesGiven);
       expect(runCount).toBe(memberCount);
-      expect(await reads.rowCountOf(momentRows)).toBe(timesGiven.length);
+      expect(await reads.bind(momentRows).readRootCount()).toBe(timesGiven.length);
     }
   });
 
@@ -723,18 +758,20 @@ describe("the table of the rows a function gives", () => {
     const early = await store.snapshotAt(await hold(store, first));
     const middle = await store.snapshotAt(await hold(store, second));
     const middleBlobCount = await blobCountAt(queryable, middle);
-    expect(await countRunBy(() => queryable.readsAt(middle).rowsOf(momentRows))).toBe([first, second, card].length);
+    expect(await countRunBy(() => queryable.readsAt(middle).bind(momentRows).readRoots())).toBe(
+      [first, second, card].length,
+    );
     expect(
-      await countRunBy(() => queryable.readsAt(middle).rowCountOf(momentRows.rowsWhere("at", first.data.at))),
+      await countRunBy(() => queryable.readsAt(middle).bind(momentRows.rowsWhere("at", first.data.at)).readRootCount()),
     ).toBe(0);
-    expect(await countRunBy(() => queryable.readsAt(early).rowCountOf(momentRows))).toBe(0);
-    expect(await queryable.readsAt(early).rowCountOf(momentRows)).toBe(1);
+    expect(await countRunBy(() => queryable.readsAt(early).bind(momentRows).readRootCount())).toBe(0);
+    expect(await queryable.readsAt(early).bind(momentRows).readRootCount()).toBe(1);
 
     const late = await store.snapshotAt(await hold(store, third));
-    expect(await countRunBy(() => queryable.readsAt(late).rowsOf(momentRows))).toBe(
+    expect(await countRunBy(() => queryable.readsAt(late).bind(momentRows).readRoots())).toBe(
       (await blobCountAt(queryable, late)) - middleBlobCount,
     );
-    expect(await queryable.readsAt(late).rowCountOf(momentRows)).toBe(3);
+    expect(await queryable.readsAt(late).bind(momentRows).readRootCount()).toBe(3);
   });
 });
 
@@ -749,11 +786,11 @@ describe("the table of the links that blobs hold", () => {
     const [first] = variedCards;
     await hold(store, first, pointerTo(first));
     const snapshot = await store.snapshot();
-    expect(await queryable.readsAt(snapshot).rowCountOf(pointers.rowsJoinedAt("to", cards))).toBe(1);
+    expect(await queryable.readsAt(snapshot).bind(pointers.rowsJoinedAt("to", cards)).readRootCount()).toBe(1);
     expect(tablesKeptOn(store)).toHaveLength(2);
-    expect(await queryable.readsAt(snapshot).rowCountOf(pointers.rowsJoinedAtLinksOf("to"))).toBe(2);
+    expect(await queryable.readsAt(snapshot).bind(pointers.rowsJoinedAtLinksOf("to")).readRootCount()).toBe(2);
     expect(tablesKeptOn(store)).toHaveLength(3);
-    expect(await queryable.readsAt(snapshot).rowCountOf(pointers.rowsJoinedAtClosureOf("to"))).toBe(
+    expect(await queryable.readsAt(snapshot).bind(pointers.rowsJoinedAtClosureOf("to")).readRootCount()).toBe(
       (await Closure.readFrom(first)).blobs.size,
     );
     expect(tablesKeptOn(store)).toHaveLength(3);
@@ -771,7 +808,7 @@ describe("the table of the links that blobs hold", () => {
     const [first, second] = variedCards;
     const ofLinks = pointers.rowsJoinedAtLinksOf("to");
     const early = await store.snapshotAt(await hold(store, first, pointerTo(first)));
-    await queryable.readsAt(early).rowCountOf(pointers);
+    await queryable.readsAt(early).bind(pointers).readRootCount();
     const blobsRead = vi.spyOn(store, "get");
     const countReadBy = async (read: () => Promise<unknown>) => {
       blobsRead.mockClear();
@@ -779,18 +816,20 @@ describe("the table of the links that blobs hold", () => {
       return blobsRead.mock.calls.length;
     };
 
-    expect(await countReadBy(() => queryable.readsAt(early).rowCountOf(ofLinks))).toBe(
+    expect(await countReadBy(() => queryable.readsAt(early).bind(ofLinks).readRootCount())).toBe(
       await blobCountAt(queryable, early),
     );
-    expect(await countReadBy(() => queryable.readsAt(early).rowCountOf(pointers.rowsJoinedAtClosureOf("to")))).toBe(0);
+    expect(
+      await countReadBy(() => queryable.readsAt(early).bind(pointers.rowsJoinedAtClosureOf("to")).readRootCount()),
+    ).toBe(0);
     const late = await store.snapshotAt(await hold(store, second, pointerTo(second)));
-    await queryable.readsAt(late).rowCountOf(pointers);
-    expect(await countReadBy(() => queryable.readsAt(late).rowCountOf(ofLinks))).toBe(
+    await queryable.readsAt(late).bind(pointers).readRootCount();
+    expect(await countReadBy(() => queryable.readsAt(late).bind(ofLinks).readRootCount())).toBe(
       (await blobCountAt(queryable, late)) - (await blobCountAt(queryable, early)),
     );
-    expect(await countReadBy(() => queryable.readsAt(early).rowCountOf(ofLinks))).toBe(0);
-    expect(await queryable.readsAt(early).rowCountOf(ofLinks)).toBe(2);
-    expect(await queryable.readsAt(late).rowCountOf(ofLinks)).toBe(4);
+    expect(await countReadBy(() => queryable.readsAt(early).bind(ofLinks).readRootCount())).toBe(0);
+    expect(await queryable.readsAt(early).bind(ofLinks).readRootCount()).toBe(2);
+    expect(await queryable.readsAt(late).bind(ofLinks).readRootCount()).toBe(4);
   });
 });
 
@@ -801,7 +840,9 @@ describe("the table of the blobs held, each beside the revision it was committed
     await hold(store, ...variedCards);
     const snapshot = await store.snapshot();
     expect(tablesKeptOn(store)).toEqual([]);
-    expect(await queryable.readsAt(snapshot).rowCountOf(committedBlobs)).toBe(await blobCountAt(queryable, snapshot));
+    expect(await queryable.readsAt(snapshot).bind(committedBlobs).readRootCount()).toBe(
+      await blobCountAt(queryable, snapshot),
+    );
     expect(tablesKeptOn(store)).toHaveLength(1);
   });
 
@@ -817,14 +858,18 @@ describe("the table of the blobs held, each beside the revision it was committed
       return blobsRead.mock.calls.map(([link]) => link);
     };
 
-    expect(await linksReadBy(() => queryable.readsAt(early).rowCountOf(committedBlobs))).toContain(first.link);
+    expect(await linksReadBy(() => queryable.readsAt(early).bind(committedBlobs).readRootCount())).toContain(
+      first.link,
+    );
     const late = await store.snapshotAt(await hold(store, second));
-    const linksReadOfLate = await linksReadBy(() => queryable.readsAt(late).rowCountOf(committedBlobs));
+    const linksReadOfLate = await linksReadBy(() => queryable.readsAt(late).bind(committedBlobs).readRootCount());
     expect(linksReadOfLate).toContain(second.link);
     expect(linksReadOfLate).not.toContain(first.link);
-    expect(await linksReadBy(() => queryable.readsAt(early).rowCountOf(committedBlobs))).toEqual([]);
-    expect(await queryable.readsAt(early).rowCountOf(committedBlobs)).toBe(await blobCountAt(queryable, early));
-    expect(await queryable.readsAt(late).rowCountOf(committedBlobs)).toBe(await blobCountAt(queryable, late));
+    expect(await linksReadBy(() => queryable.readsAt(early).bind(committedBlobs).readRootCount())).toEqual([]);
+    expect(await queryable.readsAt(early).bind(committedBlobs).readRootCount()).toBe(
+      await blobCountAt(queryable, early),
+    );
+    expect(await queryable.readsAt(late).bind(committedBlobs).readRootCount()).toBe(await blobCountAt(queryable, late));
   });
 });
 
@@ -836,12 +881,12 @@ describe("the table of what a function gives of each member", () => {
     const reads = queryable.readsAt(await store.snapshot());
     const ofCard = heldObjects.objectRows().rowsWhere("schema", card.link);
     expect(tablesKeptOn(store)).toEqual([]);
-    expect(await reads.rowCountOf(ofCard)).toBe(variedCards.length);
+    expect(await reads.bind(ofCard).readRootCount()).toBe(variedCards.length);
     expect(tablesKeptOn(store)).toHaveLength(2);
-    expect(await reads.rowCountOf(cards)).toBe(variedCards.length);
+    expect(await reads.bind(cards).readRootCount()).toBe(variedCards.length);
     expect(tablesKeptOn(store)).toHaveLength(3);
-    expect(await reads.rowCountOf(cards.blobsLinkedAt("to").objects())).toBe(0);
-    expect(await reads.rowCountOf(heldObjects.rowsOf(card).rowsOf(card))).toBe(variedCards.length);
+    expect(await reads.bind(cards.blobsLinkedAt("to").objects()).readRootCount()).toBe(0);
+    expect(await reads.bind(heldObjects.rowsOf(card).rowsOf(card)).readRootCount()).toBe(variedCards.length);
     expect(tablesKeptOn(store)).toHaveLength(3);
   });
 
@@ -860,7 +905,7 @@ describe("the table of what a function gives of each member", () => {
     for (const [ordered, memberCount] of membersRead) {
       const objects = ordered.blobsLinkedAt("row").objects();
       expect(await readRows(reads, objects.linkRows())).toHaveLength(memberCount);
-      expect(await reads.rowCountOf(objects)).toBe(memberCount);
+      expect(await reads.bind(objects).readRootCount()).toBe(memberCount);
     }
   });
 
@@ -876,16 +921,16 @@ describe("the table of what a function gives of each member", () => {
       return blobsRead.mock.calls.length;
     };
 
-    expect(await countReadBy(() => queryable.readsAt(early).rowCountOf(heldObjects))).toBe(
+    expect(await countReadBy(() => queryable.readsAt(early).bind(heldObjects).readRootCount())).toBe(
       await blobCountAt(queryable, early),
     );
     const late = await store.snapshotAt(await hold(store, second));
-    expect(await countReadBy(() => queryable.readsAt(late).rowCountOf(heldObjects))).toBe(
+    expect(await countReadBy(() => queryable.readsAt(late).bind(heldObjects).readRootCount())).toBe(
       (await blobCountAt(queryable, late)) - (await blobCountAt(queryable, early)),
     );
-    expect(await countReadBy(() => queryable.readsAt(early).rowCountOf(heldObjects))).toBe(0);
-    expect(await queryable.readsAt(late).rowCountOf(heldObjects)).toBe(
-      (await queryable.readsAt(early).rowCountOf(heldObjects)) + [second].length,
+    expect(await countReadBy(() => queryable.readsAt(early).bind(heldObjects).readRootCount())).toBe(0);
+    expect(await queryable.readsAt(late).bind(heldObjects).readRootCount()).toBe(
+      (await queryable.readsAt(early).bind(heldObjects).readRootCount()) + [second].length,
     );
   });
 });

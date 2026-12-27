@@ -116,14 +116,16 @@ describe("the roots of a snapshot, read as the input of a query", () => {
       sortedLinksOf(await readRootRows(await store.snapshot())),
     );
     expect(sortedLinksOf(await readRows(reads, roots.rowsOf(pointer)))).toEqual(sortedLinksOf([outer, inner]));
-    expect(await reads.rowCountOf(roots)).toBe(3);
+    expect(await reads.bind(roots).readRootCount()).toBe(3);
   });
 
   it("are one row at the first revision, and reach what the first root reaches alone", async () => {
     const store = await given();
     const reads = new MemberQueryable(store).readsAt(await store.snapshotAt(1));
     expect(await rootsTold(reads)).toEqual([[outer.link, 1]]);
-    expect(await reads.rowCountOf(heldBlobs)).toBe(sortedLinksOf([outer, inner, plain, pointer, schemaRoot]).length);
+    expect(await reads.bind(heldBlobs).readRootCount()).toBe(
+      sortedLinksOf([outer, inner, plain, pointer, schemaRoot]).length,
+    );
   });
 
   it("reach each blob since the least revision of the roots that reach it, though one of them is a root since later", async () => {
@@ -153,7 +155,7 @@ describe("two stores given the same roots, one after the other and the other way
       sortedLinksOf(await readRows(reads, roots.rowsOf(pointer))),
       sortedLinksOf(await readRows(reads, heldBlobs.rowsOf(pointer))),
       sortedLinksOf(await readRows(reads, heldBlobs.blobRows())),
-      await reads.rowCountOf(heldBlobs),
+      await reads.bind(heldBlobs).readRootCount(),
     ];
     expect(await linksReadOf(one)).toEqual(await linksReadOf(other));
   });
@@ -181,22 +183,22 @@ describe("two stores given the same roots, one after the other and the other way
 
 describe("a query that reads its input as more than the roots of a snapshot are told to be", () => {
   const rootsOfCards = inputOf(rowType(committedRootSchema, (links) => [links.at("root", rowType(card))]));
-  const refusal = "a query is bound to members that are not of a type it reads its input as";
+  const refusal = "a query is given an input of members that are not of a type it reads its input as";
 
   it("is refused, whether the snapshot holds a root or none", async () => {
     for (const store of [await storeGiven(), await storeGiven([apart]), await storeGiven([outer])]) {
       const reads = await readsOf(store);
-      await expect(reads.rowsOf(rootsOfCards)).rejects.toThrow(refusal);
-      await expect(reads.rowCountOf(rootsOfCards.collectionLinkedAt("root", rowType(card)))).rejects.toThrow(refusal);
+      expect(() => reads.bind(rootsOfCards)).toThrow(refusal);
+      expect(() => reads.bind(rootsOfCards.collectionLinkedAt("root", rowType(card)))).toThrow(refusal);
     }
   });
 
-  it("is read where what it reads so is bound to members that are of that type", async () => {
+  it("is read where its input is replaced by members that are of that type", async () => {
     const reads = await readsOf(await storeGiven([apart], [outer]));
-    expect(sortedLinksOf(await readRows(reads, inputOf(rowType(card)).boundTo(roots.rowsOf(card))))).toEqual([
-      apart.link,
-    ]);
-    expect(await reads.rowCountOf(inputOf(rowType(committedRootSchema)))).toBe(2);
+    expect(sortedLinksOf(await readRows(reads, inputOf(rowType(card)).replacingInputWith(roots.rowsOf(card))))).toEqual(
+      [apart.link],
+    );
+    expect(await reads.bind(inputOf(rowType(committedRootSchema))).readRootCount()).toBe(2);
   });
 });
 

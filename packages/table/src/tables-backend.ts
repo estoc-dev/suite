@@ -19,7 +19,6 @@ import { defineListOrderOn } from "./list-order.ts";
 import { sqlMembersAndMissingBlobs } from "./missing-blobs.ts";
 import { type NodeTable, type StatementReading, tableOf } from "./node-tables.ts";
 import { defineObjectFunctionsOn } from "./object-functions.ts";
-import { requireReadOfTables } from "./query-node.ts";
 import { type RevisionRange, type RowsNarrowed, Statement } from "./statement.ts";
 
 export interface MembersRead {
@@ -70,18 +69,16 @@ export class TablesBackend {
   }
 
   async membersOf(query: Query, snapshot: Snapshot): Promise<MembersRead> {
-    requireReadOfTables(query);
     await this.#fillTablesReadBy(query, snapshot);
     return this.#membersOfTablesFilled(query, snapshot);
   }
 
-  async rowCountOf(rows: Query, snapshot: Snapshot): Promise<number> {
-    requireReadOfTables(rows);
-    await this.#fillTablesReadBy(rows, snapshot);
-    const [countRow] = this.#read(rows, snapshot.revision, (statement) => [
-      statement.sqlReading(sql`count(*) AS rowCount`),
+  async memberCountOf(query: Query, snapshot: Snapshot): Promise<number> {
+    await this.#fillTablesReadBy(query, snapshot);
+    const [countRow] = this.#read(query, snapshot.revision, (statement) => [
+      statement.sqlReading(sql`count(*) AS memberCount`),
     ]);
-    return readNumber(countRow?.rowCount);
+    return readNumber(countRow?.memberCount);
   }
 
   /**

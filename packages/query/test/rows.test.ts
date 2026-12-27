@@ -1758,7 +1758,7 @@ describe("rows declared", () => {
       await expect(readQuery(grouping.object)).rejects.toThrow(unreadType(grouping.object));
     });
 
-    it("are objects where they are put together of rows of two schemas, as a query of objects bound to rows is", async () => {
+    it("are objects where they are put together of rows of two schemas, as a query of objects with rows in place of its input is", async () => {
       const receiptsOfParcels = parcels.rowsOf(receipt);
       const ofTwoSchemas = await declaredBy(
         writtenAs(parcels.union(light), { rows: setOf([linkTo(parcels), linkTo(receiptsOfParcels)]) }),
@@ -1766,9 +1766,9 @@ describe("rows declared", () => {
       );
       expect(membersTold(ofTwoSchemas)).toBe("objects");
       const objectsOfInput = inputOf(objectType);
-      const bound = objectsOfInput.union(objectsOfInput.rowsOf(receipt)).boundTo(parcels);
-      expect(membersTold(bound)).toBe("objects");
-      expect(bound.node.object.link).toBe(ofTwoSchemas.node.object.link);
+      const replaced = objectsOfInput.union(objectsOfInput.rowsOf(receipt)).replacingInputWith(parcels);
+      expect(membersTold(replaced)).toBe("objects");
+      expect(replaced.node.object.link).toBe(ofTwoSchemas.node.object.link);
     });
 
     it("are refused as those declared here are, by the fields of the rows they read and by what they are told", async () => {

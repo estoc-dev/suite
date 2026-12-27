@@ -6,6 +6,7 @@ export {
   type LinkRowSchema,
   linkSchema,
 } from "./blob-rows.ts";
+export { Bound } from "./bound.ts";
 export type { Grouping, RowsGroupedBy, RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
 export { isGrouping, requireEachGroupGiven } from "./groups.ts";
 export {
@@ -48,7 +49,7 @@ export {
   rowType,
 } from "./member-type.ts";
 export type { MembersOf } from "./members-of.ts";
-export { type FunctionName, FunctionTable, NamedFunction } from "./named-function.ts";
+export { type FunctionName, FunctionTable, NamedFunction, requireFunctionsHeld } from "./named-function.ts";
 export { type IndexedRowSchema, rowsInIndexOrder } from "./ordered-rows.ts";
 export {
   ascending,

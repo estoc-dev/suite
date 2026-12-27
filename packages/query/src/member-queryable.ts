@@ -2,11 +2,11 @@ import { type Closed, Collection, readClosedCollection } from "@estoc/collection
 import { Closure, type DataObject, encodeObject, Reference } from "@estoc/object";
 import type { Snapshot, Store } from "@estoc/store";
 import { committedRootSchema } from "./blob-rows.ts";
+import { Bound } from "./bound.ts";
 import { committedRoots } from "./held-queries.ts";
 import { requireInputFitting } from "./input.ts";
-import { MemberReads } from "./member-reads.ts";
+import { MemberReads, requireReadOfMembers } from "./member-reads.ts";
 import { FunctionTable } from "./named-function.ts";
-import type { Query } from "./queries.ts";
 import type { Queryable, SnapshotReads } from "./queryable.ts";
 
 /**
@@ -42,13 +42,16 @@ export class MemberQueryable implements Queryable {
   readsAt(snapshot: Snapshot): SnapshotReads {
     if (!snapshot.isOf(this.store))
       throw new Error("the snapshot is of another store than the one this queryable reads");
-    const readsOfRootsBoundTo = async (query: Query) => {
-      requireInputFitting(query, committedRoots);
-      return new MemberReads(await readCommittedRoots(snapshot), this.#functions);
-    };
+    const readsOfRoots = async () => new MemberReads(await readCommittedRoots(snapshot), this.#functions);
     return {
-      rowsOf: async (rows) => (await readsOfRootsBoundTo(rows)).rowsOf(rows),
-      rowCountOf: async (query) => (await readsOfRootsBoundTo(query)).rowCountOf(query),
+      bind: (query) => {
+        requireInputFitting(query, committedRoots);
+        requireReadOfMembers(query, this.#functions);
+        return new Bound(query, {
+          readRoots: async () => (await readsOfRoots()).bind(query).readRoots(),
+          readRootCount: async () => (await readsOfRoots()).bind(query).readRootCount(),
+        });
+      },
     };
   }
 }

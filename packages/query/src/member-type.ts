@@ -1,9 +1,11 @@
 import {
   type Blob,
-  type DataObject,
+  checkObject,
+  DataObject,
   encodeObject,
   type FieldValues,
   type FieldValuesOf,
+  MalformedObject,
   type Reference,
   type SchemaObject,
   setOf,
@@ -40,6 +42,14 @@ export abstract class MemberType<out M extends Blob = Blob> {
   }
 
   abstract fits(wanted: MemberType): boolean;
+
+  abstract parseMember(blob: Blob): M;
+}
+
+function parseObject(blob: Blob): TaggedObject {
+  const object = checkObject(blob);
+  if (object instanceof MalformedObject) throw new Error(`${blob.link} is not an object: ${object.reason}`);
+  return object;
 }
 
 class BlobType extends MemberType<Blob> {
@@ -48,6 +58,10 @@ class BlobType extends MemberType<Blob> {
   fits(wanted: MemberType): boolean {
     return wanted instanceof BlobType;
   }
+
+  parseMember(blob: Blob): Blob {
+    return blob;
+  }
 }
 
 export class ObjectType extends MemberType<TaggedObject> {
@@ -55,6 +69,10 @@ export class ObjectType extends MemberType<TaggedObject> {
 
   fits(wanted: MemberType): boolean {
     return !(wanted instanceof RowType);
+  }
+
+  parseMember(blob: Blob): TaggedObject {
+    return parseObject(blob);
   }
 }
 
@@ -110,6 +128,10 @@ export class RowType<S extends SchemaObject = SchemaObject> extends MemberType<D
     if (!(wanted instanceof RowType)) return true;
     if (wanted.rowSchema.link !== this.rowSchema.link) return false;
     return [...wanted.linkedTypes].every(([field, type]) => this.typeLinkedAt(field).fits(type));
+  }
+
+  parseMember(blob: Blob): DataObject<S> {
+    return new DataObject(parseObject(blob), this.rowSchema);
   }
 }
 

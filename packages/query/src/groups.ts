@@ -43,8 +43,8 @@ export class Grouping<out S extends SchemaObject = SchemaObject> {
 
 /**
  * why: `ordinal` tells apart groupings of the same rows by the same field. The rows of a group tell their
- * grouping by its link alone, and a query bound to an input may give, within each group of one grouping,
- * rows of each group of another that the input makes a grouping of the same rows.
+ * grouping by its link alone, and a query whose input is replaced may give, within each group of one grouping,
+ * rows of each group of another that the new input makes a grouping of the same rows.
  */
 class RowsGroupedBy<S extends SchemaObject = SchemaObject> extends DefinitionNode<typeof RowsGroupedBy.schema> {
   static readonly schema = schema("Rows Grouped By", { rows: link(), field: string(), ordinal: integer() });

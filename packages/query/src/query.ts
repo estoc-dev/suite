@@ -1,7 +1,7 @@
 import type { Blob, SchemaObject } from "@estoc/object";
 import type { heldBlobSchema, LinkRowSchema } from "./blob-rows.ts";
 import { closureOf } from "./input.ts";
-import { queryBoundTo } from "./input-binding.ts";
+import { replaceInput } from "./input-replacement.ts";
 import { rowsUnion } from "./kept-rows.ts";
 import { heldBlobOfBlob, objectOfBlob, rowOfSchema } from "./member-functions.ts";
 import type { MemberType } from "./member-type.ts";
@@ -27,7 +27,7 @@ export type MemberOf<C extends Query> = C[typeof memberType];
 export type ClassOf<C extends Query> = C[typeof classType];
 
 /**
- * - why: it is bound to no store, so a module declares the members it reads with no queryable at hand.
+ * - why: it tells of no store, so a module declares the members it reads with no queryable at hand.
  * - why: a class for members of each kind and not a type parameter of one class, as a type parameter is erased
  *   at run time: one class would hold the methods that read fields on blobs as well, and each of them would
  *   refuse blobs on its own.
@@ -81,7 +81,7 @@ export class Query {
    * why: declared again of `input`, and not held beside it, so its link tells the input it reads, and what goes
    * by the link of a query, as tables do, keeps apart what it reads of each input.
    */
-  boundTo<C extends Query>(this: C, input: Query): ClassOf<C> {
-    return queryBoundTo(this, input);
+  replacingInputWith<C extends Query>(this: C, input: Query): ClassOf<C> {
+    return replaceInput(this, input);
   }
 }

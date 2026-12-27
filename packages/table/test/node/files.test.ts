@@ -112,7 +112,7 @@ describe("a table kept in a file", () => {
     await readRows(reads, entries);
     await startWritingElsewhere(folder);
 
-    expect(await reads.rowCountOf(firstOfEachNumber)).toBe(2);
+    expect(await reads.bind(firstOfEachNumber).readRootCount()).toBe(2);
   });
 
   it("gives each connection the rows of the snapshot it reads, also where another has filled it past that", async () => {
@@ -120,9 +120,14 @@ describe("a table kept in a file", () => {
     const [first, second] = [openUntilFinishedIn(folder), openUntilFinishedIn(folder)];
     await write(first.store, 1);
     const early = first.queryable.readsAt(await first.store.snapshot());
-    expect(await early.rowCountOf(firstOfEachNumber)).toBe(1);
+    expect(await early.bind(firstOfEachNumber).readRootCount()).toBe(1);
     await write(second.store, 2);
-    expect(await second.queryable.readsAt(await second.store.snapshot()).rowCountOf(firstOfEachNumber)).toBe(2);
-    expect(await early.rowCountOf(firstOfEachNumber)).toBe(1);
+    expect(
+      await second.queryable
+        .readsAt(await second.store.snapshot())
+        .bind(firstOfEachNumber)
+        .readRootCount(),
+    ).toBe(2);
+    expect(await early.bind(firstOfEachNumber).readRootCount()).toBe(1);
   });
 });

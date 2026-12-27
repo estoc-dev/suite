@@ -3,7 +3,7 @@ import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import type { UnixMilliseconds } from "@estoc/schema";
 import type { Batch, Snapshot } from "@estoc/store";
 
-export interface Reading extends Pick<QueryableSnapshot, "revision" | "rowsOf" | "rowCountOf" | "rowsInOrderOf"> {
+export interface Reading extends Pick<QueryableSnapshot, "revision" | "bind" | "rowsInOrderOf"> {
   readonly at: UnixMilliseconds;
   get(link: Link<unknown>): Promise<Blob | undefined>;
   readObject(link: Link<unknown>): Promise<TaggedObject>;

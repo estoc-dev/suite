@@ -36,7 +36,7 @@ export function listOf<F extends SchemaObject>(
     rowSchema: rows.rowSchema,
     order,
     async page(snapshot, start, limit) {
-      const rowCount = await snapshot.rowCountOf(rows);
+      const rowCount = await snapshot.bind(rows).readRootCount();
       const range = indexRangeIn(rowCount, start, limit);
       const pageRows = await snapshot.rowsInOrderOf(
         rows.orderedBy(...order).rowsWithin("index", range.start, range.end),

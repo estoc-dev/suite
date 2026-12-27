@@ -1,12 +1,9 @@
-import type { Closed, Collection } from "@estoc/collection";
-import type { DataObject, SchemaObject } from "@estoc/object";
 import type { Snapshot, Store } from "@estoc/store";
-import type { Query, RowQuery } from "./queries.ts";
+import type { Bound } from "./bound.ts";
+import type { Query } from "./queries.ts";
 
 export interface SnapshotReads {
-  rowsOf<S extends SchemaObject>(rows: RowQuery<S>): Promise<Closed<Collection<DataObject<S>>>>;
-
-  rowCountOf(query: Query): Promise<number>;
+  bind<Q extends Query>(query: Q): Bound<Q>;
 }
 
 export interface Queryable {

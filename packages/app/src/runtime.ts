@@ -63,7 +63,7 @@ async function linkPageOf<S extends SchemaObject>(
   start: number,
   limit: number,
 ): Promise<LinkPageData> {
-  const linkCount = await snapshot.rowCountOf(rows);
+  const linkCount = await snapshot.bind(rows).readRootCount();
   const range = indexRangeIn(linkCount, start, limit);
   const pageRows = await snapshot.rowsInOrderOf(rows.orderedBy(order).rowsWithin("index", range.start, range.end));
   return {

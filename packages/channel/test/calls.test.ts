@@ -18,6 +18,7 @@ import {
   type SchemaObject,
   Scope,
   schemaRoot,
+  scopeHolding,
   type ValueMap,
 } from "@estoc/object";
 import { integer, link, schema } from "@estoc/schema";
@@ -73,7 +74,7 @@ function encodeMessage<F extends SchemaObject>(schema: F, data: NoInfer<DataOf<F
   return encodeBundle(object.link, [object, ...attachments]);
 }
 
-const encodedUnder = (schema: SchemaObject, data: ValueMap) =>
+const encodeUnderSchema = (schema: SchemaObject, data: ValueMap) =>
   new DecodedObject(objectFormat.encode(new ObjectValue(schema.link, data)));
 
 describe("a caller", () => {
@@ -157,7 +158,7 @@ describe("a caller", () => {
     const result = encodeObject(reversalCall.result, {
       reversedBlob: Reference.fromBlob(decodeBlob(Uint8Array.of(3, 2, 1))),
     });
-    const reply = encodedUnder(replySchema, { id: 1, result: new BareLink(result.link) });
+    const reply = encodeUnderSchema(replySchema, { id: 1, result: new BareLink(result.link) });
     const isFarClosed = new Promise<void>((resolve) =>
       far.receive(() => far.send(encodeBundle(reply.link, [reply, result, reversalCall.result])), resolve),
     );
@@ -222,40 +223,40 @@ describe("a caller", () => {
 });
 
 describe("answerCalls", () => {
-  const callWith = (parameters: Blob, attachments: readonly Blob[]) => {
-    const call = encodedUnder(callSchema, { id: 7, parameters: new BareLink(parameters.link) });
+  const encodeCall = (parameters: Blob, attachments: readonly Blob[]) => {
+    const call = encodeUnderSchema(callSchema, { id: 7, parameters: new BareLink(parameters.link) });
     return encodeBundle(call.link, [call, ...attachments]);
   };
 
   async function replyTo(parameters: Blob, attachments: readonly Blob[]) {
     const [near, far] = channelEnds();
     answerCalls(far, [halfAnswer]);
-    return new Promise<ValueMap>((resolve) => {
+    return new Promise<ValueMap>((resolve, reject) => {
       near.receive(
-        (message) => void decodeMessage(message, replySchema, noSharedBlobs).then(({ data }) => resolve(data)),
-        () => {},
+        (message) => resolve(decodeMessage(message, replySchema, noSharedBlobs).then(({ data }) => data)),
+        () => reject(new Error("the channel closed before the reply")),
       );
-      near.send(callWith(parameters, attachments));
+      near.send(encodeCall(parameters, attachments));
     });
   }
 
   it.each<[string, Blob, readonly Blob[], string]>([
     [
       "of a kind it has no answer to",
-      encodedUnder(pauseCall.parameters, {}),
+      encodeUnderSchema(pauseCall.parameters, {}),
       [pauseCall.parameters],
       `no call takes parameters written to ${pauseCall.parameters.link}`,
     ],
     ["whose parameters are not an object", decodeBlob(Uint8Array.of(1)), [], "not an object"],
     [
       "whose parameters do not fit it",
-      encodedUnder(halfCall.parameters, {}),
+      encodeUnderSchema(halfCall.parameters, {}),
       [halfCall.parameters],
       '["dividend"]: left out',
     ],
     [
       "whose result cannot be written",
-      encodedUnder(halfCall.parameters, { dividend: 3 }),
+      encodeUnderSchema(halfCall.parameters, { dividend: 3 }),
       [halfCall.parameters],
       "a number is an integer",
     ],
@@ -268,7 +269,7 @@ describe("answerCalls", () => {
 
   it.each<[string, readonly Blob[]]>([
     ["its parameters", []],
-    ["the schema of its parameters", [encodedUnder(halfCall.parameters, { dividend: 4 })]],
+    ["the schema of its parameters", [encodeUnderSchema(halfCall.parameters, { dividend: 4 })]],
   ])("closes a channel that brings a call without %s, and does not answer it", async (_, attachments) => {
     const [near, far] = channelEnds();
     let isAnswered = false;
@@ -279,7 +280,7 @@ describe("answerCalls", () => {
       }),
     ]);
     const isClosed = new Promise<void>((resolve) => near.receive(() => {}, resolve));
-    near.send(callWith(encodedUnder(halfCall.parameters, { dividend: 4 }), attachments));
+    near.send(encodeCall(encodeUnderSchema(halfCall.parameters, { dividend: 4 }), attachments));
     await isClosed;
     expect(isAnswered).toBe(false);
   });
@@ -483,12 +484,50 @@ describe("the ends of a channel that are given the blobs that both hold", () => 
     );
   });
 
+  it("are done with a call that leaves out two blobs only once both are read, though the reading of one has failed, and do not answer it", async () => {
+    const [near, far] = channelEnds();
+    const isLaterReadBegun = Promise.withResolvers<void>();
+    const laterRead = Promise.withResolvers<Blob | undefined>();
+    let isAnswered = false;
+    let isDone = false;
+    const service = answerCalls(
+      far,
+      [
+        answerTo(echoCall, async ({ data }) => {
+          isAnswered = true;
+          return { object: data.object };
+        }),
+      ],
+      {
+        scope: new Scope((link) => {
+          if (link === pair.link) return Promise.reject(new Error("the blob cannot be read"));
+          isLaterReadBegun.resolve();
+          return laterRead.promise;
+        }),
+        isKnownToHold: () => false,
+      },
+    ).then(() => {
+      isDone = true;
+    });
+    const caller = new Caller(near, sharedBlobsOf(pair, echoCall.parameters));
+    const call = expect(caller.call(echoCall, { object: Reference.fromBlob(pair) })).rejects.toThrow(
+      "the channel closed before the reply",
+    );
+    await isLaterReadBegun.promise;
+    await setImmediate();
+    expect(isDone).toBe(false);
+    laterRead.resolve(echoCall.parameters);
+    await service;
+    await call;
+    expect(isAnswered).toBe(false);
+  });
+
   it("attach a blob that the other is not known to hold, though it is among the blobs that this end reads", async () => {
     const [near, far] = channelEnds();
     const sentCalls: Uint8Array[] = [];
     answerCalls(far, [sumAnswer]);
     const caller = new Caller(channelNoting(near, sentCalls), {
-      scope: new Scope(async (link) => (link === pair.link ? pair : undefined)),
+      scope: scopeHolding(pair),
       isKnownToHold: () => false,
     });
     expect((await caller.call(sumCall, { pair: Reference.fromBlob(pair) })).data).toEqual({ sum: 3 });

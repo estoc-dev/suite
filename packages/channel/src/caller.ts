@@ -28,8 +28,9 @@ export class Caller {
             this.#waitingCalls?.get(id)?.resolve(reply);
             this.#waitingCalls?.delete(id);
           },
-          // why: a message that is not read as a reply, as one that leaves out a blob of its closure is not,
-          // tells of no call to fail alone, so the channel is closed, which fails every call that waits.
+          // why: the id of a reply is read only over a scope that gives its closure, so a message that is not
+          // read as a reply, as one that leaves out a blob of its closure is not, names no call here to fail
+          // alone. The channel is closed, which fails every call that waits.
           () => channel.close(),
         );
       },

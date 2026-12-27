@@ -3,6 +3,7 @@ import {
   bytesReadFor,
   CborSequence,
   type CborValue,
+  collectReachedBlobs,
   DecodedObject,
   decodeBlob,
   type Link,
@@ -27,18 +28,7 @@ export class Bundle {
    * blob may link to one that nothing gives, and the root reads its closure without it.
    */
   async readRootOver(scope: Scope): Promise<TaggedObject> {
-    const blobsByLink = new Map(this.blobs.map((blob) => [blob.link, blob]));
-    const reachedBlobs = new Map<Link<unknown>, Blob>([[this.root.link, this.root]]);
-    const pendingObjects = [this.root];
-    for (let object = pendingObjects.pop(); object !== undefined; object = pendingObjects.pop()) {
-      for (const link of object.links) {
-        const blob = blobsByLink.get(link);
-        if (blob === undefined || reachedBlobs.has(link)) continue;
-        reachedBlobs.set(link, blob);
-        if (blob instanceof DecodedObject) pendingObjects.push(blob);
-      }
-    }
-    return new TaggedObject(this.root, await scope.readExtended(reachedBlobs.values()));
+    return new TaggedObject(this.root, await scope.readExtended(collectReachedBlobs(this.root, this.blobs)));
   }
 }
 
@@ -49,10 +39,10 @@ function byteStringOf(bytes: Uint8Array): Uint8Array {
 
 function joined(chunks: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
   const bytes = new Uint8Array(chunks.reduce((length, chunk) => length + chunk.length, 0));
-  let at = 0;
+  let offset = 0;
   for (const chunk of chunks) {
-    bytes.set(chunk, at);
-    at += chunk.length;
+    bytes.set(chunk, offset);
+    offset += chunk.length;
   }
   return bytes;
 }

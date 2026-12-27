@@ -5,7 +5,7 @@ import { TaggedObject } from "./tagged-object.ts";
 
 type LinkOfObject<O> = readonly [object: O, targetLink: Link<unknown>];
 
-function* collectReachedBlobs<O extends DecodedObject>(
+function* walkReachedBlobs<O extends DecodedObject>(
   root: O,
   objectOf: (blob: Blob) => O | undefined,
 ): Generator<LinkOfObject<O>, Map<Link<unknown>, Blob>, Blob | undefined> {
@@ -26,11 +26,20 @@ function* collectReachedBlobs<O extends DecodedObject>(
 
 const decodedObjectOf = (blob: Blob): DecodedObject | undefined => (blob instanceof DecodedObject ? blob : undefined);
 
+/** why: a link that `givenBlobs` hold no blob for is followed no further, and whoever reads the blobs over a scope asks it for that link. */
+export function collectReachedBlobs(root: DecodedObject, givenBlobs: Iterable<Blob>): Blob[] {
+  const blobsByLink = new Map(Array.from(givenBlobs, (blob) => [blob.link, blob]));
+  const walk = walkReachedBlobs(root, decodedObjectOf);
+  let step = walk.next();
+  while (!step.done) step = walk.next(blobsByLink.get(step.value[1]));
+  return [...step.value.values()];
+}
+
 export async function readReachedBlobs(
   root: TaggedObject,
   isLeftOut: (link: Link<unknown>) => boolean | Promise<boolean> = () => false,
 ): Promise<Blob[]> {
-  const walk = collectReachedBlobs<TaggedObject>(root, (blob) => (blob instanceof TaggedObject ? blob : undefined));
+  const walk = walkReachedBlobs<TaggedObject>(root, (blob) => (blob instanceof TaggedObject ? blob : undefined));
   let step = walk.next();
   while (!step.done) {
     const [object, targetLink] = step.value;
@@ -47,7 +56,7 @@ export class Closure {
   constructor(root: DecodedObject, blobs: Iterable<Blob>) {
     const givenBlobs = new Map<Link<unknown>, Blob>();
     for (const blob of blobs) givenBlobs.set(blob.link, blob);
-    const walk = collectReachedBlobs(root, decodedObjectOf);
+    const walk = walkReachedBlobs(root, decodedObjectOf);
     let step = walk.next();
     while (!step.done) {
       const [, targetLink] = step.value;

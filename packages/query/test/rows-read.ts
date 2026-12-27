@@ -7,7 +7,6 @@ import {
   type DataWithTargetsOf,
   DecodedObject,
   decodeBlob,
-  ExtendedScope,
   emptyScope,
   encodeObject,
   type Field,
@@ -201,10 +200,10 @@ const orderedRowOf = (index: number, row: RowReference) =>
 
 const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase()));
 
-const misfitOf = (namedSchema: SchemaObject, data: ValueMap) =>
+const misfitOf = async (namedSchema: SchemaObject, data: ValueMap) =>
   new TaggedObject(
     new DecodedObject(objectFormat.encode(new ObjectValue(namedSchema.link, data))),
-    new ExtendedScope(emptyScope, [namedSchema, schemaRoot]),
+    await emptyScope.readExtended([namedSchema, schemaRoot]),
   );
 
 const hold = (store: SqliteStore, ...written: readonly TaggedObject[]) => store.commit({ roots: written });
@@ -266,7 +265,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
   describe("the objects of a schema among the blobs held", () => {
     it("are those that name the schema and fit it", async () => {
       const store = newStore();
-      const misfit = misfitOf(card, { at: "soon" });
+      const misfit = await misfitOf(card, { at: "soon" });
       const linkingToNoObject = labelOf("none", utf8("none"));
       await hold(store, ...variedCards.slice(0, 3), encodeObject(other, { at: 1 }), misfit, linkingToNoObject);
       await hold(store, ...variedCards.slice(3));
@@ -1137,7 +1136,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     it("are found by the schema they name, also one they do not fit", async () => {
       const store = newStore();
       const sent = parcelOf({ at: 1 });
-      const misfit = misfitOf(parcel, { at: "late" });
+      const misfit = await misfitOf(parcel, { at: "late" });
       await hold(store, sent, misfit);
       const [snapshot, queryable] = [await store.snapshot(), queryableOn(store)];
       const ofParcel = heldObjects.objectRows().rowsWhere("schema", parcel.link);

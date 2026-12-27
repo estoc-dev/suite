@@ -5,7 +5,6 @@ import {
   Closure,
   DataObject,
   DecodedObject,
-  ExtendedScope,
   emptyScope,
   encodeObject,
   LinkValue,
@@ -78,7 +77,7 @@ describe("a client of a runtime", () => {
     const client = clientOf(emptyQueryable());
     const noteReadingNoImage = new TaggedObject(
       new DecodedObject(note.bytes),
-      new ExtendedScope(emptyScope, [noteSchema, schemaRoot]),
+      await emptyScope.readExtended([noteSchema, schemaRoot]),
     );
     await expect(client.bundleFileOf(noteReadingNoImage)).rejects.toThrow(`no blob is given for ${image.link}`);
   });

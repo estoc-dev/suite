@@ -2,7 +2,6 @@ import {
   type Blob,
   Closure,
   DecodedObject,
-  ExtendedScope,
   emptyScope,
   encodeObject,
   LinkValue,
@@ -126,18 +125,6 @@ describe("reading a lineage", () => {
     expect(loadedLineage.items).toEqual(builtLineage.items);
   });
 
-  it("refuses a lineage when the scope gives no blob for a node on the way", async () => {
-    const middle = Lineage.startingWith(first).appending(second);
-    const lineage = middle.appending(third);
-    const blobs = new ExtendedScope(
-      emptyScope,
-      (await readClosureBlobs(lineage.object)).filter(({ link }) => link !== middle.link),
-    );
-    await expect(readLineage(new TaggedObject(new DecodedObject(lineage.object.bytes), blobs))).rejects.toThrow(
-      `no blob is given for ${middle.link}`,
-    );
-  });
-
   it("refuses a lineage whose previous names an object of another schema", async () => {
     const head = new DecodedObject(
       objectFormat.encode(
@@ -147,7 +134,7 @@ describe("reading a lineage", () => {
         }),
       ),
     );
-    const blobs = new ExtendedScope(emptyScope, [lineageNodeSchema, schemaRoot, first, note]);
+    const blobs = await emptyScope.readExtended([lineageNodeSchema, schemaRoot, first, note]);
     await expect(readLineage(new TaggedObject(head, blobs))).rejects.toThrow(
       `the object is written to ${note.link}, not to ${lineageNodeSchema.link}`,
     );

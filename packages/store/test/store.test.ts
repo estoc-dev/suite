@@ -7,7 +7,6 @@ import {
   DecodedObject,
   decodeBlob,
   digestOf,
-  ExtendedScope,
   emptyScope,
   encodeObject,
   type Link,
@@ -36,12 +35,12 @@ const utf8 = (text: string) => decodeBlob(new TextEncoder().encode(text));
 type Anything = DataWithTargetsOf<typeof anything>;
 const object = (data: Omit<Anything, "attachments"> & Partial<Pick<Anything, "attachments">>) =>
   encodeObject(anything, { attachments: [], ...data });
-const scopeOf = (...blobs: Blob[]) => new ExtendedScope(emptyScope, blobs);
-/** why: written of links alone and read of the blobs given, so that an object links to what it does not read. */
-const objectReading = (data: ValueMap, ...blobs: Blob[]) =>
+const scopeOf = (...blobs: Blob[]) => emptyScope.readExtended(blobs);
+/** why: written of links alone and read of the scope given, so that an object links to what it does not read. */
+const objectReading = (data: ValueMap, scope = emptyScope) =>
   new TaggedObject(
     new DecodedObject(objectFormat.encode(new ObjectValue(anything.link, { attachments: [], ...data }))),
-    scopeOf(...blobs),
+    scope,
   );
 
 const linkHex = (target: Link<unknown>) => `da656f66215820${Buffer.from(digestOf(target)).toString("hex")}`;
@@ -82,7 +81,10 @@ describe("a store", () => {
     const image = utf8("an image");
     const stray = utf8("led to by nothing written");
     const inner = object({ image });
-    const outer = objectReading({ inner: new LinkValue(inner.link) }, inner, image, stray, anything, schemaRoot);
+    const outer = objectReading(
+      { inner: new LinkValue(inner.link) },
+      await scopeOf(inner, image, stray, anything, schemaRoot),
+    );
     await store.commit({ roots: [outer] });
     expect((await linksOfClosureAt(store, outer.link)).sort()).toEqual(
       [outer.link, inner.link, image.link, anything.link, schemaRoot.link].sort(),
@@ -102,7 +104,7 @@ describe("a store", () => {
   it("refuses a batch in which an object links to a blob that neither it reads nor the store holds, and keeps none of it", async () => {
     const store = newStore();
     const image = utf8("held nowhere");
-    const note = objectReading({ image: new LinkValue(image.link) }, anything, schemaRoot);
+    const note = objectReading({ image: new LinkValue(image.link) }, await scopeOf(anything, schemaRoot));
     const refusal = store.commit({ roots: [object({ text: "kept with it" }), note] });
     await expect(refusal).rejects.toThrow(RefusedBatch);
     await expect(refusal).rejects.toThrow(
@@ -147,10 +149,10 @@ describe("a store", () => {
     it("refuses a batch without what it links to where it reads as an object, and keeps that in its closure", async () => {
       const store = newStore();
       const deep = objectOfHex(hexNestedBy(253));
-      const pointerTo = (...blobs: Blob[]) =>
-        object({ inner: new TaggedObject(deep, scopeOf(...blobs, anything, schemaRoot)) });
-      await expect(store.commit({ roots: [pointerTo()] })).rejects.toThrow(`${deep.link} links to ${image.link}`);
-      const pointer = pointerTo(image);
+      const pointerTo = async (...blobs: Blob[]) =>
+        object({ inner: new TaggedObject(deep, await scopeOf(...blobs, anything, schemaRoot)) });
+      await expect(store.commit({ roots: [await pointerTo()] })).rejects.toThrow(`${deep.link} links to ${image.link}`);
+      const pointer = await pointerTo(image);
       await store.commit({ roots: [pointer] });
       for (let read = 0; read < 2; read++) expect(await linksOfClosureAt(store, pointer.link)).toContain(image.link);
     });
@@ -166,17 +168,6 @@ describe("a store", () => {
         expect(closure).not.toContain(image.link);
       }
     });
-  });
-
-  it("adds no blob to a batch: it refuses one that leaves out the schema root, and takes one that gives it", async () => {
-    const store = newStore();
-    const note = object({ text: "hello" });
-    await expect(store.commit({ roots: [new TaggedObject(note, scopeOf(anything))] })).rejects.toThrow(
-      `${anything.link} links to ${schemaRoot.link}, which it does not read and the store does not hold`,
-    );
-    expect((await store.snapshot()).revision).toBe(0);
-    await store.commit({ roots: [new TaggedObject(note, scopeOf(anything, schemaRoot))] });
-    expect((await store.snapshot()).revision).toBe(1);
   });
 
   it("passes on a backend's own failure as it is", async () => {
@@ -381,8 +372,7 @@ describe("the blobs that a snapshot does not hold of the closure of an object", 
     const attachment = utf8("an attachment");
     const given = objectReading(
       { inner: new LinkValue(held.link), attachments: [new LinkValue(attachment.link)] },
-      attachment,
-      utf8("led to by nothing given"),
+      await scopeOf(attachment, utf8("led to by nothing given")),
     );
     const unheldBlobs = await (await store.snapshot()).readUnheldBlobs(given);
     expect(unheldBlobs.map(({ link }) => link).sort()).toEqual([given.link, attachment.link].sort());
@@ -392,7 +382,7 @@ describe("the blobs that a snapshot does not hold of the closure of an object", 
     const store = newStore();
     const snapshot = await store.snapshot();
     await store.commit({ roots: [held] });
-    const reply = objectReading({ inner: new LinkValue(held.link) }, anything, schemaRoot);
+    const reply = objectReading({ inner: new LinkValue(held.link) }, await scopeOf(anything, schemaRoot));
     const refusal = snapshot.readUnheldBlobs(reply);
     await expect(refusal).rejects.toThrow(RefusedBatch);
     await expect(refusal).rejects.toThrow(

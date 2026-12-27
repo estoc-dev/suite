@@ -2,7 +2,6 @@ import {
   AbsentLinkedBlob,
   DecodedObject,
   decodeBlob,
-  ExtendedScope,
   emptyScope,
   encodeObject,
   ObjectValue,
@@ -59,8 +58,7 @@ describe("the rendering of a blob by renderers", () => {
   });
 
   it("reads what an object links to, and what the renderer embeds, of the scope the object is read of", async () => {
-    const scope = new ExtendedScope(
-      emptyScope,
+    const scope = await emptyScope.readExtended(
       [note, reply, noteSchema, replySchema, schemaRoot].map(({ bytes }) => decodeBlob(bytes)),
     );
     const read = await readObject(note.link, scope);
@@ -76,7 +74,7 @@ describe("the rendering of a blob by renderers", () => {
   });
 
   it("holds why what the renderer embeds could not be read, and is read still", async () => {
-    const scope = new ExtendedScope(emptyScope, [noteSchema, schemaRoot]);
+    const scope = await emptyScope.readExtended([noteSchema, schemaRoot]);
     expect((await renderers.readRendering(new TaggedObject(note, scope))).reading).toEqual({
       kind: "read",
       id: expect.any(Number),

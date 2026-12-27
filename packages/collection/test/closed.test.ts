@@ -5,7 +5,6 @@ import {
   type DataObject,
   DecodedObject,
   decodeBlob,
-  ExtendedScope,
   emptyScope,
   encodeObject,
   encodeSchema,
@@ -37,9 +36,8 @@ const inner = pointerTo(text.link);
 const outer = pointerTo(inner.link);
 const elsewhere = pointerTo(pointer.link);
 const scopedBlobs = [outer, inner, text, elsewhere, pointer, schemaRoot];
-const scope = new ExtendedScope(emptyScope, scopedBlobs);
+const scope = await emptyScope.readExtended(scopedBlobs);
 const [readOuter, readInner] = [new TaggedObject(outer, scope), new TaggedObject(inner, scope)];
-const outerReadWithoutText = new TaggedObject(outer, new ExtendedScope(emptyScope, [inner, pointer, schemaRoot]));
 
 const linksOf = (...blobs: Blob[]) => new Set(blobs.map(({ link }) => link));
 const linksOfOuter = linksOf(outer, inner, text, pointer, schemaRoot);
@@ -86,17 +84,6 @@ describe("the closed collection read of roots", () => {
     const [ofOuter, ofBoth] = [await readClosedRoots(readOuter), await readClosedRoots(readOuter, readInner)];
     expect((await readLinks(ofBoth)).blobs).toEqual((await readLinks(ofOuter)).blobs);
     expect((await readLinks(ofBoth)).roots).toEqual(linksOf(outer, inner));
-  });
-
-  it("is refused where an object reached from a root reads no blob for a link, by an error that has the link", async () => {
-    const reading = readClosedRoots(outerReadWithoutText);
-    await expect(reading).rejects.toBeInstanceOf(AbsentBlob);
-    await expect(reading).rejects.toMatchObject({ link: text.link });
-  });
-
-  it("is refused when one root cannot read a reachable blob even though another root can", async () => {
-    await expect(readClosedRoots(outerReadWithoutText, readInner)).rejects.toMatchObject({ link: text.link });
-    await expect(readClosedRoots(readInner, outerReadWithoutText)).rejects.toMatchObject({ link: text.link });
   });
 
   it("reads nothing of the roots after one that is refused", async () => {

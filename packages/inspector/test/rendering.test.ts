@@ -5,7 +5,6 @@ import {
   Closure,
   DecodedObject,
   decodeBlob,
-  ExtendedScope,
   emptyScope,
   encodeObject,
   ObjectValue,
@@ -132,7 +131,7 @@ describe("the reading of a blob", () => {
 
   it("is the signature and the body it signs, read of the scope the object is read of", async () => {
     const blobs = (await readClosureBlobs(signature.object)).map(({ bytes }) => decodeBlob(bytes));
-    const read = await readObject(signature.link, new ExtendedScope(emptyScope, blobs));
+    const read = await readObject(signature.link, await emptyScope.readExtended(blobs));
     expect((await readRendering(read)).reading).toMatchObject({
       kind: "read",
       renderer: signatureRenderer,
@@ -150,7 +149,7 @@ describe("the reading of a blob", () => {
     const laterIdentity = identities.encode(root.publicKey, { prior: signedIdentity, at: 1763164800000 });
     const later = await signedIdentities.sign(laterIdentity, root);
     const blobs = [...(await readClosureBlobs(signature.object)), ...(await readClosureBlobs(later.object))];
-    const scope = new ExtendedScope(emptyScope, blobs);
+    const scope = await emptyScope.readExtended(blobs);
     const { reading } = await readRendering(new TaggedObject(signature.object, scope));
     expect(reading).toMatchObject({
       kind: "read",

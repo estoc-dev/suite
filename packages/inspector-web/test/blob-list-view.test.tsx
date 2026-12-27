@@ -6,7 +6,6 @@ import {
   Closure,
   DecodedObject,
   decodeBlob,
-  ExtendedScope,
   emptyScope,
   encodeObject,
   ObjectValue,
@@ -25,12 +24,12 @@ const photo = decodeBlob(Uint8Array.of(0, 10, 255));
 const albumSchema = schema("Album", { cover: link(), pages: array(link()) });
 const misfit = new TaggedObject(
   new DecodedObject(objectFormat.encode(new ObjectValue(albumSchema.link, { cover: 7 }))),
-  new ExtendedScope(emptyScope, [albumSchema, schemaRoot]),
+  await emptyScope.readExtended([albumSchema, schemaRoot]),
 );
 const cutShort = decodeBlob(misfit.bytes.slice(0, -1));
 const writtenToPhoto = new TaggedObject(
   new DecodedObject(objectFormat.encode(new ObjectValue(photo.link, {}))),
-  new ExtendedScope(emptyScope, [photo]),
+  await emptyScope.readExtended([photo]),
 );
 const album = encodeObject(albumSchema, {
   cover: photo,

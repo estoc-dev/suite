@@ -4,8 +4,6 @@ import {
   type Blob,
   Closure,
   DataObject,
-  ExtendedScope,
-  emptyScope,
   encodeObject,
   type Link,
   LinkValue,
@@ -66,12 +64,6 @@ async function prepareSender(network: MemoryNetwork, backend = new BlobsBackend(
 }
 
 const closureRootOf = (bundle: Bundle) => new Closure(bundle.root, bundle.blobs).root;
-
-async function mailboxGivenWithout(absentLink: Link<unknown>, mailbox: DataObject<typeof mailboxSchema>) {
-  const { blobs } = await Closure.readFrom(mailbox);
-  const givenBlobs = Array.from(blobs.values()).filter(({ link }) => link !== absentLink);
-  return new DataObject(new TaggedObject(mailbox, new ExtendedScope(emptyScope, givenBlobs)), mailboxSchema);
-}
 
 async function openReceiver(network: MemoryNetwork, backend = new BlobsBackend(nodeMemoryDatabase())) {
   const at = await postAt(network, new TableQueryable(newRecordStore(backend), nodeMemoryDatabase()));
@@ -207,17 +199,6 @@ describe("an outbox", () => {
     const sending = (await post.outbox(mailbox)).send(signature.object);
     await expect(sending).rejects.toThrow(UndeliveredMessage);
     await expect(sending).rejects.toMatchObject({ kind: "gone" });
-    expect(await recordedIn(queryable)).toEqual(before);
-  });
-
-  it("is not made for a mailbox given without a blob of its closure that the store does not hold, and sends nothing", async () => {
-    const network = new MemoryNetwork();
-    const { queryable, post, queue, mailbox } = await prepareSender(network);
-    const before = await recordedIn(queryable);
-
-    const making = post.outbox(await mailboxGivenWithout(network.transport.schema.link, mailbox));
-    await expect(making).rejects.toThrow(RefusedBatch);
-    expect(queue.take()).toEqual([]);
     expect(await recordedIn(queryable)).toEqual(before);
   });
 

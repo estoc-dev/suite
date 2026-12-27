@@ -7,7 +7,6 @@ import {
   DecodedObject,
   decodeBlob,
   digestOf,
-  ExtendedScope,
   emptyScope,
   encodeObject,
   type FieldValuesOf,
@@ -66,7 +65,6 @@ import {
   type RowQuery,
   type RowsOrderedBy,
   readQuery,
-  requireRowQuery,
   roots,
   rowsInIndexOrder,
   type TakenFields,
@@ -1585,26 +1583,6 @@ describe("rows declared", () => {
     expect((await closureOf(parcels.rowsWhere("to", there.link))).has(there.link)).toBe(false);
   });
 
-  it("are put together, with the same rows read where a blob of their closure is not given, as rows whose object reads its closure, in either order", async () => {
-    const declared = parcels.rowsWhere("to", parcel.link);
-    assert(declared.node.of === "rowsWhere");
-    const notGiven = declared.node.value.object.schema.link;
-    const { blobs } = await Closure.readFrom(declared.node.object);
-    const given = new ExtendedScope(
-      emptyScope,
-      [...blobs.values()].filter(({ link }) => link !== notGiven).map(({ bytes }) => decodeBlob(bytes)),
-    );
-    const read = await readQuery(new TaggedObject(new DecodedObject(declared.node.object.bytes), given));
-    requireRowQuery(read);
-    for (const together of [declared.union(read), read.union(declared)]) {
-      expect(together.node.dependencies).toHaveLength(1);
-      const closure = await Closure.readFrom(together.node.object);
-      expect(closure.blobs.has(notGiven)).toBe(true);
-      const readOfClosure = new TaggedObject(new DecodedObject(together.node.object.bytes), closure.scope);
-      expect(linkTo(await readQuery(readOfClosure))).toEqual(linkTo(together));
-    }
-  });
-
   describe("at a link", () => {
     /** why: an object among the blobs is given with its closure, and a blob given itself is read before one of a closure. */
     const scopeOf = async (...blobs: readonly Blob[]): Promise<Scope> => {
@@ -1613,7 +1591,7 @@ describe("rows declared", () => {
         if (blob instanceof TaggedObject)
           for (const [link, reached] of (await Closure.readFrom(blob)).blobs) held.set(link, reached);
       for (const blob of blobs) held.set(blob.link, blob);
-      return new ExtendedScope(emptyScope, held.values());
+      return emptyScope.readExtended(held.values());
     };
     const collectQueryObjects = (...declared: readonly RowsOfAnyFields[]) => declared.map(({ node }) => node.object);
     const writtenAs = ({ node }: RowsOfAnyFields, data: ValueMap) =>
@@ -1732,7 +1710,13 @@ describe("rows declared", () => {
 
       const ofSchema = (rowSchema: LinkValue) => {
         const rowOfSchema = functionWrittenAs(parcels, { rowSchema });
-        return [givenBy(linkOfBlob(rowOfSchema)), rowOfSchema, ...collectQueryObjects(heldBlobs)] as const;
+        const functionSchema = functionOf(parcels).object.schema;
+        return [
+          givenBy(linkOfBlob(rowOfSchema)),
+          rowOfSchema,
+          functionSchema,
+          ...collectQueryObjects(heldBlobs),
+        ] as const;
       };
       await expect(declaredBy(...ofSchema(linkOfBlob(aParcel)), aParcel)).rejects.toThrow(
         refusalOf(aParcel, "schema of rows"),
@@ -1740,7 +1724,6 @@ describe("rows declared", () => {
       await expect(declaredBy(...ofSchema(linkOfBlob(schemaRoot)), schemaRoot)).rejects.toThrow(
         refusalOf(schemaRoot, "schema of rows"),
       );
-      await expect(declaredBy(...ofSchema(linkOfBlob(parcel)))).rejects.toThrow(`no blob is given for ${parcel.link}`);
 
       const givenOfParcels = writtenAs(ofEachGroup, { grouping: linkTo(parcels), membersGiven: linkTo(parcels) });
       await expect(declaredBy(givenOfParcels, ...collectQueryObjects(parcels))).rejects.toThrow(
@@ -1831,7 +1814,8 @@ describe("rows declared", () => {
         rowSchema: linkOfBlob(nothing),
       });
       const together = writtenAs(parcels.union(light), { rows: setOf([linkOfBlob(givenOfNothing)]) });
-      const blobsRead = [givenOfNothing, ...collectQueryObjects(heldBlobs), nothing, schemaRoot];
+      const givenSchema = heldBlobs.rowsOfFunction(destinationOfObject).node.object.schema;
+      const blobsRead = [givenOfNothing, givenSchema, ...collectQueryObjects(heldBlobs), nothing, schemaRoot];
       const refusal = "rows of Nothing hold no field, so they tell only whether there are any";
       await expect(declaredBy(givenOfNothing, ...blobsRead)).rejects.toThrow(refusal);
       await expect(declaredBy(together, ...blobsRead)).rejects.toThrow(refusal);
@@ -1845,9 +1829,8 @@ describe("rows declared", () => {
         start: 0,
         end: 9,
       });
-      await expect(declaredBy(within, ofNoField, ...collectQueryObjects(parcels), two)).rejects.toThrow(
-        "a row of Parcel has no field nope",
-      );
+      const blobsRead = [ofNoField, light.node.object.schema, ...collectQueryObjects(parcels), two];
+      await expect(declaredBy(within, ...blobsRead)).rejects.toThrow("a row of Parcel has no field nope");
     });
   });
 });

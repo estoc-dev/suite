@@ -1,7 +1,6 @@
 import {
   type Blob,
   DataObject,
-  ExtendedScope,
   emptyScope,
   encodeObject,
   type Link,
@@ -20,7 +19,7 @@ const mailbox = schema("Mailbox", { url: string() });
 const name = schema("Name", { name: string() });
 
 // why: an application holds the schemas it reads by, which a bundle may leave out.
-const heldSchemas = new ExtendedScope(emptyScope, [card, contact, mailbox, name, schemaRoot]);
+const heldSchemas = await emptyScope.readExtended([card, contact, mailbox, name, schemaRoot]);
 
 type Card = { readonly mailbox: Link<unknown>; readonly name: Link<unknown> };
 

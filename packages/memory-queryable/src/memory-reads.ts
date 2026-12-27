@@ -11,6 +11,7 @@ import {
   type Link,
   LinkValue,
   memberOf,
+  readBlob,
   type SchemaObject,
   TaggedObject,
 } from "@estoc/object";
@@ -62,11 +63,23 @@ export class MemoryReads implements InputReads {
   bind<Q extends Query>(query: Q): Bound<Q> {
     requireEachGroupGiven(query);
     requireFunctionsHeld(query, this.#functions);
-    const readRoots = async () => {
+    const readMembers = async () => {
       const inputsRead = await readInputsOf(query, this.#input);
-      return this.#membersOf(query, new Map(inputsRead.map(({ input, members }) => [input.node.object.link, members])));
+      const membersSettled = new Map(inputsRead.map(({ input, members }) => [input.node.object.link, members]));
+      return this.#membersOf(query, membersSettled);
     };
-    return new Bound(query, { readRoots, readRootCount: async () => (await readRoots()).size });
+    const readRoots = async () => {
+      const members = await readMembers();
+      const scope = this.#input.scope.joinedWith((await readClosedCollection(members)).scope);
+      // why: each member is read of the one scope, and not given with the scope it was made on, so the members of
+      // one read give one another and what each links to.
+      return new Collection(
+        await Array.fromAsync(members, async (member) =>
+          query.memberType.parseMember(await readBlob(member.link, scope)),
+        ),
+      );
+    };
+    return new Bound(query, { readRoots, readRootCount: async () => (await readMembers()).size });
   }
 
   async #membersOf<C extends Query>(query: C, membersSettled: MembersSettled): Promise<Collection<MemberOf<C>>> {

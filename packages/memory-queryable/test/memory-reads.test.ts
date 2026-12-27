@@ -12,6 +12,7 @@ import {
   type Link,
   LinkValue,
   objectFitting,
+  readObject,
   Scope,
   schemaRoot,
   TaggedObject,
@@ -185,9 +186,11 @@ describe("the members given as the input of a query", () => {
 });
 
 describe("a member read of a scope that holds more than its closure", () => {
+  const readFarOfMore = async () =>
+    new TaggedObject(far, new ExtendedScope(emptyScope, await blobsReachedFrom([far, near, apart])));
+
   it("gives a query what the member read of its closure alone gives, and adds a member only where it is given as one", async () => {
-    const held = await blobsReachedFrom([far, near, apart]);
-    const farOfMore = new TaggedObject(far, new ExtendedScope(emptyScope, held));
+    const farOfMore = await readFarOfMore();
     const farOfClosure = (await Closure.readFrom(far)).root;
     expect(await farOfMore.scope.get(apart.link)).toBeDefined();
     expect(await farOfClosure.scope.get(apart.link)).toBeUndefined();
@@ -203,6 +206,46 @@ describe("a member read of a scope that holds more than its closure", () => {
     }
     expect(await readMembers([farOfMore], anyBlobs)).toHaveLength(1);
     expect(await readMembers([farOfMore, apart], anyBlobs)).toHaveLength(2);
+  });
+
+  it("is given with a scope that gives the input and not what its own scope held beside, while what the query gives holds the members and what they reach alone", async () => {
+    const farOfMore = await readFarOfMore();
+    const [member] = await readMembers([farOfMore], inputOf(objectType));
+    assert(member !== undefined);
+    expect(await member.scope.get(apart.link)).toBeUndefined();
+    const selected = new MemoryReads(await readInput([farOfMore, apart])).bind(selectingFar);
+    const [row] = await readRoots(selected);
+    assert(row !== undefined);
+    expect((await row.scope.get(apart.link))?.link).toBe(apart.link);
+    expect(await selected.get(apart.link)).toBeUndefined();
+  });
+});
+
+describe("the members that one read of a query gives", () => {
+  const input = [far, near, apart];
+
+  it("are objects of one scope where the query reads its input as objects", async () => {
+    const members = await readMembers(input, inputOf(objectType));
+    expect(members).toHaveLength(3);
+    expect(new Set(members.map(({ scope }) => scope)).size).toBe(1);
+  });
+
+  it("can each read every other member, including rows made by the query", async () => {
+    for (const query of [
+      anyBlobs,
+      anyBlobs.linkRows(),
+      anyBlobs.linkRows().rowsOfFunction(linkedOfLinkRow),
+      pointers.orderedBy(ascending("to")),
+      pointers.rowsJoinedAtClosureOf("to"),
+    ]) {
+      const members = (await readMembers(input, query, functions)).filter((member) => member instanceof TaggedObject);
+      expect(members.length).toBeGreaterThan(1);
+      for (const member of members)
+        for (const other of members) {
+          const otherRead = await readObject(other.link, member.scope);
+          expect((await otherRead.scope.get(member.link))?.link).toBe(member.link);
+        }
+    }
   });
 });
 

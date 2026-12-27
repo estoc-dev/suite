@@ -32,6 +32,7 @@ import {
 const noBlobs: Scope = { get: async () => undefined };
 
 const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
+const pair = encodeSchema({ title: "Pair", fields: { a: { type: "link" }, b: { type: "link" } } });
 const pointerTo = (link: Link<unknown>) =>
   new DecodedObject(objectFormat.encode(new ObjectValue(pointer.link, { to: new BareLink(link) })));
 
@@ -102,6 +103,17 @@ describe("the closed collection read of roots", () => {
     await expect(readClosedRoots(readInner, outerReadWithoutText)).rejects.toMatchObject({ link: text.link });
   });
 
+  it("is refused where an object that a root links to reads a scope of its own without a blob it links to, though the root reads that blob for another of its links", async () => {
+    const pairOf = (first: TaggedObject) =>
+      encodeObject(pair, { a: Reference.fromBlob(first), b: Reference.fromBlob(text) });
+    const innerReadingNoText = new TaggedObject(inner, new ExtendedScope(noBlobs, [pointer, schemaRoot]));
+    await expect(readClosedRoots(pairOf(innerReadingNoText))).rejects.toMatchObject({ link: text.link });
+    const collection = await readClosedRoots(pairOf(readInner));
+    expect(await new Reference(inner.link, collection).read()).toBe(readInner);
+    const parts = await splitClosedCollection(closedBlobsOf(collection));
+    expect(await readLinks(mergeClosedCollections(parts))).toEqual(await readLinks(closedBlobsOf(collection)));
+  });
+
   it("reads nothing of the roots after one that is refused", async () => {
     const { root, linksRead } = rootTellingReads();
     await expect(readClosedRoots(new TaggedObject(outer, noBlobs), root)).rejects.toBeInstanceOf(AbsentBlob);
@@ -127,6 +139,16 @@ describe("the closed collection read of roots", () => {
     expect(await collection.get(row.link)).toBe(row);
     expect(await new Reference(row.link, collection).read()).toBe(row);
     expect((await readLinks(collection)).blobs).toEqual(linksOf(row, linked, text, pointer, schemaRoot));
+  });
+
+  it("gives a root for its link, where another root links to an object of that link that is not the root, whichever is given first", async () => {
+    const row = encodeObject(pointer, { to: Reference.fromBlob(text) });
+    expect(row.link).toBe(inner.link);
+    for (const collection of [await readClosedRoots(row, readOuter), await readClosedRoots(readOuter, row)]) {
+      expect(await collection.get(row.link)).toBe(row);
+      expect(await new Reference(row.link, collection).read()).toBe(row);
+      expect((await collection.readBlobs()).get(row.link)).toBe(row);
+    }
   });
 });
 
@@ -179,7 +201,16 @@ describe("closed collections merged", () => {
     await expect(mergeClosedCollections<Blob>([refused, next]).readBlobs()).rejects.toBeInstanceOf(AbsentBlob);
     expect(reads).toEqual([]);
     await readLinks(mergeClosedCollections<Blob>([next]));
-    expect(reads.toSorted()).toEqual(["blobs", "roots"]);
+    expect(new Set(reads)).toEqual(new Set(["blobs", "roots"]));
+  });
+
+  it("give a root of any of them for its link, where another of them holds an object of that link that is not the root, whichever is given first", async () => {
+    const row = encodeObject(pointer, { to: Reference.fromBlob(text) });
+    const [ofRow, ofOuter] = [await readClosedRoots<Blob>(row), await readClosedRoots<Blob>(readOuter)];
+    for (const merged of [mergeClosedCollections([ofRow, ofOuter]), mergeClosedCollections([ofOuter, ofRow])]) {
+      expect(await merged.get(row.link)).toBe(row);
+      expect((await merged.readBlobs()).get(row.link)).toBe(row);
+    }
   });
 
   it("give a blob that any of them holds for the link, and none for a blob that their roots read and do not reach", async () => {

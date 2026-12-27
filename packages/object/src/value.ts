@@ -101,6 +101,19 @@ export function* linksIn(value: Value): Generator<Link<unknown>> {
   for (const { link } of collectLinks(value)) yield link;
 }
 
-export function* collectScopes(value: Value): Generator<Scope> {
-  for (const link of collectLinks(value)) if (link instanceof Reference) yield link.scope;
+/**
+ * why: a link is read of the references to it, and not of the scopes of all the references, as the scope of a
+ * reference to another link may give for it an object that reads less than the one a reference to it reads.
+ */
+export function scopeOfReferencesIn(value: Value): Scope {
+  const references = Array.from(collectLinks(value)).filter((link) => link instanceof Reference);
+  return {
+    async get(link) {
+      for (const reference of references) {
+        const blob = reference.link === link ? await resolveBlob(link, reference.scope) : undefined;
+        if (blob !== undefined) return blob;
+      }
+      return undefined;
+    },
+  };
 }

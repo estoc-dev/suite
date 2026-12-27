@@ -5,7 +5,7 @@ import { describeProblems, type Problem } from "./problem.ts";
 import type { DataOf, Schema, SchemaObject } from "./schema.ts";
 import { joinedScope } from "./scope.ts";
 import { refusalOfObjectBytes, scopeHolding, TaggedObject } from "./tagged-object.ts";
-import { collectScopes, ObjectValue, type Reference, type ValueMap } from "./value.ts";
+import { ObjectValue, type Reference, scopeOfReferencesIn, type ValueMap } from "./value.ts";
 import { UnreadableData } from "./value-encoding.ts";
 
 export function fieldsWrittenTo(schema: Schema, object: TaggedObject): ValueMap {
@@ -83,7 +83,7 @@ export class DataObject<S extends SchemaObject = SchemaObject> extends TaggedObj
 
 export function encodeObject<S extends SchemaObject>(schema: S, data: NoInfer<DataOf<S>>): DataObject<S> {
   const bytes = objectFormat.encode(new ObjectValue(schema.link, data));
-  return new DataObject(new TaggedObject(new DecodedObject(bytes), joinedScope(...collectScopes(data))), schema);
+  return new DataObject(new TaggedObject(new DecodedObject(bytes), scopeOfReferencesIn(data)), schema);
 }
 
 export async function readObject(reference: Reference<unknown>): Promise<TaggedObject> {

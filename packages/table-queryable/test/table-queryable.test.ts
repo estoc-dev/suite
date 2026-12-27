@@ -3,15 +3,17 @@ import { MemoryQueryable, MemoryReads } from "@estoc/memory-queryable";
 import {
   type Blob,
   Closure,
-  type DataObject,
+  DataObject,
   type DataOf,
   decodeBlob,
+  ExtendedScope,
   encodeObject,
   type Link,
   objectFitting,
   Reference,
   type SchemaObject,
   schemaRoot,
+  TaggedObject,
 } from "@estoc/object";
 import {
   ascending,
@@ -796,6 +798,28 @@ describe("a table queryable that reads a query of a closed collection", () => {
     expect(await reads.bind(given).readRootCount()).toBe(1);
     expect(tablesKeptOn(store)).toEqual([]);
     expect(runOn(store.connection, sql`SELECT name FROM temp.sqlite_schema WHERE type = 'table'`)).toEqual([]);
+  });
+
+  it("reads, as rows read in memory do, rows joined with what the row on the right reads, where the row on the left reads a scope that gives another object for the link of that row", async () => {
+    const there = decodeBlob(new TextEncoder().encode("there"));
+    const [left, right] = [cardOf({ name: "left" }), cardOf({ name: "right", to: Reference.fromBlob(there) })];
+    const rightReadingNothing = new TaggedObject(right, { get: async () => undefined });
+    const leftGivingMore = new DataObject(
+      new TaggedObject(left, new ExtendedScope(left.scope, [rightReadingNothing])),
+      card,
+    );
+    const input = await readClosedCollection(new Collection<Blob>([leftGivingMore, right]));
+    const rows = inputOf(blobType).rowsOf(card);
+    const joined = rows
+      .rowsWhere("name", "left")
+      .rowsJoinedWhere(rows.rowsWhere("name", "right"), (sides) => [sides.same("at", "at")]);
+    const linksReadBy = async (reads: { bind: MemoryReads["bind"] }) =>
+      Array.from(await reads.bind(joined).readBlobs(), ({ link }) => link).sort();
+    const linksReadInMemory = await linksReadBy(new MemoryReads(input));
+    expect(linksReadInMemory).toContain(there.link);
+    expect(await linksReadBy(new TableQueryable(newStore(), memoryDatabase()).readsOf(input))).toEqual(
+      linksReadInMemory,
+    );
   });
 });
 

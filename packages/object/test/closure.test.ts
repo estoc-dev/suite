@@ -69,6 +69,33 @@ describe("the closure of an object", () => {
     await expect(reading).rejects.toMatchObject({ link: text.link, linkingObject: inner.link });
   });
 
+  describe("of an object that links to one that reads a scope of its own without a blob it links to", () => {
+    const innerReadingNoText = new TaggedObject(inner, scopeOf(pointer, schemaRoot));
+
+    it("is refused where the object reads that blob for another of its links", async () => {
+      const reading = Closure.readFrom(
+        encodeObject(pair, { a: Reference.fromBlob(innerReadingNoText), b: Reference.fromBlob(text) }),
+      );
+      await expect(reading).rejects.toMatchObject({ link: text.link, linkingObject: inner.link });
+    });
+
+    it.each([
+      ["first", (whole: Blob, lacking: Blob) => ({ a: Reference.fromBlob(whole), b: Reference.fromBlob(lacking) })],
+      ["last", (whole: Blob, lacking: Blob) => ({ a: Reference.fromBlob(lacking), b: Reference.fromBlob(whole) })],
+    ])(
+      "is refused where another object, linked %s, links to an object of the same link that reads the blob",
+      async (_, dataOf) => {
+        const holdingWhole = encodeObject(pointer, { to: Reference.fromBlob(new TaggedObject(inner, scope)) });
+        const holdingLacking = encodeObject(pair, {
+          a: Reference.fromBlob(innerReadingNoText),
+          b: Reference.fromBlob(pointer),
+        });
+        const reading = Closure.readFrom(encodeObject(pair, dataOf(holdingWhole, holdingLacking)));
+        await expect(reading).rejects.toMatchObject({ link: text.link, linkingObject: inner.link });
+      },
+    );
+  });
+
   it("requires more than its public members to satisfy the compiler", () => {
     expectTypeOf<Pick<Closure, keyof Closure>>().not.toExtend<Closure>();
   });

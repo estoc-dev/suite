@@ -330,6 +330,17 @@ describe("what an object links to", () => {
     expect(await captioned.readLinkedBlob(text.link)).toBe(text);
   });
 
+  it("is what the reference of the field that links to it reads, where the scope of an earlier field gives another object for the link", async () => {
+    const innerReadingNothing = readingNothing(inner);
+    const holdingBoth = encodeObject(pair, {
+      a: new Reference(photo.link, scopeOf(photo, innerReadingNothing)),
+      b: Reference.fromBlob(inner),
+    });
+    expect(await holdingBoth.readLinkedBlob(inner.link)).toBe(inner);
+    expect(await holdingBoth.data.b.read()).toBe(inner);
+    expect(await holdingBoth.data.a.read()).toBe(photo);
+  });
+
   it.each([
     ["first", (atHand: Blob, ofScope: Blob) => ({ a: Reference.fromBlob(atHand), b: Reference.fromBlob(ofScope) })],
     ["last", (atHand: Blob, ofScope: Blob) => ({ a: Reference.fromBlob(ofScope), b: Reference.fromBlob(atHand) })],
@@ -427,7 +438,7 @@ describe("what a reference reads", () => {
     expect(await outer.data.to.read()).toBe(inner);
   });
 
-  it("is what the scope it is given holds, read of that scope in turn", async () => {
+  it("is the object read of the scope it is given, where that scope gives the bytes of an object", async () => {
     const scope = scopeOf(decodeBlob(inner.bytes), left, right, pair, schemaRoot);
     const innerRead = await new Reference(inner.link, scope).read();
     assert.instanceOf(innerRead, TaggedObject);
@@ -500,7 +511,7 @@ describe("the links read of the data of an object", () => {
 
   it("read what the object was read of, where the object is read of a scope", async () => {
     const outerRead = new DataObject(
-      new TaggedObject(new DecodedObject(outer.bytes), scopeOf(inner, photo, pointer, schemaRoot)),
+      new TaggedObject(new DecodedObject(outer.bytes), scopeOf(decodeBlob(inner.bytes), photo, pointer, schemaRoot)),
       pointer,
     );
     const written = encodeObject(pointer, { to: outerRead.data.to });

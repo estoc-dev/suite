@@ -22,10 +22,10 @@ export class AbsentLinkedBlob extends AbsentBlob {
 
 type BlobLookup = (link: Link<unknown>) => Promise<Blob | undefined>;
 
-const blobsByLink = (blobs: Iterable<Blob>): ReadonlyMap<Link<unknown>, Blob> =>
+const indexBlobs = (blobs: Iterable<Blob>): ReadonlyMap<Link<unknown>, Blob> =>
   new Map(Array.from(blobs, (blob) => [blob.link, blob]));
 
-function* linksLeadingOutOf(
+function* collectOutgoingLinks(
   blobs: ReadonlyMap<Link<unknown>, Blob>,
 ): Generator<readonly [object: DecodedObject, targetLink: Link<unknown>]> {
   for (const blob of blobs.values())
@@ -55,9 +55,9 @@ export class Scope {
    * links to.
    */
   async readExtended(blobs: Iterable<Blob>): Promise<Scope> {
-    const upperBlobs = blobsByLink(blobs);
+    const upperBlobs = indexBlobs(blobs);
     await Promise.all(
-      Array.from(linksLeadingOutOf(upperBlobs), async ([object, targetLink]) => {
+      Array.from(collectOutgoingLinks(upperBlobs), async ([object, targetLink]) => {
         if ((await this.get(targetLink)) === undefined) throw new AbsentLinkedBlob(object.link, targetLink);
       }),
     );
@@ -70,7 +70,7 @@ export const emptyScope = new Scope(async () => undefined);
 /** must: an object among `blobs` links only to blobs that are among `blobs` or that `scope` gives. */
 export class ExtendedScope extends Scope {
   constructor(scope: Scope, blobs: Iterable<Blob>) {
-    const upperBlobs = blobsByLink(blobs);
+    const upperBlobs = indexBlobs(blobs);
     super(async (link) => upperBlobs.get(link) ?? scope.get(link));
   }
 }

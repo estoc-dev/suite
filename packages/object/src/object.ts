@@ -81,6 +81,7 @@ export class DataObject<S extends SchemaObject = SchemaObject> extends TaggedObj
   }
 }
 
+/** must: the scope of each reference in `data` gives the blob at the link of that reference. */
 export function encodeObject<S extends SchemaObject>(schema: S, data: NoInfer<DataOf<S>>): DataObject<S> {
   const bytes = objectFormat.encode(new ObjectValue(schema.link, data));
   // why: joined from the last reference, so that the scope of an earlier reference is asked ahead of a later one.

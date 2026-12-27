@@ -25,8 +25,8 @@ export class TaggedObject extends DecodedObject {
   }
 }
 
-// why: a scope gives blobs, so an object that it gives with a scope of its own is read of this scope all the same,
-// which gives what the object links to.
+// why: an object that the scope gives with a scope of its own is tagged again, as what is read from it next would
+// otherwise be read of that scope, and not of the one that was asked.
 function taggedBlob(blob: Blob, scope: Scope): Blob {
   return blob instanceof DecodedObject ? new TaggedObject(blob, scope) : blob;
 }

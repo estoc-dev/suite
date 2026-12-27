@@ -103,8 +103,9 @@ describe("a scope read extended with blobs", () => {
 
 describe("a scope extended with blobs", () => {
   it("gives each of the blobs for its link, and does not ask the scope for it", async () => {
-    const scope = new ExtendedScope(new ExtendedScope(emptyScope, [sameBytes]), [blob]);
-    expect(await scope.get(blob.link)).toBe(blob);
+    const { scope: lowerScope, linksRead } = scopeTellingReads([sameBytes]);
+    expect(await new ExtendedScope(lowerScope, [blob]).get(blob.link)).toBe(blob);
+    expect(linksRead).toEqual([]);
   });
 
   it("gives what the scope gives for a link of none of the blobs, and none where the scope gives none", async () => {

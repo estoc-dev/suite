@@ -14,6 +14,7 @@ import {
   Reference,
   Scope,
   schemaRoot,
+  scopeHolding,
   TaggedObject,
 } from "@estoc/object";
 import {
@@ -573,8 +574,13 @@ describe("the rows read of members", () => {
   });
 
   it("are given by a function with the closure it was given, whatever its references read, so they are members that another query reads", async () => {
+    const linksRead: Link<unknown>[] = [];
     const linkedToItself = new NamedFunction(crypto.randomUUID(), "linked to itself", linked, function* (object) {
-      yield { to: new Reference<unknown>(object.link, emptyScope) };
+      const scopeTellingReads = new Scope(async (link) => {
+        linksRead.push(link);
+        return scopeHolding(object).get(link);
+      });
+      yield { to: new Reference<unknown>(object.link, scopeTellingReads) };
     });
     const given = pointers.rowsOfFunction(linkedToItself);
     const rows = await readMembers(input, given, new FunctionTable([linkedToItself]));
@@ -582,6 +588,7 @@ describe("the rows read of members", () => {
     expect(sortedLinksOf(await readMembers(rows, anyBlobs.closure()))).toEqual(
       sortedLinksOf([linkedTo(near), linked, near, plain, pointer, schemaRoot]),
     );
+    expect(linksRead).toEqual([]);
   });
 
   it("are not read of a member that is not of the type its input is read as", async () => {

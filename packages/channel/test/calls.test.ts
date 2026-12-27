@@ -484,10 +484,11 @@ describe("the ends of a channel that are given the blobs that both hold", () => 
     );
   });
 
-  it("are done with a call that leaves out two blobs only once both are read, though the reading of one has failed, and do not answer it", async () => {
+  it("are done with a call that links to two blobs it leaves out only once both are read, though the reading of one has failed, and do not answer it", async () => {
     const [near, far] = channelEnds();
+    const sharedBlobs = sharedBlobsOf(pair, pairSchema, echoCall.parameters, schemaRoot);
     const isLaterReadBegun = Promise.withResolvers<void>();
-    const laterRead = Promise.withResolvers<Blob | undefined>();
+    const laterRead = Promise.withResolvers<void>();
     let isAnswered = false;
     let isDone = false;
     const service = answerCalls(
@@ -499,24 +500,27 @@ describe("the ends of a channel that are given the blobs that both hold", () => 
         }),
       ],
       {
-        scope: new Scope((link) => {
-          if (link === pair.link) return Promise.reject(new Error("the blob cannot be read"));
-          isLaterReadBegun.resolve();
-          return laterRead.promise;
+        scope: new Scope(async (link) => {
+          if (link === pair.link) throw new Error("the blob cannot be read");
+          if (link === echoCall.parameters.link) {
+            isLaterReadBegun.resolve();
+            await laterRead.promise;
+          }
+          return sharedBlobs.scope.get(link);
         }),
         isKnownToHold: () => false,
       },
     ).then(() => {
       isDone = true;
     });
-    const caller = new Caller(near, sharedBlobsOf(pair, echoCall.parameters));
+    const caller = new Caller(near, sharedBlobs);
     const call = expect(caller.call(echoCall, { object: Reference.fromBlob(pair) })).rejects.toThrow(
       "the channel closed before the reply",
     );
     await isLaterReadBegun.promise;
     await setImmediate();
     expect(isDone).toBe(false);
-    laterRead.resolve(echoCall.parameters);
+    laterRead.resolve();
     await service;
     await call;
     expect(isAnswered).toBe(false);

@@ -343,6 +343,26 @@ describe("the agents of an identity", () => {
     expect(() => new Identity(object, undefined, root, agents)).toThrow(/links to other agents than it is given/);
   });
 
+  it("are read with none of them left unfinished once the reading of one has failed", async () => {
+    const signedIdentity = await publish(signer(ed25519), { agents: [key(ed25519, 2), key(ed25519, 3)], at: 0 });
+    const closure = new ExtendedScope(emptyScope, await readClosureBlobs(signedIdentity.object));
+    const agentLinks = new Set<Link<unknown>>(signedIdentity.identity.agents.map(({ link }) => link));
+    let hasFailed = false;
+    let unfinishedReadCount = 0;
+    const scope = new Scope(async (link) => {
+      if (!agentLinks.has(link)) return closure.get(link);
+      if (!hasFailed) {
+        hasFailed = true;
+        throw new Error("the store failed to read");
+      }
+      unfinishedReadCount += 1;
+      return new Promise<never>(() => {});
+    });
+    const object = new TaggedObject(new DecodedObject(signedIdentity.object.bytes), scope);
+    await expect(signedIdentities.read(object)).rejects.toThrow("the store failed to read");
+    expect(unfinishedReadCount).toBe(0);
+  });
+
   it("can be none", async () => {
     const signedIdentity = await publish(signer(ed25519), { agents: [], at: 0 });
     const read = await signedIdentities.read(await readFromClosureOf(signedIdentity.object));

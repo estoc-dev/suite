@@ -34,8 +34,8 @@ export const note = encodeObject(noteSchema, { text: "with an image", image: Ref
 
 export const noteBlobs: readonly Blob[] = [schemaRoot, noteSchema, image, note];
 
-export const emptyQueryable = () =>
-  new TableQueryable(newRecordStore(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
+export const emptyQueryable = (backend = new BlobsBackend(nodeMemoryDatabase())) =>
+  new TableQueryable(newRecordStore(backend), nodeMemoryDatabase());
 
 export async function queryableOfNote(backend = new BlobsBackend(nodeMemoryDatabase())): Promise<Queryable> {
   const queryable = new TableQueryable(newRecordStore(backend), nodeMemoryDatabase());
@@ -61,6 +61,37 @@ export function backendWithFailingRevisions(): {
     mendRevisions() {
       isFailing = false;
     },
+  };
+}
+
+/**
+ * why: of the reads of the links that it is told, the first fails and each other does not end, so that a read
+ * begun with the one that fails is still unfinished whenever it is counted.
+ */
+export function backendFailingFirstRead(): {
+  backend: BlobsBackend;
+  failFirstReadAmong(links: Iterable<Link<unknown>>): void;
+  unfinishedReadCount(): number;
+} {
+  let failingLinks: ReadonlySet<Link<unknown>> = new Set();
+  let hasFailed = false;
+  let unfinishedReadCount = 0;
+  return {
+    backend: new (class extends BlobsBackend {
+      override async get(link: Link<unknown>) {
+        if (!failingLinks.has(link)) return super.get(link);
+        if (!hasFailed) {
+          hasFailed = true;
+          throw new Error("the store failed to read");
+        }
+        unfinishedReadCount += 1;
+        return new Promise<never>(() => {});
+      }
+    })(nodeMemoryDatabase()),
+    failFirstReadAmong(links) {
+      failingLinks = new Set(links);
+    },
+    unfinishedReadCount: () => unfinishedReadCount,
   };
 }
 

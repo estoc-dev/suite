@@ -83,10 +83,13 @@ describe("a scope read extended with blobs", () => {
   });
 
   it("is refused only once each blob that the scope is asked for is read, though the reading of one has failed", async () => {
-    const laterRead = Promise.withResolvers<Blob | undefined>();
-    const scope = new Scope((link) =>
-      link === inner.link ? Promise.reject(new Error("the blob cannot be read")) : laterRead.promise,
-    );
+    const lower = await emptyScope.readExtended([inner, blob, pointer, schemaRoot]);
+    const laterRead = Promise.withResolvers<void>();
+    const scope = new Scope(async (link) => {
+      if (link === inner.link) throw new Error("the blob cannot be read");
+      if (link === pointer.link) await laterRead.promise;
+      return lower.get(link);
+    });
     let isOver = false;
     const reading = scope.readExtended([outer]).finally(() => {
       isOver = true;
@@ -94,7 +97,7 @@ describe("a scope read extended with blobs", () => {
     const refusal = expect(reading).rejects.toThrow("the blob cannot be read");
     await new Promise((resolve) => setTimeout(resolve));
     expect(isOver).toBe(false);
-    laterRead.resolve(pointer);
+    laterRead.resolve();
     await refusal;
   });
 

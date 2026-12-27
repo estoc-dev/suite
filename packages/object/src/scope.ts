@@ -56,7 +56,7 @@ export class Scope {
    */
   async readExtended(blobs: Iterable<Blob>): Promise<Scope> {
     const upperBlobs = indexBlobs(blobs);
-    // why: every lookup is waited for, and not only the first that fails, so that none goes on once this is over.
+    // why: what holds the blobs may be released as soon as this is over, as it is when a lookup fails.
     const lookups = await Promise.allSettled(
       Array.from(collectOutgoingLinks(upperBlobs), async ([object, targetLink]) => {
         if ((await this.get(targetLink)) === undefined) throw new AbsentLinkedBlob(object.link, targetLink);

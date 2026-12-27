@@ -87,6 +87,7 @@ export class Identities {
 
   async read(object: DataObject<typeof identitySchema>, prior: SignedIdentity | undefined): Promise<Identity> {
     const read = async (key: Reference<unknown>) => this.#keys.read(await readObject(key));
-    return new Identity(object, prior, await read(object.data.root), await Promise.all(object.data.agents.map(read)));
+    // why: one at a time, so that no key is still read once the reading of another has failed.
+    return new Identity(object, prior, await read(object.data.root), await Array.fromAsync(object.data.agents, read));
   }
 }

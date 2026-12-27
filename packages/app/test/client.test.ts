@@ -63,6 +63,7 @@ import {
 } from "../src/index.ts";
 import {
   appListing,
+  backendFailingFirstRead,
   channelEnds,
   clientOf,
   emptyQueryable,
@@ -773,6 +774,22 @@ describe("a client of a runtime that is given the list of an index", () => {
 });
 
 describe("a runtime", () => {
+  it("is done with a channel on which a call for two blobs failed at the read of one with no read of the other left unfinished", async () => {
+    const { backend, failFirstReadAmong, unfinishedReadCount } = backendFailingFirstRead();
+    const queryable = await queryableOfNote(backend);
+    const [near, far] = channelEnds();
+    const service = new Runtime(queryable, appListing()).serve(far);
+    const client = new Client(near);
+    failFirstReadAmong([note.link, image.link]);
+
+    await expect(Promise.all([client.get(note.link), client.get(image.link)])).rejects.toThrow(
+      "the store failed to read",
+    );
+    near.close();
+    await service;
+    expect(unfinishedReadCount()).toBe(0);
+  });
+
   it("is not made with two lists of one name", async () => {
     const texts = statements
       .rowsOf(noteSchema)

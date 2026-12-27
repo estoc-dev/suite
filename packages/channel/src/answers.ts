@@ -60,9 +60,8 @@ function answerEach(channel: Channel, sharedBlobs: SharedBlobs, writeResult: Wri
         const pendingAnswer = decodeMessage(message, callSchema, sharedBlobs)
           .then(
             async (call) => channel.send(await replyTo(call, writeResult, sharedBlobs)),
-            // why: the id of a call is read only over a scope that gives its closure, so a message that is
-            // not read as a call, as one that leaves out a blob of its closure is not, names no call here
-            // to answer with why. The channel is closed.
+            // why: the id of a call is read only over a scope that gives its closure, so a message that
+            // leaves out a blob of it names no call here to answer with why.
             () => channel.close(),
           )
           .finally(() => unfinishedCalls.delete(pendingAnswer));

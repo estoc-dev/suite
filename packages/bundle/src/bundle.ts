@@ -5,7 +5,6 @@ import {
   type CborValue,
   DecodedObject,
   decodeBlob,
-  ExtendedScope,
   type Link,
   objectFormat,
   type Scope,
@@ -23,8 +22,23 @@ export class Bundle {
     this.blobs = [...indexBlobs(this.root, items.slice(1).map(parseBlob)).values()];
   }
 
-  rootOver(scope: Scope): TaggedObject {
-    return new TaggedObject(this.root, new ExtendedScope(scope, this.blobs));
+  /**
+   * why: a blob that the root does not reach among the blobs of the bundle is left out of the scope, since such a
+   * blob may link to one that nothing gives, and the root reads its closure without it.
+   */
+  async readRootOver(scope: Scope): Promise<TaggedObject> {
+    const blobsByLink = new Map(this.blobs.map((blob) => [blob.link, blob]));
+    const reachedBlobs = new Map<Link<unknown>, Blob>([[this.root.link, this.root]]);
+    const pendingObjects = [this.root];
+    for (let object = pendingObjects.pop(); object !== undefined; object = pendingObjects.pop()) {
+      for (const link of object.links) {
+        const blob = blobsByLink.get(link);
+        if (blob === undefined || reachedBlobs.has(link)) continue;
+        reachedBlobs.set(link, blob);
+        if (blob instanceof DecodedObject) pendingObjects.push(blob);
+      }
+    }
+    return new TaggedObject(this.root, await scope.readExtended(reachedBlobs.values()));
   }
 }
 

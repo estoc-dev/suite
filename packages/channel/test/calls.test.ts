@@ -73,6 +73,9 @@ function encodeMessage<F extends SchemaObject>(schema: F, data: NoInfer<DataOf<F
   return encodeBundle(object.link, [object, ...attachments]);
 }
 
+const encodedUnder = (schema: SchemaObject, data: ValueMap) =>
+  new DecodedObject(objectFormat.encode(new ObjectValue(schema.link, data)));
+
 describe("a caller", () => {
   it("is given what the far end answers its call with", async () => {
     const [near, far] = channelEnds();
@@ -149,6 +152,20 @@ describe("a caller", () => {
     await expect(caller.call(halfCall, { dividend: 4 })).rejects.toThrow("the channel is closed");
   });
 
+  it("closes a channel that brings a reply without a blob that its result links to, and gives no result", async () => {
+    const [near, far] = channelEnds();
+    const result = encodeObject(reversalCall.result, {
+      reversedBlob: Reference.fromBlob(decodeBlob(Uint8Array.of(3, 2, 1))),
+    });
+    const reply = encodedUnder(replySchema, { id: 1, result: new BareLink(result.link) });
+    const isFarClosed = new Promise<void>((resolve) =>
+      far.receive(() => far.send(encodeBundle(reply.link, [reply, result, reversalCall.result])), resolve),
+    );
+    const call = new Caller(near).call(reversalCall, { blob: Reference.fromBlob(decodeBlob(Uint8Array.of(1, 2, 3))) });
+    await expect(call).rejects.toThrow("the channel closed before the reply");
+    await isFarClosed;
+  });
+
   it.each([
     ["its own end", 0],
     ["the far end", 1],
@@ -205,38 +222,66 @@ describe("a caller", () => {
 });
 
 describe("answerCalls", () => {
-  const encodedUnder = (schema: SchemaObject, data: ValueMap) =>
-    new DecodedObject(objectFormat.encode(new ObjectValue(schema.link, data)));
+  const callWith = (parameters: Blob, attachments: readonly Blob[]) => {
+    const call = encodedUnder(callSchema, { id: 7, parameters: new BareLink(parameters.link) });
+    return encodeBundle(call.link, [call, ...attachments]);
+  };
 
   async function replyTo(parameters: Blob, attachments: readonly Blob[]) {
     const [near, far] = channelEnds();
     answerCalls(far, [halfAnswer]);
     return new Promise<ValueMap>((resolve) => {
       near.receive(
-        (message) => resolve(decodeMessage(message, replySchema, noSharedBlobs).data),
+        (message) => void decodeMessage(message, replySchema, noSharedBlobs).then(({ data }) => resolve(data)),
         () => {},
       );
-      const call = encodedUnder(callSchema, { id: 7, parameters: new BareLink(parameters.link) });
-      near.send(encodeBundle(call.link, [call, ...attachments]));
+      near.send(callWith(parameters, attachments));
     });
   }
 
-  it.each<[string, Blob, string]>([
+  it.each<[string, Blob, readonly Blob[], string]>([
     [
       "of a kind it has no answer to",
       encodedUnder(pauseCall.parameters, {}),
+      [pauseCall.parameters],
       `no call takes parameters written to ${pauseCall.parameters.link}`,
     ],
-    ["whose parameters are not an object", decodeBlob(Uint8Array.of(1)), "not an object"],
-    ["whose parameters do not fit it", encodedUnder(halfCall.parameters, {}), '["dividend"]: left out'],
-    ["whose result cannot be written", encodedUnder(halfCall.parameters, { dividend: 3 }), "a number is an integer"],
-  ])("answers a call %s with why it failed", async (_, parameters, reason) => {
-    expect(await replyTo(parameters, [parameters])).toEqual({ id: 7, error: expect.stringContaining(reason) });
+    ["whose parameters are not an object", decodeBlob(Uint8Array.of(1)), [], "not an object"],
+    [
+      "whose parameters do not fit it",
+      encodedUnder(halfCall.parameters, {}),
+      [halfCall.parameters],
+      '["dividend"]: left out',
+    ],
+    [
+      "whose result cannot be written",
+      encodedUnder(halfCall.parameters, { dividend: 3 }),
+      [halfCall.parameters],
+      "a number is an integer",
+    ],
+  ])("answers a call %s with why it failed", async (_, parameters, schemas, reason) => {
+    expect(await replyTo(parameters, [parameters, ...schemas])).toEqual({
+      id: 7,
+      error: expect.stringContaining(reason),
+    });
   });
 
-  it("answers a call that does not attach its parameters with why it failed", async () => {
-    const parameters = encodedUnder(halfCall.parameters, { dividend: 4 });
-    expect(await replyTo(parameters, [])).toEqual({ id: 7, error: `no blob is given for ${parameters.link}` });
+  it.each<[string, readonly Blob[]]>([
+    ["its parameters", []],
+    ["the schema of its parameters", [encodedUnder(halfCall.parameters, { dividend: 4 })]],
+  ])("closes a channel that brings a call without %s, and does not answer it", async (_, attachments) => {
+    const [near, far] = channelEnds();
+    let isAnswered = false;
+    answerCalls(far, [
+      answerTo(halfCall, async () => {
+        isAnswered = true;
+        return { half: 2 };
+      }),
+    ]);
+    const isClosed = new Promise<void>((resolve) => near.receive(() => {}, resolve));
+    near.send(callWith(encodedUnder(halfCall.parameters, { dividend: 4 }), attachments));
+    await isClosed;
+    expect(isAnswered).toBe(false);
   });
 
   it("refuses two answers to calls whose parameters are written to one schema", () => {
@@ -409,6 +454,33 @@ describe("the ends of a channel that are given the blobs that both hold", () => 
     expect([...(await Closure.readFrom(echoedPair)).blobs.keys()].sort()).toEqual(pairLinks.toSorted());
     expect(attachedLinks(sentCalls[0], pairLinks)).toEqual([]);
     expect(attachedLinks(sentReplies[0], pairLinks)).toEqual([]);
+  });
+
+  it("ask the blobs that both hold, of what a reply leaves out, for the blobs that it links to and not for what those link to", async () => {
+    const [near, far] = channelEnds();
+    const sharedBlobs = sharedBlobsOf(pair, pairSchema, schemaRoot);
+    const askedLinks: Link<unknown>[] = [];
+    answerCalls(far, [echoAnswer], sharedBlobs);
+    const caller = new Caller(near, {
+      ...sharedBlobs,
+      scope: new Scope((link) => {
+        askedLinks.push(link);
+        return sharedBlobs.scope.get(link);
+      }),
+    });
+    const result = await caller.call(echoCall, { object: Reference.fromBlob(pair) });
+    expect(askedLinks).toEqual([pair.link]);
+    expect(new DataObject(await readObject(result.data.object), pairSchema).data).toEqual(pair.data);
+  });
+
+  it("close a channel whose reply leaves out a blob that this end is known to hold and does not give", async () => {
+    const [near, far] = channelEnds();
+    const sharedBlobs = sharedBlobsOf(pair, pairSchema, schemaRoot);
+    answerCalls(far, [echoAnswer], sharedBlobs);
+    const caller = new Caller(near, { scope: emptyScope, isKnownToHold: () => false });
+    await expect(caller.call(echoCall, { object: Reference.fromBlob(pair) })).rejects.toThrow(
+      "the channel closed before the reply",
+    );
   });
 
   it("attach a blob that the other is not known to hold, though it is among the blobs that this end reads", async () => {

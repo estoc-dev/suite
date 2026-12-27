@@ -1,5 +1,6 @@
 import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
 import {
+  AbsentLinkedBlob,
   type Blob,
   Closure,
   DataObject,
@@ -143,7 +144,7 @@ describe("ReceiveBundleTask", () => {
     const { queryable, receive } = sides();
     const missing = utf8("not in the bundle");
     const note = object({ image: Reference.fromBlob(missing) });
-    await expect(receive(bundleOf(note), 1000)).rejects.toThrow(RefusedBatch);
+    await expect(receive(bundleOf(note), 1000)).rejects.toThrow(new AbsentLinkedBlob(note.link, missing.link));
     expect(await statementLinksIn(queryable)).toEqual([]);
     expect(await queryable.store.get(note.link)).toBeUndefined();
   });
@@ -151,7 +152,9 @@ describe("ReceiveBundleTask", () => {
   it("refuses a bundle that leaves out a blob of its root's closure, though the Inbound recorded with it reads that blob", async () => {
     const { queryable, receive } = sides();
     const note = object({ text: "hello" });
-    await expect(receive(bundleOf(note, [anything]), 1000)).rejects.toThrow(RefusedBatch);
+    await expect(receive(bundleOf(note, [anything]), 1000)).rejects.toThrow(
+      new AbsentLinkedBlob(anything.link, schemaRoot.link),
+    );
     expect(await queryable.store.get(note.link)).toBeUndefined();
     expect(await statementLinksIn(queryable)).toEqual([]);
   });

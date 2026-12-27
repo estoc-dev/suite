@@ -55,20 +55,15 @@ function answerEach(channel: Channel, sharedBlobs: SharedBlobs, writeResult: Wri
   return new Promise((resolve) => {
     channel.receive(
       (message) => {
-        let call: DataObject<typeof callSchema>;
-        try {
-          call = decodeMessage(message, callSchema, sharedBlobs);
-        } catch {
-          // why: there is no telling which call a message that is not one would be answered as, so the
-          // channel is closed.
-          channel.close();
-          return;
-        }
-        // why: the answer runs after the call is among the unfinished, so that one that closes the
-        // channel before it first waits is still waited for.
-        const pendingAnswer = Promise.resolve()
-          .then(() => replyTo(call, writeResult, sharedBlobs))
-          .then((reply) => channel.send(reply))
+        // why: the call is among the unfinished before it is read, so that one whose channel closes while
+        // it is read or answered is still waited for.
+        const pendingAnswer = decodeMessage(message, callSchema, sharedBlobs)
+          .then(
+            async (call) => channel.send(await replyTo(call, writeResult, sharedBlobs)),
+            // why: a message that is not read as a call, as one that leaves out a blob of its closure is
+            // not, tells of no call to answer, so the channel is closed.
+            () => channel.close(),
+          )
           .finally(() => unfinishedCalls.delete(pendingAnswer));
         unfinishedCalls.add(pendingAnswer);
       },

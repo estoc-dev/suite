@@ -1,5 +1,14 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { type Blob, Closure, DataObject, encodeObject, Reference, type SchemaObject, schemaRoot } from "@estoc/object";
+import {
+  AbsentLinkedBlob,
+  type Blob,
+  Closure,
+  DataObject,
+  encodeObject,
+  Reference,
+  type SchemaObject,
+  schemaRoot,
+} from "@estoc/object";
 import { ascending, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
@@ -30,7 +39,7 @@ async function recordsOf<F extends SchemaObject>(queryable: Queryable, schema: F
 }
 
 async function receive(queryable: Queryable, file: Uint8Array) {
-  const root = decodeBundle(file).rootOver((await queryable.store.snapshot()).scope);
+  const root = await decodeBundle(file).readRootOver((await queryable.store.snapshot()).scope);
   const receivedStatement = encodeObject(receivedSchema, { bundle: Reference.fromBlob(root) });
   await queryable.store.commit({ roots: [receivedStatement] });
   return receivedStatement;
@@ -76,7 +85,7 @@ describe("a bundle that leaves out a blob in its objects' closures", () => {
     const note = encodeObject(noteSchema, { text: "hi Bob" });
     const reply = replyTo(note, "and hi again");
     const file = encodeBundle(reply.link, [reply, ...schemas]);
-    await expect(receive(bob, file)).rejects.toThrow(`${reply.link} links to ${note.link}`);
+    await expect(receive(bob, file)).rejects.toThrow(new AbsentLinkedBlob(reply.link, note.link));
     expect(await bob.store.get(reply.link)).toBeUndefined();
     expect(await recordsOf(bob, receivedSchema)).toEqual([]);
   });

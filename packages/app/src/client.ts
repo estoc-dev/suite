@@ -11,6 +11,7 @@ import {
   readObject,
   SchemaObject,
   Scope,
+  scopeHolding,
   setOf,
   type TaggedObject,
 } from "@estoc/object";
@@ -63,7 +64,9 @@ export class Client {
     });
     this.scope = new Scope((link) => storeScope.get(link));
     this.#caller = new Caller(channel, {
-      scope: this.scope,
+      // why: the schema of what the call for blobs gives is held here, so that the reply to that call is read
+      // with no blob asked for. A store that holds this schema would otherwise be asked for it without end.
+      scope: this.scope.joinedWith(scopeHolding(blobsCall.result)),
       isKnownToHold: (link) => linksReadOfStore.has(link),
     });
   }

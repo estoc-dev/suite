@@ -1,9 +1,9 @@
 import {
-  AbsentBlob,
+  AbsentLinkedBlob,
   Closure,
   DataObject,
+  DecodedObject,
   decodeBlob,
-  ExtendedScope,
   emptyScope,
   encodeObject,
   Reference,
@@ -30,10 +30,10 @@ describe("a bundle", () => {
     expect(bundle.blobs.map(({ bytes }) => bytes)).toEqual([root, alice, hello, image].map(({ bytes }) => bytes));
   });
 
-  it("gives its root over a scope as one that reads its closure, of the blobs after it and of the scope what they leave out", async () => {
+  it("reads its root over a scope as one that reads its closure, of the blobs after it and of the scope what they leave out", async () => {
     const bundle = decodeBundle(encodeBundle(root.link, [root, hello, image]));
     const leftOut = [alice, card, links, note, schemaRoot];
-    const read = bundle.rootOver(new ExtendedScope(emptyScope, leftOut));
+    const read = await bundle.readRootOver(await emptyScope.readExtended(leftOut));
     expect((await read.readLinkedBlob(image.link)).bytes).toEqual(image.bytes);
     const readNote = await read.readLinkedBlob(hello.link);
     expect(readNote).toBeInstanceOf(TaggedObject);
@@ -44,33 +44,33 @@ describe("a bundle", () => {
     );
   });
 
-  it("gives a root that does not read a blob that neither the blobs after it nor the scope holds", async () => {
+  it("reads no root that links to a blob that neither the blobs after it nor the scope gives", async () => {
     const bundle = decodeBundle(encodeBundle(root.link, [root, hello, image]));
-    const withoutAlice = new ExtendedScope(emptyScope, [card, links, note, schemaRoot]);
-    await expect(bundle.rootOver(withoutAlice).readLinkedBlob(alice.link)).rejects.toThrow(AbsentBlob);
+    const withoutAlice = await emptyScope.readExtended([card, links, note, schemaRoot]);
+    await expect(bundle.readRootOver(withoutAlice)).rejects.toThrow(new AbsentLinkedBlob(root.link, alice.link));
   });
 
-  it("gives a root that reads a blob after it through an object that the scope alone gives", async () => {
+  it("reads no root that reaches, through the blobs after it, an object that links to a blob that nothing gives", async () => {
     const album = encodeObject(links, { links: [Reference.fromBlob(image)] });
     const shelf = encodeObject(links, { links: [Reference.fromBlob(album)] });
-    const bundle = decodeBundle(encodeBundle(shelf.link, [shelf, links, schemaRoot, image]));
-    const read = bundle.rootOver(new ExtendedScope(emptyScope, [album]));
-    const albumRead = await read.readLinkedBlob(album.link);
-    assert.instanceOf(albumRead, TaggedObject);
-    expect((await albumRead.readLinkedBlob(image.link)).bytes).toEqual(image.bytes);
-    expect([...(await Closure.readFrom(read)).blobs.keys()].sort()).toEqual(
-      [shelf, album, image, links, schemaRoot].map(({ link }) => link).sort(),
-    );
+    const bundle = decodeBundle(encodeBundle(shelf.link, [shelf, album, links, schemaRoot]));
+    await expect(bundle.readRootOver(emptyScope)).rejects.toThrow(new AbsentLinkedBlob(album.link, image.link));
   });
 
-  it("lists a blob that its root does not reach, and gives a root whose closure is without it", async () => {
+  it("lists a blob that its root does not reach, and reads a root whose scope is without it", async () => {
     const stray = encodeObject(links, { links: [Reference.fromBlob(image)] });
     const plainRoot = encodeObject(links, { links: [Reference.fromBlob(alice)] });
     const closureBlobs = [plainRoot, alice, card, links, schemaRoot];
     const bundle = decodeBundle(encodeBundle(plainRoot.link, [...closureBlobs, stray]));
     expect(bundle.blobs.map(({ link }) => link)).toContain(stray.link);
-    expect([...(await Closure.readFrom(bundle.rootOver(emptyScope))).blobs.keys()].sort()).toEqual(
+    const read = await bundle.readRootOver(emptyScope);
+    expect([...(await Closure.readFrom(read)).blobs.keys()].sort()).toEqual(
       closureBlobs.map(({ link }) => link).sort(),
+    );
+    expect(await read.scope.get(stray.link)).toBeUndefined();
+    const shelf = encodeObject(links, { links: [Reference.fromBlob(stray)] });
+    await expect(read.scope.readExtended([new DecodedObject(shelf.bytes)])).rejects.toThrow(
+      new AbsentLinkedBlob(shelf.link, stray.link),
     );
   });
 

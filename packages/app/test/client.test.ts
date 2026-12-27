@@ -565,6 +565,12 @@ describe("a client of a runtime", () => {
     await expect(new Client(near).readBlob(note.link)).rejects.toThrow(new AbsentBlob(note.link).message);
   });
 
+  it("reads a blob of a store that holds the schema of what the call for blobs gives", async () => {
+    const queryable = await queryableOfNote();
+    await wrappedStoreOf(queryable.store).commit({ roots: [blobsCall.result] });
+    expect((await clientOf(queryable).readBlob(note.link)).bytes).toEqual(note.bytes);
+  });
+
   it("reads a blob the store holds that is asked for together with one it does not hold", async () => {
     const client = clientOf(await queryableOfNote());
     const absentLink = decodeBlob(new Uint8Array([1])).link;
@@ -573,7 +579,7 @@ describe("a client of a runtime", () => {
   });
 
   it.each([1, 20])(
-    "reads the %i rows of a page that the store holds by one call for the page and one for their blobs",
+    "reads the %i rows of a page that the store holds by one call for the page, one that finds what its reply leaves out and one for their blobs",
     async (noteCount) => {
       const notes = listOf(heldBlobs.rowsOf(noteSchema), "Notes", [descending("text")]);
       const notesByText = Array.from({ length: noteCount }, (_, index) =>
@@ -586,12 +592,12 @@ describe("a client of a runtime", () => {
       new Runtime(queryable, appListing([notes])).serve(far);
       const { rows } = await new Client(channelNoting(near, sentCalls)).snapshotAt(1).page("Notes", 0);
       expect(rows.map(({ link }) => link)).toEqual(notesByText.toReversed().map(({ link }) => link));
-      expect(sentCalls).toHaveLength(2);
+      expect(sentCalls).toHaveLength(3);
     },
   );
 
   it.each(["lists", "actions"] as const)(
-    "fails %s() where the store fails to give what a description links to, and leaves no read of it to fail unhandled",
+    "fails %s() where the store fails to give what the reply leaves out, and leaves no read of it to fail unhandled",
     async (method) => {
       const orderingField = encodeObject(orderingFieldSchema, { field: "text", isDescending: false });
       const target = encodeObject(actionTargetSchema, { field: "image", schema: Reference.fromBlob(noteSchema) });
@@ -622,7 +628,7 @@ describe("a client of a runtime", () => {
       const keep = (reason: unknown) => unhandledRejections.push(reason);
       process.on("unhandledRejection", keep);
       onTestFinished(() => void process.off("unhandledRejection", keep));
-      await expect(new Client(near)[method]()).rejects.toThrow("the store gave no blob");
+      await expect(new Client(near)[method]()).rejects.toThrow("the channel closed before the reply");
       await setImmediate();
       expect(unhandledRejections).toEqual([]);
     },

@@ -1,5 +1,13 @@
 import type { Bundle } from "@estoc/bundle";
-import { Closure, DataObject, encodeObject, type Link, Reference, type TaggedObject } from "@estoc/object";
+import {
+  AbsentLinkedBlob,
+  Closure,
+  DataObject,
+  encodeObject,
+  type Link,
+  Reference,
+  type TaggedObject,
+} from "@estoc/object";
 import { RefusedBatch } from "@estoc/store";
 import type { Tasks } from "@estoc/task";
 import type { Delivery } from "./delivery.ts";
@@ -120,7 +128,7 @@ export class Inbox {
     try {
       return await this.#tasks.run(new ReceiveAtMailboxTask(this.#mailbox, bundle));
     } catch (error) {
-      if (error instanceof RefusedBatch) return undefined;
+      if (error instanceof RefusedBatch || error instanceof AbsentLinkedBlob) return undefined;
       throw error;
     }
   }

@@ -1,9 +1,17 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { ed25519, identityKit, type SignedIdentity, SoftwareSigner } from "@estoc/identity";
-import { type Blob, Closure, DecodedObject, encodeObject, Reference, schemaRoot } from "@estoc/object";
+import {
+  AbsentLinkedBlob,
+  type Blob,
+  Closure,
+  DecodedObject,
+  encodeObject,
+  Reference,
+  schemaRoot,
+} from "@estoc/object";
 import { ascending, FunctionTable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
-import { BlobsBackend, RefusedBatch } from "@estoc/store";
+import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
 import { earliestArrivals } from "@estoc/task";
@@ -217,7 +225,7 @@ describe("an identity version received from elsewhere", () => {
     const later = await publish(root, { prior: await publish(root, { at: 1_000 }), at: 2_000 });
     const queryable = emptyQueryable();
     const received = await bundleOf(later, isSchema);
-    await expect(tasksAt(queryable, 5).run(new ReceiveIdentityVersionTask(received))).rejects.toThrow(RefusedBatch);
+    await expect(tasksAt(queryable, 5).run(new ReceiveIdentityVersionTask(received))).rejects.toThrow(AbsentLinkedBlob);
     expect(await queryable.store.get(later.link)).toBeUndefined();
     expect(await versionsHeldIn(queryable, later)).toEqual([]);
   });

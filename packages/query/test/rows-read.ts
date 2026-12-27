@@ -216,7 +216,7 @@ const holder = schema("Holder", { held: array(link()) });
 const holdUnderRoot = (store: SqliteStore, ...written: readonly TaggedObject[]) =>
   hold(store, encodeObject(holder, { held: written.map((object) => Reference.fromBlob(object)) }));
 
-const linksOf = (rows: readonly RowReference[]) => rows.map(({ link }) => link);
+const linksOf = (rows: Iterable<RowReference>) => Array.from(rows, ({ link }) => link);
 
 async function sortedLinksOfClosures(written: readonly TaggedObject[]) {
   const held = new Set<Link<unknown>>();
@@ -225,7 +225,7 @@ async function sortedLinksOfClosures(written: readonly TaggedObject[]) {
 }
 
 // why: the order rows are read in is no part of what a queryable gives, so what is read is put in one here.
-const sortedLinksOf = (rows: readonly RowReference[]) => linksOf(rows).toSorted();
+const sortedLinksOf = (rows: Iterable<RowReference>) => linksOf(rows).toSorted();
 
 const rowsInOrder = <S extends SchemaObject, N extends keyof DataOf<S> & string>(
   queryable: Queryable,
@@ -929,11 +929,11 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       expect(object.link).toBe(sent.link);
       const reached = await sortedLinksOfClosures([sent]);
       for (const bound of [rows, objects, blobs]) {
-        expect(Array.from(await bound.readBlobs(), ({ link }) => link).toSorted()).toEqual(reached);
+        expect(sortedLinksOf(await bound.readBlobs())).toEqual(reached);
         expect((await bound.get(here.link))?.link).toBe(here.link);
         expect(await bound.get(there.link)).toBeUndefined();
       }
-      expect(Array.from(await blobs.readRoots(), ({ link }) => link).toSorted()).toEqual(reached);
+      expect(sortedLinksOf(await blobs.readRoots())).toEqual(reached);
       expect(await rows.readRootCount()).toBe(1);
       expect(await blobs.readRootCount()).toBe(reached.length);
     });

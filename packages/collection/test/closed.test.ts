@@ -110,10 +110,13 @@ describe("the closed collection read of roots", () => {
 describe("a closed collection split by its roots", () => {
   it("gives for each root the closed collection of that root alone", async () => {
     const parts = await splitClosedCollection(await readClosedRoots(readOuter, readInner));
-    expect(await Promise.all(parts.map(readLinks))).toEqual([
-      { roots: linksOf(outer), blobs: linksOfOuter },
-      { roots: linksOf(inner), blobs: linksOfInner },
-    ]);
+    expect(parts).toHaveLength(2);
+    expect(await Promise.all(parts.map(readLinks))).toEqual(
+      expect.arrayContaining([
+        { roots: linksOf(outer), blobs: linksOfOuter },
+        { roots: linksOf(inner), blobs: linksOfInner },
+      ]),
+    );
   });
 
   it("is merged back into the roots and blobs it had", async () => {

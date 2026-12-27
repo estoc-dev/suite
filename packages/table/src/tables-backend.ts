@@ -19,7 +19,8 @@ import { defineListOrderOn } from "./list-order.ts";
 import { sqlMembersAndMissingBlobs } from "./missing-blobs.ts";
 import { type NodeTable, type StatementReading, tableOf } from "./node-tables.ts";
 import { defineObjectFunctionsOn } from "./object-functions.ts";
-import { type RevisionRange, type RowsNarrowed, Statement } from "./statement.ts";
+import { type RowsNarrowed, Statement } from "./statement.ts";
+import { StoreRevisions } from "./store-revisions.ts";
 
 export interface MembersRead {
   readonly members: readonly Blob[];
@@ -105,7 +106,8 @@ export class TablesBackend {
     );
     const links = blobsRead.filter(({ isMember }) => isMember === 1).map(({ link }) => readLink(link));
     const blobsBesideSnapshot = blobsRead.filter(({ isMember }) => isMember === 0).map(readBlobKept);
-    const scope = new ExtendedScope(snapshot, [...collectSchemas(query), ...blobsBesideSnapshot]);
+    const schemas = collectSchemas(query, this.#revisionsUpTo(snapshot.revision));
+    const scope = new ExtendedScope(snapshot, [...schemas, ...blobsBesideSnapshot]);
     const members: Blob[] = [];
     // why: a query that reads a group tells a member once beside the key of each group that gives it.
     for (const link of new Set(links)) members.push(await new Reference(link, scope).read());
@@ -122,7 +124,11 @@ export class TablesBackend {
   }
 
   #statementReadingNoTable(rows: Query, revision: number): Statement {
-    return new Statement(this.#store, rows, { after: 0, upTo: revision }, this.#functions, () => undefined);
+    return new Statement(rows, this.#revisionsUpTo(revision), this.#functions, () => undefined);
+  }
+
+  #revisionsUpTo(revision: number): StoreRevisions {
+    return new StoreRevisions(this.#store, { after: 0, upTo: revision });
   }
 
   /**
@@ -153,7 +159,7 @@ export class TablesBackend {
     sqlReadingBy: (statement: Statement) => Iterable<Sql>,
   ): Iterable<Sql> {
     for (const each of dependenciesFirst) yield* this.#sqlUpdatingTableOf(each, revision);
-    yield* sqlReadingBy(this.#statementReadingTables(rows, { after: 0, upTo: revision }));
+    yield* sqlReadingBy(this.#statementReadingTables(rows, this.#revisionsUpTo(revision)));
   }
 
   *#sqlReadingClosedSelection(statement: Statement, query: Query): Iterable<Sql> {
@@ -170,23 +176,23 @@ export class TablesBackend {
     const filledRevision = this.#revisionFilledOf(table.definition);
     if (filledRevision !== undefined && filledRevision >= revision) return;
     const statementReading: StatementReading = (rowsRead, after, rowsNarrowed) =>
-      this.#statementReadingTables(rowsRead, { after, upTo: revision }, rowsNarrowed);
+      this.#statementReadingTables(rowsRead, new StoreRevisions(this.#store, { after, upTo: revision }), rowsNarrowed);
     yield* filledRevision === undefined
       ? table.sqlCreating(statementReading)
       : table.sqlUpdating(statementReading, filledRevision);
     yield sqlNotingFilled(table.definition, revision);
   }
 
-  #statementReadingTables(rows: Query, revisions: RevisionRange, rowsNarrowed?: RowsNarrowed): Statement {
+  #statementReadingTables(rows: Query, revisions: StoreRevisions, rowsNarrowed?: RowsNarrowed): Statement {
     const closedSelectionKeptOf = (each: Query) => this.#closedSelectionKeptOf(each, revisions);
-    return new Statement(this.#store, rows, revisions, this.#functions, closedSelectionKeptOf, rowsNarrowed);
+    return new Statement(rows, revisions, this.#functions, closedSelectionKeptOf, rowsNarrowed);
   }
 
-  #closedSelectionKeptOf(rows: Query, revisions: RevisionRange): ClosedSelection | undefined {
+  #closedSelectionKeptOf(rows: Query, revisions: StoreRevisions): ClosedSelection | undefined {
     const table = nodeTableOf(rows);
     if (table === undefined) return undefined;
     const filledRevision = this.#revisionFilledOf(table.definition);
-    return filledRevision === undefined ? undefined : table.closedSelectionIn(revisions, filledRevision, this.#store);
+    return filledRevision === undefined ? undefined : table.closedSelectionIn(revisions, filledRevision);
   }
 
   #revisionFilledOf(definition: Link<unknown>): number | undefined {

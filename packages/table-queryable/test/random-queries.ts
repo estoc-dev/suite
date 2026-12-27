@@ -1,4 +1,4 @@
-import { type Blob, decodeBlob, encodeObject, Reference, type SchemaObject, setOf } from "@estoc/object";
+import { type Blob, decodeBlob, encodeObject, type SchemaObject, setOf } from "@estoc/object";
 import {
   ascending,
   blobType,
@@ -69,7 +69,7 @@ const placesOfObject = new NamedFunction(
   place,
   async function* (object) {
     for (const [at, linked] of [...new Set(object.links)].entries())
-      yield { at, to: Reference.fromBlob(await object.readLinkedBlob(linked)) };
+      yield { at, to: await object.readLinkedBlob(linked) };
   },
 );
 
@@ -79,7 +79,7 @@ const plainBlobOf = (text: string): Blob => decodeBlob(new TextEncoder().encode(
 
 export async function commitRandomRoots(random: Random, store: SqliteStore): Promise<void> {
   const blobs: Blob[] = [plainBlobOf("a"), plainBlobOf("b")];
-  const linked = () => Reference.fromBlob(random.pick(blobs));
+  const linked = () => random.pick(blobs);
   const commitCount = 1 + random.below(2);
   for (let commit = 0; commit < commitCount; commit += 1) {
     const rootCount = 2 + random.below(3);

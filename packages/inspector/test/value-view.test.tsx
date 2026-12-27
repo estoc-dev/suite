@@ -1,4 +1,4 @@
-import { BareLink, decodeBlob, Reference, type Value } from "@estoc/object";
+import { decodeBlob, LinkValue, type Value } from "@estoc/object";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, onTestFinished } from "vitest";
@@ -23,10 +23,8 @@ function viewOf(value: Value): HTMLElement {
 
 describe("the view of a value", () => {
   it.each<[string, Value]>([
-    ["a bare link", new BareLink(photo.link)],
-    ["a reference", Reference.fromBlob(photo)],
-    ["a bare link in an array", [new BareLink(photo.link)]],
-    ["a reference in an array", [Reference.fromBlob(photo)]],
+    ["a link", new LinkValue(photo.link)],
+    ["a link in an array", [new LinkValue(photo.link)]],
   ])("shows %s as its text, which leads to the address that the page gives it", (_, value) => {
     const view = viewOf(value);
     expect(view.textContent).toBe(photo.link);

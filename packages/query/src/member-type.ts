@@ -6,15 +6,15 @@ import {
   type FieldValues,
   type FieldValuesOf,
   isValueList,
+  type Link,
+  LinkValue,
   MalformedObject,
   memberOf,
-  Reference,
   type SchemaObject,
   setOf,
   type TaggedObject,
 } from "@estoc/object";
 import { link, schema, set, string } from "@estoc/schema";
-import { linkTo } from "./links.ts";
 import { requireFieldHoldingLinks } from "./row-fields.ts";
 
 // why: under a symbol that the package does not export, as the field under it tells the types what a member is,
@@ -101,10 +101,10 @@ function typesLinkedBy(
   return typesLinked;
 }
 
-function referencesAt(row: DataObject, field: string): Reference<unknown>[] {
+function linksAt(row: DataObject, field: string): Link<unknown>[] {
   const value = memberOf(row.data, field);
   if (value === undefined) return [];
-  return (isValueList(value) ? value : [value]).filter((item) => item instanceof Reference);
+  return (isValueList(value) ? value : [value]).flatMap((item) => (item instanceof LinkValue ? [item.link] : []));
 }
 
 /**
@@ -123,11 +123,9 @@ export class RowType<S extends SchemaObject = SchemaObject> extends MemberType<D
       [...typesLinkedBy(rowSchema, linkedTypes)].filter(([, type]) => !(type instanceof BlobType)),
     );
     this.object = encodeObject(memberTypeSchemas.row, {
-      rowSchema: linkTo(rowSchema),
+      rowSchema,
       links: setOf(
-        Array.from(this.linkedTypes, ([field, type]) =>
-          linkTo(encodeObject(linkedTypeSchema, { field, type: linkTo(type.object) })),
-        ),
+        Array.from(this.linkedTypes, ([field, type]) => encodeObject(linkedTypeSchema, { field, type: type.object })),
       ),
     });
   }
@@ -149,7 +147,7 @@ export class RowType<S extends SchemaObject = SchemaObject> extends MemberType<D
   override async readMember(blob: Blob): Promise<DataObject<S>> {
     const row = this.parseMember(blob);
     for (const [field, type] of this.linkedTypes)
-      for (const reference of referencesAt(row, field)) await type.readMember(await reference.read());
+      for (const link of linksAt(row, field)) await type.readMember(await row.readLinkedBlob(link));
     return row;
   }
 }
@@ -168,14 +166,14 @@ function typeCommonToBoth(one: MemberType, other: MemberType): MemberType {
 export const typeCommonTo = ([first, ...others]: readonly [MemberType, ...MemberType[]]): MemberType =>
   others.reduce(typeCommonToBoth, first);
 
-type LinksHeld = Reference<unknown> | readonly Reference<unknown>[];
+type LinksHeld = LinkValue<unknown> | readonly LinkValue<unknown>[];
 
 type FieldHoldingLinks<F extends FieldValues> = {
   [N in keyof F & string]: NonNullable<F[N]> extends LinksHeld ? N : never;
 }[keyof F & string];
 
 type MemberLinkedThrough<T> =
-  NonNullable<T> extends Reference<infer M> | readonly Reference<infer M>[] ? (M extends Blob ? M : Blob) : never;
+  NonNullable<T> extends LinkValue<infer M> | readonly LinkValue<infer M>[] ? (M extends Blob ? M : Blob) : never;
 
 /**
  * why: each link is told what it leads to in a call of its own and not under a key of one object, since the types
@@ -183,7 +181,7 @@ type MemberLinkedThrough<T> =
  * has not.
  */
 export class LinkedTypes<S extends SchemaObject> {
-  at<N extends FieldHoldingLinks<FieldValuesOf<S>>>(
+  typeForField<N extends FieldHoldingLinks<FieldValuesOf<S>>>(
     field: N,
     type: MemberType<MemberLinkedThrough<FieldValuesOf<S>[N]>>,
   ): readonly [N, MemberType] {

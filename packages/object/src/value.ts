@@ -1,44 +1,19 @@
-import { type Blob, isLink, type Link } from "./link.ts";
-import { AbsentBlob, type Scope } from "./scope.ts";
-import { resolveBlob, scopeHolding } from "./tagged-object.ts";
+import { isLink, type Link } from "./link.ts";
+
+declare const marksLinkValue: unique symbol;
 
 /**
- * - why: CBOR marks a link with a tag, so in memory it is a value of its own, and a string or bytes
- *   are what they are whatever they hold.
- * - why: apart from `Reference`, as encoding needs the link alone, while a field also has the scope that its target
- *   is read of.
+ * why: CBOR marks a link with a tag, so in memory it is a value of its own, and a string or bytes
+ * are what they are whatever they hold.
  */
-export class BareLink {
-  readonly link: Link<unknown>;
+export class LinkValue<T = unknown> {
+  // why: a blob holds its link under the same name, and the compiler would otherwise take one for a link to it.
+  declare private readonly [marksLinkValue]: true;
+  readonly link: Link<T>;
 
-  constructor(link: Link<unknown>) {
+  constructor(link: Link<T>) {
     if (!isLink(link)) throw new Error("a link is sha256: and 64 lowercase hex digits");
     this.link = link;
-  }
-}
-
-export class Reference<T> extends BareLink {
-  declare readonly link: Link<T>;
-  // why: a getter keeps the scope out of copies and comparisons based on own enumerable properties.
-  readonly #scope: Scope;
-
-  constructor(link: Link<T>, scope: Scope) {
-    super(link);
-    this.#scope = scope;
-  }
-
-  static fromBlob<T>(blob: Blob & { readonly link: Link<T> }): Reference<T> {
-    return new Reference(blob.link, scopeHolding(blob));
-  }
-
-  async read(): Promise<Blob> {
-    const blob = await resolveBlob(this.link, this.#scope);
-    if (blob === undefined) throw new AbsentBlob(this.link);
-    return blob;
-  }
-
-  get scope(): Scope {
-    return this.#scope;
   }
 }
 
@@ -56,7 +31,7 @@ export interface ValueMap {
   readonly [key: string]: Value;
 }
 
-export type Value = boolean | number | string | Uint8Array | readonly Value[] | ValueMap | BareLink;
+export type Value = boolean | number | string | Uint8Array | readonly Value[] | ValueMap | LinkValue;
 
 export function isMap(value: object): value is ValueMap {
   const prototype = Object.getPrototypeOf(value);
@@ -90,8 +65,8 @@ export function hasLoneSurrogate(text: string): boolean {
   return loneSurrogate.test(text);
 }
 
-function* collectLinks(value: Value): Generator<BareLink> {
-  if (value instanceof BareLink) yield value;
+function* collectLinks(value: Value): Generator<LinkValue> {
+  if (value instanceof LinkValue) yield value;
   else if (Array.isArray(value)) for (const item of value) yield* collectLinks(item);
   else if (typeof value === "object" && !(value instanceof Uint8Array) && isMap(value))
     for (const member of Object.values(value)) yield* collectLinks(member);
@@ -99,8 +74,4 @@ function* collectLinks(value: Value): Generator<BareLink> {
 
 export function* linksIn(value: Value): Generator<Link<unknown>> {
   for (const { link } of collectLinks(value)) yield link;
-}
-
-export function* collectScopes(value: Value): Generator<Scope> {
-  for (const link of collectLinks(value)) if (link instanceof Reference) yield link.scope;
 }

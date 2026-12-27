@@ -1,5 +1,6 @@
-import { DataObject, encodeObject, Reference } from "@estoc/object";
+import { DataObject, encodeObject } from "@estoc/object";
 import { describe, expect, it } from "vitest";
+import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-anywhere.ts";
 import { statementLinksIn } from "../../record/test/statements-read.ts";
 import { contactSchema, recordCard } from "../src/index.ts";
 import { cardOf, mailboxNamed, publish, queryableHolding, secretKey, signatures, tasksOver } from "./fixtures.ts";
@@ -9,7 +10,7 @@ const alice = await publish(signer, { at: 0 });
 const mailbox = mailboxNamed("alice");
 const card = cardOf("Alice", mailbox);
 const signature = await signatures.sign(card, signer, alice);
-const request = encodeObject(recordCard.requestSchema, { card: Reference.fromBlob(signature.object) });
+const request = encodeObject(recordCard.requestSchema, { card: signature.object });
 
 describe("Record Card", () => {
   it("records a Contact of the Signature of the card, and commits nothing else", async () => {
@@ -37,8 +38,7 @@ describe("Record Card", () => {
 
   it("fails for a link to an object that is not a Signature, and records nothing", async () => {
     const queryable = await queryableHolding(alice, card);
-    const { requestSchema } = recordCard;
-    const misfitRequest = encodeObject(requestSchema, requestSchema.validate({ card: Reference.fromBlob(card) }));
+    const misfitRequest = encodeObjectLinkingAnywhere(recordCard.requestSchema, { card });
     await expect(recordCard.perform(tasksOver(queryable), misfitRequest)).rejects.toThrow("the object is written to");
     expect(await statementLinksIn(queryable)).toEqual([]);
   });

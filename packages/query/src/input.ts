@@ -3,10 +3,9 @@ import { type Blob, type DataObject, encodeObject } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { CollectionNode } from "./collection-node.ts";
 import { collectDefinitions } from "./definitions.ts";
-import { linkTo } from "./links.ts";
 import { blobType, type MemberType } from "./member-type.ts";
 import { Query, type QueryOf, queryOfType } from "./queries.ts";
-import { memberTypeAt, queryAt } from "./query-at.ts";
+import { readLinkedMemberType, readLinkedQuery } from "./read-query.ts";
 
 /**
  * why: a query reads one input, so each of these in a query stands for the same members, and its type tells what the
@@ -17,7 +16,7 @@ class Input extends CollectionNode<typeof Input.schema> {
 
   static async read(object: Input["object"]): Promise<Query> {
     const { data } = object;
-    return inputOf(await memberTypeAt(data.memberType));
+    return inputOf(await readLinkedMemberType(object, data.memberType));
   }
 
   readonly of = "input";
@@ -27,7 +26,7 @@ class Input extends CollectionNode<typeof Input.schema> {
   constructor(memberType: MemberType) {
     super([]);
     this.memberType = memberType;
-    this.object = encodeObject(Input.schema, { memberType: linkTo(memberType.object) });
+    this.object = encodeObject(Input.schema, { memberType: memberType.object });
   }
 
   collectionLinkedAt(_field: string): undefined {
@@ -40,7 +39,7 @@ class ClosureOf extends CollectionNode<typeof ClosureOf.schema> {
 
   static async read(object: ClosureOf["object"]): Promise<Query> {
     const { data } = object;
-    return closureOf(await queryAt(data.collection));
+    return closureOf(await readLinkedQuery(object, data.collection));
   }
 
   readonly of = "closureOf";
@@ -51,7 +50,7 @@ class ClosureOf extends CollectionNode<typeof ClosureOf.schema> {
   constructor(collection: Query) {
     super([collection]);
     this.collection = collection;
-    this.object = encodeObject(ClosureOf.schema, { collection: linkTo(collection.node.object) });
+    this.object = encodeObject(ClosureOf.schema, { collection: collection.node.object });
   }
 
   collectionLinkedAt(_field: string): undefined {

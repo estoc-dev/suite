@@ -1,4 +1,4 @@
-import { type Blob, Closure, decodeBlob, encodeObject, type Link, Reference, type TaggedObject } from "@estoc/object";
+import { type Blob, Closure, decodeBlob, encodeObject, type Link, type TaggedObject } from "@estoc/object";
 import { heldObjects } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
@@ -10,7 +10,7 @@ import { columnOf } from "../src/columns.ts";
 import { StoreRevisions } from "../src/store-revisions.ts";
 
 const pointer = schema("Pointer", { to: link() });
-const pointerTo = (to: Blob) => encodeObject(pointer, { to: Reference.fromBlob(to) });
+const pointerTo = (to: Blob) => encodeObject(pointer, { to });
 
 type LinkOfObject = readonly [object: Link<unknown>, link: Link<unknown>];
 

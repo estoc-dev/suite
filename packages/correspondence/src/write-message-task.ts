@@ -1,5 +1,5 @@
 import type { Signature } from "@estoc/identity";
-import { encodeObject, type Link, Reference, type TaggedObject } from "@estoc/object";
+import { encodeObject, type Link, type TaggedObject } from "@estoc/object";
 import type { Actor } from "@estoc/people";
 import { type Reading, type Task, type TaskOutcome, writtenObjectsOf } from "@estoc/task";
 import { readLatestCardGivenBy } from "./latest-card.ts";
@@ -21,8 +21,8 @@ export class WriteMessageTask implements Task<Signature> {
     // again each time the message is sent.
     await readLatestCardGivenBy(this.#to, this.#actor.identifier, reading);
     const message = encodeObject(messageSchema, {
-      to: Reference.fromBlob(await reading.readObject(this.#to)),
-      body: Reference.fromBlob(this.#body),
+      to: await reading.readObject(this.#to),
+      body: this.#body,
       at: reading.at,
     });
     const signature = await this.#actor.sign(message, reading);

@@ -6,9 +6,9 @@ import {
   ExtendedScope,
   emptyScope,
   encodeObject,
+  LinkValue,
   ObjectValue,
   objectFormat,
-  Reference,
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
@@ -50,11 +50,11 @@ async function signatureBy(fill: number, object: Blob): Promise<Signature> {
 }
 
 const rowOf = ({ object, signedIdentity, key }: Signature, signedObject: Blob): VerifiedSignatureData => ({
-  identifier: Reference.fromBlob(signedIdentity.identity.root.object),
-  signedIdentity: Reference.fromBlob(signedIdentity.object),
-  signature: Reference.fromBlob(object),
-  object: Reference.fromBlob(signedObject),
-  key: Reference.fromBlob(key.object),
+  identifier: new LinkValue(signedIdentity.identity.root.link),
+  signedIdentity: new LinkValue(signedIdentity.link),
+  signature: new LinkValue(object.link),
+  object: new LinkValue(signedObject.link),
+  key: new LinkValue(key.link),
 });
 
 async function queryableHolding(roots: readonly TaggedObject[]): Promise<Queryable> {
@@ -68,11 +68,7 @@ async function queryableHolding(roots: readonly TaggedObject[]): Promise<Queryab
 }
 
 const retargeted = ({ signedIdentity, signature }: Signature, object: Blob) =>
-  encodeObject(signatures.schema, {
-    signedIdentity: Reference.fromBlob(signedIdentity.object),
-    object: Reference.fromBlob(object),
-    signature,
-  });
+  encodeObject(signatures.schema, { signedIdentity: signedIdentity.object, object, signature });
 
 async function readingOf(queryable: Queryable, rows: RowQuery<typeof verifiedSignatureSchema>) {
   const snapshot = new QueryableSnapshot(queryable, await queryable.store.snapshot());

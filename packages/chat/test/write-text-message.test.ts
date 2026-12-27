@@ -1,13 +1,13 @@
 import { messageSchema, sendMessage } from "@estoc/correspondence";
 import { signedIdentitySchema } from "@estoc/identity";
-import { DataObject, encodeObject } from "@estoc/object";
+import { DataObject } from "@estoc/object";
 import { writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { recordCardOf } from "../../correspondence/test/correspondents.ts";
 import { revisionOf, signatures } from "../../correspondence/test/fixtures.ts";
 import { wrappedStoreOf } from "../../record/test/stores.ts";
 import { textSchema, writeTextMessage } from "../src/index.ts";
-import { chatters, identifierOf, textRequestOf } from "./chatters.ts";
+import { chatters, identifierOf, sendRequestOf, textRequestOf } from "./chatters.ts";
 
 async function aliceWithContactBob() {
   const correspondents = chatters();
@@ -54,9 +54,7 @@ describe("Write Text Message", () => {
   it("gives what Send Message takes, by which the Text reaches the mailbox of the card", async () => {
     const { alice, bob } = await aliceWithContactBob();
     const { result } = await writeTextMessage.perform(alice.tasks, textRequestOf(alice, bob, "hi Bob"));
-    await sendMessage
-      .boundTo(alice.environment)
-      .perform(alice.tasks, encodeObject(sendMessage.requestSchema, result.data));
+    await sendMessage.boundTo(alice.environment).perform(alice.tasks, await sendRequestOf(result));
     const delivery = await bob.inbox.receive(bob.queue.takeOne());
     expect(delivery?.bundle).toBe(result.data.message.link);
     const signature = await signatures.read(

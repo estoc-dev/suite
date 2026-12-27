@@ -1,5 +1,5 @@
 import type { Closed, Collection } from "@estoc/collection";
-import { type Blob, decodeBlob, ExtendedScope, type Link, Reference, type Scope } from "@estoc/object";
+import { type Blob, decodeBlob, ExtendedScope, type Link, readBlob, type Scope } from "@estoc/object";
 import type { FunctionTable, Query } from "@estoc/query";
 import type { Snapshot, SqliteStore } from "@estoc/store";
 import {
@@ -157,7 +157,7 @@ export class TablesBackend {
     const scope = new ExtendedScope(source.scope, [...schemas, ...blobsBesideInput]);
     const members: Blob[] = [];
     // why: a query that reads a group tells a member once beside the key of each group that gives it.
-    for (const link of new Set(links)) members.push(await new Reference(link, scope).read());
+    for (const link of new Set(links)) members.push(await readBlob(link, scope));
     return { members, blobsBesideInput };
   }
 

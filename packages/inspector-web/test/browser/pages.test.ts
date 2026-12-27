@@ -14,7 +14,6 @@ import {
   type Link,
   ObjectValue,
   objectFormat,
-  Reference,
   schemaRoot,
 } from "@estoc/object";
 import { integer, link, schema } from "@estoc/schema";
@@ -27,13 +26,13 @@ const root = fileURLToPath(new URL("../..", import.meta.url));
 
 const photo = decodeBlob(Uint8Array.of(0, 10, 255));
 const albumSchema = schema("Album", { cover: link() });
-const album = encodeObject(albumSchema, { cover: Reference.fromBlob(photo) });
+const album = encodeObject(albumSchema, { cover: photo });
 const albumBytes = encodeBundle(album.link, (await Closure.readFrom(album)).blobs.values());
 const emptyAlbum = encodeObject(schema("Album", {}), {});
 const emptyAlbumBytes = encodeBundle(emptyAlbum.link, (await Closure.readFrom(emptyAlbum)).blobs.values());
 const body = encodeMarkdownBody("## Identity\n\nA *word*, and [a link](https://example.com/).\n");
 const bodyBytes = encodeBundle(body.link, (await Closure.readFrom(body)).blobs.values());
-const post = encodeObject(postSchema, { title: "Identity", publishedOn: "2026-10-20", body: Reference.fromBlob(body) });
+const post = encodeObject(postSchema, { title: "Identity", publishedOn: "2026-10-20", body });
 const postBytes = encodeBundle(post.link, (await Closure.readFrom(post)).blobs.values());
 const { identities, signatures, signedIdentities } = loadIdentity([ed25519]);
 const signer = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));

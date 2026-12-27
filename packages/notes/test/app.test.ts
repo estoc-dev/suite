@@ -39,11 +39,12 @@ describe("a client of the notes app", () => {
     vi.useFakeTimers({ now: 1_000, toFake: ["Date"] });
     onTestFinished(() => void vi.useRealTimers());
     const client = clientOfNotes();
-    const milk = (await client.perform(writeNote, { text: "milk" })).result.data.note;
+    const writtenMilk = (await client.perform(writeNote, { text: "milk" })).result;
+    const milk = writtenMilk.data.note;
     vi.setSystemTime(2_000);
     const eggs = (await client.perform(writeNote, { text: "eggs" })).result.data.note;
     vi.setSystemTime(3_000);
-    await client.perform(reviseNote, { note: milk, text: "milk, bread" });
+    await client.perform(reviseNote, { note: await writtenMilk.readLinkedBlob(milk.link), text: "milk, bread" });
 
     const { rows, rowCount } = await (await client.snapshot()).pageOf(notesList, -20, 20);
     expect(rowCount).toBe(2);

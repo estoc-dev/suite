@@ -1,16 +1,16 @@
 import { type Closed, Collection, readClosedCollection } from "@estoc/collection";
 import {
-  BareLink,
   type Blob,
   Closure,
   checkObject,
   type DataObject,
   type DataOf,
+  type DataWithTargetsOf,
   encodeObject,
   isValueList,
   type Link,
+  LinkValue,
   memberOf,
-  Reference,
   type SchemaObject,
   TaggedObject,
 } from "@estoc/object";
@@ -38,6 +38,7 @@ import { compareValues, holdSame } from "./value-order.ts";
 
 type Row = DataObject<SchemaObject>;
 type FieldValue = DataOf<SchemaObject>[string];
+type FieldValueWithTargets = DataWithTargetsOf<SchemaObject>[string];
 
 type MembersSettled = ReadonlyMap<Link<unknown>, Collection<Blob>>;
 
@@ -108,13 +109,14 @@ export class MemoryReads implements InputReads {
       }
       case "linkRows":
         return Array.from(await this.#membersOf(node.collection, membersSettled), (member) =>
-          encodeObject(linkSchema(), { link: Reference.fromBlob(member) }),
+          encodeObject(linkSchema(), { link: member }),
         );
       case "membersLinkedAt": {
         const linked: Blob[] = [];
         for (const row of await this.#rowsOf(node.rows, membersSettled)) {
-          const reference = valueAt(row, node.field);
-          if (reference instanceof Reference) linked.push(node.memberType.parseMember(await reference.read()));
+          const value = valueAt(row, node.field);
+          if (value instanceof LinkValue)
+            linked.push(node.memberType.parseMember(await row.readLinkedBlob(value.link)));
         }
         return linked;
       }
@@ -128,7 +130,7 @@ export class MemoryReads implements InputReads {
         const { rows, field, object } = grouping.node;
         const groups = Map.groupBy(await this.#rowsOf(rows, membersSettled), (row) => {
           const key = valueAt(row, field);
-          return key instanceof BareLink ? key.link : key;
+          return key instanceof LinkValue ? key.link : key;
         });
         const given: Blob[] = [];
         for (const rowsOfGroup of groups.values()) {
@@ -145,7 +147,7 @@ export class MemoryReads implements InputReads {
       case "rowsTaking": {
         const taken: Blob[] = [];
         for (const row of await this.#rowsOf(node.rows, membersSettled)) {
-          const data: { [rowField: string]: FieldValue } = {};
+          const data: { [rowField: string]: FieldValueWithTargets } = {};
           for (const takenField of node.taken) {
             const value = await valueTakenOf(row, node.rows.node.memberType, takenField);
             if (value !== undefined) data[takenField.object.data.rowField] = value;
@@ -157,28 +159,23 @@ export class MemoryReads implements InputReads {
       case "rowsJoinedAt": {
         const right = await this.#membersOf(node.right, membersSettled);
         return (await this.#rowsOf(node.left, membersSettled)).flatMap((row) => {
-          const reference = valueAt(row, node.field);
-          const linked = reference instanceof BareLink ? right.get(reference.link) : undefined;
-          return linked === undefined
-            ? []
-            : [encodeObject(joinedRowSchema(), { left: Reference.fromBlob(row), right: Reference.fromBlob(linked) })];
+          const value = valueAt(row, node.field);
+          const linked = value instanceof LinkValue ? right.get(value.link) : undefined;
+          return linked === undefined ? [] : [encodeObject(joinedRowSchema(), { left: row, right: linked })];
         });
       }
       case "rowsJoinedAtLinksOf":
       case "rowsJoinedAtClosureOf": {
         const joined: Blob[] = [];
         for (const row of await this.#rowsOf(node.left, membersSettled)) {
-          const reference = valueAt(row, node.field);
-          const linked = reference instanceof Reference ? checkObject(await reference.read()) : undefined;
+          const value = valueAt(row, node.field);
+          const linked = value instanceof LinkValue ? checkObject(await row.readLinkedBlob(value.link)) : undefined;
           if (!(linked instanceof TaggedObject)) continue;
           const reached =
             node.of === "rowsJoinedAtClosureOf"
               ? (await Closure.readFrom(linked)).blobs.values()
               : await Array.fromAsync(new Set(linked.links), (link) => linked.readLinkedBlob(link));
-          for (const each of reached)
-            joined.push(
-              encodeObject(joinedRowSchema(), { left: Reference.fromBlob(row), right: Reference.fromBlob(each) }),
-            );
+          for (const each of reached) joined.push(encodeObject(joinedRowSchema(), { left: row, right: each }));
         }
         return joined;
       }
@@ -186,7 +183,7 @@ export class MemoryReads implements InputReads {
         const right = await this.#rowsOf(node.right, membersSettled);
         return (await this.#rowsOf(node.left, membersSettled)).flatMap((row) =>
           rowsHoldingSame(row, right, node.same).map((other) =>
-            encodeObject(joinedRowSchema(), { left: Reference.fromBlob(row), right: Reference.fromBlob(other) }),
+            encodeObject(joinedRowSchema(), { left: row, right: other }),
           ),
         );
       }
@@ -194,10 +191,8 @@ export class MemoryReads implements InputReads {
         const right = await this.#rowsOf(node.right, membersSettled);
         return (await this.#rowsOf(node.left, membersSettled)).flatMap((row) => {
           const others = rowsHoldingSame(row, right, node.same);
-          if (others.length === 0) return [encodeObject(leftJoinedRowSchema(), { left: Reference.fromBlob(row) })];
-          return others.map((other) =>
-            encodeObject(leftJoinedRowSchema(), { left: Reference.fromBlob(row), right: Reference.fromBlob(other) }),
-          );
+          if (others.length === 0) return [encodeObject(leftJoinedRowSchema(), { left: row })];
+          return others.map((other) => encodeObject(leftJoinedRowSchema(), { left: row, right: other }));
         });
       }
       case "rowsOrderedBy": {
@@ -218,22 +213,25 @@ export class MemoryReads implements InputReads {
           }
           return 0;
         });
-        return inOrder.map((row, index) => encodeObject(orderedRowSchema(), { index, row: Reference.fromBlob(row) }));
+        return inOrder.map((row, index) => encodeObject(orderedRowSchema(), { index, row }));
       }
-      case "rowsUnnestedAt":
-        return (await this.#rowsOf(node.rows, membersSettled)).flatMap((row) => {
+      case "rowsUnnestedAt": {
+        const unnested: Blob[] = [];
+        for (const row of await this.#rowsOf(node.rows, membersSettled)) {
           const items = valueAt(row, node.field);
-          if (items === undefined || !isValueList(items)) return [];
-          return items.flatMap((item, index) =>
-            item instanceof Reference
-              ? [encodeObject(unnestedRowSchema(), { row: Reference.fromBlob(row), index, item })]
-              : [],
-          );
-        });
+          if (items === undefined || !isValueList(items)) continue;
+          for (const [index, item] of items.entries())
+            if (item instanceof LinkValue)
+              unnested.push(
+                encodeObject(unnestedRowSchema(), { row, index, item: await row.readLinkedBlob(item.link) }),
+              );
+        }
+        return unnested;
+      }
       case "rowsWhere":
         return (await this.#rowsOf(node.rows, membersSettled)).filter((row) => {
           const value = valueAt(row, node.field);
-          return (value instanceof BareLink ? value.link : value) === node.comparedValue;
+          return (value instanceof LinkValue ? value.link : value) === node.comparedValue;
         });
       case "rowsWithin":
         return (await this.#rowsOf(node.rows, membersSettled)).filter((row) => {
@@ -261,17 +259,32 @@ function rowsHoldingSame(
   );
 }
 
-async function valueTakenOf(row: Row, typeRead: MemberType, takenField: TakenField): Promise<FieldValue | undefined> {
+async function readValueWithTargetsAt(row: Row, field: string): Promise<FieldValueWithTargets | undefined> {
+  const value = valueAt(row, field);
+  if (value instanceof LinkValue) return row.readLinkedBlob(value.link);
+  if (value === undefined || !isValueList(value)) return value;
+  const items = await Array.fromAsync(value, (item) =>
+    item instanceof LinkValue ? row.readLinkedBlob(item.link) : item,
+  );
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the items are those of one field in their order, each link among them given as the blob there, which the compiler does not tell of a list.
+  return items as FieldValueWithTargets;
+}
+
+async function valueTakenOf(
+  row: Row,
+  typeRead: MemberType,
+  takenField: TakenField,
+): Promise<FieldValueWithTargets | undefined> {
   switch (takenField.of) {
     case "link":
-      return Reference.fromBlob(row);
+      return row;
     case "field":
-      return valueAt(row, takenField.object.data.name);
+      return readValueWithTargetsAt(row, takenField.object.data.name);
     case "fieldAt": {
       const { link, name } = takenField.object.data;
-      const [reference, typeLinked] = [valueAt(row, link), typeRead.typeLinkedAt(link)];
-      if (!(reference instanceof Reference && typeLinked instanceof RowType)) return undefined;
-      return valueAt(typeLinked.parseMember(await reference.read()), name);
+      const [value, typeLinked] = [valueAt(row, link), typeRead.typeLinkedAt(link)];
+      if (!(value instanceof LinkValue && typeLinked instanceof RowType)) return undefined;
+      return readValueWithTargetsAt(typeLinked.parseMember(await row.readLinkedBlob(value.link)), name);
     }
   }
 }

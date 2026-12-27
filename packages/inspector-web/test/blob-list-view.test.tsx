@@ -11,7 +11,6 @@ import {
   encodeObject,
   ObjectValue,
   objectFormat,
-  Reference,
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
@@ -34,8 +33,8 @@ const writtenToPhoto = new TaggedObject(
   new ExtendedScope(emptyScope, [photo]),
 );
 const album = encodeObject(albumSchema, {
-  cover: Reference.fromBlob(photo),
-  pages: [writtenToPhoto, misfit, cutShort].map((blob) => Reference.fromBlob(blob)),
+  cover: photo,
+  pages: [writtenToPhoto, misfit, cutShort],
 });
 
 const textsOf = (view: HTMLElement, selector: string) =>

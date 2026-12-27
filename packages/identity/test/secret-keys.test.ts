@@ -5,10 +5,10 @@ import {
   emptyScope,
   encodeObject,
   type Link,
+  LinkValue,
   linkOf,
   ObjectValue,
   objectFormat,
-  Reference,
   schemaRoot,
   TaggedObject,
   type ValueMap,
@@ -46,8 +46,8 @@ const otherSecret = new Uint8Array(32).fill(2);
 const keyOf = (secretKey: Uint8Array) => keys.encode(SoftwareSigner.fromSecretKey(ed25519, secretKey).publicKey);
 const secretOf = (secretKey: Uint8Array) => encodeObject(secretSchema, { bytes: secretKey });
 const unpairedObject = encodeObject(secretKeys.schema, {
-  key: Reference.fromBlob(keyOf(secret).object),
-  secret: Reference.fromBlob(secretOf(otherSecret)),
+  key: keyOf(secret).object,
+  secret: secretOf(otherSecret),
 });
 
 const plain: Scheme = { name: "plain", publicKeyLength: 32, verify: () => false };
@@ -72,8 +72,8 @@ describe("a Secret Key", () => {
     const secretKey = secretKeys.encode(scheme, secret);
     const read = await secretKeys.read(await readFromClosureOf(secretKey.object));
     expect(read.object.data).toEqual({
-      key: Reference.fromBlob(secretKey.key.object),
-      secret: Reference.fromBlob(heldSecret),
+      key: new LinkValue(secretKey.key.link),
+      secret: new LinkValue(heldSecret.link),
     });
     expect(read.key.link).toBe(keys.encode(SoftwareSigner.fromSecretKey(scheme, secret).publicKey).link);
     expect(isSameKey(read.signer.publicKey, read.key)).toBe(true);
@@ -120,8 +120,8 @@ describe("a Secret Key", () => {
   it("is refused when its secret is not that of its key", async () => {
     const other = keyOf(otherSecret);
     const blob = encodeBlob(secretKeys.schema.link, {
-      key: Reference.fromBlob(other.object),
-      secret: Reference.fromBlob(heldSecret),
+      key: new LinkValue(other.link),
+      secret: new LinkValue(heldSecret.link),
     });
     await expect(
       secretKeys.read(objectReading(blob, ...secretBlobs, ...(await readClosureBlobs(other.object)))),
@@ -142,8 +142,8 @@ describe("a Secret Key", () => {
       const kit = loadIdentity([...schemes, scheme]);
       const key = kit.keys.encode({ scheme, bytes: new Uint8Array(scheme.publicKeyLength).fill(3) });
       const blob = encodeBlob(kit.secretKeys.schema.link, {
-        key: Reference.fromBlob(key.object),
-        secret: Reference.fromBlob(heldSecret),
+        key: new LinkValue(key.link),
+        secret: new LinkValue(heldSecret.link),
       });
       await expect(
         kit.secretKeys.read(objectReading(blob, ...secretBlobs, ...(await readClosureBlobs(key.object)))),

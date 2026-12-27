@@ -1,4 +1,4 @@
-import { DataObject, Reference } from "@estoc/object";
+import { DataObject } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { unboundActionOver } from "@estoc/task";
 import type { Options } from "./mailbox.ts";
@@ -14,6 +14,6 @@ export const send = unboundActionOver(
       new DataObject(await reading.readObject(mailbox.link), mailboxSchema),
     );
     const outbound = await outbox.send(await reading.readObject(root.link));
-    return { outbound: Reference.fromBlob(outbound.object) };
+    return { outbound: outbound.object };
   },
 ).taking("mailbox", mailboxSchema);

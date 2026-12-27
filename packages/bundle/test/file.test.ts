@@ -1,10 +1,10 @@
 import {
-  BareLink,
   type Blob,
   DecodedObject,
   decodeBlob,
   digestOf,
   type Link,
+  LinkValue,
   ObjectValue,
   objectFormat,
 } from "@estoc/object";
@@ -20,7 +20,9 @@ const anything = decodeBlob(new TextEncoder().encode("Anything"));
 const hello = new DecodedObject(objectFormat.encode(new ObjectValue(anything.link, { text: "hello" })));
 const image = decodeBlob(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
 const root = new DecodedObject(
-  objectFormat.encode(new ObjectValue(anything.link, { links: [new BareLink(hello.link), new BareLink(image.link)] })),
+  objectFormat.encode(
+    new ObjectValue(anything.link, { links: [new LinkValue(hello.link), new LinkValue(image.link)] }),
+  ),
 );
 const rootLink = root.link;
 const text = decodeBlob(new TextEncoder().encode('{"text":"hello"}'));

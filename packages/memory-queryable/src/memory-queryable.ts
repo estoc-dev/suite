@@ -1,5 +1,5 @@
 import { type Closed, Collection } from "@estoc/collection";
-import { type Blob, Closure, type DataObject, encodeObject, Reference } from "@estoc/object";
+import { type Blob, Closure, type DataObject, encodeObject } from "@estoc/object";
 import {
   Bound,
   committedRootSchema,
@@ -18,7 +18,7 @@ async function readCommittedRoots(snapshot: Snapshot): Promise<Collection<DataOb
     // why: the closure of a root is read of the snapshot before a row is made of it, as the scope of a row gives the
     // schema of the rows as well, and would give it for a link whose blob the store has lost.
     const closure = await Closure.readFrom(await snapshot.readObject(link));
-    rows.push(encodeObject(committedRootSchema, { root: Reference.fromBlob(closure.root), revision }));
+    rows.push(encodeObject(committedRootSchema, { root: closure.root, revision }));
   }
   return new Collection(rows);
 }

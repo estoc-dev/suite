@@ -1,4 +1,4 @@
-import { DataObject, readObject, type SchemaObject } from "@estoc/object";
+import { DataObject, type SchemaObject } from "@estoc/object";
 import type { Snapshot } from "@estoc/store";
 import type { Bound } from "./bound.ts";
 import { rowsInIndexOrder } from "./ordered-rows.ts";
@@ -25,8 +25,9 @@ export class QueryableSnapshot {
     const rows = await this.bind(orderedRows).readRoots();
     const rowsInOrder = rowsInIndexOrder([...rows]);
     const rowsOrdered = await Array.fromAsync(
-      rowsInOrder.map(({ data }) => data.row),
-      async (reference) => new DataObject(await readObject(reference), ordering.rows.rowSchema),
+      rowsInOrder,
+      async (indexedRow) =>
+        new DataObject(await indexedRow.readLinkedObject(indexedRow.data.row.link), ordering.rows.rowSchema),
     );
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: the rows are of the schema of those that the ordering orders, which the types take for `S` or for a schema that fits it.
     return rowsOrdered as DataObject<S>[];

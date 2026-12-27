@@ -6,7 +6,7 @@ import { writeTextMessage } from "@estoc/chat";
 import { chatMessagesList, givenCardsList, writtenCardsList } from "@estoc/chat/app";
 import { makeCard, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
 import type { signatureSchema } from "@estoc/identity";
-import { type DataObject, type Reference, readObject } from "@estoc/object";
+import type { BlobAt, DataObject } from "@estoc/object";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, assert, describe, expect, it, onTestFinished } from "vitest";
@@ -46,7 +46,7 @@ function startChatPage(): Page {
   return { client: new Client(callsChannel), growth: new Growth(growthChannel) };
 }
 
-type Source = Pick<Client, "snapshot" | "perform" | "bundleFileOf">;
+type Source = Pick<Client, "snapshot" | "perform" | "bundleFileOf" | "readBlob">;
 
 function show({ client, growth }: Page, carrierOrigin: string, source: Source = client): HTMLElement {
   const root = document.createElement("div");
@@ -124,22 +124,30 @@ async function showStarted(page: Page, carrierOrigin: string, name: string): Pro
 async function writtenCardAt({ client }: Page) {
   const [writtenCard] = (await (await client.snapshot()).pageOf(writtenCardsList, 0)).rows;
   assert.exists(writtenCard);
-  const card = await readObject(writtenCard.data.card);
-  return { ...writtenCard.data, file: await client.bundleFileOf(card) };
+  const { signedIdentity, identifier, card, mailbox } = writtenCard.data;
+  return {
+    signedIdentity: await writtenCard.readLinkedBlob(signedIdentity.link),
+    identifier: await writtenCard.readLinkedBlob(identifier.link),
+    card: await writtenCard.readLinkedBlob(card.link),
+    mailbox: await writtenCard.readLinkedBlob(mailbox.link),
+    file: await client.bundleFileOf(await writtenCard.readLinkedObject(card.link)),
+  };
 }
 
 async function recordCardOf(other: Page, { client }: Page) {
   const { file } = await writtenCardAt(other);
-  const { root } = (await client.perform(receiveBundleFile, { file })).result.data;
+  const received = (await client.perform(receiveBundleFile, { file })).result;
+  const root = await received.readLinkedBlob(received.data.root.link);
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: `recordCard` reads the root as a card of `signatureSchema`, and refuses one of another schema.
-  await client.perform(recordCard, { card: root as Reference<DataObject<typeof signatureSchema>> });
+  await client.perform(recordCard, { card: root as BlobAt<DataObject<typeof signatureSchema>> });
   return root;
 }
 
 async function writeOwnCard(page: Page, to: Page) {
   const { signedIdentity, card } = await writtenCardAt(page);
   const request = { actor: signedIdentity, to: (await writtenCardAt(to)).identifier, body: card };
-  return (await page.client.perform(writeMessage, request)).result.data.message;
+  const written = (await page.client.perform(writeMessage, request)).result;
+  return written.readLinkedBlob(written.data.message.link);
 }
 
 async function addContact(other: Page, page: Page): Promise<void> {
@@ -156,11 +164,14 @@ async function giveLaterCard(page: Page, to: Page, name: string): Promise<void> 
       ),
     )
     .toBe(true);
-  const { card } = (await page.client.perform(makeCard, { actor: signedIdentity, name, mailbox })).result.data;
-  const request = { actor: signedIdentity, to: recipient.identifier, body: card };
-  await page.client.perform(sendMessage, {
-    message: (await page.client.perform(writeMessage, request)).result.data.message,
-  });
+  const made = (await page.client.perform(makeCard, { actor: signedIdentity, name, mailbox })).result;
+  const request = {
+    actor: signedIdentity,
+    to: recipient.identifier,
+    body: await made.readLinkedBlob(made.data.card.link),
+  };
+  const written = (await page.client.perform(writeMessage, request)).result;
+  await page.client.perform(sendMessage, { message: await written.readLinkedBlob(written.data.message.link) });
 }
 
 const givenCardNamesIn = async ({ client }: Page) =>
@@ -170,8 +181,8 @@ async function sayText(page: Page, to: Page, text: string): Promise<void> {
   const { signedIdentity } = await writtenCardAt(page);
   await recordCardOf(to, page);
   const request = { actor: signedIdentity, to: (await writtenCardAt(to)).identifier, text };
-  const { message } = (await page.client.perform(writeTextMessage, request)).result.data;
-  await page.client.perform(sendMessage, { message });
+  const written = (await page.client.perform(writeTextMessage, request)).result;
+  await page.client.perform(sendMessage, { message: await written.readLinkedBlob(written.data.message.link) });
 }
 
 const textsAt = async ({ client }: Page) =>
@@ -349,6 +360,7 @@ describe("the page of a chat that is opened at the link of a card", () => {
         return alice.client.perform(action, request);
       },
       bundleFileOf: (card) => alice.client.bundleFileOf(card),
+      readBlob: (link) => alice.client.readBlob(link),
     });
     await expect.poll(() => buttonNamed(root, "Add to contacts")).toBeDefined();
     const askingOfBob = buttonNamed(root, "Add to contacts");
@@ -474,6 +486,7 @@ describe("the page of a chat with a contact", () => {
       snapshot: () => (areListsRead ? alice.client.snapshot() : Promise.reject(new Error("the list is not read"))),
       perform: (action, request) => alice.client.perform(action, request),
       bundleFileOf: (card) => alice.client.bundleFileOf(card),
+      readBlob: (link) => alice.client.readBlob(link),
     });
     await pickContact(root, "Bob");
     await expect.poll(() => sendsOfferedIn(root)).toEqual(["Send it"]);
@@ -513,6 +526,7 @@ describe("the page of a chat with a contact", () => {
       snapshot: () => (areListsRead ? alice.client.snapshot() : Promise.reject(new Error("the list is not read"))),
       perform: (action, request) => alice.client.perform(action, request),
       bundleFileOf: (card) => alice.client.bundleFileOf(card),
+      readBlob: (link) => alice.client.readBlob(link),
     });
     await pickContact(root, "Bob");
     areListsRead = false;
@@ -580,6 +594,7 @@ describe("the page of a chat with two contacts", () => {
   it("keeps a text whose writing fails while the other contact is shown and says why once the first is picked again, and writes the text once asked again", async () => {
     const { origin } = await startTestCarrier();
     const heldWriting = Promise.withResolvers<never>();
+    const writingRequest = Promise.withResolvers<void>();
     let isWritingHeld = true;
     const {
       root,
@@ -587,14 +602,20 @@ describe("the page of a chat with two contacts", () => {
       second: carol,
     } = await showWithContacts(origin, ["Bob", "Carol"], (client) => ({
       snapshot: () => client.snapshot(),
-      perform: (action, request) =>
-        isSameAction(action, writeTextMessage) && isWritingHeld ? heldWriting.promise : client.perform(action, request),
+      perform: (action, request) => {
+        if (!isSameAction(action, writeTextMessage) || !isWritingHeld) return client.perform(action, request);
+        writingRequest.resolve();
+        return heldWriting.promise;
+      },
       bundleFileOf: (card) => client.bundleFileOf(card),
+      readBlob: (link) => client.readBlob(link),
     }));
     contactNamed(root, "Bob")?.click();
     await expect.poll(() => conversationHeadOf(root)[0]).toBe("Bob");
     await say(root, "hi Bob");
     await expect.poll(() => messageFieldOf(root)?.closest("fieldset")?.disabled).toBe(true);
+    // why: the page reads what a request links to before it asks for the action, which is held from then on.
+    await writingRequest.promise;
 
     contactNamed(root, "Carol")?.click();
     await expect.poll(() => conversationHeadOf(root)[0]).toBe("Carol");
@@ -620,6 +641,7 @@ describe("the page of a chat with two contacts", () => {
   it("says what came of a send that fails while the other contact is shown once the first is picked again, and sends the text once asked to", async () => {
     const { origin } = await startTestCarrier();
     const heldSend = Promise.withResolvers<never>();
+    const sendRequest = Promise.withResolvers<void>();
     let isSendHeld = true;
     const {
       root,
@@ -627,15 +649,21 @@ describe("the page of a chat with two contacts", () => {
       second: carol,
     } = await showWithContacts(origin, ["Bob", "Carol"], (client) => ({
       snapshot: () => client.snapshot(),
-      perform: (action, request) =>
-        isSameAction(action, sendMessage) && isSendHeld ? heldSend.promise : client.perform(action, request),
+      perform: (action, request) => {
+        if (!isSameAction(action, sendMessage) || !isSendHeld) return client.perform(action, request);
+        sendRequest.resolve();
+        return heldSend.promise;
+      },
       bundleFileOf: (card) => client.bundleFileOf(card),
+      readBlob: (link) => client.readBlob(link),
     }));
     contactNamed(root, "Bob")?.click();
     await expect.poll(() => conversationHeadOf(root)[0]).toBe("Bob");
     await say(root, "hi Bob");
     await expect.poll(() => sendNotesIn(root)).toEqual(["Sending."]);
     expect(messageFieldOf(root)?.closest("fieldset")?.disabled).toBe(false);
+    // why: the page reads what a request links to before it asks for the action, which is held from then on.
+    await sendRequest.promise;
 
     contactNamed(root, "Carol")?.click();
     await expect.poll(() => conversationHeadOf(root)[0]).toBe("Carol");

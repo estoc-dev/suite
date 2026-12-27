@@ -8,8 +8,7 @@ import {
   ExtendedScope,
   emptyScope,
   encodeObject,
-  Reference,
-  readObject,
+  LinkValue,
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
@@ -58,9 +57,8 @@ describe("a client of a runtime", () => {
   it("reads the bundle file of a root that links to an object read of the store and to one that it wrote, whichever of the two fields is written first", async () => {
     const client = clientOf(await queryableOfNote());
     const writtenSchema = schema("Written On The Page", { text: string() });
-    const writtenObject = encodeObject(writtenSchema, { text: "the store does not hold it" });
-    const storeNote = Reference.fromBlob(await client.readObject(note.link));
-    const pageNote = Reference.fromBlob(writtenObject);
+    const pageNote = encodeObject(writtenSchema, { text: "the store does not hold it" });
+    const storeNote = await client.readObject(note.link);
     const pairSchema = schema("Pair", { storeNote: link(), pageNote: link() });
 
     for (const data of [
@@ -71,7 +69,7 @@ describe("a client of a runtime", () => {
       const bundle = decodeBundle(await client.bundleFileOf(pair));
       expect(bundle.root.link).toBe(pair.link);
       expect(sortedLinksOf(bundle.blobs)).toEqual(
-        sortedLinksOf([pair, pairSchema, writtenObject, writtenSchema, ...noteBlobs]),
+        sortedLinksOf([pair, pairSchema, pageNote, writtenSchema, ...noteBlobs]),
       );
     }
   });
@@ -87,7 +85,7 @@ describe("a client of a runtime", () => {
 
   it("is refused the bundle file of a root whose closure holds a Secret, which it reads as a blob", async () => {
     const secret = encodeObject(secretSchema, { bytes: new Uint8Array(32).fill(1) });
-    const keeper = encodeObject(noteSchema, { text: "links to a secret", image: Reference.fromBlob(secret) });
+    const keeper = encodeObject(noteSchema, { text: "links to a secret", image: secret });
     const queryable = emptyQueryable();
     await wrappedStoreOf(queryable.store).commit({ roots: [keeper] });
 
@@ -113,7 +111,7 @@ describe("Receive Bundle File", () => {
       await (await queryable.store.snapshot()).readObject(result.data.inbound.link),
       inboundSchema,
     );
-    expect(inbound.data).toEqual({ bundle: Reference.fromBlob(note), at: 7_000 });
+    expect(inbound.data).toEqual({ bundle: new LinkValue(note.link), at: 7_000 });
     expect(commits).toEqual([inbound.link]);
     expect(await statementLinksIn(queryable)).toEqual([inbound.link]);
     expect(
@@ -127,14 +125,14 @@ describe("Receive Bundle File", () => {
     const queryable = await queryableOfNote();
     const laterNote = encodeObject(noteSchema, {
       text: "with the image of the store",
-      image: Reference.fromBlob(image),
+      image,
     });
 
     const { result } = await receiveBundleFile.perform(
       new Tasks(queryable, () => 7_000),
       encodeObject(receiveBundleFile.requestSchema, { file: encodeBundle(laterNote.link, [laterNote]) }),
     );
-    const root = await readObject(result.data.root);
+    const root = await result.readLinkedObject(result.data.root.link);
     expect(root.link).toBe(laterNote.link);
     expect((await root.readLinkedBlob(image.link)).bytes).toEqual(image.bytes);
     expect(sortedLinksOf((await Closure.readFrom(result)).blobs.values())).toEqual(
@@ -154,7 +152,7 @@ describe("Receive Bundle File", () => {
     };
     const laterNote = encodeObject(noteSchema, {
       text: "with the image of the store",
-      image: Reference.fromBlob(image),
+      image,
     });
 
     const { result } = await receiveBundleFile.perform(

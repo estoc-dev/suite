@@ -1,18 +1,20 @@
 import {
+  type Blob,
   type DataObject,
   encodeObject,
   type LinkItem,
-  type Reference,
+  type LinkValue,
   type SchemaObject,
   type SetValue,
+  type TaggedObject,
   typeNameOf,
 } from "@estoc/object";
 import { link, type OptionalField, optional, type SetField, type StringItem, schema, set, string } from "@estoc/schema";
 import { CollectionNode } from "./collection-node.ts";
-import { linkSetOf, linkTo } from "./links.ts";
+import { linkSetOf } from "./links.ts";
 import { type MemberType, RowType } from "./member-type.ts";
 import { type MemberOf, type Query, RowQuery } from "./queries.ts";
-import { objectAt, queryAt, rowQueryAt } from "./query-at.ts";
+import { readLinkedDataObject, readLinkedQuery, readLinkedRowQuery } from "./read-query.ts";
 import { fieldOf, requireLinkAt } from "./row-fields.ts";
 import { membersLinkedAt } from "./taken-fields.ts";
 import { comparedTypes } from "./value-objects.ts";
@@ -62,7 +64,11 @@ class RowsJoinedAt<S extends SchemaObject = SchemaObject> extends RowsJoined<typ
 
   static async read(object: RowsJoinedAt["object"]) {
     const { data } = object;
-    return rowsJoinedAt(await rowQueryAt(data.left), data.field, await queryAt(data.right));
+    return rowsJoinedAt(
+      await readLinkedRowQuery(object, data.left),
+      data.field,
+      await readLinkedQuery(object, data.right),
+    );
   }
 
   readonly of = "rowsJoinedAt";
@@ -74,9 +80,9 @@ class RowsJoinedAt<S extends SchemaObject = SchemaObject> extends RowsJoined<typ
     super(left, right, joinedRowSchema());
     this.field = field;
     this.object = encodeObject(RowsJoinedAt.schema, {
-      left: linkTo(left.node.object),
+      left: left.node.object,
       field,
-      right: linkTo(right.node.object),
+      right: right.node.object,
     });
   }
 }
@@ -117,7 +123,7 @@ class RowsJoinedAtLinksOf<S extends SchemaObject = SchemaObject> extends RowsRea
 
   static async read(object: RowsJoinedAtLinksOf["object"]) {
     const { data } = object;
-    return rowsJoinedAtLinksOf(await rowQueryAt(data.left), data.field);
+    return rowsJoinedAtLinksOf(await readLinkedRowQuery(object, data.left), data.field);
   }
 
   readonly of = "rowsJoinedAtLinksOf";
@@ -125,7 +131,7 @@ class RowsJoinedAtLinksOf<S extends SchemaObject = SchemaObject> extends RowsRea
 
   constructor(left: RowQuery<S>, field: string) {
     super(left, field);
-    this.object = encodeObject(RowsJoinedAtLinksOf.schema, { left: linkTo(left.node.object), field });
+    this.object = encodeObject(RowsJoinedAtLinksOf.schema, { left: left.node.object, field });
   }
 }
 
@@ -137,7 +143,7 @@ class RowsJoinedAtClosureOf<S extends SchemaObject = SchemaObject> extends RowsR
 
   static async read(object: RowsJoinedAtClosureOf["object"]) {
     const { data } = object;
-    return rowsJoinedAtClosureOf(await rowQueryAt(data.left), data.field);
+    return rowsJoinedAtClosureOf(await readLinkedRowQuery(object, data.left), data.field);
   }
 
   readonly of = "rowsJoinedAtClosureOf";
@@ -145,7 +151,7 @@ class RowsJoinedAtClosureOf<S extends SchemaObject = SchemaObject> extends RowsR
 
   constructor(left: RowQuery<S>, field: string) {
     super(left, field);
-    this.object = encodeObject(RowsJoinedAtClosureOf.schema, { left: linkTo(left.node.object), field });
+    this.object = encodeObject(RowsJoinedAtClosureOf.schema, { left: left.node.object, field });
   }
 }
 
@@ -189,16 +195,16 @@ abstract class RowsJoinedBySame<
   T extends SchemaObject,
 > extends RowsJoined<O, S, RowQuery<T>> {
   readonly same: readonly SameFields[];
-  readonly #linksToSame: SetValue<Reference<unknown>>;
+  readonly #sameBlobs: SetValue<Blob>;
 
   constructor(left: RowQuery<S>, right: RowQuery<T>, same: readonly SameFields[], joinedSchema: SchemaObject) {
-    const { links, items: sameOnce } = linkSetOf(same, (sameFields) => sameFields);
+    const { blobs, items: sameOnce } = linkSetOf(same, (sameFields) => sameFields);
     if (sameOnce.length === 0)
       throw new Error("rows are joined where fields hold the same, and no two fields are told here");
     for (const { data } of sameOnce) requireFieldsJoined(left.rowSchema, right.rowSchema, data);
     super(left, right, joinedSchema);
     this.same = sameOnce;
-    this.#linksToSame = links;
+    this.#sameBlobs = blobs;
   }
 
   /**
@@ -207,9 +213,9 @@ abstract class RowsJoinedBySame<
    */
   protected get objectData() {
     return {
-      left: linkTo(this.left.node.object),
-      right: linkTo(this.right.node.object),
-      same: this.#linksToSame,
+      left: this.left.node.object,
+      right: this.right.node.object,
+      same: this.#sameBlobs,
     };
   }
 }
@@ -222,7 +228,11 @@ class RowsJoinedWhere<
 
   static async read(object: RowsJoinedWhere["object"]) {
     const { data } = object;
-    return rowsJoinedWhere(await rowQueryAt(data.left), await rowQueryAt(data.right), await sameFieldsAt(data.same));
+    return rowsJoinedWhere(
+      await readLinkedRowQuery(object, data.left),
+      await readLinkedRowQuery(object, data.right),
+      await sameFieldsAt(object, data.same),
+    );
   }
 
   readonly of = "rowsJoinedWhere";
@@ -243,9 +253,9 @@ class RowsLeftJoinedWhere<
   static async read(object: RowsLeftJoinedWhere["object"]) {
     const { data } = object;
     return rowsLeftJoinedWhere(
-      await rowQueryAt(data.left),
-      await rowQueryAt(data.right),
-      await sameFieldsAt(data.same),
+      await readLinkedRowQuery(object, data.left),
+      await readLinkedRowQuery(object, data.right),
+      await sameFieldsAt(object, data.same),
     );
   }
 
@@ -260,8 +270,8 @@ class RowsLeftJoinedWhere<
 
 export { RowsJoinedAt, RowsJoinedAtClosureOf, RowsJoinedAtLinksOf, RowsJoinedWhere, RowsLeftJoinedWhere };
 
-const sameFieldsAt = (same: readonly Reference<unknown>[]): Promise<SameFields[]> =>
-  Array.fromAsync(same, (reference) => objectAt(reference, sameFieldsSchema));
+const sameFieldsAt = (object: TaggedObject, same: readonly LinkValue[]): Promise<SameFields[]> =>
+  Array.fromAsync(same, (sameFields) => readLinkedDataObject(object, sameFields, sameFieldsSchema));
 
 export const rowsJoinedAt = <S extends SchemaObject, R extends Query>(
   left: RowQuery<S>,

@@ -5,7 +5,6 @@ import {
   decodeBlob,
   encodeObject,
   type Link,
-  Reference,
   type SchemaObject,
   schemaRoot,
 } from "@estoc/object";
@@ -30,7 +29,7 @@ import {
 
 export const noteSchema = schema("Note", { text: string(), image: optional(link()) });
 export const image = decodeBlob(new TextEncoder().encode("not an object"));
-export const note = encodeObject(noteSchema, { text: "with an image", image: Reference.fromBlob(image) });
+export const note = encodeObject(noteSchema, { text: "with an image", image });
 
 export const noteBlobs: readonly Blob[] = [schemaRoot, noteSchema, image, note];
 
@@ -103,9 +102,10 @@ export const annotate = actionOver(
   schema("Annotate", { note: link<DataObject<typeof noteSchema>>(), text: string() }),
   annotatedSchema,
   async ({ note: annotated, text }, tasks) => {
-    const annotation = encodeObject(noteSchema, { text, image: annotated });
+    const annotatedNote = await (await tasks.reading()).readObject(annotated.link);
+    const annotation = encodeObject(noteSchema, { text, image: annotatedNote });
     await tasks.run(taskProposing({ roots: [annotation] }));
-    return { annotation: Reference.fromBlob(annotation) };
+    return { annotation };
   },
 ).taking("note", noteSchema);
 

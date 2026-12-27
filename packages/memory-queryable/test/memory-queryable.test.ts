@@ -1,4 +1,4 @@
-import { type Blob, Closure, decodeBlob, encodeObject, type Link, Reference, schemaRoot } from "@estoc/object";
+import { type Blob, Closure, decodeBlob, encodeObject, type Link, schemaRoot } from "@estoc/object";
 import {
   blobType,
   committedBlobs,
@@ -23,7 +23,7 @@ describeRowsReadOf((store, functions) => new MemoryQueryable(store, functions));
 
 const pointer = schema("Pointer", { to: link() });
 const card = schema("Card", { at: integer() });
-const pointerTo = (linked: Blob) => encodeObject(pointer, { to: Reference.fromBlob(linked) });
+const pointerTo = (linked: Blob) => encodeObject(pointer, { to: linked });
 
 const plain = decodeBlob(new TextEncoder().encode("plain"));
 const inner = pointerTo(plain);
@@ -175,7 +175,7 @@ describe("two stores given the same roots, one after the other and the other way
 });
 
 describe("a query that reads its input as more than the roots of a snapshot are told to be", () => {
-  const rootsOfCards = inputOf(rowType(committedRootSchema, (links) => [links.at("root", rowType(card))]));
+  const rootsOfCards = inputOf(rowType(committedRootSchema, (links) => [links.typeForField("root", rowType(card))]));
   const refusal = "a query is given an input of members that are not of a type it reads its input as";
 
   it("is refused, whether the snapshot holds a root or none", async () => {

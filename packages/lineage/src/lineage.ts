@@ -1,13 +1,4 @@
-import {
-  type Blob,
-  DataObject,
-  encodeObject,
-  type Link,
-  Model,
-  Reference,
-  readObject,
-  type TaggedObject,
-} from "@estoc/object";
+import { type Blob, DataObject, encodeObject, type Link, Model, type TaggedObject } from "@estoc/object";
 import { link, optional, schema } from "@estoc/schema";
 
 export const lineageNodeSchema = schema("Lineage Node", {
@@ -36,7 +27,7 @@ export class Lineage extends Model<typeof lineageNodeSchema> {
   }
 
   static startingWith(item: Blob): Lineage {
-    return new Lineage(encodeObject(lineageNodeSchema, { item: Reference.fromBlob(item) }), undefined);
+    return new Lineage(encodeObject(lineageNodeSchema, { item }), undefined);
   }
 
   get first(): LineageNodeObject {
@@ -52,10 +43,7 @@ export class Lineage extends Model<typeof lineageNodeSchema> {
   }
 
   appending(item: Blob): Lineage {
-    return new Lineage(
-      encodeObject(lineageNodeSchema, { previous: Reference.fromBlob(this.object), item: Reference.fromBlob(item) }),
-      this,
-    );
+    return new Lineage(encodeObject(lineageNodeSchema, { previous: this.object, item }), this);
   }
 }
 
@@ -63,5 +51,8 @@ export async function readLineage(object: TaggedObject): Promise<Lineage> {
   const head = new DataObject(object, lineageNodeSchema);
   const { previous } = head.data;
   // why: a node names the one before it by its hash, so the nodes do not loop back.
-  return new Lineage(head, previous === undefined ? undefined : await readLineage(await readObject(previous)));
+  return new Lineage(
+    head,
+    previous === undefined ? undefined : await readLineage(await head.readLinkedObject(previous.link)),
+  );
 }

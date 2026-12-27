@@ -8,9 +8,9 @@ import {
   decodeBlob,
   encodeObject,
   type Link,
+  LinkValue,
   ObjectValue,
   objectFormat,
-  Reference,
   schemaRoot,
   setOf,
   type TaggedObject,
@@ -46,9 +46,9 @@ const note = encodeObject(noteSchema, {
   at: 1763078400000,
   isDraft: false,
   key: Uint8Array.from({ length: 32 }, (_, index) => index * 7),
-  replies: [Reference.fromBlob(reply)],
+  replies: [reply],
   tags: setOf(["second", "first", "third"]),
-  photo: Reference.fromBlob(photo),
+  photo,
 });
 const cutReply = decodeBlob(reply.bytes.slice(0, -1));
 const noteWithCutReply = encodeObject(noteSchema, {
@@ -56,12 +56,12 @@ const noteWithCutReply = encodeObject(noteSchema, {
   at: 1763078400002,
   isDraft: false,
   key: Uint8Array.of(),
-  replies: [Reference.fromBlob(cutReply)],
+  replies: [cutReply],
   tags: setOf([]),
 });
 const misfit = encodeUncheckedObject(noteSchema.link, {
   text: 7,
-  replies: [Reference.fromBlob(reply), "a reply", [Reference.fromBlob(reply)]],
+  replies: [new LinkValue(reply.link), "a reply", [new LinkValue(reply.link)]],
   tags: ["second", "first", "first"],
   title: "Hello",
 });
@@ -99,17 +99,17 @@ const post = encodeObject(postSchema, {
   title: "A post",
   description: "What a post links to.",
   publishedOn: "2026-10-20",
-  body: Reference.fromBlob(body),
+  body,
 });
 const postWithMisfitBody = encodeObject(postSchema, {
   title: "A post whose body does not fit its schema",
   publishedOn: "2026-10-21",
-  body: Reference.fromBlob(new Closure(misfitBody, [markdownBodySchema, schemaRoot]).root),
+  body: new Closure(misfitBody, [markdownBodySchema, schemaRoot]).root,
 });
 const postWithNoteBody = encodeObject(postSchema, {
   title: "A post whose body is a note, which the page does not read",
   publishedOn: "2026-10-22",
-  body: Reference.fromBlob(note),
+  body: note,
 });
 
 const { identities, signatures, signedIdentities } = loadIdentity([ed25519]);
@@ -119,8 +119,8 @@ const identity = identities.encode(root.publicKey, { agents: [agent.publicKey], 
 const signedIdentity = await signedIdentities.sign(identity, root);
 const signature = await signatures.sign(post, agent, signedIdentity);
 const unverifiedSignature = encodeObject(signatures.schema, {
-  signedIdentity: Reference.fromBlob(signedIdentity.object),
-  object: Reference.fromBlob(post),
+  signedIdentity: signedIdentity.object,
+  object: post,
   signature: signature.signature.map((byte, index) => (index === 1 ? byte ^ 1 : byte)),
 });
 

@@ -10,7 +10,6 @@ import {
   encodeObject,
   ObjectValue,
   objectFormat,
-  Reference,
   readObject,
   Scope,
   schemaRoot,
@@ -90,7 +89,7 @@ describe("the reading of a blob", () => {
   });
 
   it("is a post with its data, and its body read in place", async () => {
-    const data = { title: "Identity", publishedOn: "2026-10-20", body: Reference.fromBlob(body) };
+    const data = { title: "Identity", publishedOn: "2026-10-20", body };
     const post = encodeObject(postSchema, data);
     expect(await readingOf(post, postSchema, body, markdownBodySchema, schemaRoot)).toMatchObject({
       kind: "read",
@@ -133,7 +132,7 @@ describe("the reading of a blob", () => {
 
   it("is the signature and the body it signs, read of the scope the object is read of", async () => {
     const blobs = (await readClosureBlobs(signature.object)).map(({ bytes }) => decodeBlob(bytes));
-    const read = await readObject(new Reference(signature.link, new ExtendedScope(emptyScope, blobs)));
+    const read = await readObject(signature.link, new ExtendedScope(emptyScope, blobs));
     expect((await readRendering(read)).reading).toMatchObject({
       kind: "read",
       renderer: signatureRenderer,
@@ -163,8 +162,8 @@ describe("the reading of a blob", () => {
   it("is that the signature does not verify, for one whose bytes are altered", async () => {
     const bytes = signature.signature.map((byte, index) => (index === 1 ? byte ^ 1 : byte));
     const altered = encodeObject(signatureSchema, {
-      signedIdentity: Reference.fromBlob(signedIdentity.object),
-      object: Reference.fromBlob(body),
+      signedIdentity: signedIdentity.object,
+      object: body,
       signature: bytes,
     });
     expect(await readingOf(altered, ...(await readClosureBlobs(signature.object)))).toEqual({

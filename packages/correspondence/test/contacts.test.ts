@@ -1,8 +1,9 @@
 import type { Signature, signatureSchema } from "@estoc/identity";
-import { DataObject, encodeObject, Reference, type TaggedObject } from "@estoc/object";
+import { DataObject, encodeObject, type TaggedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
+import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-anywhere.ts";
 import { cardSchema, contacts, makeCard, recordCard } from "../src/index.ts";
 import { readHeldObject } from "./correspondents.ts";
 import {
@@ -35,7 +36,7 @@ const signedBy = (card: TaggedObject, by = aliceKey, signedIdentity = alice) =>
   signatures.sign(card, by.signer, signedIdentity);
 
 const record = (card: DataObject<typeof signatureSchema>, queryable: Queryable) =>
-  recordCard.perform(tasksOver(queryable), encodeObject(recordCard.requestSchema, { card: Reference.fromBlob(card) }));
+  recordCard.perform(tasksOver(queryable), encodeObject(recordCard.requestSchema, { card }));
 
 describe("the contacts of a store", () => {
   const { identifier } = alice.identity;
@@ -44,9 +45,9 @@ describe("the contacts of a store", () => {
     const [aliceQueryable, bobQueryable] = [await queryableHolding(alice, home), newQueryable()];
     await recordSecretKey(aliceQueryable.store, aliceKey);
     const request = encodeObject(makeCard.requestSchema, {
-      actor: Reference.fromBlob(alice.object),
+      actor: alice.object,
       name: "Alice",
-      mailbox: Reference.fromBlob(home),
+      mailbox: home,
     });
     const written = (await makeCard.perform(tasksOver(aliceQueryable), request)).result.data.card;
     const card = new DataObject(await readHeldObject(aliceQueryable, written.link), signatures.schema);
@@ -106,8 +107,8 @@ describe("the contacts of a store", () => {
   it("list no recorded Signature over a Card that does not verify", async () => {
     const overWorkCard = await signatures.sign(workCard, aliceKey.signer, alice);
     const retargeted = encodeObject(signatures.schema, {
-      signedIdentity: Reference.fromBlob(alice.object),
-      object: Reference.fromBlob(homeCard),
+      signedIdentity: alice.object,
+      object: homeCard,
       signature: overWorkCard.signature,
     });
     const queryable = await queryableHolding(retargeted);
@@ -116,12 +117,7 @@ describe("the contacts of a store", () => {
   });
 
   it("list no card whose Card links under mailbox to what is not a Mailbox, beside one that links to a Mailbox", async () => {
-    const misfit = encodeObject(cardSchema, {
-      name: "Alice",
-      // biome-ignore lint/nursery/noUnsafeTypeAssertion: a card written elsewhere can link under mailbox to an object of another schema.
-      mailbox: Reference.fromBlob(alice.object) as Reference<never>,
-      at: 0,
-    });
+    const misfit = encodeObjectLinkingAnywhere(cardSchema, { name: "Alice", mailbox: alice.object, at: 0 });
     const [misfitCard, card] = [await signedBy(misfit), await signedBy(homeCard)];
     const queryable = newQueryable();
     await receive(misfitCard, queryable);

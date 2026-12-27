@@ -1,5 +1,5 @@
 import { signatureSchema } from "@estoc/identity";
-import { type DataObject, Reference } from "@estoc/object";
+import type { DataObject } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { actionOver } from "@estoc/task";
 import type { contactSchema } from "./contact.ts";
@@ -14,6 +14,6 @@ export const recordCard = actionOver(
   schema("Recorded Card", { contact: link<DataObject<typeof contactSchema>>() }),
   async ({ card }, tasks) => {
     const contact = await tasks.run(new RecordCardTask(card.link));
-    return { contact: Reference.fromBlob(contact) };
+    return { contact };
   },
 ).taking("card", signatureSchema);

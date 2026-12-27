@@ -1,4 +1,4 @@
-import { type Blob, type DataObject, encodeObject, Reference, setOf, type TaggedObject } from "@estoc/object";
+import { type Blob, type DataObject, encodeObject, LinkValue, setOf, type TaggedObject } from "@estoc/object";
 import { array, integer, link, optional, schema } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
@@ -45,7 +45,7 @@ const typeLinkedAt = (query: Query, ...fields: readonly string[]) =>
 
 const declaredBy = ({ node }: Query | Grouping) => ({ schema: node.object.schema.title, data: node.object.data });
 
-const linkTo = ({ node }: Query) => Reference.fromBlob<unknown>(node.object);
+const linkTo = ({ node }: Query) => new LinkValue<unknown>(node.object.link);
 
 describe("the type of the members of a query", () => {
   it("is that of blobs, of objects, or of rows of a schema with no link told of", () => {
@@ -184,22 +184,22 @@ describe("the type of the members of a query", () => {
 
   it("tells of a link, of one that may be left out, and of the items of an array, and of no field that holds no links, which the types refuse as well", () => {
     const told = rowType(parcel, (links) => [
-      links.at("to", objectType),
-      links.at("from", parcels.memberType),
-      links.at("others", objectType),
+      links.typeForField("to", objectType),
+      links.typeForField("from", parcels.memberType),
+      links.typeForField("others", objectType),
     ]);
     expect([...told.linkedTypes.keys()]).toEqual(["to", "from", "others"]);
     expectTypeOf(told).toExtend<MemberType<Parcel>>();
     // @ts-expect-error a parcel holds an integer under `at`.
-    expect(() => rowType(parcel, (links) => [links.at("at", blobType)])).toThrow(
+    expect(() => rowType(parcel, (links) => [links.typeForField("at", blobType)])).toThrow(
       "a row of Parcel may hold no links under at",
     );
     // @ts-expect-error a receipt is typed to link to a parcel under `parcel`, and objects are told there.
-    rowType(receipt, (links) => [links.at("parcel", objectType)]);
+    rowType(receipt, (links) => [links.typeForField("parcel", objectType)]);
   });
 
   it("is written as one object whether a link is told to lead to blobs or is told nothing of", () => {
-    const toBlobs = rowType(parcel, (links) => [links.at("to", blobType)]);
+    const toBlobs = rowType(parcel, (links) => [links.typeForField("to", blobType)]);
     expect(toBlobs.linkedTypes.size).toBe(0);
     expect(typeLinkOf(toBlobs)).toBe(typeLinkOf(rowType(parcel)));
     expect(toBlobs.typeLinkedAt("to")).toBe(blobType);
@@ -207,21 +207,24 @@ describe("the type of the members of a query", () => {
 
   it("is told one type under a field, however often, and not two", () => {
     const refusal = "a row of Parcel is told to link to members of two types under to";
-    expect(() => rowType(parcel, (links) => [links.at("to", objectType), links.at("to", parcels.memberType)])).toThrow(
-      refusal,
-    );
-    expect(() => rowType(parcel, (links) => [links.at("to", blobType), links.at("to", objectType)])).toThrow(refusal);
-    const toldTwice = rowType(parcel, (links) => [links.at("to", objectType), links.at("to", objectType)]);
-    expect(typeLinkOf(toldTwice)).toBe(typeLinkOf(rowType(parcel, (links) => [links.at("to", objectType)])));
+    expect(() =>
+      rowType(parcel, (links) => [links.typeForField("to", objectType), links.typeForField("to", parcels.memberType)]),
+    ).toThrow(refusal);
+    expect(() =>
+      rowType(parcel, (links) => [links.typeForField("to", blobType), links.typeForField("to", objectType)]),
+    ).toThrow(refusal);
+    const toldTwice = rowType(parcel, (links) => [
+      links.typeForField("to", objectType),
+      links.typeForField("to", objectType),
+    ]);
+    expect(typeLinkOf(toldTwice)).toBe(typeLinkOf(rowType(parcel, (links) => [links.typeForField("to", objectType)])));
   });
 
   it("is not read of an object that tells two types under a field, or a link to lead to blobs", async () => {
     const linkedTypeOf = (field: string, type: MemberType) =>
-      Reference.fromBlob<unknown>(
-        encodeObject(linkedTypeSchema, { field, type: Reference.fromBlob<unknown>(type.object) }),
-      );
-    const writtenWith = (...links: readonly Reference<unknown>[]) =>
-      encodeObject(memberTypeSchemas.row, { rowSchema: Reference.fromBlob<unknown>(parcel), links: setOf(links) });
+      encodeObject(linkedTypeSchema, { field, type: type.object });
+    const writtenWith = (...linkedTypes: readonly Blob[]) =>
+      encodeObject(memberTypeSchemas.row, { rowSchema: parcel, links: setOf(linkedTypes) });
     const ofTwoTypes = writtenWith(linkedTypeOf("to", objectType), linkedTypeOf("to", parcels.memberType));
     await expect(readMemberType(ofTwoTypes)).rejects.toThrow(
       "a row of Parcel is told to link to members of two types under to",
@@ -264,7 +267,7 @@ describe("an input", () => {
     const input = inputOf(receiptsOfParcels.memberType);
     expect(declaredBy(input)).toEqual({
       schema: "Input",
-      data: { memberType: Reference.fromBlob(receiptsOfParcels.memberType.object) },
+      data: { memberType: new LinkValue(receiptsOfParcels.memberType.object.link) },
     });
     expect(inputOf(objectType).node.object.link).toBe(inputOf(objectType).node.object.link);
     expect(inputOf(objectType).node.object.link).not.toBe(inputOf(blobType).node.object.link);

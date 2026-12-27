@@ -1,4 +1,4 @@
-import { DataObject, encodeObject, Model, Reference, readObject, type TaggedObject } from "@estoc/object";
+import { DataObject, encodeObject, Model, type TaggedObject } from "@estoc/object";
 import { link, schema, secretSchema } from "@estoc/schema";
 import { type CurveScheme, isCurveScheme } from "./key/curves.ts";
 import { isSameKey } from "./key/interface.ts";
@@ -47,8 +47,8 @@ export class SecretKeys {
     const key = this.#keys.encode(SoftwareSigner.fromSecretKey(scheme, secretKey).publicKey);
     const secret = encodeObject(secretSchema, { bytes: secretKey });
     const object = encodeObject(this.schema, {
-      key: Reference.fromBlob(key.object),
-      secret: Reference.fromBlob(secret),
+      key: key.object,
+      secret,
     });
     return new SecretKey(object, key, secret);
   }
@@ -57,8 +57,8 @@ export class SecretKeys {
     const secretKey = new DataObject(object, this.schema);
     return new SecretKey(
       secretKey,
-      await this.#keys.read(await readObject(secretKey.data.key)),
-      new DataObject(await readObject(secretKey.data.secret), secretSchema),
+      await this.#keys.read(await secretKey.readLinkedObject(secretKey.data.key.link)),
+      new DataObject(await secretKey.readLinkedObject(secretKey.data.secret.link), secretSchema),
     );
   }
 }

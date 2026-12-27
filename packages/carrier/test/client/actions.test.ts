@@ -1,7 +1,7 @@
 import { encodeBundle } from "@estoc/bundle";
 import { mailboxKeySchema, mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { AbsentBlob, DataObject, encodeObject, type Link, type Reference } from "@estoc/object";
+import { AbsentBlob, type BlobAt, DataObject, encodeObject, type Link } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { inboundSchema, Tasks, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
@@ -14,9 +14,13 @@ import { memoryCarrier, memoryQueryable, offerAt, startCarrier, startServer, ter
 const clock = () => 9_000;
 const tasksOf = (queryable: Queryable, tasksClock: () => number = Date.now) => new Tasks(queryable, tasksClock);
 
-const fetchOffer = async (origin: string, queryable: Queryable) =>
-  (await fetchMailboxOffer.perform(tasksOf(queryable), encodeObject(fetchMailboxOffer.requestSchema, { origin })))
-    .result.data.mailboxOffer;
+async function fetchOffer(origin: string, queryable: Queryable) {
+  const { result } = await fetchMailboxOffer.perform(
+    tasksOf(queryable),
+    encodeObject(fetchMailboxOffer.requestSchema, { origin }),
+  );
+  return result.readLinkedBlob(result.data.mailboxOffer.link);
+}
 
 async function clientAtCarrier() {
   const { origin, mailboxes, close } = await startCarrier();
@@ -25,7 +29,7 @@ async function clientAtCarrier() {
 }
 
 async function openInboxAndReadUrl(
-  offer: Reference<DataObject<typeof mailboxOfferSchema>>,
+  offer: BlobAt<DataObject<typeof mailboxOfferSchema>>,
   queryable: Queryable,
 ): Promise<URL> {
   const { mailbox } = (await openInbox.perform(tasksOf(queryable), encodeObject(openInbox.requestSchema, { offer })))

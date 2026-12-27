@@ -4,7 +4,7 @@ import {
   type DataOf,
   encodeObject,
   type Link,
-  Reference,
+  type LinkValue,
   type TaggedObject,
 } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
@@ -100,7 +100,7 @@ async function saleInForce(
   if (object === undefined) return undefined;
   const terms = new DataObject(object, sale).data;
   const signers = await signersOf(link, receivedSignatures);
-  const hasSigned = (party: Reference<unknown>) => signers.some((identity) => identity.identifier === party.link);
+  const hasSigned = (party: LinkValue) => signers.some((identity) => identity.identifier === party.link);
   return hasSigned(terms.buyer) && hasSigned(terms.seller) ? terms : undefined;
 }
 
@@ -118,12 +118,12 @@ const buyer = signer(eip191, 1);
 const seller = signer(ed25519, 2);
 const witness = signer(solanaOffchain, 3);
 const terms = encodeObject(sale, {
-  buyer: Reference.fromBlob(keys.encode(buyer.publicKey).object),
-  seller: Reference.fromBlob(keys.encode(seller.publicKey).object),
+  buyer: keys.encode(buyer.publicKey).object,
+  seller: keys.encode(seller.publicKey).object,
   goods: "one bicycle",
   price: "120.00 CAD",
 });
-const confirmation = encodeObject(delivery, { sale: Reference.fromBlob(terms) });
+const confirmation = encodeObject(delivery, { sale: terms });
 const receive = (givenSignatures: readonly Signature[]): ReceivedSignatures => ({
   objects: new Map<Link<unknown>, TaggedObject>([terms, confirmation].map((object) => [object.link, object])),
   signatures: givenSignatures.map(({ object }) => object),

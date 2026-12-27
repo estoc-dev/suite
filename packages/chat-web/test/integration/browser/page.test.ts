@@ -180,9 +180,11 @@ async function cardsOfOneIdentity(pagesOrigin: string, names: readonly [earlier:
   await makeCardAtCarrier(client, carrierOrigin, names[0]);
   const [earlier] = (await (await client.snapshot()).pageOf(writtenCardsList, 0)).rows;
   assert.exists(earlier);
-  const actor = earlier.data.signedIdentity;
-  const { mailboxOffer } = (await client.perform(fetchMailboxOffer, { origin: carrierOrigin })).result.data;
-  const { mailbox } = (await client.perform(openInbox, { offer: mailboxOffer })).result.data;
+  const actor = await earlier.readLinkedBlob(earlier.data.signedIdentity.link);
+  const fetched = (await client.perform(fetchMailboxOffer, { origin: carrierOrigin })).result;
+  const offer = await fetched.readLinkedBlob(fetched.data.mailboxOffer.link);
+  const opened = (await client.perform(openInbox, { offer })).result;
+  const mailbox = await opened.readLinkedBlob(opened.data.mailbox.link);
   const later = (await client.perform(makeCard, { actor, name: names[1], mailbox })).result.data;
   const cardAt = async (card: Link<unknown>, mailbox: Link<DataObject<typeof mailboxSchema>>) => {
     const { transport } = new DataObject(await (await queryable.store.snapshot()).readObject(mailbox), mailboxSchema)

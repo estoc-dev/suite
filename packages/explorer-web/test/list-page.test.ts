@@ -1,4 +1,4 @@
-import { decodeBlob, Reference } from "@estoc/object";
+import { decodeBlob, LinkValue } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { readListPage } from "../src/list-page.ts";
 import { ascendingBy, entriesOf, type GivenList, listOf, sourceOf } from "./fixtures.ts";
@@ -30,12 +30,12 @@ describe("a row of a page", () => {
     const target = decodeBlob(new Uint8Array([1]));
     const list = listOf("Entries", [
       { name: "alone", count: 1 },
-      { name: "linked", count: 2, to: Reference.fromBlob(target) },
+      { name: "linked", count: 2, to: target },
     ]);
     const { rows } = await readListPage(await sourceOf(list).snapshot(), list.description, undefined);
     expect(rows).toEqual([
       [undefined, "alone", 1],
-      [Reference.fromBlob(target), "linked", 2],
+      [new LinkValue(target.link), "linked", 2],
     ]);
   });
 });

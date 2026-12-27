@@ -1,4 +1,4 @@
-import { encodeObject, Reference, readObject } from "@estoc/object";
+import { encodeObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { bodies, encodeMarkdownBody, markdownBodySchema, postSchema } from "../src/index.ts";
@@ -11,10 +11,10 @@ describe("a post", () => {
     const post = encodeObject(postSchema, {
       title: "Imagining the internet from offline",
       publishedOn: "2026-10-20",
-      body: Reference.fromBlob(body),
+      body,
     });
 
-    expect((await bodies.read(await readObject(post.data.body))).html).toBe(
+    expect((await bodies.read(await post.readLinkedObject(post.data.body.link))).html).toBe(
       "<p>Most of our online identities depend on platforms.</p>\n",
     );
   });

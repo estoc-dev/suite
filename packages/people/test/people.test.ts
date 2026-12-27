@@ -1,14 +1,6 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { ed25519, identityKit, type SignedIdentity, SoftwareSigner } from "@estoc/identity";
-import {
-  AbsentLinkedBlob,
-  type Blob,
-  Closure,
-  DecodedObject,
-  encodeObject,
-  Reference,
-  schemaRoot,
-} from "@estoc/object";
+import { AbsentLinkedBlob, type Blob, Closure, DecodedObject, encodeObject, schemaRoot } from "@estoc/object";
 import { ascending, FunctionTable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
@@ -37,7 +29,7 @@ describe("the index of the people of a store", () => {
     const first = await publish(alice, { at: 1_000 });
     const second = await publish(alice, { prior: first, at: 2_000 });
     const forged = encodeObject(signedIdentities.schema, {
-      identity: Reference.fromBlob(second.identity.object),
+      identity: second.identity.object,
       signature: new Uint8Array(64),
     });
     const queryable = new TableQueryable(
@@ -233,7 +225,7 @@ describe("an identity version received from elsewhere", () => {
   it("is not kept where its root did not sign it", async () => {
     const first = await publish(root, { at: 1_000 });
     const forged = encodeObject(signedIdentities.schema, {
-      identity: Reference.fromBlob(first.identity.object),
+      identity: first.identity.object,
       signature: new Uint8Array(64),
     });
     const queryable = emptyQueryable();

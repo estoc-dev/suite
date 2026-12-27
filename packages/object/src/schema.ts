@@ -55,6 +55,10 @@ export class SchemaObject<D extends SchemaDocument = SchemaDocument> extends Tag
     return misfitOf(object, this, (data) => problemsOfData(data, this.fields)) ?? new DataObject(object, this);
   }
 
+  readData(object: DecodedObject): DataOf<this> {
+    return this.validate(fieldsWrittenTo(this, object));
+  }
+
   validate(data: ValueMap): DataOf<this> {
     requireNone(problemsOfData(data, this.fields));
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: data with no problems for this schema is what its fields read as.
@@ -63,6 +67,10 @@ export class SchemaObject<D extends SchemaDocument = SchemaDocument> extends Tag
 }
 
 export type DataOf<S extends SchemaObject> = S extends SchemaObject ? DataOfFields<S["fields"]> : never;
+
+export type DataWithTargetsOf<S extends SchemaObject> = S extends SchemaObject
+  ? DataOfFields<S["fields"], "written">
+  : never;
 
 export type FieldValuesOf<S extends SchemaObject> = S extends SchemaObject ? FieldValues<S["fields"]> : never;
 

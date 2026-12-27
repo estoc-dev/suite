@@ -11,7 +11,7 @@ import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { createIdentity, generateKey, heldKeys } from "@estoc/keyring";
 import { MailboxKey, mailboxSchema, outboundSchema, Post, send } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { Closure, DataObject, encodeObject, type Link, objectFitting, Reference } from "@estoc/object";
+import { Closure, DataObject, encodeObject, type Link, LinkValue, objectFitting } from "@estoc/object";
 import { identityVersions } from "@estoc/people";
 import {
   ascending,
@@ -117,11 +117,11 @@ async function openInboxAt(origin: string, database: string) {
       new FunctionTable(explorerApp.functions),
     );
     const tasks = new Tasks(queryable, Date.now);
-    const { mailboxOffer } = (
-      await fetchMailboxOffer.perform(tasks, encodeObject(fetchMailboxOffer.requestSchema, { origin }))
-    ).result.data;
-    const { link } = (await openInbox.perform(tasks, encodeObject(openInbox.requestSchema, { offer: mailboxOffer })))
-      .result.data.mailbox;
+    const fetched = (await fetchMailboxOffer.perform(tasks, encodeObject(fetchMailboxOffer.requestSchema, { origin })))
+      .result;
+    const offer = await fetched.readLinkedBlob(fetched.data.mailboxOffer.link);
+    const { link } = (await openInbox.perform(tasks, encodeObject(openInbox.requestSchema, { offer }))).result.data
+      .mailbox;
     // why: the mailbox is read of its closure, which is in hand once the store is closed.
     const closure = await Closure.readFrom(await (await queryable.store.snapshot()).readObject(link));
     return new DataObject(closure.root, mailboxSchema);
@@ -171,7 +171,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const snapshot = await client.snapshot();
     const { rows } = await snapshot.page("Held Keys", 0, 10);
     expect(rows.map((row) => new DataObject(row, heldKeys.rowSchema).data)).toEqual([
-      { key: Reference.fromBlob(agentKey.key.object), secretKey: Reference.fromBlob(agentKey.object) },
+      { key: new LinkValue(agentKey.key.object.link), secretKey: new LinkValue(agentKey.object.link) },
     ]);
     expect(await snapshot.page("Held Mailbox Keys", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     expect(await snapshot.page("Recorded Outbounds", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
@@ -221,7 +221,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const { port } = address;
     const transport = encodeObject(httpTransport.schema, { url: `http://127.0.0.1:${port}/` });
     const { publicKey } = await MailboxKey.generate();
-    const mailbox = encodeObject(mailboxSchema, { key: publicKey, transport: Reference.fromBlob(transport) });
+    const mailbox = encodeObject(mailboxSchema, { key: publicKey, transport });
     const note = encodeObject(noteSchema, { text: "sent as it stops" });
     const backend = new BlobsBackend(nodeDatabase(database));
     await new Store(backend).commit({
@@ -232,7 +232,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const runtime = await start([database, pages]);
     const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
     await once(socket, "open");
-    const request = { mailbox: Reference.fromBlob(mailbox), root: Reference.fromBlob(note) };
+    const request = { mailbox, root: note };
     const pendingResponse = new Promise<ServerResponse>((resolve) =>
       mailboxServer.once("request", (_, outgoing) => resolve(outgoing)),
     );

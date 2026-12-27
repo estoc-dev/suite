@@ -12,8 +12,6 @@ import {
   type Link,
   ObjectValue,
   objectFormat,
-  Reference,
-  readObject,
   schemaRoot,
   TaggedObject,
 } from "../src/index.ts";
@@ -35,14 +33,14 @@ const plainText: Implementation<Text, typeof plain> = {
 const quotedText: Implementation<Text, typeof quote> = {
   schema: quote,
   async read(object) {
-    const quoted = await texts.read(await readObject(object.data.quotes));
+    const quoted = await texts.read(await object.readLinkedObject(object.data.quotes.link));
     return { link: object.link, text: `"${quoted.text}"` };
   },
 };
 const texts = new Implementations([plainText, quotedText]);
 
 const hello = encodeObject(plain, { text: "hello" });
-const echo = encodeObject(quote, { quotes: Reference.fromBlob(hello) });
+const echo = encodeObject(quote, { quotes: hello });
 const blobs = (...held: Blob[]) => new ExtendedScope(emptyScope, held);
 
 describe("implementations", () => {

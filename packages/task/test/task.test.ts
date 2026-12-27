@@ -1,4 +1,4 @@
-import { type Blob, DataObject, DecodedObject, emptyScope, encodeObject, Reference, TaggedObject } from "@estoc/object";
+import { type Blob, DataObject, DecodedObject, emptyScope, encodeObject, TaggedObject } from "@estoc/object";
 import { ascending, type Queryable } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch } from "@estoc/store";
@@ -19,7 +19,7 @@ const listedNotes = rowsOverObjects(
   recordedWrittenObjects.blobsLinkedAt("object"),
   noteSchema,
   listedSchema,
-  (note) => [{ text: note.data.text, note: Reference.fromBlob(note) }],
+  (note) => [{ text: note.data.text, note }],
 );
 
 async function textsOfNotesListedIn(reading: Reading): Promise<string[]> {

@@ -1,4 +1,4 @@
-import { type DataObject, encodeObject, Reference } from "@estoc/object";
+import { type DataObject, encodeObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { hex } from "@scure/base";
 import { mailboxSchema, type Route, type Transport, UndeliveredMessage } from "../src/index.ts";
@@ -51,7 +51,7 @@ export class MemoryNetwork {
     return {
       name,
       transport,
-      mailbox: (key) => encodeObject(mailboxSchema, { key, transport: Reference.fromBlob(transport) }),
+      mailbox: (key) => encodeObject(mailboxSchema, { key, transport }),
       take,
       takeOne: () => {
         const takenCiphertexts = take();

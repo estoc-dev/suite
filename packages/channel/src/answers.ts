@@ -1,18 +1,16 @@
 import {
   DataObject,
-  type DataOf,
+  type DataWithTargetsOf,
   encodeObject,
   type Link,
-  Reference,
-  readObject,
   type SchemaObject,
   type TaggedObject,
 } from "@estoc/object";
 import { type CallKind, callSchema, replySchema } from "./call.ts";
 import type { Channel } from "./channel.ts";
-import { decodeMessage, encodeMessage, noSharedBlobs, type SharedBlobs } from "./message.ts";
+import { encodeMessage, noSharedBlobs, ReceivedMessage, type SharedBlobs } from "./message.ts";
 
-type WriteResult = (call: DataObject<typeof callSchema>) => Promise<TaggedObject>;
+type WriteResult = (call: ReceivedMessage<typeof callSchema>) => Promise<TaggedObject>;
 
 export interface Answer {
   readonly parametersSchema: Link<SchemaObject>;
@@ -21,7 +19,7 @@ export interface Answer {
 
 export function answerTo<P extends SchemaObject, R extends SchemaObject>(
   kind: CallKind<P, R>,
-  answer: (parameters: DataObject<P>) => Promise<NoInfer<DataOf<R>>>,
+  answer: (parameters: DataObject<P>) => Promise<NoInfer<DataWithTargetsOf<R>>>,
 ): Answer {
   return {
     parametersSchema: kind.parameters.link,
@@ -35,17 +33,17 @@ const formatReason = (error: unknown): string =>
   (error instanceof Error ? error.message : String(error)).toWellFormed();
 
 async function replyTo(
-  call: DataObject<typeof callSchema>,
+  call: ReceivedMessage<typeof callSchema>,
   writeResult: WriteResult,
   sharedBlobs: SharedBlobs,
 ): Promise<Uint8Array<ArrayBuffer>> {
   const { id } = call.data;
   try {
-    const result = Reference.fromBlob(await writeResult(call));
+    const result = await writeResult(call);
     return await encodeMessage(encodeObject(replySchema, { id, result }), sharedBlobs);
   } catch (error) {
-    // why: what failed may be the reading of the shared blobs, and a reply that tells of a failure holds all of
-    // its closure, so it is written with no question to them.
+    // why: what failed may be the reading of the shared blobs, for the call or for the result, and a reply that
+    // tells of a failure holds all of its closure, so it is written with no question to them.
     return encodeMessage(encodeObject(replySchema, { id, error: formatReason(error) }), noSharedBlobs);
   }
 }
@@ -55,15 +53,19 @@ function answerEach(channel: Channel, sharedBlobs: SharedBlobs, writeResult: Wri
   return new Promise((resolve) => {
     channel.receive(
       (message) => {
+        let call: ReceivedMessage<typeof callSchema>;
+        try {
+          call = new ReceivedMessage(message, callSchema, sharedBlobs);
+        } catch {
+          // why: an answer names the id of a message that fits the Call schema whole, so what does not fit is given
+          // none.
+          channel.close();
+          return;
+        }
         // why: the reading of a call is waited for as its answer is, so that a channel that closes while
         // the blobs that both hold are read is done with only once that reading is over.
-        const pendingAnswer = decodeMessage(message, callSchema, sharedBlobs)
-          .then(
-            async (call) => channel.send(await replyTo(call, writeResult, sharedBlobs)),
-            // why: the id of a call is read only over a scope that gives its closure, so a message that
-            // leaves out a blob of it names no call here to answer with why.
-            () => channel.close(),
-          )
+        const pendingAnswer = replyTo(call, writeResult, sharedBlobs)
+          .then((reply) => channel.send(reply))
           .finally(() => unfinishedCalls.delete(pendingAnswer));
         unfinishedCalls.add(pendingAnswer);
       },
@@ -84,8 +86,9 @@ export function answerCalls(
       throw new Error(`two calls take parameters written to ${parametersSchema}`);
     answersBySchema.set(parametersSchema, answer);
   }
-  return answerEach(channel, sharedBlobs, async (call) => {
-    const parameters = await readObject(call.data.parameters);
+  return answerEach(channel, sharedBlobs, async (message) => {
+    const call = await message.readObject();
+    const parameters = await call.readLinkedObject(call.data.parameters.link);
     const answer = answersBySchema.get(parameters.type);
     if (answer === undefined) throw new Error(`no call takes parameters written to ${parameters.type}`);
     return answer.writeResult(parameters);

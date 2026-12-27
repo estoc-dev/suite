@@ -2,10 +2,10 @@ import { type DataObject, encodeObject, isInteger, type SchemaObject, typeNameOf
 import { integer, link, schema, set, string } from "@estoc/schema";
 import { CollectionNode, KeptRows } from "./collection-node.ts";
 import type { RowsOfGroup } from "./groups.ts";
-import { linkSetOf, linkTo } from "./links.ts";
+import { linkSetOf } from "./links.ts";
 import { type MemberType, typeCommonTo } from "./member-type.ts";
 import { type ClassOf, isRowQuery, type Query, queryOfType, RowQuery } from "./queries.ts";
-import { queryAt, rowQueryAt, variantAt } from "./query-at.ts";
+import { readLinkedQuery, readLinkedRowQuery, readLinkedVariant } from "./read-query.ts";
 import { fieldOf } from "./row-fields.ts";
 import {
   type ComparedValue,
@@ -31,7 +31,11 @@ class RowsWhere<S extends SchemaObject = SchemaObject> extends KeptRows<typeof R
   static async read(object: RowsWhere["object"]): Promise<RowQuery<SchemaObject>> {
     const { data } = object;
     return rowsKeptBy(
-      new RowsWhere(await rowQueryAt(data.rows), data.field, await variantAt(data.value, valueSchemas)),
+      new RowsWhere(
+        await readLinkedRowQuery(object, data.rows),
+        data.field,
+        await readLinkedVariant(object, data.value, valueSchemas),
+      ),
     );
   }
 
@@ -52,9 +56,9 @@ class RowsWhere<S extends SchemaObject = SchemaObject> extends KeptRows<typeof R
     this.value = value;
     this.comparedValue = valueHeldBy(value);
     this.object = encodeObject(RowsWhere.schema, {
-      rows: linkTo(rows.node.object),
+      rows: rows.node.object,
       field,
-      value: linkTo(value.object),
+      value: value.object,
     });
   }
 }
@@ -64,7 +68,7 @@ class RowsUnion extends CollectionNode<typeof RowsUnion.schema> {
 
   static async read(object: RowsUnion["object"]): Promise<Query> {
     const { data } = object;
-    return uniteQueries(await Array.fromAsync(data.rows, (rows) => queryAt(rows)));
+    return uniteQueries(await Array.fromAsync(data.rows, (rows) => readLinkedQuery(object, rows)));
   }
 
   readonly of = "rowsUnion";
@@ -74,7 +78,7 @@ class RowsUnion extends CollectionNode<typeof RowsUnion.schema> {
 
   constructor(rows: readonly Query[]) {
     const {
-      links,
+      blobs,
       items: [first, ...others],
     } = linkSetOf(rows, (each) => each.node.object);
     if (first === undefined) throw new Error("a union is of rows put together, and no rows are told here");
@@ -82,7 +86,7 @@ class RowsUnion extends CollectionNode<typeof RowsUnion.schema> {
     super(inputs);
     this.rows = inputs;
     this.memberType = typeCommonTo([first.node.memberType, ...others.map(({ node }) => node.memberType)]);
-    this.object = encodeObject(RowsUnion.schema, { rows: links });
+    this.object = encodeObject(RowsUnion.schema, { rows: blobs });
   }
 
   collectionLinkedAt(field: string): Query | undefined {
@@ -117,7 +121,7 @@ class RowsWithin<S extends SchemaObject = SchemaObject> extends KeptRows<typeof 
 
   static async read(object: RowsWithin["object"]): Promise<RowQuery<SchemaObject>> {
     const { data } = object;
-    return rowsKeptBy(new RowsWithin(await rowQueryAt(data.rows), data.field, data.start, data.end));
+    return rowsKeptBy(new RowsWithin(await readLinkedRowQuery(object, data.rows), data.field, data.start, data.end));
   }
 
   readonly of = "rowsWithin";
@@ -134,7 +138,7 @@ class RowsWithin<S extends SchemaObject = SchemaObject> extends KeptRows<typeof 
     this.field = field;
     this.start = start;
     this.end = end;
-    this.object = encodeObject(RowsWithin.schema, { rows: linkTo(rows.node.object), field, start, end });
+    this.object = encodeObject(RowsWithin.schema, { rows: rows.node.object, field, start, end });
   }
 }
 
@@ -157,7 +161,7 @@ class RowsAtMost<S extends SchemaObject = SchemaObject> extends KeptRows<typeof 
 
   static async read(object: RowsAtMost["object"]): Promise<RowQuery<SchemaObject>> {
     const { data } = object;
-    return rowsKeptBy(new RowsAtMost(await rowQueryAt(data.rows), data.field, data.boundField));
+    return rowsKeptBy(new RowsAtMost(await readLinkedRowQuery(object, data.rows), data.field, data.boundField));
   }
 
   readonly of = "rowsAtMost";
@@ -170,7 +174,7 @@ class RowsAtMost<S extends SchemaObject = SchemaObject> extends KeptRows<typeof 
     super(rows);
     this.field = field;
     this.boundField = boundField;
-    this.object = encodeObject(RowsAtMost.schema, { rows: linkTo(rows.node.object), field, boundField });
+    this.object = encodeObject(RowsAtMost.schema, { rows: rows.node.object, field, boundField });
   }
 }
 
@@ -184,7 +188,7 @@ class RowsLacking<S extends SchemaObject = SchemaObject> extends KeptRows<typeof
 
   static async read(object: RowsLacking["object"]): Promise<RowQuery<SchemaObject>> {
     const { data } = object;
-    return rowsKeptBy(new RowsLacking(await rowQueryAt(data.rows), data.field));
+    return rowsKeptBy(new RowsLacking(await readLinkedRowQuery(object, data.rows), data.field));
   }
 
   readonly of = "rowsLacking";
@@ -195,7 +199,7 @@ class RowsLacking<S extends SchemaObject = SchemaObject> extends KeptRows<typeof
     requireOptionalAt(rows.rowSchema, field);
     super(rows);
     this.field = field;
-    this.object = encodeObject(RowsLacking.schema, { rows: linkTo(rows.node.object), field });
+    this.object = encodeObject(RowsLacking.schema, { rows: rows.node.object, field });
   }
 }
 

@@ -5,8 +5,6 @@ import {
   emptyScope,
   encodeObject,
   type Link,
-  Reference,
-  readObject,
   schemaRoot,
   type TaggedObject,
 } from "@estoc/object";
@@ -24,17 +22,17 @@ const name = schema("Name", { name: string() });
 // why: an application holds the schemas it reads by, which a bundle may leave out.
 const heldSchemas = new ExtendedScope(emptyScope, [card, contact, mailbox, name, schemaRoot]);
 
-type Card = { readonly mailbox: Reference<unknown>; readonly name: Reference<unknown> };
+type Card = { readonly mailbox: Link<unknown>; readonly name: Link<unknown> };
 
 function cardOf(root: TaggedObject): Card {
   switch (root.type) {
     case card.link: {
       const { data } = new DataObject(root, card);
-      return { mailbox: data.mailbox, name: data.name };
+      return { mailbox: data.mailbox.link, name: data.name.link };
     }
     case contact.link: {
       const { data } = new DataObject(root, contact);
-      return { mailbox: data.inbox, name: data.displayName };
+      return { mailbox: data.inbox.link, name: data.displayName.link };
     }
     default:
       throw new Error("the root is not a card");
@@ -42,10 +40,11 @@ function cardOf(root: TaggedObject): Card {
 }
 
 async function readCard(bundle: Bundle) {
-  const cardRead = cardOf(await bundle.readRootOver(heldSchemas));
+  const root = await bundle.readRootOver(heldSchemas);
+  const cardRead = cardOf(root);
   return {
-    mailbox: new DataObject(await readObject(cardRead.mailbox), mailbox).data,
-    name: new DataObject(await readObject(cardRead.name), name).data.name,
+    mailbox: new DataObject(await root.readLinkedObject(cardRead.mailbox), mailbox).data,
+    name: new DataObject(await root.readLinkedObject(cardRead.name), name).data.name,
   };
 }
 
@@ -55,15 +54,12 @@ describe("a card", () => {
   const alicesCard = { mailbox: { url: "https://mail.example/alice" }, name: "Alice" };
 
   it("reads as the mailbox and the name it links to", async () => {
-    const root = encodeObject(card, { mailbox: Reference.fromBlob(inbox), name: Reference.fromBlob(nameObject) });
+    const root = encodeObject(card, { mailbox: inbox, name: nameObject });
     expect(await readCard(handOver(root.link, [root, inbox, nameObject]))).toEqual(alicesCard);
   });
 
   it("written by another application to its own schema reads as the same card", async () => {
-    const root = encodeObject(contact, {
-      displayName: Reference.fromBlob(nameObject),
-      inbox: Reference.fromBlob(inbox),
-    });
+    const root = encodeObject(contact, { displayName: nameObject, inbox });
     expect(await readCard(handOver(root.link, [root, inbox, nameObject]))).toEqual(alicesCard);
   });
 

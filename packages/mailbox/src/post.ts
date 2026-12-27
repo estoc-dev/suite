@@ -1,13 +1,5 @@
 import type { Bundle } from "@estoc/bundle";
-import {
-  AbsentLinkedBlob,
-  Closure,
-  DataObject,
-  encodeObject,
-  type Link,
-  Reference,
-  type TaggedObject,
-} from "@estoc/object";
+import { AbsentLinkedBlob, Closure, DataObject, encodeObject, type Link, type TaggedObject } from "@estoc/object";
 import { RefusedBatch } from "@estoc/store";
 import type { Tasks } from "@estoc/task";
 import type { Delivery } from "./delivery.ts";
@@ -52,27 +44,19 @@ export class Post {
     if (decodedTransport.transport === undefined) throw new Error(`no transport takes ${decodedTransport.type}`);
     const mailbox = encodeObject(mailboxSchema, {
       key: key.publicKey,
-      transport: Reference.fromBlob(decodedTransport.object),
+      transport: decodedTransport.object,
     });
     const object = encodeObject(mailboxKeySchema, {
-      mailbox: Reference.fromBlob(mailbox),
-      secret: Reference.fromBlob(key.secret),
+      mailbox,
+      secret: key.secret,
     });
     await this.#tasks.run(new RecordMailboxKeyTask(object, mailbox));
-    return this.#inbox(mailbox, object.link, key);
+    return new Inbox(mailbox.link, object.link, key, this.#tasks);
   }
 
   async inbox(key: Link<DataObject<typeof mailboxKeySchema>>): Promise<Inbox> {
     const { mailbox, opener } = await readMailboxKey(key, await this.#tasks.reading());
-    return this.#inbox(mailbox, key, opener);
-  }
-
-  #inbox(
-    mailbox: DataObject<typeof mailboxSchema>,
-    key: Link<DataObject<typeof mailboxKeySchema>>,
-    opener: MailboxKey,
-  ) {
-    return new Inbox(mailbox, key, opener, this.#tasks);
+    return new Inbox(mailbox.link, key, opener, this.#tasks);
   }
 }
 
@@ -97,25 +81,21 @@ export class Outbox {
 }
 
 export class Inbox {
+  readonly mailbox: Link<DataObject<typeof mailboxSchema>>;
   readonly key: Link<DataObject<typeof mailboxKeySchema>>;
-  readonly #mailbox: DataObject<typeof mailboxSchema>;
   readonly #opener: MailboxKey;
   readonly #tasks: Tasks;
 
   constructor(
-    mailbox: DataObject<typeof mailboxSchema>,
+    mailbox: Link<DataObject<typeof mailboxSchema>>,
     key: Link<DataObject<typeof mailboxKeySchema>>,
     opener: MailboxKey,
     tasks: Tasks,
   ) {
-    this.#mailbox = mailbox;
+    this.mailbox = mailbox;
     this.key = key;
     this.#opener = opener;
     this.#tasks = tasks;
-  }
-
-  get mailbox(): Link<DataObject<typeof mailboxSchema>> {
-    return this.#mailbox.link;
   }
 
   async receive(ciphertext: Uint8Array): Promise<Delivery | undefined> {
@@ -126,7 +106,7 @@ export class Inbox {
       return undefined;
     }
     try {
-      return await this.#tasks.run(new ReceiveAtMailboxTask(this.#mailbox, bundle));
+      return await this.#tasks.run(new ReceiveAtMailboxTask(this.mailbox, bundle));
     } catch (error) {
       if (error instanceof RefusedBatch || error instanceof AbsentLinkedBlob) return undefined;
       throw error;

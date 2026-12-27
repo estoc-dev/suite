@@ -1,12 +1,11 @@
 import {
   type Closure,
-  DataObject,
-  type DataOf,
+  type DataObject,
+  type DataWithTargetsOf,
   encodeObject,
   linksIn,
   type SchemaObject,
-  scopeHolding,
-  TaggedObject,
+  type TaggedObject,
 } from "@estoc/object";
 import { collectDefinitions } from "./definitions.ts";
 import type { Query } from "./queries.ts";
@@ -14,7 +13,9 @@ import type { Query } from "./queries.ts";
 /** must: pick the name at random where the function is written, as `crypto.randomUUID()` gives one. */
 export type FunctionName = `${string}-${string}-${string}-${string}-${string}`;
 
-type RowsOfObject<S extends SchemaObject> = (object: TaggedObject) => Iterable<DataOf<S>> | AsyncIterable<DataOf<S>>;
+type RowsOfObject<S extends SchemaObject> = (
+  object: TaggedObject,
+) => Iterable<DataWithTargetsOf<S>> | AsyncIterable<DataWithTargetsOf<S>>;
 
 /**
  * - must: the rows depend on the closure alone, as the rows of an object are kept for wherever it is
@@ -49,9 +50,7 @@ export class NamedFunction<S extends SchemaObject> {
       for (const linked of linksIn(object.data))
         if (!closure.blobs.has(linked))
           throw new Error(`a row of ${closure.root.link} links to ${linked}, which is not in its closure`);
-      // why: read of the closure and not of what the function made its references of, as the closure holds each
-      // blob that the row links to, whatever a reference to one reads.
-      yield new DataObject(new TaggedObject(object, closure.scope.joinedWith(scopeHolding(this.rows))), this.rows);
+      yield object;
     }
   }
 

@@ -2,7 +2,7 @@ import {
   DataObject,
   type DataOf,
   encodeObject,
-  type Reference,
+  type LinkValue,
   SchemaObject,
   type SetValue,
   setOf,
@@ -61,9 +61,9 @@ describe("DataOf", () => {
   it("reads a link as one to what the schema's program says it names, though two schemas link to each other", () => {
     expectTypeOf<DataOf<typeof identity>>().toEqualTypeOf<{
       readonly at: number;
-      readonly prior?: Reference<SignedIdentity>;
+      readonly prior?: LinkValue<SignedIdentity>;
     }>();
-    expectTypeOf<DataOf<typeof signedIdentity>["identity"]>().toEqualTypeOf<Reference<Identity>>();
+    expectTypeOf<DataOf<typeof signedIdentity>["identity"]>().toEqualTypeOf<LinkValue<Identity>>();
   });
 
   it("types a field read of the bytes of a schema as one that may be left out, whether or not that schema says it is optional", () => {

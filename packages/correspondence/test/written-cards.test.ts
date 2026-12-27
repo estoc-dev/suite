@@ -1,4 +1,4 @@
-import { encodeObject, Reference } from "@estoc/object";
+import { encodeObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { describe, expect, it } from "vitest";
 import { makeCard, writtenCards } from "../src/index.ts";
@@ -30,9 +30,9 @@ const makeCardIn = async (queryable: Queryable, name: string, mailbox = home, at
     await makeCard.perform(
       tasksOver(queryable, at),
       encodeObject(makeCard.requestSchema, {
-        actor: Reference.fromBlob(alice.object),
+        actor: alice.object,
         name,
-        mailbox: Reference.fromBlob(mailbox),
+        mailbox,
       }),
     )
   ).result.data.card.link;
@@ -75,9 +75,9 @@ describe("the written cards of a store", () => {
       await makeCard.perform(
         tasksOver(queryable),
         encodeObject(makeCard.requestSchema, {
-          actor: Reference.fromBlob(withDevice.object),
+          actor: withDevice.object,
           name: "Alice",
-          mailbox: Reference.fromBlob(home),
+          mailbox: home,
         }),
       )
     ).result.data;

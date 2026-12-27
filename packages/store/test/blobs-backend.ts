@@ -1,4 +1,4 @@
-import { type Blob, Closure, decodeBlob, encodeObject, type Link, Reference } from "@estoc/object";
+import { type Blob, Closure, decodeBlob, encodeObject, type Link } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import type { BlobsBackend } from "../src/index.ts";
@@ -11,7 +11,7 @@ export const linksOf = (blobs: readonly Blob[]) => blobs.map(({ link }) => link)
 export const sortedLinksOf = (blobs: readonly Blob[]) => linksOf(blobs).sort();
 
 const pointerSchema = schema("Pointer", { to: link() });
-const pointer = (to: Blob) => encodeObject(pointerSchema, { to: Reference.fromBlob(to) });
+const pointer = (to: Blob) => encodeObject(pointerSchema, { to });
 const inner = pointer(utf8("plain"));
 const outer = pointer(inner);
 

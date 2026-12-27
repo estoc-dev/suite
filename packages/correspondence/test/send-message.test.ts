@@ -1,10 +1,10 @@
 import { signatureSchema } from "@estoc/identity";
 import { type Options, outboundSchema, UndeliveredMessage } from "@estoc/mailbox";
-import { DataObject, encodeObject, type Link, Reference, Scope } from "@estoc/object";
+import { DataObject, encodeObject, type Link, LinkValue, Scope, TaggedObject } from "@estoc/object";
 import { assert, describe, expect, it } from "vitest";
 import { statementLinksIn } from "../../record/test/statements-read.ts";
 import { receiveObject } from "../../task/test/tasks.ts";
-import { sendMessage, writeMessage } from "../src/index.ts";
+import { sendMessage } from "../src/index.ts";
 import {
   type Correspondent,
   Correspondents,
@@ -13,8 +13,8 @@ import {
   readHeldObject,
   receiveWhatWaits,
   recordCardOf,
+  writeMessageFrom,
   writeNote,
-  writeRequestOf,
 } from "./correspondents.ts";
 import { messagesIn } from "./fixtures.ts";
 
@@ -25,8 +25,7 @@ async function aliceWithContactBob(correspondents = new Correspondents()) {
 }
 
 async function write(from: Correspondent, to: Correspondent, text = "hello") {
-  const body = await writeNote(from, text);
-  return (await writeMessage.perform(from.tasks, writeRequestOf(from, to, body))).result.data;
+  return writeMessageFrom(from, to, await writeNote(from, text));
 }
 
 const send = (from: Correspondent, written: Awaited<ReturnType<typeof write>>, environment = from.environment) =>
@@ -50,18 +49,19 @@ describe("Send Message", () => {
     ).toBe("hi Bob");
   });
 
-  it("sends the message that the store holds, and does not read it of the reference of the request", async () => {
+  it("sends the message that the store holds, and asks the scope of the request for no blob", async () => {
     const { alice, bob } = await aliceWithContactBob();
     const { message } = await write(alice, bob);
-    const { scope } = await alice.queryable.store.snapshot();
-    const linksRead: Link<unknown>[] = [];
-    const scopeTellingReads = new Scope(async (link) => {
-      linksRead.push(link);
-      return scope.get(link);
+    const request = encodeObject(sendMessage.requestSchema, { message });
+    const linksAsked: Link<unknown>[] = [];
+    const scopeTellingAsks = new Scope(async (link) => {
+      linksAsked.push(link);
+      return request.scope.get(link);
     });
-    await send(alice, { message: new Reference(message.link, scopeTellingReads) });
+    const requestOverScope = new DataObject(new TaggedObject(request, scopeTellingAsks), sendMessage.requestSchema);
+    await sendMessage.boundTo(alice.environment).perform(alice.tasks, requestOverScope);
     expect((await bob.inbox.receive(bob.queue.takeOne()))?.bundle).toBe(message.link);
-    expect(linksRead).not.toContain(message.link);
+    expect(linksAsked).toEqual([]);
   });
 
   it("gives the Outbound that the store records of the message and of the mailbox", async () => {
@@ -72,8 +72,8 @@ describe("Send Message", () => {
     expect(
       new DataObject(await (await alice.queryable.store.snapshot()).readObject(outbound.link), outboundSchema).data,
     ).toMatchObject({
-      bundle: written.message,
-      mailbox: Reference.fromBlob(bob.mailbox),
+      bundle: new LinkValue(written.message.link),
+      mailbox: new LinkValue(bob.mailbox.link),
     });
   });
 
@@ -133,7 +133,7 @@ describe("Send Message", () => {
 
   it("fails for a Signature that is not of a Message, and sends nothing", async () => {
     const { alice, bob } = await aliceWithContactBob();
-    await expect(send(alice, { message: Reference.fromBlob(alice.card) })).rejects.toThrow(alice.card.link);
+    await expect(send(alice, { message: alice.card })).rejects.toThrow(alice.card.link);
     expect(bob.queue.take()).toEqual([]);
   });
 });

@@ -1,4 +1,4 @@
-import { type Blob, type Link, Reference, readObject, Scope, type TaggedObject } from "@estoc/object";
+import { type Blob, type Link, readBlob, readObject, Scope, type TaggedObject } from "@estoc/object";
 import { type Batch, readUnheldBlobs } from "./batch.ts";
 import type { BlobsBackend, CommittedRoot } from "./blobs-backend.ts";
 import type { Sql, SqliteConnection } from "./sqlite.ts";
@@ -74,11 +74,11 @@ class StoreSnapshot implements Snapshot {
   }
 
   async readBlob(link: Link<unknown>): Promise<Blob> {
-    return new Reference(link, this.scope).read();
+    return readBlob(link, this.scope);
   }
 
   async readObject(link: Link<unknown>): Promise<TaggedObject> {
-    return readObject(new Reference(link, this.scope));
+    return readObject(link, this.scope);
   }
 
   readUnheldBlobs(root: TaggedObject): Promise<Blob[]> {

@@ -1,5 +1,5 @@
 import { ed25519, eip191, type signatureSchema, type signedIdentitySchema } from "@estoc/identity";
-import { type DataObject, encodeObject, Reference, TaggedObject } from "@estoc/object";
+import { type DataObject, encodeObject, LinkValue, TaggedObject } from "@estoc/object";
 import { ascending, FunctionTable, heldBlobs, type Queryable, QueryableSnapshot, type RowQuery } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
@@ -101,11 +101,11 @@ describe("the signatures honored as of when each came, among verified ones", () 
     const queryable = await queryableHolding([first, 1], [signature, 5], [second, 9]);
     expect(await rowsIn(queryable, signaturesHonoredAsOfArrival)).toEqual([
       {
-        identifier: Reference.fromBlob(first.identity.root.object),
-        signedIdentity: Reference.fromBlob(first.object),
-        signature: Reference.fromBlob(signature.object),
-        object: Reference.fromBlob(hello),
-        key: Reference.fromBlob(signature.key.object),
+        identifier: new LinkValue(first.identity.root.link),
+        signedIdentity: new LinkValue(first.link),
+        signature: new LinkValue(signature.link),
+        object: new LinkValue(hello.link),
+        key: new LinkValue(signature.key.link),
       },
     ]);
     expect(await signaturesIn(queryable, honoredSignaturesAmong(verifiedSignaturesOver(heldBlobs)))).toEqual([]);
@@ -113,7 +113,7 @@ describe("the signatures honored as of when each came, among verified ones", () 
 
   it("hold a signature that came in the closure of what was written before that identity version", async () => {
     const { first, second, signature } = await chain();
-    const enclosing = encodeObject(envelopeSchema, { enclosed: Reference.fromBlob(signature.object) });
+    const enclosing = encodeObject(envelopeSchema, { enclosed: signature.object });
     expect(await signaturesIn(await queryableHolding([first, 1], [enclosing, 5], [second, 9]))).toEqual([
       signature.link,
     ]);

@@ -1,5 +1,5 @@
 import { MemoryQueryable } from "@estoc/memory-queryable";
-import { type Blob, encodeObject, type Link, Reference } from "@estoc/object";
+import { type Blob, encodeObject, type Link } from "@estoc/object";
 import { committedBlobs, heldBlobs, type Queryable, QueryableSnapshot, roots } from "@estoc/query";
 import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, type SqliteStore, Store } from "@estoc/store";
@@ -14,7 +14,7 @@ const cardSchema = schema("Card", { name: string() });
 const takenSchema = schema("Taken", { card: link(), at: integer() });
 const card = (name: string) => encodeObject(cardSchema, { name });
 const encodeTaken = (takenCard: Blob, timestamp: number) =>
-  encodeObject(takenSchema, { card: Reference.fromBlob(takenCard), at: timestamp });
+  encodeObject(takenSchema, { card: takenCard, at: timestamp });
 
 const [alice, bob] = [card("Alice"), card("Bob")];
 

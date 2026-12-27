@@ -2,9 +2,9 @@ import { Client, Runtime, receiveBundleFile } from "@estoc/app";
 import { fetchMailboxOffer, type MailboxTerms, openInbox } from "@estoc/carrier";
 import { portChannel } from "@estoc/channel";
 import { makeCard, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
-import { ed25519, type signatureSchema, type signedIdentitySchema } from "@estoc/identity";
+import { ed25519, signatureSchema, type signedIdentitySchema } from "@estoc/identity";
 import { createIdentity } from "@estoc/keyring";
-import { type DataObject, type Link, Reference } from "@estoc/object";
+import { type BlobAt, DataObject, type Link } from "@estoc/object";
 import { FunctionTable } from "@estoc/query";
 import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
@@ -39,14 +39,19 @@ function pageOfChat(): Client {
   return new Client(channel);
 }
 
-type Actor = Reference<DataObject<typeof signedIdentitySchema>>;
-type Card = Reference<DataObject<typeof signatureSchema>>;
+type Actor = BlobAt<DataObject<typeof signedIdentitySchema>>;
+type Card = BlobAt<DataObject<typeof signatureSchema>>;
 
 async function makeCardAt(origin: string, page: Client, name: string): Promise<void> {
-  const actor = (await page.perform(createIdentity, { scheme: ed25519.name })).result.data.signedIdentity;
-  const { mailboxOffer } = (await page.perform(fetchMailboxOffer, { origin })).result.data;
-  const { mailbox } = (await page.perform(openInbox, { offer: mailboxOffer })).result.data;
-  await page.perform(makeCard, { actor, name, mailbox });
+  const created = (await page.perform(createIdentity, { scheme: ed25519.name })).result;
+  const fetched = (await page.perform(fetchMailboxOffer, { origin })).result;
+  const offer = await fetched.readLinkedBlob(fetched.data.mailboxOffer.link);
+  const opened = (await page.perform(openInbox, { offer })).result;
+  await page.perform(makeCard, {
+    actor: await created.readLinkedBlob(created.data.signedIdentity.link),
+    name,
+    mailbox: await opened.readLinkedBlob(opened.data.mailbox.link),
+  });
 }
 
 async function writtenCardAt(page: Client): Promise<{ actor: Actor; identifier: Link<unknown>; card: Card }> {
@@ -55,13 +60,17 @@ async function writtenCardAt(page: Client): Promise<{ actor: Actor; identifier: 
   assert.exists(writtenCard);
   expect(others).toEqual([]);
   const { signedIdentity, identifier, card } = writtenCard.data;
-  return { actor: signedIdentity, identifier: identifier.link, card };
+  return {
+    actor: await writtenCard.readLinkedBlob(signedIdentity.link),
+    identifier: identifier.link,
+    card: await writtenCard.readLinkedBlob(card.link),
+  };
 }
 
 async function recordCardInFile(file: Uint8Array, page: Client) {
   const { result } = await page.perform(receiveBundleFile, { file });
-  // biome-ignore lint/nursery/noUnsafeTypeAssertion: `recordCard` reads the root as a card of `signatureSchema`, and refuses one of another schema.
-  await page.perform(recordCard, { card: result.data.root as Reference<DataObject<typeof signatureSchema>> });
+  const card = new DataObject(await result.readLinkedObject(result.data.root.link), signatureSchema);
+  await page.perform(recordCard, { card });
   const { rows } = await (await page.snapshot()).pageOf(contactsList, 0);
   const [contact, ...others] = rows;
   assert.exists(contact);
@@ -69,9 +78,9 @@ async function recordCardInFile(file: Uint8Array, page: Client) {
   return contact.data;
 }
 
-async function sayText(page: Client, actor: Actor, to: Reference<unknown>, text: string): Promise<void> {
-  const { message } = (await page.perform(writeTextMessage, { actor, to, text })).result.data;
-  await page.perform(sendMessage, { message });
+async function sayText(page: Client, actor: Actor, to: Link<unknown>, text: string): Promise<void> {
+  const { result } = await page.perform(writeTextMessage, { actor, to: await page.readBlob(to), text });
+  await page.perform(sendMessage, { message: await result.readLinkedBlob(result.data.message.link) });
 }
 
 const chatMessagesAt = async (page: Client) =>
@@ -135,9 +144,9 @@ describe("two pages of the chat app that each opened a mailbox at one carrier an
     const [a, b] = [alice.identifier, bob.identifier];
     expect([aliceAtBob.identifier.link, bobAtAlice.identifier.link]).toEqual([a, b]);
 
-    await sayText(alicePage, alice.actor, bobAtAlice.identifier, "hi Bob");
+    await sayText(alicePage, alice.actor, bobAtAlice.identifier.link, "hi Bob");
     await expect.poll(() => chatMessagesAt(bobPage)).toEqual([[a, b, "hi Bob", false]]);
-    await sayText(bobPage, bob.actor, aliceAtBob.identifier, "hi Alice");
+    await sayText(bobPage, bob.actor, aliceAtBob.identifier.link, "hi Alice");
     await expect
       .poll(() => chatMessagesAt(alicePage))
       .toEqual([
@@ -164,16 +173,22 @@ describe("two pages of the chat app that each opened a mailbox at one carrier, o
     );
     const [a, b] = [alice.identifier, bob.identifier];
 
-    const given = await bobPage.perform(writeMessage, { actor: bob.actor, to: aliceAtBob.identifier, body: bob.card });
+    const given = await bobPage.perform(writeMessage, {
+      actor: bob.actor,
+      to: await bobPage.readBlob(aliceAtBob.identifier.link),
+      body: bob.card,
+    });
     expect(await givenCardsAt(bobPage)).toEqual([[b, a, bob.card.link, "Bob", false]]);
-    await bobPage.perform(sendMessage, given.result.data);
+    await bobPage.perform(sendMessage, {
+      message: await given.result.readLinkedBlob(given.result.data.message.link),
+    });
     expect(await givenCardsAt(bobPage)).toEqual([[b, a, bob.card.link, "Bob", true]]);
     await expect.poll(() => givenCardsAt(alicePage)).toEqual([[b, a, bob.card.link, "Bob", false]]);
     expect((await (await alicePage.snapshot()).pageOf(contactsList, 0)).rows).toEqual([]);
 
-    await sayText(alicePage, alice.actor, Reference.fromBlob(await alicePage.readBlob(b)), "hi Bob");
+    await sayText(alicePage, alice.actor, b, "hi Bob");
     await expect.poll(() => chatMessagesAt(bobPage)).toEqual([[a, b, "hi Bob", false]]);
-    await sayText(bobPage, bob.actor, aliceAtBob.identifier, "hi Alice");
+    await sayText(bobPage, bob.actor, aliceAtBob.identifier.link, "hi Alice");
     await expect
       .poll(() => chatMessagesAt(alicePage))
       .toEqual([

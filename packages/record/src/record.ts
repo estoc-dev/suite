@@ -1,4 +1,4 @@
-import { type Blob, type DataObject, DecodedObject, encodeObject, Reference, type TaggedObject } from "@estoc/object";
+import { type Blob, type DataObject, DecodedObject, encodeObject, type TaggedObject } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 
 /**
@@ -10,7 +10,7 @@ export const recordSchema = schema("Record", { object: link<TaggedObject>() });
 export type RecordObject = DataObject<typeof recordSchema>;
 
 export function recordOf(statement: TaggedObject): RecordObject {
-  return encodeObject(recordSchema, { object: Reference.fromBlob(statement) });
+  return encodeObject(recordSchema, { object: statement });
 }
 
 export function isRecord(blob: Blob): boolean {

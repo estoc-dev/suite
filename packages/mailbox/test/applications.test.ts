@@ -8,7 +8,7 @@ import {
   SoftwareSigner,
   solanaOffchain,
 } from "@estoc/identity";
-import { Closure, DataObject, encodeObject, Reference, readObject, type SchemaObject } from "@estoc/object";
+import { Closure, DataObject, encodeObject, type LinkValue, type SchemaObject } from "@estoc/object";
 import { link, optional, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
 import { publish } from "../../identity/test/fixtures.ts";
@@ -31,7 +31,7 @@ async function readSigned<F extends SchemaObject>(bundle: Bundle, schema: F) {
   return {
     signature,
     identity: signature.signedIdentity.identity,
-    object: new DataObject(await readObject(signature.object.data.object), schema),
+    object: new DataObject(await signature.object.readLinkedObject(signature.object.data.object.link), schema),
   };
 }
 
@@ -87,7 +87,7 @@ describe("a chat line", () => {
 
   it("written to Bob shows at Carol's that it is not for her", async () => {
     const line = encodeObject(chat, {
-      to: Reference.fromBlob(keys.encode(bob.publicKey).object),
+      to: keys.encode(bob.publicKey).object,
       text: "lunch at noon?",
     });
     const { receivedBundle, passedBundle } = await passOn(line);
@@ -108,7 +108,7 @@ describe("a one-time invitation", () => {
     const { link } = inviter.mailbox;
     const answer = async (guest: SoftwareSigner) => {
       const mailbox = await readMailbox(inviter.mailbox, { transports: [network.transport] });
-      await sendSigned(mailbox, encodeObject(join, { invitation: Reference.fromBlob(inviter.mailbox) }), guest);
+      await sendSigned(mailbox, encodeObject(join, { invitation: inviter.mailbox }), guest);
     };
     let isUsed = false;
     const letIn = async () => {
@@ -135,8 +135,8 @@ describe("a one-time invitation", () => {
 });
 
 type Sale = {
-  readonly buyer: Reference<unknown>;
-  readonly seller: Reference<unknown>;
+  readonly buyer: LinkValue<unknown>;
+  readonly seller: LinkValue<unknown>;
   readonly goods: string;
   readonly price: string;
 };
@@ -156,7 +156,7 @@ async function salesInForce(receivedBundles: readonly Bundle[]): Promise<Sale[]>
     record.identities.push(identity);
     signers.set(object.link, record);
   }
-  const signedBy = (identities: Identity[]) => (party: Reference<unknown>) =>
+  const signedBy = (identities: Identity[]) => (party: LinkValue<unknown>) =>
     identities.some((identity) => identity.identifier === party.link);
   return [...signers.values()]
     .filter(({ terms, identities }) => [terms.buyer, terms.seller].every(signedBy(identities)))
@@ -167,8 +167,8 @@ describe("a sale sent to a registry", () => {
   const buyer = signer(eip191, 6);
   const seller = signer(solanaOffchain, 7);
   const terms = encodeObject(sale, {
-    buyer: Reference.fromBlob(keys.encode(buyer.publicKey).object),
-    seller: Reference.fromBlob(keys.encode(seller.publicKey).object),
+    buyer: keys.encode(buyer.publicKey).object,
+    seller: keys.encode(seller.publicKey).object,
     goods: "one bicycle",
     price: "120.00 CAD",
   });

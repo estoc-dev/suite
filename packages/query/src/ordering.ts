@@ -1,10 +1,9 @@
 import { type DataObject, encodeObject, type LinkItem, type SchemaObject } from "@estoc/object";
 import { array, type IntegerItem, integer, link, schema, string } from "@estoc/schema";
 import { CollectionNode } from "./collection-node.ts";
-import { linkTo } from "./links.ts";
 import { type MemberType, RowType } from "./member-type.ts";
 import { RowQuery } from "./queries.ts";
-import { rowQueryAt, type VariantOf, variantAt } from "./query-at.ts";
+import { readLinkedRowQuery, readLinkedVariant, type VariantOf } from "./read-query.ts";
 import { fieldOf } from "./row-fields.ts";
 
 export type OrderedRowSchema<S extends SchemaObject = SchemaObject> = SchemaObject<{
@@ -44,8 +43,8 @@ class RowsOrderedBy<S extends SchemaObject = SchemaObject> extends CollectionNod
     const { data } = object;
     return new RowQuery(
       new RowsOrderedBy(
-        await rowQueryAt(data.rows),
-        await Array.fromAsync(data.by, (reference) => variantAt(reference, directedFieldSchemas)),
+        await readLinkedRowQuery(object, data.rows),
+        await Array.fromAsync(data.by, (link) => readLinkedVariant(object, link, directedFieldSchemas)),
       ),
       orderedRowSchema(),
     );
@@ -64,8 +63,8 @@ class RowsOrderedBy<S extends SchemaObject = SchemaObject> extends CollectionNod
     this.by = by;
     this.memberType = new RowType(orderedRowSchema(), [["row", rows.node.memberType]]);
     this.object = encodeObject(RowsOrderedBy.schema, {
-      rows: linkTo(rows.node.object),
-      by: by.map(({ object }) => linkTo(object)),
+      rows: rows.node.object,
+      by: by.map(({ object }) => object),
     });
   }
 

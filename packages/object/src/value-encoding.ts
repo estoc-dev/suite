@@ -1,9 +1,9 @@
 import { cdeEncodeOptions, encode, Tag } from "cbor2";
 import { CborMap, type CborValue } from "./cbor.ts";
 import { linkTag } from "./decoded-object.ts";
-import { digestOf, type Link, linkOf } from "./link.ts";
+import { digestOf, linkOf } from "./link.ts";
 import { describeProblems, type Problem } from "./problem.ts";
-import { BareLink, hasLoneSurrogate, isInteger, isMap, type Reference, type Value, type ValueMap } from "./value.ts";
+import { hasLoneSurrogate, isInteger, isMap, LinkValue, type Value, type ValueMap } from "./value.ts";
 
 function integerOf(value: number | bigint): number {
   if (typeof value !== "number" || !isInteger(value))
@@ -28,7 +28,7 @@ export function cborValueOf(value: Value): unknown {
   if (typeof value === "number" || typeof value === "bigint") return integerOf(value);
   if (typeof value === "string") return stringOf(value);
   if (Array.isArray(value)) return Array.from(value, cborValueOf);
-  if (value instanceof BareLink) return new Tag(linkTag, digestOf(value.link));
+  if (value instanceof LinkValue) return new Tag(linkTag, digestOf(value.link));
   if (typeof value === "object" && value !== null && isMap(value)) return cborMapOf(value);
   throw new Error("not a value of the object format");
 }
@@ -46,31 +46,29 @@ export class UnreadableData extends Error {
   }
 }
 
-type ReferenceTo = (link: Link<unknown>) => Reference<unknown>;
-
-function dataValueOf(value: CborValue, referenceTo: ReferenceTo, path: Problem["path"]): Value {
-  if (Array.isArray(value)) return value.map((item, index) => dataValueOf(item, referenceTo, [...path, String(index)]));
-  if (value instanceof CborMap) return dataMapOf(value, referenceTo, path);
+function dataValueOf(value: CborValue, path: Problem["path"]): Value {
+  if (Array.isArray(value)) return value.map((item, index) => dataValueOf(item, [...path, String(index)]));
+  if (value instanceof CborMap) return dataMapOf(value, path);
   try {
-    return singleValueOf(value, referenceTo);
+    return singleValueOf(value);
   } catch (cause) {
     throw new UnreadableData({ path, message: cause instanceof Error ? cause.message : String(cause) }, { cause });
   }
 }
 
-function singleValueOf(value: CborValue, referenceTo: ReferenceTo): Value {
+function singleValueOf(value: CborValue): Value {
   if (typeof value === "boolean" || typeof value === "string" || value instanceof Uint8Array) return value;
   if (typeof value === "number" || typeof value === "bigint") return integerOf(value);
-  if (value instanceof Tag && value.tag === linkTag) return referenceTo(linkOf(value.contents));
+  if (value instanceof Tag && value.tag === linkTag) return new LinkValue(linkOf(value.contents));
   if (value instanceof Tag) throw new Error("the fields of an object hold no tag but that of a link");
   throw new Error("not a value of the fields of an object");
 }
 
-export function dataMapOf(map: CborMap, referenceTo: ReferenceTo, path: Problem["path"] = []): ValueMap {
+export function dataMapOf(map: CborMap, path: Problem["path"] = []): ValueMap {
   return Object.fromEntries(
     map.entries.map(([key, value]) => {
       if (typeof key !== "string") throw new UnreadableData({ path, message: "the keys of a map are strings" });
-      return [key, dataValueOf(value, referenceTo, [...path, key])];
+      return [key, dataValueOf(value, [...path, key])];
     }),
   );
 }

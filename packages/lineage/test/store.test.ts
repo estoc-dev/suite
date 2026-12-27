@@ -1,10 +1,10 @@
 import {
   type Blob,
   type DataOf,
+  type DataWithTargetsOf,
   encodeObject,
   type Implementation,
   type Link,
-  Reference,
   type SchemaObject,
 } from "@estoc/object";
 import {
@@ -31,7 +31,7 @@ const third = encodeObject(note, { text: "third" });
 const other = encodeObject(note, { text: "other" });
 
 const headSchema = schema("Head", { key: link(), head: link<LineageNodeObject>() });
-type Head = DataOf<typeof headSchema>;
+type Head = DataWithTargetsOf<typeof headSchema>;
 type HeadIndex = RowQuery<typeof headSchema>;
 
 const writtenObjects = recordedWrittenObjects.blobsLinkedAt("object");
@@ -40,8 +40,7 @@ const headsOfEachLineage = (label: string, keysOf: (lineage: Lineage) => Promise
   new NamedFunction(crypto.randomUUID(), label, headSchema, async function* (object): AsyncGenerator<Head> {
     if (object.type !== lineageNodeSchema.link) return;
     const lineage = await readLineage(object);
-    for (const key of await keysOf(lineage))
-      yield { key: Reference.fromBlob(key), head: Reference.fromBlob(lineage.object) };
+    for (const key of await keysOf(lineage)) yield { key, head: lineage.object };
   });
 
 const headsOfEachSeries = headsOfEachLineage("heads of series", async ({ first }) => [first]);

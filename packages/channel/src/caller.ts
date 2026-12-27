@@ -1,7 +1,9 @@
-import { DataObject, type DataOf, encodeObject, Reference, readObject, type SchemaObject } from "@estoc/object";
+import { DataObject, type DataWithTargetsOf, encodeObject, type SchemaObject } from "@estoc/object";
 import { type CallKind, callSchema, replySchema } from "./call.ts";
 import type { Channel } from "./channel.ts";
-import { decodeMessage, encodeMessage, noSharedBlobs, type SharedBlobs } from "./message.ts";
+import { encodeMessage, noSharedBlobs, ReceivedMessage, type SharedBlobs } from "./message.ts";
+
+const closeBeforeReply = () => new Error("the channel closed before the reply");
 
 interface WaitingCall {
   resolve(reply: DataObject<typeof replySchema>): void;
@@ -22,21 +24,26 @@ export class Caller {
     this.isToldOfClose = close.promise;
     channel.receive(
       (message) => {
-        decodeMessage(message, replySchema, sharedBlobs).then(
-          (reply) => {
-            const { id } = reply.data;
-            this.#waitingCalls?.get(id)?.resolve(reply);
-            this.#waitingCalls?.delete(id);
-          },
-          // why: the id of a reply is read only over a scope that gives its closure, so a message that leaves
-          // out a blob of it names no call here to fail alone.
-          () => channel.close(),
-        );
+        let reply: ReceivedMessage<typeof replySchema>;
+        try {
+          reply = new ReceivedMessage(message, replySchema, sharedBlobs);
+        } catch {
+          // why: a call is told by the id of a message that fits the Reply schema whole, so what does not fit names
+          // no call to fail alone.
+          channel.close();
+          return;
+        }
+        // why: the call is taken as the reply arrives and not once the blobs of the reply are read, so that a
+        // reply is of a call that was sent before it came.
+        const { id } = reply.data;
+        const waitingCall = this.#waitingCalls?.get(id);
+        this.#waitingCalls?.delete(id);
+        if (waitingCall !== undefined) reply.readObject().then(waitingCall.resolve, waitingCall.reject);
       },
       () => {
         const waitingCalls = this.#waitingCalls;
         this.#waitingCalls = undefined;
-        for (const { reject } of waitingCalls?.values() ?? []) reject(new Error("the channel closed before the reply"));
+        for (const { reject } of waitingCalls?.values() ?? []) reject(closeBeforeReply());
         close.resolve();
       },
     );
@@ -44,32 +51,31 @@ export class Caller {
 
   async call<P extends SchemaObject, R extends SchemaObject>(
     kind: CallKind<P, R>,
-    parameters: NoInfer<DataOf<P>>,
+    parameters: NoInfer<DataWithTargetsOf<P>>,
   ): Promise<DataObject<R>> {
-    const waitingCalls = this.#waitingCalls;
-    if (waitingCalls === undefined) throw new Error("the channel is closed");
+    if (this.#waitingCalls === undefined) throw new Error("the channel is closed");
     this.#lastId += 1;
     const id = this.#lastId;
     const call = encodeObject(callSchema, {
       id,
-      parameters: Reference.fromBlob(encodeObject(kind.parameters, parameters)),
+      parameters: encodeObject(kind.parameters, parameters),
     });
-    const message = encodeMessage(call, this.#sharedBlobs);
-    // why: the call waits from here on and not once its message is written, so that one whose channel closes
-    // while the blobs it attaches are read fails as one that was sent does.
+    // why: a call waits for a reply only once its message is sent, so no reply is taken for one that is not, and
+    // until then the close of the channel fails it here.
+    const message = await Promise.race([
+      encodeMessage(call, this.#sharedBlobs),
+      this.isToldOfClose.then(() => {
+        throw closeBeforeReply();
+      }),
+    ]);
     const reply = await new Promise<DataObject<typeof replySchema>>((resolve, reject) => {
-      waitingCalls.set(id, { resolve, reject });
-      message.then(
-        (bytes) => this.#channel.send(bytes),
-        (error) => {
-          waitingCalls.delete(id);
-          reject(error);
-        },
-      );
+      if (this.#waitingCalls === undefined) throw closeBeforeReply();
+      this.#waitingCalls.set(id, { resolve, reject });
+      this.#channel.send(message);
     });
     const { result, error } = reply.data;
     if (error !== undefined) throw new Error(error);
     if (result === undefined) throw new Error("the reply holds neither a result nor an error");
-    return new DataObject(await readObject(result), kind.result);
+    return new DataObject(await reply.readLinkedObject(result.link), kind.result);
   }
 }

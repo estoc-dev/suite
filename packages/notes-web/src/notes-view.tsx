@@ -229,7 +229,11 @@ export function NotesView({ source }: { source: NotesSource }) {
           reading={reading}
           onShow={settleReadingsThrough}
           onReadAgain={() => void readAgain()}
-          onRevise={(version, text) => readAfter(source.perform(reviseNote, { note: version.data.note, text }))}
+          onRevise={(version, text) =>
+            readAfter(
+              version.readLinkedBlob(version.data.note.link).then((note) => source.perform(reviseNote, { note, text })),
+            )
+          }
         />
       </Suspense>
     </main>

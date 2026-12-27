@@ -1,6 +1,5 @@
 import {
   AbsentBlob,
-  BareLink,
   type Blob,
   Closure,
   type DataObject,
@@ -11,9 +10,9 @@ import {
   encodeObject,
   encodeSchema,
   type Link,
+  LinkValue,
   ObjectValue,
   objectFormat,
-  Reference,
   Scope,
   schemaRoot,
   TaggedObject,
@@ -31,7 +30,7 @@ import {
 
 const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
 const pointerTo = (link: Link<unknown>) =>
-  new DecodedObject(objectFormat.encode(new ObjectValue(pointer.link, { to: new BareLink(link) })));
+  new DecodedObject(objectFormat.encode(new ObjectValue(pointer.link, { to: new LinkValue(link) })));
 
 const text = decodeBlob(new TextEncoder().encode("a plain blob"));
 const inner = pointerTo(text.link);
@@ -117,7 +116,7 @@ describe("the closed collection read of roots", () => {
   });
 
   it("gives a root read by a schema as it is given", async () => {
-    const row = encodeObject(pointer, { to: Reference.fromBlob(text) });
+    const row = encodeObject(pointer, { to: text });
     const collection = await readClosedRoots(row);
     expectTypeOf(collection).toEqualTypeOf<Closed<Collection<DataObject<typeof pointer>>>>();
     expect((await collection.readRoots()).get(row.link)).toBe(row);

@@ -1,7 +1,7 @@
 import { listedAction, Trigger, type TriggerHost } from "@estoc/app";
 import { heldMailboxKeys, type mailboxKeySchema, readMailboxKey, receive } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { type DataObject, type Link, objectNaming, type Reference } from "@estoc/object";
+import { type DataObject, type Link, objectNaming, readBlob } from "@estoc/object";
 
 import { takeCiphertexts } from "./take-ciphertexts.ts";
 
@@ -24,25 +24,26 @@ function delayUnlessAborted(signal: AbortSignal): Promise<void> {
 }
 
 /**
- * - why: the transport of the mailbox is read here and not where the Mailbox Keys are read, so a read that
- *   fails of one mailbox holds up the receiving at no other.
+ * - why: the Mailbox Key and the transport of the mailbox are read here and not where the Mailbox Keys are listed,
+ *   so a read that fails of one mailbox holds up the receiving at no other.
  * - why: a ciphertext is taken once `receive` was performed on it, so what the store failed to take stays at
  *   the carrier and is taken again.
  * - why: one that `receive` gave no Inbound of is taken as well, rather than wait for the blobs that its
  *   bundle leaves out to reach the store.
  */
 async function keepReceivingAt(
-  mailboxKey: Reference<DataObject<typeof mailboxKeySchema>>,
+  key: Link<DataObject<typeof mailboxKeySchema>>,
   host: Host,
   signal: AbortSignal,
 ): Promise<void> {
-  const receiveCiphertext = (ciphertext: Uint8Array) => host.perform({ mailboxKey, ciphertext });
   while (!signal.aborted) {
     try {
       const reading = await host.reading();
-      const { mailbox, opener } = await readMailboxKey(mailboxKey.link, reading);
-      const transport = objectNaming(await mailbox.data.transport.read(), httpTransport.schema);
+      const { mailbox, opener } = await readMailboxKey(key, reading);
+      const mailboxKey = await readBlob(key, reading.scope);
+      const transport = objectNaming(await mailbox.readLinkedBlob(mailbox.data.transport.link), httpTransport.schema);
       if (transport === undefined) return;
+      const receiveCiphertext = (ciphertext: Uint8Array) => host.perform({ mailboxKey, ciphertext });
       await takeCiphertexts(new URL(transport.data.url), opener, receiveCiphertext, signal);
     } catch {
       // why: a failure is thrown no further, as it leaves what a channel that closed does: this to do again.
@@ -62,8 +63,8 @@ export const receiveArrivals = new Trigger(listedAction(receive), async (host, s
       const reading = await host.reading();
       const keys = await reading.bind(heldMailboxKeys).readRoots();
       for (const { data } of keys) {
-        if (receivers.has(data.key.link)) continue;
-        receivers.set(data.key.link, keepReceivingAt(data.key, host, signal));
+        const { link } = data.key;
+        if (!receivers.has(link)) receivers.set(link, keepReceivingAt(link, host, signal));
       }
       await host.revisionPast(reading.revision);
       continue;

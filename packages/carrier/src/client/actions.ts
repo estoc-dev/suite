@@ -1,6 +1,6 @@
 import { MailboxKey, mailboxKeySchema, mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { DataObject, Reference } from "@estoc/object";
+import { DataObject } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { actionOver, ReceiveBundleTask } from "@estoc/task";
 import { CarrierOrigin } from "../carrier-origin.ts";
@@ -15,7 +15,7 @@ export const fetchMailboxOffer = actionOver(
     const answer = await fetchMailboxOfferAnswerAt(carrierOrigin);
     const offer = decodeMailboxOffer(answer, carrierOrigin);
     await tasks.run(new ReceiveBundleTask(answer, carrierOrigin.object));
-    return { mailboxOffer: Reference.fromBlob(offer.object) };
+    return { mailboxOffer: offer.object };
   },
 );
 
@@ -33,8 +33,8 @@ export const openInbox = actionOver(
     const inbox = await new Post(tasks, { transports: [httpTransport] }).openInbox(key, transport);
     const opened = await tasks.reading();
     return {
-      mailbox: Reference.fromBlob(new DataObject(await opened.readObject(inbox.mailbox), mailboxSchema)),
-      mailboxKey: Reference.fromBlob(new DataObject(await opened.readObject(inbox.key), mailboxKeySchema)),
+      mailbox: new DataObject(await opened.readObject(inbox.mailbox), mailboxSchema),
+      mailboxKey: new DataObject(await opened.readObject(inbox.key), mailboxKeySchema),
     };
   },
 ).taking("offer", mailboxOfferSchema);

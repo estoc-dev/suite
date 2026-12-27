@@ -42,7 +42,7 @@ function cardOf(root: TaggedObject): Card {
 }
 
 async function readCard(bundle: Bundle) {
-  const cardRead = cardOf(bundle.rootOver(heldSchemas));
+  const cardRead = cardOf(await bundle.readRootOver(heldSchemas));
   return {
     mailbox: new DataObject(await readObject(cardRead.mailbox), mailbox).data,
     name: new DataObject(await readObject(cardRead.name), name).data.name,

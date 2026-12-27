@@ -6,6 +6,7 @@ import {
   readReachedBlobs,
   type SchemaObject,
   type Scope,
+  scopeHolding,
   type TaggedObject,
 } from "@estoc/object";
 
@@ -26,10 +27,13 @@ export async function encodeMessage(object: TaggedObject, sharedBlobs: SharedBlo
   return encodeBundle(object.link, blobs);
 }
 
-export function decodeMessage<F extends SchemaObject>(
+export async function decodeMessage<F extends SchemaObject>(
   message: Uint8Array,
   schema: F,
   sharedBlobs: SharedBlobs,
-): DataObject<F> {
-  return new DataObject(decodeBundle(message).rootOver(sharedBlobs.scope), schema);
+): Promise<DataObject<F>> {
+  // why: read over the schema as well, which this end holds and the other end may leave out. Where the scope
+  // reads a blob by a call, the reply to that call would otherwise ask for its own schema by one more call.
+  const scope = sharedBlobs.scope.joinedWith(scopeHolding(schema));
+  return new DataObject(await decodeBundle(message).readRootOver(scope), schema);
 }

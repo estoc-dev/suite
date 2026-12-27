@@ -1,5 +1,6 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import {
+  AbsentLinkedBlob,
   type Blob,
   Closure,
   DataObject,
@@ -193,9 +194,7 @@ describe("Receive Bundle File", () => {
       new Tasks(queryable, () => 7_000),
       encodeObject(receiveBundleFile.requestSchema, { file }),
     );
-    await expect(performed).rejects.toThrow(
-      `${note.link} links to ${image.link}, which it does not read and the store does not hold`,
-    );
+    await expect(performed).rejects.toThrow(new AbsentLinkedBlob(note.link, image.link).message);
     expect(await revisionOf(queryable)).toBe(0);
   });
 });

@@ -13,13 +13,16 @@ import {
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
-import { Tasks } from "@estoc/task";
+import { schema } from "@estoc/schema";
+import { actionOver, Tasks } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
-import { listedAction, Runtime, recordedStatementSchema } from "../src/index.ts";
+import { Client, listedAction, Runtime, recordedStatementSchema } from "../src/index.ts";
 import {
   annotate,
   annotatedSchema,
   appListing,
+  backendFailingFirstRead,
+  channelEnds,
   clientOf,
   emptyQueryable,
   image,
@@ -172,6 +175,23 @@ describe("a listed action", () => {
 });
 
 describe("a runtime", () => {
+  it("is done with a channel on which an action failed at the read of one of two objects it committed with no read of the other left unfinished", async () => {
+    const { backend, failFirstReadAmong, unfinishedReadCount } = backendFailingFirstRead();
+    const notes = ["first", "second"].map((text) => encodeObject(noteSchema, { text }));
+    const writeNotes = actionOver(schema("Write Notes", {}), schema("Nothing", {}), async (_, tasks) => {
+      await tasks.run({ outcomeAt: async () => ({ output: undefined, batch: { roots: notes } }) });
+      failFirstReadAmong(notes.map(({ link }) => link));
+      return {};
+    });
+    const [near, far] = channelEnds();
+    const service = new Runtime(emptyQueryable(backend), appListing([], [listedAction(writeNotes)])).serve(far);
+
+    await expect(new Client(near).perform(writeNotes, {})).rejects.toThrow("the store failed to read");
+    near.close();
+    await service;
+    expect(unfinishedReadCount()).toBe(0);
+  });
+
   it("is not made with two actions that take requests of one schema", () => {
     const actions = [listedAction(annotate), listedAction(annotate)];
     expect(() => new Runtime(emptyQueryable(), appListing([], actions))).toThrow(

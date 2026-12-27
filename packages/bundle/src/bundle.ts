@@ -3,9 +3,9 @@ import {
   bytesReadFor,
   CborSequence,
   type CborValue,
+  collectReachedBlobs,
   DecodedObject,
   decodeBlob,
-  ExtendedScope,
   type Link,
   objectFormat,
   type Scope,
@@ -23,8 +23,12 @@ export class Bundle {
     this.blobs = [...indexBlobs(this.root, items.slice(1).map(parseBlob)).values()];
   }
 
-  rootOver(scope: Scope): TaggedObject {
-    return new TaggedObject(this.root, new ExtendedScope(scope, this.blobs));
+  /**
+   * why: a blob that the root does not reach among the blobs of the bundle is left out of the scope, since such a
+   * blob may link to one that nothing gives, and the root reads its closure without it.
+   */
+  async readRootOver(scope: Scope): Promise<TaggedObject> {
+    return new TaggedObject(this.root, await scope.readExtended(collectReachedBlobs(this.root, this.blobs)));
   }
 }
 
@@ -35,10 +39,10 @@ function byteStringOf(bytes: Uint8Array): Uint8Array {
 
 function joined(chunks: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
   const bytes = new Uint8Array(chunks.reduce((length, chunk) => length + chunk.length, 0));
-  let at = 0;
+  let offset = 0;
   for (const chunk of chunks) {
-    bytes.set(chunk, at);
-    at += chunk.length;
+    bytes.set(chunk, offset);
+    offset += chunk.length;
   }
   return bytes;
 }

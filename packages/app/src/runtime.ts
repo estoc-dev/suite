@@ -148,7 +148,9 @@ export class Runtime {
     this.#tasks = tasks;
     this.#answers = [
       answerTo(blobsCall, async ({ data: { digests } }) => {
-        const blobs = await Promise.all(digests.map((digest) => store.get(linkOf(digest))));
+        // why: one at a time, as the store may be released once this has answered, which it has as soon as one
+        // read fails.
+        const blobs = await Array.fromAsync(digests, (digest) => store.get(linkOf(digest)));
         return { blobs: setOf(blobs.flatMap((blob) => (blob === undefined ? [] : [blob.bytes]))) };
       }),
       // why: a page asks for the file to hand it to another party, so it is refused what is not sent,
@@ -195,7 +197,8 @@ export class Runtime {
         if (action === undefined) throw new Error(`no action takes a request written to ${requestObject.type}`);
         const { result, commits } = await action.perform(tasks, requestObject);
         const held = await store.snapshot();
-        const committedBlobs = await Promise.all(commits.map((link) => held.readBlob(link)));
+        // why: one at a time, so that no read goes on once one has failed and this has answered.
+        const committedBlobs = await Array.fromAsync(commits, (link) => held.readBlob(link));
         return { result: Reference.fromBlob(result), commits: committedBlobs.map((blob) => Reference.fromBlob(blob)) };
       }),
     ];

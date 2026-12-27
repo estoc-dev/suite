@@ -22,18 +22,16 @@ export class Caller {
     this.isToldOfClose = close.promise;
     channel.receive(
       (message) => {
-        let reply: DataObject<typeof replySchema>;
-        try {
-          reply = decodeMessage(message, replySchema, sharedBlobs);
-        } catch {
-          // why: there is no telling which call a message that is not a reply would answer, so the
-          // channel is closed, which fails every call that waits.
-          channel.close();
-          return;
-        }
-        const { id } = reply.data;
-        this.#waitingCalls?.get(id)?.resolve(reply);
-        this.#waitingCalls?.delete(id);
+        decodeMessage(message, replySchema, sharedBlobs).then(
+          (reply) => {
+            const { id } = reply.data;
+            this.#waitingCalls?.get(id)?.resolve(reply);
+            this.#waitingCalls?.delete(id);
+          },
+          // why: the id of a reply is read only over a scope that gives its closure, so a message that leaves
+          // out a blob of it names no call here to fail alone.
+          () => channel.close(),
+        );
       },
       () => {
         const waitingCalls = this.#waitingCalls;

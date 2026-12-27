@@ -55,14 +55,17 @@ export const columnsOf = (rowSchema: SchemaObject | undefined): Sql =>
     "",
   );
 
-export const valuesOf = ({ schema, data }: DataObject): Sql =>
-  joined(
-    fieldNamesOf(schema).map((fieldName) => {
-      const value = memberOf(data, fieldName);
-      return sql`, ${value === undefined ? null : fieldValueOf(schema, fieldName, value)}`;
+export function valuesOf(rowSchema: SchemaObject | undefined, member: Blob): Sql {
+  if (rowSchema === undefined) return joined([], "");
+  if (!(member instanceof DataObject)) throw new Error(`a row of ${rowSchema.title} is kept as read by its schema`);
+  return joined(
+    fieldNamesOf(rowSchema).map((fieldName) => {
+      const value = memberOf(member.data, fieldName);
+      return sql`, ${value === undefined ? null : fieldValueOf(rowSchema, fieldName, value)}`;
     }),
     "",
   );
+}
 
 const committedBlobsDefinition = committedBlobs.node.object.link;
 
@@ -81,7 +84,7 @@ export const committedBlobsTable: FilledTable = {
     return [
       sql`
         INSERT OR IGNORE INTO ${committedBlobsName} (${columnOf()} ${columnsOf(committedBlobSchema)})
-        VALUES (${row.link} ${valuesOf(row)})`,
+        VALUES (${row.link} ${valuesOf(committedBlobSchema, row)})`,
     ];
   },
 };
@@ -97,13 +100,11 @@ function tableOfMembersGivenOfEachBlob(
   membersGivenOf: MembersGivenOfBlob,
 ): MembersGivenTable {
   const name = nameTable(definition);
-  const sqlValuesOf = (given: TaggedObject): Sql =>
-    rowSchema === undefined ? joined([], "") : valuesOf(new DataObject(given, rowSchema));
   const sqlKeepingMembersGivenOf = async (member: Blob): Promise<Sql[]> =>
     (await membersGivenOf(member)).map(
       (given) => sql`
         INSERT OR IGNORE INTO ${name} (input, ${columnOf()} ${columnsOf(rowSchema)})
-        VALUES (${member.link}, ${given.link} ${sqlValuesOf(given)})`,
+        VALUES (${member.link}, ${given.link} ${valuesOf(rowSchema, given)})`,
     );
   return {
     definition,

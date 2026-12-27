@@ -474,6 +474,19 @@ describe("the rows read of members", () => {
     );
   });
 
+  it("are joined at none of the links after one that no blob is given for", async () => {
+    const linksRead: Link<unknown>[] = [];
+    const get: Scope["get"] = async (link) => {
+      linksRead.push(link);
+      return link === apart.link ? apart : undefined;
+    };
+    const members = new Collection<Blob>([new TaggedObject(pointerTo(apart), { get })]);
+    const read = async () => members;
+    const joined = new MemberReads({ get, readRoots: read, readBlobs: read }).bind(pointers.rowsJoinedAtLinksOf("to"));
+    await expect(joined.readRoots()).rejects.toMatchObject({ link: apart.links[0] });
+    expect(linksRead).toEqual([apart.link, apart.links[0]]);
+  });
+
   it("are given of each group, also of each group within a group, and of no group outside what is given of each", async () => {
     const latestOf = (group: RowQuery<typeof card>) =>
       group.orderedBy(descending("name")).rowsWithin("index", 0, 1).collectionLinkedAt("row", group.memberType);

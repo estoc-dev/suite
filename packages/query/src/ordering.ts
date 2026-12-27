@@ -4,7 +4,7 @@ import { CollectionNode } from "./collection-node.ts";
 import { linkTo } from "./links.ts";
 import { type MemberType, RowType } from "./member-type.ts";
 import { RowQuery } from "./queries.ts";
-import { rowQueryAt, type VariantOf, valuesAt, variantAt } from "./query-at.ts";
+import { rowQueryAt, type VariantOf, variantAt } from "./query-at.ts";
 import { fieldOf } from "./row-fields.ts";
 
 export type OrderedRowSchema<S extends SchemaObject = SchemaObject> = SchemaObject<{
@@ -45,7 +45,7 @@ class RowsOrderedBy<S extends SchemaObject = SchemaObject> extends CollectionNod
     return new RowQuery(
       new RowsOrderedBy(
         await rowQueryAt(data.rows),
-        await valuesAt(data.by, (reference) => variantAt(reference, directedFieldSchemas)),
+        await Array.fromAsync(data.by, (reference) => variantAt(reference, directedFieldSchemas)),
       ),
       orderedRowSchema(),
     );

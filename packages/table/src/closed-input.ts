@@ -1,7 +1,7 @@
 import type { Closed, Collection } from "@estoc/collection";
-import { type Blob, DataObject, DecodedObject, type Link, type Scope } from "@estoc/object";
-import { type InputRead, isRowQuery, type Query, readInputsOf } from "@estoc/query";
-import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
+import { type Blob, DecodedObject, type Link, type Scope } from "@estoc/object";
+import { type InputRead, type Query, readInputsOf } from "@estoc/query";
+import { quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, rowSchemaOf } from "./columns.ts";
 import { columnsOf, type MembersGivenTable, valuesOf } from "./filled-tables.ts";
 import type { StatementInput } from "./statement-input.ts";
@@ -53,7 +53,10 @@ export class ClosedInput implements StatementInput {
     return false;
   }
 
-  /** why: no table of the store's file, as that is told of the store alone, which may hold none of these members. */
+  /**
+   * why: the tables file holds results derived from the store alone, and a closed collection may have members that
+   * the store does not hold.
+   */
   nameTableOfMembersGiven(definition: Link<unknown>): Sql {
     return sql`temp.${quoted(`_given ${definition}`)}`;
   }
@@ -74,12 +77,12 @@ export class ClosedInput implements StatementInput {
         yield sql`INSERT OR IGNORE INTO ${linksOfHeldName} VALUES (${blob.link}, ${link})`;
     }
     for (const { input, members } of this.#inputs) {
-      const [name, columns] = [nameOfInput(input), columnsOf(rowSchemaOf(input))];
+      const [name, rowSchema] = [nameOfInput(input), rowSchemaOf(input)];
+      const columns = columnsOf(rowSchema);
       yield sql`CREATE TABLE ${name} (${columnOf()} TEXT PRIMARY KEY ${columns}) WITHOUT ROWID`;
-      for (const member of members) {
-        const values = isRowQuery(input) && member instanceof DataObject ? valuesOf(member) : joined([], "");
-        yield sql`INSERT INTO ${name} (${columnOf()} ${columns}) VALUES (${member.link} ${values})`;
-      }
+      for (const member of members)
+        yield sql`
+          INSERT INTO ${name} (${columnOf()} ${columns}) VALUES (${member.link} ${valuesOf(rowSchema, member)})`;
     }
     for (const { table, sqlKeepingMembers } of this.#tablesOfMembersKept.values()) {
       yield table.sqlMaking;

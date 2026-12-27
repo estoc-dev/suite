@@ -45,6 +45,7 @@ import {
   joinedRowSchema,
   leftJoinedRowSchema,
   linkSchema,
+  type MemberType,
   membersTold,
   NamedFunction,
   type OrderingField,
@@ -1003,6 +1004,43 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
         .rowsOfEachGroup((group) => group.rowsJoinedWhere(parcelsGiven, (sides) => [sides.same("at", "at")]));
       await expect(reads.bind(ofNoGroup).readRoots()).rejects.toThrow();
       await expect(reads.bind(ofNoGroup).readRootCount()).rejects.toThrow();
+    });
+
+    describe("whose links the caller reads", () => {
+      const rootTellingReads = (root: TaggedObject) => {
+        const linksRead: Link<unknown>[] = [];
+        const read: Scope["get"] = async (link) => {
+          linksRead.push(link);
+          return root.scope.get(link);
+        };
+        return { root: new TaggedObject(root, { get: read }), linksRead };
+      };
+      const labelsLinkingTo = (type: MemberType) => inputOf(rowType(label, (links) => [links.at("to", type)]));
+      const labelsOfOthers = labelsLinkingTo(rowType(other));
+      const readsOfRoots = (...written: readonly TaggedObject[]) => {
+        const members = new Collection<Blob>(written);
+        const read = async () => members;
+        return queryableOn(newStore()).readsOf({ get: noBlobs.get, readRoots: read, readBlobs: read });
+      };
+
+      it("follows none of the members after one that is refused", async () => {
+        const { root, linksRead } = rootTellingReads(
+          labelOf("next", Reference.fromBlob(encodeObject(other, { at: 1 }))),
+        );
+        const reads = readsOfRoots(labelOf("", Reference.fromBlob(variedParcels[0])), root);
+        await expect(reads.bind(labelsOfOthers).readRoots()).rejects.toThrow();
+        await expect(reads.bind(labelsOfOthers).readRootCount()).rejects.toThrow();
+        expect(linksRead).toEqual([]);
+        expect(await readsOfRoots(root).bind(labelsOfOthers).readRootCount()).toBe(1);
+        expect(linksRead).not.toEqual([]);
+      });
+
+      it("reads a member as no other type after the one that it is refused as", async () => {
+        const { root, linksRead } = rootTellingReads(labelOf("", Reference.fromBlob(variedParcels[0])));
+        const pairs = labelsOfOthers.linkRows().rowsJoinedAt("link", labelsLinkingTo(rowType(parcel)));
+        await expect(readsOfRoots(root).bind(pairs).readRootCount()).rejects.toThrow();
+        expect(linksRead).toEqual([variedParcels[0].link]);
+      });
     });
 
     it("gives the rows of a function of rows that another function gave", async () => {

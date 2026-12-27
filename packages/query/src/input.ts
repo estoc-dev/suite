@@ -77,13 +77,11 @@ export interface InputRead {
  * told is settled apart from which of them the query comes to follow.
  */
 export async function readInputsOf(query: Query, closed: Closed<Collection<Blob>>): Promise<InputRead[]> {
-  const roots = [...(await closed.readRoots())];
-  return Promise.all(
-    collectInputs(query).map(async (input) => ({
-      input,
-      members: new Collection(await Promise.all(roots.map((root) => input.memberType.readMember(root)))),
-    })),
-  );
+  const roots = await closed.readRoots();
+  return Array.fromAsync(collectInputs(query), async (input) => ({
+    input,
+    members: new Collection(await Array.fromAsync(roots, (root) => input.memberType.readMember(root))),
+  }));
 }
 
 export { ClosureOf, Input };

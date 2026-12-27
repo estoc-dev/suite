@@ -169,7 +169,7 @@ export class MemberReads implements InputReads {
           const reached =
             node.of === "rowsJoinedAtClosureOf"
               ? (await Closure.readFrom(linked)).blobs.values()
-              : await Promise.all(Array.from(new Set(linked.links), (link) => linked.readLinkedBlob(link)));
+              : await Array.fromAsync(new Set(linked.links), (link) => linked.readLinkedBlob(link));
           for (const each of reached)
             joined.push(encodeObject(joinedRowSchema(), { left: referenceTo(row), right: linkTo(each) }));
         }

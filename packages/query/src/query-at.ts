@@ -101,16 +101,6 @@ export async function queryAt(reference: Reference<unknown>): Promise<Query> {
   return readQuery(await readObject(reference));
 }
 
-/** why: one reference is read after another and not all at once, so no read is left running once one is refused. */
-export async function valuesAt<T>(
-  references: readonly Reference<unknown>[],
-  valueAt: (reference: Reference<unknown>) => Promise<T>,
-): Promise<T[]> {
-  const values: T[] = [];
-  for (const reference of references) values.push(await valueAt(reference));
-  return values;
-}
-
 export async function rowQueryAt(reference: Reference<unknown>): Promise<RowQuery<SchemaObject>> {
   const query = await queryAt(reference);
   requireRowQuery(query);
@@ -145,7 +135,7 @@ export async function memberTypeAt(reference: Reference<unknown>): Promise<Membe
       return objectType;
     case "row": {
       const { rowSchema, links } = told.object.data;
-      const linkedTypes = await valuesAt(links, async (linkedType) => {
+      const linkedTypes = await Array.fromAsync(links, async (linkedType) => {
         const { data } = await objectAt(linkedType, linkedTypeSchema);
         return [data.field, await memberTypeAt(data.type)] as const;
       });

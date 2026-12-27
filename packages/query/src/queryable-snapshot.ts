@@ -4,7 +4,6 @@ import type { Bound } from "./bound.ts";
 import { rowsInIndexOrder } from "./ordered-rows.ts";
 import type { OrderedRowSchema } from "./ordering.ts";
 import { membersTold, type Query, type RowQuery } from "./queries.ts";
-import { valuesAt } from "./query-at.ts";
 import type { InputReads, Queryable } from "./queryable.ts";
 
 export class QueryableSnapshot {
@@ -25,7 +24,7 @@ export class QueryableSnapshot {
     if (ordering === undefined) throw new Error(`${membersTold(orderedRows)} are not those of one ordering`);
     const rows = await this.bind(orderedRows).readRoots();
     const rowsInOrder = rowsInIndexOrder([...rows]);
-    const rowsOrdered = await valuesAt(
+    const rowsOrdered = await Array.fromAsync(
       rowsInOrder.map(({ data }) => data.row),
       async (reference) => new DataObject(await readObject(reference), ordering.rows.rowSchema),
     );

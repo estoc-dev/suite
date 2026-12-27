@@ -91,7 +91,7 @@ describe("a named function", () => {
     );
   });
 
-  it("gives rows that read what they link to of the closure, whatever the references it made read", async () => {
+  it("gives rows that read what they link to of the closure, without consulting the scopes of its references", async () => {
     const pointer = schema("Pointer", { to: link() });
     const closure = await closureOfNote();
     const linksRead: Link<unknown>[] = [];

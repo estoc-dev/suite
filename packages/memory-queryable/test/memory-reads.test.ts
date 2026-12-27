@@ -573,7 +573,7 @@ describe("the rows read of members", () => {
     expect(sortedLinksOf(rows)).toEqual([linkedTo(near).link]);
   });
 
-  it("are given by a function with the closure it was given, whatever its references read, so they are members that another query reads", async () => {
+  it("are given by a function with the closure it was given, without consulting the scopes of its references, so they are members that another query reads", async () => {
     const linksRead: Link<unknown>[] = [];
     const linkedToItself = new NamedFunction(crypto.randomUUID(), "linked to itself", linked, function* (object) {
       const scopeTellingReads = new Scope(async (link) => {

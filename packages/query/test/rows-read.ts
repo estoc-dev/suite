@@ -918,9 +918,9 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       const atOne = parcels.rowsWhere("at", 1);
       const [rows, objects, blobs] = [reads.bind(atOne), reads.bind(atOne.objects()), reads.bind(atOne.closure())];
       expectTypeOf(rows).toEqualTypeOf<Bound<RowQuery<typeof parcel>>>();
-      expectTypeOf(rows.readRoots()).resolves.toEqualTypeOf<Collection<DataObject<typeof parcel>>>();
-      expectTypeOf(objects.readRoots()).resolves.toEqualTypeOf<Collection<TaggedObject>>();
-      expectTypeOf(blobs.readRoots()).resolves.toEqualTypeOf<Collection<Blob>>();
+      expectTypeOf(rows.readRoots).returns.resolves.toEqualTypeOf<Collection<DataObject<typeof parcel>>>();
+      expectTypeOf(objects.readRoots).returns.resolves.toEqualTypeOf<Collection<TaggedObject>>();
+      expectTypeOf(blobs.readRoots).returns.resolves.toEqualTypeOf<Collection<Blob>>();
 
       expect(rows.query).toBe(atOne);
       expect(Array.from((await rows.readRoots()).members.values(), ({ data }) => data.at)).toEqual([1]);

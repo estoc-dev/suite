@@ -1,6 +1,6 @@
 import { type Blob, blobAt, Closure, decodeBlob, encodeObject, type Link, Reference, schemaRoot } from "@estoc/object";
 import { integer, link, schema } from "@estoc/schema";
-import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
+import { BlobsBackend, type SqliteStore, Store } from "@estoc/store";
 import { runOn, sql } from "@estoc/store/sqlite";
 import { assert, describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
@@ -13,7 +13,6 @@ import {
   inputOf,
   MemberQueryable,
   MemberReads,
-  readCommittedRoots,
   roots,
   rowType,
   type SnapshotReads,
@@ -44,10 +43,6 @@ async function storeGiven(...batches: readonly (readonly (typeof outer | typeof 
   return store;
 }
 
-const readRootRows = async (snapshot: Snapshot) => [
-  ...(await (await readCommittedRoots(snapshot)).readRoots()).members.values(),
-];
-
 const readsOf = async (store: SqliteStore): Promise<SnapshotReads> =>
   new MemberQueryable(store).readsAt(await store.snapshot());
 
@@ -61,7 +56,7 @@ describe("the roots of a snapshot, read as the input of a query", () => {
   const given = () => storeGiven([outer], [inner], [apart]);
 
   it("are a row of Committed Root for each root beside the revision that made it one, which reaches the closure of its root", async () => {
-    const rows = await readRootRows(await (await given()).snapshot());
+    const rows = await readRows(await readsOf(await given()), committedRoots);
     expect(sorted(rows.map(({ data }): Told => [data.root.link, data.revision]))).toEqual(
       sorted([
         [outer.link, 1],
@@ -78,21 +73,22 @@ describe("the roots of a snapshot, read as the input of a query", () => {
   });
 
   it("hold as their blobs the rows, the closure of the schema of the rows and each blob that the snapshot holds", async () => {
-    const snapshot = await (await given()).snapshot();
-    const { members } = await (await readCommittedRoots(snapshot)).readBlobs();
+    const reads = await readsOf(await given());
+    const { members } = await reads.bind(committedRoots).readBlobs();
     expect(sortedLinksOf(members.values())).toEqual(
       sortedLinksOf([
-        ...(await readRootRows(snapshot)),
+        ...(await readRows(reads, committedRoots)),
         ...[committedRootSchema, schemaRoot, outer, inner, plain, pointer, apart, card],
       ]),
     );
   });
 
   it("give for a link each row and the schema of the rows, where the store holds neither", async () => {
-    const snapshot = await (await given()).snapshot();
-    const committedRoots = await readCommittedRoots(snapshot);
-    for (const { link } of [...(await readRootRows(snapshot)), committedRootSchema]) {
-      expect(await blobAt(committedRoots, link)).toBeDefined();
+    const store = await given();
+    const snapshot = await store.snapshot();
+    const reads = new MemberQueryable(store).readsAt(snapshot);
+    for (const { link } of [...(await readRows(reads, committedRoots)), committedRootSchema]) {
+      expect(await blobAt(reads.bind(committedRoots), link)).toBeDefined();
       expect(await snapshot.get(link)).toBeUndefined();
     }
   });
@@ -105,18 +101,14 @@ describe("the roots of a snapshot, read as the input of a query", () => {
   ] as const)("are read of no store that has lost %s", async ([, root, lost]) => {
     const store = await storeGiven([root]);
     runOn(store.connection, sql`DELETE FROM blobs WHERE link = ${lost.link}`);
-    await expect(readCommittedRoots(await store.snapshot())).rejects.toMatchObject({
+    await expect((await readsOf(store)).bind(committedRoots).readRoots()).rejects.toMatchObject({
       name: "AbsentBlob",
       link: lost.link,
     });
   });
 
-  it("are the rows that the queryable gives as the roots committed, and link to its roots", async () => {
-    const store = await given();
-    const reads = await readsOf(store);
-    expect(sortedLinksOf(await readRows(reads, committedRoots))).toEqual(
-      sortedLinksOf(await readRootRows(await store.snapshot())),
-    );
+  it("link to the roots that the queryable gives", async () => {
+    const reads = await readsOf(await given());
     expect(sortedLinksOf(await readRows(reads, roots.rowsOf(pointer)))).toEqual(sortedLinksOf([outer, inner]));
     expect(await reads.bind(roots).readRootCount()).toBe(3);
   });

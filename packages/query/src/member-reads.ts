@@ -37,11 +37,6 @@ const valueAt = (row: Row, field: string): FieldValue | undefined => memberOf(ro
 
 const referenceTo = (row: Row): Reference<Row> => Reference.fromBlob(row);
 
-export function requireReadOfMembers(query: Query, functions: FunctionTable): void {
-  requireEachGroupGiven(query);
-  requireFunctionsHeld(query, functions);
-}
-
 /**
  * - why: reads the members it is given and no store, so what a query gives is told of its input alone, and the
  *   members one query gives are the input of another.
@@ -58,7 +53,8 @@ export class MemberReads implements SnapshotReads {
   }
 
   bind<Q extends Query>(query: Q): Bound<Q> {
-    requireReadOfMembers(query, this.#functions);
+    requireEachGroupGiven(query);
+    requireFunctionsHeld(query, this.#functions);
     const readRoots = () => this.#membersOf(query, new Map());
     return new Bound(query, { readRoots, readRootCount: async () => (await readRoots()).members.size });
   }

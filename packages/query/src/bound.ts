@@ -8,8 +8,8 @@ interface RootReads<Q extends Query> {
 }
 
 /**
- * why: the blobs are read from the roots where they are asked for, and not as the roots are read, so that a blob that
- * one root links to and that is not read keeps no caller from the other roots.
+ * why: the blobs are read from the roots where they are asked for, and not as the roots are read, so that what reads
+ * the roots need not follow their links.
  */
 export class Bound<Q extends Query> implements Closed<Collection<MemberOf<Q>>> {
   readonly query: Q;
@@ -20,7 +20,7 @@ export class Bound<Q extends Query> implements Closed<Collection<MemberOf<Q>>> {
     this.#reads = reads;
   }
 
-  /** must: the order the roots come in is no part of what is read; ask for one with `orderedBy`, which gives each row its index. */
+  /** must: rely on no order of the roots given. */
   readRoots(): Promise<Collection<MemberOf<Q>>> {
     return this.#reads.readRoots();
   }

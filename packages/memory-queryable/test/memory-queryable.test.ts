@@ -30,9 +30,9 @@ const inner = pointerTo(plain);
 const outer = pointerTo(inner);
 const apart = encodeObject(card, { at: 2 });
 
-type Told = readonly [link: Link<unknown>, revision: number];
+type RevisionEntry = readonly [link: Link<unknown>, revision: number];
 
-const sorted = (told: Iterable<Told>) => [...told].toSorted(([one], [other]) => (one < other ? -1 : 1));
+const sorted = (entries: Iterable<RevisionEntry>) => [...entries].toSorted(([one], [other]) => (one < other ? -1 : 1));
 
 const sortedLinksOf = (blobs: Iterable<Blob>) => Array.from(blobs, ({ link }) => link).toSorted();
 
@@ -46,17 +46,17 @@ const readsOf = async (store: SqliteStore): Promise<InputReads> =>
   new MemoryQueryable(store).readsAt(await store.snapshot());
 
 const rootsTold = async (reads: InputReads) =>
-  sorted((await readRows(reads, committedRoots)).map(({ data }): Told => [data.root.link, data.revision]));
+  sorted((await readRows(reads, committedRoots)).map(({ data }): RevisionEntry => [data.root.link, data.revision]));
 
 const blobsTold = async (reads: InputReads) =>
-  sorted((await readRows(reads, committedBlobs)).map(({ data }): Told => [data.blob.link, data.revision]));
+  sorted((await readRows(reads, committedBlobs)).map(({ data }): RevisionEntry => [data.blob.link, data.revision]));
 
 describe("the roots of a snapshot, read as the input of a query", () => {
   const given = () => storeGiven([outer], [inner], [apart]);
 
   it("are a row of Committed Root for each root beside the revision that made it one, which reaches the closure of its root", async () => {
     const rows = await readRows(await readsOf(await given()), committedRoots);
-    expect(sorted(rows.map(({ data }): Told => [data.root.link, data.revision]))).toEqual(
+    expect(sorted(rows.map(({ data }): RevisionEntry => [data.root.link, data.revision]))).toEqual(
       sorted([
         [outer.link, 1],
         [inner.link, 2],

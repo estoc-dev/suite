@@ -43,8 +43,6 @@ type MembersSettled = ReadonlyMap<Link<unknown>, Collection<Blob>>;
 
 const valueAt = (row: Row, field: string): FieldValue | undefined => memberOf(row.data, field);
 
-const referenceTo = (row: Row): Reference<Row> => Reference.fromBlob(row);
-
 /**
  * - why: reads the members it is given and no store, so what a query gives is told of its input alone, and the
  *   members one query gives are the input of another.
@@ -163,7 +161,7 @@ export class MemoryReads implements InputReads {
           const linked = reference instanceof BareLink ? right.get(reference.link) : undefined;
           return linked === undefined
             ? []
-            : [encodeObject(joinedRowSchema(), { left: referenceTo(row), right: Reference.fromBlob(linked) })];
+            : [encodeObject(joinedRowSchema(), { left: Reference.fromBlob(row), right: Reference.fromBlob(linked) })];
         });
       }
       case "rowsJoinedAtLinksOf":
@@ -178,7 +176,9 @@ export class MemoryReads implements InputReads {
               ? (await Closure.readFrom(linked)).blobs.values()
               : await Array.fromAsync(new Set(linked.links), (link) => linked.readLinkedBlob(link));
           for (const each of reached)
-            joined.push(encodeObject(joinedRowSchema(), { left: referenceTo(row), right: Reference.fromBlob(each) }));
+            joined.push(
+              encodeObject(joinedRowSchema(), { left: Reference.fromBlob(row), right: Reference.fromBlob(each) }),
+            );
         }
         return joined;
       }
@@ -186,7 +186,7 @@ export class MemoryReads implements InputReads {
         const right = await this.#rowsOf(node.right, membersSettled);
         return (await this.#rowsOf(node.left, membersSettled)).flatMap((row) =>
           rowsHoldingSame(row, right, node.same).map((other) =>
-            encodeObject(joinedRowSchema(), { left: referenceTo(row), right: Reference.fromBlob(other) }),
+            encodeObject(joinedRowSchema(), { left: Reference.fromBlob(row), right: Reference.fromBlob(other) }),
           ),
         );
       }
@@ -194,9 +194,9 @@ export class MemoryReads implements InputReads {
         const right = await this.#rowsOf(node.right, membersSettled);
         return (await this.#rowsOf(node.left, membersSettled)).flatMap((row) => {
           const others = rowsHoldingSame(row, right, node.same);
-          if (others.length === 0) return [encodeObject(leftJoinedRowSchema(), { left: referenceTo(row) })];
+          if (others.length === 0) return [encodeObject(leftJoinedRowSchema(), { left: Reference.fromBlob(row) })];
           return others.map((other) =>
-            encodeObject(leftJoinedRowSchema(), { left: referenceTo(row), right: referenceTo(other) }),
+            encodeObject(leftJoinedRowSchema(), { left: Reference.fromBlob(row), right: Reference.fromBlob(other) }),
           );
         });
       }
@@ -218,7 +218,7 @@ export class MemoryReads implements InputReads {
           }
           return 0;
         });
-        return inOrder.map((row, index) => encodeObject(orderedRowSchema(), { index, row: referenceTo(row) }));
+        return inOrder.map((row, index) => encodeObject(orderedRowSchema(), { index, row: Reference.fromBlob(row) }));
       }
       case "rowsUnnestedAt":
         return (await this.#rowsOf(node.rows, membersSettled)).flatMap((row) => {
@@ -226,7 +226,7 @@ export class MemoryReads implements InputReads {
           if (items === undefined || !isValueList(items)) return [];
           return items.flatMap((item, index) =>
             item instanceof Reference
-              ? [encodeObject(unnestedRowSchema(), { row: referenceTo(row), index, item })]
+              ? [encodeObject(unnestedRowSchema(), { row: Reference.fromBlob(row), index, item })]
               : [],
           );
         });
@@ -264,7 +264,7 @@ function rowsHoldingSame(
 async function valueTakenOf(row: Row, typeRead: MemberType, takenField: TakenField): Promise<FieldValue | undefined> {
   switch (takenField.of) {
     case "link":
-      return referenceTo(row);
+      return Reference.fromBlob(row);
     case "field":
       return valueAt(row, takenField.object.data.name);
     case "fieldAt": {

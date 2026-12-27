@@ -67,8 +67,8 @@ const cardOf = (data: Partial<DataOf<typeof card>>): Card =>
 
 const apart = cardOf({ at: 2, name: "apart" });
 
-/** why: the members come in no order, so the links are sorted, and a test compares them with links it sorts. */
-const linksOf = (blobs: Iterable<{ readonly link: Link<unknown> }>) => Array.from(blobs, ({ link }) => link).toSorted();
+const sortedLinksOf = (blobs: Iterable<{ readonly link: Link<unknown> }>) =>
+  Array.from(blobs, ({ link }) => link).toSorted();
 
 async function blobsReachedFrom(members: readonly Blob[]): Promise<Blob[]> {
   const reached = new Map<Link<unknown>, Blob>();
@@ -80,7 +80,11 @@ async function blobsReachedFrom(members: readonly Blob[]): Promise<Blob[]> {
 }
 
 const closureLinksOfEach = async (members: readonly Blob[]) =>
-  (await Promise.all(members.map(async (member) => [member.link, linksOf(await blobsReachedFrom([member]))] as const)))
+  (
+    await Promise.all(
+      members.map(async (member) => [member.link, sortedLinksOf(await blobsReachedFrom([member]))] as const),
+    )
+  )
     .toSorted(([one], [other]) => (one < other ? -1 : 1))
     .map(([link, closure]) => ({ link, closure }));
 
@@ -119,10 +123,10 @@ describe("the members given as the input of a query", () => {
   const input = [far, near, apart];
 
   it("are what a query that keeps its input gives, and reach in their closure what they link to", async () => {
-    expect(linksOf(await readMembers(input, anyBlobs))).toEqual(linksOf(input));
+    expect(sortedLinksOf(await readMembers(input, anyBlobs))).toEqual(sortedLinksOf(input));
     const closure = await readMembers(input, anyBlobs.closure());
-    expect(linksOf(closure)).toEqual(linksOf(await blobsReachedFrom(input)));
-    expect(linksOf(closure)).toEqual(linksOf([far, near, plain, apart, pointer, card, schemaRoot]));
+    expect(sortedLinksOf(closure)).toEqual(sortedLinksOf(await blobsReachedFrom(input)));
+    expect(sortedLinksOf(closure)).toEqual(sortedLinksOf([far, near, plain, apart, pointer, card, schemaRoot]));
     expect(await new MemoryReads(await readInput(input)).bind(anyBlobs.closure()).readRootCount()).toBe(7);
   });
 
@@ -132,33 +136,39 @@ describe("the members given as the input of a query", () => {
     expect(others).toEqual([]);
     expect(kept.link).toBe(far.link);
     expect((await kept.data.to.read()).link).toBe(near.link);
-    expect(linksOf(await blobsReachedFrom([kept]))).toEqual(linksOf([far, near, plain, pointer, schemaRoot]));
+    expect(sortedLinksOf(await blobsReachedFrom([kept]))).toEqual(
+      sortedLinksOf([far, near, plain, pointer, schemaRoot]),
+    );
   });
 
   it("are given, where a query selects among them, with the blobs that they reach, which the closure of the query gives as members", async () => {
     const reads = new MemoryReads(await readInput(input));
     const kept = reads.bind(selectingFar);
-    expect(linksOf(await readRoots(kept))).toEqual([far.link]);
+    expect(sortedLinksOf(await readRoots(kept))).toEqual([far.link]);
     expect((await readRoots(kept)).map(({ data }) => data.to.link)).toEqual([near.link]);
-    expect(linksOf(await readBlobs(kept))).toEqual(linksOf([far, near, plain, pointer, schemaRoot]));
+    expect(sortedLinksOf(await readBlobs(kept))).toEqual(sortedLinksOf([far, near, plain, pointer, schemaRoot]));
     const closure = reads.bind(selectingFar.closure());
-    expect(linksOf(await readRoots(closure))).toEqual(linksOf(await readBlobs(kept)));
-    expect(linksOf(await readBlobs(closure))).toEqual(linksOf(await readBlobs(kept)));
+    expect(sortedLinksOf(await readRoots(closure))).toEqual(sortedLinksOf(await readBlobs(kept)));
+    expect(sortedLinksOf(await readBlobs(closure))).toEqual(sortedLinksOf(await readBlobs(kept)));
   });
 
   it("are given with all that they reach where their closure is taken, and the closure of that is the same", async () => {
     const closure = selectingFar.closure();
-    expect(linksOf(await readMembers(input, closure))).toEqual(linksOf([far, near, plain, pointer, schemaRoot]));
-    expect(linksOf(await readMembers(input, closure.closure()))).toEqual(
-      linksOf([far, near, plain, pointer, schemaRoot]),
+    expect(sortedLinksOf(await readMembers(input, closure))).toEqual(
+      sortedLinksOf([far, near, plain, pointer, schemaRoot]),
+    );
+    expect(sortedLinksOf(await readMembers(input, closure.closure()))).toEqual(
+      sortedLinksOf([far, near, plain, pointer, schemaRoot]),
     );
   });
 
   it("are joined with and selected among the members alone, and not what the members reach, unless the closure is taken", async () => {
     expect(await readInTwoSteps(input, selectingFar, selectingNear)).toEqual([]);
     const nearOfClosure = await readInTwoSteps(input, selectingFar.closure(), selectingNear);
-    expect(linksOf(nearOfClosure)).toEqual([near.link]);
-    expect(linksOf(await blobsReachedFrom(nearOfClosure))).toEqual(linksOf([near, plain, pointer, schemaRoot]));
+    expect(sortedLinksOf(nearOfClosure)).toEqual([near.link]);
+    expect(sortedLinksOf(await blobsReachedFrom(nearOfClosure))).toEqual(
+      sortedLinksOf([near, plain, pointer, schemaRoot]),
+    );
     expect(await readMembers(input, selectingFar.rowsJoinedAt("to", selectingFar))).toEqual([]);
     expect(await readMembers(input, selectingFar.rowsJoinedAt("to", selectingFar.closure()))).toHaveLength(1);
   });
@@ -195,7 +205,7 @@ describe("a member read of a scope that holds more than its closure", () => {
 
 describe("the closure of members", () => {
   it("holds a member that is no object, and nothing where there is no member", async () => {
-    expect(linksOf(await readMembers([plain], anyBlobs.closure()))).toEqual([plain.link]);
+    expect(sortedLinksOf(await readMembers([plain], anyBlobs.closure()))).toEqual([plain.link]);
     expect(await readMembers([], anyBlobs.closure())).toEqual([]);
   });
 });
@@ -219,7 +229,7 @@ describe("the members a query gives, passed as they are to a second query", () =
     const closure = selectingFar.closure();
     const nearDeclaredOfClosure = closure.rowsOf(pointer).rowsWhere("to", plain.link);
     const nearOfClosure = await expectSameReadInTwoSteps(input, closure, selectingNear, nearDeclaredOfClosure);
-    expect(linksOf(nearOfClosure)).toEqual([near.link]);
+    expect(sortedLinksOf(nearOfClosure)).toEqual([near.link]);
   });
 
   it("give rows of each group within those of a grouping that the second query tells apart, though both group the same members", async () => {
@@ -249,8 +259,8 @@ describe("the members a query gives, passed as they are to a second query", () =
     const given = new MemoryReads(await readInput(input)).bind(linkRows);
     const rows = await readRoots(given);
     expect(rows).toHaveLength(3);
-    expect(linksOf(await readBlobs(given))).toEqual(
-      linksOf([...rows, linkRows.rowSchema, far, near, plain, apart, pointer, card, schemaRoot]),
+    expect(sortedLinksOf(await readBlobs(given))).toEqual(
+      sortedLinksOf([...rows, linkRows.rowSchema, far, near, plain, apart, pointer, card, schemaRoot]),
     );
     for (const held of [linkRows.rowSchema, far]) expect((await blobAt(given, held.link))?.link).toBe(held.link);
   });
@@ -259,14 +269,14 @@ describe("the members a query gives, passed as they are to a second query", () =
     const linkRows = anyBlobs.linkRows();
     const readBack = inputOf(linkRows.memberType).blobsLinkedAt("link");
     const read = await expectSameReadInTwoSteps(input, linkRows, readBack, linkRows.blobsLinkedAt("link"));
-    expect(linksOf(read)).toEqual(linksOf(input));
+    expect(sortedLinksOf(read)).toEqual(sortedLinksOf(input));
   });
 
   it("still read, where they are rows taken of others, the blobs that they link to", async () => {
     const taken = pointers.rowsTaking(linked, (taking) => [taking.field("to", "to")]);
     const blobsLinked = inputOf(taken.memberType).blobsLinkedAt("to");
     const read = await expectSameReadInTwoSteps(input, taken, blobsLinked, taken.blobsLinkedAt("to"));
-    expect(linksOf(read)).toEqual(linksOf([near, plain]));
+    expect(sortedLinksOf(read)).toEqual(sortedLinksOf([near, plain]));
   });
 
   it("are given, where they are rows that link to each member, to a function with the closure of each row", async () => {
@@ -274,7 +284,7 @@ describe("the members a query gives, passed as they are to a second query", () =
     const rowsOfFunction = inputOf(linkRows.memberType).rowsOfFunction(linkedOfLinkRow);
     const rowsDeclaredOfLinkRows = linkRows.rowsOfFunction(linkedOfLinkRow);
     const read = await expectSameReadInTwoSteps(input, linkRows, rowsOfFunction, rowsDeclaredOfLinkRows);
-    expect(linksOf(read)).toEqual(linksOf(input.map(linkedTo)));
+    expect(sortedLinksOf(read)).toEqual(sortedLinksOf(input.map(linkedTo)));
   });
 
   it("give, where they are joined rows, a field of the row on the left to rows taken of them", async () => {
@@ -289,7 +299,9 @@ describe("the members a query gives, passed as they are to a second query", () =
     );
     const reachOf = (to: Blob, reached: Blob) =>
       encodeObject(reach, { to: Reference.fromBlob(to), reached: Reference.fromBlob(reached) });
-    expect(linksOf(read)).toEqual(linksOf([near, plain, pointer, schemaRoot].map((reached) => reachOf(near, reached))));
+    expect(sortedLinksOf(read)).toEqual(
+      sortedLinksOf([near, plain, pointer, schemaRoot].map((reached) => reachOf(near, reached))),
+    );
   });
 
   it("give, where they are rows put in order, the rows that each is of", async () => {
@@ -299,7 +311,7 @@ describe("the members a query gives, passed as they are to a second query", () =
     const read = await expectSameReadInTwoSteps(input, ordered, firstOf(inputOf(ordered.memberType)), firstOf(ordered));
     const [first] = [far, near].toSorted((one, other) => (one.data.to.link < other.data.to.link ? -1 : 1));
     assert.exists(first);
-    expect(linksOf(read)).toEqual([first.link]);
+    expect(sortedLinksOf(read)).toEqual([first.link]);
   });
 });
 
@@ -311,8 +323,8 @@ describe("a query read back of its object", () => {
     const kept = ordered.collectionLinkedAt("row", pointers.memberType).rowsWhere("to", plain.link);
     const readBack = await readQuery(kept.node.object);
     expect(readBack.node.object.link).toBe(kept.node.object.link);
-    expect(linksOf(await readMembers(input, kept))).toEqual([near.link]);
-    expect(linksOf(await readMembers(input, readBack))).toEqual([near.link]);
+    expect(sortedLinksOf(await readMembers(input, kept))).toEqual([near.link]);
+    expect(sortedLinksOf(await readMembers(input, readBack))).toEqual([near.link]);
   });
 });
 
@@ -395,9 +407,9 @@ describe("the rows read of members", () => {
   it("are the objects of a schema among the members, and the objects among them", async () => {
     expect(await namesRead(cards)).toEqual(["Zoë", "a", "ab", "b"]);
     const objects = await readMembers(input, anyBlobs.objects());
-    expect(linksOf(objects)).toEqual(linksOf([...written, near]));
+    expect(sortedLinksOf(objects)).toEqual(sortedLinksOf([...written, near]));
     expect(new Set(objects.map(({ type }) => type))).toEqual(new Set([card.link, pointer.link]));
-    expect(linksOf(await readMembers(input, cards.rowsOf(pointer)))).toEqual([]);
+    expect(sortedLinksOf(await readMembers(input, cards.rowsOf(pointer)))).toEqual([]);
   });
 
   it("are kept where a field holds a value, is within a range, is at most another, or is left out", async () => {
@@ -463,14 +475,14 @@ describe("the rows read of members", () => {
   it("are joined at the links of what a link leads to, and unnested of the items of an array", async () => {
     const reads = new MemoryReads(await readInput(input));
     const atLinks = await readRows(reads, cards.rowsWhere("name", "b").rowsJoinedAtLinksOf("to"));
-    expect(linksOf(atLinks.map(({ data }) => data.right))).toEqual(linksOf([pointer, plain]));
+    expect(sortedLinksOf(atLinks.map(({ data }) => data.right))).toEqual(sortedLinksOf([pointer, plain]));
     const unnested = rowsInIndexOrder(await readRows(reads, cards.rowsUnnestedAt("others")));
     expect(unnested.map(({ data }) => [data.index, data.item.link])).toEqual([
       [0, plain.link],
       [1, near.link],
     ]);
-    expect(linksOf(await readRoots(reads.bind(cards.rowsUnnestedAt("others").blobsLinkedAt("row"))))).toEqual(
-      linksOf(written.slice(3)),
+    expect(sortedLinksOf(await readRoots(reads.bind(cards.rowsUnnestedAt("others").blobsLinkedAt("row"))))).toEqual(
+      sortedLinksOf(written.slice(3)),
     );
   });
 
@@ -522,8 +534,13 @@ describe("the rows read of members", () => {
       yield { to: read.data.to };
       if (read.data.rank === 0) throw new Error("a card of no rank is given no row");
     });
-    const rows = await readMembers(input, anyBlobs.rowsOfFunction(namesOfCard), new FunctionTable([namesOfCard]));
-    expect(linksOf(rows)).toEqual(linksOf([plain, near].map(linkedTo)));
+    const refusedCard = cardOf({ rank: 0, to: Reference.fromBlob(far) });
+    const rows = await readMembers(
+      [...input, refusedCard],
+      anyBlobs.rowsOfFunction(namesOfCard),
+      new FunctionTable([namesOfCard]),
+    );
+    expect(sortedLinksOf(rows)).toEqual(sortedLinksOf([plain, near].map(linkedTo)));
     await expect(readMembers(input, anyBlobs.rowsOfFunction(namesOfCard))).rejects.toThrow(
       "the table of functions holds none",
     );
@@ -551,7 +568,7 @@ describe("the rows read of members", () => {
       await expect(readMembers(input, readBack, functions)).rejects.toThrow(refusal);
     }
     const rows = await readMembers(input, eitherRows, new FunctionTable([linkedOfCard]));
-    expect(linksOf(rows)).toEqual([linkedTo(near).link]);
+    expect(sortedLinksOf(rows)).toEqual([linkedTo(near).link]);
   });
 
   it("are given by a function with the closure it was given, whatever its references read, so they are members that another query reads", async () => {
@@ -560,9 +577,9 @@ describe("the rows read of members", () => {
     });
     const given = pointers.rowsOfFunction(linkedToItself);
     const rows = await readMembers(input, given, new FunctionTable([linkedToItself]));
-    expect(linksOf(rows)).toEqual([linkedTo(near).link]);
-    expect(linksOf(await readMembers(rows, anyBlobs.closure()))).toEqual(
-      linksOf([linkedTo(near), linked, near, plain, pointer, schemaRoot]),
+    expect(sortedLinksOf(rows)).toEqual([linkedTo(near).link]);
+    expect(sortedLinksOf(await readMembers(rows, anyBlobs.closure()))).toEqual(
+      sortedLinksOf([linkedTo(near), linked, near, plain, pointer, schemaRoot]),
     );
   });
 

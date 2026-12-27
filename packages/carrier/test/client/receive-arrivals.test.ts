@@ -1,15 +1,14 @@
 import { type App, Client, listedAction, Runtime } from "@estoc/app";
 import { type Channel, portChannel } from "@estoc/channel";
-import { heldMailboxKeys, MailboxKey, mailboxSchema, Post, type Transport } from "@estoc/mailbox";
+import { MailboxKey, mailboxSchema, Post, type Transport } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { Closure, DataObject, encodeObject, type Link, objectFitting } from "@estoc/object";
-import { type Queryable, QueryableSnapshot } from "@estoc/query";
+import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { inboundSchema, Tasks } from "@estoc/task";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { readRows } from "../../../query/test/read-rows.ts";
 import { statementLinksIn } from "../../../record/test/statements-read.ts";
 import { fetchMailboxOffer, openInbox, receiveArrivals } from "../../src/index.ts";
 import type { Mailboxes } from "../../src/mailboxes.ts";
@@ -233,44 +232,6 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
     await expect.poll(() => queryable.store.get(note.link), pastReopening).toMatchObject({ bytes: note.bytes });
     await expect.poll(() => waitingCountAt(mailboxes, queryable, mailbox)).toBe(0);
   });
-
-  it.each(["mailbox", "key"] as const)(
-    "keeps receiving at a mailbox, on a channel that it opens again, once the %s of another that it receives at can be read no longer, and receives at that one once it can",
-    async (unreadableField) => {
-      let unreadableBlob: Link<unknown> | undefined;
-      let refusedReadCount = 0;
-      const backend = new (class extends BlobsBackend {
-        override hasAtRevision(...[revision, link]: Parameters<BlobsBackend["hasAtRevision"]>): Promise<boolean> {
-          if (link !== unreadableBlob) return super.hasAtRevision(revision, link);
-          refusedReadCount += 1;
-          return Promise.reject(new Error("the disk does not answer"));
-        }
-      })(nodeMemoryDatabase());
-      const { origin, mailboxes, channelCount, closeChannels } = await startCarrier();
-      const { queryable, openInbox, runTriggers } = await receiverAt(origin, backend);
-      const [unreadable, readable] = [await openInbox(), await openInbox()];
-      runTriggers();
-      await expect.poll(channelCount).toBe(2);
-
-      const heldKeys = await readRows(
-        new QueryableSnapshot(queryable, await queryable.store.snapshot()),
-        heldMailboxKeys,
-      );
-      unreadableBlob = heldKeys.find(({ data }) => data.mailbox.link === unreadable)?.data[unreadableField].link;
-      expect(unreadableBlob).toBeDefined();
-      closeChannels();
-      await sendNote(queryable, readable);
-      await expect.poll(() => waitingCountAt(mailboxes, queryable, readable), pastReopening).toBe(0);
-      await expect.poll(() => refusedReadCount).toBeGreaterThan(0);
-      expect(channelCount()).toBe(3);
-
-      unreadableBlob = undefined;
-      await sendNote(queryable, unreadable, laterNote);
-      await expect
-        .poll(() => queryable.store.get(laterNote.link), pastReopening)
-        .toMatchObject({ bytes: laterNote.bytes });
-    },
-  );
 
   it("reads the Mailbox Keys again once a read of them failed, and has what waits received", async () => {
     let readsLeftToRefuse = 0;

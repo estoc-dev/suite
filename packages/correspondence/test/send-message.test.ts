@@ -1,6 +1,6 @@
 import { signatureSchema } from "@estoc/identity";
 import { type Options, outboundSchema, UndeliveredMessage } from "@estoc/mailbox";
-import { DataObject, encodeObject, type Link, Reference } from "@estoc/object";
+import { DataObject, emptyScope, encodeObject, type Link, Reference } from "@estoc/object";
 import { assert, describe, expect, it } from "vitest";
 import { statementLinksIn } from "../../record/test/statements-read.ts";
 import { receiveObject } from "../../task/test/tasks.ts";
@@ -53,7 +53,7 @@ describe("Send Message", () => {
   it("sends the message that the store holds, where the reference of the request reads no blob", async () => {
     const { alice, bob } = await aliceWithContactBob();
     const { message } = await write(alice, bob);
-    await send(alice, { message: new Reference(message.link, { get: async () => undefined }) });
+    await send(alice, { message: new Reference(message.link, emptyScope) });
     expect((await bob.inbox.receive(bob.queue.takeOne()))?.bundle).toBe(message.link);
   });
 

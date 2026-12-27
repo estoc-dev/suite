@@ -1,6 +1,6 @@
 import { DecodedObject } from "./decoded-object.ts";
 import type { Blob, Link } from "./link.ts";
-import { AbsentBlob, type Scope } from "./scope.ts";
+import { AbsentBlob, Scope } from "./scope.ts";
 import { TaggedObject } from "./tagged-object.ts";
 
 type LinkOfObject<O> = readonly [object: O, targetLink: Link<unknown>];
@@ -39,8 +39,9 @@ export async function readReachedBlobs(
   return [...step.value.values()];
 }
 
-export class Closure implements Scope {
+export class Closure {
   readonly root: TaggedObject;
+  readonly scope = new Scope((link) => this.get(link));
   readonly #blobs = new Map<Link<unknown>, Blob>();
 
   constructor(root: DecodedObject, blobs: Iterable<Blob>) {
@@ -54,11 +55,11 @@ export class Closure implements Scope {
       if (blob === undefined) throw new AbsentBlob(targetLink);
       step = walk.next(blob);
     }
-    this.root = new TaggedObject(root, this);
+    this.root = new TaggedObject(root, this.scope);
     this.#blobs.set(root.link, this.root);
     for (const [link, blob] of step.value) {
       if (link === root.link) continue;
-      this.#blobs.set(link, blob instanceof DecodedObject ? new TaggedObject(blob, this) : blob);
+      this.#blobs.set(link, blob instanceof DecodedObject ? new TaggedObject(blob, this.scope) : blob);
     }
   }
 

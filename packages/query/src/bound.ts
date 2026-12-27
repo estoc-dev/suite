@@ -1,5 +1,5 @@
 import { type Closed, type Collection, readClosedCollection } from "@estoc/collection";
-import type { Blob, Link } from "@estoc/object";
+import { type Blob, type Link, Scope } from "@estoc/object";
 import type { MemberOf, Query } from "./queries.ts";
 
 interface RootReads<Q extends Query> {
@@ -13,6 +13,7 @@ interface RootReads<Q extends Query> {
  */
 export class Bound<Q extends Query> implements Closed<Collection<MemberOf<Q>>> {
   readonly query: Q;
+  readonly scope = new Scope((link) => this.get(link));
   readonly #reads: RootReads<Q>;
 
   constructor(query: Q, reads: RootReads<Q>) {

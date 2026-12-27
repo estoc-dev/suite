@@ -1,10 +1,11 @@
-import type { Blob, Link, TaggedObject } from "@estoc/object";
+import type { Blob, Link, Scope, TaggedObject } from "@estoc/object";
 import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import type { UnixMilliseconds } from "@estoc/schema";
 import type { Batch, Snapshot } from "@estoc/store";
 
 export interface Reading extends Pick<QueryableSnapshot, "revision" | "bind" | "rowsInOrderOf"> {
   readonly at: UnixMilliseconds;
+  readonly scope: Scope;
   get(link: Link<unknown>): Promise<Blob | undefined>;
   readObject(link: Link<unknown>): Promise<TaggedObject>;
   readUnheldBlobs(root: TaggedObject): Promise<Blob[]>;
@@ -46,11 +47,13 @@ export async function settledOutcomeOf<O>(task: Task<O>, reading: Reading): Prom
 
 class StoreReading extends QueryableSnapshot implements Reading {
   readonly at: UnixMilliseconds;
+  readonly scope: Scope;
   readonly #blobs: Snapshot;
 
   constructor(queryable: Queryable, blobs: Snapshot, at: UnixMilliseconds) {
     super(queryable, blobs);
     this.at = at;
+    this.scope = blobs.scope;
     this.#blobs = blobs;
   }
 

@@ -9,6 +9,7 @@ import {
   decodeBlob,
   digestOf,
   ExtendedScope,
+  emptyScope,
   encodeObject,
   type FieldValuesOf,
   type Link,
@@ -17,7 +18,7 @@ import {
   objectFormat,
   Reference,
   SchemaObject,
-  type Scope,
+  Scope,
   schemaRoot,
   setOf,
   TaggedObject,
@@ -73,8 +74,6 @@ import {
   type UnnestedRowSchema,
   unnestedRowSchema,
 } from "../src/index.ts";
-
-const noBlobs: Scope = { get: async () => undefined };
 
 const parcel = schema("Parcel", {
   at: integer(),
@@ -1593,7 +1592,7 @@ describe("rows declared", () => {
     const notGiven = declared.node.value.object.schema.link;
     const { blobs } = await Closure.readFrom(declared.node.object);
     const given = new ExtendedScope(
-      noBlobs,
+      emptyScope,
       [...blobs.values()].filter(({ link }) => link !== notGiven).map(({ bytes }) => decodeBlob(bytes)),
     );
     const read = await readQuery(new TaggedObject(new DecodedObject(declared.node.object.bytes), given));
@@ -1602,7 +1601,7 @@ describe("rows declared", () => {
       expect(together.node.dependencies).toHaveLength(1);
       const closure = await Closure.readFrom(together.node.object);
       expect(closure.blobs.has(notGiven)).toBe(true);
-      const readOfClosure = new TaggedObject(new DecodedObject(together.node.object.bytes), closure);
+      const readOfClosure = new TaggedObject(new DecodedObject(together.node.object.bytes), closure.scope);
       expect(linkTo(await readQuery(readOfClosure))).toEqual(linkTo(together));
     }
   });
@@ -1615,7 +1614,7 @@ describe("rows declared", () => {
         if (blob instanceof TaggedObject)
           for (const [link, reached] of (await Closure.readFrom(blob)).blobs) held.set(link, reached);
       for (const blob of blobs) held.set(blob.link, blob);
-      return new ExtendedScope(noBlobs, held.values());
+      return new ExtendedScope(emptyScope, held.values());
     };
     const collectQueryObjects = (...declared: readonly RowsOfAnyFields[]) => declared.map(({ node }) => node.object);
     const writtenAs = ({ node }: RowsOfAnyFields, data: ValueMap) =>
@@ -1648,7 +1647,7 @@ describe("rows declared", () => {
       for (const declared of [...rowsOfEachKind(), firstReceiptOfEach, toThere, ofNoFields]) {
         const { node } = declared;
         const closure = await Closure.readFrom(node.object);
-        const read = await readQuery(new TaggedObject(new DecodedObject(node.object.bytes), closure));
+        const read = await readQuery(new TaggedObject(new DecodedObject(node.object.bytes), closure.scope));
         expect(read.node.constructor).toBe(node.constructor);
         expect(read.constructor).toBe(declared.constructor);
         // why: compared with `===` and by link, as `toEqual`, and `toBe` of two that are not the same one, walk
@@ -1686,12 +1685,10 @@ describe("rows declared", () => {
       const united = light.union(late);
       const linksRead: Link<unknown>[] = [];
       const { blobs } = await Closure.readFrom(united.node.object);
-      const scope: Scope = {
-        get: async (link) => {
-          linksRead.push(link);
-          return link === late.node.object.link ? undefined : blobs.get(link);
-        },
-      };
+      const scope = new Scope(async (link) => {
+        linksRead.push(link);
+        return link === late.node.object.link ? undefined : blobs.get(link);
+      });
       await expect(readQuery(new TaggedObject(new DecodedObject(united.node.object.bytes), scope))).rejects.toThrow(
         `no blob is given for ${late.node.object.link}`,
       );

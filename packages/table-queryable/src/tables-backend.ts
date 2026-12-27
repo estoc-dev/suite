@@ -115,7 +115,7 @@ export class TablesBackend {
     for (const table of this.#statementReadingNoTable(query, input).tables) await this.#fill(table, snapshot);
     return {
       input,
-      scope: snapshot,
+      scope: snapshot.scope,
       sqlReading: (rows, sqlReadingBy) => this.#sqlReadingTables(rows, input, sqlReadingBy),
       keepMembersGiven: (table, sqlKeepingMembers) => {
         this.#runInTransaction([table.sqlMaking, ...sqlKeepingMembers]);

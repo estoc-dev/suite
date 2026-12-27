@@ -4,11 +4,12 @@ import {
   type Blob,
   DataObject,
   ExtendedScope,
+  emptyScope,
   encodeObject,
   type Link,
   Reference,
   type SchemaObject,
-  type Scope,
+  Scope,
   schemaRoot,
   TaggedObject,
   type ValueMap,
@@ -17,15 +18,13 @@ import { integer, link, optional, schema, string } from "@estoc/schema";
 import type { ExplorerSource } from "../src/app.tsx";
 import type { PlaceSource } from "../src/place-reading.ts";
 
-const noBlobs: Scope = { get: async () => undefined };
-
 export const entrySchema = schema("Entry", { name: string(), count: integer(), to: optional(link()) });
 
 export const entriesOf = (count: number) =>
   Array.from({ length: count }, (_, index) => ({ name: `entry ${index}`, count: index }));
 
 export function scopeOf(...blobs: readonly Blob[]): Scope {
-  return new ExtendedScope(noBlobs, blobs);
+  return new ExtendedScope(emptyScope, blobs);
 }
 
 type BlobSource = Pick<PlaceSource, "readBlob">;
@@ -142,16 +141,15 @@ export function sourceWithLinks<S extends SnapshotSource>(
   };
 }
 
-const scopeOfSource = (source: BlobSource): Scope => ({
-  async get(link) {
+const scopeOfSource = (source: BlobSource): Scope =>
+  new Scope(async (link) => {
     try {
       return await source.readBlob(link);
     } catch (error) {
       if (error instanceof AbsentBlob) return undefined;
       throw error;
     }
-  },
-});
+  });
 
 export function sourceHolding<S extends BlobSource>(source: S, ...blobs: readonly Blob[]): S {
   return { ...source, ...blobSourceOf(new ExtendedScope(scopeOfSource(source), blobs)) };

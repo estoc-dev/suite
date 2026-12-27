@@ -9,12 +9,13 @@ import {
   decodeBlob,
   digestOf,
   ExtendedScope,
+  emptyScope,
   encodeObject,
   type Link,
   ObjectValue,
   objectFormat,
   Reference,
-  type Scope,
+  Scope,
   schemaRoot,
   TaggedObject,
   type ValueMap,
@@ -23,8 +24,6 @@ import { array, link, optional, schema, string } from "@estoc/schema";
 import { assert, describe, expect, expectTypeOf, it } from "vitest";
 import { BlobsBackend, RefusedBatch, Store } from "../src/index.ts";
 import { memoryDatabase } from "./databases.ts";
-
-const noBlobs: Scope = { get: async () => undefined };
 
 const anything = schema("Anything", {
   text: optional(string()),
@@ -38,7 +37,7 @@ const utf8 = (text: string) => decodeBlob(new TextEncoder().encode(text));
 type Anything = DataOf<typeof anything>;
 const object = (data: Omit<Anything, "attachments"> & Partial<Pick<Anything, "attachments">>) =>
   encodeObject(anything, { attachments: [], ...data });
-const scopeOf = (...blobs: Blob[]) => new ExtendedScope(noBlobs, blobs);
+const scopeOf = (...blobs: Blob[]) => new ExtendedScope(emptyScope, blobs);
 /** why: written of links alone and read of the blobs given, so that an object links to what it does not read. */
 const objectReading = (data: ValueMap, ...blobs: Blob[]) =>
   new TaggedObject(
@@ -216,11 +215,10 @@ describe("a store", () => {
     const store = newStore();
     const held = object({ image: Reference.fromBlob(utf8("an image")) });
     await store.commit({ roots: [held] });
-    const unread = new TaggedObject(held, {
-      get: () => {
-        throw new Error("the store reads a blob that it holds");
-      },
+    const scopeNotAsked = new Scope(() => {
+      throw new Error("the store reads a blob that it holds");
     });
+    const unread = new TaggedObject(held, scopeNotAsked);
     const reply = object({ inner: Reference.fromBlob(unread) });
     await store.commit({ roots: [unread, reply] });
     expect(await store.get(reply.link)).toMatchObject({ bytes: reply.bytes });

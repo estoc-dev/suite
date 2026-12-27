@@ -1,4 +1,4 @@
-import { DecodedObject, ExtendedScope, encodeObject, Reference, type Scope, TaggedObject } from "@estoc/object";
+import { DecodedObject, ExtendedScope, emptyScope, encodeObject, Reference, TaggedObject } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import {
   type CurveScheme,
@@ -12,8 +12,6 @@ import {
 } from "../src/index.ts";
 import { WalletKey } from "../src/wallet-key.ts";
 import { readClosureBlobs, readFromClosureOf, schemes, sortedLinksOf } from "./fixtures.ts";
-
-const noBlobs: Scope = { get: async () => undefined };
 
 const { keys, secretKeys, walletKeys } = identityKit;
 const key = (scheme: CurveScheme, fill = 1) =>
@@ -30,7 +28,7 @@ describe("a Wallet Key", () => {
 
   it("reads its key of the scope its object is given with", async () => {
     const walletKey = walletKeys.encode(key(ed25519));
-    const scope = new ExtendedScope(noBlobs, await readClosureBlobs(walletKey.object));
+    const scope = new ExtendedScope(emptyScope, await readClosureBlobs(walletKey.object));
     const read = await walletKeys.read(new TaggedObject(new DecodedObject(walletKey.object.bytes), scope));
     expect(read.key.link).toBe(walletKey.key.link);
   });

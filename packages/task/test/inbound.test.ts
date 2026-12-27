@@ -7,9 +7,9 @@ import {
   DecodedObject,
   decodeBlob,
   ExtendedScope,
+  emptyScope,
   encodeObject,
   Reference,
-  type Scope,
   schemaRoot,
   TaggedObject,
   type ValueMap,
@@ -26,8 +26,6 @@ import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { inboundSchema, ReceiveBundleTask } from "../src/index.ts";
 import { readingOf, receiveBundle, tasksAt } from "./tasks.ts";
-
-const noBlobs: Scope = { get: async () => undefined };
 
 const anything = schema("Anything", {
   text: optional(string()),
@@ -206,7 +204,7 @@ describe("ReceiveBundleTask", () => {
     const { queryable, receive } = sides();
     const mailbox = object({ name: "a mailbox", icon: Reference.fromBlob(utf8("not held")) });
     const mailboxReadingNoIcon = new DataObject(
-      new TaggedObject(new DecodedObject(mailbox.bytes), new ExtendedScope(noBlobs, [anything, schemaRoot])),
+      new TaggedObject(new DecodedObject(mailbox.bytes), new ExtendedScope(emptyScope, [anything, schemaRoot])),
       anything,
     );
     const note = object({ text: "hello" });

@@ -1,6 +1,7 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import {
   DataObject,
+  emptyScope,
   type Link,
   readReachedBlobs,
   type SchemaObject,
@@ -11,13 +12,14 @@ import {
 /**
  * - must: `isKnownToHold` is true of a link only where the other end reads the blob there, and the closure of an
  *   object there, of what it holds, with no message that attaches them.
- * - must: `get` gives the blobs that the other end leaves out of its messages as this end holds them.
+ * - must: `scope` gives the blobs that the other end leaves out of its messages as this end holds them.
  */
-export interface SharedBlobs extends Scope {
+export interface SharedBlobs {
+  readonly scope: Scope;
   isKnownToHold(link: Link<unknown>): boolean | Promise<boolean>;
 }
 
-export const noSharedBlobs: SharedBlobs = { get: async () => undefined, isKnownToHold: () => false };
+export const noSharedBlobs: SharedBlobs = { scope: emptyScope, isKnownToHold: () => false };
 
 export async function encodeMessage(object: TaggedObject, sharedBlobs: SharedBlobs): Promise<Uint8Array<ArrayBuffer>> {
   const blobs = await readReachedBlobs(object, (link) => sharedBlobs.isKnownToHold(link));
@@ -29,5 +31,5 @@ export function decodeMessage<F extends SchemaObject>(
   schema: F,
   sharedBlobs: SharedBlobs,
 ): DataObject<F> {
-  return new DataObject(decodeBundle(message).rootOver(sharedBlobs), schema);
+  return new DataObject(decodeBundle(message).rootOver(sharedBlobs.scope), schema);
 }

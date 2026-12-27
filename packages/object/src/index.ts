@@ -28,9 +28,9 @@ export {
 export { objectFormat } from "./object-format.ts";
 export type { Problem } from "./problem.ts";
 export { type DataOf, encodeSchema, type FieldValuesOf, type Schema, SchemaObject, schemaRoot } from "./schema.ts";
-export { AbsentBlob, blobAt, ExtendedScope, readBlob, type Scope } from "./scope.ts";
+export { AbsentBlob, AbsentLinkedBlob, ExtendedScope, emptyScope, Scope } from "./scope.ts";
 export { encodedOrderOf, type SetValue, setOf } from "./set.ts";
-export { AbsentLinkedBlob, TaggedObject } from "./tagged-object.ts";
+export { scopeHolding, TaggedObject } from "./tagged-object.ts";
 export {
   BareLink,
   hasLoneSurrogate,

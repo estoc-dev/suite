@@ -11,6 +11,7 @@ import {
   DecodedObject,
   decodeBlob,
   ExtendedScope,
+  emptyScope,
   encodeObject,
   encodeSchema,
   hasObjectTag,
@@ -23,15 +24,13 @@ import {
   Reference,
   readObject,
   SchemaObject,
-  type Scope,
+  Scope,
   schemaRoot,
   setOf,
   TaggedObject,
   type ValueMap,
 } from "../src/index.ts";
 import { documentHolding, schemaTaking } from "./documents.ts";
-
-const noBlobs: Scope = { get: async () => undefined };
 
 const loginDocument = documentHolding("Login", "audience", "nonce");
 const login = encodeSchema(loginDocument);
@@ -53,15 +52,13 @@ const namedSchema = encodeSchema({
   fields: { $schema: { type: "string" }, schema: { type: "link" } },
 });
 const greeting = { audience: "https://app.estoc.dev", nonce: "6f1c" };
-const scopeOf = (...blobs: Blob[]) => new ExtendedScope(noBlobs, blobs);
+const scopeOf = (...blobs: Blob[]) => new ExtendedScope(emptyScope, blobs);
 const encodeUncheckedObject = (schema: SchemaObject, data: ValueMap) =>
   new DecodedObject(objectFormat.encode(new ObjectValue(schema.link, data)));
 const readingNothing = (blob: DecodedObject) => new TaggedObject(blob, scopeOf());
-const scopeNotAsked: Scope = {
-  async get(link) {
-    throw new Error(`${link} is asked of the scope`);
-  },
-};
+const scopeNotAsked = new Scope(async (link) => {
+  throw new Error(`${link} is asked of the scope`);
+});
 const malformed: [string, Blob][] = [
   ["of no bytes", decodeBlob(new Uint8Array())],
   ["that is a map under no tag", decodeBlob(hexToBytes("a0"))],

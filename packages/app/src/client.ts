@@ -1,4 +1,4 @@
-import { Caller, type Channel, type SharedBlobs } from "@estoc/channel";
+import { Caller, type Channel } from "@estoc/channel";
 import {
   type Blob,
   DataObject,
@@ -10,7 +10,7 @@ import {
   Reference,
   readObject,
   SchemaObject,
-  type Scope,
+  Scope,
   setOf,
   type TaggedObject,
 } from "@estoc/object";
@@ -46,9 +46,10 @@ export interface ActionDescription {
 const readSchema = async (reference: Reference<SchemaObject>): Promise<SchemaObject> =>
   new SchemaObject(await readObject(reference));
 
-export class Client implements Scope {
+export class Client {
+  /** must: the other end gives, for a blob it gives, each blob that it links to. */
+  readonly scope: Scope;
   readonly #caller: Caller;
-  readonly #storeBlobs: SharedBlobs;
 
   constructor(channel: Channel) {
     const linksReadOfStore = new Set<Link<unknown>>();
@@ -60,23 +61,23 @@ export class Client implements Scope {
         return blob;
       });
     });
-    this.#storeBlobs = {
-      get: (link) => storeScope.get(link),
+    this.scope = new Scope((link) => storeScope.get(link));
+    this.#caller = new Caller(channel, {
+      scope: this.scope,
       isKnownToHold: (link) => linksReadOfStore.has(link),
-    };
-    this.#caller = new Caller(channel, this.#storeBlobs);
+    });
   }
 
   get(link: Link<unknown>): Promise<Blob | undefined> {
-    return this.#storeBlobs.get(link);
+    return this.scope.get(link);
   }
 
   async readBlob(link: Link<unknown>): Promise<Blob> {
-    return new Reference(link, this).read();
+    return new Reference(link, this.scope).read();
   }
 
   async readObject(link: Link<unknown>): Promise<TaggedObject> {
-    return readObject(new Reference(link, this));
+    return readObject(new Reference(link, this.scope));
   }
 
   async bundleFileOf(root: TaggedObject): Promise<Uint8Array> {

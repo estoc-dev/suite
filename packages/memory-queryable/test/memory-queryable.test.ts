@@ -1,4 +1,4 @@
-import { type Blob, blobAt, Closure, decodeBlob, encodeObject, type Link, Reference, schemaRoot } from "@estoc/object";
+import { type Blob, Closure, decodeBlob, encodeObject, type Link, Reference, schemaRoot } from "@estoc/object";
 import {
   blobType,
   committedBlobs,
@@ -87,7 +87,7 @@ describe("the roots of a snapshot, read as the input of a query", () => {
     const snapshot = await store.snapshot();
     const reads = new MemoryQueryable(store).readsAt(snapshot);
     for (const { link } of [...(await readRows(reads, committedRoots)), committedRootSchema]) {
-      expect(await blobAt(reads.bind(committedRoots), link)).toBeDefined();
+      expect(await reads.bind(committedRoots).get(link)).toBeDefined();
       expect(await snapshot.get(link)).toBeUndefined();
     }
   });

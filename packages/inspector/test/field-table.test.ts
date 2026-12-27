@@ -2,12 +2,12 @@ import {
   type Blob,
   DecodedObject,
   decodeBlob,
+  emptyScope,
   type Link,
   MisfitObject,
   ObjectValue,
   objectFormat,
   Reference,
-  type Scope,
   schemaRoot,
   TaggedObject,
   type Value,
@@ -19,8 +19,6 @@ import { fieldTableOf, type Slot } from "../src/field-table.ts";
 import { inspectObject } from "../src/inspection.ts";
 import { objectWithBlobs } from "./fixtures.ts";
 
-const noBlobs: Scope = { get: async () => undefined };
-
 const noteSchema = schema("Note", {
   text: string(),
   replies: array(link()),
@@ -31,7 +29,10 @@ const photoBlob = decodeBlob(new TextEncoder().encode("a photo"));
 const photo = Reference.fromBlob(photoBlob);
 
 async function inspectionOf(data: ValueMap, schemaLink: Link<unknown> = noteSchema.link, ...others: readonly Blob[]) {
-  const object = new TaggedObject(new DecodedObject(objectFormat.encode(new ObjectValue(schemaLink, data))), noBlobs);
+  const object = new TaggedObject(
+    new DecodedObject(objectFormat.encode(new ObjectValue(schemaLink, data))),
+    emptyScope,
+  );
   return inspectObject(objectWithBlobs(object, photoBlob, noteSchema, schemaRoot, ...others));
 }
 
@@ -268,7 +269,7 @@ describe("an object whose data is not read as fields", () => {
   it("has no table when its data is not a map", async () => {
     const listing = new TaggedObject(
       new DecodedObject(Uint8Array.from(Buffer.from(objectBytesHex("80"), "hex"))),
-      noBlobs,
+      emptyScope,
     );
     expect(fieldTableOf(await inspectObject(objectWithBlobs(listing, noteSchema, schemaRoot)))).toBeUndefined();
   });

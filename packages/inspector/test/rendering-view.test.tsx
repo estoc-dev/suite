@@ -6,13 +6,13 @@ import {
   DecodedObject,
   decodeBlob,
   digestOf,
+  emptyScope,
   encodeObject,
   type Link,
   ObjectValue,
   objectFormat,
   Reference,
   SchemaObject,
-  type Scope,
   schemaRoot,
   TaggedObject,
   type ValueMap,
@@ -23,8 +23,6 @@ import { createRoot } from "react-dom/client";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { InspectorPageContext, RenderingView, readRendering } from "../src/index.ts";
 import { inspectorPage, objectWithBlobs } from "./fixtures.ts";
-
-const noBlobs: Scope = { get: async () => undefined };
 
 async function viewOf(blob: Blob): Promise<HTMLElement> {
   const rendering = await readRendering(blob);
@@ -41,7 +39,7 @@ async function viewOf(blob: Blob): Promise<HTMLElement> {
   return root;
 }
 
-const objectOf = (bytes: Uint8Array) => new TaggedObject(new DecodedObject(bytes), noBlobs);
+const objectOf = (bytes: Uint8Array) => new TaggedObject(new DecodedObject(bytes), emptyScope);
 
 function viewOfObject(
   objectSchema: SchemaObject | typeof schemaRoot,

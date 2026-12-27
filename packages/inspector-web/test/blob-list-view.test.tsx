@@ -7,11 +7,11 @@ import {
   DecodedObject,
   decodeBlob,
   ExtendedScope,
+  emptyScope,
   encodeObject,
   ObjectValue,
   objectFormat,
   Reference,
-  type Scope,
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
@@ -21,19 +21,17 @@ import { listBlobs } from "../src/blob-list.ts";
 import { BlobListView } from "../src/blob-list-view.tsx";
 import { render } from "./fixtures.ts";
 
-const noBlobs: Scope = { get: async () => undefined };
-
 const inspectorPage: InspectorPage = { frameScript: "", blobSourceName: "the same file", addressOf: (link) => link };
 const photo = decodeBlob(Uint8Array.of(0, 10, 255));
 const albumSchema = schema("Album", { cover: link(), pages: array(link()) });
 const misfit = new TaggedObject(
   new DecodedObject(objectFormat.encode(new ObjectValue(albumSchema.link, { cover: 7 }))),
-  new ExtendedScope(noBlobs, [albumSchema, schemaRoot]),
+  new ExtendedScope(emptyScope, [albumSchema, schemaRoot]),
 );
 const cutShort = decodeBlob(misfit.bytes.slice(0, -1));
 const writtenToPhoto = new TaggedObject(
   new DecodedObject(objectFormat.encode(new ObjectValue(photo.link, {}))),
-  new ExtendedScope(noBlobs, [photo]),
+  new ExtendedScope(emptyScope, [photo]),
 );
 const album = encodeObject(albumSchema, {
   cover: Reference.fromBlob(photo),

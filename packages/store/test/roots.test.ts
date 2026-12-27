@@ -3,9 +3,9 @@ import {
   Closure,
   decodeBlob,
   ExtendedScope,
+  emptyScope,
   encodeObject,
   Reference,
-  type Scope,
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
@@ -15,8 +15,6 @@ import { type Batch, BlobsBackend, RefusedBatch, Store } from "../src/index.ts";
 import { runOn } from "../src/sqlite.ts";
 import { sortedLinksIn, sortedRootsIn } from "./blobs-backend.ts";
 import { memoryDatabase } from "./databases.ts";
-
-const noBlobs: Scope = { get: async () => undefined };
 
 const pointerSchema = schema("Pointer", { name: string(), to: link() });
 const pointer = (name: string, to: Blob) => encodeObject(pointerSchema, { name, to: Reference.fromBlob(to) });
@@ -75,7 +73,7 @@ describe("a store given a batch", () => {
 
   it("keeps no root of a batch where one of them links to a blob that neither it reads nor the store holds", async () => {
     const { backend, store } = sides();
-    const unread = new TaggedObject(outer, new ExtendedScope(noBlobs, [pointerSchema, schemaRoot]));
+    const unread = new TaggedObject(outer, new ExtendedScope(emptyScope, [pointerSchema, schemaRoot]));
     await expect(store.commit({ roots: [inner, unread] })).rejects.toThrow(RefusedBatch);
     expect(await backend.revision()).toBe(0);
     expect(await sortedRootsIn(backend)).toEqual([]);

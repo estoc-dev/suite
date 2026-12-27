@@ -1,5 +1,5 @@
 import type { Closed, Collection } from "@estoc/collection";
-import { type Blob, DecodedObject, type Link, type Scope } from "@estoc/object";
+import { type Blob, DecodedObject, type Link, Scope } from "@estoc/object";
 import { type InputRead, type Query, readInputsOf } from "@estoc/query";
 import { quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, rowSchemaOf } from "./columns.ts";
@@ -19,6 +19,8 @@ interface TableOfMembersKept {
 export class ClosedInput implements StatementInput {
   readonly rowsMade = undefined;
   readonly heldBlobs = sql`SELECT link FROM ${heldBlobsName}`;
+  /** why: the blobs read, and not the collection that they were read of, which may read them all again for each link. */
+  readonly scope = new Scope(async (link) => this.#blobs.get(link));
   readonly #inputs: readonly InputRead[];
   readonly #blobs: Collection<Blob>;
   readonly #tablesOfMembersKept = new Map<Link<unknown>, TableOfMembersKept>();
@@ -30,11 +32,6 @@ export class ClosedInput implements StatementInput {
 
   static async readFrom(closed: Closed<Collection<Blob>>, query: Query): Promise<ClosedInput> {
     return new ClosedInput(await readInputsOf(query, closed), await closed.readBlobs());
-  }
-
-  /** why: the blobs read, and not the collection that they were read of, which may read them all again for each link. */
-  get scope(): Scope {
-    return { get: async (link) => this.#blobs.get(link) };
   }
 
   sqlMembersReadAs(query: Query): Sql {

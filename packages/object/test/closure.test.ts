@@ -8,6 +8,7 @@ import {
   DecodedObject,
   decodeBlob,
   ExtendedScope,
+  emptyScope,
   encodeObject,
   encodeSchema,
   type Link,
@@ -15,20 +16,18 @@ import {
   objectFormat,
   Reference,
   readReachedBlobs,
-  type Scope,
+  Scope,
   schemaRoot,
   setOf,
   TaggedObject,
 } from "../src/index.ts";
-
-const noBlobs: Scope = { get: async () => undefined };
 
 const pointer = encodeSchema({ title: "Pointer", fields: { to: { type: "link" } } });
 const pair = encodeSchema({ title: "Pair", fields: { a: { type: "link" }, b: { type: "link" } } });
 const group = encodeSchema({ title: "Group", fields: { members: { type: "set", items: { type: "link" } } } });
 const pointerTo = (link: Link<unknown>) =>
   new DecodedObject(objectFormat.encode(new ObjectValue(pointer.link, { to: new BareLink(link) })));
-const scopeOf = (...blobs: Blob[]) => new ExtendedScope(noBlobs, blobs);
+const scopeOf = (...blobs: Blob[]) => new ExtendedScope(emptyScope, blobs);
 
 const elsewhere = pointerTo(pointer.link);
 const text = decodeBlob(new TextEncoder().encode(`see ${elsewhere.link}`));
@@ -107,7 +106,7 @@ describe("the closure read of an object", () => {
 
   it("gives its root as one that reads the closure, and not what the object was read of", async () => {
     let isClosed = false;
-    const closingScope: Scope = { get: async (link) => (isClosed ? undefined : scope.get(link)) };
+    const closingScope = new Scope(async (link) => (isClosed ? undefined : scope.get(link)));
     const closure = await Closure.readFrom(new TaggedObject(outer, closingScope));
     isClosed = true;
     const innerHeld = await closure.root.readLinkedBlob(inner.link);

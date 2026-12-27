@@ -1,8 +1,9 @@
+import type { Link } from "@estoc/object";
 import { committedRoots, type Grouping, isRowQuery, type Query } from "@estoc/query";
 import type { SqliteStore } from "@estoc/store";
 import { type Sql, sql } from "@estoc/store/sqlite";
 import { columnOf } from "./columns.ts";
-import { committedBlobsTable, linksOfObjectsTable } from "./filled-tables.ts";
+import { committedBlobsTable, linksOfObjectsTable, tableUnder } from "./filled-tables.ts";
 import { isHeld } from "./followed-links.ts";
 import { queryKeptByStore } from "./kept-by-store.ts";
 import { sqlLinked } from "./object-functions.ts";
@@ -60,6 +61,10 @@ export class StoreRevisions implements StatementInput {
   /** why: the tables are filled of each blob that the store holds, up to the last revision, before they are read. */
   hasFilledTablesOf(query: Query): boolean {
     return isHeld(query, this);
+  }
+
+  nameTableOfMembersGiven(definition: Link<unknown>): Sql {
+    return tableUnder(definition);
   }
 
   get #sqlCommittedRoots(): Sql {

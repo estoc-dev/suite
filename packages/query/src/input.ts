@@ -1,3 +1,4 @@
+import { type Closed, Collection } from "@estoc/collection";
 import { type Blob, type DataObject, encodeObject } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { CollectionNode } from "./collection-node.ts";
@@ -8,9 +9,8 @@ import { Query, type QueryOf, queryOfType } from "./queries.ts";
 import { memberTypeAt, queryAt } from "./query-at.ts";
 
 /**
- * - why: a query reads one input, so each of these in a query stands for the same members, and its type tells
- *   what the query takes them to be there.
- * - must: give a queryable members that are of each type the query reads its input as.
+ * why: a query reads one input, so each of these in a query stands for the same members, and its type tells what the
+ * query takes them to be there.
  */
 class Input extends CollectionNode<typeof Input.schema> {
   static readonly schema = schema("Input", { memberType: link() });
@@ -59,10 +59,31 @@ class ClosureOf extends CollectionNode<typeof ClosureOf.schema> {
   }
 }
 
+const collectInputs = (query: Query): Query[] =>
+  collectDefinitions(query).filter((definition): definition is Query => definition.node.of === "input");
+
 export function requireInputFitting(query: Query, input: Query): void {
-  const { memberType } = input.node;
-  if (!collectDefinitions(query).every(({ node }) => node.of !== "input" || memberType.fits(node.memberType)))
+  if (!collectInputs(query).every(({ memberType }) => input.memberType.fits(memberType)))
     throw new Error("a query is given an input of members that are not of a type it reads its input as");
+}
+
+export interface InputRead {
+  readonly input: Query;
+  readonly members: Collection<Blob>;
+}
+
+/**
+ * why: each input of the query is read as its type before any of the query is, so whether the members are of the types
+ * told is settled apart from which of them the query comes to follow.
+ */
+export async function readInputsOf(query: Query, closed: Closed<Collection<Blob>>): Promise<InputRead[]> {
+  const roots = [...(await closed.readRoots())];
+  return Promise.all(
+    collectInputs(query).map(async (input) => ({
+      input,
+      members: new Collection(await Promise.all(roots.map((root) => input.memberType.readMember(root)))),
+    })),
+  );
 }
 
 export { ClosureOf, Input };

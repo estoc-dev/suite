@@ -5,7 +5,7 @@ import { sqlBlobsOf } from "./object-functions.ts";
 
 /**
  * why: the members are told by their links apart from the bytes, as one held as its link alone has no bytes here,
- * and is read of the snapshot or of the blobs that the snapshot lacks.
+ * and is read of the input or of the blobs that the input lacks.
  */
 export function sqlMembersAndMissingBlobs({ query, rows, sqlMissingBlobs }: ClosedSelection): Sql {
   const blobs = holdsFields(query) ? [sqlBlobsOf(query.rowSchema, rows), sqlMissingBlobs] : [sqlMissingBlobs];

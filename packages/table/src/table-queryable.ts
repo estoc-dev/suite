@@ -13,7 +13,7 @@ import {
 import type { Snapshot, SqliteStore, Store } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
 import { requireReadOfTables } from "./query-node.ts";
-import { type InputSource, TablesBackend } from "./tables-backend.ts";
+import { type QueryReads, TablesBackend } from "./tables-backend.ts";
 
 /**
  * - why: given its store and makes none, since a snapshot is of one store, and what else queries the same
@@ -46,24 +46,24 @@ export class TableQueryable implements Queryable {
     return {
       bind: (query) => {
         requireInputFitting(query, committedRoots);
-        return this.#bind(query, () => this.#backend.sourceAt(snapshot, query));
+        return this.#bind(query, this.#backend.readsAt(snapshot, query));
       },
     };
   }
 
   readsOf(input: Closed<Collection<Blob>>): InputReads {
-    return { bind: (query) => this.#bind(query, () => this.#backend.sourceOf(input)) };
+    return { bind: (query) => this.#bind(query, this.#backend.readsOf(input, query)) };
   }
 
-  #bind<Q extends Query>(query: Q, readSource: () => Promise<InputSource>): Bound<Q> {
+  #bind<Q extends Query>(query: Q, reads: QueryReads): Bound<Q> {
     requireReadOfTables(query);
     requireFunctionsHeld(query, this.#functions);
     return new Bound(query, {
       readRoots: async () => {
-        const { members } = await this.#backend.membersOf(query, await readSource());
+        const { members } = await reads.readMembers();
         return new Collection(members.map((member) => query.memberType.parseMember(member)));
       },
-      readRootCount: async () => this.#backend.memberCountOf(query, await readSource()),
+      readRootCount: () => reads.readMemberCount(),
     });
   }
 }

@@ -1,4 +1,4 @@
-import type { SchemaObject } from "@estoc/object";
+import type { Link, SchemaObject } from "@estoc/object";
 import type { Grouping, Query, RowQuery } from "@estoc/query";
 import type { Sql } from "@estoc/store/sqlite";
 import type { Statement } from "./statement.ts";
@@ -30,4 +30,5 @@ export interface StatementInput {
   membersKeptOf(dependency: Query | Grouping): MembersKept | undefined;
   /** must: tell whether the tables that a statement names are filled of each member of `query` before it is run. */
   hasFilledTablesOf(query: Query): boolean;
+  nameTableOfMembersGiven(definition: Link<unknown>): Sql;
 }

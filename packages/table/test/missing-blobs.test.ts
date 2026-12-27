@@ -8,14 +8,20 @@ import {
   type SchemaObject,
   type TaggedObject,
 } from "@estoc/object";
-import { ascending, heldBlobs, linkSchema, orderedRowSchema, type Query, type RowQuery } from "@estoc/query";
+import {
+  ascending,
+  FunctionTable,
+  heldBlobs,
+  linkSchema,
+  orderedRowSchema,
+  type Query,
+  type RowQuery,
+} from "@estoc/query";
 import { array, integer, link, optional, schema } from "@estoc/schema";
 import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { quoted, runOn, sql } from "@estoc/store/sqlite";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
-import { readRows } from "../../query/test/read-rows.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { TableQueryable } from "../src/index.ts";
 import { growingTableOf, RebuiltTable, regroupedTableOf, tableOf } from "../src/node-tables.ts";
 import { TablesBackend } from "../src/tables-backend.ts";
 import { noTable, rebuiltTableOfEach, updatedTableOfEachThatCan } from "./table-choices.ts";
@@ -52,17 +58,13 @@ const pointersOfEachTimeAt = (index: number) =>
       .rowsWithin("index", index, index + 1),
   );
 
-const backendRead = vi.spyOn(TablesBackend.prototype, "membersOf");
+const backendOn = (store: SqliteStore) => new TablesBackend(store, memoryDatabase(), new FunctionTable([]));
 
-async function readTellingMissing(queryable: TableQueryable, rows: RowQuery<SchemaObject>, snapshot: Snapshot) {
-  const rowsRead = await readRows(queryable.readsAt(snapshot), rows);
-  const backendResult = backendRead.mock.settledResults.at(-1);
-  assert(backendResult?.type === "fulfilled");
+async function readTellingMissing(backend: TablesBackend, rows: RowQuery<SchemaObject>, snapshot: Snapshot) {
+  const { members, blobsBesideInput } = await backend.readsAt(snapshot, rows).readMembers();
+  const rowsRead = members.map((member) => rows.memberType.parseMember(member));
   const linksRead = new Set(linksOf(rowsRead));
-  return {
-    rowsRead,
-    missingLinks: linksOf(backendResult.value.blobsBesideInput).filter((link) => !linksRead.has(link)),
-  };
+  return { rowsRead, missingLinks: linksOf(blobsBesideInput).filter((link) => !linksRead.has(link)) };
 }
 
 describe.each([
@@ -72,20 +74,20 @@ describe.each([
   ["a table updated of each query that can be", updatedTableOfEachThatCan],
 ])("the missing blobs read beside rows, with %s,", (_, tableChoice) => {
   let store: SqliteStore;
-  let queryable: TableQueryable;
+  let backend: TablesBackend;
 
   beforeEach(() => {
     vi.mocked(tableOf).mockReset();
     if (tableChoice !== undefined) vi.mocked(tableOf).mockImplementation(tableChoice);
     store = new Store(new BlobsBackend(memoryDatabase()));
-    queryable = new TableQueryable(store, memoryDatabase());
+    backend = backendOn(store);
   });
 
   const hold = async (...roots: readonly TaggedObject[]): Promise<Snapshot> =>
     store.snapshotAt(await store.commit({ roots }));
 
   async function expectMissing(rows: RowQuery<SchemaObject>, snapshot: Snapshot, expectedBlobs: readonly Blob[]) {
-    const { rowsRead, missingLinks } = await readTellingMissing(queryable, rows, snapshot);
+    const { rowsRead, missingLinks } = await readTellingMissing(backend, rows, snapshot);
     expect(missingLinks).toEqual(linksOf(expectedBlobs));
     for (const row of rowsRead) await Closure.readFrom(row);
     return rowsRead;
@@ -110,8 +112,9 @@ describe.each([
     const snapshot = await hold(cardOf(1, here));
     const linkRows = heldBlobs.linkRows();
     const rowsOfUnion = await expectMissing(linkRows.union(linkRows.linkRows()), snapshot, []);
-    const reads = queryable.readsAt(snapshot);
-    const rowsOfEach = [...(await readRows(reads, linkRows)), ...(await readRows(reads, linkRows.linkRows()))];
+    const ofBlobs = await readTellingMissing(backend, linkRows, snapshot);
+    const ofRows = await readTellingMissing(backend, linkRows.linkRows(), snapshot);
+    const rowsOfEach = [...ofBlobs.rowsRead, ...ofRows.rowsRead];
     expect(linksOf(rowsOfUnion)).toEqual(linksOf(rowsOfEach));
   });
 
@@ -267,8 +270,8 @@ describe.each([
   it("are those that its rows are closed by, and are kept as the table is updated", async () => {
     vi.mocked(tableOf).mockImplementation(tableChoice);
     const store = new Store(new BlobsBackend(memoryDatabase()));
-    const queryable = new TableQueryable(store, memoryDatabase());
-    const missingAt = async (snapshot: Snapshot) => (await readTellingMissing(queryable, rows, snapshot)).missingLinks;
+    const backend = backendOn(store);
+    const missingAt = async (snapshot: Snapshot) => (await readTellingMissing(backend, rows, snapshot)).missingLinks;
 
     const early = await store.snapshotAt(await store.commit({ roots: [cardOf(1, here)] }));
     expect(await missingAt(early)).toEqual([pointerTo(here).link]);
@@ -290,8 +293,8 @@ describe.each([
   it("come from the table at its revision and are derived again for an earlier snapshot", async () => {
     vi.mocked(tableOf).mockReset();
     const store = new Store(new BlobsBackend(memoryDatabase()));
-    const queryable = new TableQueryable(store, memoryDatabase());
-    const missingAt = async (snapshot: Snapshot) => (await readTellingMissing(queryable, rows, snapshot)).missingLinks;
+    const backend = backendOn(store);
+    const missingAt = async (snapshot: Snapshot) => (await readTellingMissing(backend, rows, snapshot)).missingLinks;
 
     const early = await store.snapshotAt(await store.commit({ roots: [cardOf(1, here)] }));
     expect(await missingAt(early)).toEqual([pointerTo(here).link]);

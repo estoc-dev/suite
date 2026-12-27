@@ -20,10 +20,6 @@ async function readCommittedRoots(snapshot: Snapshot): Promise<Collection<DataOb
   return new Collection(rows);
 }
 
-/**
- * why: reads the roots of a snapshot as the input of each query and keeps nothing between two reads, so what it
- * gives is told of those roots and of the query alone.
- */
 export class MemberQueryable implements Queryable {
   readonly store: Store;
   readonly #functions: FunctionTable;

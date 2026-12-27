@@ -16,7 +16,7 @@ import {
 } from "@estoc/store/sqlite";
 import { ClosedInput } from "./closed-input.ts";
 import { type ClosedSelection, collectSchemas } from "./closed-selection.ts";
-import type { FilledTable } from "./filled-tables.ts";
+import type { FilledTable, MembersGivenTable } from "./filled-tables.ts";
 import { defineListOrderOn } from "./list-order.ts";
 import { sqlMembersAndMissingBlobs } from "./missing-blobs.ts";
 import { type NodeTable, type StatementReading, tableOf } from "./node-tables.ts";
@@ -30,10 +30,16 @@ export interface MembersRead {
   readonly blobsBesideInput: readonly Blob[];
 }
 
-export interface InputSource {
+export interface QueryReads {
+  readMembers(): Promise<MembersRead>;
+  readMemberCount(): Promise<number>;
+}
+
+interface InputSource {
   readonly input: StatementInput;
   readonly scope: Scope;
   sqlReading(rows: Query, sqlReadingBy: (statement: Statement) => Iterable<Sql>): Iterable<Sql>;
+  keepMembersGiven(table: MembersGivenTable, sqlKeepingMembers: readonly Sql[]): void;
 }
 
 function readBlobKept({ link, bytes }: Record<string, SqliteValue>): Blob {
@@ -78,54 +84,72 @@ export class TablesBackend {
     ]);
   }
 
-  /** must: read by what is given no query but `query`, as the tables filled up to the snapshot are those that it reads. */
-  async sourceAt(snapshot: Snapshot, query: Query): Promise<InputSource> {
+  readsAt(snapshot: Snapshot, query: Query): QueryReads {
+    return this.#readsOf(query, () => this.#sourceAt(snapshot, query));
+  }
+
+  readsOf(closed: Closed<Collection<Blob>>, query: Query): QueryReads {
+    return this.#readsOf(query, () => this.#sourceOf(closed, query));
+  }
+
+  #readsOf(query: Query, readSource: () => Promise<InputSource>): QueryReads {
+    return {
+      readMembers: async () => {
+        const source = await readSource();
+        await this.#keepMembersGivenReadBy(query, source);
+        return this.#membersOf(query, source);
+      },
+      readMemberCount: async () => {
+        const source = await readSource();
+        await this.#keepMembersGivenReadBy(query, source);
+        const [countRow] = this.#read(query, source, (statement) => [
+          statement.sqlReading(sql`count(*) AS memberCount`),
+        ]);
+        return readNumber(countRow?.memberCount);
+      },
+    };
+  }
+
+  async #sourceAt(snapshot: Snapshot, query: Query): Promise<InputSource> {
     const input = new StoreRevisions(this.#store, { after: 0, upTo: snapshot.revision });
     for (const table of this.#statementReadingNoTable(query, input).tables) await this.#fill(table, snapshot);
     return {
       input,
       scope: snapshot,
       sqlReading: (rows, sqlReadingBy) => this.#sqlReadingTables(rows, input, sqlReadingBy),
+      keepMembersGiven: (table, sqlKeepingMembers) => {
+        this.#runInTransaction([table.sqlMaking, ...sqlKeepingMembers]);
+      },
     };
   }
 
-  async sourceOf(closed: Closed<Collection<Blob>>): Promise<InputSource> {
-    const input = await ClosedInput.readFrom(closed);
+  async #sourceOf(closed: Closed<Collection<Blob>>, query: Query): Promise<InputSource> {
+    const input = await ClosedInput.readFrom(closed, query);
     return {
       input,
       scope: input.scope,
       sqlReading: (rows, sqlReadingBy) => this.#sqlReadingClosed(rows, input, sqlReadingBy),
+      keepMembersGiven: (table, sqlKeepingMembers) => input.keepMembersGiven(table, sqlKeepingMembers),
     };
-  }
-
-  async membersOf(query: Query, source: InputSource): Promise<MembersRead> {
-    await this.#fillTablesOfMembersReadBy(query, source);
-    return this.#membersOfTablesFilled(query, source);
-  }
-
-  async memberCountOf(query: Query, source: InputSource): Promise<number> {
-    await this.#fillTablesOfMembersReadBy(query, source);
-    const [countRow] = this.#read(query, source, (statement) => [statement.sqlReading(sql`count(*) AS memberCount`)]);
-    return readNumber(countRow?.memberCount);
   }
 
   /**
    * why: a function is run outside of a statement, so what it gives of members that the tables are not filled of is
    * kept before the statement that reads it, of the members read of the same input.
    */
-  async #fillTablesOfMembersReadBy(rows: Query, source: InputSource): Promise<void> {
+  async #keepMembersGivenReadBy(rows: Query, source: InputSource): Promise<void> {
     for (const { table, query } of this.#statementReadingNoTable(rows, source.input).tablesFilledOfMembers) {
-      const { members } = await this.#membersOfTablesFilled(query, source);
+      const { members } = await this.#membersOf(query, source);
       const sqlKeepingEach: Sql[][] = [];
       // why: run on each member at every read, as the table tells what was given of a member, and not whether
       // the function was run on one that it gave nothing of.
       for (const member of members) sqlKeepingEach.push(await table.sqlKeepingMembersGivenOf(member));
-      this.#runInTransaction([table.sqlMaking, ...sqlKeepingEach.flat()]);
+      source.keepMembersGiven(table, sqlKeepingEach.flat());
     }
   }
 
-  /** must: fill the tables that `query` reads before this. */
-  async #membersOfTablesFilled(query: Query, source: InputSource): Promise<MembersRead> {
+  /** must: keep the members given that `query` reads before this. */
+  async #membersOf(query: Query, source: InputSource): Promise<MembersRead> {
     const blobsRead = this.#read(query, source, (statement) => this.#sqlReadingClosedSelection(statement, query));
     const links = blobsRead.filter(({ isMember }) => isMember === 1).map(({ link }) => readLink(link));
     const blobsBesideInput = blobsRead.filter(({ isMember }) => isMember === 0).map(readBlobKept);
@@ -185,9 +209,9 @@ export class TablesBackend {
     input: ClosedInput,
     sqlReadingBy: (statement: Statement) => Iterable<Sql>,
   ): Iterable<Sql> {
-    yield* input.sqlCreatingTablesReadBy(rows);
+    yield* input.sqlCreatingTables();
     yield* sqlReadingBy(this.#statementReadingNoTable(rows, input));
-    this.#runAfterRead(input.sqlDroppingTablesReadBy(rows));
+    this.#runAfterRead(input.sqlDroppingTables);
   }
 
   *#sqlReadingClosedSelection(statement: Statement, query: Query): Iterable<Sql> {

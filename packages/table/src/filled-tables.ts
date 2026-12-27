@@ -55,17 +55,14 @@ export const columnsOf = (rowSchema: SchemaObject | undefined): Sql =>
     "",
   );
 
-export function valuesOf(rowSchema: SchemaObject | undefined, member: TaggedObject): Sql {
-  if (rowSchema === undefined) return joined([], "");
-  const data = new DataObject(member, rowSchema).data;
-  return joined(
-    fieldNamesOf(rowSchema).map((fieldName) => {
+export const valuesOf = ({ schema, data }: DataObject): Sql =>
+  joined(
+    fieldNamesOf(schema).map((fieldName) => {
       const value = memberOf(data, fieldName);
-      return sql`, ${value === undefined ? null : fieldValueOf(rowSchema, fieldName, value)}`;
+      return sql`, ${value === undefined ? null : fieldValueOf(schema, fieldName, value)}`;
     }),
     "",
   );
-}
 
 const committedBlobsDefinition = committedBlobs.node.object.link;
 
@@ -84,24 +81,29 @@ export const committedBlobsTable: FilledTable = {
     return [
       sql`
         INSERT OR IGNORE INTO ${committedBlobsName} (${columnOf()} ${columnsOf(committedBlobSchema)})
-        VALUES (${row.link} ${valuesOf(committedBlobSchema, row)})`,
+        VALUES (${row.link} ${valuesOf(row)})`,
     ];
   },
 };
 
 type MembersGivenOfBlob = (blob: Blob) => Promise<readonly TaggedObject[]>;
 
+type NamingTable = (definition: Link<unknown>) => Sql;
+
 function tableOfMembersGivenOfEachBlob(
   definition: Link<unknown>,
+  nameTable: NamingTable,
   rowSchema: SchemaObject | undefined,
   membersGivenOf: MembersGivenOfBlob,
 ): MembersGivenTable {
-  const name = tableUnder(definition);
+  const name = nameTable(definition);
+  const sqlValuesOf = (given: TaggedObject): Sql =>
+    rowSchema === undefined ? joined([], "") : valuesOf(new DataObject(given, rowSchema));
   const sqlKeepingMembersGivenOf = async (member: Blob): Promise<Sql[]> =>
     (await membersGivenOf(member)).map(
       (given) => sql`
         INSERT OR IGNORE INTO ${name} (input, ${columnOf()} ${columnsOf(rowSchema)})
-        VALUES (${member.link}, ${given.link} ${valuesOf(rowSchema, given)})`,
+        VALUES (${member.link}, ${given.link} ${sqlValuesOf(given)})`,
     );
   return {
     definition,
@@ -109,8 +111,8 @@ function tableOfMembersGivenOfEachBlob(
     // why: a member is kept under the blob it is given of beside its own link, since what reads the members
     // given of some blobs alone tells them by the blob, and a member may be given of more than one.
     // why: a member is kept with no revision of the blob it is given of. What is given of a blob is settled by its
-    // link, and the members given are read of the members of a collection read at a snapshot, so they are of
-    // that snapshot, whatever the table was filled with since.
+    // link, and the members given are read of the members of a collection read of one input, so they are of
+    // that input, whatever the table was filled with since.
     sqlMaking: sql`
       CREATE TABLE IF NOT EXISTS ${name} (
         input TEXT NOT NULL,
@@ -123,19 +125,23 @@ function tableOfMembersGivenOfEachBlob(
   };
 }
 
-export const tableOfMembersGiven = (memberFunction: MemberFunction, membersGiven: Query): MembersGivenTable =>
-  tableOfMembersGivenOfEachBlob(memberFunction.object.link, rowSchemaOf(membersGiven), (blob) =>
+export const tableOfMembersGiven = (
+  memberFunction: MemberFunction,
+  membersGiven: Query,
+  nameTable: NamingTable,
+): MembersGivenTable =>
+  tableOfMembersGivenOfEachBlob(memberFunction.object.link, nameTable, rowSchemaOf(membersGiven), (blob) =>
     memberFunction.membersGivenOf(blob),
   );
 
 const rowsOfFunctionSchema = schema("Rows Of Function", { name: string(), rows: link<SchemaObject>() });
 
-export function tableOfFunction(namedFunction: NamedFunction<SchemaObject>): MembersGivenTable {
+export function tableOfFunction(namedFunction: NamedFunction<SchemaObject>, nameTable: NamingTable): MembersGivenTable {
   const definition = encodeObject(rowsOfFunctionSchema, {
     name: namedFunction.name,
     rows: Reference.fromBlob(namedFunction.rows),
   }).link;
-  return tableOfMembersGivenOfEachBlob(definition, namedFunction.rows, async (blob) =>
+  return tableOfMembersGivenOfEachBlob(definition, nameTable, namedFunction.rows, async (blob) =>
     blob instanceof TaggedObject ? namedFunction.rowsGivenOf(await Closure.readFrom(blob)) : [],
   );
 }

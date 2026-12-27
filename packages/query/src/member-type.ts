@@ -5,8 +5,10 @@ import {
   encodeObject,
   type FieldValues,
   type FieldValuesOf,
+  isValueList,
   MalformedObject,
-  type Reference,
+  memberOf,
+  Reference,
   type SchemaObject,
   setOf,
   type TaggedObject,
@@ -44,6 +46,10 @@ export abstract class MemberType<out M extends Blob = Blob> {
   abstract fits(wanted: MemberType): boolean;
 
   abstract parseMember(blob: Blob): M;
+
+  async readMember(blob: Blob): Promise<M> {
+    return this.parseMember(blob);
+  }
 }
 
 function parseObject(blob: Blob): TaggedObject {
@@ -95,6 +101,12 @@ function typesLinkedBy(
   return typesLinked;
 }
 
+function referencesAt(row: DataObject, field: string): Reference<unknown>[] {
+  const value = memberOf(row.data, field);
+  if (value === undefined) return [];
+  return (isValueList(value) ? value : [value]).filter((item) => item instanceof Reference);
+}
+
 /**
  * why: a link told to lead to blobs is left out, as one that nothing is told of leads to blobs as well, so a type
  * is written as one object however it is told.
@@ -132,6 +144,13 @@ export class RowType<S extends SchemaObject = SchemaObject> extends MemberType<D
 
   parseMember(blob: Blob): DataObject<S> {
     return new DataObject(parseObject(blob), this.rowSchema);
+  }
+
+  override async readMember(blob: Blob): Promise<DataObject<S>> {
+    const row = this.parseMember(blob);
+    for (const [field, type] of this.linkedTypes)
+      for (const reference of referencesAt(row, field)) await type.readMember(await reference.read());
+    return row;
   }
 }
 

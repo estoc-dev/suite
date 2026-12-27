@@ -1,3 +1,4 @@
+import { Collection, readClosedCollection } from "@estoc/collection";
 import {
   type Blob,
   Closure,
@@ -780,6 +781,22 @@ describe("the table of the rows a function gives", () => {
       (await blobCountAt(queryable, late)) - middleBlobCount,
     );
     expect(await queryable.readsAt(late).bind(momentRows).readRootCount()).toBe(3);
+  });
+});
+
+describe("a table queryable that reads a query of a closed collection", () => {
+  it("keeps no table of it, nor what a function gives of its members", async () => {
+    const store = newStore();
+    const moments = new NamedFunction(crypto.randomUUID(), "times", schema("Time", { at: integer() }), function* () {
+      yield { at: 1 };
+    });
+    const queryable = new TableQueryable(store, memoryDatabase(), new FunctionTable([moments]));
+    const reads = queryable.readsOf(await readClosedCollection(new Collection<Blob>([cardOf({ name: "unheld" })])));
+    const given = inputOf(blobType).rowsOf(card).rowsOfFunction(moments);
+    expect((await readRows(reads, given)).map(({ data }) => data.at)).toEqual([1]);
+    expect(await reads.bind(given).readRootCount()).toBe(1);
+    expect(tablesKeptOn(store)).toEqual([]);
+    expect(runOn(store.connection, sql`SELECT name FROM temp.sqlite_schema WHERE type = 'table'`)).toEqual([]);
   });
 });
 

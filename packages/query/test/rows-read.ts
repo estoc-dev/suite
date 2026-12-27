@@ -963,6 +963,59 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       await expect(rows.readRootCount()).rejects.toThrow();
     });
 
+    it("is refused where a member links to another type than the one told of it, also where the query takes nothing but the link", async () => {
+      const others = inputOf(rowType(other));
+      const queryable = queryableOn(newStore(), functions);
+      const given = await readClosedCollection(new Collection([encodeObject(other, { at: 1 })]));
+      const ordered = queryable.readsOf(given).bind(others.orderedBy());
+      const reads = queryable.readsOf(ordered);
+      const linked = inputOf(parcelsGiven.orderedBy().memberType).collectionLinkedAt("row", parcelsGiven.memberType);
+      for (const query of [linked, linked.linkRows(), linked.rowsOf(other), linked.rowsOf(parcel)]) {
+        await expect(reads.bind<Query>(query).readRoots()).rejects.toThrow();
+        await expect(reads.bind<Query>(query).readRootCount()).rejects.toThrow();
+      }
+      const linkedAsHeld = inputOf(others.orderedBy().memberType).collectionLinkedAt("row", others.memberType);
+      expect(linksOf(await readRows(reads, linkedAsHeld))).toEqual(linksOf(await given.readRoots()));
+    });
+
+    it("is refused where a member is linked to in a set, and is of another type than the one told of it", async () => {
+      const holder = schema("Holder", { of: set(link<DataObject<typeof parcel>>()) });
+      const holders = inputOf(rowType(holder, (links) => [links.at("of", parcelsGiven.memberType)]));
+      const holding = (...held: readonly TaggedObject[]) =>
+        new DataObject(
+          encodeObject(schema("Holder", { of: set(link()) }), {
+            of: setOf(held.map((each) => Reference.fromBlob(each))),
+          }),
+          holder,
+        );
+      const held = holding(variedParcels[0], variedParcels[1]);
+      expect(linksOf(await readRows(await readsOfObjects(held), holders))).toEqual([held.link]);
+      const reads = await readsOfObjects(holding(variedParcels[0], encodeObject(other, { at: 1 })));
+      await expect(reads.bind(holders).readRoots()).rejects.toThrow();
+      await expect(reads.bind(holders).readRootCount()).rejects.toThrow();
+    });
+
+    it("is refused where a member is not of the type that is told only among the rows of a group, and there is no group", async () => {
+      const reads = await readsOfObjects(encodeObject(other, { at: 1 }));
+      const ofNoGroup = inputOf(blobType)
+        .rowsOf(parcel)
+        .groupedBy("at")
+        .rowsOfEachGroup((group) => group.rowsJoinedWhere(parcelsGiven, (sides) => [sides.same("at", "at")]));
+      await expect(reads.bind(ofNoGroup).readRoots()).rejects.toThrow();
+      await expect(reads.bind(ofNoGroup).readRootCount()).rejects.toThrow();
+    });
+
+    it("gives the rows of a function of rows that another function gave", async () => {
+      const outer = parcelOf({ note: "outer", to: Reference.fromBlob(variedParcels[1]) });
+      const labelsOfLinked = parcelsGiven.rowsOfFunction(labelsOfParcel).blobsLinkedAt("to").rowsOf(parcel);
+      const reads = await readsOfObjects(outer);
+      const rows = await readRows(reads, labelsOfLinked.rowsOfFunction(labelsOfParcel));
+      expect(linksOf(rows)).toEqual(
+        linksOf(await readRows(await readsOfObjects(variedParcels[1]), parcelsGiven.rowsOfFunction(labelsOfParcel))),
+      );
+      expect(rows).toHaveLength(1);
+    });
+
     it("gives of the rows of the roots of a snapshot what it gives of that snapshot", async () => {
       const store = newStore();
       await hold(store, ...variedParcels.slice(0, 3));

@@ -17,7 +17,7 @@ export {
   heldObjects,
   roots,
 } from "./held-queries.ts";
-export { type ClosureOf, type Input, inputOf, requireInputFitting } from "./input.ts";
+export { type ClosureOf, type Input, type InputRead, inputOf, readInputsOf, requireInputFitting } from "./input.ts";
 export {
   type JoinedRowSchema,
   joinedRowSchema,

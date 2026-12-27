@@ -159,17 +159,8 @@ const queryOfStore = (random: Random): Any =>
     () => heldBlobs.blobRows(),
   ])();
 
-const rootsKeptOf = (random: Random): Any =>
-  random.pick<() => Query>([
-    () => committedRoots.rowsWithin("revision", 1, 2),
-    () => committedRoots.rowsWithin("revision", 2, 3),
-    () => committedRoots.orderedBy(descending("revision")).rowsWithin("index", 0, 2).blobsLinkedAt("row"),
-    ...schemasHeld.map((each) => () => committedRoots.rowsJoinedAt("root", roots.rowsOf(each)).blobsLinkedAt("left")),
-  ])();
-
 function queryMadeOf(random: Random, query: Any, otherQuery: () => Any): Any {
   if (random.chance(0.15)) return query.closure();
-  if (random.chance(0.1)) return query.replacingInputWith(rootsKeptOf(random));
   const ofBlobs: (() => Any)[] = [
     () => query.linkRows(),
     () =>

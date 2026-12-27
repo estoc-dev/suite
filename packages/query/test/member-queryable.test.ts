@@ -5,12 +5,14 @@ import { runOn, sql } from "@estoc/store/sqlite";
 import { assert, describe, expect, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
+  blobType,
   committedBlobs,
   committedRootSchema,
   committedRoots,
   heldBlobs,
   inputOf,
   MemberQueryable,
+  MemberReads,
   readCommittedRoots,
   roots,
   rowType,
@@ -190,14 +192,14 @@ describe("a query that reads its input as more than the roots of a snapshot are 
       const reads = await readsOf(store);
       expect(() => reads.bind(rootsOfCards)).toThrow(refusal);
       expect(() => reads.bind(rootsOfCards.collectionLinkedAt("root", rowType(card)))).toThrow(refusal);
+      expect(() => reads.bind(inputOf(blobType).union(rootsOfCards))).toThrow(refusal);
     }
   });
 
-  it("is read where its input is replaced by members that are of that type", async () => {
+  it("is read of what another query gives of that snapshot, where those members are of that type", async () => {
     const reads = await readsOf(await storeGiven([apart], [outer]));
-    expect(sortedLinksOf(await readRows(reads, inputOf(rowType(card)).replacingInputWith(roots.rowsOf(card))))).toEqual(
-      [apart.link],
-    );
+    const readsOfCards = new MemberReads(reads.bind(roots.rowsOf(card)));
+    expect(sortedLinksOf(await readRows(readsOfCards, inputOf(rowType(card))))).toEqual([apart.link]);
     expect(await reads.bind(inputOf(rowType(committedRootSchema))).readRootCount()).toBe(2);
   });
 });

@@ -366,18 +366,26 @@ describe("the closed collection of the rows a table queryable reads", () => {
   }
 
   type LinksOfLinked = RowQuery<LinkRowSchema<Blob>>;
-  const rowsRead: readonly (readonly [string, RowQuery<SchemaObject>, readonly Blob[], LinksOfLinked])[] = [
+  const rowsRead: readonly (readonly [
+    name: string,
+    rows: RowQuery<SchemaObject>,
+    rowsAndSchema: readonly Blob[],
+    linksOfLinked: LinksOfLinked,
+    linksOfLinkedOfRows: LinksOfLinked,
+  ])[] = [
     [
       "rows that the store holds",
       nearCards,
       [near, card],
       inputOf(nearCards.memberType).blobsLinkedAt("to").linkRows(),
+      nearCards.blobsLinkedAt("to").linkRows(),
     ],
     [
       "rows taken of others, which the store does not hold",
       nearPointers,
       [pointerToHere, pointer],
       inputOf(nearPointers.memberType).blobsLinkedAt("to").linkRows(),
+      nearPointers.blobsLinkedAt("to").linkRows(),
     ],
   ];
 
@@ -407,11 +415,11 @@ describe("the closed collection of the rows a table queryable reads", () => {
   });
 
   it.for(rowsRead)(
-    "is, of %s, the input of a query read in memory, which gives what tables read of the query with those rows in place of its input",
-    async ([, rows, , linksOfLinked]) => {
+    "is, of %s, the input of a query read in memory, which gives what tables read of the query declared of those rows",
+    async ([, rows, , linksOfLinked, linksOfLinkedOfRows]) => {
       const { tables } = await readsOfStoreHolding();
       const inTwoSteps = new MemberReads(tables.bind(rows)).bind(linksOfLinked);
-      const inOneStep = tables.bind(linksOfLinked.replacingInputWith(rows));
+      const inOneStep = tables.bind(linksOfLinkedOfRows);
       const rowsOfOneStep = [...(await inOneStep.readRoots()).members.values()];
       expect(rowsOfOneStep.map(({ data }) => data.link.link)).toEqual([here.link]);
       expect(linksOf((await inTwoSteps.readRoots()).members.values())).toEqual(linksOf(rowsOfOneStep));

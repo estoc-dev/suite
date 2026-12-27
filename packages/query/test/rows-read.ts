@@ -44,6 +44,7 @@ import {
   joinedRowSchema,
   leftJoinedRowSchema,
   linkSchema,
+  MemberReads,
   membersTold,
   NamedFunction,
   type OrderingField,
@@ -828,7 +829,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       );
     });
 
-    describe("a query whose input is replaced by the roots that another query keeps of them", () => {
+    describe("a query of the roots that another query keeps of them", () => {
       const late = committedRoots.rowsWithin("revision", 2, 4);
       const rootsKeptAt = (revision: number) => rootsMadeAtEachRevision.slice(2, revision + 1).flat();
 
@@ -836,15 +837,12 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
         const { store, queryable } = await storeOfBatches();
         for (const revision of [2, 3]) {
           const reads = queryable.readsAt(await store.snapshotAt(revision));
+          const readsOfLate = new MemberReads(reads.bind(late));
           const rootsKept = rootsKeptAt(revision);
-          expect(await memberLinksOf(reads, roots.replacingInputWith(late))).toEqual(sortedLinksOf(rootsKept));
-          expect(await reads.bind(roots.replacingInputWith(late)).readRootCount()).toBe(rootsKept.length);
-          expect(await memberLinksOf(reads, heldBlobs.replacingInputWith(late))).toEqual(
-            await sortedLinksOfClosures(rootsKept),
-          );
-          expect(sortedLinksOf(await readRows(reads, pointers.replacingInputWith(late)))).toEqual(
-            sortedLinksOf(rootsKept),
-          );
+          expect(await memberLinksOf(readsOfLate, roots)).toEqual(sortedLinksOf(rootsKept));
+          expect(await readsOfLate.bind(roots).readRootCount()).toBe(rootsKept.length);
+          expect(await memberLinksOf(readsOfLate, heldBlobs)).toEqual(await sortedLinksOfClosures(rootsKept));
+          expect(sortedLinksOf(await readRows(readsOfLate, pointers))).toEqual(sortedLinksOf(rootsKept));
           expect(sortedLinksOf(await readRows(reads, pointers))).toEqual(sortedLinksOf(rootsAt(revision)));
         }
       });
@@ -852,23 +850,24 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       it("holds each blob from the revision of the first root kept that reaches it, which may be after the revision the store has held it from", async () => {
         const { store, queryable } = await storeOfBatches();
         const reads = queryable.readsAt(await store.snapshot());
-        const revisionsOf = async (rows: typeof committedBlobs) =>
-          new Map((await readRows(reads, rows)).map(({ data }) => [data.blob.link, data.revision]));
-        const ofRootsKept = await revisionsOf(committedBlobs.replacingInputWith(late));
+        const revisionsIn = async (each: SnapshotReads) =>
+          new Map((await readRows(each, committedBlobs)).map(({ data }) => [data.blob.link, data.revision]));
+        const ofRootsKept = await revisionsIn(new MemberReads(reads.bind(late)));
         expect(ofRootsKept).toEqual(
           new Map([...(await sortedLinksOfClosures([inner])).map((reached) => [reached, 2] as const), [last.link, 3]]),
         );
-        const ofAllRoots = await revisionsOf(committedBlobs);
+        const ofAllRoots = await revisionsIn(reads);
         expect(ofAllRoots.get(inner.link)).toBe(1);
         expect(ofAllRoots.get(outer.link)).toBe(1);
         expect(ofRootsKept.has(outer.link)).toBe(false);
       });
 
-      it("gives rows of each group within those of a grouping it tells apart, as it does of the roots read alone, though both then group the same rows", async () => {
+      it("gives rows of each group within those of a grouping it tells apart, as it does of all the roots, though both group the same rows", async () => {
         const store = newStore();
         await store.commit({ roots: [outer, inner] });
         await store.commit({ roots: [last] });
         const reads = queryableOn(store).readsAt(await store.snapshot());
+        const readsOfEarly = new MemberReads(reads.bind(committedRoots.rowsWithin("revision", 1, 2)));
         type RootRows = typeof committedRoots;
         const pairsOfEach = (one: RootRows, other: RootRows) =>
           one.groupedBy("root").rowsOfEachGroup((ofOne) =>
@@ -880,61 +879,32 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
               .rowsJoinedAt("left", ofOne),
           );
         const pairs = pairsOfEach(committedRoots, inputOf(rowType(committedRootSchema)));
-        const early = committedRoots.rowsWithin("revision", 1, 2);
         const [outerRow, innerRow, lastRow] = [rootRowOf(outer, 1), rootRowOf(inner, 1), rootRowOf(last, 2)];
         const joinedToLeft = (joined: readonly ReturnType<typeof joinedRowOf>[]) =>
           sortedLinksOf(joined.map((pair) => joinedRowOf(pair, { link: pair.left })));
         const pairsOfEarly = [outerRow, innerRow].flatMap((left) =>
           [outerRow, innerRow].map((right) => joinedRowOf(left, right)),
         );
-        const pairsOfAll = [...pairsOfEarly, joinedRowOf(lastRow, lastRow)];
 
-        expect(sortedLinksOf(await readRows(reads, pairs))).toEqual(joinedToLeft(pairsOfAll));
-        expect(sortedLinksOf(await readRows(reads, pairs.replacingInputWith(committedRoots)))).toEqual(
-          joinedToLeft(pairsOfAll),
+        expect(sortedLinksOf(await readRows(reads, pairs))).toEqual(
+          joinedToLeft([...pairsOfEarly, joinedRowOf(lastRow, lastRow)]),
         );
-        for (const replaced of [
-          pairs.replacingInputWith(early),
-          pairs.replacingInputWith(committedRoots).replacingInputWith(early),
-        ]) {
-          expect(sortedLinksOf(await readRows(reads, replaced))).toEqual(joinedToLeft(pairsOfEarly));
-          expect(await reads.bind(replaced).readRootCount()).toBe(4);
-        }
-        expect(
-          sortedLinksOf(await readRows(reads, pairsOfEach(committedRoots, committedRoots).replacingInputWith(early))),
-        ).toEqual(joinedToLeft([joinedRowOf(outerRow, outerRow), joinedRowOf(innerRow, innerRow)]));
+        expect(sortedLinksOf(await readRows(readsOfEarly, pairs))).toEqual(joinedToLeft(pairsOfEarly));
+        expect(await readsOfEarly.bind(pairs).readRootCount()).toBe(4);
+        expect(sortedLinksOf(await readRows(readsOfEarly, pairsOfEach(committedRoots, committedRoots)))).toEqual(
+          joinedToLeft([joinedRowOf(outerRow, outerRow), joinedRowOf(innerRow, innerRow)]),
+        );
       });
 
-      it("is joined with what is read of all the roots, and has its input replaced again by what another query keeps", async () => {
+      it("gives them to a query in turn, which reads those that both keep", async () => {
         const { store, queryable } = await storeOfBatches();
         const reads = queryable.readsAt(await store.snapshot());
-        const revisions = schema("Revisions", { blob: link(), ofAll: integer(), ofKept: integer() });
-        const joined = committedBlobs
-          .rowsJoinedWhere(committedBlobs.replacingInputWith(late), (sides) => [sides.same("blob", "blob")])
-          .rowsTaking(revisions, (taking) => [
-            taking.fieldAt("blob", "left", "blob"),
-            taking.fieldAt("ofAll", "left", "revision"),
-            taking.fieldAt("ofKept", "right", "revision"),
-          ]);
-        const revisionsRead = new Map(
-          (await readRows(reads, joined)).map(({ data }) => [data.blob.link, [data.ofAll, data.ofKept]]),
-        );
-        expect(revisionsRead.get(inner.link)).toEqual([1, 2]);
-        expect(revisionsRead.get(last.link)).toEqual([3, 3]);
-        expect(revisionsRead.has(outer.link)).toBe(false);
-
         const latest = committedRoots.rowsWithin("revision", 3, 4);
-        const rootsReplacedTwice = roots.replacingInputWith(late).replacingInputWith(latest);
-        expect(await memberLinksOf(reads, rootsReplacedTwice)).toEqual([last.link]);
-        expect(await memberLinksOf(reads, roots.replacingInputWith(latest).replacingInputWith(late))).toEqual([
-          last.link,
-        ]);
-        expect(
-          await memberLinksOf(
-            reads,
-            roots.replacingInputWith(committedRoots.rowsWithin("revision", 1, 2)).replacingInputWith(late),
-          ),
-        ).toEqual([]);
+        const rootsOfBoth = async (first: typeof late, next: typeof late) =>
+          memberLinksOf(new MemberReads(new MemberReads(reads.bind(first)).bind(next)), roots);
+        expect(await rootsOfBoth(late, latest)).toEqual([last.link]);
+        expect(await rootsOfBoth(latest, late)).toEqual([last.link]);
+        expect(await rootsOfBoth(late, committedRoots.rowsWithin("revision", 1, 2))).toEqual([]);
       });
     });
   });

@@ -1,7 +1,6 @@
 import type { Blob, SchemaObject } from "@estoc/object";
 import type { heldBlobSchema, LinkRowSchema } from "./blob-rows.ts";
 import { closureOf } from "./input.ts";
-import { replaceInput } from "./input-replacement.ts";
 import { rowsUnion } from "./kept-rows.ts";
 import { heldBlobOfBlob, objectOfBlob, rowOfSchema } from "./member-functions.ts";
 import type { MemberType } from "./member-type.ts";
@@ -75,13 +74,5 @@ export class Query {
   /** why: each member is in its closure whether or not it is an object, so no member is lost where the closure is taken. */
   closure(): Query {
     return closureOf(this);
-  }
-
-  /**
-   * why: declared again of `input`, and not held beside it, so its link tells the input it reads, and what goes
-   * by the link of a query, as tables do, keeps apart what it reads of each input.
-   */
-  replacingInputWith<C extends Query>(this: C, input: Query): ClassOf<C> {
-    return replaceInput(this, input);
   }
 }

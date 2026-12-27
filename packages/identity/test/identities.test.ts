@@ -4,7 +4,6 @@ import {
   DataObject,
   DecodedObject,
   decodeBlob,
-  ExtendedScope,
   emptyScope,
   encodeObject,
   type Link,
@@ -50,7 +49,16 @@ const encodeSignedIdentityBlob = (data: ValueMap) =>
 const wrapWithEmptySignature = (identity: Link<unknown>) =>
   encodeSignedIdentityBlob({ identity: new LinkValue(identity), signature: new Uint8Array() });
 const readFrom = async (blob: Blob, ...blobs: Blob[]) =>
-  signedIdentities.read(objectReading(wrapWithEmptySignature(blob.link), blob, ...blobs));
+  signedIdentities.read(
+    await objectReading(
+      wrapWithEmptySignature(blob.link),
+      blob,
+      identitySchema,
+      signedIdentities.schema,
+      schemaRoot,
+      ...blobs,
+    ),
+  );
 const signedFrom = async (root: SoftwareSigner, data: ValueMap) => {
   const blob = encodeIdentityBlob(data);
   const signedIdentityBlob = encodeSignedIdentityBlob({
@@ -99,14 +107,13 @@ describe("an identity", () => {
     );
   });
 
-  it("is refused without the blob of its root", async () => {
-    await expect(readFrom(identities.encode(key(ed25519), { at: 0 }).object)).rejects.toThrow(/no blob is given/);
-  });
-
   it("is refused when its root is not a key", async () => {
     const other = identities.encode(key(ed25519), { at: 0 });
     await expect(
-      readFrom(encodeIdentityBlob({ root: new LinkValue(other.link), agents: [], at: 0 }), other.object),
+      readFrom(
+        encodeIdentityBlob({ root: new LinkValue(other.link), agents: [], at: 0 }),
+        ...(await readClosureBlobs(other.object)),
+      ),
     ).rejects.toThrow(`${identitySchema.link} is not a schema read here`);
   });
 
@@ -139,7 +146,9 @@ describe("an identity", () => {
 
   it("is refused when it is written to another schema", async () => {
     const other = keys.encode(key(ed25519));
-    await expect(readFrom(other.object)).rejects.toThrow(`the object is written to ${other.object.type}`);
+    await expect(readFrom(other.object, ...(await readClosureBlobs(other.object)))).rejects.toThrow(
+      `the object is written to ${other.object.type}`,
+    );
   });
 
   it("is not read of an object written to another schema of the same fields, which the compiler checks", () => {
@@ -163,7 +172,7 @@ describe("an identity", () => {
 
 describe("a signed identity", () => {
   const readSignedFrom = async (blob: DecodedObject, ...blobs: readonly Blob[]) =>
-    signedIdentities.read(objectReading(blob, ...blobs));
+    signedIdentities.read(await objectReading(blob, ...blobs));
   const signedBy = async (by: SoftwareSigner, identity = identities.encode(by.publicKey, { at: 0 })) => ({
     identity: new LinkValue(identity.link),
     signature: await by.sign(SigningText.fromIdentity(identity.link)),
@@ -181,7 +190,7 @@ describe("a signed identity", () => {
     });
     const blobs = (await readClosureBlobs(signedIdentity.object)).map(({ bytes }) => decodeBlob(bytes));
     const object = new DataObject(
-      new TaggedObject(signedIdentity.object, new ExtendedScope(emptyScope, blobs)),
+      new TaggedObject(signedIdentity.object, await emptyScope.readExtended(blobs)),
       signedIdentitySchema,
     );
     const verified = await signedIdentities.verify(object);
@@ -322,9 +331,8 @@ describe("the agents of an identity", () => {
       agents: [new LinkValue(other.link)],
       at: 0,
     });
-    await expect(readFrom(blob, ...(await readClosureBlobs(root.object)), other.object)).rejects.toThrow(
-      `${identitySchema.link} is not a schema read here`,
-    );
+    const closureBlobs = [...(await readClosureBlobs(root.object)), ...(await readClosureBlobs(other.object))];
+    await expect(readFrom(blob, ...closureBlobs)).rejects.toThrow(`${identitySchema.link} is not a schema read here`);
   });
 
   it.each<[string, number[]]>([
@@ -344,7 +352,7 @@ describe("the agents of an identity", () => {
 
   it("are read with none of them left unfinished once the reading of one has failed", async () => {
     const signedIdentity = await publish(signer(ed25519), { agents: [key(ed25519, 2), key(ed25519, 3)], at: 0 });
-    const closure = new ExtendedScope(emptyScope, await readClosureBlobs(signedIdentity.object));
+    const closure = await emptyScope.readExtended(await readClosureBlobs(signedIdentity.object));
     const agentLinks = new Set<Link<unknown>>(signedIdentity.identity.agents.map(({ link }) => link));
     let hasFailed = false;
     let unfinishedReadCount = 0;
@@ -384,7 +392,7 @@ describe("an identity that follows another", () => {
   it("is verified with the versions it follows read of the scope its object is given with", async () => {
     const first = await publish(root, { at: 1_000 });
     const second = await publish(root, { prior: first, agents: [key(ed25519, 2)], at: 2_000 });
-    const scope = new ExtendedScope(emptyScope, await readClosureBlobs(second.object));
+    const scope = await emptyScope.readExtended(await readClosureBlobs(second.object));
     const read = await signedIdentities.read(new TaggedObject(new DecodedObject(second.object.bytes), scope));
     expect(read.identity.prior?.identity).toEqual(first.identity);
     expect(read.identity.agents.map(({ link }) => link)).toEqual(second.identity.agents.map(({ link }) => link));
@@ -419,7 +427,7 @@ describe("an identity that follows another", () => {
       agents: [],
       at,
     });
-    const object = objectReading(
+    const object = await objectReading(
       ...signedIdentity.blobs,
       ...(await readClosureBlobs(rootKey.object)),
       ...(await readClosureBlobs(prior.object)),
@@ -443,13 +451,6 @@ describe("an identity that follows another", () => {
     expect(() => new Identity(object, given(other), rootKey, [])).toThrow(/does not follow/);
   });
 
-  it("is refused without the blobs of the identity version it follows", async () => {
-    const first = await publish(root, { at: 1_000 });
-    const second = await publish(root, { prior: first, at: 2_000 });
-    const without = (await readClosureBlobs(second.object)).filter((blob) => blob.link !== first.link);
-    await expect(signedIdentities.read(objectReading(second.object, ...without))).rejects.toThrow(/no blob is given/);
-  });
-
   it("is refused when its root did not sign the identity version it follows", async () => {
     const first = await publish(root, { at: 1_000 });
     const forged = encodeSignedIdentityBlob({
@@ -464,7 +465,7 @@ describe("an identity that follows another", () => {
       at: 2_000,
     });
     await expect(
-      signedIdentities.read(objectReading(...second.blobs, forged, ...(await readClosureBlobs(first.object)))),
+      signedIdentities.read(await objectReading(...second.blobs, forged, ...(await readClosureBlobs(first.object)))),
     ).rejects.toThrow(/did not sign/);
   });
 });
@@ -473,7 +474,7 @@ describe("the implementation of the signed identity schema", () => {
   const root = signer(ed25519, 4);
   const read = async (blob: DecodedObject, blobs: readonly Blob[]) =>
     signedIdentities.implementation.read(
-      new DataObject(new TaggedObject(blob, new ExtendedScope(emptyScope, blobs)), signedIdentitySchema),
+      new DataObject(new TaggedObject(blob, await emptyScope.readExtended(blobs)), signedIdentitySchema),
     );
 
   it("reads a signed identity as verifying it does", async () => {

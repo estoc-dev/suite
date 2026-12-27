@@ -1,13 +1,4 @@
-import {
-  type Blob,
-  Closure,
-  decodeBlob,
-  ExtendedScope,
-  emptyScope,
-  encodeObject,
-  schemaRoot,
-  TaggedObject,
-} from "@estoc/object";
+import { type Blob, Closure, decodeBlob, emptyScope, encodeObject, schemaRoot, TaggedObject } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { type Batch, BlobsBackend, RefusedBatch, Store } from "../src/index.ts";
@@ -72,7 +63,7 @@ describe("a store given a batch", () => {
 
   it("keeps no root of a batch where one of them links to a blob that neither it reads nor the store holds", async () => {
     const { backend, store } = sides();
-    const unread = new TaggedObject(outer, new ExtendedScope(emptyScope, [pointerSchema, schemaRoot]));
+    const unread = new TaggedObject(outer, await emptyScope.readExtended([pointerSchema, schemaRoot]));
     await expect(store.commit({ roots: [inner, unread] })).rejects.toThrow(RefusedBatch);
     expect(await backend.revision()).toBe(0);
     expect(await sortedRootsIn(backend)).toEqual([]);

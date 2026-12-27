@@ -2,7 +2,6 @@ import { signatureSchema } from "@estoc/identity";
 import {
   DecodedObject,
   decodeBlob,
-  ExtendedScope,
   emptyScope,
   encodeObject,
   LinkValue,
@@ -59,7 +58,7 @@ describe("the recorded signatures", () => {
   it("are none of a Signature written that does not fit its schema", async () => {
     const misfit = new TaggedObject(
       new DecodedObject(objectFormat.encode(new ObjectValue(signatureSchema.link, { object: 1 }))),
-      new ExtendedScope(emptyScope, [signatureSchema, schemaRoot]),
+      await emptyScope.readExtended([signatureSchema, schemaRoot]),
     );
     const queryable = await queryableHolding();
     await queryable.store.commit({ roots: writtenObjectsOf([signature, misfit], 1) });

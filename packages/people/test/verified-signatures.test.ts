@@ -3,7 +3,6 @@ import {
   type Blob,
   DecodedObject,
   decodeBlob,
-  ExtendedScope,
   emptyScope,
   encodeObject,
   LinkValue,
@@ -37,11 +36,11 @@ const cardSchema = schema("Card", { name: string() });
 const card = encodeObject(cardSchema, { name: "signed" });
 const misfitNote = new TaggedObject(
   new DecodedObject(objectFormat.encode(new ObjectValue(noteSchema.link, { text: 1 }))),
-  new ExtendedScope(emptyScope, [noteSchema, schemaRoot]),
+  await emptyScope.readExtended([noteSchema, schemaRoot]),
 );
 const misfitSignature = new TaggedObject(
   new DecodedObject(objectFormat.encode(new ObjectValue(signatures.schema.link, { object: 1 }))),
-  new ExtendedScope(emptyScope, [signatures.schema, schemaRoot]),
+  await emptyScope.readExtended([signatures.schema, schemaRoot]),
 );
 
 async function signatureBy(fill: number, object: Blob): Promise<Signature> {

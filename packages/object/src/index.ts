@@ -27,7 +27,7 @@ export {
   SchemaObject,
   schemaRoot,
 } from "./schema.ts";
-export { AbsentBlob, AbsentLinkedBlob, ExtendedScope, emptyScope, Scope } from "./scope.ts";
+export { AbsentBlob, AbsentLinkedBlob, emptyScope, Scope } from "./scope.ts";
 export { encodedOrderOf, type SetValue, setOf } from "./set.ts";
 export {
   type BlobAt,

@@ -3,7 +3,6 @@ import {
   Closure,
   DecodedObject,
   decodeBlob,
-  ExtendedScope,
   emptyScope,
   encodeObject,
   type Link,
@@ -31,10 +30,13 @@ const encodeTaken = (takenCard: Blob, timestamp: number) =>
   encodeObject(takenSchema, { card: takenCard, at: timestamp });
 const shown = (shownCard: Blob) => encodeObject(shownSchema, { card: shownCard });
 const utf8 = (text: string) => decodeBlob(new TextEncoder().encode(text));
-const scopeOf = (...blobs: Blob[]) => new ExtendedScope(emptyScope, blobs);
+const scopeOf = (...blobs: Blob[]) => emptyScope.readExtended(blobs);
 /** why: written of links alone and read of the blobs given, so that an object links to what it does not read. */
-const objectReading = (objectSchema: SchemaObject, data: ValueMap, ...blobs: Blob[]) =>
-  new TaggedObject(new DecodedObject(objectFormat.encode(new ObjectValue(objectSchema.link, data))), scopeOf(...blobs));
+const objectReading = async (objectSchema: SchemaObject, data: ValueMap, ...blobs: Blob[]) =>
+  new TaggedObject(
+    new DecodedObject(objectFormat.encode(new ObjectValue(objectSchema.link, data))),
+    await scopeOf(...blobs),
+  );
 const shownReading = (shownCard: Link<unknown>, ...blobs: Blob[]) =>
   objectReading(shownSchema, { card: new LinkValue(shownCard) }, shownSchema, schemaRoot, ...blobs);
 
@@ -68,7 +70,7 @@ describe("a RecordStore that a batch is committed to", () => {
   it("keeps the closure of a root, and no other blob that the root reads", async () => {
     const { backend, store } = sides();
     const stray = utf8("not in the closure");
-    const read = new TaggedObject(statement, scopeOf(alice, cardSchema, takenSchema, schemaRoot, stray));
+    const read = new TaggedObject(statement, await scopeOf(alice, cardSchema, takenSchema, schemaRoot, stray));
     await store.commit({ roots: [read] });
     expect(await backend.has(alice.link)).toBe(true);
     expect(await backend.has(takenSchema.link)).toBe(true);
@@ -144,7 +146,7 @@ describe("a RecordStore that a batch is committed to", () => {
 
   it("keeps none of a batch where a root links to a blob that neither it reads nor the store holds", async () => {
     const { backend, store } = sides();
-    const unread = new TaggedObject(statement, scopeOf(takenSchema, schemaRoot));
+    const unread = new TaggedObject(statement, await scopeOf(takenSchema, schemaRoot));
     const refusal = store.commit({ roots: [bob, unread] });
     await expect(refusal).rejects.toThrow(RefusedBatch);
     await expect(refusal).rejects.toThrow(
@@ -175,7 +177,7 @@ describe("a RecordStore that a batch reaching a Record is committed to", () => {
 
   it("keeps none of a root that links to a Record which neither it reads nor the store holds", async () => {
     const { store } = sides();
-    const unread = shownReading(record.link);
+    const unread = await shownReading(record.link);
     await expect(store.commit({ roots: [unread] })).rejects.toThrow(
       `${unread.link} links to ${record.link}, which it does not read and the store does not hold`,
     );

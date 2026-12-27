@@ -9,7 +9,6 @@ import {
   type DataWithTargetsOf,
   DecodedObject,
   decodeBlob,
-  ExtendedScope,
   emptyScope,
   encodeObject,
   type Link,
@@ -483,7 +482,7 @@ describe("a client of a runtime", () => {
     const float = { title: "Float", fields: { value: { type: "float" } } };
     const misfit = new TaggedObject(
       new DecodedObject(objectFormat.encode(new ObjectValue(schemaRoot.link, float))),
-      new ExtendedScope(emptyScope, [schemaRoot]),
+      await emptyScope.readExtended([schemaRoot]),
     );
     await wrappedStoreOf(queryable.store).commit({ roots: [misfit] });
     const snapshot = await snapshotOf(queryable);
@@ -494,7 +493,7 @@ describe("a client of a runtime", () => {
     const queryable = await queryableOfNote();
     const misfit = new TaggedObject(
       new DecodedObject(objectFormat.encode(new ObjectValue(noteSchema.link, { text: 7 }))),
-      new ExtendedScope(emptyScope, [noteSchema, schemaRoot]),
+      await emptyScope.readExtended([noteSchema, schemaRoot]),
     );
     await wrappedStoreOf(queryable.store).commit({ roots: [misfit] });
     const snapshot = await snapshotOf(queryable);

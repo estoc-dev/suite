@@ -44,8 +44,8 @@ const photo = decodeBlob(Uint8Array.of(0, 10, 255));
 describe("what links to a blob, under its view", () => {
   const target = photo.link;
   const sourcesOf = (count: number) => Array.from({ length: count }, (_, at) => decodeBlob(Uint8Array.of(at)).link);
-  const linkedFrom = (...sources: readonly Link<unknown>[]) =>
-    sourceWithLinks(sourceHolding(sourceOf(), photo), {
+  const linkedFrom = async (...sources: readonly Link<unknown>[]) =>
+    sourceWithLinks(await sourceHolding(sourceOf(), photo), {
       links: [[decodeBlob(Uint8Array.of(255)).link, target], ...sources.map((source) => [target, source] as const)],
     });
   const sectionOf = (view: HTMLElement) => {
@@ -56,20 +56,20 @@ describe("what links to a blob, under its view", () => {
 
   it("is each object that links to it, as a link to that object", async () => {
     const sources = sourcesOf(2);
-    const view = await viewOver(linkedFrom(...sources), target);
+    const view = await viewOver(await linkedFrom(...sources), target);
     expect(hrefsOf(sectionOf(view), "a")).toEqual(sources.map((link) => `#${link}`));
     expect(textsOf(view, "h2")).toEqual(["Linked from"]);
     expect(textsOf(sectionOf(view), ".note")).toEqual([]);
   });
 
   it("is said to be nothing where nothing links to it", async () => {
-    const view = await viewOver(linkedFrom(), target);
+    const view = await viewOver(await linkedFrom(), target);
     expect(textsOf(sectionOf(view), ".note")).toEqual(["Nothing the store holds links to it."]);
   });
 
   it("is the first of them where there are more, with a link to the page of them among the blobs it was read of", async () => {
     const sources = sourcesOf(12);
-    const view = await viewOver(linkedFrom(...sources), target);
+    const view = await viewOver(await linkedFrom(...sources), target);
     expect(textsOf(sectionOf(view), ".note")).toEqual(["The first 10 of 12 objects."]);
     expect(hrefsOf(sectionOf(view), "a")).toEqual([
       ...sources.slice(0, 10).map((link) => `#${link}`),
@@ -78,7 +78,7 @@ describe("what links to a blob, under its view", () => {
   });
 
   it("is replaced by why it was not read, with the blob still shown", async () => {
-    const source = sourceHolding(sourceOf(), photo);
+    const source = await sourceHolding(sourceOf(), photo);
     const view = await viewOver({ ...source, snapshot: () => Promise.reject(new Error("database is locked")) }, target);
     expect(textsOf(sectionOf(view), ".problem")).toEqual(["database is locked"]);
     expect(textsOf(view, "dt, dd")).toEqual(["Link", target, "Size", "3 bytes"]);
@@ -100,13 +100,13 @@ describe("the actions that take an object, under its view", () => {
     targetSchemas: { kept: noteSchema },
     perform: async () => ({ result: {}, commits: [] }),
   };
-  const holding = (...actions: readonly GivenAction[]) =>
-    sourceWithActions(sourceHolding(sourceOf(), note, noteSchema, schemaRoot), ...actions);
+  const holding = async (...actions: readonly GivenAction[]) =>
+    sourceWithActions(await sourceHolding(sourceOf(), note, noteSchema, schemaRoot), ...actions);
   const placeOf = (action: GivenAction, field: string) =>
     `#action=${encodeURIComponent(action.requestSchema.link)}&field=${field}&link=${encodeURIComponent(note.link)}`;
 
   it("are listed with each field that takes it, each leading to the form with that field filled in", async () => {
-    const view = await viewOver(holding(send, keep), note.link);
+    const view = await viewOver(await holding(send, keep), note.link);
     expect(textsOf(view, "h2")).toEqual(["Actions", "Linked from"]);
     const table = view.querySelector("h2 + section");
     assert.instanceOf(table, HTMLElement);
@@ -116,24 +116,24 @@ describe("the actions that take an object, under its view", () => {
   });
 
   it("are not listed where no field takes objects that fit its schema, nor for bytes that are not an object", async () => {
-    const view = await viewOver(holding(send), noteSchema.link);
+    const view = await viewOver(await holding(send), noteSchema.link);
     expect(textsOf(view, "section:last-of-type .note")).toHaveLength(1);
     expect(textsOf(view, "h2")).toEqual(["Linked from"]);
-    const bytes = await viewOver(sourceHolding(holding(send), photo), photo.link);
+    const bytes = await viewOver(await sourceHolding(await holding(send), photo), photo.link);
     expect(textsOf(bytes, "section:last-of-type .note")).toHaveLength(1);
     expect(textsOf(bytes, "h2")).toEqual(["Linked from"]);
   });
 
   it("are not listed for an object whose data does not fit the schema it is written to", async () => {
     const misfit = new DecodedObject(objectFormat.encode(new ObjectValue(noteSchema.link, { text: 7 })));
-    const view = await viewOver(sourceHolding(holding(send, keep), misfit), misfit.link);
+    const view = await viewOver(await sourceHolding(await holding(send, keep), misfit), misfit.link);
     expect(textsOf(view, "section:last-of-type .note")).toHaveLength(1);
     expect(textsOf(view, ".head .problem")).toEqual(["The data does not fit it: 1 problem."]);
     expect(textsOf(view, "h2")).toEqual(["Linked from"]);
   });
 
   it("are replaced by why they were not read, with the object still shown", async () => {
-    const source = holding(send);
+    const source = await holding(send);
     const view = await viewOver(
       { ...source, actions: () => Promise.reject(new Error("database is locked")) },
       note.link,

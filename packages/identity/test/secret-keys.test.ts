@@ -1,7 +1,6 @@
 import {
   Closure,
   DecodedObject,
-  ExtendedScope,
   emptyScope,
   encodeObject,
   type Link,
@@ -82,7 +81,7 @@ describe("a Secret Key", () => {
 
   it("reads its key and its Secret of the scope its object is given with", async () => {
     const secretKey = secretKeys.encode(ed25519, secret);
-    const scope = new ExtendedScope(emptyScope, await readClosureBlobs(secretKey.object));
+    const scope = await emptyScope.readExtended(await readClosureBlobs(secretKey.object));
     const read = await secretKeys.read(new TaggedObject(new DecodedObject(secretKey.object.bytes), scope));
     expect(read.key.link).toBe(secretKey.key.link);
     expect(verify(read.key, text, await read.signer.sign(text))).toBe(true);
@@ -124,7 +123,7 @@ describe("a Secret Key", () => {
       secret: new LinkValue(heldSecret.link),
     });
     await expect(
-      secretKeys.read(objectReading(blob, ...secretBlobs, ...(await readClosureBlobs(other.object)))),
+      secretKeys.read(await objectReading(blob, ...secretBlobs, ...(await readClosureBlobs(other.object)))),
     ).rejects.toThrow(/is not that of/);
   });
 
@@ -146,7 +145,7 @@ describe("a Secret Key", () => {
         secret: new LinkValue(heldSecret.link),
       });
       await expect(
-        kit.secretKeys.read(objectReading(blob, ...secretBlobs, ...(await readClosureBlobs(key.object)))),
+        kit.secretKeys.read(await objectReading(blob, ...secretBlobs, ...(await readClosureBlobs(key.object)))),
       ).rejects.toThrow(/not one a curve signs in/);
     },
   );

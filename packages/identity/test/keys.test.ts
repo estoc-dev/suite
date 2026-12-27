@@ -14,7 +14,7 @@ import {
 import { objectReading, readFromClosureOf, schemes, sortedLinksOf } from "./fixtures.ts";
 
 const { keys } = identityKit;
-const readKey = async (blob: DecodedObject) => keys.read(objectReading(blob));
+const readKey = async (blob: DecodedObject) => keys.read(await objectReading(blob));
 
 const secretKey = new Uint8Array(32).fill(1);
 const publicKeyOf = (scheme: CurveScheme) => SoftwareSigner.fromSecretKey(scheme, secretKey).publicKey.bytes;

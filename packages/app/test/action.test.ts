@@ -3,7 +3,6 @@ import { generateKey } from "@estoc/keyring";
 import {
   DataObject,
   DecodedObject,
-  ExtendedScope,
   emptyScope,
   encodeObject,
   LinkValue,
@@ -144,7 +143,7 @@ describe("a client of a runtime that is given actions", () => {
     const client = clientOf(emptyQueryable(), appListing([], [listedAction(generateKey)]));
     const { requestSchema } = generateKey;
     const blob = new DecodedObject(objectFormat.encode(new ObjectValue(requestSchema.link, { scheme: 25519 })));
-    const request = new TaggedObject(blob, new ExtendedScope(emptyScope, [requestSchema, schemaRoot]));
+    const request = new TaggedObject(blob, await emptyScope.readExtended([requestSchema, schemaRoot]));
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: a caller outside TypeScript can send data that the action's schema refuses.
     await expect(client.performEncoded(request as DataObject)).rejects.toThrow('["scheme"]: not a string');
     expect((await (await client.snapshot()).page("Records", 0, 10)).rowCount).toBe(0);

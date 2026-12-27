@@ -6,7 +6,6 @@ import {
   type DataObject,
   type DataWithTargetsOf,
   decodeBlob,
-  ExtendedScope,
   emptyScope,
   encodeObject,
   type Link,
@@ -187,7 +186,7 @@ describe("the members given as the input of a query", () => {
 
 describe("a member read of a scope that holds more than its closure", () => {
   const readFarOfMore = async () =>
-    new TaggedObject(far, new ExtendedScope(emptyScope, await blobsReachedFrom([far, near, apart])));
+    new TaggedObject(far, await emptyScope.readExtended(await blobsReachedFrom([far, near, apart])));
 
   it("gives a query what the member read of its closure alone gives, and adds a member only where it is given as one", async () => {
     const farOfMore = await readFarOfMore();

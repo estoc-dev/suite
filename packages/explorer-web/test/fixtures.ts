@@ -5,7 +5,6 @@ import {
   DataObject,
   type DataWithTargetsOf,
   DecodedObject,
-  ExtendedScope,
   emptyScope,
   encodeObject,
   type Link,
@@ -26,10 +25,6 @@ export const entrySchema = schema("Entry", { name: string(), count: integer(), t
 
 export const entriesOf = (count: number) =>
   Array.from({ length: count }, (_, index) => ({ name: `entry ${index}`, count: index }));
-
-export function scopeOf(...blobs: readonly Blob[]): Scope {
-  return new ExtendedScope(emptyScope, blobs);
-}
 
 type BlobSource = Pick<PlaceSource, "readBlob">;
 
@@ -89,7 +84,7 @@ export function sourceOf(...lists: readonly GivenList[]): ExplorerSource {
     schemas: noLinks,
   });
   return {
-    ...blobSourceOf(scopeOf()),
+    ...blobSourceOf(emptyScope),
     lists: async () => lists.map(({ description }) => description),
     snapshot: async () => snapshotAt(Math.max(0, ...lists.map(({ rows }) => rows.length))),
     snapshotAt,
@@ -154,11 +149,11 @@ const scopeOfSource = (source: BlobSource): Scope =>
     }
   });
 
-export function sourceHolding<S extends BlobSource>(source: S, ...blobs: readonly Blob[]): S {
-  return { ...source, ...blobSourceOf(new ExtendedScope(scopeOfSource(source), blobs)) };
+export async function sourceHolding<S extends BlobSource>(source: S, ...blobs: readonly Blob[]): Promise<S> {
+  return { ...source, ...blobSourceOf(await scopeOfSource(source).readExtended(blobs)) };
 }
 
-export function sourceHoldingEntries<S extends BlobSource>(source: S, ...entries: readonly Blob[]): S {
+export function sourceHoldingEntries<S extends BlobSource>(source: S, ...entries: readonly Blob[]): Promise<S> {
   return sourceHolding(source, ...entries, entrySchema, schemaRoot);
 }
 
@@ -191,7 +186,7 @@ export function sourceWithActions<S extends BlobSource>(
       const action = actions.find(({ requestSchema }) => requestSchema.link === request.type);
       if (action === undefined) throw new Error("no action takes that request");
       const { result, commits } = await action.perform(new DataObject(request, action.requestSchema).data);
-      const replyBlobs = new ExtendedScope(scopeOfSource(source), [action.resultSchema, schemaRoot]);
+      const replyBlobs = await scopeOfSource(source).readExtended([action.resultSchema, schemaRoot]);
       const resultValue = new ObjectValue(action.resultSchema.link, action.resultSchema.validate(result));
       return { result: new TaggedObject(new DecodedObject(objectFormat.encode(resultValue)), replyBlobs), commits };
     },

@@ -4,7 +4,6 @@ import {
   type Blob,
   DecodedObject,
   decodeBlob,
-  ExtendedScope,
   emptyScope,
   encodeSchema,
   type Link,
@@ -112,23 +111,21 @@ describe("a scope read extended with blobs", () => {
     assert.instanceOf(innerRead, TaggedObject);
     expect(await innerRead.readLinkedBlob(blob.link)).toBe(blob);
   });
-});
 
-describe("a scope extended with blobs", () => {
   it("gives each of the blobs for its link, and does not ask the scope for it", async () => {
     const { scope: lowerScope, linksRead } = scopeTellingReads([sameBytes]);
-    expect(await new ExtendedScope(lowerScope, [blob]).get(blob.link)).toBe(blob);
+    expect(await (await lowerScope.readExtended([blob])).get(blob.link)).toBe(blob);
     expect(linksRead).toEqual([]);
   });
 
   it("gives what the scope gives for a link of none of the blobs, and none where the scope gives none", async () => {
-    const scope = new ExtendedScope(new ExtendedScope(emptyScope, [other]), [blob]);
+    const scope = await (await emptyScope.readExtended([other])).readExtended([blob]);
     expect(await scope.get(other.link)).toBe(other);
-    expect(await new ExtendedScope(emptyScope, [blob]).get(other.link)).toBeUndefined();
+    expect(await (await emptyScope.readExtended([blob])).get(other.link)).toBeUndefined();
   });
 
   it("is refused a blob that the scope gives for a link that does not name it", async () => {
-    const scope = new ExtendedScope(new Scope(async () => blob), []);
+    const scope = await new Scope(async () => blob).readExtended([]);
     await expect(scope.get(other.link)).rejects.toThrow(`the blob given for ${other.link} is another blob`);
   });
 });

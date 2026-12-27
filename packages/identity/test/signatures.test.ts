@@ -5,7 +5,6 @@ import {
   DecodedObject,
   decodeBlob,
   digestOf,
-  ExtendedScope,
   emptyScope,
   encodeObject,
   LinkValue,
@@ -52,7 +51,7 @@ const encodeSignature = (data: ValueMap) =>
 const rewriteSignature = (signature: Signature, change: ValueMap) =>
   encodeSignature({ ...signature.object.data, ...change });
 const byLink = async (...identities: SignedIdentity[]) =>
-  new ExtendedScope(emptyScope, (await Promise.all(identities.map(({ object }) => readClosureBlobs(object)))).flat());
+  emptyScope.readExtended((await Promise.all(identities.map(({ object }) => readClosureBlobs(object)))).flat());
 const identityOf = (signature: Signature) => byLink(signature.signedIdentity);
 const sign = async (object: Blob, by: Signer) => signatures.sign(object, by, await publish(by, { at: 0 }));
 
@@ -126,13 +125,13 @@ describe("a signature", () => {
   it("verified of an object that came with blobs that read nothing themselves reads its closure of that object", async () => {
     const signature = await sign(hello, signer(ed25519));
     const blobs = (await readClosureBlobs(signature.object)).map(({ bytes }) => decodeBlob(bytes));
-    const verified = await verifySignature(signature.object, new ExtendedScope(emptyScope, blobs));
+    const verified = await verifySignature(signature.object, await emptyScope.readExtended(blobs));
     expect(sortedLinksOf(await readClosureBlobs(verified.object))).toEqual(sortedLinksOf(blobs));
   });
 
   it("is verified with its signed identity read of the scope its object is given with", async () => {
     const signature = await sign(hello, signer(ed25519));
-    const scope = new ExtendedScope(emptyScope, await readClosureBlobs(signature.signedIdentity.object));
+    const scope = await emptyScope.readExtended(await readClosureBlobs(signature.signedIdentity.object));
     expect(await signatures.read(new TaggedObject(new DecodedObject(signature.object.bytes), scope))).toEqual(
       signature,
     );
@@ -141,7 +140,7 @@ describe("a signature", () => {
   it("over a note reads back from its object and the closure of its signed identity, with no blob of the note", async () => {
     const signature = await sign(hello, signer(eip191));
     const blobs = [signature.object, ...(await readClosureBlobs(signature.signedIdentity.object))] as const;
-    expect(await signatures.read(objectReading(...blobs))).toEqual(signature);
+    expect(await signatures.read(await objectReading(...blobs))).toEqual(signature);
   });
 
   it("is refused without the blobs of its identity", async () => {

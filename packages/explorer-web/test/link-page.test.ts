@@ -9,17 +9,20 @@ import { sourceHolding, sourceOf, sourceWithLinks } from "./fixtures.ts";
 const readLatestPage = async (source: PlaceSource, set: LinkSet, from?: number) =>
   readLinkSetPage(source, await source.snapshot(), set, from);
 
-describe("a page of a set of links", () => {
+describe("a page of a set of links", async () => {
   const targetBlob = decodeBlob(Uint8Array.of(1));
   const target = targetBlob.link;
   const noteSchemaObject = schema("Note", {});
   const noteSchema = noteSchemaObject.link;
   const heldBlobs = Array.from({ length: 120 }, (_, at) => decodeBlob(Uint8Array.of(2, at)));
   const held = heldBlobs.map(({ link }) => link);
-  const source = sourceWithLinks(sourceHolding(sourceOf(), targetBlob, noteSchemaObject, ...heldBlobs), {
-    objects: [[target, noteSchema], ...held.map((object) => [noteSchema, object] as const)],
-    links: [[noteSchema, target], ...held.slice(0, 30).map((source) => [target, source] as const)],
-  });
+  const source = sourceWithLinks(
+    await sourceHolding(sourceOf(), targetBlob, noteSchemaObject, schemaRoot, ...heldBlobs),
+    {
+      objects: [[target, noteSchema], ...held.map((object) => [noteSchema, object] as const)],
+      links: [[noteSchema, target], ...held.slice(0, 30).map((source) => [target, source] as const)],
+    },
+  );
 
   it("holds the first of the objects written to a schema, and where the next page begins", async () => {
     expect(await readLatestPage(source, { objectsOf: noteSchema })).toEqual({

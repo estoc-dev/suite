@@ -1,16 +1,14 @@
 import { encodeMarkdownBody, markdownBodySchema, postSchema } from "@estoc/blog";
 import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
 import {
-  AbsentBlob,
   type Blob,
   Closure,
   type DataWithTargetsOf,
   DecodedObject,
-  ExtendedScope,
-  emptyScope,
   encodeObject,
   ObjectValue,
   objectFormat,
+  Scope,
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
@@ -40,10 +38,15 @@ async function readReading(blob: Blob): Promise<Reading> {
   return reading;
 }
 
-async function readSignatureWithoutBody(): Promise<Reading> {
-  const { blobs } = await Closure.readFrom(signature.object);
-  const blobsWithoutBody = Array.from(blobs.values()).filter(({ link }) => link !== body.link);
-  return readReading(new TaggedObject(signature.object, new ExtendedScope(emptyScope, blobsWithoutBody)));
+const failureOfBody = new Error("the store failed to read");
+
+async function readSignatureOfUnreadBody(): Promise<Reading> {
+  const { scope } = await Closure.readFrom(signature.object);
+  const scopeFailingAtBody = new Scope(async (link) => {
+    if (link === body.link) throw failureOfBody;
+    return scope.get(link);
+  });
+  return readReading(new TaggedObject(signature.object, scopeFailingAtBody));
 }
 
 function renderReading(
@@ -221,13 +224,9 @@ describe("the view of what a reading embeds", () => {
   });
 
   it("leads to it and says why where it could not be read, and leaves the reading of the object that embeds it", async () => {
-    const view = viewOf(await readSignatureWithoutBody());
+    const view = viewOf(await readSignatureOfUnreadBody());
     expect(textsOf(view, ":scope > .reading > .band")).toEqual(["Read by this page as a signature"]);
-    expect(textsOf(view, ".reading > .reading p")).toEqual([
-      "Not read by this page",
-      body.link,
-      new AbsentBlob(body.link).message,
-    ]);
+    expect(textsOf(view, ".reading > .reading p")).toEqual(["Not read by this page", body.link, failureOfBody.message]);
   });
 
   it("tells what holds the view of a reading that it leaves to a frame", async () => {
@@ -241,7 +240,7 @@ describe("the view of what a reading embeds", () => {
 
   it("is of the last reading shown, where the object that embeds it is read more than once", async () => {
     const readings = new Set<Promise<void>>();
-    const { view, show } = renderReading(await readSignatureWithoutBody(), (reading) => {
+    const { view, show } = renderReading(await readSignatureOfUnreadBody(), (reading) => {
       readings.add(reading);
       return () => {
         readings.delete(reading);
@@ -255,7 +254,7 @@ describe("the view of what a reading embeds", () => {
     expect(countsOf()).toEqual({ problems: 1, frames: 0, readings: 0 });
     show(await readReading(signature.object));
     expect(countsOf()).toEqual({ problems: 0, frames: 1, readings: 1 });
-    show(await readSignatureWithoutBody());
+    show(await readSignatureOfUnreadBody());
     expect(countsOf()).toEqual({ problems: 1, frames: 0, readings: 0 });
   });
 

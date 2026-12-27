@@ -12,7 +12,7 @@ import {
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
-import { FunctionTable, heldBlobs, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
+import { FunctionTable, heldBlobs, type Queryable, QueryableSnapshot, type RowQuery } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
@@ -76,7 +76,7 @@ const retargeted = ({ signedIdentity, signature }: Signature, object: Blob) =>
     signature,
   });
 
-async function readingOf(queryable: Queryable, rows: Rows<typeof verifiedSignatureSchema>) {
+async function readingOf(queryable: Queryable, rows: RowQuery<typeof verifiedSignatureSchema>) {
   const snapshot = new QueryableSnapshot(queryable, await queryable.store.snapshot());
   const data: VerifiedSignatureData[] = [];
   for (const row of await readRows(snapshot, rows)) data.push(row.data);

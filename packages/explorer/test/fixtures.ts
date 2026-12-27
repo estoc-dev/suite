@@ -10,7 +10,7 @@ import {
   type SchemaObject,
   schemaRoot,
 } from "@estoc/object";
-import { FunctionTable, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
+import { FunctionTable, type Queryable, QueryableSnapshot, type RowQuery } from "@estoc/query";
 import { link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
@@ -39,7 +39,7 @@ export const memoryQueryable = (): Queryable =>
     new FunctionTable(explorerApp.functions),
   );
 
-export async function dataIn<F extends SchemaObject>(queryable: Queryable, rows: Rows<F>): Promise<DataOf<F>[]> {
+export async function dataIn<F extends SchemaObject>(queryable: Queryable, rows: RowQuery<F>): Promise<DataOf<F>[]> {
   const snapshot = new QueryableSnapshot(queryable, await queryable.store.snapshot());
   return (await readRows(snapshot, rows)).map(({ data }) => data);
 }

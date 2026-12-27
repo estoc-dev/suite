@@ -1,4 +1,4 @@
-import type { Rows } from "@estoc/query";
+import type { RowQuery } from "@estoc/query";
 import { currentIdentityVersions } from "./identity-versions.ts";
 import { signaturesBySignersAmong } from "./signers.ts";
 import type { SchemaWithVerifiedSignature, verifiedSignatureSchema } from "./verified-signatures.ts";
@@ -12,8 +12,8 @@ import type { SchemaWithVerifiedSignature, verifiedSignatureSchema } from "./ver
  *   would honor the signature all the same.
  */
 export function honoredSignaturesAmong(
-  verifiedSignatures: Rows<SchemaWithVerifiedSignature>,
-): Rows<typeof verifiedSignatureSchema> {
+  verifiedSignatures: RowQuery<SchemaWithVerifiedSignature>,
+): RowQuery<typeof verifiedSignatureSchema> {
   return signaturesBySignersAmong(
     verifiedSignatures.rowsJoinedWhere(currentIdentityVersions, (sides) => [sides.same("identifier", "identifier")]),
   );

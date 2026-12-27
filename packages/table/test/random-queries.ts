@@ -1,15 +1,15 @@
 import { type Blob, decodeBlob, encodeObject, Reference, type SchemaObject, setOf } from "@estoc/object";
 import {
   ascending,
-  type Blobs,
   committedBlobs,
   committedRoots,
   descending,
   FunctionTable,
   heldBlobs,
   heldObjects,
-  isRows,
+  isRowQuery,
   NamedFunction,
+  type Query,
   RowType,
   roots,
 } from "@estoc/query";
@@ -109,14 +109,14 @@ function fieldsOf(rowSchema: SchemaObject, type: string, withOptional = false): 
     .map(([name]) => name);
 }
 
-function requireRows(collection: Any): Any {
-  if (!isRows(collection)) throw new NoCandidate();
-  return collection;
+function requireRowQuery(query: Any): Any {
+  if (!isRowQuery(query)) throw new NoCandidate();
+  return query;
 }
 
 /** why: `query` refuses a union of rows of two schemas, and a step that would make one is not chosen. */
-function uniteCollections(one: Any, other: Any): Any {
-  if (isRows(one) && isRows(other) && one.rowSchema.link !== other.rowSchema.link) throw new NoCandidate();
+function uniteQueries(one: Any, other: Any): Any {
+  if (isRowQuery(one) && isRowQuery(other) && one.rowSchema.link !== other.rowSchema.link) throw new NoCandidate();
   return one.union(other);
 }
 
@@ -145,8 +145,8 @@ function rowsTakenOf(random: Random, rows: Any): Any {
   );
 }
 
-const collectionOfStore = (random: Random): Any =>
-  random.pick<() => Blobs>([
+const queryOfStore = (random: Random): Any =>
+  random.pick<() => Query>([
     () => heldBlobs,
     () => committedBlobs,
     () => heldObjects,
@@ -160,37 +160,35 @@ const collectionOfStore = (random: Random): Any =>
   ])();
 
 const rootsKeptOf = (random: Random): Any =>
-  random.pick<() => Blobs>([
+  random.pick<() => Query>([
     () => committedRoots.rowsWithin("revision", 1, 2),
     () => committedRoots.rowsWithin("revision", 2, 3),
     () => committedRoots.orderedBy(descending("revision")).rowsWithin("index", 0, 2).blobsLinkedAt("row"),
     ...schemasHeld.map((each) => () => committedRoots.rowsJoinedAt("root", roots.rowsOf(each)).blobsLinkedAt("left")),
   ])();
 
-function collectionMadeOf(random: Random, collection: Any, otherCollection: () => Any): Any {
-  if (random.chance(0.15)) return collection.closure();
-  if (random.chance(0.1)) return collection.boundTo(rootsKeptOf(random));
+function queryMadeOf(random: Random, query: Any, otherQuery: () => Any): Any {
+  if (random.chance(0.15)) return query.closure();
+  if (random.chance(0.1)) return query.boundTo(rootsKeptOf(random));
   const ofBlobs: (() => Any)[] = [
-    () => collection.linkRows(),
+    () => query.linkRows(),
     () =>
-      collection.rowsOf(
-        isRows(collection) && random.chance(0.7)
-          ? collection.rowSchema
-          : random.pick([...schemasHeld, ...schemasTaken]),
+      query.rowsOf(
+        isRowQuery(query) && random.chance(0.7) ? query.rowSchema : random.pick([...schemasHeld, ...schemasTaken]),
       ),
-    () => collection.objects(),
-    () => collection.rowsOfFunction(placesOfObject),
-    () => collection.objects().objectRows(),
-    () => collection.blobRows(),
-    () => uniteCollections(collection, otherCollection()),
-    () => uniteCollections(collection, rowsTakenOf(random, requireRows(otherCollection()))),
+    () => query.objects(),
+    () => query.rowsOfFunction(placesOfObject),
+    () => query.objects().objectRows(),
+    () => query.blobRows(),
+    () => uniteQueries(query, otherQuery()),
+    () => uniteQueries(query, rowsTakenOf(random, requireRowQuery(otherQuery()))),
   ];
-  if (!isRows(collection)) return random.pick(ofBlobs)();
-  const rows: Any = collection;
+  if (!isRowQuery(query)) return random.pick(ofBlobs)();
+  const rows: Any = query;
   const linkField = () => random.pick(fieldsOf(rows.rowSchema, "link"));
   const lists = [...fieldsOf(rows.rowSchema, "array"), ...fieldsOf(rows.rowSchema, "set")];
   if (lists.length > 0 && random.chance(0.3)) return rows.rowsUnnestedAt(random.pick(lists));
-  if (/JoinedAt(Links|Closure)Of$/.test(rows.query.of) && random.chance(0.3)) {
+  if (/JoinedAt(Links|Closure)Of$/.test(rows.node.of) && random.chance(0.3)) {
     const reached = rows.blobsLinkedAt("right");
     return random.pick([() => reached, () => reached.objects(), () => reached.rowsOf(random.pick(schemasTaken))])();
   }
@@ -204,23 +202,23 @@ function collectionMadeOf(random: Random, collection: Any, otherCollection: () =
   const ofRows: (() => Any)[] = [
     () => rowsTakenOf(random, rows),
     () => rowsTakenOf(random, rows),
-    () => uniteCollections(rowsTakenOf(random, rows), rowsTakenOf(random, rows)),
+    () => uniteQueries(rowsTakenOf(random, rows), rowsTakenOf(random, rows)),
     () => rows.blobsLinkedAt(linkField()),
     () => {
       const field = linkField();
       return rows.collectionLinkedAt(field, rows.memberType.typeLinkedAt(field));
     },
-    () => rows.rowsJoinedAt(linkField(), otherCollection()),
+    () => rows.rowsJoinedAt(linkField(), otherQuery()),
     () => rows.rowsJoinedAtLinksOf(linkField()),
     () => rows.rowsJoinedAtClosureOf(linkField()),
     () => rows.rowsJoinedAtLinksOf(linkField()),
     () => rows.rowsJoinedAtClosureOf(linkField()),
     () => {
-      const right = requireRows(otherCollection());
+      const right = requireRowQuery(otherQuery());
       return rows.rowsJoinedWhere(right, sameFieldsOf(right));
     },
     () => {
-      const right = requireRows(otherCollection());
+      const right = requireRowQuery(otherQuery());
       return rows.rowsLeftJoinedWhere(right, sameFieldsOf(right));
     },
     () => rows.orderedBy(...(random.chance(0.8) ? [ordering(random.pick(Object.keys(rows.rowSchema.fields)))] : [])),
@@ -238,31 +236,31 @@ function collectionMadeOf(random: Random, collection: Any, otherCollection: () =
           let given = group;
           const stepCount = 1 + random.below(2);
           for (let step = 0; step < stepCount; step += 1)
-            given = collectionDeclaredOf(random, given, () => (random.chance(0.4) ? group : otherCollection()));
+            given = queryDeclaredOf(random, given, () => (random.chance(0.4) ? group : otherQuery()));
           return given;
         }),
   ];
   return random.pick(random.chance(0.8) ? ofRows : ofBlobs)();
 }
 
-function collectionDeclaredOf(random: Random, collection: Any, otherCollection: () => Any): Any {
+function queryDeclaredOf(random: Random, query: Any, otherQuery: () => Any): Any {
   for (let attempt = 0; attempt < 20; attempt += 1)
     try {
-      return collectionMadeOf(random, collection, otherCollection);
+      return queryMadeOf(random, query, otherQuery);
     } catch (error) {
       if (!(error instanceof NoCandidate)) throw error;
     }
-  return collection;
+  return query;
 }
 
-export function randomQuery(random: Random): Blobs {
-  const made: Any[] = [collectionOfStore(random), collectionOfStore(random)];
+export function randomQuery(random: Random): Query {
+  const made: Any[] = [queryOfStore(random), queryOfStore(random)];
   const stepCount = 1 + random.below(5);
   try {
     for (let step = 0; step < stepCount; step += 1)
       made.push(
-        collectionDeclaredOf(random, random.chance(0.75) ? made.at(-1) : random.pick(made), () =>
-          random.chance(0.6) ? random.pick(made) : collectionOfStore(random),
+        queryDeclaredOf(random, random.chance(0.75) ? made.at(-1) : random.pick(made), () =>
+          random.chance(0.6) ? random.pick(made) : queryOfStore(random),
         ),
       );
   } catch (cause) {

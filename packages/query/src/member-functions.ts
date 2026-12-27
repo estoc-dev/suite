@@ -10,11 +10,11 @@ import {
 } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { heldBlobOf, heldBlobSchema } from "./blob-rows.ts";
-import { type Blobs, membersTold, Objects, Rows } from "./collection.ts";
-import { schemaAt } from "./collection-at.ts";
 import { linkTo } from "./links.ts";
 import { type MemberType, objectType, RowType, rowType } from "./member-type.ts";
 import { MembersOf } from "./members-of.ts";
+import { membersTold, ObjectQuery, type Query, RowQuery } from "./queries.ts";
+import { schemaAt } from "./query-at.ts";
 
 /**
  * - why: an object of its own that links to nothing of the collection it is run on, so one function is told
@@ -36,7 +36,7 @@ abstract class DeclaredFunction<O extends SchemaObject = SchemaObject> {
 
   abstract typeGivenOf(memberType: MemberType): MemberType;
 
-  abstract membersOf(collection: Blobs): Blobs;
+  abstract membersOf(collection: Query): Query;
 }
 
 class ObjectOfBlob extends DeclaredFunction<typeof ObjectOfBlob.schema> {
@@ -58,8 +58,8 @@ class ObjectOfBlob extends DeclaredFunction<typeof ObjectOfBlob.schema> {
     return objectType;
   }
 
-  membersOf(collection: Blobs): Objects {
-    return new Objects(new MembersOf(collection, this));
+  membersOf(collection: Query): ObjectQuery {
+    return new ObjectQuery(new MembersOf(collection, this));
   }
 }
 
@@ -90,8 +90,8 @@ class RowOfSchema<T extends SchemaObject = SchemaObject> extends DeclaredFunctio
     return rowType(this.rowSchema);
   }
 
-  membersOf(collection: Blobs): Rows<T> {
-    return new Rows(new MembersOf(collection, this), this.rowSchema);
+  membersOf(collection: Query): RowQuery<T> {
+    return new RowQuery(new MembersOf(collection, this), this.rowSchema);
   }
 }
 
@@ -120,12 +120,12 @@ class HeldObjectOfObject extends DeclaredFunction<typeof HeldObjectOfObject.sche
     return new RowType(heldObjectSchema, [["object", memberType]]);
   }
 
-  membersOf(collection: Blobs): Rows<typeof heldObjectSchema> {
-    if (!(collection instanceof Objects))
+  membersOf(collection: Query): RowQuery<typeof heldObjectSchema> {
+    if (!(collection instanceof ObjectQuery))
       throw new Error(
         `rows of ${heldObjectSchema.title} are given of objects, and these are ${membersTold(collection)}`,
       );
-    return new Rows(new MembersOf(collection, this), heldObjectSchema);
+    return new RowQuery(new MembersOf(collection, this), heldObjectSchema);
   }
 }
 
@@ -147,8 +147,8 @@ class HeldBlobOfBlob extends DeclaredFunction<typeof HeldBlobOfBlob.schema> {
     return new RowType(heldBlobSchema, [["blob", memberType]]);
   }
 
-  membersOf(collection: Blobs): Rows<typeof heldBlobSchema> {
-    return new Rows(new MembersOf(collection, this), heldBlobSchema);
+  membersOf(collection: Query): RowQuery<typeof heldBlobSchema> {
+    return new RowQuery(new MembersOf(collection, this), heldBlobSchema);
   }
 }
 

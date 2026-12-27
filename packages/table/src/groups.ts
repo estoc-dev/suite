@@ -1,27 +1,24 @@
-import type { Blobs, RowsOfEachGroup, RowsOfGroup, RowsUnion } from "@estoc/query";
+import type { Query, RowsOfEachGroup, RowsOfGroup, RowsUnion } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, columnsBesideLinkAt, fieldNamesOfMembers } from "./columns.ts";
 import type { Statement } from "./statement.ts";
 
-export function sqlRowsOfGroup(query: RowsOfGroup, statement: Statement): Sql {
-  const { rows, field } = query.grouping.query;
-  const key = sql`grouped.${columnOf(field)} AS ${statement.keyColumnOf(query.grouping)}`;
+export function sqlRowsOfGroup(node: RowsOfGroup, statement: Statement): Sql {
+  const { rows, field } = node.grouping.node;
+  const key = sql`grouped.${columnOf(field)} AS ${statement.keyColumnOf(node.grouping)}`;
   return sql`SELECT grouped.*, ${key} FROM ${statement.nameRows(rows)} grouped`;
 }
 
 type RowsPutTogether = RowsUnion | RowsOfEachGroup;
 
-export const columnsPutTogetherBy = (query: RowsPutTogether, collection: Blobs): Sql[] => [
+export const columnsPutTogetherBy = (node: RowsPutTogether, query: Query): Sql[] => [
   columnOf(),
-  ...fieldNamesOfMembers(collection).flatMap((fieldName) => [
-    columnOf(fieldName),
-    ...columnsBesideLinkAt(query, fieldName),
-  ]),
+  ...fieldNamesOfMembers(query).flatMap((fieldName) => [columnOf(fieldName), ...columnsBesideLinkAt(node, fieldName)]),
 ];
 
 export function sqlRowsPutTogether(
-  query: RowsPutTogether,
-  collection: Blobs,
+  node: RowsPutTogether,
+  query: Query,
   rows: readonly Sql[],
   statement: Statement,
 ): Sql {
@@ -31,8 +28,8 @@ export function sqlRowsPutTogether(
   // one row.
   const columns = joined(
     [
-      ...columnsPutTogetherBy(query, collection).map((column) => sql`given.${column}`),
-      ...statement.keysOf(query.groupsRead, verbatim("given")),
+      ...columnsPutTogetherBy(node, query).map((column) => sql`given.${column}`),
+      ...statement.keysOf(node.groupsRead, verbatim("given")),
     ],
     ", ",
   );

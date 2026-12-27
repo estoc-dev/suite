@@ -1,7 +1,7 @@
 import type { signatureSchema } from "@estoc/identity";
 import type { mailboxSchema } from "@estoc/mailbox";
 import type { DataObject, DataOf } from "@estoc/object";
-import type { Rows } from "@estoc/query";
+import type { RowQuery } from "@estoc/query";
 import { link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
 import { honoredCardsAmong } from "./honored-cards.ts";
 import { messages } from "./messages.ts";
@@ -32,7 +32,7 @@ const honoredCards = honoredCardsAmong(messages.blobsLinkedAt("body"));
  * - must: the function table of a queryable that reads these rows holds the `peopleFunctions`
  *   of `@estoc/people`.
  */
-export const givenCards: Rows<typeof givenCardSchema> = messages
+export const givenCards: RowQuery<typeof givenCardSchema> = messages
   .rowsJoinedWhere(honoredCards, (sides) => [sides.same("body", "signature"), sides.same("from", "identifier")])
   .rowsTaking(givenCardSchema, (taking) => [
     taking.fieldAt("from", "left", "from"),

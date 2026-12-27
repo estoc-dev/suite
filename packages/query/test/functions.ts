@@ -1,5 +1,5 @@
 import { type DataObject, type DataOf, objectFitting, type SchemaObject, type TaggedObject } from "@estoc/object";
-import { type Blobs, FunctionTable, NamedFunction, type Rows } from "../src/index.ts";
+import { FunctionTable, NamedFunction, type Query, type RowQuery } from "../src/index.ts";
 
 const madeFunctions: NamedFunction<SchemaObject>[] = [];
 
@@ -28,10 +28,10 @@ export function functionOverObjects<S extends SchemaObject, R extends SchemaObje
 }
 
 export function rowsOverObjects<S extends SchemaObject, R extends SchemaObject>(
-  blobs: Blobs,
+  blobs: Query,
   objectSchema: S,
   rowSchema: R,
   rows: (object: DataObject<S>) => Iterable<NoInfer<DataOf<R>>> | AsyncIterable<NoInfer<DataOf<R>>>,
-): Rows<R> {
+): RowQuery<R> {
   return blobs.rowsOfFunction(functionOverObjects(objectSchema, rowSchema, rows));
 }

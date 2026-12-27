@@ -1,5 +1,5 @@
 import type { DataObject, DataOf, SchemaObject } from "@estoc/object";
-import type { OrderingField, QueryableSnapshot, Rows } from "@estoc/query";
+import type { OrderingField, QueryableSnapshot, RowQuery } from "@estoc/query";
 
 export interface RowPage<F extends SchemaObject = SchemaObject> {
   readonly start: number;
@@ -27,7 +27,7 @@ export function indexRangeIn(count: number, start: number, limit?: number): { st
 }
 
 export function listOf<F extends SchemaObject>(
-  rows: Rows<F>,
+  rows: RowQuery<F>,
   name: string,
   order: readonly OrderingField<keyof DataOf<F> & string>[],
 ): List<F> {

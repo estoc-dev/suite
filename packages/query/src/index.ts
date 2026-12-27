@@ -6,27 +6,6 @@ export {
   type LinkRowSchema,
   linkSchema,
 } from "./blob-rows.ts";
-export {
-  type Blobs,
-  type FieldGiving,
-  type FieldGivingAt,
-  type FieldJoinedWith,
-  type FieldOrderedWith,
-  type FieldTaking,
-  isRows,
-  type JoinedSides,
-  type LinkedField,
-  membersTold,
-  type Objects,
-  type OptionalField,
-  type Rows,
-  requireRows,
-  type SameFieldsTold,
-  type TakenFields,
-  type ValueComparedWith,
-} from "./collection.ts";
-export { readCollection, readMemberType } from "./collection-at.ts";
-export type { CollectionQuery } from "./collection-query.ts";
 export type { Grouping, RowsGroupedBy, RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
 export { isGrouping, requireEachGroupGiven } from "./groups.ts";
 export {
@@ -35,7 +14,7 @@ export {
   heldBlobs,
   heldObjects,
   roots,
-} from "./held-collections.ts";
+} from "./held-queries.ts";
 export { type ClosureOf, type Input, inputOf } from "./input.ts";
 export {
   type JoinedRowSchema,
@@ -79,6 +58,27 @@ export {
   orderedRowSchema,
   type RowsOrderedBy,
 } from "./ordering.ts";
+export {
+  type FieldGiving,
+  type FieldGivingAt,
+  type FieldJoinedWith,
+  type FieldOrderedWith,
+  type FieldTaking,
+  isRowQuery,
+  type JoinedSides,
+  type LinkedField,
+  membersTold,
+  type ObjectQuery,
+  type OptionalField,
+  type Query,
+  type RowQuery,
+  requireRowQuery,
+  type SameFieldsTold,
+  type TakenFields,
+  type ValueComparedWith,
+} from "./queries.ts";
+export { readMemberType, readQuery } from "./query-at.ts";
+export type { QueryNode } from "./query-node.ts";
 export type { Queryable, SnapshotReads } from "./queryable.ts";
 export { QueryableSnapshot } from "./queryable-snapshot.ts";
 export { fieldOf } from "./row-fields.ts";

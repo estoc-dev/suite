@@ -1,54 +1,54 @@
 import type { Link, SchemaObject } from "@estoc/object";
-import type { Blobs, Rows } from "@estoc/query";
+import type { Query, RowQuery } from "@estoc/query";
 import type { Sql } from "@estoc/store/sqlite";
-import type { ClosedCollection } from "./closed-collection.ts";
+import type { ClosedSelection } from "./closed-selection.ts";
 import { holdsFields } from "./columns.ts";
-import { collectionKeptByStore, rowsOfInputHeldAsLinks } from "./kept-by-store.ts";
+import { queryKeptByStore, rowsOfInputHeldAsLinks } from "./kept-by-store.ts";
 import { tellMembersGiven } from "./members-given.ts";
 import { fieldNamesTo } from "./taken-fields.ts";
 
 export interface FollowedLinks {
-  readonly rowsReached: readonly Rows<SchemaObject>[];
+  readonly rowsReached: readonly RowQuery<SchemaObject>[];
   readonly blobsKept: readonly Sql[];
 }
 
 interface Step {
-  readonly collection: Blobs;
+  readonly query: Query;
   readonly path: readonly string[];
 }
 
-/** why: goes a step at a time, so that a collection kept with the blobs that close it is met and not passed by. */
+/** why: goes a step at a time, so that a query kept with the blobs that close it is met and not passed by. */
 export function followLinks(
-  start: Blobs,
-  closedCollectionKeptOf: (collection: Blobs) => ClosedCollection | undefined,
+  start: Query,
+  closedSelectionKeptOf: (query: Query) => ClosedSelection | undefined,
 ): FollowedLinks {
-  const rowsReached = new Map<Link<unknown>, Rows<SchemaObject>>();
+  const rowsReached = new Map<Link<unknown>, RowQuery<SchemaObject>>();
   const blobsKept = new Map<Link<unknown>, readonly Sql[]>();
   const stepsTaken = new Set<string>();
   const follow = (each: Step) => {
-    const { collection, path } = each;
-    const { query } = collection;
-    const { link } = query.object;
+    const { query, path } = each;
+    const { node } = query;
+    const { link } = node.object;
     const step = JSON.stringify([link, ...path]);
-    if (stepsTaken.has(step) || isHeld(collection)) return;
+    if (stepsTaken.has(step) || isHeld(query)) return;
     stepsTaken.add(step);
-    const rowsAtEnd = path.length === 0 && holdsFields(collection) ? collection : undefined;
-    if (rowsAtEnd !== undefined && collection !== start) rowsReached.set(link, rowsAtEnd);
-    const closedCollectionKept = closedCollectionKeptOf(collection);
-    if (closedCollectionKept !== undefined) blobsKept.set(link, closedCollectionKept.blobs);
-    else if (rowsAtEnd === undefined) stepsFrom(collection, path).forEach(follow);
-    else for (const field of Object.keys(rowsAtEnd.rowSchema.fields)) follow({ collection, path: [field] });
+    const rowsAtEnd = path.length === 0 && holdsFields(query) ? query : undefined;
+    if (rowsAtEnd !== undefined && query !== start) rowsReached.set(link, rowsAtEnd);
+    const closedSelectionKept = closedSelectionKeptOf(query);
+    if (closedSelectionKept !== undefined) blobsKept.set(link, closedSelectionKept.blobs);
+    else if (rowsAtEnd === undefined) stepsFrom(query, path).forEach(follow);
+    else for (const field of Object.keys(rowsAtEnd.rowSchema.fields)) follow({ query, path: [field] });
   };
-  follow({ collection: start, path: [] });
+  follow({ query: start, path: [] });
   return { rowsReached: [...rowsReached.values()], blobsKept: [...blobsKept.values()].flat() };
 }
 
 /** why: a row that a query makes may be of the bytes of a blob held, and the query does not tell whether it is held. */
-function makesRows(collection: Blobs): boolean {
-  const keptByStore = collectionKeptByStore(collection);
+function makesRows(query: Query): boolean {
+  const keptByStore = queryKeptByStore(query);
   if (keptByStore !== undefined) return keptByStore === "committedBlobs";
-  const { query } = collection;
-  switch (query.of) {
+  const { node } = query;
+  switch (node.of) {
     case "input":
     case "rowsOfFunction":
     case "linkRows":
@@ -62,7 +62,7 @@ function makesRows(collection: Blobs): boolean {
     case "rowsUnnestedAt":
       return true;
     case "membersOf":
-      return query.memberFunction.of === "heldObjectOfObject" || query.memberFunction.of === "heldBlobOfBlob";
+      return node.memberFunction.of === "heldObjectOfObject" || node.memberFunction.of === "heldBlobOfBlob";
     case "closureOf":
     case "membersLinkedAt":
     case "rowsUnion":
@@ -77,36 +77,35 @@ function makesRows(collection: Blobs): boolean {
 }
 
 /** why: a snapshot holds the closure of each object that it holds, so what one of them links to is held as well. */
-export function isHeld(collection: Blobs, path: readonly string[] = []): boolean {
-  if (path.length === 0 && makesRows(collection)) return false;
-  return stepsFrom(collection, path).every((each) => isHeld(each.collection, each.path));
+export function isHeld(query: Query, path: readonly string[] = []): boolean {
+  if (path.length === 0 && makesRows(query)) return false;
+  return stepsFrom(query, path).every((each) => isHeld(each.query, each.path));
 }
 
 /** why: a path may end short of what is linked to, as rows at the end of one are followed under each field. */
-function stepsFrom(start: Blobs, path: readonly string[]): Step[] {
-  if (collectionKeptByStore(start) !== undefined) return [];
-  const { query } = start;
+function stepsFrom(start: Query, path: readonly string[]): Step[] {
+  if (queryKeptByStore(start) !== undefined) return [];
+  const { node } = start;
   const [field, ...pathBeyond] = path;
   const stepsLinkedAt = (linkField: string | undefined): Step[] => {
-    const collection = linkField === undefined ? undefined : query.collectionLinkedAt(linkField);
-    return collection === undefined ? [] : [{ collection, path: pathBeyond }];
+    const query = linkField === undefined ? undefined : node.collectionLinkedAt(linkField);
+    return query === undefined ? [] : [{ query, path: pathBeyond }];
   };
-  switch (query.of) {
+  switch (node.of) {
     case "input": {
       const rows = rowsOfInputHeldAsLinks(start);
-      return rows === undefined ? [] : [{ collection: rows, path }];
+      return rows === undefined ? [] : [{ query: rows, path }];
     }
     case "membersOf": {
-      const { collection, memberFunction } = query;
+      const { collection: query, memberFunction } = node;
       // why: a row given of a member links to the member under one field, and under any other into the closure
       // of the member, so there the members are followed whole.
-      if (memberFunction.of === "heldObjectOfObject")
-        return [{ collection, path: field === "object" ? pathBeyond : [] }];
-      if (memberFunction.of === "heldBlobOfBlob") return [{ collection, path: field === "blob" ? pathBeyond : [] }];
-      return tellMembersGiven(query) === "noRows" ? [] : [{ collection, path }];
+      if (memberFunction.of === "heldObjectOfObject") return [{ query, path: field === "object" ? pathBeyond : [] }];
+      if (memberFunction.of === "heldBlobOfBlob") return [{ query, path: field === "blob" ? pathBeyond : [] }];
+      return tellMembersGiven(node) === "noRows" ? [] : [{ query, path }];
     }
     case "rowsOfFunction":
-      return [{ collection: query.collection, path: [] }];
+      return [{ query: node.collection, path: [] }];
     case "linkRows":
     case "rowsJoinedAt":
     case "rowsJoinedWhere":
@@ -114,30 +113,28 @@ function stepsFrom(start: Blobs, path: readonly string[]): Step[] {
     case "rowsOrderedBy":
       return stepsLinkedAt(field);
     case "membersLinkedAt":
-      return [{ collection: query.rows, path: [query.field, ...path] }];
+      return [{ query: node.rows, path: [node.field, ...path] }];
     case "rowsUnion":
-      return query.rows.map((collection) => ({ collection, path }));
+      return node.rows.map((query) => ({ query, path }));
     case "rowsOfEachGroup":
-      return [{ collection: query.membersGiven, path }];
+      return [{ query: node.membersGiven, path }];
     case "rowsTaking": {
-      const takenField = query.taken.find(({ object }) => object.data.rowField === field);
-      return takenField === undefined
-        ? []
-        : [{ collection: query.rows, path: [...fieldNamesTo(takenField), ...pathBeyond] }];
+      const takenField = node.taken.find(({ object }) => object.data.rowField === field);
+      return takenField === undefined ? [] : [{ query: node.rows, path: [...fieldNamesTo(takenField), ...pathBeyond] }];
     }
     case "rowsJoinedAtLinksOf":
     case "rowsJoinedAtClosureOf":
-      return field === "right" ? [{ collection: query.left, path: [query.field] }] : stepsLinkedAt(field);
+      return field === "right" ? [{ query: node.left, path: [node.field] }] : stepsLinkedAt(field);
     case "rowsUnnestedAt":
-      return field === "item" ? [{ collection: query.rows, path: [query.field, ...pathBeyond] }] : stepsLinkedAt(field);
+      return field === "item" ? [{ query: node.rows, path: [node.field, ...pathBeyond] }] : stepsLinkedAt(field);
     case "rowsOfGroup":
     case "rowsWhere":
     case "rowsWithin":
     case "rowsAtMost":
     case "rowsLacking":
-      return [{ collection: query.rows, path }];
+      return [{ query: node.rows, path }];
     // why: a blob in the closure is reached of a member wherever it is followed from, so the members are followed whole.
     case "closureOf":
-      return [{ collection: query.collection, path: [] }];
+      return [{ query: node.collection, path: [] }];
   }
 }

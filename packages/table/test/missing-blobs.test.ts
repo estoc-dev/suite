@@ -8,7 +8,7 @@ import {
   type SchemaObject,
   type TaggedObject,
 } from "@estoc/object";
-import { ascending, type Blobs, heldBlobs, linkSchema, orderedRowSchema, type Rows } from "@estoc/query";
+import { ascending, heldBlobs, linkSchema, orderedRowSchema, type Query, type RowQuery } from "@estoc/query";
 import { array, integer, link, optional, schema } from "@estoc/schema";
 import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { quoted, runOn, sql } from "@estoc/store/sqlite";
@@ -54,7 +54,7 @@ const pointersOfEachTimeAt = (index: number) =>
 
 const backendRead = vi.spyOn(TablesBackend.prototype, "membersOf");
 
-async function readTellingMissing(queryable: TableQueryable, rows: Rows<SchemaObject>, snapshot: Snapshot) {
+async function readTellingMissing(queryable: TableQueryable, rows: RowQuery<SchemaObject>, snapshot: Snapshot) {
   const rowsRead = await readRows(queryable.readsAt(snapshot), rows);
   const backendResult = backendRead.mock.settledResults.at(-1);
   assert(backendResult?.type === "fulfilled");
@@ -68,8 +68,8 @@ async function readTellingMissing(queryable: TableQueryable, rows: Rows<SchemaOb
 describe.each([
   ["the tables made by default", undefined],
   ["no table", noTable],
-  ["a table made anew of each collection", rebuiltTableOfEach],
-  ["a table updated of each collection that can be", updatedTableOfEachThatCan],
+  ["a table made anew of each query", rebuiltTableOfEach],
+  ["a table updated of each query that can be", updatedTableOfEachThatCan],
 ])("the missing blobs read beside rows, with %s,", (_, tableChoice) => {
   let store: SqliteStore;
   let queryable: TableQueryable;
@@ -84,7 +84,7 @@ describe.each([
   const hold = async (...roots: readonly TaggedObject[]): Promise<Snapshot> =>
     store.snapshotAt(await store.commit({ roots }));
 
-  async function expectMissing(rows: Rows<SchemaObject>, snapshot: Snapshot, expectedBlobs: readonly Blob[]) {
+  async function expectMissing(rows: RowQuery<SchemaObject>, snapshot: Snapshot, expectedBlobs: readonly Blob[]) {
     const { rowsRead, missingLinks } = await readTellingMissing(queryable, rows, snapshot);
     expect(missingLinks).toEqual(linksOf(expectedBlobs));
     for (const row of rowsRead) await Closure.readFrom(row);
@@ -100,7 +100,7 @@ describe.each([
     expect(await expectMissing(pointersInOrder.rowsWithin("index", 5, 6), snapshot, [])).toEqual([]);
   });
 
-  it("are of the rows read alone, and not of others that the same collections give", async () => {
+  it("are of the rows read alone, and not of others that the same queries give", async () => {
     const moments = cards.rowsTaking(moment, (taking) => [taking.field("at", "at")]);
     const firstInOrder = moments.orderedBy(ascending("at")).rowsWithin("index", 0, 1);
     await expectMissing(firstInOrder, await hold(cardOf(1, here), cardOf(2, here)), [encodeObject(moment, { at: 1 })]);
@@ -132,7 +132,7 @@ describe.each([
     expect(await expectMissing(pairs, snapshot, [pointerTo(here)])).toHaveLength(2);
   });
 
-  it("are one blob where two collections give it", async () => {
+  it("are one blob where two queries give it", async () => {
     const snapshot = await hold(
       cardOf(1, here),
       encodeObject(pair, { one: Reference.fromBlob(here), two: Reference.fromBlob(there) }),
@@ -156,7 +156,7 @@ describe.each([
     await expectMissing(pointersInOrder, early, [pointerTo(here)]);
   });
 
-  it("are of the rows that a collection has at the snapshot read, as it gains more", async () => {
+  it("are of the rows that a query gives at the snapshot read, as it gives more", async () => {
     const linkRows = pointers.linkRows().union(pointersInOrder.blobsLinkedAt("row").linkRows());
     const early = await hold(cardOf(1, here));
     const late = await hold(cardOf(2, there));
@@ -245,7 +245,7 @@ describe.each([
   });
 
   it("are the rows put together with blobs that link rows are read of, and none of those blobs", async () => {
-    const pointersAsBlobs: Blobs = pointers;
+    const pointersAsBlobs: Query = pointers;
     await expectMissing(heldBlobs.union(pointersAsBlobs).linkRows(), await hold(cardOf(1, here)), [pointerTo(here)]);
   });
 });

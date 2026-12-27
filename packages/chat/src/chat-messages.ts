@@ -1,7 +1,7 @@
 import { messages } from "@estoc/correspondence";
 import type { signatureSchema } from "@estoc/identity";
 import type { DataObject, DataOf } from "@estoc/object";
-import { heldBlobs, type Rows } from "@estoc/query";
+import { heldBlobs, type RowQuery } from "@estoc/query";
 import { link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
 import { textSchema } from "./text.ts";
 
@@ -24,11 +24,14 @@ const messagesOfTexts = messages.rowsJoinedAt("body", heldBlobs.rowsOf(textSchem
  * - must: the function table of a queryable that reads these rows holds the `peopleFunctions` of
  *   `@estoc/people`.
  */
-export const chatMessages: Rows<typeof chatMessageSchema> = messagesOfTexts.rowsTaking(chatMessageSchema, (taking) => [
-  taking.fieldAt("from", "left", "from"),
-  taking.fieldAt("message", "left", "message"),
-  taking.fieldAt("to", "left", "to"),
-  taking.fieldAt("at", "left", "at"),
-  taking.fieldAt("text", "right", "text"),
-  taking.fieldAt("outboundBundle", "left", "outboundBundle"),
-]);
+export const chatMessages: RowQuery<typeof chatMessageSchema> = messagesOfTexts.rowsTaking(
+  chatMessageSchema,
+  (taking) => [
+    taking.fieldAt("from", "left", "from"),
+    taking.fieldAt("message", "left", "message"),
+    taking.fieldAt("to", "left", "to"),
+    taking.fieldAt("at", "left", "at"),
+    taking.fieldAt("text", "right", "text"),
+    taking.fieldAt("outboundBundle", "left", "outboundBundle"),
+  ],
+);

@@ -7,7 +7,14 @@ import {
   Reference,
   type SchemaObject,
 } from "@estoc/object";
-import { ascending, FunctionTable, NamedFunction, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
+import {
+  ascending,
+  FunctionTable,
+  NamedFunction,
+  type Queryable,
+  QueryableSnapshot,
+  type RowQuery,
+} from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
@@ -25,7 +32,7 @@ const other = encodeObject(note, { text: "other" });
 
 const headSchema = schema("Head", { key: link(), head: link<LineageNodeObject>() });
 type Head = DataOf<typeof headSchema>;
-type HeadIndex = Rows<typeof headSchema>;
+type HeadIndex = RowQuery<typeof headSchema>;
 
 const writtenObjects = recordedWrittenObjects.blobsLinkedAt("object");
 
@@ -59,7 +66,7 @@ async function recordHeads(queryable: Queryable, ...chains: readonly Lineage[]) 
 
 async function readHeads(
   queryable: Queryable,
-  rows: Rows<typeof headSchema>,
+  rows: RowQuery<typeof headSchema>,
   key: Link<unknown>,
 ): Promise<Link<LineageNodeObject>[]> {
   const heads: Link<LineageNodeObject>[] = [];

@@ -9,9 +9,6 @@ import {
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
-
-import { type Blobs, type Rows, requireRows } from "./collection.ts";
-import type { CollectionQuery } from "./collection-query.ts";
 import { type Grouping, RowsGroupedBy, RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
 import { ClosureOf, Input } from "./input.ts";
 import {
@@ -32,6 +29,8 @@ import {
 import { blobType, linkedTypeSchema, type MemberType, memberTypeSchemas, objectType, RowType } from "./member-type.ts";
 import { MembersOf } from "./members-of.ts";
 import { RowsOrderedBy } from "./ordering.ts";
+import { type Query, type RowQuery, requireRowQuery } from "./queries.ts";
+import type { QueryNode } from "./query-node.ts";
 import { LinkRows, RowsOfFunction } from "./rows-of-collection.ts";
 import { MembersLinkedAt, RowsTaking } from "./taken-fields.ts";
 import { RowsUnnestedAt } from "./unnesting.ts";
@@ -54,8 +53,8 @@ type ClassesOf<U extends { readonly of: string; readonly object: DataObject }, T
  * why: made when a link is read and not as the module loads, as the modules of the kinds and the functions import
  * this one and it imports them, so a table made as it loads could read a class not yet declared.
  */
-function implementationsOfCollections(): Implementations<Blobs> {
-  const classes: ClassesOf<CollectionQuery, Blobs> = {
+function implementationsOfQueries(): Implementations<Query> {
+  const classes: ClassesOf<QueryNode, Query> = {
     input: Input,
     closureOf: ClosureOf,
     membersOf: MembersOf,
@@ -94,12 +93,12 @@ function implementationsOfFunctions(): Implementations<MemberFunction> {
 const refusalOf = (link: Link<unknown>, told: string): Error =>
   new Error(`a query is declared with a link to ${link}, which leads to no ${told}`);
 
-export function readCollection(query: TaggedObject): Promise<Blobs> {
-  return implementationsOfCollections().read(query);
+export function readQuery(object: TaggedObject): Promise<Query> {
+  return implementationsOfQueries().read(object);
 }
 
-export async function collectionAt(reference: Reference<unknown>): Promise<Blobs> {
-  return readCollection(await readObject(reference));
+export async function queryAt(reference: Reference<unknown>): Promise<Query> {
+  return readQuery(await readObject(reference));
 }
 
 /** why: one reference is read after another and not all at once, so no read is left running once one is refused. */
@@ -112,10 +111,10 @@ export async function valuesAt<T>(
   return values;
 }
 
-export async function rowsAt(reference: Reference<unknown>): Promise<Rows<SchemaObject>> {
-  const collection = await collectionAt(reference);
-  requireRows(collection);
-  return collection;
+export async function rowQueryAt(reference: Reference<unknown>): Promise<RowQuery<SchemaObject>> {
+  const query = await queryAt(reference);
+  requireRowQuery(query);
+  return query;
 }
 
 export async function groupingAt(reference: Reference<unknown>): Promise<Grouping> {

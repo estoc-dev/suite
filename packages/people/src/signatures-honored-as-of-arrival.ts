@@ -1,4 +1,4 @@
-import type { Rows } from "@estoc/query";
+import type { RowQuery } from "@estoc/query";
 import { link, optional, schema, unixMilliseconds } from "@estoc/schema";
 import { earliestArrivals } from "@estoc/task";
 import { currentVersionFirst, identityVersions } from "./identity-versions.ts";
@@ -43,8 +43,8 @@ const signatureWithIdentityVersionSchema = schema("Signature With Identity Versi
  * row that the verified signatures give, as its identifier and key are not verified again.
  */
 export function signaturesHonoredAsOfArrivalAmong(
-  verifiedSignatures: Rows<SchemaWithVerifiedSignature>,
-): Rows<typeof verifiedSignatureSchema> {
+  verifiedSignatures: RowQuery<SchemaWithVerifiedSignature>,
+): RowQuery<typeof verifiedSignatureSchema> {
   const pairs = verifiedSignatures
     .rowsLeftJoinedWhere(earliestArrivals, (sides) => [sides.same("signature", "object")])
     .rowsTaking(signatureWithArrivalSchema, (taking) => [

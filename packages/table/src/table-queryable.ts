@@ -1,6 +1,6 @@
 import { type Closed, Collection, readClosedCollection } from "@estoc/collection";
 import { type Blob, checkObject, DataObject, type Link, MalformedObject, type SchemaObject } from "@estoc/object";
-import { FunctionTable, type Queryable, type Rows, type SnapshotReads } from "@estoc/query";
+import { FunctionTable, type Queryable, type RowQuery, type SnapshotReads } from "@estoc/query";
 import type { Snapshot, SqliteStore, Store } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
 import { TablesBackend } from "./tables-backend.ts";
@@ -62,7 +62,7 @@ export class TableQueryable implements Queryable {
     };
   }
 
-  async #rowsAt<F extends SchemaObject>(snapshot: Snapshot, rowsRead: Rows<F>): Promise<ClosedRows<F>> {
+  async #rowsAt<F extends SchemaObject>(snapshot: Snapshot, rowsRead: RowQuery<F>): Promise<ClosedRows<F>> {
     const { members } = await this.#backend.membersOf(rowsRead, snapshot);
     return new ClosedRows(
       members.map((member) => {

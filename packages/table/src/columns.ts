@@ -1,5 +1,5 @@
 import type { SchemaObject } from "@estoc/object";
-import { type Blobs, type CollectionQuery, isRows, type Rows } from "@estoc/query";
+import { isRowQuery, type Query, type QueryNode, type RowQuery } from "@estoc/query";
 import { quoted, type Sql, sql } from "@estoc/store/sqlite";
 
 export const fieldNamesOf = ({ fields }: SchemaObject): string[] => Object.keys(fields);
@@ -9,32 +9,32 @@ export const fieldNamesOf = ({ fields }: SchemaObject): string[] => Object.keys(
  * rows tells what a link leads to however many steps on. So rows read of a link that no fields are held beside,
  * and what such rows are kept of or put together into, are held as their links alone.
  */
-export function holdsFields(collection: Blobs): collection is Rows<SchemaObject> {
-  if (!isRows(collection)) return false;
-  const { query } = collection;
-  if (query.rowsKeptOf !== undefined) return holdsFields(query.rowsKeptOf);
-  switch (query.of) {
+export function holdsFields(query: Query): query is RowQuery<SchemaObject> {
+  if (!isRowQuery(query)) return false;
+  const { node } = query;
+  if (node.rowsKeptOf !== undefined) return holdsFields(node.rowsKeptOf);
+  switch (node.of) {
     case "membersLinkedAt":
-      return rowsHeldBesideLinkAt(query.rows.query, query.field) !== undefined;
+      return rowsHeldBesideLinkAt(node.rows.node, node.field) !== undefined;
     case "rowsUnion":
-      return query.rows.every(holdsFields);
+      return node.rows.every(holdsFields);
     case "rowsOfEachGroup":
-      return holdsFields(query.membersGiven);
+      return holdsFields(node.membersGiven);
     default:
       return true;
   }
 }
 
-export function rowsHeldBesideLinkAt(rows: CollectionQuery, field: string): Rows<SchemaObject> | undefined {
+export function rowsHeldBesideLinkAt(rows: QueryNode, field: string): RowQuery<SchemaObject> | undefined {
   const collectionLinked = rows.collectionLinkedAt(field);
   return collectionLinked !== undefined && holdsFields(collectionLinked) ? collectionLinked : undefined;
 }
 
-export const rowSchemaOf = (collection: Blobs): SchemaObject | undefined =>
-  holdsFields(collection) ? collection.rowSchema : undefined;
+export const rowSchemaOf = (query: Query): SchemaObject | undefined =>
+  holdsFields(query) ? query.rowSchema : undefined;
 
-export function fieldNamesOfMembers(collection: Blobs): string[] {
-  const rowSchema = rowSchemaOf(collection);
+export function fieldNamesOfMembers(query: Query): string[] {
+  const rowSchema = rowSchemaOf(query);
   return rowSchema === undefined ? [] : fieldNamesOf(rowSchema);
 }
 
@@ -49,7 +49,7 @@ export const columnNameOf = (...fieldNames: readonly string[]): string =>
 
 export const columnOf = (...fieldNames: readonly string[]): Sql => quoted(columnNameOf(...fieldNames));
 
-export function columnsBesideLinkAt(rows: CollectionQuery, field: string): Sql[] {
+export function columnsBesideLinkAt(rows: QueryNode, field: string): Sql[] {
   const collectionLinked = rows.collectionLinkedAt(field);
   if (collectionLinked === undefined) return [];
   return fieldNamesOfMembers(collectionLinked).map((fieldName) => columnOf(field, fieldName));
@@ -59,9 +59,9 @@ export function columnsBesideLinkAt(rows: CollectionQuery, field: string): Sql[]
  * why: the fields of a row linked to go beside its link, so what takes a field of it, or reads the rows
  * linked to, reads them of the same statement.
  */
-export const columnsLinkedAt = (linkName: string, collection: Blobs, row: Sql): Sql[] => [
+export const columnsLinkedAt = (linkName: string, query: Query, row: Sql): Sql[] => [
   sql`${row}.${columnOf()} AS ${columnOf(linkName)}`,
-  ...fieldNamesOfMembers(collection).map(
+  ...fieldNamesOfMembers(query).map(
     (fieldName) => sql`${row}.${columnOf(fieldName)} AS ${columnOf(linkName, fieldName)}`,
   ),
 ];

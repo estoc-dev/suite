@@ -9,18 +9,18 @@ import type {
   SetValue,
   TaggedObject,
 } from "@estoc/object";
-import { Blobs, type ClassOf, type MemberOf } from "./blobs.ts";
-import type { CollectionQuery } from "./collection-query.ts";
 import { fieldsHoldingSame, type SameFields } from "./joins.ts";
 import { type MemberType, ObjectType, RowType } from "./member-type.ts";
-import { Objects } from "./objects.ts";
-import { Rows } from "./rows.ts";
+import { ObjectQuery } from "./object-query.ts";
+import { type ClassOf, type MemberOf, Query } from "./query.ts";
+import type { QueryNode } from "./query-node.ts";
+import { RowQuery } from "./row-query.ts";
 import type { ComparedValue } from "./value-objects.ts";
 
-// why: the other modules import the classes from here and not from blobs.ts or objects.ts. The imports of each of
+// why: the other modules import the classes from here and not from query.ts or object-query.ts. The imports of each of
 // those lead to the module that extends its class, so a module that imports one of them first has the class
 // extended before it is declared.
-export { Blobs, type ClassOf, type MemberOf, Objects, Rows };
+export { type ClassOf, type MemberOf, ObjectQuery, Query, RowQuery };
 
 /** why: links are compared as addresses, so a field that holds a link is compared with the link of any blob. */
 export type ValueComparedWith<T> = T extends Reference<unknown> ? Link<unknown> : Extract<T, ComparedValue>;
@@ -175,29 +175,29 @@ export class TakenFields<S extends SchemaObject, T extends SchemaObject> {
 }
 
 /** why: the members are taken whole and not each of a union apart, as members of two kinds are of the class common to both. */
-export type CollectionOf<M extends Blob> = [M] extends [DataObject<infer S extends SchemaObject>]
-  ? Rows<S>
+export type QueryOf<M extends Blob> = [M] extends [DataObject<infer S extends SchemaObject>]
+  ? RowQuery<S>
   : [M] extends [TaggedObject]
-    ? Objects
-    : Blobs;
+    ? ObjectQuery
+    : Query;
 
-export const membersTold = (collection: Blobs): string => {
-  if (collection instanceof Rows) return `rows of ${collection.rowSchema.title}`;
-  return collection instanceof Objects ? "objects" : "blobs";
+export const membersTold = (query: Query): string => {
+  if (query instanceof RowQuery) return `rows of ${query.rowSchema.title}`;
+  return query instanceof ObjectQuery ? "objects" : "blobs";
 };
 
-export const isRows = (collection: Blobs): collection is Rows<SchemaObject> => collection instanceof Rows;
+export const isRowQuery = (query: Query): query is RowQuery<SchemaObject> => query instanceof RowQuery;
 
-export function requireRows(collection: Blobs): asserts collection is Rows<SchemaObject> {
-  if (!isRows(collection)) throw new Error(`the members are ${membersTold(collection)}, which hold no fields`);
+export function requireRowQuery(query: Query): asserts query is RowQuery<SchemaObject> {
+  if (!isRowQuery(query)) throw new Error(`the members are ${membersTold(query)}, which hold no fields`);
 }
 
-export function collectionOfType(memberType: MemberType, query: CollectionQuery): Blobs {
-  if (memberType instanceof RowType) return new Rows(query, memberType.rowSchema);
-  return memberType instanceof ObjectType ? new Objects(query) : new Blobs(query);
+export function queryOfType(memberType: MemberType, node: QueryNode): Query {
+  if (memberType instanceof RowType) return new RowQuery(node, memberType.rowSchema);
+  return memberType instanceof ObjectType ? new ObjectQuery(node) : new Query(node);
 }
 
-export function collectionLike(collection: Blobs, query: CollectionQuery): Blobs {
-  if (collection instanceof Rows) return new Rows(query, collection.rowSchema);
-  return collection instanceof Objects ? new Objects(query) : new Blobs(query);
+export function queryLike(query: Query, node: QueryNode): Query {
+  if (query instanceof RowQuery) return new RowQuery(node, query.rowSchema);
+  return query instanceof ObjectQuery ? new ObjectQuery(node) : new Query(node);
 }

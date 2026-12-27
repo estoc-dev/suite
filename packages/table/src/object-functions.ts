@@ -1,5 +1,5 @@
 import { DecodedObject, ObjectValue, objectFormat, type SchemaObject } from "@estoc/object";
-import { type Blobs, requireRows } from "@estoc/query";
+import { type Query, requireRowQuery } from "@estoc/query";
 import {
   joined,
   readBytes,
@@ -42,10 +42,10 @@ function sqlOfRow(functionName: string, rowSchema: SchemaObject, row: Sql): Sql 
  * why: worked out in the statement, so what compares, joins at or takes the link of a row given of
  * others reads it there, as it does that of an object.
  */
-export function sqlLinked(collection: Blobs, rows: Sql): Sql {
-  requireRows(collection);
+export function sqlLinked(query: Query, rows: Sql): Sql {
+  requireRowQuery(query);
   return sql`
-    SELECT ${sqlOfRow(linkOfObject, collection.rowSchema, verbatim("derived"))} AS ${columnOf()}, derived.*
+    SELECT ${sqlOfRow(linkOfObject, query.rowSchema, verbatim("derived"))} AS ${columnOf()}, derived.*
     FROM (${rows}) derived`;
 }
 

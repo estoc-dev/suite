@@ -1,15 +1,15 @@
 import type { Link } from "@estoc/object";
-import type { Blobs, FunctionTable, Grouping } from "@estoc/query";
+import type { FunctionTable, Grouping, Query } from "@estoc/query";
 import type { SqliteStore } from "@estoc/store";
 import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { sqlCommittedBlobs, sqlHeldBlobs, sqlInput } from "./blob-rows.ts";
-import { ClosedCollection } from "./closed-collection.ts";
+import { ClosedSelection } from "./closed-selection.ts";
 import { sqlClosureOf } from "./closures.ts";
 import type { FilledTable, MembersGivenTable } from "./filled-tables.ts";
 import { followLinks, isHeld } from "./followed-links.ts";
 import { sqlRowsOfGroup, sqlRowsPutTogether } from "./groups.ts";
 import { sqlRowsJoined, sqlRowsJoinedBySame, sqlRowsReached } from "./joins.ts";
-import { collectionKeptByStore } from "./kept-by-store.ts";
+import { queryKeptByStore } from "./kept-by-store.ts";
 import { sqlRowsKept } from "./kept-rows.ts";
 import { sqlBlobsOf, sqlLinked } from "./object-functions.ts";
 import { sqlRowsOrdered } from "./ordering.ts";
@@ -22,36 +22,36 @@ export interface RevisionRange {
   readonly upTo: number;
 }
 
-export interface ClosedCollectionPutAside<C extends Blobs> {
-  readonly closedCollection: ClosedCollection<C>;
+export interface ClosedSelectionPutAside<C extends Query> {
+  readonly closedSelection: ClosedSelection<C>;
   readonly sqlCreatingTables: readonly Sql[];
   readonly sqlDroppingTables: readonly Sql[];
 }
 
 export interface RowsNarrowed {
-  readonly rows: Blobs;
+  readonly rows: Query;
   readonly condition: Sql;
 }
 
 export interface TableFilledOfMembers {
   readonly table: MembersGivenTable;
-  readonly collection: Blobs;
+  readonly query: Query;
 }
 
 interface NamedRows {
-  readonly rows: Blobs;
+  readonly rows: Query;
   readonly name: Sql;
   readonly definition: Sql;
-  readonly closedCollectionKept: ClosedCollection | undefined;
+  readonly closedSelectionKept: ClosedSelection | undefined;
 }
 
 export class Statement {
   readonly store: SqliteStore;
   readonly revisions: RevisionRange;
   readonly functions: FunctionTable;
-  readonly #closedCollectionKeptOf: (rows: Blobs) => ClosedCollection | undefined;
+  readonly #closedSelectionKeptOf: (rows: Query) => ClosedSelection | undefined;
   readonly #rowsNarrowed: RowsNarrowed | undefined;
-  readonly #rows: Blobs;
+  readonly #rows: Query;
   readonly #tables = new Map<Link<unknown>, FilledTable>();
   readonly #tablesFilledOfMembers = new Map<string, TableFilledOfMembers>();
   readonly #namedRows = new Map<Link<unknown>, NamedRows>();
@@ -59,16 +59,16 @@ export class Statement {
 
   constructor(
     store: SqliteStore,
-    rows: Blobs,
+    rows: Query,
     revisions: RevisionRange,
     functions: FunctionTable,
-    closedCollectionKeptOf: (rows: Blobs) => ClosedCollection | undefined,
+    closedSelectionKeptOf: (rows: Query) => ClosedSelection | undefined,
     rowsNarrowed?: RowsNarrowed,
   ) {
     this.store = store;
     this.revisions = revisions;
     this.functions = functions;
-    this.#closedCollectionKeptOf = closedCollectionKeptOf;
+    this.#closedSelectionKeptOf = closedSelectionKeptOf;
     this.#rowsNarrowed = rowsNarrowed;
     this.#rows = rows;
     this.nameRows(rows);
@@ -82,11 +82,11 @@ export class Statement {
     return this.#tablesFilledOfMembers.values();
   }
 
-  get rowsDependenciesFirst(): Blobs[] {
+  get rowsDependenciesFirst(): Query[] {
     return [...this.#namedRows.values()].map(({ rows }) => rows);
   }
 
-  sqlReading(columns: Sql, rows: Blobs = this.#rows): Sql {
+  sqlReading(columns: Sql, rows: Query = this.#rows): Sql {
     const nameOfRows = this.nameRows(rows);
     return sql`WITH ${this.#sqlDefiningRows()} SELECT ${columns} FROM ${nameOfRows}`;
   }
@@ -95,19 +95,19 @@ export class Statement {
    * why: rows that no table keeps are put in one of their own and not named in the statement that reads them all,
    * since SQLite copies what is named into each place that reads it, and refuses too many copies.
    */
-  putAsideClosedCollectionOf<C extends Blobs>(
+  putAsideClosedSelectionOf<C extends Query>(
     rows: C,
     sqlRows: Sql = this.sqlReading(sql`*`, rows),
-  ): ClosedCollectionPutAside<C> {
+  ): ClosedSelectionPutAside<C> {
     const tables: { readonly name: Sql; readonly sqlRows: Sql }[] = [];
     const putAside = (sqlRowsRead: Sql): Sql => {
-      const name = sql`temp.${quoted(`_closedCollection${tables.length}`)}`;
+      const name = sql`temp.${quoted(`_closedSelection${tables.length}`)}`;
       tables.push({ name, sqlRows: sqlRowsRead });
       return sql`SELECT * FROM ${name}`;
     };
-    const sqlRowsPutAside = (collection: Blobs): Sql => putAside(this.sqlReading(sql`*`, collection));
+    const sqlRowsPutAside = (query: Query): Sql => putAside(this.sqlReading(sql`*`, query));
     return {
-      closedCollection: this.#closedCollectionOf(rows, putAside(sqlRows), sqlRowsPutAside),
+      closedSelection: this.#closedSelectionOf(rows, putAside(sqlRows), sqlRowsPutAside),
       sqlCreatingTables: tables.map(({ name, sqlRows }) => sql`CREATE TABLE ${name} AS ${sqlRows}`),
       sqlDroppingTables: tables.map(({ name }) => sql`DROP TABLE ${name}`),
     };
@@ -122,35 +122,35 @@ export class Statement {
    * why: a table is filled of each blob that the store holds. A collection may have members that the store does
    * not hold, and what is given of those is kept as the collection is read.
    */
-  nameTableGivenOf(table: MembersGivenTable, collection: Blobs): Sql {
-    if (isHeld(collection)) return this.nameTable(table);
-    // why: the rows of the collection are named first, so the tables that they read come before this one.
-    this.nameRows(collection);
-    const key = JSON.stringify([table.definition, collection.query.object.link]);
-    this.#tablesFilledOfMembers.set(key, { table, collection });
+  nameTableGivenOf(table: MembersGivenTable, query: Query): Sql {
+    if (isHeld(query)) return this.nameTable(table);
+    // why: the rows of the query are named first, so the tables that they read come before this one.
+    this.nameRows(query);
+    const key = JSON.stringify([table.definition, query.node.object.link]);
+    this.#tablesFilledOfMembers.set(key, { table, query });
     return table.name;
   }
 
-  nameRows(rows: Blobs): Sql {
+  nameRows(rows: Query): Sql {
     return this.#namedRowsOf(rows).name;
   }
 
-  closedCollectionOf(rows: Blobs): ClosedCollection {
-    const sqlRowsNamed = (collection: Blobs): Sql => sql`SELECT * FROM ${this.nameRows(collection)}`;
-    return this.#closedCollectionOf(rows, sqlRowsNamed(rows), sqlRowsNamed);
+  closedSelectionOf(rows: Query): ClosedSelection {
+    const sqlRowsNamed = (query: Query): Sql => sql`SELECT * FROM ${this.nameRows(query)}`;
+    return this.#closedSelectionOf(rows, sqlRowsNamed(rows), sqlRowsNamed);
   }
 
-  #namedRowsOf(rows: Blobs): NamedRows {
-    const { link } = rows.query.object;
+  #namedRowsOf(rows: Query): NamedRows {
+    const { link } = rows.node.object;
     const existingRows = this.#namedRows.get(link);
     if (existingRows !== undefined) return existingRows;
-    const closedCollectionKept = this.#closedCollectionKeptOf(rows);
-    const sqlAllRows = closedCollectionKept?.rows ?? sqlRowsOf(rows, this);
+    const closedSelectionKept = this.#closedSelectionKeptOf(rows);
+    const sqlAllRows = closedSelectionKept?.rows ?? sqlRowsOf(rows, this);
     const definition =
-      this.#rowsNarrowed?.rows.query.object.link === link
+      this.#rowsNarrowed?.rows.node.object.link === link
         ? sql`SELECT * FROM (${sqlAllRows}) WHERE ${this.#rowsNarrowed.condition}`
         : sqlAllRows;
-    const namedRows = { rows, name: quoted(`_rows${this.#namedRows.size}`), definition, closedCollectionKept };
+    const namedRows = { rows, name: quoted(`_rows${this.#namedRows.size}`), definition, closedSelectionKept };
     this.#namedRows.set(link, namedRows);
     return namedRows;
   }
@@ -160,25 +160,25 @@ export class Statement {
     return joined(definitions, ", ");
   }
 
-  #closedCollectionOf<C extends Blobs>(
+  #closedSelectionOf<C extends Query>(
     rows: C,
     sqlRows: Sql,
-    sqlRowsGivenBy: (collection: Blobs) => Sql,
-  ): ClosedCollection<C> {
-    const closedCollectionKeptOf = (collection: Blobs) => this.#namedRowsOf(collection).closedCollectionKept;
-    const { rowsReached, blobsKept } = followLinks(rows, closedCollectionKeptOf);
+    sqlRowsGivenBy: (query: Query) => Sql,
+  ): ClosedSelection<C> {
+    const closedSelectionKeptOf = (query: Query) => this.#namedRowsOf(query).closedSelectionKept;
+    const { rowsReached, blobsKept } = followLinks(rows, closedSelectionKeptOf);
     const blobsReached = rowsReached.map((each) =>
-      sqlBlobsOf(each.rowSchema, closedCollectionKeptOf(each)?.rows ?? sqlRowsGivenBy(each)),
+      sqlBlobsOf(each.rowSchema, closedSelectionKeptOf(each)?.rows ?? sqlRowsGivenBy(each)),
     );
-    return new ClosedCollection(rows, this.store.blobsAtRevision(this.revisions.upTo), sqlRows, [
+    return new ClosedSelection(rows, this.store.blobsAtRevision(this.revisions.upTo), sqlRows, [
       ...blobsReached,
       ...blobsKept,
     ]);
   }
 
   /** why: named of the grouping alone and not of where it is read, so rows are written once wherever they are read. */
-  keyColumnOf({ query }: Grouping): Sql {
-    const { link } = query.object;
+  keyColumnOf({ node }: Grouping): Sql {
+    const { link } = node.object;
     const column = this.#keyColumns.get(link) ?? verbatim(`group${this.#keyColumns.size}`);
     this.#keyColumns.set(link, column);
     return column;
@@ -193,56 +193,56 @@ export class Statement {
   }
 }
 
-function sqlRowsOf(collection: Blobs, statement: Statement): Sql {
-  switch (collectionKeptByStore(collection)) {
+function sqlRowsOf(query: Query, statement: Statement): Sql {
+  switch (queryKeptByStore(query)) {
     case "heldBlobs":
       return sqlHeldBlobs(statement);
     case "committedBlobs":
       return sqlCommittedBlobs(statement);
   }
-  const { query } = collection;
-  switch (query.of) {
+  const { node } = query;
+  switch (node.of) {
     case "input":
-      return sqlInput(collection, statement);
+      return sqlInput(query, statement);
     case "membersOf":
-      return sqlMembersOf(query, collection, statement);
+      return sqlMembersOf(node, query, statement);
     case "rowsOfFunction":
-      return sqlRowsOfFunction(query, collection, statement);
+      return sqlRowsOfFunction(node, query, statement);
     case "linkRows":
-      return sqlLinked(collection, sqlLinkRows(query, statement));
+      return sqlLinked(query, sqlLinkRows(node, statement));
     case "membersLinkedAt":
-      return sqlMembersLinkedAt(query, collection, statement);
+      return sqlMembersLinkedAt(node, query, statement);
     case "rowsUnion":
       return sqlRowsPutTogether(
+        node,
         query,
-        collection,
-        query.rows.map((rows) => statement.nameRows(rows)),
+        node.rows.map((rows) => statement.nameRows(rows)),
         statement,
       );
     case "rowsOfEachGroup":
-      return sqlRowsPutTogether(query, collection, [statement.nameRows(query.membersGiven)], statement);
+      return sqlRowsPutTogether(node, query, [statement.nameRows(node.membersGiven)], statement);
     case "rowsTaking":
-      return sqlLinked(collection, sqlRowsTaken(query, statement));
+      return sqlLinked(query, sqlRowsTaken(node, statement));
     case "rowsJoinedAt":
-      return sqlLinked(collection, sqlRowsJoined(query, statement));
+      return sqlLinked(query, sqlRowsJoined(node, statement));
     case "rowsJoinedAtLinksOf":
     case "rowsJoinedAtClosureOf":
-      return sqlLinked(collection, sqlRowsReached(query, statement));
+      return sqlLinked(query, sqlRowsReached(node, statement));
     case "rowsJoinedWhere":
     case "rowsLeftJoinedWhere":
-      return sqlLinked(collection, sqlRowsJoinedBySame(query, statement));
+      return sqlLinked(query, sqlRowsJoinedBySame(node, statement));
     case "rowsOrderedBy":
-      return sqlLinked(collection, sqlRowsOrdered(query, statement));
+      return sqlLinked(query, sqlRowsOrdered(node, statement));
     case "rowsUnnestedAt":
-      return sqlLinked(collection, sqlRowsUnnested(query, statement));
+      return sqlLinked(query, sqlRowsUnnested(node, statement));
     case "rowsOfGroup":
-      return sqlRowsOfGroup(query, statement);
+      return sqlRowsOfGroup(node, statement);
     case "rowsWhere":
     case "rowsWithin":
     case "rowsAtMost":
     case "rowsLacking":
-      return sqlRowsKept(query, statement);
+      return sqlRowsKept(node, statement);
     case "closureOf":
-      return sqlClosureOf(query, statement);
+      return sqlClosureOf(node, statement);
   }
 }

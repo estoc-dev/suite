@@ -2,7 +2,7 @@ import type { signatureSchema, signedIdentitySchema } from "@estoc/identity";
 import { mailboxSchema } from "@estoc/mailbox";
 import type { DataObject } from "@estoc/object";
 import { signaturesHonoredAsOfArrivalAmong, verifiedSignaturesOf } from "@estoc/people";
-import { type Blobs, heldBlobs, type Rows } from "@estoc/query";
+import { heldBlobs, type Query, type RowQuery } from "@estoc/query";
 import { link, schema, string, unixMilliseconds } from "@estoc/schema";
 import { cardSchema } from "./card.ts";
 
@@ -21,7 +21,7 @@ const honoredCardSchema = schema("Honored Card", {
  * - why: a Card that another store made may link to anything under `mailbox`, so the cards are those
  *   that are joined to a Mailbox there, which leaves out a Card that links to something else.
  */
-export function honoredCardsAmong(blobs: Blobs): Rows<typeof honoredCardSchema> {
+export function honoredCardsAmong(blobs: Query): RowQuery<typeof honoredCardSchema> {
   const honoredCards = signaturesHonoredAsOfArrivalAmong(verifiedSignaturesOf(cardSchema, blobs))
     .rowsJoinedAt("object", heldBlobs.rowsOf(cardSchema))
     .rowsTaking(honoredCardSchema, (taking) => [

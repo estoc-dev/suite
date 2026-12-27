@@ -11,12 +11,12 @@ import {
   TaggedObject,
 } from "@estoc/object";
 import {
-  type Blobs,
   committedBlobOf,
   committedBlobSchema,
   committedBlobs,
   type MemberFunction,
   type NamedFunction,
+  type Query,
 } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
@@ -67,7 +67,7 @@ function valuesOf(rowSchema: SchemaObject | undefined, member: TaggedObject): Sq
   );
 }
 
-const committedBlobsDefinition = committedBlobs.query.object.link;
+const committedBlobsDefinition = committedBlobs.node.object.link;
 
 const committedBlobsName = tableUnder(committedBlobsDefinition);
 
@@ -123,7 +123,7 @@ function tableOfMembersGivenOfEachBlob(
   };
 }
 
-export const tableOfMembersGiven = (memberFunction: MemberFunction, membersGiven: Blobs): MembersGivenTable =>
+export const tableOfMembersGiven = (memberFunction: MemberFunction, membersGiven: Query): MembersGivenTable =>
   tableOfMembersGivenOfEachBlob(memberFunction.object.link, rowSchemaOf(membersGiven), (blob) =>
     memberFunction.membersGivenOf(blob),
   );

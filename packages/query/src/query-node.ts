@@ -14,7 +14,7 @@ import type { LinkRows, RowsOfFunction } from "./rows-of-collection.ts";
 import type { MembersLinkedAt, RowsTaking } from "./taken-fields.ts";
 import type { RowsUnnestedAt } from "./unnesting.ts";
 
-export type CollectionQuery =
+export type QueryNode =
   | Input
   | ClosureOf
   | MembersOf

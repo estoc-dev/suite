@@ -1,5 +1,5 @@
 import { type Blob, decodeBlob, ExtendedScope, type Link, Reference } from "@estoc/object";
-import type { Blobs, FunctionTable } from "@estoc/query";
+import type { FunctionTable, Query } from "@estoc/query";
 import type { Snapshot, SqliteStore } from "@estoc/store";
 import {
   attachDerivedDatabase,
@@ -13,13 +13,13 @@ import {
   type SqliteValue,
   sql,
 } from "@estoc/store/sqlite";
-import { type ClosedCollection, collectSchemas } from "./closed-collection.ts";
-import { requireReadOfTables } from "./collection-query.ts";
+import { type ClosedSelection, collectSchemas } from "./closed-selection.ts";
 import type { FilledTable } from "./filled-tables.ts";
 import { defineListOrderOn } from "./list-order.ts";
 import { sqlMembersAndMissingBlobs } from "./missing-blobs.ts";
 import { type NodeTable, type StatementReading, tableOf } from "./node-tables.ts";
 import { defineObjectFunctionsOn } from "./object-functions.ts";
+import { requireReadOfTables } from "./query-node.ts";
 import { type RevisionRange, type RowsNarrowed, Statement } from "./statement.ts";
 
 export interface MembersRead {
@@ -45,11 +45,11 @@ function* sqlStartingByWriting(statements: Iterable<Sql>): Iterable<Sql> {
 }
 
 /**
- * why: a collection that still reads a group has no table of its own, as its rows are told beside the key of the
+ * why: a query that still reads a group has no table of its own, as its rows are told beside the key of the
  * group, under a name that each statement gives.
  */
-const nodeTableOf = (rows: Blobs): NodeTable | undefined =>
-  rows.query.groupsRead.length === 0 ? tableOf(rows) : undefined;
+const nodeTableOf = (rows: Query): NodeTable | undefined =>
+  rows.node.groupsRead.length === 0 ? tableOf(rows) : undefined;
 
 export class TablesBackend {
   readonly #store: SqliteStore;
@@ -69,13 +69,13 @@ export class TablesBackend {
     ]);
   }
 
-  async membersOf(collection: Blobs, snapshot: Snapshot): Promise<MembersRead> {
-    requireReadOfTables(collection);
-    await this.#fillTablesReadBy(collection, snapshot);
-    return this.#membersOfTablesFilled(collection, snapshot);
+  async membersOf(query: Query, snapshot: Snapshot): Promise<MembersRead> {
+    requireReadOfTables(query);
+    await this.#fillTablesReadBy(query, snapshot);
+    return this.#membersOfTablesFilled(query, snapshot);
   }
 
-  async rowCountOf(rows: Blobs, snapshot: Snapshot): Promise<number> {
+  async rowCountOf(rows: Query, snapshot: Snapshot): Promise<number> {
     requireReadOfTables(rows);
     await this.#fillTablesReadBy(rows, snapshot);
     const [countRow] = this.#read(rows, snapshot.revision, (statement) => [
@@ -88,11 +88,11 @@ export class TablesBackend {
    * why: a function is run outside of a statement, so what it gives of members that the store does not hold is
    * kept before the statement that reads it, of the members read at the same snapshot.
    */
-  async #fillTablesReadBy(rows: Blobs, snapshot: Snapshot): Promise<void> {
+  async #fillTablesReadBy(rows: Query, snapshot: Snapshot): Promise<void> {
     const statement = this.#statementReadingNoTable(rows, snapshot.revision);
     for (const table of statement.tables) await this.#fill(table, snapshot);
-    for (const { table, collection } of statement.tablesFilledOfMembers) {
-      const { members } = await this.#membersOfTablesFilled(collection, snapshot);
+    for (const { table, query } of statement.tablesFilledOfMembers) {
+      const { members } = await this.#membersOfTablesFilled(query, snapshot);
       const sqlKeepingEach: Sql[][] = [];
       // why: run on each member at every read, as the table tells what was given of a member, and not whether
       // the function was run on one that it gave nothing of.
@@ -101,22 +101,22 @@ export class TablesBackend {
     }
   }
 
-  /** must: fill the tables that `collection` reads before this. */
-  async #membersOfTablesFilled(collection: Blobs, snapshot: Snapshot): Promise<MembersRead> {
-    const blobsRead = this.#read(collection, snapshot.revision, (statement) =>
-      this.#sqlReadingClosedCollection(statement, collection),
+  /** must: fill the tables that `query` reads before this. */
+  async #membersOfTablesFilled(query: Query, snapshot: Snapshot): Promise<MembersRead> {
+    const blobsRead = this.#read(query, snapshot.revision, (statement) =>
+      this.#sqlReadingClosedSelection(statement, query),
     );
     const links = blobsRead.filter(({ isMember }) => isMember === 1).map(({ link }) => readLink(link));
     const blobsBesideSnapshot = blobsRead.filter(({ isMember }) => isMember === 0).map(readBlobKept);
-    const scope = new ExtendedScope(snapshot, [...collectSchemas(collection), ...blobsBesideSnapshot]);
+    const scope = new ExtendedScope(snapshot, [...collectSchemas(query), ...blobsBesideSnapshot]);
     const members: Blob[] = [];
-    // why: a collection that reads a group tells a member once beside the key of each group that gives it.
+    // why: a query that reads a group tells a member once beside the key of each group that gives it.
     for (const link of new Set(links)) members.push(await new Reference(link, scope).read());
     return { members, blobsBesideSnapshot };
   }
 
   #read(
-    rows: Blobs,
+    rows: Query,
     revision: number,
     sqlReadingBy: (statement: Statement) => Iterable<Sql>,
   ): Record<string, SqliteValue>[] {
@@ -124,7 +124,7 @@ export class TablesBackend {
     return this.#runInTransaction(this.#sqlReading(rowsDependenciesFirst, rows, revision, sqlReadingBy));
   }
 
-  #statementReadingNoTable(rows: Blobs, revision: number): Statement {
+  #statementReadingNoTable(rows: Query, revision: number): Statement {
     return new Statement(this.#store, rows, { after: 0, upTo: revision }, this.#functions, () => undefined);
   }
 
@@ -150,8 +150,8 @@ export class TablesBackend {
 
   /** why: read in the transaction that updates the tables, so no other connection takes one past the revision between. */
   *#sqlReading(
-    dependenciesFirst: readonly Blobs[],
-    rows: Blobs,
+    dependenciesFirst: readonly Query[],
+    rows: Query,
     revision: number,
     sqlReadingBy: (statement: Statement) => Iterable<Sql>,
   ): Iterable<Sql> {
@@ -159,15 +159,15 @@ export class TablesBackend {
     yield* sqlReadingBy(this.#statementReadingTables(rows, { after: 0, upTo: revision }));
   }
 
-  *#sqlReadingClosedCollection(statement: Statement, collection: Blobs): Iterable<Sql> {
-    const { closedCollection, sqlCreatingTables, sqlDroppingTables } = statement.putAsideClosedCollectionOf(collection);
+  *#sqlReadingClosedSelection(statement: Statement, query: Query): Iterable<Sql> {
+    const { closedSelection, sqlCreatingTables, sqlDroppingTables } = statement.putAsideClosedSelectionOf(query);
     yield* sqlCreatingTables;
-    yield sqlMembersAndMissingBlobs(closedCollection);
+    yield sqlMembersAndMissingBlobs(closedSelection);
     // why: run here and not yielded, as `runInTransactionOn` gives back the rows of the last statement yielded to it.
     for (const sqlDropping of sqlDroppingTables) this.#run(sqlDropping);
   }
 
-  *#sqlUpdatingTableOf(rows: Blobs, revision: number): Iterable<Sql> {
+  *#sqlUpdatingTableOf(rows: Query, revision: number): Iterable<Sql> {
     const table = nodeTableOf(rows);
     if (table === undefined) return;
     const filledRevision = this.#revisionFilledOf(table.definition);
@@ -180,16 +180,16 @@ export class TablesBackend {
     yield sqlNotingFilled(table.definition, revision);
   }
 
-  #statementReadingTables(rows: Blobs, revisions: RevisionRange, rowsNarrowed?: RowsNarrowed): Statement {
-    const closedCollectionKeptOf = (each: Blobs) => this.#closedCollectionKeptOf(each, revisions);
-    return new Statement(this.#store, rows, revisions, this.#functions, closedCollectionKeptOf, rowsNarrowed);
+  #statementReadingTables(rows: Query, revisions: RevisionRange, rowsNarrowed?: RowsNarrowed): Statement {
+    const closedSelectionKeptOf = (each: Query) => this.#closedSelectionKeptOf(each, revisions);
+    return new Statement(this.#store, rows, revisions, this.#functions, closedSelectionKeptOf, rowsNarrowed);
   }
 
-  #closedCollectionKeptOf(rows: Blobs, revisions: RevisionRange): ClosedCollection | undefined {
+  #closedSelectionKeptOf(rows: Query, revisions: RevisionRange): ClosedSelection | undefined {
     const table = nodeTableOf(rows);
     if (table === undefined) return undefined;
     const filledRevision = this.#revisionFilledOf(table.definition);
-    return filledRevision === undefined ? undefined : table.closedCollectionIn(revisions, filledRevision, this.#store);
+    return filledRevision === undefined ? undefined : table.closedSelectionIn(revisions, filledRevision, this.#store);
   }
 
   #revisionFilledOf(definition: Link<unknown>): number | undefined {

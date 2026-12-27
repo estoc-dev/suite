@@ -1,5 +1,4 @@
 import type { Link, SchemaObject } from "@estoc/object";
-import { type Blobs, type ClassOf, collectionLike, Rows, requireRows } from "./collection.ts";
 import { type Grouping, RowsOfEachGroup, RowsOfGroup, rowsGroupedApartFrom } from "./groups.ts";
 import { closureOf, requireTypeFitting } from "./input.ts";
 import {
@@ -9,8 +8,9 @@ import {
   rowsJoinedWhere,
   rowsLeftJoinedWhere,
 } from "./joins.ts";
-import { collectionPutTogether, RowsWhere, rowsAtMost, rowsKeptBy, rowsLacking, rowsWithin } from "./kept-rows.ts";
+import { RowsWhere, rowsAtMost, rowsKeptBy, rowsLacking, rowsWithin, uniteQueries } from "./kept-rows.ts";
 import { orderedRowSchema, RowsOrderedBy } from "./ordering.ts";
+import { type ClassOf, type Query, queryLike, RowQuery, requireRowQuery } from "./queries.ts";
 import { linkRows, RowsOfFunction } from "./rows-of-collection.ts";
 import { membersLinkedAt, RowsTaking } from "./taken-fields.ts";
 import { RowsUnnestedAt, unnestedRowSchema } from "./unnesting.ts";
@@ -20,82 +20,78 @@ type GroupingsBound = ReadonlyMap<Link<unknown>, Grouping>;
 /**
  * - why: the rows of a group are read of the grouping bound only within what is given of each group of it, which
  *   is where that grouping is bound. Elsewhere they stay as they are, as what gives the rows of each group there
- *   is declared outside the collection bound, and reads the input that is left.
+ *   is declared outside the query bound, and reads the input that is left.
  * - why: a grouping bound is kept apart from each other grouping that a group is read of within what is given of
- *   each of its groups, by the collection or by `input`. Those were told apart by their links, and bound they
+ *   each of its groups, by the query or by `input`. Those were told apart by their links, and bound they
  *   may be of the same rows, where the rows of a group told by one link would all be read of the inner grouping.
  */
-function bindCollection(collection: Blobs, input: Blobs, groupingsBound: GroupingsBound): Blobs {
-  const bind = (each: Blobs): Blobs => bindCollection(each, input, groupingsBound);
-  const bindRows = (rows: Rows<SchemaObject>): Rows<SchemaObject> => {
+function bindQuery(query: Query, input: Query, groupingsBound: GroupingsBound): Query {
+  const bind = (each: Query): Query => bindQuery(each, input, groupingsBound);
+  const bindRows = (rows: RowQuery<SchemaObject>): RowQuery<SchemaObject> => {
     const bound = bind(rows);
-    requireRows(bound);
+    requireRowQuery(bound);
     return bound;
   };
-  const { query } = collection;
-  switch (query.of) {
+  const { node } = query;
+  switch (node.of) {
     case "input":
-      requireTypeFitting(input, query.memberType);
+      requireTypeFitting(input, node.memberType);
       return input;
     case "closureOf":
-      return closureOf(bind(query.collection));
+      return closureOf(bind(node.collection));
     case "membersOf":
-      return query.memberFunction.membersOf(bind(query.collection));
+      return node.memberFunction.membersOf(bind(node.collection));
     case "rowsOfFunction":
-      return new Rows(new RowsOfFunction(bind(query.collection), query.name, query.rowSchema), query.rowSchema);
+      return new RowQuery(new RowsOfFunction(bind(node.collection), node.name, node.rowSchema), node.rowSchema);
     case "linkRows":
-      return linkRows(bind(query.collection));
+      return linkRows(bind(node.collection));
     case "membersLinkedAt":
-      return membersLinkedAt(bindRows(query.rows), query.field);
+      return membersLinkedAt(bindRows(node.rows), node.field);
     case "rowsUnion":
-      return collectionPutTogether(query.rows.map(bind));
+      return uniteQueries(node.rows.map(bind));
     case "rowsOfEachGroup": {
-      const { rows, field, object } = query.grouping.query;
+      const { rows, field, object } = node.grouping.node;
       const groupingsReadBeside = [
-        ...input.query.groupsRead,
-        ...query.membersGiven.query.groupsRead
-          .filter((read) => read.query.object.link !== object.link)
-          .map((read) => groupingsBound.get(read.query.object.link) ?? read),
+        ...input.node.groupsRead,
+        ...node.membersGiven.node.groupsRead
+          .filter((read) => read.node.object.link !== object.link)
+          .map((read) => groupingsBound.get(read.node.object.link) ?? read),
       ];
       const grouping = rowsGroupedApartFrom(bindRows(rows), field, groupingsReadBeside);
-      const membersGiven = bindCollection(
-        query.membersGiven,
-        input,
-        new Map([...groupingsBound, [object.link, grouping]]),
-      );
-      return collectionLike(membersGiven, new RowsOfEachGroup(grouping, membersGiven));
+      const membersGiven = bindQuery(node.membersGiven, input, new Map([...groupingsBound, [object.link, grouping]]));
+      return queryLike(membersGiven, new RowsOfEachGroup(grouping, membersGiven));
     }
     case "rowsOfGroup": {
-      const grouping = groupingsBound.get(query.grouping.query.object.link);
-      return grouping === undefined ? collection : rowsKeptBy(new RowsOfGroup(grouping));
+      const grouping = groupingsBound.get(node.grouping.node.object.link);
+      return grouping === undefined ? query : rowsKeptBy(new RowsOfGroup(grouping));
     }
     case "rowsTaking":
-      return new Rows(new RowsTaking(bindRows(query.rows), query.rowSchema, query.taken), query.rowSchema);
+      return new RowQuery(new RowsTaking(bindRows(node.rows), node.rowSchema, node.taken), node.rowSchema);
     case "rowsJoinedAt":
-      return rowsJoinedAt(bindRows(query.left), query.field, bind(query.right));
+      return rowsJoinedAt(bindRows(node.left), node.field, bind(node.right));
     case "rowsJoinedAtLinksOf":
-      return rowsJoinedAtLinksOf(bindRows(query.left), query.field);
+      return rowsJoinedAtLinksOf(bindRows(node.left), node.field);
     case "rowsJoinedAtClosureOf":
-      return rowsJoinedAtClosureOf(bindRows(query.left), query.field);
+      return rowsJoinedAtClosureOf(bindRows(node.left), node.field);
     case "rowsJoinedWhere":
-      return rowsJoinedWhere(bindRows(query.left), bindRows(query.right), query.same);
+      return rowsJoinedWhere(bindRows(node.left), bindRows(node.right), node.same);
     case "rowsLeftJoinedWhere":
-      return rowsLeftJoinedWhere(bindRows(query.left), bindRows(query.right), query.same);
+      return rowsLeftJoinedWhere(bindRows(node.left), bindRows(node.right), node.same);
     case "rowsOrderedBy":
-      return new Rows(new RowsOrderedBy(bindRows(query.rows), query.by), orderedRowSchema());
+      return new RowQuery(new RowsOrderedBy(bindRows(node.rows), node.by), orderedRowSchema());
     case "rowsUnnestedAt":
-      return new Rows(new RowsUnnestedAt(bindRows(query.rows), query.field), unnestedRowSchema());
+      return new RowQuery(new RowsUnnestedAt(bindRows(node.rows), node.field), unnestedRowSchema());
     case "rowsWhere":
-      return rowsKeptBy(new RowsWhere(bindRows(query.rows), query.field, query.value));
+      return rowsKeptBy(new RowsWhere(bindRows(node.rows), node.field, node.value));
     case "rowsWithin":
-      return rowsWithin(bindRows(query.rows), query.field, query.start, query.end);
+      return rowsWithin(bindRows(node.rows), node.field, node.start, node.end);
     case "rowsAtMost":
-      return rowsAtMost(bindRows(query.rows), query.field, query.boundField);
+      return rowsAtMost(bindRows(node.rows), node.field, node.boundField);
     case "rowsLacking":
-      return rowsLacking(bindRows(query.rows), query.field);
+      return rowsLacking(bindRows(node.rows), node.field);
   }
 }
 
-export const collectionBoundTo = <C extends Blobs>(collection: C, input: Blobs): ClassOf<C> =>
-  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the collection is declared as it was, of members that fit each type it reads its input as, so it is of its class or a narrower one.
-  bindCollection(collection, input, new Map()) as ClassOf<C>;
+export const queryBoundTo = <C extends Query>(query: C, input: Query): ClassOf<C> =>
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the query is declared as it was, of members that fit each type it reads its input as, so it is of its class or a narrower one.
+  bindQuery(query, input, new Map()) as ClassOf<C>;

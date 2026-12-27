@@ -7,7 +7,7 @@ import {
   type signedIdentitySchema,
 } from "@estoc/identity";
 import { type DataObject, encodeObject, Reference } from "@estoc/object";
-import { ascending, heldBlobs, type Queryable, QueryableSnapshot, type Rows } from "@estoc/query";
+import { ascending, heldBlobs, type Queryable, QueryableSnapshot, type RowQuery } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { wrappedStoreOf } from "../../record/test/stores.ts";
@@ -38,7 +38,7 @@ const signedNoteSchema = schema("Signed Note", {
   text: string(),
 });
 
-const signedNotesAmong = (verifiedSignatures: Rows<typeof verifiedSignatureSchema>) =>
+const signedNotesAmong = (verifiedSignatures: RowQuery<typeof verifiedSignatureSchema>) =>
   verifiedSignatures
     .rowsJoinedAt("object", heldBlobs.rowsOf(noteSchema))
     .rowsTaking(signedNoteSchema, (taking) => [
@@ -60,16 +60,16 @@ async function write(queryable: Queryable, ...held: readonly (Signature | Signed
   await wrappedStoreOf(queryable.store).commit({ roots: held.map(({ object }) => object) });
 }
 
-async function rowsOfSource(source: QueryableSnapshot, rows: Rows<SchemaWithVerifiedSignature>) {
+async function rowsOfSource(source: QueryableSnapshot, rows: RowQuery<SchemaWithVerifiedSignature>) {
   const read: VerifiedSignatureData[] = [];
   for (const { data } of await source.rowsInOrderOf(rows.orderedBy(ascending("signature")))) read.push(data);
   return read;
 }
 
-const rowsIn = async (queryable: Queryable, rows: Rows<SchemaWithVerifiedSignature> = honoredSignatures) =>
+const rowsIn = async (queryable: Queryable, rows: RowQuery<SchemaWithVerifiedSignature> = honoredSignatures) =>
   rowsOfSource(new QueryableSnapshot(queryable, await queryable.store.snapshot()), rows);
 
-const signaturesIn = async (queryable: Queryable, rows?: Rows<SchemaWithVerifiedSignature>) =>
+const signaturesIn = async (queryable: Queryable, rows?: RowQuery<SchemaWithVerifiedSignature>) =>
   (await rowsIn(queryable, rows)).map(({ signature }) => signature.link);
 
 describe("the honored signatures among verified ones", () => {

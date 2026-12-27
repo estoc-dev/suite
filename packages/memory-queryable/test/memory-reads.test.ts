@@ -206,6 +206,31 @@ describe("a member read of a scope that holds more than its closure", () => {
   });
 });
 
+describe("the members that one read of a query gives", () => {
+  const input = [far, near, apart];
+
+  it("are objects of one scope where the query reads its input as objects", async () => {
+    const members = await readMembers(input, inputOf(objectType));
+    expect(members).toHaveLength(3);
+    expect(new Set(members.map(({ scope }) => scope)).size).toBe(1);
+  });
+
+  it("are each given by the scope of every other, also where the query makes them of its input", async () => {
+    for (const query of [
+      anyBlobs,
+      anyBlobs.linkRows(),
+      anyBlobs.linkRows().rowsOfFunction(linkedOfLinkRow),
+      pointers.orderedBy(ascending("to")),
+      pointers.rowsJoinedAtClosureOf("to"),
+    ]) {
+      const members = (await readMembers(input, query, functions)).filter((member) => member instanceof TaggedObject);
+      expect(members.length).toBeGreaterThan(1);
+      for (const member of members)
+        for (const other of members) expect((await member.scope.get(other.link))?.link).toBe(other.link);
+    }
+  });
+});
+
 describe("the closure of members", () => {
   it("holds a member that is no object, and nothing where there is no member", async () => {
     expect(sortedLinksOf(await readMembers([plain], anyBlobs.closure()))).toEqual([plain.link]);

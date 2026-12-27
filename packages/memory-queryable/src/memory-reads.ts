@@ -11,7 +11,10 @@ import {
   type Link,
   LinkValue,
   memberOf,
+  readBlob,
+  readReachedBlobs,
   type SchemaObject,
+  Scope,
   TaggedObject,
 } from "@estoc/object";
 import {
@@ -64,7 +67,19 @@ export class MemoryReads implements InputReads {
     requireFunctionsHeld(query, this.#functions);
     const readRoots = async () => {
       const inputsRead = await readInputsOf(query, this.#input);
-      return this.#membersOf(query, new Map(inputsRead.map(({ input, members }) => [input.node.object.link, members])));
+      const membersSettled = new Map(inputsRead.map(({ input, members }) => [input.node.object.link, members]));
+      const members = await this.#membersOf(query, membersSettled);
+      // why: the blobs read, and not the input that they were read of, which may read them all again for each link.
+      const inputBlobs = await this.#input.readBlobs();
+      const inputScope = new Scope(async (link) => inputBlobs.get(link));
+      const scope = await inputScope.readExtended(await readBlobsBesideInput(members, inputBlobs));
+      // why: each member is read of the one scope, and not given with the scope it was made on, so the members of
+      // one read give one another and what each links to.
+      return new Collection(
+        await Array.fromAsync(members, async (member) =>
+          query.memberType.parseMember(await readBlob(member.link, scope)),
+        ),
+      );
     };
     return new Bound(query, { readRoots, readRootCount: async () => (await readRoots()).size });
   }
@@ -247,6 +262,17 @@ export class MemoryReads implements InputReads {
         return (await this.#rowsOf(node.rows, membersSettled)).filter((row) => valueAt(row, node.field) === undefined);
     }
   }
+}
+
+async function readBlobsBesideInput(members: Iterable<Blob>, inputBlobs: Collection<Blob>): Promise<Blob[]> {
+  const isOfInput = (link: Link<unknown>) => inputBlobs.get(link) !== undefined;
+  const blobsBesideInput: Blob[] = [];
+  for (const member of members) {
+    if (isOfInput(member.link)) continue;
+    const object = checkObject(member);
+    blobsBesideInput.push(...(object instanceof TaggedObject ? await readReachedBlobs(object, isOfInput) : [member]));
+  }
+  return blobsBesideInput;
 }
 
 function rowsHoldingSame(

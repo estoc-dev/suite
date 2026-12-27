@@ -1,5 +1,5 @@
-import { Collection } from "@estoc/collection";
-import { Closure, type DataObject, encodeObject, Reference } from "@estoc/object";
+import { type Closed, Collection } from "@estoc/collection";
+import { type Blob, Closure, type DataObject, encodeObject, Reference } from "@estoc/object";
 import type { Snapshot, Store } from "@estoc/store";
 import { committedRootSchema } from "./blob-rows.ts";
 import { Bound } from "./bound.ts";
@@ -7,7 +7,7 @@ import { committedRoots } from "./held-queries.ts";
 import { requireInputFitting } from "./input.ts";
 import { MemberReads } from "./member-reads.ts";
 import { FunctionTable } from "./named-function.ts";
-import type { Queryable, SnapshotReads } from "./queryable.ts";
+import type { InputReads, Queryable } from "./queryable.ts";
 
 async function readCommittedRoots(snapshot: Snapshot): Promise<Collection<DataObject<typeof committedRootSchema>>> {
   const rows: DataObject<typeof committedRootSchema>[] = [];
@@ -33,17 +33,16 @@ export class MemberQueryable implements Queryable {
     this.#functions = functions;
   }
 
-  readsAt(snapshot: Snapshot): SnapshotReads {
+  readsAt(snapshot: Snapshot): InputReads {
     if (!snapshot.isOf(this.store))
       throw new Error("the snapshot is of another store than the one this queryable reads");
     // why: the input is a closed collection of these rows, and not the snapshot, which gives for a link the blobs that
     // the store holds at its revision. The rows and their schema are made here, and the store may hold none of them.
-    const reads = new MemberReads(
+    const reads = this.readsOf(
       new Bound(committedRoots, {
         readRoots: () => readCommittedRoots(snapshot),
         readRootCount: async () => (await readCommittedRoots(snapshot)).size,
       }),
-      this.#functions,
     );
     return {
       bind: (query) => {
@@ -51,5 +50,9 @@ export class MemberQueryable implements Queryable {
         return reads.bind(query);
       },
     };
+  }
+
+  readsOf(input: Closed<Collection<Blob>>): InputReads {
+    return new MemberReads(input, this.#functions);
   }
 }

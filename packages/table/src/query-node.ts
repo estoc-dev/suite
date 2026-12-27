@@ -1,8 +1,7 @@
-import type { Link, SchemaObject } from "@estoc/object";
+import type { SchemaObject } from "@estoc/object";
 import {
-  committedRoots,
+  collectDefinitions,
   type Grouping,
-  type Input,
   isGrouping,
   isRowQuery,
   membersTold,
@@ -16,7 +15,6 @@ import {
   requireEachGroupGiven,
 } from "@estoc/query";
 import { holdsFields, rowsHeldBesideLinkAt } from "./columns.ts";
-import { queryKeptByStore } from "./kept-by-store.ts";
 
 const titleOf = (query: Query): string => (isRowQuery(query) ? query.rowSchema.title : membersTold(query));
 
@@ -109,19 +107,9 @@ function requireFieldsHeldOfRowsRead(dependency: Query | Grouping): void {
   for (const rows of rowsWhoseFieldsAreReadBy(dependency)) if (!holdsFields(rows)) throw refusalOfFieldsNotHeld(rows);
 }
 
-function requireRootsReadAsInput({ memberType }: Input, query: Query): void {
-  if (!committedRoots.node.memberType.fits(memberType))
-    throw new Error(
-      `the input is read as ${membersTold(query)} of a type that the roots of a store are not told to be of, so tables do not read it`,
-    );
-}
-
 function requireStatementOf(query: Query): void {
   const { node } = query;
   switch (node.of) {
-    case "input":
-      requireRootsReadAsInput(node, query);
-      break;
     case "rowsTaking":
       requireFieldsBesideLinksTaken(node, query);
       break;
@@ -138,17 +126,10 @@ function requireStatementOf(query: Query): void {
   }
 }
 
-function requireStatementOfEach(dependency: Query | Grouping, checked: Set<Link<unknown>>): void {
-  const { link } = dependency.node.object;
-  if (checked.has(link)) return;
-  checked.add(link);
-  if (queryKeptByStore(dependency) !== undefined) return;
-  requireFieldsHeldOfRowsRead(dependency);
-  if (!isGrouping(dependency)) requireStatementOf(dependency);
-  for (const each of dependency.node.dependencies) requireStatementOfEach(each, checked);
-}
-
 export function requireReadOfTables(query: Query): void {
   requireEachGroupGiven(query);
-  requireStatementOfEach(query, new Set());
+  for (const definition of collectDefinitions(query)) {
+    requireFieldsHeldOfRowsRead(definition);
+    if (!isGrouping(definition)) requireStatementOf(definition);
+  }
 }

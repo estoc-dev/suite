@@ -49,13 +49,13 @@ export const tableUnder = (definition: Link<unknown>): Sql => sql`tables.${quote
  * why: the column of a field is given no type, so that a number, a string and bytes are each kept as what they
  * are, and SQLite puts them in the order of their kind.
  */
-const columnsOf = (rowSchema: SchemaObject | undefined): Sql =>
+export const columnsOf = (rowSchema: SchemaObject | undefined): Sql =>
   joined(
     (rowSchema === undefined ? [] : fieldNamesOf(rowSchema)).map((fieldName) => sql`, ${columnOf(fieldName)}`),
     "",
   );
 
-function valuesOf(rowSchema: SchemaObject | undefined, member: TaggedObject): Sql {
+export function valuesOf(rowSchema: SchemaObject | undefined, member: TaggedObject): Sql {
   if (rowSchema === undefined) return joined([], "");
   const data = new DataObject(member, rowSchema).data;
   return joined(

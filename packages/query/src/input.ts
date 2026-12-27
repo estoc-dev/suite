@@ -1,7 +1,7 @@
 import { type Blob, type DataObject, encodeObject } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { CollectionNode } from "./collection-node.ts";
-import type { Grouping } from "./groups.ts";
+import { collectDefinitions } from "./definitions.ts";
 import { linkTo } from "./links.ts";
 import { blobType, type MemberType } from "./member-type.ts";
 import { Query, type QueryOf, queryOfType } from "./queries.ts";
@@ -59,18 +59,9 @@ class ClosureOf extends CollectionNode<typeof ClosureOf.schema> {
   }
 }
 
-/**
- * why: the rows of a group are given where the rows of each group are, of the input read there, so what reads
- * them elsewhere reads them of no input.
- */
-function typesReadOfInput(dependency: Query | Grouping): MemberType[] {
-  const { node } = dependency;
-  if (node.of === "input") return [node.memberType];
-  return node.of === "rowsOfGroup" ? [] : node.dependencies.flatMap(typesReadOfInput);
-}
-
 export function requireInputFitting(query: Query, input: Query): void {
-  if (!typesReadOfInput(query).every((typeRead) => input.node.memberType.fits(typeRead)))
+  const { memberType } = input.node;
+  if (!collectDefinitions(query).every(({ node }) => node.of !== "input" || memberType.fits(node.memberType)))
     throw new Error("a query is given an input of members that are not of a type it reads its input as");
 }
 

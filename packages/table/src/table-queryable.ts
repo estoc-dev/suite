@@ -1,9 +1,19 @@
-import { Collection } from "@estoc/collection";
-import { Bound, FunctionTable, type Queryable, requireFunctionsHeld, type SnapshotReads } from "@estoc/query";
+import { type Closed, Collection } from "@estoc/collection";
+import type { Blob } from "@estoc/object";
+import {
+  Bound,
+  committedRoots,
+  FunctionTable,
+  type InputReads,
+  type Query,
+  type Queryable,
+  requireFunctionsHeld,
+  requireInputFitting,
+} from "@estoc/query";
 import type { Snapshot, SqliteStore, Store } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
 import { requireReadOfTables } from "./query-node.ts";
-import { TablesBackend } from "./tables-backend.ts";
+import { type InputSource, TablesBackend } from "./tables-backend.ts";
 
 /**
  * - why: given its store and makes none, since a snapshot is of one store, and what else queries the same
@@ -30,21 +40,30 @@ export class TableQueryable implements Queryable {
     this.#backend = new TablesBackend(store, database, functions);
   }
 
-  readsAt(snapshot: Snapshot): SnapshotReads {
+  readsAt(snapshot: Snapshot): InputReads {
     if (!snapshot.isOf(this.store))
       throw new Error("the snapshot is of another store than the one this queryable reads");
     return {
       bind: (query) => {
-        requireReadOfTables(query);
-        requireFunctionsHeld(query, this.#functions);
-        return new Bound(query, {
-          readRoots: async () => {
-            const { members } = await this.#backend.membersOf(query, snapshot);
-            return new Collection(members.map((member) => query.memberType.parseMember(member)));
-          },
-          readRootCount: () => this.#backend.memberCountOf(query, snapshot),
-        });
+        requireInputFitting(query, committedRoots);
+        return this.#bind(query, () => this.#backend.sourceAt(snapshot, query));
       },
     };
+  }
+
+  readsOf(input: Closed<Collection<Blob>>): InputReads {
+    return { bind: (query) => this.#bind(query, () => this.#backend.sourceOf(input)) };
+  }
+
+  #bind<Q extends Query>(query: Q, readSource: () => Promise<InputSource>): Bound<Q> {
+    requireReadOfTables(query);
+    requireFunctionsHeld(query, this.#functions);
+    return new Bound(query, {
+      readRoots: async () => {
+        const { members } = await this.#backend.membersOf(query, await readSource());
+        return new Collection(members.map((member) => query.memberType.parseMember(member)));
+      },
+      readRootCount: async () => this.#backend.memberCountOf(query, await readSource()),
+    });
   }
 }

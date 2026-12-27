@@ -7,6 +7,7 @@ export {
   linkSchema,
 } from "./blob-rows.ts";
 export { Bound } from "./bound.ts";
+export { collectDefinitions } from "./definitions.ts";
 export type { Grouping, RowsGroupedBy, RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
 export { isGrouping, requireEachGroupGiven } from "./groups.ts";
 export {
@@ -16,7 +17,7 @@ export {
   heldObjects,
   roots,
 } from "./held-queries.ts";
-export { type ClosureOf, type Input, inputOf } from "./input.ts";
+export { type ClosureOf, type Input, inputOf, requireInputFitting } from "./input.ts";
 export {
   type JoinedRowSchema,
   joinedRowSchema,
@@ -80,7 +81,7 @@ export {
 } from "./queries.ts";
 export { readMemberType, readQuery } from "./query-at.ts";
 export type { QueryNode } from "./query-node.ts";
-export type { Queryable, SnapshotReads } from "./queryable.ts";
+export type { InputReads, Queryable } from "./queryable.ts";
 export { QueryableSnapshot } from "./queryable-snapshot.ts";
 export { fieldOf } from "./row-fields.ts";
 export type { LinkRows, RowsOfFunction } from "./rows-of-collection.ts";

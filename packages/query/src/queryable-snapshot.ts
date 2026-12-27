@@ -5,11 +5,11 @@ import { rowsInIndexOrder } from "./ordered-rows.ts";
 import type { OrderedRowSchema } from "./ordering.ts";
 import { membersTold, type Query, type RowQuery } from "./queries.ts";
 import { valuesAt } from "./query-at.ts";
-import type { Queryable, SnapshotReads } from "./queryable.ts";
+import type { InputReads, Queryable } from "./queryable.ts";
 
 export class QueryableSnapshot {
   readonly revision: number;
-  readonly #reads: SnapshotReads;
+  readonly #reads: InputReads;
 
   constructor(queryable: Queryable, snapshot: Snapshot) {
     this.#reads = queryable.readsAt(snapshot);

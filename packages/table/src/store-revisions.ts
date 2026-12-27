@@ -2,7 +2,7 @@ import { committedRoots, type Grouping, isRowQuery, type Query } from "@estoc/qu
 import type { SqliteStore } from "@estoc/store";
 import { type Sql, sql } from "@estoc/store/sqlite";
 import { columnOf } from "./columns.ts";
-import { committedBlobsTable } from "./filled-tables.ts";
+import { committedBlobsTable, linksOfObjectsTable } from "./filled-tables.ts";
 import { isHeld } from "./followed-links.ts";
 import { queryKeptByStore } from "./kept-by-store.ts";
 import { sqlLinked } from "./object-functions.ts";
@@ -40,6 +40,10 @@ export class StoreRevisions implements StatementInput {
   sqlMembersReadAs(query: Query): Sql {
     const rows = sqlLinked(this.rowsMade, this.#sqlCommittedRoots);
     return isRowQuery(query) ? rows : sql`SELECT ${columnOf()} FROM (${rows})`;
+  }
+
+  sqlLinksOfHeldIn(statement: Statement): Sql {
+    return statement.nameTable(linksOfObjectsTable);
   }
 
   membersKeptOf(dependency: Query | Grouping): MembersKept | undefined {

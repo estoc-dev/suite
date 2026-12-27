@@ -61,7 +61,7 @@ async function readTellingMissing(queryable: TableQueryable, rows: RowQuery<Sche
   const linksRead = new Set(linksOf(rowsRead));
   return {
     rowsRead,
-    missingLinks: linksOf(backendResult.value.blobsBesideSnapshot).filter((link) => !linksRead.has(link)),
+    missingLinks: linksOf(backendResult.value.blobsBesideInput).filter((link) => !linksRead.has(link)),
   };
 }
 

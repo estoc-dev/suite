@@ -1,13 +1,13 @@
 import type { Closed, Collection } from "@estoc/collection";
 import { Closure, type DataObject, type Link, type SchemaObject } from "@estoc/object";
-import { isRowQuery, MemberQueryable, type Query, type RowQuery } from "@estoc/query";
+import { committedRoots, isRowQuery, MemberQueryable, type Query, type RowQuery } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { TableQueryable } from "../src/index.ts";
 import { tableOf } from "../src/node-tables.ts";
 import { requireReadOfTables } from "../src/query-node.ts";
-import { commitRandomRoots, functions, randomOf, randomQuery } from "./random-queries.ts";
+import { commitRandomRoots, functions, queryOfMembers, randomOf, randomQuery } from "./random-queries.ts";
 import { noTable, rebuiltTableOfEach, updatedTableOfEachThatCan } from "./table-choices.ts";
 
 vi.mock(import("../src/node-tables.ts"), { spy: true });
@@ -92,4 +92,45 @@ describe("the rows that tables give of queries made at random", () => {
     });
     describeRowsOfRandomQueries();
   });
+});
+
+describe("the rows that tables give of queries made at random of a closed collection", () => {
+  it("are those read in memory of the rows that another query gives, and hold the same blobs", async () => {
+    let queriesRead = 0;
+    for (let seed = 0; seed < seedCount; seed += 1) {
+      const random = randomOf(seed);
+      const store = new Store(new BlobsBackend(memoryDatabase()));
+      await commitRandomRoots(random, store);
+      const inMemory = new MemberQueryable(store, functions);
+      const given = rowsDeclaredOf(randomQuery(random));
+      const input = inMemory.readsAt(await store.snapshot()).bind(given);
+      const rows = rowsDeclaredOf(randomQuery(random, (each) => queryOfMembers(each, given)));
+      const readInMemory = inMemory.readsOf(input).bind(rows);
+      if (!isReadOfTables(rows) || (await input.readRootCount()) > mostRowsRead) continue;
+      const rowCount = await readInMemory.readRootCount();
+      if (rowCount === 0 || rowCount > mostRowsRead) continue;
+      queriesRead += 1;
+      const readOfTables = new TableQueryable(store, memoryDatabase(), functions).readsOf(input).bind(rows);
+      expect(await readResultLinks(readOfTables), `of seed ${seed}`).toEqual(await readResultLinks(readInMemory));
+      expect(await readOfTables.readRootCount(), `of seed ${seed}`).toBe(rowCount);
+    }
+    expect(queriesRead).toBeGreaterThan(seedCount / 4);
+  }, 120_000);
+
+  it("are those read of a snapshot, where the collection is of the rows of its roots", async () => {
+    let queriesRead = 0;
+    for (let seed = 0; seed < seedCount; seed += 1) {
+      const random = randomOf(seed);
+      const store = new Store(new BlobsBackend(memoryDatabase()));
+      await commitRandomRoots(random, store);
+      const rows = rowsDeclaredOf(randomQuery(random));
+      const queryable = new TableQueryable(store, memoryDatabase(), functions);
+      const reads = queryable.readsAt(await store.snapshot());
+      if (!isReadOfTables(rows) || (await reads.bind(rows).readRootCount()) > mostRowsRead) continue;
+      queriesRead += 1;
+      const readOfRoots = queryable.readsOf(reads.bind(committedRoots)).bind(rows);
+      expect(await readResultLinks(readOfRoots), `of seed ${seed}`).toEqual(await readResultLinks(reads.bind(rows)));
+    }
+    expect(queriesRead).toBeGreaterThan(seedCount / 2);
+  }, 120_000);
 });

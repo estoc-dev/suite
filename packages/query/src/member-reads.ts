@@ -23,7 +23,7 @@ import { type MemberType, RowType } from "./member-type.ts";
 import { FunctionTable, requireFunctionsHeld } from "./named-function.ts";
 import { orderedRowSchema } from "./ordering.ts";
 import type { MemberOf, Query, RowQuery } from "./queries.ts";
-import type { SnapshotReads } from "./queryable.ts";
+import type { InputReads } from "./queryable.ts";
 import type { TakenField } from "./taken-fields.ts";
 import { unnestedRowSchema } from "./unnesting.ts";
 import { compareValues, holdSame } from "./value-order.ts";
@@ -43,7 +43,7 @@ const referenceTo = (row: Row): Reference<Row> => Reference.fromBlob(row);
  * - must: the caller keeps the input readable while a query is read, and for as long as links are followed from
  *   the members given, the collection given is split, or it is the input of another query.
  */
-export class MemberReads implements SnapshotReads {
+export class MemberReads implements InputReads {
   readonly #input: Closed<Collection<Blob>>;
   readonly #functions: FunctionTable;
 

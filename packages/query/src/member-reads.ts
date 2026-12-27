@@ -17,13 +17,14 @@ import {
 import { linkSchema } from "./blob-rows.ts";
 import { Bound } from "./bound.ts";
 import { refusalOfGroupRead, requireEachGroupGiven } from "./groups.ts";
+import { readInputsOf } from "./input.ts";
 import { joinedRowSchema, leftJoinedRowSchema } from "./joins.ts";
 import { linkTo } from "./links.ts";
 import { type MemberType, RowType } from "./member-type.ts";
 import { FunctionTable, requireFunctionsHeld } from "./named-function.ts";
 import { orderedRowSchema } from "./ordering.ts";
 import type { MemberOf, Query, RowQuery } from "./queries.ts";
-import type { SnapshotReads } from "./queryable.ts";
+import type { InputReads } from "./queryable.ts";
 import type { TakenField } from "./taken-fields.ts";
 import { unnestedRowSchema } from "./unnesting.ts";
 import { compareValues, holdSame } from "./value-order.ts";
@@ -31,7 +32,7 @@ import { compareValues, holdSame } from "./value-order.ts";
 type Row = DataObject<SchemaObject>;
 type FieldValue = DataOf<SchemaObject>[string];
 
-type RowsOfGroups = ReadonlyMap<Link<unknown>, Collection<Blob>>;
+type MembersSettled = ReadonlyMap<Link<unknown>, Collection<Blob>>;
 
 const valueAt = (row: Row, field: string): FieldValue | undefined => memberOf(row.data, field);
 
@@ -43,7 +44,7 @@ const referenceTo = (row: Row): Reference<Row> => Reference.fromBlob(row);
  * - must: the caller keeps the input readable while a query is read, and for as long as links are followed from
  *   the members given, the collection given is split, or it is the input of another query.
  */
-export class MemberReads implements SnapshotReads {
+export class MemberReads implements InputReads {
   readonly #input: Closed<Collection<Blob>>;
   readonly #functions: FunctionTable;
 
@@ -55,39 +56,45 @@ export class MemberReads implements SnapshotReads {
   bind<Q extends Query>(query: Q): Bound<Q> {
     requireEachGroupGiven(query);
     requireFunctionsHeld(query, this.#functions);
-    const readRoots = () => this.#membersOf(query, new Map());
+    const readRoots = async () => {
+      const inputsRead = await readInputsOf(query, this.#input);
+      return this.#membersOf(query, new Map(inputsRead.map(({ input, members }) => [input.node.object.link, members])));
+    };
     return new Bound(query, { readRoots, readRootCount: async () => (await readRoots()).size });
   }
 
-  async #membersOf<C extends Query>(query: C, rowsOfGroups: RowsOfGroups): Promise<Collection<MemberOf<C>>> {
-    const members = new Collection(await this.#membersGivenBy(query, rowsOfGroups));
+  async #membersOf<C extends Query>(query: C, membersSettled: MembersSettled): Promise<Collection<MemberOf<C>>> {
+    const members = new Collection(await this.#membersGivenBy(query, membersSettled));
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: the members that the node of a query gives are of the class of the query, which tells their type.
     return members as Collection<MemberOf<C>>;
   }
 
-  async #rowsOf(rows: RowQuery<SchemaObject>, rowsOfGroups: RowsOfGroups): Promise<Row[]> {
-    return [...(await this.#membersOf(rows, rowsOfGroups))];
+  async #rowsOf(rows: RowQuery<SchemaObject>, membersSettled: MembersSettled): Promise<Row[]> {
+    return [...(await this.#membersOf(rows, membersSettled))];
   }
 
-  async #membersGivenBy(query: Query, rowsOfGroups: RowsOfGroups): Promise<Iterable<Blob>> {
+  async #membersGivenBy(query: Query, membersSettled: MembersSettled): Promise<Iterable<Blob>> {
     const { node } = query;
     switch (node.of) {
-      case "input":
-        return Array.from(await this.#input.readRoots(), (member) => node.memberType.parseMember(member));
+      case "input": {
+        const members = membersSettled.get(node.object.link);
+        if (members === undefined) throw new Error("an input is read before the query that is declared of it");
+        return members;
+      }
       case "closureOf": {
-        const members = await readClosedCollection(await this.#membersOf(node.collection, rowsOfGroups));
+        const members = await readClosedCollection(await this.#membersOf(node.collection, membersSettled));
         return members.readBlobs();
       }
       case "membersOf": {
         const given: Blob[] = [];
-        for (const member of await this.#membersOf(node.collection, rowsOfGroups))
+        for (const member of await this.#membersOf(node.collection, membersSettled))
           given.push(...(await node.memberFunction.membersGivenOf(member)));
         return given;
       }
       case "rowsOfFunction": {
         const namedFunction = this.#functions.functionNamed(node.name, node.rowSchema);
         const given: Blob[] = [];
-        for (const member of await this.#membersOf(node.collection, rowsOfGroups)) {
+        for (const member of await this.#membersOf(node.collection, membersSettled)) {
           const object = checkObject(member);
           if (object instanceof TaggedObject)
             given.push(...(await namedFunction.rowsGivenOf(await Closure.readFrom(object))));
@@ -95,12 +102,12 @@ export class MemberReads implements SnapshotReads {
         return given;
       }
       case "linkRows":
-        return Array.from(await this.#membersOf(node.collection, rowsOfGroups), (member) =>
+        return Array.from(await this.#membersOf(node.collection, membersSettled), (member) =>
           encodeObject(linkSchema(), { link: linkTo(member) }),
         );
       case "membersLinkedAt": {
         const linked: Blob[] = [];
-        for (const row of await this.#rowsOf(node.rows, rowsOfGroups)) {
+        for (const row of await this.#rowsOf(node.rows, membersSettled)) {
           const reference = valueAt(row, node.field);
           if (reference instanceof Reference) linked.push(node.memberType.parseMember(await reference.read()));
         }
@@ -108,31 +115,31 @@ export class MemberReads implements SnapshotReads {
       }
       case "rowsUnion": {
         const united: Blob[] = [];
-        for (const rows of node.rows) united.push(...(await this.#membersOf(rows, rowsOfGroups)));
+        for (const rows of node.rows) united.push(...(await this.#membersOf(rows, membersSettled)));
         return united;
       }
       case "rowsOfEachGroup": {
         const { grouping, membersGiven } = node;
         const { rows, field, object } = grouping.node;
-        const groups = Map.groupBy(await this.#rowsOf(rows, rowsOfGroups), (row) => {
+        const groups = Map.groupBy(await this.#rowsOf(rows, membersSettled), (row) => {
           const key = valueAt(row, field);
           return key instanceof BareLink ? key.link : key;
         });
         const given: Blob[] = [];
         for (const rowsOfGroup of groups.values()) {
-          const rowsOfGroupsWithin = new Map([...rowsOfGroups, [object.link, new Collection(rowsOfGroup)]]);
-          given.push(...(await this.#membersOf(membersGiven, rowsOfGroupsWithin)));
+          const settledWithin = new Map([...membersSettled, [object.link, new Collection(rowsOfGroup)]]);
+          given.push(...(await this.#membersOf(membersGiven, settledWithin)));
         }
         return given;
       }
       case "rowsOfGroup": {
-        const rowsOfGroup = rowsOfGroups.get(node.grouping.node.object.link);
+        const rowsOfGroup = membersSettled.get(node.grouping.node.object.link);
         if (rowsOfGroup === undefined) throw refusalOfGroupRead(node.grouping);
         return rowsOfGroup;
       }
       case "rowsTaking": {
         const taken: Blob[] = [];
-        for (const row of await this.#rowsOf(node.rows, rowsOfGroups)) {
+        for (const row of await this.#rowsOf(node.rows, membersSettled)) {
           const data: { [rowField: string]: FieldValue } = {};
           for (const takenField of node.taken) {
             const value = await valueTakenOf(row, node.rows.node.memberType, takenField);
@@ -143,8 +150,8 @@ export class MemberReads implements SnapshotReads {
         return taken;
       }
       case "rowsJoinedAt": {
-        const right = await this.#membersOf(node.right, rowsOfGroups);
-        return (await this.#rowsOf(node.left, rowsOfGroups)).flatMap((row) => {
+        const right = await this.#membersOf(node.right, membersSettled);
+        return (await this.#rowsOf(node.left, membersSettled)).flatMap((row) => {
           const reference = valueAt(row, node.field);
           const linked = reference instanceof BareLink ? right.get(reference.link) : undefined;
           return linked === undefined
@@ -155,30 +162,30 @@ export class MemberReads implements SnapshotReads {
       case "rowsJoinedAtLinksOf":
       case "rowsJoinedAtClosureOf": {
         const joined: Blob[] = [];
-        for (const row of await this.#rowsOf(node.left, rowsOfGroups)) {
+        for (const row of await this.#rowsOf(node.left, membersSettled)) {
           const reference = valueAt(row, node.field);
           const linked = reference instanceof Reference ? checkObject(await reference.read()) : undefined;
           if (!(linked instanceof TaggedObject)) continue;
           const reached =
             node.of === "rowsJoinedAtClosureOf"
               ? (await Closure.readFrom(linked)).blobs.values()
-              : await Promise.all(Array.from(new Set(linked.links), (link) => linked.readLinkedBlob(link)));
+              : await Array.fromAsync(new Set(linked.links), (link) => linked.readLinkedBlob(link));
           for (const each of reached)
             joined.push(encodeObject(joinedRowSchema(), { left: referenceTo(row), right: linkTo(each) }));
         }
         return joined;
       }
       case "rowsJoinedWhere": {
-        const right = await this.#rowsOf(node.right, rowsOfGroups);
-        return (await this.#rowsOf(node.left, rowsOfGroups)).flatMap((row) =>
+        const right = await this.#rowsOf(node.right, membersSettled);
+        return (await this.#rowsOf(node.left, membersSettled)).flatMap((row) =>
           rowsHoldingSame(row, right, node.same).map((other) =>
             encodeObject(joinedRowSchema(), { left: referenceTo(row), right: linkTo(other) }),
           ),
         );
       }
       case "rowsLeftJoinedWhere": {
-        const right = await this.#rowsOf(node.right, rowsOfGroups);
-        return (await this.#rowsOf(node.left, rowsOfGroups)).flatMap((row) => {
+        const right = await this.#rowsOf(node.right, membersSettled);
+        return (await this.#rowsOf(node.left, membersSettled)).flatMap((row) => {
           const others = rowsHoldingSame(row, right, node.same);
           if (others.length === 0) return [encodeObject(leftJoinedRowSchema(), { left: referenceTo(row) })];
           return others.map((other) =>
@@ -197,7 +204,7 @@ export class MemberReads implements SnapshotReads {
             .filter((field) => !fieldsInBy.includes(field))
             .map((field) => ({ field, sign: 1 })),
         ];
-        const inOrder = (await this.#rowsOf(rows, rowsOfGroups)).toSorted((one, other) => {
+        const inOrder = (await this.#rowsOf(rows, membersSettled)).toSorted((one, other) => {
           for (const { field, sign } of fields) {
             const compared = compareValues(valueAt(one, field), valueAt(other, field));
             if (compared !== 0) return sign * compared;
@@ -207,7 +214,7 @@ export class MemberReads implements SnapshotReads {
         return inOrder.map((row, index) => encodeObject(orderedRowSchema(), { index, row: referenceTo(row) }));
       }
       case "rowsUnnestedAt":
-        return (await this.#rowsOf(node.rows, rowsOfGroups)).flatMap((row) => {
+        return (await this.#rowsOf(node.rows, membersSettled)).flatMap((row) => {
           const items = valueAt(row, node.field);
           if (items === undefined || !isValueList(items)) return [];
           return items.flatMap((item, index) =>
@@ -217,22 +224,22 @@ export class MemberReads implements SnapshotReads {
           );
         });
       case "rowsWhere":
-        return (await this.#rowsOf(node.rows, rowsOfGroups)).filter((row) => {
+        return (await this.#rowsOf(node.rows, membersSettled)).filter((row) => {
           const value = valueAt(row, node.field);
           return (value instanceof BareLink ? value.link : value) === node.comparedValue;
         });
       case "rowsWithin":
-        return (await this.#rowsOf(node.rows, rowsOfGroups)).filter((row) => {
+        return (await this.#rowsOf(node.rows, membersSettled)).filter((row) => {
           const value = valueAt(row, node.field);
           return typeof value === "number" && value >= node.start && value < node.end;
         });
       case "rowsAtMost":
-        return (await this.#rowsOf(node.rows, rowsOfGroups)).filter((row) => {
+        return (await this.#rowsOf(node.rows, membersSettled)).filter((row) => {
           const [value, bound] = [valueAt(row, node.field), valueAt(row, node.boundField)];
           return value !== undefined && bound !== undefined && compareValues(value, bound) <= 0;
         });
       case "rowsLacking":
-        return (await this.#rowsOf(node.rows, rowsOfGroups)).filter((row) => valueAt(row, node.field) === undefined);
+        return (await this.#rowsOf(node.rows, membersSettled)).filter((row) => valueAt(row, node.field) === undefined);
     }
   }
 }

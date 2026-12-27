@@ -10,12 +10,12 @@ import {
   committedRootSchema,
   committedRoots,
   heldBlobs,
+  type InputReads,
   inputOf,
   MemberQueryable,
   MemberReads,
   roots,
   rowType,
-  type SnapshotReads,
 } from "../src/index.ts";
 import { readRows } from "./read-rows.ts";
 import { describeRowsReadOf } from "./rows-read.ts";
@@ -43,13 +43,13 @@ async function storeGiven(...batches: readonly (readonly (typeof outer | typeof 
   return store;
 }
 
-const readsOf = async (store: SqliteStore): Promise<SnapshotReads> =>
+const readsOf = async (store: SqliteStore): Promise<InputReads> =>
   new MemberQueryable(store).readsAt(await store.snapshot());
 
-const rootsTold = async (reads: SnapshotReads) =>
+const rootsTold = async (reads: InputReads) =>
   sorted((await readRows(reads, committedRoots)).map(({ data }): Told => [data.root.link, data.revision]));
 
-const blobsTold = async (reads: SnapshotReads) =>
+const blobsTold = async (reads: InputReads) =>
   sorted((await readRows(reads, committedBlobs)).map(({ data }): Told => [data.blob.link, data.revision]));
 
 describe("the roots of a snapshot, read as the input of a query", () => {
@@ -145,7 +145,7 @@ describe("two stores given the same roots, one after the other and the other way
 
   it("give the same of what is read of their roots", async () => {
     const [one, other] = await sides();
-    const linksReadOf = async (reads: SnapshotReads) => [
+    const linksReadOf = async (reads: InputReads) => [
       sortedLinksOf(await readRows(reads, roots.rowsOf(pointer))),
       sortedLinksOf(await readRows(reads, heldBlobs.rowsOf(pointer))),
       sortedLinksOf(await readRows(reads, heldBlobs.blobRows())),

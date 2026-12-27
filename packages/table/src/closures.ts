@@ -1,7 +1,6 @@
 import type { ClosureOf } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf } from "./columns.ts";
-import { linksOfObjectsTable } from "./filled-tables.ts";
 import type { Statement } from "./statement.ts";
 
 const member = verbatim("member");
@@ -11,7 +10,7 @@ const member = verbatim("member");
  * beside what they reach.
  */
 export function sqlClosureOf({ collection }: ClosureOf, statement: Statement): Sql {
-  const sqlClosures = statement.closedSelectionOf(collection).sqlClosures(statement.nameTable(linksOfObjectsTable));
+  const sqlClosures = statement.closedSelectionOf(collection).sqlClosures(statement.input.sqlLinksOfHeldIn(statement));
   const members = statement.nameRows(collection);
   const keys = statement.keysOf(collection.node.groupsRead, member);
   return sql`

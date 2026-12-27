@@ -1,7 +1,6 @@
 import type { QueryNode } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, columnsLinkedAt } from "./columns.ts";
-import { linksOfObjectsTable } from "./filled-tables.ts";
 import { isGroupAmong } from "./query-node.ts";
 import type { Statement } from "./statement.ts";
 
@@ -50,7 +49,7 @@ export function sqlRowsJoined(node: JoinedRows, statement: Statement): Sql {
 export function sqlRowsReached(node: ReachedRows, statement: Statement): Sql {
   const { left, field, membersLinked } = node;
   const closedSelection = statement.closedSelectionOf(membersLinked);
-  const linksOfHeld = statement.nameTable(linksOfObjectsTable);
+  const linksOfHeld = statement.input.sqlLinksOfHeldIn(statement);
   const sqlLinksReached =
     node.of === "rowsJoinedAtLinksOf"
       ? closedSelection.sqlLinks(linksOfHeld)

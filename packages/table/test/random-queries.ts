@@ -1,15 +1,19 @@
 import { type Blob, decodeBlob, encodeObject, Reference, type SchemaObject, setOf } from "@estoc/object";
 import {
   ascending,
+  blobType,
   committedBlobs,
   committedRoots,
   descending,
   FunctionTable,
   heldBlobs,
   heldObjects,
+  inputOf,
   isRowQuery,
   NamedFunction,
+  objectType,
   type Query,
+  type RowQuery,
   RowType,
   roots,
 } from "@estoc/query";
@@ -159,6 +163,21 @@ const queryOfStore = (random: Random): Any =>
     () => heldBlobs.blobRows(),
   ])();
 
+/** why: the members are read as each type that they fit, so one query may read them as more than one. */
+export const queryOfMembers = (random: Random, { memberType }: RowQuery<SchemaObject>): Query => {
+  const [members, blobs] = [inputOf(memberType), inputOf(blobType)];
+  return random.pick<() => Query>([
+    () => members,
+    () => members,
+    () => blobs,
+    () => inputOf(objectType),
+    () => blobs.closure(),
+    ...schemasHeld.map((each) => () => blobs.closure().rowsOf(each)),
+    () => blobs.rowsOfFunction(placesOfObject),
+    () => blobs.closure().blobRows(),
+  ])();
+};
+
 function queryMadeOf(random: Random, query: Any, otherQuery: () => Any): Any {
   if (random.chance(0.15)) return query.closure();
   const ofBlobs: (() => Any)[] = [
@@ -244,14 +263,14 @@ function queryDeclaredOf(random: Random, query: Any, otherQuery: () => Any): Any
   return query;
 }
 
-export function randomQuery(random: Random): Query {
-  const made: Any[] = [queryOfStore(random), queryOfStore(random)];
+export function randomQuery(random: Random, queryOfInput: (random: Random) => Query = queryOfStore): Query {
+  const made: Any[] = [queryOfInput(random), queryOfInput(random)];
   const stepCount = 1 + random.below(5);
   try {
     for (let step = 0; step < stepCount; step += 1)
       made.push(
         queryDeclaredOf(random, random.chance(0.75) ? made.at(-1) : random.pick(made), () =>
-          random.chance(0.6) ? random.pick(made) : queryOfStore(random),
+          random.chance(0.6) ? random.pick(made) : queryOfInput(random),
         ),
       );
   } catch (cause) {

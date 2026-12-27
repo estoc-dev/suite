@@ -5,7 +5,7 @@ import type { RowsOfGroup } from "./groups.ts";
 import { linkSetOf, linkTo } from "./links.ts";
 import { type MemberType, typeCommonTo } from "./member-type.ts";
 import { type ClassOf, isRowQuery, type Query, queryOfType, RowQuery } from "./queries.ts";
-import { queryAt, rowQueryAt, valuesAt, variantAt } from "./query-at.ts";
+import { queryAt, rowQueryAt, variantAt } from "./query-at.ts";
 import { fieldOf } from "./row-fields.ts";
 import {
   type ComparedValue,
@@ -64,7 +64,7 @@ class RowsUnion extends CollectionNode<typeof RowsUnion.schema> {
 
   static async read(object: RowsUnion["object"]): Promise<Query> {
     const { data } = object;
-    return uniteQueries(await valuesAt(data.rows, queryAt));
+    return uniteQueries(await Array.fromAsync(data.rows, (rows) => queryAt(rows)));
   }
 
   readonly of = "rowsUnion";

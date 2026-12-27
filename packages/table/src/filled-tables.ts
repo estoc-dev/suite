@@ -49,18 +49,18 @@ export const tableUnder = (definition: Link<unknown>): Sql => sql`tables.${quote
  * why: the column of a field is given no type, so that a number, a string and bytes are each kept as what they
  * are, and SQLite puts them in the order of their kind.
  */
-const columnsOf = (rowSchema: SchemaObject | undefined): Sql =>
+export const columnsOf = (rowSchema: SchemaObject | undefined): Sql =>
   joined(
     (rowSchema === undefined ? [] : fieldNamesOf(rowSchema)).map((fieldName) => sql`, ${columnOf(fieldName)}`),
     "",
   );
 
-function valuesOf(rowSchema: SchemaObject | undefined, member: TaggedObject): Sql {
+export function valuesOf(rowSchema: SchemaObject | undefined, member: Blob): Sql {
   if (rowSchema === undefined) return joined([], "");
-  const data = new DataObject(member, rowSchema).data;
+  if (!(member instanceof DataObject)) throw new Error(`a row of ${rowSchema.title} is kept as read by its schema`);
   return joined(
     fieldNamesOf(rowSchema).map((fieldName) => {
-      const value = memberOf(data, fieldName);
+      const value = memberOf(member.data, fieldName);
       return sql`, ${value === undefined ? null : fieldValueOf(rowSchema, fieldName, value)}`;
     }),
     "",
@@ -91,12 +91,15 @@ export const committedBlobsTable: FilledTable = {
 
 type MembersGivenOfBlob = (blob: Blob) => Promise<readonly TaggedObject[]>;
 
+type NamingTable = (definition: Link<unknown>) => Sql;
+
 function tableOfMembersGivenOfEachBlob(
   definition: Link<unknown>,
+  nameTable: NamingTable,
   rowSchema: SchemaObject | undefined,
   membersGivenOf: MembersGivenOfBlob,
 ): MembersGivenTable {
-  const name = tableUnder(definition);
+  const name = nameTable(definition);
   const sqlKeepingMembersGivenOf = async (member: Blob): Promise<Sql[]> =>
     (await membersGivenOf(member)).map(
       (given) => sql`
@@ -109,8 +112,8 @@ function tableOfMembersGivenOfEachBlob(
     // why: a member is kept under the blob it is given of beside its own link, since what reads the members
     // given of some blobs alone tells them by the blob, and a member may be given of more than one.
     // why: a member is kept with no revision of the blob it is given of. What is given of a blob is settled by its
-    // link, and the members given are read of the members of a collection read at a snapshot, so they are of
-    // that snapshot, whatever the table was filled with since.
+    // link, and the members given are read of the members of a collection read of one input, so they are of
+    // that input, whatever the table was filled with since.
     sqlMaking: sql`
       CREATE TABLE IF NOT EXISTS ${name} (
         input TEXT NOT NULL,
@@ -123,19 +126,23 @@ function tableOfMembersGivenOfEachBlob(
   };
 }
 
-export const tableOfMembersGiven = (memberFunction: MemberFunction, membersGiven: Query): MembersGivenTable =>
-  tableOfMembersGivenOfEachBlob(memberFunction.object.link, rowSchemaOf(membersGiven), (blob) =>
+export const tableOfMembersGiven = (
+  memberFunction: MemberFunction,
+  membersGiven: Query,
+  nameTable: NamingTable,
+): MembersGivenTable =>
+  tableOfMembersGivenOfEachBlob(memberFunction.object.link, nameTable, rowSchemaOf(membersGiven), (blob) =>
     memberFunction.membersGivenOf(blob),
   );
 
 const rowsOfFunctionSchema = schema("Rows Of Function", { name: string(), rows: link<SchemaObject>() });
 
-export function tableOfFunction(namedFunction: NamedFunction<SchemaObject>): MembersGivenTable {
+export function tableOfFunction(namedFunction: NamedFunction<SchemaObject>, nameTable: NamingTable): MembersGivenTable {
   const definition = encodeObject(rowsOfFunctionSchema, {
     name: namedFunction.name,
     rows: Reference.fromBlob(namedFunction.rows),
   }).link;
-  return tableOfMembersGivenOfEachBlob(definition, namedFunction.rows, async (blob) =>
+  return tableOfMembersGivenOfEachBlob(definition, nameTable, namedFunction.rows, async (blob) =>
     blob instanceof TaggedObject ? namedFunction.rowsGivenOf(await Closure.readFrom(blob)) : [],
   );
 }

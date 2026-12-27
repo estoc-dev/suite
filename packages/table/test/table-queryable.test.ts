@@ -1,3 +1,4 @@
+import { Collection, readClosedCollection } from "@estoc/collection";
 import {
   type Blob,
   Closure,
@@ -32,7 +33,6 @@ import {
   type RowQuery,
   roots,
   rowType,
-  type SnapshotReads,
 } from "@estoc/query";
 import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
@@ -343,7 +343,7 @@ describe("the rows a table queryable reads", () => {
     expect(await reads.bind(inputOf(blobType)).readRootCount()).toBe(variedCards.length);
     expect(await reads.bind(inputOf(blobType).linkRows()).readRootCount()).toBe(variedCards.length);
     expect(() => reads.bind(inputOf(cards.memberType))).toThrow(
-      "the input is read as rows of Card of a type that the roots of a store are not told to be of, so tables do not read it",
+      "a query is given an input of members that are not of a type it reads its input as",
     );
     expect(tablesKeptOn(store)).toEqual([]);
   });
@@ -358,11 +358,12 @@ describe("the closed collection of the rows a table queryable reads", () => {
   const linksOf = (blobs: Iterable<{ readonly link: Link<unknown> }>) =>
     Array.from(blobs, ({ link }) => link).toSorted();
 
-  async function readsOfStoreHolding(): Promise<{ readonly snapshot: Snapshot; readonly tables: SnapshotReads }> {
+  async function readsOfStoreHolding() {
     const store = newStore();
     await hold(store, near, apart);
     const snapshot = await store.snapshot();
-    return { snapshot, tables: new TableQueryable(store, memoryDatabase()).readsAt(snapshot) };
+    const queryable = new TableQueryable(store, memoryDatabase());
+    return { snapshot, queryable, tables: queryable.readsAt(snapshot) };
   }
 
   type LinksOfLinked = RowQuery<LinkRowSchema<Blob>>;
@@ -415,15 +416,17 @@ describe("the closed collection of the rows a table queryable reads", () => {
   });
 
   it.for(rowsRead)(
-    "is, of %s, the input of a query read in memory, which gives what tables read of the query declared of those rows",
+    "is, of %s, the input of a query read in memory or of tables, which gives what tables read of the query declared of those rows",
     async ([, rows, , linksOfLinked, linksOfLinkedOfRows]) => {
-      const { tables } = await readsOfStoreHolding();
-      const inTwoSteps = new MemberReads(tables.bind(rows)).bind(linksOfLinked);
+      const { queryable, tables } = await readsOfStoreHolding();
       const inOneStep = tables.bind(linksOfLinkedOfRows);
       const rowsOfOneStep = [...(await inOneStep.readRoots())];
       expect(rowsOfOneStep.map(({ data }) => data.link.link)).toEqual([here.link]);
-      expect(linksOf(await inTwoSteps.readRoots())).toEqual(linksOf(rowsOfOneStep));
-      expect(linksOf(await inTwoSteps.readBlobs())).toEqual(linksOf(await inOneStep.readBlobs()));
+      for (const readsOfRows of [new MemberReads(tables.bind(rows)), queryable.readsOf(tables.bind(rows))]) {
+        const inTwoSteps = readsOfRows.bind(linksOfLinked);
+        expect(linksOf(await inTwoSteps.readRoots())).toEqual(linksOf(rowsOfOneStep));
+        expect(linksOf(await inTwoSteps.readBlobs())).toEqual(linksOf(await inOneStep.readBlobs()));
+      }
     },
   );
 });
@@ -778,6 +781,22 @@ describe("the table of the rows a function gives", () => {
       (await blobCountAt(queryable, late)) - middleBlobCount,
     );
     expect(await queryable.readsAt(late).bind(momentRows).readRootCount()).toBe(3);
+  });
+});
+
+describe("a table queryable that reads a query of a closed collection", () => {
+  it("keeps no table of it, nor what a function gives of its members", async () => {
+    const store = newStore();
+    const moments = new NamedFunction(crypto.randomUUID(), "times", schema("Time", { at: integer() }), function* () {
+      yield { at: 1 };
+    });
+    const queryable = new TableQueryable(store, memoryDatabase(), new FunctionTable([moments]));
+    const reads = queryable.readsOf(await readClosedCollection(new Collection<Blob>([cardOf({ name: "unheld" })])));
+    const given = inputOf(blobType).rowsOf(card).rowsOfFunction(moments);
+    expect((await readRows(reads, given)).map(({ data }) => data.at)).toEqual([1]);
+    expect(await reads.bind(given).readRootCount()).toBe(1);
+    expect(tablesKeptOn(store)).toEqual([]);
+    expect(runOn(store.connection, sql`SELECT name FROM temp.sqlite_schema WHERE type = 'table'`)).toEqual([]);
   });
 });
 

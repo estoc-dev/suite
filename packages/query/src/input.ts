@@ -1,16 +1,16 @@
+import { type Closed, Collection } from "@estoc/collection";
 import { type Blob, type DataObject, encodeObject } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { CollectionNode } from "./collection-node.ts";
-import type { Grouping } from "./groups.ts";
+import { collectDefinitions } from "./definitions.ts";
 import { linkTo } from "./links.ts";
 import { blobType, type MemberType } from "./member-type.ts";
 import { Query, type QueryOf, queryOfType } from "./queries.ts";
 import { memberTypeAt, queryAt } from "./query-at.ts";
 
 /**
- * - why: a query reads one input, so each of these in a query stands for the same members, and its type tells
- *   what the query takes them to be there.
- * - must: give a queryable members that are of each type the query reads its input as.
+ * why: a query reads one input, so each of these in a query stands for the same members, and its type tells what the
+ * query takes them to be there.
  */
 class Input extends CollectionNode<typeof Input.schema> {
   static readonly schema = schema("Input", { memberType: link() });
@@ -59,19 +59,29 @@ class ClosureOf extends CollectionNode<typeof ClosureOf.schema> {
   }
 }
 
-/**
- * why: the rows of a group are given where the rows of each group are, of the input read there, so what reads
- * them elsewhere reads them of no input.
- */
-function typesReadOfInput(dependency: Query | Grouping): MemberType[] {
-  const { node } = dependency;
-  if (node.of === "input") return [node.memberType];
-  return node.of === "rowsOfGroup" ? [] : node.dependencies.flatMap(typesReadOfInput);
-}
+const collectInputs = (query: Query): Query[] =>
+  collectDefinitions(query).filter((definition): definition is Query => definition.node.of === "input");
 
 export function requireInputFitting(query: Query, input: Query): void {
-  if (!typesReadOfInput(query).every((typeRead) => input.node.memberType.fits(typeRead)))
+  if (!collectInputs(query).every(({ memberType }) => input.memberType.fits(memberType)))
     throw new Error("a query is given an input of members that are not of a type it reads its input as");
+}
+
+export interface InputRead {
+  readonly input: Query;
+  readonly members: Collection<Blob>;
+}
+
+/**
+ * why: each input of the query is read as its type before any of the query is, so whether the members are of the types
+ * told is settled apart from which of them the query comes to follow.
+ */
+export async function readInputsOf(query: Query, closed: Closed<Collection<Blob>>): Promise<InputRead[]> {
+  const roots = await closed.readRoots();
+  return Array.fromAsync(collectInputs(query), async (input) => ({
+    input,
+    members: new Collection(await Array.fromAsync(roots, (root) => input.memberType.readMember(root))),
+  }));
 }
 
 export { ClosureOf, Input };

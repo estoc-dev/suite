@@ -40,7 +40,7 @@ async function readBlobsReachedFrom(root: Blob): Promise<Blob[]> {
  * the objects given or the collection is split.
  */
 export async function readClosedCollection<C extends Collection<Blob>>(roots: C): Promise<Closed<C>> {
-  const reachedBlobs = await Promise.all(Array.from(roots, readBlobsReachedFrom));
+  const reachedBlobs = await Array.fromAsync(roots, (root) => readBlobsReachedFrom(root));
   return closedCollectionHolding(roots, new Collection(reachedBlobs.flat()));
 }
 
@@ -60,13 +60,13 @@ export const mergeClosedCollections = <T extends Blob>(
   parts: readonly Closed<Collection<T>>[],
 ): Closed<Collection<T>> =>
   closedCollectionReading(
-    async () => unionOf(await Promise.all(parts.map((part) => part.readRoots()))),
-    async () => unionOf(await Promise.all(parts.map((part) => part.readBlobs()))),
+    async () => unionOf(await Array.fromAsync(parts, (part) => part.readRoots())),
+    async () => unionOf(await Array.fromAsync(parts, (part) => part.readBlobs())),
   );
 
 export async function splitClosedCollection<T extends Blob>(
   whole: Closed<Collection<T>>,
 ): Promise<Closed<Collection<T>>[]> {
   const roots = await whole.readRoots();
-  return Promise.all(Array.from(roots, (root) => readClosedCollection(new Collection([root]))));
+  return Array.fromAsync(roots, (root) => readClosedCollection(new Collection([root])));
 }

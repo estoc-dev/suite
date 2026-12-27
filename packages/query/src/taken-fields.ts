@@ -4,7 +4,7 @@ import { CollectionNode } from "./collection-node.ts";
 import { linkSetOf, linkTo } from "./links.ts";
 import { type MemberType, membersOfTypeTold, RowType } from "./member-type.ts";
 import { type Query, queryOfType, RowQuery } from "./queries.ts";
-import { rowQueryAt, schemaAt, type VariantOf, valuesAt, variantAt } from "./query-at.ts";
+import { rowQueryAt, schemaAt, type VariantOf, variantAt } from "./query-at.ts";
 import { fieldOf, holdsLinks, requireFieldIn, requireLinkAt } from "./row-fields.ts";
 
 const takenFieldSchemas = {
@@ -78,7 +78,7 @@ class RowsTaking<S extends SchemaObject = SchemaObject> extends CollectionNode<t
   static async read(object: RowsTaking["object"]): Promise<RowQuery<SchemaObject>> {
     const { data } = object;
     const rowSchema = await schemaAt(data.rowSchema);
-    const taken = await valuesAt(data.taken, (reference) => variantAt(reference, takenFieldSchemas));
+    const taken = await Array.fromAsync(data.taken, (reference) => variantAt(reference, takenFieldSchemas));
     return new RowQuery(new RowsTaking(await rowQueryAt(data.rows), rowSchema, taken), rowSchema);
   }
 

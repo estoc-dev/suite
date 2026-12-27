@@ -12,7 +12,7 @@ import { CollectionNode } from "./collection-node.ts";
 import { linkSetOf, linkTo } from "./links.ts";
 import { type MemberType, RowType } from "./member-type.ts";
 import { type MemberOf, type Query, RowQuery } from "./queries.ts";
-import { objectAt, queryAt, rowQueryAt, valuesAt } from "./query-at.ts";
+import { objectAt, queryAt, rowQueryAt } from "./query-at.ts";
 import { fieldOf, requireLinkAt } from "./row-fields.ts";
 import { membersLinkedAt } from "./taken-fields.ts";
 import { comparedTypes } from "./value-objects.ts";
@@ -261,7 +261,7 @@ class RowsLeftJoinedWhere<
 export { RowsJoinedAt, RowsJoinedAtClosureOf, RowsJoinedAtLinksOf, RowsJoinedWhere, RowsLeftJoinedWhere };
 
 const sameFieldsAt = (same: readonly Reference<unknown>[]): Promise<SameFields[]> =>
-  valuesAt(same, (reference) => objectAt(reference, sameFieldsSchema));
+  Array.fromAsync(same, (reference) => objectAt(reference, sameFieldsSchema));
 
 export const rowsJoinedAt = <S extends SchemaObject, R extends Query>(
   left: RowQuery<S>,

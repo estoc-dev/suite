@@ -3,12 +3,11 @@ import {
   DataObject,
   type DataOf,
   encodeObject,
-  type Link,
   linksIn,
   type SchemaObject,
   TaggedObject,
 } from "@estoc/object";
-import type { Grouping } from "./groups.ts";
+import { collectDefinitions } from "./definitions.ts";
 import type { Query } from "./queries.ts";
 
 /** must: pick the name at random where the function is written, as `crypto.randomUUID()` gives one. */
@@ -98,12 +97,6 @@ export class FunctionTable {
  * refused whatever members there are to give it.
  */
 export function requireFunctionsHeld(query: Query, functions: FunctionTable): void {
-  const visited = new Set<Link<unknown>>();
-  const visit = ({ node }: Query | Grouping): void => {
-    if (visited.has(node.object.link)) return;
-    visited.add(node.object.link);
+  for (const { node } of collectDefinitions(query))
     if (node.of === "rowsOfFunction") functions.functionNamed(node.name, node.rowSchema);
-    node.dependencies.forEach(visit);
-  };
-  visit(query);
 }

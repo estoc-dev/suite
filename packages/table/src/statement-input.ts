@@ -1,4 +1,4 @@
-import type { SchemaObject } from "@estoc/object";
+import type { Link, SchemaObject } from "@estoc/object";
 import type { Grouping, Query, RowQuery } from "@estoc/query";
 import type { Sql } from "@estoc/store/sqlite";
 import type { Statement } from "./statement.ts";
@@ -21,6 +21,8 @@ export interface StatementInput {
   /** must: give the rows that the members of the input are, where `heldBlobs` may lack those. */
   readonly rowsMade: RowQuery<SchemaObject> | undefined;
   sqlMembersReadAs(query: Query): Sql;
+  /** must: name a relation that gives each link of each object held. It may give the links of others. */
+  sqlLinksOfHeldIn(statement: Statement): Sql;
   /**
    * must: give what is kept of a query only where it is what the definition of the query gives of this input, read
    * whole.
@@ -28,4 +30,5 @@ export interface StatementInput {
   membersKeptOf(dependency: Query | Grouping): MembersKept | undefined;
   /** must: tell whether the tables that a statement names are filled of each member of `query` before it is run. */
   hasFilledTablesOf(query: Query): boolean;
+  nameTableOfMembersGiven(definition: Link<unknown>): Sql;
 }

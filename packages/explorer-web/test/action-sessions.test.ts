@@ -23,7 +23,7 @@ const entry = encodeObject(entrySchema, { name: "alone", count: 7 });
 const other = decodeBlob(Uint8Array.of(1)).link;
 
 async function startSession(action: GivenAction): Promise<{ session: ActionSession; form: ActionForm }> {
-  const source = sourceWithActions(sourceHoldingEntries(sourceOf(), entry), action);
+  const source = sourceWithActions(await sourceHoldingEntries(sourceOf(), entry), action);
   const [form] = await readActionForms(source);
   if (form === undefined) throw new Error("the source lists no action");
   return { session: new ActionSession(source), form };

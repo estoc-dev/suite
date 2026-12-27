@@ -34,7 +34,7 @@ const count: GivenAction = {
 const entry = encodeObject(entrySchema, { name: "alone", count: 7 });
 const otherBlob = decodeBlob(Uint8Array.of(1));
 const other = otherBlob.link;
-const sourceOfLinked = sourceHoldingEntries(sourceHolding(sourceOf(), otherBlob), entry);
+const sourceOfLinked = await sourceHoldingEntries(await sourceHolding(sourceOf(), otherBlob), entry);
 
 const formsOf = (...actions: readonly GivenAction[]) => readActionForms(sourceWithActions(sourceOf(), ...actions));
 

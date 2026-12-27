@@ -111,9 +111,7 @@ describe("a scope read extended with blobs", () => {
     assert.instanceOf(innerRead, TaggedObject);
     expect(await innerRead.readLinkedBlob(blob.link)).toBe(blob);
   });
-});
 
-describe("a scope extended with blobs", () => {
   it("gives each of the blobs for its link, and does not ask the scope for it", async () => {
     const { scope: lowerScope, linksRead } = scopeTellingReads([sameBytes]);
     expect(await (await lowerScope.readExtended([blob])).get(blob.link)).toBe(blob);

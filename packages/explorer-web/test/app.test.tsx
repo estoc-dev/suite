@@ -286,7 +286,7 @@ describe("the page", () => {
   it("shows the blob the fragment names in place of a list, and the list again once the fragment names it", async () => {
     const entry = encodeObject(entrySchema, { name: "alone", count: 7 });
     location.hash = `#${entry.link}`;
-    const root = show(sourceHoldingEntries(sourceOf(listOf("Entries", entriesOf(1))), entry));
+    const root = show(await sourceHoldingEntries(sourceOf(listOf("Entries", entriesOf(1))), entry));
     await vi.waitFor(() =>
       expect(textsOf(root, "tbody tr")).toEqual(['name"alone"string', "count7integer", "toleft outlink · optional"]),
     );
@@ -305,7 +305,7 @@ describe("the page", () => {
       decodeBlob(Uint8Array.of(0, 10, 255)),
     ];
     location.hash = `#${first.link}`;
-    const root = show(sourceHoldingEntries(sourceOf(), first, second));
+    const root = show(await sourceHoldingEntries(sourceOf(), first, second));
     await vi.waitFor(() => expect(textsOf(root, ".head dd")[0]).toBe(first.link));
     await open(`#${second.link}`);
     expect(textsOf(root, ".head dd")).toEqual([second.link, "3 bytes"]);
@@ -313,7 +313,7 @@ describe("the page", () => {
 
   it("keeps the place it shows, and says that it reads the store, until the place a navigation names is read", async () => {
     const entry = encodeObject(entrySchema, { name: "alone", count: 7 });
-    const source = sourceHoldingEntries(sourceOf(listOf("Entries", entriesOf(1))), entry);
+    const source = await sourceHoldingEntries(sourceOf(listOf("Entries", entriesOf(1))), entry);
     const reading = gate();
     const root = show({
       ...source,
@@ -334,7 +334,7 @@ describe("the page", () => {
 
   it("finishes a navigation to the place it is reading only when the place is shown", async () => {
     const entry = encodeObject(entrySchema, { name: "alone", count: 7 });
-    const source = sourceHoldingEntries(sourceOf(listOf("Entries", entriesOf(1))), entry);
+    const source = await sourceHoldingEntries(sourceOf(listOf("Entries", entriesOf(1))), entry);
     const reading = gate();
     const root = show({
       ...source,
@@ -356,7 +356,9 @@ describe("the page", () => {
 
   it("finishes a navigation to the place it shows only once a frame of the place that is still reading is done", async () => {
     const body = encodeMarkdownBody("a *word*");
-    const root = show(sourceHolding(sourceOf(listOf("Entries", entriesOf(1))), body, markdownBodySchema, schemaRoot));
+    const root = show(
+      await sourceHolding(sourceOf(listOf("Entries", entriesOf(1))), body, markdownBodySchema, schemaRoot),
+    );
     await vi.waitFor(() => expect(textsOf(root, "h1")).toEqual(["Entries"]));
     void open(`#${body.link}`);
     await vi.waitFor(() => expect(root.querySelectorAll("iframe")).toHaveLength(1));
@@ -370,7 +372,7 @@ describe("the page", () => {
 
   it("finishes a navigation made before the first place is read only when the place it names is shown", async () => {
     const entry = encodeObject(entrySchema, { name: "alone", count: 7 });
-    const source = sourceHoldingEntries(sourceOf(listOf("Entries", entriesOf(3))), entry);
+    const source = await sourceHoldingEntries(sourceOf(listOf("Entries", entriesOf(3))), entry);
     const reading = gate();
     location.hash = `#${entry.link}`;
     const root = show({
@@ -647,7 +649,7 @@ describe("the page of an action", () => {
     location.hash = placeOf(greet);
     const commits = [entry.link, other];
     const root = show(
-      sourceWithActions(sourceHoldingEntries(sourceOf(), entry), {
+      sourceWithActions(await sourceHoldingEntries(sourceOf(), entry), {
         ...greet,
         perform: async (request) => ({ ...(await greet.perform(request)), commits }),
       }),
@@ -673,7 +675,7 @@ describe("the page of an action", () => {
 
   it("shows the result of an action with no read of the source", async () => {
     location.hash = placeOf(greet);
-    const { source, close } = closing(sourceHoldingEntries(sourceOf(), entry), {
+    const { source, close } = closing(await sourceHoldingEntries(sourceOf(), entry), {
       ...greet,
       async perform(request) {
         close();
@@ -713,8 +715,8 @@ describe("the page of an action", () => {
     location.hash = placeOf(sign);
     const reading = gate();
     let isPerformed = false;
-    const held = sourceHoldingEntries(
-      sourceHolding(sourceOf(), ...(await readClosureBlobs(signedIdentity.object))),
+    const held = await sourceHoldingEntries(
+      await sourceHolding(sourceOf(), ...(await readClosureBlobs(signedIdentity.object))),
       entry,
     );
     const source = {
@@ -756,7 +758,7 @@ describe("the page of an action", () => {
 
   it("shows why the action failed in place of a result, and the result of the request after it", async () => {
     location.hash = placeOf(greet);
-    const root = show(sourceWithActions(sourceHoldingEntries(sourceOf(), entry), greet));
+    const root = show(sourceWithActions(await sourceHoldingEntries(sourceOf(), entry), greet));
     await vi.waitFor(() => expect(textsOf(root, "h1")).toEqual(["Greet"]));
     type(root, "words", "good day");
     type(root, "to", "nowhere");
@@ -793,7 +795,7 @@ describe("the page of an action", () => {
   it("keeps what was typed and the result of an action while another place is shown", async () => {
     location.hash = placeOf(greet);
     const root = show(
-      sourceWithActions(sourceHoldingEntries(sourceHolding(sourceOf(), otherBlob), entry), greet, tick),
+      sourceWithActions(await sourceHoldingEntries(await sourceHolding(sourceOf(), otherBlob), entry), greet, tick),
     );
     await vi.waitFor(() => expect(textsOf(root, "h1")).toEqual(["Greet"]));
     type(root, "words", "good day");
@@ -814,7 +816,7 @@ describe("the page of an action", () => {
 
   it("shows the form, what was typed and the result again after the source closes", async () => {
     location.hash = "#actions";
-    const { source, close } = closing(sourceHoldingEntries(sourceOf(), entry), greet, tick);
+    const { source, close } = closing(await sourceHoldingEntries(sourceOf(), entry), greet, tick);
     const root = show(source);
     await vi.waitFor(() => expect(textsOf(root, "h1")).toEqual(["Actions"]));
     await open(placeOf(greet));
@@ -837,7 +839,7 @@ describe("the page of an action", () => {
   it("shows the form of another action once the fragment names it, with what was typed for that one", async () => {
     location.hash = placeOf(greet);
     const farewell = { ...greet, requestSchema: schema("Farewell", { words: string(), to: link() }) };
-    const root = show(sourceWithActions(sourceHoldingEntries(sourceOf(), entry), greet, farewell));
+    const root = show(sourceWithActions(await sourceHoldingEntries(sourceOf(), entry), greet, farewell));
     await vi.waitFor(() => expect(textsOf(root, "h1")).toEqual(["Greet"]));
     type(root, "words", "good day");
     type(root, "to", entry.link);
@@ -873,7 +875,7 @@ describe("the page of an action", () => {
     const objects = [entry.link, another.link];
     const root = show(
       sourceWithActions(
-        sourceHoldingEntries(
+        await sourceHoldingEntries(
           sourceWithLinks(sourceOf(), {
             objects: [[greetingSchema.link, other], ...objects.map((object) => [entrySchema.link, object] as const)],
           }),
@@ -898,7 +900,7 @@ describe("the page of an action", () => {
   it("finishes a navigation back to the form only once it shows the objects held that a field takes", async () => {
     location.hash = placeOf(greet);
     const source = sourceWithActions(
-      sourceHoldingEntries(sourceWithLinks(sourceOf(), { objects: [[entrySchema.link, entry.link]] }), entry),
+      await sourceHoldingEntries(sourceWithLinks(sourceOf(), { objects: [[entrySchema.link, entry.link]] }), entry),
       greet,
     );
     const reading = gate();
@@ -947,11 +949,11 @@ describe("the page of an action", () => {
   it("leads to the page of the objects it counted where more are held than it lists, whatever was written since", async () => {
     location.hash = placeOf(greet);
     const objects = Array.from({ length: 12 }, (_, at) => decodeBlob(Uint8Array.of(at)).link);
-    const holding = (...held: readonly Link<unknown>[]) =>
-      sourceWithLinks(sourceHolding(sourceOf(), entrySchema, schemaRoot), {
+    const holding = async (...held: readonly Link<unknown>[]) =>
+      sourceWithLinks(await sourceHolding(sourceOf(), entrySchema, schemaRoot), {
         objects: held.map((object): ObjectPair => [entrySchema.link, object]),
       });
-    let source = holding(...objects);
+    let source = await holding(...objects);
     const root = show(
       sourceWithActions(
         {
@@ -966,7 +968,7 @@ describe("the page of an action", () => {
     expect(textsOf(root, ".candidates a")).toEqual(objects.slice(0, 10));
     const place = `#objects=${encodeURIComponent(entrySchema.link)}&revision=12`;
     expect(hrefsOf(root, ".remaining a")).toEqual([["12 objects", place]]);
-    source = holding(...objects, decodeBlob(Uint8Array.of(12)).link);
+    source = await holding(...objects, decodeBlob(Uint8Array.of(12)).link);
     await open(place);
     expect(textsOf(root, "h1")).toEqual(["Objects"]);
     expect(textsOf(root, ".sources a")).toEqual(objects);
@@ -974,7 +976,7 @@ describe("the page of an action", () => {
 
   it("shows why the objects were not read under the field, and performs on what is typed", async () => {
     location.hash = placeOf(greet);
-    const source = sourceWithActions(sourceHoldingEntries(sourceOf(), entry), greet);
+    const source = sourceWithActions(await sourceHoldingEntries(sourceOf(), entry), greet);
     const root = show(
       sourceWithSnapshots(source, (snapshot) => ({
         ...snapshot,
@@ -992,7 +994,7 @@ describe("the page of an action", () => {
   it("fills in the field that the fragment names each time a link leads to it, and keeps what is typed for the others", async () => {
     const prefilledFragment = `${placeOf(greet)}&field=to&link=${encodeURIComponent(entry.link)}`;
     location.hash = prefilledFragment;
-    const root = show(sourceWithActions(sourceHoldingEntries(sourceOf(), entry), greet));
+    const root = show(sourceWithActions(await sourceHoldingEntries(sourceOf(), entry), greet));
     await vi.waitFor(() => expect(typedIn(root)).toContainEqual(["to", entry.link]));
     type(root, "to", other);
     type(root, "words", "good day");
@@ -1016,7 +1018,7 @@ describe("the page of an action", () => {
     location.hash = `#${entry.link}`;
     const root = show(
       sourceWithActions(
-        sourceHoldingEntries(
+        await sourceHoldingEntries(
           sourceWithLinks(sourceOf(), {
             objects: [entry, second].map(({ link }) => [entrySchema.link, link] as const),
           }),
@@ -1127,7 +1129,7 @@ describe("the page of a blob", () => {
     location.hash = `#${entry.link}`;
     const root = show(
       sourceWithActions(
-        sourceHoldingEntries(sourceWithLinks(sourceOf(), { links: [[entry.link, source]] }), entry),
+        await sourceHoldingEntries(sourceWithLinks(sourceOf(), { links: [[entry.link, source]] }), entry),
         greet,
         tick,
       ),
@@ -1154,7 +1156,7 @@ describe("the page of a blob", () => {
       `${placeOf(action)}&field=${field}&link=${encodeURIComponent(object)}`;
     location.hash = `#${entry.link}`;
     const root = show(
-      sourceWithActions(sourceHoldingEntries(sourceHolding(sourceOf(), letter, letterSchema), entry), greet, post),
+      sourceWithActions(await sourceHoldingEntries(sourceOf(), letter, letterSchema, entry), greet, post),
     );
     const actions = () => hrefsOf(root, "h2 + section tbody a");
     await vi.waitFor(() => expect(actions()).toEqual([["Greet", fragmentOf(greet, "to", entry.link)]]));
@@ -1171,8 +1173,8 @@ describe("the page of a blob", () => {
   it("shows what links to the blob it comes to show, in place of what links to the one before", async () => {
     location.hash = `#${entry.link}`;
     const root = show(
-      sourceHoldingEntries(
-        sourceHolding(sourceWithLinks(sourceOf(), { links: [[entry.link, source]] }), sourceBlob),
+      await sourceHoldingEntries(
+        await sourceHolding(sourceWithLinks(sourceOf(), { links: [[entry.link, source]] }), sourceBlob),
         entry,
       ),
     );
@@ -1187,8 +1189,8 @@ describe("the page of a blob", () => {
 
   it("finishes a navigation back to a blob only once it shows what links to it", async () => {
     location.hash = `#${entry.link}`;
-    const links = sourceHoldingEntries(
-      sourceHolding(sourceWithLinks(sourceOf(), { links: [[entry.link, source]] }), sourceBlob),
+    const links = await sourceHoldingEntries(
+      await sourceHolding(sourceWithLinks(sourceOf(), { links: [[entry.link, source]] }), sourceBlob),
       entry,
     );
     const reading = gate();
@@ -1214,7 +1216,7 @@ describe("the page of a blob", () => {
 
   it("finishes a navigation to a blob once it shows why what links to it was not read", async () => {
     const root = show(
-      sourceWithSnapshots(sourceHoldingEntries(sourceOf(), entry), (snapshot) => ({
+      sourceWithSnapshots(await sourceHoldingEntries(sourceOf(), entry), (snapshot) => ({
         ...snapshot,
         sourcesOf: () => Promise.reject(new Error("database is locked")),
       })),
@@ -1227,16 +1229,19 @@ describe("the page of a blob", () => {
 
 const heldSchema = schema("Held", {});
 
-describe("the page of a set of links", () => {
+describe("the page of a set of links", async () => {
   const targetBlob = decodeBlob(Uint8Array.of(1));
   const target = targetBlob.link;
   const schema = heldSchema.link;
   const held = Array.from({ length: 120 }, (_, at) => decodeBlob(Uint8Array.of(2, at)).link);
   const other = decodeBlob(Uint8Array.of(0)).link;
-  const source = sourceWithLinks(sourceHolding(sourceOf(listOf("Entries", entriesOf(1))), targetBlob, heldSchema), {
-    objects: [[other, target], ...held.map((object) => [schema, object] as const)],
-    links: [[other, target], ...held.map((source) => [target, source] as const)],
-  });
+  const source = sourceWithLinks(
+    await sourceHolding(sourceOf(listOf("Entries", entriesOf(1))), targetBlob, heldSchema, schemaRoot),
+    {
+      objects: [[other, target], ...held.map((object) => [schema, object] as const)],
+      links: [[other, target], ...held.map((source) => [target, source] as const)],
+    },
+  );
   const sourcesPlace = `#sources=${encodeURIComponent(target)}`;
 
   it("shows the first of what links to a blob, each as a link to it, and says which blob", async () => {

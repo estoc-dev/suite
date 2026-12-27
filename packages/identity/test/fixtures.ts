@@ -1,4 +1,4 @@
-import { type Blob, Closure, DecodedObject, emptyScope, TaggedObject } from "@estoc/object";
+import { type Blob, Closure, type DecodedObject, emptyScope, TaggedObject } from "@estoc/object";
 import {
   type CurveScheme,
   ed25519,
@@ -18,5 +18,4 @@ export const objectReading = async (blob: DecodedObject, ...blobs: Blob[]) =>
   new TaggedObject(blob, await emptyScope.readExtended(blobs));
 export const sortedLinksOf = (blobs: Iterable<Blob>) => Array.from(blobs, (blob) => blob.link).sort();
 export const readClosureBlobs = async (object: TaggedObject) => [...(await Closure.readFrom(object)).blobs.values()];
-export const readFromClosureOf = async (object: TaggedObject) =>
-  objectReading(new DecodedObject(object.bytes), ...(await readClosureBlobs(object)));
+export const readFromClosureOf = async (object: TaggedObject) => (await Closure.readFrom(object)).root;

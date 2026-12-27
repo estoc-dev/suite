@@ -149,13 +149,11 @@ const scopeOfSource = (source: BlobSource): Scope =>
     }
   });
 
-export function sourceHolding<S extends BlobSource>(source: S, ...blobs: readonly Blob[]): S {
-  const heldBlobs = new Map(blobs.map((blob) => [blob.link, blob]));
-  const lowerScope = scopeOfSource(source);
-  return { ...source, ...blobSourceOf(new Scope(async (link) => heldBlobs.get(link) ?? lowerScope.get(link))) };
+export async function sourceHolding<S extends BlobSource>(source: S, ...blobs: readonly Blob[]): Promise<S> {
+  return { ...source, ...blobSourceOf(await scopeOfSource(source).readExtended(blobs)) };
 }
 
-export function sourceHoldingEntries<S extends BlobSource>(source: S, ...entries: readonly Blob[]): S {
+export function sourceHoldingEntries<S extends BlobSource>(source: S, ...entries: readonly Blob[]): Promise<S> {
   return sourceHolding(source, ...entries, entrySchema, schemaRoot);
 }
 

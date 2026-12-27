@@ -1584,8 +1584,7 @@ describe("rows declared", () => {
   });
 
   describe("at a link", () => {
-    /** why: an object among the blobs is given with its closure, and a blob given itself is read before one of a closure. */
-    const scopeOf = async (...blobs: readonly Blob[]): Promise<Scope> => {
+    const readScopePreferringGivenBlobs = async (...blobs: readonly Blob[]): Promise<Scope> => {
       const held = new Map<Link<unknown>, Blob>();
       for (const blob of blobs)
         if (blob instanceof TaggedObject)
@@ -1603,7 +1602,7 @@ describe("rows declared", () => {
     const functionWrittenAs = (declared: RowsOfAnyFields, data: ValueMap) =>
       new DecodedObject(objectFormat.encode(new ObjectValue(functionOf(declared).object.schema.link, data)));
     const declaredBy = async (object: DecodedObject, ...others: readonly Blob[]) =>
-      readQuery(new TaggedObject(object, await scopeOf(...others)));
+      readQuery(new TaggedObject(object, await readScopePreferringGivenBlobs(...others)));
     const linkOfBlob = ({ link }: Blob) => new LinkValue(link);
 
     const aParcel = encodeObject(parcel, { at: 1, to: parcel, note: "", stops: [] });

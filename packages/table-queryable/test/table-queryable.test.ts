@@ -350,6 +350,7 @@ describe("the rows a table queryable reads", () => {
 describe("the closed collection of the rows a table queryable reads", () => {
   const there = decodeBlob(new TextEncoder().encode("there"));
   const [near, apart] = [cardOf({ at: 1 }), cardOf({ at: 2, to: there })];
+  const distant = cardOf({ at: 2, to: encodeObject(pointer, { to: there }) });
   const nearCards = cards.rowsWhere("at", 1);
   const nearPointers = nearCards.rowsTaking(pointer, (taking) => [taking.field("to", "to")]);
   const pointerToHere = encodeObject(pointer, { to: here });
@@ -403,29 +404,41 @@ describe("the closed collection of the rows a table queryable reads", () => {
     },
   );
 
-  it("gives its rows where a blob that one of them links to is lost, and is refused where its blobs are read", async () => {
-    const store = newStore();
-    await hold(store, near, apart);
-    const rows = new TableQueryable(store, memoryDatabase()).readsAt(await store.snapshot()).bind(cards);
-    const links = linksOf(await rows.readRoots());
-    runOn(store.connection, sql`DELETE FROM blobs WHERE link = ${here.link}`);
-    expect(linksOf(await rows.readRoots())).toEqual(links);
-    await expect(rows.readBlobs()).rejects.toMatchObject({ name: "AbsentBlob", link: here.link });
+  it("is refused where a blob that one of its rows links to is lost", async () => {
+    const { store, tables } = await readsOfStoreHolding();
+    runOn(store.connection, sql`DELETE FROM blobs WHERE link = ${there.link}`);
+    await expect(tables.bind(cards).readRoots()).rejects.toMatchObject({
+      name: "AbsentBlob",
+      link: there.link,
+      linkingObject: apart.link,
+    });
   });
 
-  it("is, where a blob that one of its rows links to is lost, the input of a query read in memory, which is refused only where it reads the row that links to it", async () => {
-    const { store, tables } = await readsOfStoreHolding();
-    const reads = new MemoryReads(tables.bind(cards));
-    const selectingAt = (at: number) => reads.bind(inputOf(cards.memberType).rowsWhere("at", at));
-    const [selectingNear, selectingApart, selectingNone] = [selectingAt(1), selectingAt(2), selectingAt(3)];
+  async function readsOfStoreLackingBlobOfDistant() {
+    const store = newStore();
+    await hold(store, near, distant);
+    const tables = new TableQueryable(store, memoryDatabase()).readsAt(await store.snapshot());
     runOn(store.connection, sql`DELETE FROM blobs WHERE link = ${there.link}`);
+    return tables;
+  }
+
+  it("gives its rows where a blob is lost from the closure of an object that one of them links to, and is refused where its blobs are read", async () => {
+    const rows = (await readsOfStoreLackingBlobOfDistant()).bind(cards);
+    expect(linksOf(await rows.readRoots())).toEqual(linksOf([near, distant]));
+    await expect(rows.readBlobs()).rejects.toMatchObject({ name: "AbsentBlob", link: there.link });
+  });
+
+  it("is, where a blob is lost from the closure of an object that one of its rows links to, the input of a query read in memory, which is refused only where it reads that row", async () => {
+    const reads = new MemoryReads((await readsOfStoreLackingBlobOfDistant()).bind(cards));
+    const selectingAt = (at: number) => reads.bind(inputOf(cards.memberType).rowsWhere("at", at));
+    const [selectingNear, selectingDistant, selectingNone] = [selectingAt(1), selectingAt(2), selectingAt(3)];
     expect(linksOf(await selectingNear.readRoots())).toEqual([near.link]);
     expect(await selectingNear.readRootCount()).toBe(1);
     expect(linksOf(await selectingNear.readBlobs())).toEqual(linksOf([near, card, here, schemaRoot]));
     expect([...(await selectingNone.readRoots())]).toEqual([]);
     expect(await selectingNone.readRootCount()).toBe(0);
-    expect(await selectingApart.readRootCount()).toBe(1);
-    await expect(selectingApart.readRoots()).rejects.toMatchObject({ name: "AbsentBlob", link: there.link });
+    expect(await selectingDistant.readRootCount()).toBe(1);
+    await expect(selectingDistant.readRoots()).rejects.toMatchObject({ name: "AbsentBlob", link: there.link });
   });
 
   it.for(rowsRead)(
@@ -667,23 +680,23 @@ describe("a table", () => {
     const early = await store.snapshotAt(await hold(store, first));
     const middle = await store.snapshotAt(await hold(store, second));
     const middleBlobCount = await blobCountAt(queryable, middle);
-    expect(await countReadBy(() => queryable.readsAt(middle).bind(cards).readRoots())).toBe(middleBlobCount);
+    expect(await countReadBy(() => queryable.readsAt(middle).bind(cards).readRootCount())).toBe(middleBlobCount);
     expect(
       await countReadBy(() =>
         queryable
           .readsAt(middle)
           .bind(cards.orderedBy(ascending("at")))
-          .readRoots(),
+          .readRootCount(),
       ),
     ).toBe(0);
-    expect(await countReadBy(() => queryable.readsAt(early).bind(cards).readRoots())).toBe(0);
+    expect(await countReadBy(() => queryable.readsAt(early).bind(cards).readRootCount())).toBe(0);
 
     const late = await store.snapshotAt(await hold(store, third));
     const lateBlobCount = await blobCountAt(queryable, late);
-    expect(await countReadBy(() => queryable.readsAt(late).bind(cards).readRoots())).toBe(
+    expect(await countReadBy(() => queryable.readsAt(late).bind(cards).readRootCount())).toBe(
       lateBlobCount - middleBlobCount,
     );
-    expect(await countReadBy(() => queryable.readsAt(late).bind(heldBlobs.rowsOf(other)).readRoots())).toBe(
+    expect(await countReadBy(() => queryable.readsAt(late).bind(heldBlobs.rowsOf(other)).readRootCount())).toBe(
       lateBlobCount,
     );
   });

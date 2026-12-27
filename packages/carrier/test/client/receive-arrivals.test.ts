@@ -234,15 +234,9 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
     await expect.poll(() => waitingCountAt(mailboxes, queryable, mailbox)).toBe(0);
   });
 
-  // why: the Mailbox Keys are listed in an order that the test does not choose, so each mailbox is the unreadable one
-  // in turn, and one of the two is listed before the mailbox that is to keep receiving.
-  it.each(
-    (["mailbox", "key"] as const).flatMap((unreadableField) =>
-      (["before", "after"] as const).map((opened) => ({ unreadableField, opened })),
-    ),
-  )(
-    "keeps receiving at a mailbox while the $unreadableField of the one opened $opened it cannot be read, and receives at that one once it can",
-    async ({ unreadableField, opened }) => {
+  it.each(["mailbox", "key"] as const)(
+    "keeps receiving at a mailbox, on a channel that it opens again, once the %s of another that it receives at can be read no longer, and receives at that one once it can",
+    async (unreadableField) => {
       let unreadableBlob: Link<unknown> | undefined;
       let refusedReadCount = 0;
       const backend = new (class extends BlobsBackend {
@@ -252,22 +246,24 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
           return Promise.reject(new Error("the disk does not answer"));
         }
       })(nodeMemoryDatabase());
-      const { origin, mailboxes } = await startCarrier();
+      const { origin, mailboxes, channelCount, closeChannels } = await startCarrier();
       const { queryable, openInbox, runTriggers } = await receiverAt(origin, backend);
-      const inOrderOpened = [await openInbox(), await openInbox()] as const;
-      const [unreadable, readable] = opened === "before" ? inOrderOpened : inOrderOpened.toReversed();
-      // why: a table reads each blob that it is filled with, so the Mailbox Keys are read before the reads fail.
+      const [unreadable, readable] = [await openInbox(), await openInbox()];
+      runTriggers();
+      await expect.poll(channelCount).toBe(2);
+
       const heldKeys = await readRows(
         new QueryableSnapshot(queryable, await queryable.store.snapshot()),
         heldMailboxKeys,
       );
       unreadableBlob = heldKeys.find(({ data }) => data.mailbox.link === unreadable)?.data[unreadableField].link;
       expect(unreadableBlob).toBeDefined();
-      runTriggers();
-
+      closeChannels();
       await sendNote(queryable, readable);
-      await expect.poll(() => waitingCountAt(mailboxes, queryable, readable)).toBe(0);
+      await expect.poll(() => waitingCountAt(mailboxes, queryable, readable), pastReopening).toBe(0);
       await expect.poll(() => refusedReadCount).toBeGreaterThan(0);
+      expect(channelCount()).toBe(3);
+
       unreadableBlob = undefined;
       await sendNote(queryable, unreadable, laterNote);
       await expect

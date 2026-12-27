@@ -5,7 +5,7 @@ import { FunctionTable, type Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
-import { TableQueryable } from "@estoc/table";
+import { TableQueryable } from "@estoc/table-queryable";
 import { type Reading, Tasks } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { publish } from "../../identity/test/fixtures.ts";

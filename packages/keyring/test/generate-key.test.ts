@@ -3,7 +3,7 @@ import { DataObject, encodeObject, linkOf } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
-import { TableQueryable } from "@estoc/table";
+import { TableQueryable } from "@estoc/table-queryable";
 import { Tasks } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { statementLinksIn } from "../../record/test/statements-read.ts";

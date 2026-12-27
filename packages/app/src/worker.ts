@@ -2,7 +2,7 @@ import { FunctionTable } from "@estoc/query";
 import { RecordStore } from "@estoc/record";
 import { BlobsBackend, Store } from "@estoc/store";
 import { openOriginDirectory } from "@estoc/store/wasm";
-import { TableQueryable } from "@estoc/table";
+import { TableQueryable } from "@estoc/table-queryable";
 import type { App } from "./app.ts";
 import { Runtime } from "./runtime.ts";
 import { serveRuntimeChannels } from "./worker-channels.ts";

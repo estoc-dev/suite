@@ -18,7 +18,7 @@ import { recordOf, statements } from "@estoc/record";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
-import { TableQueryable } from "@estoc/table";
+import { TableQueryable } from "@estoc/table-queryable";
 import { inboundSchema, Tasks } from "@estoc/task";
 import { assert, describe, expect, expectTypeOf, it } from "vitest";
 import { publish, readClosureBlobs } from "../../identity/test/fixtures.ts";

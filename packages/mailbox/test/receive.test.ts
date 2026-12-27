@@ -4,7 +4,7 @@ import { BareLink, Closure, DataObject, encodeObject, Reference } from "@estoc/o
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
-import { TableQueryable } from "@estoc/table";
+import { TableQueryable } from "@estoc/table-queryable";
 import { inboundSchema, Tasks } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { publish, readClosureBlobs } from "../../identity/test/fixtures.ts";

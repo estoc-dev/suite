@@ -3,7 +3,7 @@ import { type Blob, encodeObject, type Link, Reference } from "@estoc/object";
 import { committedBlobs, heldBlobs, type Queryable, QueryableSnapshot, roots } from "@estoc/query";
 import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, type SqliteStore, Store } from "@estoc/store";
-import { TableQueryable } from "@estoc/table";
+import { TableQueryable } from "@estoc/table-queryable";
 import { describe, expect, it } from "vitest";
 import { linksIn } from "../../query/test/links-read.ts";
 import { readRows } from "../../query/test/read-rows.ts";

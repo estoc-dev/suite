@@ -13,7 +13,7 @@ import {
 import { ascending, heldBlobs, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { array, integer, link, schema, string } from "@estoc/schema";
 import { type Batch, BlobsBackend, RefusedBatch } from "@estoc/store";
-import { TableQueryable } from "@estoc/table";
+import { TableQueryable } from "@estoc/table-queryable";
 import { assert, describe, expect, it, test } from "vitest";
 import { functionsMade } from "../../query/test/functions.ts";
 import { heldLinksIn } from "../../query/test/links-read.ts";

@@ -22,7 +22,7 @@
     "@estoc/record": "workspace:*",
     "@estoc/schema": "workspace:*",
     "@estoc/store": "workspace:*",
-    "@estoc/table": "workspace:*",
+    "@estoc/table-queryable": "workspace:*",
     "@estoc/task": "workspace:*",
     "@estoc/websocket": "workspace:*"
   },

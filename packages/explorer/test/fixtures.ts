@@ -14,7 +14,7 @@ import { FunctionTable, type Queryable, QueryableSnapshot, type RowQuery } from 
 import { link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
-import { TableQueryable } from "@estoc/table";
+import { TableQueryable } from "@estoc/table-queryable";
 import { onTestFinished } from "vitest";
 import { readRows } from "../../query/test/read-rows.ts";
 import { newRecordStore } from "../../record/test/stores.ts";

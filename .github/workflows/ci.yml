@@ -19,7 +19,7 @@ jobs:
       - uses: ./.github/actions/setup
       - run: pnpm exec biome ci
       - run: pnpm typecheck
-      - run: pnpm exec vitest run --project '!@estoc/table*' --exclude '**/browser/**' --exclude '**/integration/**'
+      - run: pnpm exec vitest run --project '!@estoc/table-queryable*' --exclude '**/browser/**' --exclude '**/integration/**'
 
   table:
     runs-on: ubuntu-latest
@@ -27,7 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      - run: pnpm exec vitest run --project '@estoc/table*'
+      - run: pnpm exec vitest run --project '@estoc/table-queryable*'
 
   pages:
     runs-on: ubuntu-latest

@@ -4,7 +4,7 @@ import { Closure, encodeObject, Reference } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
-import { TableQueryable } from "@estoc/table";
+import { TableQueryable } from "@estoc/table-queryable";
 import { Tasks } from "@estoc/task";
 import { afterAll, afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { newRecordStore } from "../../record/test/stores.ts";

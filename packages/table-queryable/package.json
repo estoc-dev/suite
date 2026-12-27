@@ -1,5 +1,5 @@
 {
-  "name": "@estoc/table",
+  "name": "@estoc/table-queryable",
   "private": true,
   "type": "module",
   "exports": {

@@ -4,7 +4,7 @@ import { QueryableSnapshot } from "@estoc/query";
 import { recordOf, statements } from "@estoc/record";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
-import { TableQueryable } from "@estoc/table";
+import { TableQueryable } from "@estoc/table-queryable";
 import { assert, describe, expect, it } from "vitest";
 import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
 import { readRows } from "../../query/test/read-rows.ts";

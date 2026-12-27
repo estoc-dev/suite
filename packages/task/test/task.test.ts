@@ -2,7 +2,7 @@ import { type Blob, DataObject, DecodedObject, encodeObject, Reference, type Sco
 import { ascending, type Queryable } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch } from "@estoc/store";
-import { TableQueryable } from "@estoc/table";
+import { TableQueryable } from "@estoc/table-queryable";
 import { describe, expect, it } from "vitest";
 import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
 import { heldLinksIn } from "../../query/test/links-read.ts";

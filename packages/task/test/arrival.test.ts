@@ -3,7 +3,7 @@ import { type Blob, type DataObject, decodeBlob, encodeObject, type Link, Refere
 import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import { link, optional, schema, secretSchema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
-import { TableQueryable } from "@estoc/table";
+import { TableQueryable } from "@estoc/table-queryable";
 import { describe, expect, it } from "vitest";
 import { readRows } from "../../query/test/read-rows.ts";
 import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";

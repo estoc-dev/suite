@@ -3,7 +3,7 @@ import { FunctionTable } from "@estoc/query";
 import { RecordStore } from "@estoc/record";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
-import { TableQueryable } from "@estoc/table";
+import { TableQueryable } from "@estoc/table-queryable";
 import { explorerApp } from "./app.ts";
 import { serve } from "./node.ts";
 

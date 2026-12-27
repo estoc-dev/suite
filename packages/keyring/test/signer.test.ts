@@ -17,7 +17,7 @@ import {
 import { DataObject, type Link, linkOf } from "@estoc/object";
 import { BlobsBackend } from "@estoc/store";
 import { nodeDatabase, nodeMemoryDatabase } from "@estoc/store/node";
-import { TableQueryable } from "@estoc/table";
+import { TableQueryable } from "@estoc/table-queryable";
 import { Tasks } from "@estoc/task";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { statementLinksIn } from "../../record/test/statements-read.ts";

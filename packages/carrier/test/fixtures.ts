@@ -5,7 +5,7 @@ import { encodeObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
-import { TableQueryable } from "@estoc/table";
+import { TableQueryable } from "@estoc/table-queryable";
 import { assert, onTestFinished } from "vitest";
 import { newRecordStore } from "../../record/test/stores.ts";
 import { type MailboxTerms, mailboxOfferSchema } from "../src/index.ts";

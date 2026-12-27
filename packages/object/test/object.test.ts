@@ -371,11 +371,11 @@ describe("what an object links to", () => {
     expect((await schemaRead.readLinkedBlob(schemaRoot.link)).link).toBe(schemaRoot.link);
   });
 
-  it("is read of the scope of an object, whatever the objects that the scope gives read themselves", async () => {
-    const outerRead = new TaggedObject(outer, scopeOf(readingNothing(inner), photo, pointer, schemaRoot));
-    const innerRead = await outerRead.readLinkedBlob(inner.link);
-    assert.instanceOf(innerRead, TaggedObject);
-    expect(await innerRead.readLinkedBlob(photo.link)).toBe(photo);
+  it("is the object that the scope gives, where the scope gives one that reads a scope of its own", async () => {
+    const innerReadingNothing = readingNothing(inner);
+    const outerRead = new TaggedObject(outer, scopeOf(innerReadingNothing, photo, pointer, schemaRoot));
+    expect(await outerRead.readLinkedBlob(inner.link)).toBe(innerReadingNothing);
+    await expect(innerReadingNothing.readLinkedBlob(photo.link)).rejects.toThrow(AbsentBlob);
   });
 
   it("is read of a scope that holds a part of the closure, and absent at the link the scope gives no blob for", async () => {
@@ -422,11 +422,9 @@ describe("what a reference reads", () => {
     expect(await Reference.fromBlob(left).read()).toBe(left);
   });
 
-  it("is the object it is made of, as one that reads what it links to", async () => {
-    const innerRead = await Reference.fromBlob(inner).read();
-    assert.instanceOf(innerRead, TaggedObject);
-    expect(innerRead.link).toBe(inner.link);
-    expect(await innerRead.readLinkedBlob(left.link)).toBe(left);
+  it("is the object it is made of, with the schema and the data that the object is read by", async () => {
+    expect(await Reference.fromBlob(inner).read()).toBe(inner);
+    expect(await outer.data.to.read()).toBe(inner);
   });
 
   it("is what the scope it is given holds, read of that scope in turn", async () => {
@@ -437,7 +435,7 @@ describe("what a reference reads", () => {
   });
 
   it("is what the object reads, where the reference is read of the data of the object", async () => {
-    const outerRead = new DataObject(new TaggedObject(outer, scopeOf(inner, left)), pointer);
+    const outerRead = new DataObject(new TaggedObject(outer, scopeOf(decodeBlob(inner.bytes), left)), pointer);
     const innerRead = await outerRead.data.to.read();
     assert.instanceOf(innerRead, TaggedObject);
     const { a, b } = new DataObject(innerRead, pair).data;

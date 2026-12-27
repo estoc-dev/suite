@@ -173,11 +173,12 @@ describe("a store", () => {
   it("adds no blob to a batch: it refuses one that leaves out the schema root, and takes one that gives it", async () => {
     const store = newStore();
     const note = object({ text: "hello" });
-    await expect(store.commit({ roots: [new TaggedObject(note, scopeOf(anything))] })).rejects.toThrow(
+    const schemaOfBytes = decodeBlob(anything.bytes);
+    await expect(store.commit({ roots: [new TaggedObject(note, scopeOf(schemaOfBytes))] })).rejects.toThrow(
       `${anything.link} links to ${schemaRoot.link}, which it does not read and the store does not hold`,
     );
     expect((await store.snapshot()).revision).toBe(0);
-    await store.commit({ roots: [new TaggedObject(note, scopeOf(anything, schemaRoot))] });
+    await store.commit({ roots: [new TaggedObject(note, scopeOf(schemaOfBytes, schemaRoot))] });
     expect((await store.snapshot()).revision).toBe(1);
   });
 

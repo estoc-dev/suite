@@ -490,7 +490,7 @@ describe("the rows read of members", () => {
     const linksRead: Link<unknown>[] = [];
     const get: Scope["get"] = async (link) => {
       linksRead.push(link);
-      return link === apart.link ? apart : undefined;
+      return link === apart.link ? decodeBlob(apart.bytes) : undefined;
     };
     const members = new Collection<Blob>([new TaggedObject(pointerTo(apart), { get })]);
     const read = async () => members;

@@ -33,9 +33,8 @@ export class TaggedObject extends DecodedObject {
   }
 }
 
-// why: an object that the scope gives with a scope of its own is read of this scope all the same, so that a scope
-// that leaves out a blob is not made whole by what its objects were read of.
 function taggedBlob(blob: Blob, scope: Scope): Blob {
+  if (blob instanceof TaggedObject) return blob;
   return blob instanceof DecodedObject ? new TaggedObject(blob, scope) : blob;
 }
 

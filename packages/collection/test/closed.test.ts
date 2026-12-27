@@ -66,7 +66,8 @@ function rootTellingReads() {
   const root = new TaggedObject(inner, {
     get: async (link) => {
       linksRead.push(link);
-      return scope.get(link);
+      const blob = await scope.get(link);
+      return blob && decodeBlob(blob.bytes);
     },
   });
   return { root, linksRead };
@@ -117,12 +118,15 @@ describe("the closed collection read of roots", () => {
     expect(await readLinks(await readClosedRoots(text))).toEqual({ roots: linksOf(text), blobs: linksOf(text) });
   });
 
-  it("gives a root read by a schema as it is given", async () => {
-    const row = encodeObject(pointer, { to: Reference.fromBlob(text) });
+  it("gives a root read by a schema as it is given: among its roots, for its link and to a reference that reads it", async () => {
+    const linked = encodeObject(pointer, { to: Reference.fromBlob(text) });
+    const row = encodeObject(pointer, { to: Reference.fromBlob(linked) });
     const collection = await readClosedRoots(row);
     expectTypeOf(collection).toEqualTypeOf<Closed<Collection<DataObject<typeof pointer>>>>();
     expect((await collection.readRoots()).get(row.link)).toBe(row);
-    expect((await readLinks(collection)).blobs).toEqual(linksOf(row, text, pointer, schemaRoot));
+    expect(await collection.get(row.link)).toBe(row);
+    expect(await new Reference(row.link, collection).read()).toBe(row);
+    expect((await readLinks(collection)).blobs).toEqual(linksOf(row, linked, text, pointer, schemaRoot));
   });
 });
 

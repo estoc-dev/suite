@@ -5,6 +5,7 @@ import {
   type Blob,
   Closure,
   DataObject,
+  decodeBlob,
   ExtendedScope,
   encodeObject,
   type Link,
@@ -70,7 +71,9 @@ const closureRootOf = (bundle: Bundle) => new Closure(bundle.root, bundle.blobs)
 
 async function mailboxGivenWithout(absentLink: Link<unknown>, mailbox: DataObject<typeof mailboxSchema>) {
   const { blobs } = await Closure.readFrom(mailbox);
-  const givenBlobs = Array.from(blobs.values()).filter(({ link }) => link !== absentLink);
+  const givenBlobs = Array.from(blobs.values())
+    .filter(({ link }) => link !== absentLink)
+    .map(({ bytes }) => decodeBlob(bytes));
   return new DataObject(
     new TaggedObject(mailbox, new ExtendedScope({ get: async () => undefined }, givenBlobs)),
     mailboxSchema,

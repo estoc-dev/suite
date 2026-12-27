@@ -1,4 +1,4 @@
-import type { Blob, Link, TaggedObject } from "@estoc/object";
+import type { Blob, Link, Scope, TaggedObject } from "@estoc/object";
 import {
   type Batch,
   type CommittedRoot,
@@ -12,11 +12,13 @@ import { isRecord, recordOf } from "./record.ts";
 
 class RecordSnapshot implements Snapshot {
   readonly revision: number;
+  readonly scope: Scope;
   readonly #snapshot: Snapshot;
   readonly #store: RecordStore;
 
   constructor(snapshot: Snapshot, store: RecordStore) {
     this.revision = snapshot.revision;
+    this.scope = snapshot.scope;
     this.#snapshot = snapshot;
     this.#store = store;
   }

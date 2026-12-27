@@ -3,12 +3,12 @@ import {
   DecodedObject,
   decodeBlob,
   ExtendedScope,
+  emptyScope,
   encodeObject,
   ObjectValue,
   objectFormat,
   Reference,
   readObject,
-  type Scope,
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
@@ -16,8 +16,6 @@ import { link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { type Embedding, type Renderer, Renderers } from "../src/renderer.ts";
 import { objectWithBlobs } from "./fixtures.ts";
-
-const noBlobs: Scope = { get: async () => undefined };
 
 const replySchema = schema("Reply", { text: string() });
 const noteSchema = schema("Note", { text: string(), reply: link() });
@@ -63,7 +61,7 @@ describe("the rendering of a blob by renderers", () => {
 
   it("reads what an object links to, and what the renderer embeds, of the scope the object is read of", async () => {
     const scope = new ExtendedScope(
-      noBlobs,
+      emptyScope,
       [note, reply, noteSchema, replySchema, schemaRoot].map(({ bytes }) => decodeBlob(bytes)),
     );
     const read = await readObject(new Reference(note.link, scope));
@@ -79,7 +77,7 @@ describe("the rendering of a blob by renderers", () => {
   });
 
   it("holds why what the renderer embeds could not be read, and is read still", async () => {
-    const scope = new ExtendedScope(noBlobs, [noteSchema, schemaRoot]);
+    const scope = new ExtendedScope(emptyScope, [noteSchema, schemaRoot]);
     expect((await renderers.readRendering(new TaggedObject(note, scope))).reading).toEqual({
       kind: "read",
       id: expect.any(Number),

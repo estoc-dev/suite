@@ -10,6 +10,7 @@ import {
   DecodedObject,
   decodeBlob,
   ExtendedScope,
+  emptyScope,
   encodeObject,
   type Link,
   ObjectValue,
@@ -18,7 +19,6 @@ import {
   Reference,
   readObject,
   type SchemaObject,
-  type Scope,
   schemaRoot,
   setOf,
   TaggedObject,
@@ -74,8 +74,6 @@ import {
   queryableOfNote,
   snapshotOf,
 } from "./fixtures.ts";
-
-const noBlobs: Scope = { get: async () => undefined };
 
 const committedBlobsIn = (rows: readonly TaggedObject[]) =>
   rows.map((row) => new DataObject(row, committedBlobSchema).data);
@@ -484,7 +482,7 @@ describe("a client of a runtime", () => {
     const float = { title: "Float", fields: { value: { type: "float" } } };
     const misfit = new TaggedObject(
       new DecodedObject(objectFormat.encode(new ObjectValue(schemaRoot.link, float))),
-      new ExtendedScope(noBlobs, [schemaRoot]),
+      new ExtendedScope(emptyScope, [schemaRoot]),
     );
     await wrappedStoreOf(queryable.store).commit({ roots: [misfit] });
     const snapshot = await snapshotOf(queryable);
@@ -495,7 +493,7 @@ describe("a client of a runtime", () => {
     const queryable = await queryableOfNote();
     const misfit = new TaggedObject(
       new DecodedObject(objectFormat.encode(new ObjectValue(noteSchema.link, { text: 7 }))),
-      new ExtendedScope(noBlobs, [noteSchema, schemaRoot]),
+      new ExtendedScope(emptyScope, [noteSchema, schemaRoot]),
     );
     await wrappedStoreOf(queryable.store).commit({ roots: [misfit] });
     const snapshot = await snapshotOf(queryable);
@@ -618,7 +616,7 @@ describe("a client of a runtime", () => {
             throw new Error("the store gave no blob");
           }),
         ],
-        { get: async () => undefined, isKnownToHold: (link) => linksLeftToStore.has(link) },
+        { scope: emptyScope, isKnownToHold: (link) => linksLeftToStore.has(link) },
       );
       const unhandledRejections: unknown[] = [];
       const keep = (reason: unknown) => unhandledRejections.push(reason);

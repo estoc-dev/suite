@@ -6,6 +6,7 @@ import {
   Closure,
   DataObject,
   ExtendedScope,
+  emptyScope,
   encodeObject,
   type Link,
   Reference,
@@ -71,10 +72,7 @@ const closureRootOf = (bundle: Bundle) => new Closure(bundle.root, bundle.blobs)
 async function mailboxGivenWithout(absentLink: Link<unknown>, mailbox: DataObject<typeof mailboxSchema>) {
   const { blobs } = await Closure.readFrom(mailbox);
   const givenBlobs = Array.from(blobs.values()).filter(({ link }) => link !== absentLink);
-  return new DataObject(
-    new TaggedObject(mailbox, new ExtendedScope({ get: async () => undefined }, givenBlobs)),
-    mailboxSchema,
-  );
+  return new DataObject(new TaggedObject(mailbox, new ExtendedScope(emptyScope, givenBlobs)), mailboxSchema);
 }
 
 async function openReceiver(network: MemoryNetwork, backend = new BlobsBackend(nodeMemoryDatabase())) {
@@ -164,7 +162,7 @@ describe("an outbox", () => {
     const sourceBackend = new BlobsBackend(nodeMemoryDatabase());
     const source = new Store(sourceBackend);
     await source.commit({ roots: [mailbox] });
-    const heldMailbox = new DataObject(new TaggedObject(mailbox, await source.snapshot()), mailboxSchema);
+    const heldMailbox = new DataObject(new TaggedObject(mailbox, (await source.snapshot()).scope), mailboxSchema);
 
     const outbox = await post.outbox(heldMailbox);
     sourceBackend.close();

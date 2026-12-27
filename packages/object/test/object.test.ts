@@ -11,9 +11,11 @@ import {
   DecodedObject,
   decodeBlob,
   ExtendedScope,
+  emptyScope,
   encodeObject,
   encodeSchema,
   hasObjectTag,
+  type Link,
   type LinkItem,
   MalformedObject,
   ObjectValue,
@@ -23,15 +25,14 @@ import {
   Reference,
   readObject,
   SchemaObject,
-  type Scope,
+  Scope,
   schemaRoot,
+  scopeHolding,
   setOf,
   TaggedObject,
   type ValueMap,
 } from "../src/index.ts";
 import { documentHolding, schemaTaking } from "./documents.ts";
-
-const noBlobs: Scope = { get: async () => undefined };
 
 const loginDocument = documentHolding("Login", "audience", "nonce");
 const login = encodeSchema(loginDocument);
@@ -53,15 +54,10 @@ const namedSchema = encodeSchema({
   fields: { $schema: { type: "string" }, schema: { type: "link" } },
 });
 const greeting = { audience: "https://app.estoc.dev", nonce: "6f1c" };
-const scopeOf = (...blobs: Blob[]) => new ExtendedScope(noBlobs, blobs);
+const scopeOf = (...blobs: Blob[]) => new ExtendedScope(emptyScope, blobs);
 const encodeUncheckedObject = (schema: SchemaObject, data: ValueMap) =>
   new DecodedObject(objectFormat.encode(new ObjectValue(schema.link, data)));
 const readingNothing = (blob: DecodedObject) => new TaggedObject(blob, scopeOf());
-const scopeNotAsked: Scope = {
-  async get(link) {
-    throw new Error(`${link} is asked of the scope`);
-  },
-};
 const malformed: [string, Blob][] = [
   ["of no bytes", decodeBlob(new Uint8Array())],
   ["that is a map under no tag", decodeBlob(hexToBytes("a0"))],
@@ -308,14 +304,20 @@ describe("what an object links to", () => {
   });
 
   it("is read of the blob that a reference is made of, and the scope of a later reference to the same link is not asked", async () => {
+    const linksRead: Link<unknown>[] = [];
+    const scopeTellingReads = new Scope(async (link) => {
+      linksRead.push(link);
+      return scopeHolding(inner).get(link);
+    });
     const holdingInner = encodeObject(pair, {
       a: Reference.fromBlob(inner),
-      b: new Reference(inner.link, scopeNotAsked),
+      b: new Reference(inner.link, scopeTellingReads),
     });
     const innerRead = await holdingInner.readLinkedBlob(inner.link);
     expect(innerRead.link).toBe(inner.link);
     assert.instanceOf(innerRead, TaggedObject);
     expect(await innerRead.readLinkedBlob(photo.link)).toBe(photo);
+    expect(linksRead).toEqual([]);
   });
 
   it("is read of the scope of the field that links to it, where two fields read of two scopes", async () => {

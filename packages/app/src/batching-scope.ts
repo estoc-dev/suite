@@ -1,4 +1,4 @@
-import type { Blob, Link, Scope } from "@estoc/object";
+import type { Blob, Link } from "@estoc/object";
 
 interface Batch {
   readonly links: Set<Link<unknown>>;
@@ -9,7 +9,7 @@ interface Batch {
  * why: a batch takes the gets made before a microtask runs, since what reads the rows of a page makes a get
  * for each row before it waits for one of them.
  */
-export class BatchingScope implements Scope {
+export class BatchingScope {
   readonly #readBatch: (links: ReadonlySet<Link<unknown>>) => Promise<Iterable<Blob>>;
   #openBatch: Batch | undefined;
 

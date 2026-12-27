@@ -3,7 +3,7 @@ import type { Blob, Link } from "./link.ts";
 import { objectFormat, readFields } from "./object-format.ts";
 import { describeProblems, type Problem } from "./problem.ts";
 import type { DataOf, Schema, SchemaObject } from "./schema.ts";
-import { joinedScope } from "./scope.ts";
+import type { Scope } from "./scope.ts";
 import { refusalOfObjectBytes, scopeHolding, TaggedObject } from "./tagged-object.ts";
 import { collectScopes, ObjectValue, type Reference, type ValueMap } from "./value.ts";
 import { UnreadableData } from "./value-encoding.ts";
@@ -75,15 +75,21 @@ export class DataObject<S extends SchemaObject = SchemaObject> extends TaggedObj
   readonly schema: S;
 
   constructor(object: TaggedObject, schema: S) {
-    super(object, joinedScope(scopeHolding(schema), object.scope));
+    super(object, object.scope.joinedWith(scopeHolding(schema)));
     this.data = schema.validate(fieldsWrittenTo(schema, this));
     this.schema = schema;
   }
 }
 
+/** must: the scope of each reference in `data` gives the blob at the link of that reference. */
 export function encodeObject<S extends SchemaObject>(schema: S, data: NoInfer<DataOf<S>>): DataObject<S> {
   const bytes = objectFormat.encode(new ObjectValue(schema.link, data));
-  return new DataObject(new TaggedObject(new DecodedObject(bytes), joinedScope(...collectScopes(data))), schema);
+  // why: joined from the last reference, so that the scope of an earlier reference is asked ahead of a later one.
+  const scope = Array.from(collectScopes(data)).reduceRight<Scope>(
+    (lowerScope, upperScope) => lowerScope.joinedWith(upperScope),
+    scopeHolding(schema),
+  );
+  return new DataObject(new TaggedObject(new DecodedObject(bytes), scope), schema);
 }
 
 export async function readObject(reference: Reference<unknown>): Promise<TaggedObject> {

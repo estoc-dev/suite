@@ -1,16 +1,18 @@
-import { type Blob, type Closure, checkObject, readReachedBlobs, type Scope, TaggedObject } from "@estoc/object";
+import { type Blob, type Closure, checkObject, type Link, readReachedBlobs, Scope, TaggedObject } from "@estoc/object";
 import { Collection } from "./collection.ts";
 
 /**
- * must: an implementation gives as its blobs the roots and every blob that links lead to from them, and gives for a
- * link the blob among them that has it and nothing for any other link.
+ * must: an implementation gives as its blobs the roots and every blob that links lead to from them, gives for a
+ * link the blob among them that has it and nothing for any other link, and gives as `scope` what `get` gives.
  * must: each object that an implementation gives, as a root, among its blobs or for a link, reads its whole closure
  * through its own scope.
  * why: an object given is not made again to read these blobs alone the way `Closure` makes its root, which would
- * give a `DataObject` as a `TaggedObject`, without its schema and the data validated by it. Its scope may so give a
- * blob that `get` does not.
+ * give a `DataObject` as a `TaggedObject`, without its schema and the data validated by it. The scope of such an
+ * object may so give a blob that `get` does not.
  */
-export interface Closed<C extends Collection<Blob>> extends Scope {
+export interface Closed<C extends Collection<Blob>> {
+  readonly scope: Scope;
+  get(link: Link<unknown>): Promise<Blob | undefined>;
   readRoots(): Promise<C>;
   readBlobs(): Promise<Collection<Blob>>;
 }
@@ -18,11 +20,10 @@ export interface Closed<C extends Collection<Blob>> extends Scope {
 const closedCollectionReading = <C extends Collection<Blob>>(
   readRoots: () => Promise<C>,
   readBlobs: () => Promise<Collection<Blob>>,
-): Closed<C> => ({
-  get: async (link) => (await readBlobs()).get(link),
-  readRoots,
-  readBlobs,
-});
+): Closed<C> => {
+  const get = async (link: Link<unknown>) => (await readBlobs()).get(link);
+  return { scope: new Scope(get), get, readRoots, readBlobs };
+};
 
 const closedCollectionHolding = <C extends Collection<Blob>>(roots: C, blobs: Collection<Blob>): Closed<C> =>
   closedCollectionReading(

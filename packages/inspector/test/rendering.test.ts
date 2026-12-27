@@ -6,12 +6,13 @@ import {
   DecodedObject,
   decodeBlob,
   ExtendedScope,
+  emptyScope,
   encodeObject,
   ObjectValue,
   objectFormat,
   Reference,
   readObject,
-  type Scope,
+  Scope,
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
@@ -24,8 +25,6 @@ import { readRendering } from "../src/rendering.ts";
 import { signatureRenderer } from "../src/signature-renderer.tsx";
 import { objectWithBlobs } from "./fixtures.ts";
 
-const noBlobs: Scope = { get: async () => undefined };
-
 const readingOf = async (object: TaggedObject, ...blobs: readonly Blob[]) =>
   (await readRendering(objectWithBlobs(object, ...blobs))).reading;
 
@@ -34,12 +33,10 @@ const body = encodeMarkdownBody("## Identity\n");
 async function expectFramedBody(object: TaggedObject): Promise<void> {
   const blobs = new Closure(object, [markdownBodySchema, schemaRoot]);
   let isClosed = false;
-  const source: Scope = {
-    async get(link) {
-      if (isClosed) throw new Error("the source is closed");
-      return blobs.get(link);
-    },
-  };
+  const source = new Scope(async (link) => {
+    if (isClosed) throw new Error("the source is closed");
+    return blobs.get(link);
+  });
   const { reading } = await readRendering(new TaggedObject(object, source));
   assert(reading?.kind === "read");
   expect(reading.renderer).toBe(bodyRenderer);
@@ -85,7 +82,7 @@ describe("the reading of a blob", () => {
 
   it("is that a body does not fit its schema, where its data does not, and is left to no frame", async () => {
     const misfit = new DecodedObject(objectFormat.encode(new ObjectValue(markdownBodySchema.link, { text: 7 })));
-    expect(await readingOf(new TaggedObject(misfit, noBlobs), markdownBodySchema, schemaRoot)).toEqual({
+    expect(await readingOf(new TaggedObject(misfit, emptyScope), markdownBodySchema, schemaRoot)).toEqual({
       kind: "unread",
       renderer: bodyRenderer,
       error: new Error('the data does not fit its schema: ["text"]: not a string'),
@@ -136,7 +133,7 @@ describe("the reading of a blob", () => {
 
   it("is the signature and the body it signs, read of the scope the object is read of", async () => {
     const blobs = (await readClosureBlobs(signature.object)).map(({ bytes }) => decodeBlob(bytes));
-    const read = await readObject(new Reference(signature.link, new ExtendedScope(noBlobs, blobs)));
+    const read = await readObject(new Reference(signature.link, new ExtendedScope(emptyScope, blobs)));
     expect((await readRendering(read)).reading).toMatchObject({
       kind: "read",
       renderer: signatureRenderer,
@@ -154,7 +151,7 @@ describe("the reading of a blob", () => {
     const laterIdentity = identities.encode(root.publicKey, { prior: signedIdentity, at: 1763164800000 });
     const later = await signedIdentities.sign(laterIdentity, root);
     const blobs = [...(await readClosureBlobs(signature.object)), ...(await readClosureBlobs(later.object))];
-    const scope = new ExtendedScope(noBlobs, blobs);
+    const scope = new ExtendedScope(emptyScope, blobs);
     const { reading } = await readRendering(new TaggedObject(signature.object, scope));
     expect(reading).toMatchObject({
       kind: "read",

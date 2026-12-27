@@ -1,4 +1,4 @@
-import { type Blob, blobAt, type Link, Reference, readObject, type TaggedObject } from "@estoc/object";
+import { type Blob, type Link, Reference, readObject, Scope, type TaggedObject } from "@estoc/object";
 import { type Batch, readUnheldBlobs } from "./batch.ts";
 import type { BlobsBackend, CommittedRoot } from "./blobs-backend.ts";
 import type { Sql, SqliteConnection } from "./sqlite.ts";
@@ -10,6 +10,7 @@ import type { Sql, SqliteConnection } from "./sqlite.ts";
  */
 export interface Snapshot {
   readonly revision: number;
+  readonly scope: Scope;
   isOf(store: Store): boolean;
   get(link: Link<unknown>): Promise<Blob | undefined>;
   readBlob(link: Link<unknown>): Promise<Blob>;
@@ -54,6 +55,7 @@ export interface SqliteStore extends Store {
 
 class StoreSnapshot implements Snapshot {
   readonly revision: number;
+  readonly scope = new Scope((link) => this.get(link));
   readonly #store: Store;
   readonly #backend: BlobsBackend;
 
@@ -72,11 +74,11 @@ class StoreSnapshot implements Snapshot {
   }
 
   async readBlob(link: Link<unknown>): Promise<Blob> {
-    return new Reference(link, this).read();
+    return new Reference(link, this.scope).read();
   }
 
   async readObject(link: Link<unknown>): Promise<TaggedObject> {
-    return readObject(new Reference(link, this));
+    return readObject(new Reference(link, this.scope));
   }
 
   readUnheldBlobs(root: TaggedObject): Promise<Blob[]> {
@@ -91,14 +93,16 @@ class StoreSnapshot implements Snapshot {
 export class StoreOf implements SqliteStore {
   readonly connection: SqliteConnection;
   readonly #backend: BlobsBackend;
+  readonly #scope: Scope;
 
   constructor(backend: BlobsBackend) {
     this.#backend = backend;
+    this.#scope = new Scope((link) => backend.get(link));
     this.connection = backend.connection;
   }
 
   get(link: Link<unknown>): Promise<Blob | undefined> {
-    return blobAt(this.#backend, link);
+    return this.#scope.get(link);
   }
 
   async commit(batch: Batch): Promise<number> {

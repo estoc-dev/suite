@@ -4,19 +4,17 @@ import {
   Closure,
   DecodedObject,
   ExtendedScope,
+  emptyScope,
   encodeObject,
   ObjectValue,
   objectFormat,
   Reference,
-  type Scope,
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
 import { link, optional, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { Lineage, type LineageNodeObject, lineageNodeSchema, readLineage } from "../src/index.ts";
-
-const noBlobs: Scope = { get: async () => undefined };
 
 const note = schema("Note", { text: string() });
 const first = encodeObject(note, { text: "first" });
@@ -133,7 +131,7 @@ describe("reading a lineage", () => {
     const middle = Lineage.startingWith(first).appending(second);
     const lineage = middle.appending(third);
     const blobs = new ExtendedScope(
-      noBlobs,
+      emptyScope,
       (await readClosureBlobs(lineage.object)).filter(({ link }) => link !== middle.link),
     );
     await expect(readLineage(new TaggedObject(new DecodedObject(lineage.object.bytes), blobs))).rejects.toThrow(
@@ -150,7 +148,7 @@ describe("reading a lineage", () => {
         }),
       ),
     );
-    const blobs = new ExtendedScope(noBlobs, [lineageNodeSchema, schemaRoot, first, note]);
+    const blobs = new ExtendedScope(emptyScope, [lineageNodeSchema, schemaRoot, first, note]);
     await expect(readLineage(new TaggedObject(head, blobs))).rejects.toThrow(
       `the object is written to ${note.link}, not to ${lineageNodeSchema.link}`,
     );

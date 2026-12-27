@@ -4,11 +4,11 @@ import {
   DecodedObject,
   decodeBlob,
   ExtendedScope,
+  emptyScope,
   encodeObject,
   ObjectValue,
   objectFormat,
   Reference,
-  type Scope,
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
@@ -30,8 +30,6 @@ import {
 } from "../src/index.ts";
 import { publish, signatures, signer } from "./fixtures.ts";
 
-const noBlobs: Scope = { get: async () => undefined };
-
 const noteSchema = schema("Note", { text: string() });
 const note = encodeObject(noteSchema, { text: "signed" });
 const image = decodeBlob(new TextEncoder().encode("an image"));
@@ -39,11 +37,11 @@ const cardSchema = schema("Card", { name: string() });
 const card = encodeObject(cardSchema, { name: "signed" });
 const misfitNote = new TaggedObject(
   new DecodedObject(objectFormat.encode(new ObjectValue(noteSchema.link, { text: 1 }))),
-  new ExtendedScope(noBlobs, [noteSchema, schemaRoot]),
+  new ExtendedScope(emptyScope, [noteSchema, schemaRoot]),
 );
 const misfitSignature = new TaggedObject(
   new DecodedObject(objectFormat.encode(new ObjectValue(signatures.schema.link, { object: 1 }))),
-  new ExtendedScope(noBlobs, [signatures.schema, schemaRoot]),
+  new ExtendedScope(emptyScope, [signatures.schema, schemaRoot]),
 );
 
 async function signatureBy(fill: number, object: Blob): Promise<Signature> {

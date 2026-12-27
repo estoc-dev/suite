@@ -1,7 +1,6 @@
 import { encodeBundle } from "@estoc/bundle";
 import { type Answer, answerCalls, answerTo, Caller, type Channel, type SharedBlobs } from "@estoc/channel";
 import {
-  blobAt,
   Closure,
   type DataOf,
   encodeObject,
@@ -10,6 +9,7 @@ import {
   Reference,
   readObject,
   SchemaObject,
+  Scope,
   schemaRoot,
   setOf,
 } from "@estoc/object";
@@ -136,7 +136,7 @@ export class Runtime {
     }
     // why: a page reads a blob of the store by a call, so a blob of the store is one that both ends hold.
     this.#storeBlobs = {
-      get: (link) => store.get(link),
+      scope: new Scope((link) => store.get(link)),
       isKnownToHold: async (link) => (await store.get(link)) !== undefined,
     };
     const snapshotAt = async (revision: number) => new QueryableSnapshot(queryable, await store.snapshotAt(revision));
@@ -148,7 +148,7 @@ export class Runtime {
     this.#tasks = tasks;
     this.#answers = [
       answerTo(blobsCall, async ({ data: { digests } }) => {
-        const blobs = await Promise.all(digests.map((digest) => blobAt(store, linkOf(digest))));
+        const blobs = await Promise.all(digests.map((digest) => store.get(linkOf(digest))));
         return { blobs: setOf(blobs.flatMap((blob) => (blob === undefined ? [] : [blob.bytes]))) };
       }),
       // why: a page asks for the file to hand it to another party, so it is refused what is not sent,

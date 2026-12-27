@@ -1,6 +1,6 @@
 import { signatureSchema } from "@estoc/identity";
 import { type Options, outboundSchema, UndeliveredMessage } from "@estoc/mailbox";
-import { DataObject, encodeObject, type Link, Reference } from "@estoc/object";
+import { DataObject, encodeObject, type Link, Reference, Scope } from "@estoc/object";
 import { assert, describe, expect, it } from "vitest";
 import { statementLinksIn } from "../../record/test/statements-read.ts";
 import { receiveObject } from "../../task/test/tasks.ts";
@@ -50,11 +50,18 @@ describe("Send Message", () => {
     ).toBe("hi Bob");
   });
 
-  it("sends the message that the store holds, where the reference of the request reads no blob", async () => {
+  it("sends the message that the store holds, and does not read it of the reference of the request", async () => {
     const { alice, bob } = await aliceWithContactBob();
     const { message } = await write(alice, bob);
-    await send(alice, { message: new Reference(message.link, { get: async () => undefined }) });
+    const { scope } = await alice.queryable.store.snapshot();
+    const linksRead: Link<unknown>[] = [];
+    const scopeTellingReads = new Scope(async (link) => {
+      linksRead.push(link);
+      return scope.get(link);
+    });
+    await send(alice, { message: new Reference(message.link, scopeTellingReads) });
     expect((await bob.inbox.receive(bob.queue.takeOne()))?.bundle).toBe(message.link);
+    expect(linksRead).not.toContain(message.link);
   });
 
   it("gives the Outbound that the store records of the message and of the mailbox", async () => {

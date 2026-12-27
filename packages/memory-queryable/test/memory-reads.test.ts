@@ -1,19 +1,20 @@
 import { type Closed, Collection, readClosedCollection } from "@estoc/collection";
 import {
   type Blob,
-  blobAt,
   Closure,
   checkObject,
   type DataObject,
   type DataOf,
   decodeBlob,
   ExtendedScope,
+  emptyScope,
   encodeObject,
   type Link,
   objectFitting,
   Reference,
-  type Scope,
+  Scope,
   schemaRoot,
+  scopeHolding,
   TaggedObject,
 } from "@estoc/object";
 import {
@@ -40,8 +41,6 @@ import { array, integer, link, optional, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
 import { readRows } from "../../query/test/read-rows.ts";
 import { MemoryReads } from "../src/index.ts";
-
-const noBlobs: Scope = { get: async () => undefined };
 
 const utf8 = (text: string) => decodeBlob(new TextEncoder().encode(text));
 
@@ -184,10 +183,10 @@ describe("the members given as the input of a query", () => {
 describe("a member read of a scope that holds more than its closure", () => {
   it("gives a query what the member read of its closure alone gives, and adds a member only where it is given as one", async () => {
     const held = await blobsReachedFrom([far, near, apart]);
-    const farOfMore = new TaggedObject(far, new ExtendedScope(noBlobs, held));
+    const farOfMore = new TaggedObject(far, new ExtendedScope(emptyScope, held));
     const farOfClosure = (await Closure.readFrom(far)).root;
-    expect(await blobAt(farOfMore.scope, apart.link)).toBeDefined();
-    expect(await blobAt(farOfClosure.scope, apart.link)).toBeUndefined();
+    expect(await farOfMore.scope.get(apart.link)).toBeDefined();
+    expect(await farOfClosure.scope.get(apart.link)).toBeUndefined();
     for (const query of [
       anyBlobs,
       anyBlobs.closure(),
@@ -262,7 +261,7 @@ describe("the members a query gives, passed as they are to a second query", () =
     expect(sortedLinksOf(await readBlobs(given))).toEqual(
       sortedLinksOf([...rows, linkRows.rowSchema, far, near, plain, apart, pointer, card, schemaRoot]),
     );
-    for (const held of [linkRows.rowSchema, far]) expect((await blobAt(given, held.link))?.link).toBe(held.link);
+    for (const held of [linkRows.rowSchema, far]) expect((await given.get(held.link))?.link).toBe(held.link);
   });
 
   it("are read back, where they are rows that link to each member, as those members", async () => {
@@ -488,13 +487,16 @@ describe("the rows read of members", () => {
 
   it("are joined at none of the links after one that no blob is given for", async () => {
     const linksRead: Link<unknown>[] = [];
-    const get: Scope["get"] = async (link) => {
+    const get = async (link: Link<unknown>) => {
       linksRead.push(link);
       return link === apart.link ? apart : undefined;
     };
-    const members = new Collection<Blob>([new TaggedObject(pointerTo(apart), { get })]);
+    const scope = new Scope(get);
+    const members = new Collection<Blob>([new TaggedObject(pointerTo(apart), scope)]);
     const read = async () => members;
-    const joined = new MemoryReads({ get, readRoots: read, readBlobs: read }).bind(pointers.rowsJoinedAtLinksOf("to"));
+    const joined = new MemoryReads({ scope, get, readRoots: read, readBlobs: read }).bind(
+      pointers.rowsJoinedAtLinksOf("to"),
+    );
     await expect(joined.readRoots()).rejects.toMatchObject({ link: apart.links[0] });
     expect(linksRead).toEqual([apart.link, apart.links[0]]);
   });
@@ -571,9 +573,14 @@ describe("the rows read of members", () => {
     expect(sortedLinksOf(rows)).toEqual([linkedTo(near).link]);
   });
 
-  it("are given by a function with the closure it was given, whatever its references read, so they are members that another query reads", async () => {
+  it("are given by a function with the closure it was given, without consulting the scopes of its references, so they are members that another query reads", async () => {
+    const linksRead: Link<unknown>[] = [];
     const linkedToItself = new NamedFunction(crypto.randomUUID(), "linked to itself", linked, function* (object) {
-      yield { to: new Reference<unknown>(object.link, noBlobs) };
+      const scopeTellingReads = new Scope(async (link) => {
+        linksRead.push(link);
+        return scopeHolding(object).get(link);
+      });
+      yield { to: new Reference<unknown>(object.link, scopeTellingReads) };
     });
     const given = pointers.rowsOfFunction(linkedToItself);
     const rows = await readMembers(input, given, new FunctionTable([linkedToItself]));
@@ -581,6 +588,7 @@ describe("the rows read of members", () => {
     expect(sortedLinksOf(await readMembers(rows, anyBlobs.closure()))).toEqual(
       sortedLinksOf([linkedTo(near), linked, near, plain, pointer, schemaRoot]),
     );
+    expect(linksRead).toEqual([]);
   });
 
   it("are not read of a member that is not of the type its input is read as", async () => {

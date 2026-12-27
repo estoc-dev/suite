@@ -5,10 +5,10 @@ import {
   DataObject,
   DecodedObject,
   ExtendedScope,
+  emptyScope,
   encodeObject,
   Reference,
   readObject,
-  type Scope,
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
@@ -30,8 +30,6 @@ import {
   queryableOfNote,
   readStoreObject,
 } from "./fixtures.ts";
-
-const noBlobs: Scope = { get: async () => undefined };
 
 const sortedLinksOf = (blobs: Iterable<Blob>) => Array.from(blobs, (blob) => blob.link).sort();
 
@@ -81,7 +79,7 @@ describe("a client of a runtime", () => {
     const client = clientOf(emptyQueryable());
     const noteReadingNoImage = new TaggedObject(
       new DecodedObject(note.bytes),
-      new ExtendedScope(noBlobs, [noteSchema, schemaRoot]),
+      new ExtendedScope(emptyScope, [noteSchema, schemaRoot]),
     );
     await expect(client.bundleFileOf(noteReadingNoImage)).rejects.toThrow(`no blob is given for ${image.link}`);
   });

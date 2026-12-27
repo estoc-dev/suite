@@ -4,6 +4,7 @@ import {
   type Blob,
   DecodedObject,
   ExtendedScope,
+  emptyScope,
   encodeObject,
   encodeSchema,
   type Implementation,
@@ -13,13 +14,10 @@ import {
   objectFormat,
   Reference,
   readObject,
-  type Scope,
   schemaRoot,
   TaggedObject,
 } from "../src/index.ts";
 import { schemaTaking } from "./documents.ts";
-
-const noBlobs: Scope = { get: async () => undefined };
 
 interface Text {
   readonly link: Link<unknown>;
@@ -45,7 +43,7 @@ const texts = new Implementations([plainText, quotedText]);
 
 const hello = encodeObject(plain, { text: "hello" });
 const echo = encodeObject(quote, { quotes: Reference.fromBlob(hello) });
-const blobs = (...held: Blob[]) => new ExtendedScope(noBlobs, held);
+const blobs = (...held: Blob[]) => new ExtendedScope(emptyScope, held);
 
 describe("implementations", () => {
   it("read each object with the implementation of the schema it names", async () => {
@@ -78,7 +76,7 @@ describe("implementations", () => {
 
   it("refuse an object whose data does not fit its schema", async () => {
     const blob = new DecodedObject(objectFormat.encode(new ObjectValue(plain.link, { body: "hello" })));
-    await expect(texts.read(new TaggedObject(blob, noBlobs))).rejects.toThrow("the data does not fit its schema");
+    await expect(texts.read(new TaggedObject(blob, emptyScope))).rejects.toThrow("the data does not fit its schema");
   });
 
   it("report the missing link when the quoted text is absent", async () => {

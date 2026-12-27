@@ -5,6 +5,7 @@ import {
   encodeObject,
   linksIn,
   type SchemaObject,
+  scopeHolding,
   TaggedObject,
 } from "@estoc/object";
 import { collectDefinitions } from "./definitions.ts";
@@ -50,7 +51,7 @@ export class NamedFunction<S extends SchemaObject> {
           throw new Error(`a row of ${closure.root.link} links to ${linked}, which is not in its closure`);
       // why: read of the closure and not of what the function made its references of, as the closure holds each
       // blob that the row links to, whatever a reference to one reads.
-      yield new DataObject(new TaggedObject(object, closure), this.rows);
+      yield new DataObject(new TaggedObject(object, closure.scope.joinedWith(scopeHolding(this.rows))), this.rows);
     }
   }
 

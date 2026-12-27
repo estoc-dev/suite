@@ -2,18 +2,18 @@ import {
   Closure,
   DataObject,
   decodeBlob,
+  emptyScope,
   encodeObject,
+  type Link,
   Reference,
   readObject,
-  type Scope,
+  Scope,
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
 import { integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { FunctionTable, type heldBlobs, NamedFunction } from "../src/index.ts";
-
-const noBlobs: Scope = { get: async () => undefined };
 
 const text = schema("Text", { text: string() });
 
@@ -72,7 +72,7 @@ describe("a named function", () => {
 
   it("is given the root as an object that reads the closure, where the object was read of nothing it links to", async () => {
     const pointer = schema("Pointer", { to: link() });
-    const pointing = new TaggedObject(encodeObject(pointer, { to: Reference.fromBlob(note) }), noBlobs);
+    const pointing = new TaggedObject(encodeObject(pointer, { to: Reference.fromBlob(note) }), emptyScope);
     const texts = new NamedFunction(crypto.randomUUID(), "texts", text, async function* (object) {
       yield new DataObject(await readObject(new DataObject(object, pointer).data.to), text).data;
     });
@@ -91,17 +91,24 @@ describe("a named function", () => {
     );
   });
 
-  it("gives rows that read what they link to of the closure, whatever the references it made read", async () => {
+  it("gives rows that read what they link to of the closure, without consulting the scopes of its references", async () => {
     const pointer = schema("Pointer", { to: link() });
+    const closure = await closureOfNote();
+    const linksRead: Link<unknown>[] = [];
+    const scopeTellingReads = new Scope(async (link) => {
+      linksRead.push(link);
+      return closure.get(link);
+    });
     const pointing = new NamedFunction(crypto.randomUUID(), "pointing", pointer, (object) => [
-      { to: new Reference<unknown>(object.link, noBlobs) },
+      { to: new Reference<unknown>(object.link, scopeTellingReads) },
     ]);
-    const rows = await rowsOf(pointing.rowsOfClosure(await closureOfNote()));
+    const rows = await rowsOf(pointing.rowsOfClosure(closure));
     expect(await Promise.all(rows.map(async ({ data }) => (await data.to.read()).link))).toEqual([note.link]);
     const closures = await Promise.all(rows.map((row) => Closure.readFrom(row)));
     expect(closures.map(({ blobs }) => [...blobs.keys()].toSorted())).toEqual([
       [...rows.map(({ link }) => link), pointer.link, note.link, text.link, schemaRoot.link].toSorted(),
     ]);
+    expect(linksRead).toEqual([]);
   });
 
   it("gives no rows of an object that it throws on, though it gave some before it threw", async () => {

@@ -1,21 +1,13 @@
 import { DecodedObject } from "./decoded-object.ts";
 import type { Blob, Link } from "./link.ts";
-import { AbsentBlob, blobAt, ExtendedScope, emptyScope, type Scope } from "./scope.ts";
-
-export class AbsentLinkedBlob extends AbsentBlob {
-  readonly linkingObject: Link<TaggedObject>;
-
-  constructor(linkingObject: Link<TaggedObject>, link: Link<unknown>) {
-    super(link);
-    this.linkingObject = linkingObject;
-  }
-}
+import { AbsentLinkedBlob, ExtendedScope, emptyScope, type Scope } from "./scope.ts";
 
 export class TaggedObject extends DecodedObject {
   declare readonly link: Link<TaggedObject>;
   // why: a getter keeps the scope out of copies and comparisons based on own enumerable properties.
   readonly #scope: Scope;
 
+  /** must: `scope` gives each blob that the object links to. */
   constructor(source: DecodedObject, scope: Scope) {
     super(source.bytes);
     this.#scope = scope;
@@ -33,14 +25,14 @@ export class TaggedObject extends DecodedObject {
   }
 }
 
-// why: an object that the scope gives with a scope of its own is read of this scope all the same, so that a scope
-// that leaves out a blob is not made whole by what its objects were read of.
+// why: an object that the scope gives with a scope of its own is tagged again, as what is read from it next would
+// otherwise be read of that scope, and not of the one that was asked.
 function taggedBlob(blob: Blob, scope: Scope): Blob {
   return blob instanceof DecodedObject ? new TaggedObject(blob, scope) : blob;
 }
 
 export async function resolveBlob(link: Link<unknown>, scope: Scope): Promise<Blob | undefined> {
-  const blob = await blobAt(scope, link);
+  const blob = await scope.get(link);
   return blob === undefined ? undefined : taggedBlob(blob, scope);
 }
 

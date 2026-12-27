@@ -8,6 +8,7 @@ import {
   DecodedObject,
   decodeBlob,
   ExtendedScope,
+  emptyScope,
   encodeObject,
   type Field,
   type Link,
@@ -17,7 +18,7 @@ import {
   Reference,
   readObject,
   SchemaObject,
-  type Scope,
+  Scope,
   schemaRoot,
   setOf,
   TaggedObject,
@@ -63,8 +64,6 @@ import {
 } from "../src/index.ts";
 import { readRows } from "./read-rows.ts";
 import { heldRowsInOrder } from "./rows-held.ts";
-
-const noBlobs: Scope = { get: async () => undefined };
 
 const utf8 = (text: string) => decodeBlob(new TextEncoder().encode(text));
 const [here, there] = [utf8("here"), utf8("there")];
@@ -206,7 +205,7 @@ const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase())
 const misfitOf = (namedSchema: SchemaObject, data: ValueMap) =>
   new TaggedObject(
     new DecodedObject(objectFormat.encode(new ObjectValue(namedSchema.link, data))),
-    new ExtendedScope(noBlobs, [namedSchema, schemaRoot]),
+    new ExtendedScope(emptyScope, [namedSchema, schemaRoot]),
   );
 
 const hold = (store: SqliteStore, ...written: readonly TaggedObject[]) => store.commit({ roots: written });
@@ -1009,18 +1008,23 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     describe("whose links the caller reads", () => {
       const rootTellingReads = (root: TaggedObject) => {
         const linksRead: Link<unknown>[] = [];
-        const read: Scope["get"] = async (link) => {
+        const scopeTellingReads = new Scope(async (link) => {
           linksRead.push(link);
           return root.scope.get(link);
-        };
-        return { root: new TaggedObject(root, { get: read }), linksRead };
+        });
+        return { root: new TaggedObject(root, scopeTellingReads), linksRead };
       };
       const labelsLinkingTo = (type: MemberType) => inputOf(rowType(label, (links) => [links.at("to", type)]));
       const labelsOfOthers = labelsLinkingTo(rowType(other));
       const readsOfRoots = (...written: readonly TaggedObject[]) => {
         const members = new Collection<Blob>(written);
         const read = async () => members;
-        return queryableOn(newStore()).readsOf({ get: noBlobs.get, readRoots: read, readBlobs: read });
+        return queryableOn(newStore()).readsOf({
+          scope: emptyScope,
+          get: async () => undefined,
+          readRoots: read,
+          readBlobs: read,
+        });
       };
 
       it("follows none of the members after one that is refused", async () => {

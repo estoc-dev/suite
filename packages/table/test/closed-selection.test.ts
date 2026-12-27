@@ -32,21 +32,25 @@ describe("a closed selection of objects of no one schema", () => {
     FROM ${valuesOf(linksOfHeld.map(([object, each]) => sql`(${object}, ${each})`))})`;
   const sqlMembers = sql`
     SELECT column1 AS ${columnOf()} FROM ${valuesOf(members.map((member) => sql`(${member.link})`))}`;
-  const emptyStore = new Store(new BlobsBackend(memoryDatabase()));
-  const input = new StoreRevisions(emptyStore, { after: 0, upTo: 0 });
-  const closedSelection = new ClosedSelection(heldObjects, input, sqlMembers, []);
 
-  const read = (statement: Sql) =>
-    runOn(memoryDatabase().open(), statement)
+  const readOfHeld = async (sqlReading: (closedSelection: ClosedSelection) => Sql) => {
+    const store = new Store(new BlobsBackend(memoryDatabase()));
+    const input = new StoreRevisions(store, { after: 0, upTo: await store.commit({ roots: [first] }) });
+    return runOn(store.connection, sqlReading(new ClosedSelection(heldObjects, input, sqlMembers, [])))
       .map((held) => [held.object, held.link])
       .toSorted();
+  };
 
-  it("gives the links of each member alone", () => {
-    expect(read(closedSelection.sqlLinks(sqlLinksOfHeld))).toEqual(members.flatMap(linksOf).toSorted());
+  it("gives the links of each member alone", async () => {
+    expect(await readOfHeld((closedSelection) => closedSelection.sqlLinks(sqlLinksOfHeld))).toEqual(
+      members.flatMap(linksOf).toSorted(),
+    );
   });
 
   it("gives the closure of each member alone", async () => {
     const closures = await Promise.all(members.map(closureOf));
-    expect(read(closedSelection.sqlClosures(sqlLinksOfHeld))).toEqual(closures.flat().toSorted());
+    expect(await readOfHeld((closedSelection) => closedSelection.sqlClosures(sqlLinksOfHeld))).toEqual(
+      closures.flat().toSorted(),
+    );
   });
 });

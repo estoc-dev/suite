@@ -14,6 +14,11 @@ export interface RevisionRange {
   readonly upTo: number;
 }
 
+/**
+ * must: read revisions after a later one than 0 only to add to what was read up to that one. The input and each
+ * query that the store keeps then give the members that they gained since, and not what the query is declared as of
+ * the roots committed since.
+ */
 export class StoreRevisions implements StatementInput {
   readonly after: number;
   readonly upTo: number;

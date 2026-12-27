@@ -287,6 +287,29 @@ describe("the table of rows that are each given of one blob", () => {
   });
 });
 
+describe("the table of rows of committed blobs", () => {
+  const ofFirstRevisionOrSecond = committedBlobs
+    .rowsWithin("revision", 1, 2)
+    .union(committedBlobs.rowsWithin("revision", 2, 3));
+  assert.exists(growingTableOf(ofFirstRevisionOrSecond));
+
+  it("takes in at a later snapshot no other row of a blob held before it, which is made a root since", async () => {
+    const store = newStore();
+    const queryable = new TableQueryable(store, memoryDatabase());
+    const rowsAt = async (snapshot: Snapshot) =>
+      linksOf(await readRows(queryable.readsAt(snapshot), ofFirstRevisionOrSecond));
+    const innerNote = noteIn(one, 1);
+
+    const early = await hold(store, noteIn(Reference.fromBlob(innerNote), 2));
+    const rowsRead = await rowsAt(early);
+    expect(rowsRead).toEqual(linksOf(await readRows(queryable.readsAt(early), committedBlobs)));
+
+    const late = await hold(store, innerNote);
+    expect(late.revision).toBe(early.revision + 1);
+    expect(await rowsAt(late)).toEqual(rowsRead);
+  });
+});
+
 describe("the table of rows that are each given of one root", () => {
   const rootNotes = roots.rowsOf(note);
   const table = growingTableOf(rootNotes);

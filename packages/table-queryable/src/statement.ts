@@ -156,7 +156,7 @@ export class Statement {
     sqlRowsGivenBy: (query: Query) => Sql,
   ): ClosedSelection<C> {
     const closedSelectionKeptOf = (query: Query) => this.#namedRowsOf(query).closedSelectionKept;
-    const { rowsReached, blobsKept } = followLinks(rows, this.input, closedSelectionKeptOf);
+    const { rowsReached, blobsKept } = followLinks(rows, closedSelectionKeptOf);
     const blobsReached = rowsReached.map((each) =>
       sqlBlobsOf(each.rowSchema, closedSelectionKeptOf(each)?.rows ?? sqlRowsGivenBy(each)),
     );
@@ -181,8 +181,8 @@ export class Statement {
 }
 
 function sqlRowsOf(query: Query, statement: Statement): Sql {
-  const membersKept = statement.input.membersKeptOf(query);
-  if (membersKept !== undefined) return membersKept.sqlMembersIn(statement);
+  const sqlMembersKept = statement.input.sqlMembersKeptOf(query);
+  if (sqlMembersKept !== undefined) return sqlMembersKept;
   const { node } = query;
   switch (node.of) {
     case "input":

@@ -2,7 +2,6 @@ import {
   type Blob,
   checkObject,
   type DataObject,
-  type DataWithTargetsOf,
   encodeObject,
   type LinkItem,
   type SchemaObject,
@@ -23,28 +22,12 @@ export const linkSchema = <T = unknown>(): LinkRowSchema<T> => schema("Link", { 
 
 export const heldBlobSchema = schema("Held Blob", { blob: link(), size: integer(), schema: optional(link()) });
 
-async function readHeldBlobData(blob: Blob): Promise<DataWithTargetsOf<typeof heldBlobSchema>> {
+export async function heldBlobOf(blob: Blob): Promise<DataObject<typeof heldBlobSchema>> {
   const object = checkObject(blob);
   const schemaBlob = object instanceof TaggedObject ? await object.readLinkedBlob(object.type) : undefined;
-  return { blob, size: blob.bytes.length, ...(schemaBlob === undefined ? {} : { schema: schemaBlob }) };
-}
-
-export async function heldBlobOf(blob: Blob): Promise<DataObject<typeof heldBlobSchema>> {
-  return encodeObject(heldBlobSchema, await readHeldBlobData(blob));
-}
-
-export const committedBlobSchema = schema("Committed Blob", {
-  blob: link(),
-  revision: integer(),
-  size: integer(),
-  schema: optional(link()),
-});
-
-export const committedRootSchema = schema("Committed Root", { root: link<TaggedObject>(), revision: integer() });
-
-export async function committedBlobOf(
-  blob: Blob,
-  firstRevision: number,
-): Promise<DataObject<typeof committedBlobSchema>> {
-  return encodeObject(committedBlobSchema, { ...(await readHeldBlobData(blob)), revision: firstRevision });
+  return encodeObject(heldBlobSchema, {
+    blob,
+    size: blob.bytes.length,
+    ...(schemaBlob === undefined ? {} : { schema: schemaBlob }),
+  });
 }

@@ -7,16 +7,15 @@ import type { StatementInput } from "./statement-input.ts";
 
 const [linksReached, links] = [verbatim("linksReached"), verbatim("links")];
 
-export function collectSchemas(query: Query, input: StatementInput): Blob[] {
+export function collectSchemas(query: Query): Blob[] {
   const schemas = new Map<Link<unknown>, Blob>([[schemaRoot.link, schemaRoot]]);
   const visited = new Set<Link<unknown>>();
   const visit = (each: Query | Grouping) => {
     const { link } = each.node.object;
     if (visited.has(link)) return;
     visited.add(link);
-    const rows = !isGrouping(each) && isRowQuery(each) ? each : each.node.of === "input" ? input.rowsMade : undefined;
-    if (rows !== undefined) schemas.set(rows.rowSchema.link, rows.rowSchema);
-    if (input.membersKeptOf(each) === undefined) each.node.dependencies.forEach(visit);
+    if (!isGrouping(each) && isRowQuery(each)) schemas.set(each.rowSchema.link, each.rowSchema);
+    each.node.dependencies.forEach(visit);
   };
   visit(query);
   return [...schemas.values()];
@@ -42,7 +41,7 @@ export class ClosedSelection<C extends Query = Query> {
     this.rows = rows;
     this.blobs = blobs;
     this.#heldBlobs = input.heldBlobs;
-    this.#schemas = collectSchemas(query, input);
+    this.#schemas = collectSchemas(query);
   }
 
   get #blobsLinking(): readonly Sql[] {

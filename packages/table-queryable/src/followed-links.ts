@@ -1,10 +1,9 @@
 import type { Link, SchemaObject } from "@estoc/object";
-import { isRowQuery, type Query, type RowQuery } from "@estoc/query";
+import type { Query, RowQuery } from "@estoc/query";
 import type { Sql } from "@estoc/store/sqlite";
 import type { ClosedSelection } from "./closed-selection.ts";
 import { holdsFields } from "./columns.ts";
 import { tellMembersGiven } from "./members-given.ts";
-import type { StatementInput } from "./statement-input.ts";
 import { fieldNamesTo } from "./taken-fields.ts";
 
 export interface FollowedLinks {
@@ -20,7 +19,6 @@ interface Step {
 /** why: goes a step at a time, so that a query kept with the blobs that close it is met and not passed by. */
 export function followLinks(
   start: Query,
-  input: StatementInput,
   closedSelectionKeptOf: (query: Query) => ClosedSelection | undefined,
 ): FollowedLinks {
   const rowsReached = new Map<Link<unknown>, RowQuery<SchemaObject>>();
@@ -31,13 +29,13 @@ export function followLinks(
     const { node } = query;
     const { link } = node.object;
     const step = JSON.stringify([link, ...path]);
-    if (stepsTaken.has(step) || isHeld(query, input)) return;
+    if (stepsTaken.has(step) || isHeld(query)) return;
     stepsTaken.add(step);
     const rowsAtEnd = path.length === 0 && holdsFields(query) ? query : undefined;
     if (rowsAtEnd !== undefined && query !== start) rowsReached.set(link, rowsAtEnd);
     const closedSelectionKept = closedSelectionKeptOf(query);
     if (closedSelectionKept !== undefined) blobsKept.set(link, closedSelectionKept.blobs);
-    else if (rowsAtEnd === undefined) stepsFrom(query, input, path).forEach(follow);
+    else if (rowsAtEnd === undefined) stepsFrom(query, path).forEach(follow);
     else for (const field of Object.keys(rowsAtEnd.rowSchema.fields)) follow({ query, path: [field] });
   };
   follow({ query: start, path: [] });
@@ -45,13 +43,8 @@ export function followLinks(
 }
 
 /** why: a row that a query makes may be of the bytes of a blob held, and the query does not tell whether it is held. */
-function makesRows(query: Query, input: StatementInput): boolean {
-  const membersKept = input.membersKeptOf(query);
-  if (membersKept !== undefined) return !membersKept.areHeld;
-  const { node } = query;
+function makesRows({ node }: Query): boolean {
   switch (node.of) {
-    case "input":
-      return input.rowsMade !== undefined;
     case "rowsOfFunction":
     case "linkRows":
     case "rowsTaking":
@@ -65,6 +58,7 @@ function makesRows(query: Query, input: StatementInput): boolean {
       return true;
     case "membersOf":
       return node.memberFunction.of === "heldObjectOfObject" || node.memberFunction.of === "heldBlobOfBlob";
+    case "input":
     case "closureOf":
     case "membersLinkedAt":
     case "rowsUnion":
@@ -79,25 +73,21 @@ function makesRows(query: Query, input: StatementInput): boolean {
 }
 
 /** why: an input holds the closure of each object that it holds, so what one of them links to is held as well. */
-export function isHeld(query: Query, input: StatementInput, path: readonly string[] = []): boolean {
-  if (path.length === 0 && makesRows(query, input)) return false;
-  return stepsFrom(query, input, path).every((each) => isHeld(each.query, input, each.path));
+export function isHeld(query: Query, path: readonly string[] = []): boolean {
+  if (path.length === 0 && makesRows(query)) return false;
+  return stepsFrom(query, path).every((each) => isHeld(each.query, each.path));
 }
 
 /** why: a path may end short of what is linked to, as rows at the end of one are followed under each field. */
-function stepsFrom(start: Query, input: StatementInput, path: readonly string[]): Step[] {
-  if (input.membersKeptOf(start) !== undefined) return [];
-  const { node } = start;
+function stepsFrom({ node }: Query, path: readonly string[]): Step[] {
   const [field, ...pathBeyond] = path;
   const stepsLinkedAt = (linkField: string | undefined): Step[] => {
     const query = linkField === undefined ? undefined : node.collectionLinkedAt(linkField);
     return query === undefined ? [] : [{ query, path: pathBeyond }];
   };
   switch (node.of) {
-    // why: where the input is read as blobs or as objects its rows are held as their links alone, and the rows
-    // made of it are what gives the object of each link.
     case "input":
-      return input.rowsMade === undefined || isRowQuery(start) ? [] : [{ query: input.rowsMade, path }];
+      return [];
     case "membersOf": {
       const { collection: query, memberFunction } = node;
       // why: a row given of a member links to the member under one field, and under any other into the closure

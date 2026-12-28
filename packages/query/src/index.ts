@@ -1,22 +1,9 @@
-export {
-  committedBlobOf,
-  committedBlobSchema,
-  committedRootSchema,
-  heldBlobSchema,
-  type LinkRowSchema,
-  linkSchema,
-} from "./blob-rows.ts";
+export { heldBlobSchema, type LinkRowSchema, linkSchema } from "./blob-rows.ts";
 export { Bound } from "./bound.ts";
 export { collectDefinitions } from "./definitions.ts";
 export type { Grouping, RowsGroupedBy, RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
 export { isGrouping, refusalOfGroupRead, requireEachGroupGiven } from "./groups.ts";
-export {
-  committedBlobs,
-  committedRoots,
-  heldBlobs,
-  heldObjects,
-  roots,
-} from "./held-queries.ts";
+export { heldBlobs, heldObjects, roots } from "./held-queries.ts";
 export { type ClosureOf, type Input, type InputRead, inputOf, readInputsOf, requireInputFitting } from "./input.ts";
 export {
   type JoinedRowSchema,

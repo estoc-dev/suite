@@ -17,7 +17,6 @@ interface TableOfMembersKept {
 
 /** must: create the tables before a statement of the query read is run, and drop them in the same transaction. */
 export class ClosedInput implements StatementInput {
-  readonly rowsMade = undefined;
   readonly heldBlobs = sql`SELECT link FROM ${heldBlobsName}`;
   /** why: the blobs read, and not the collection that they were read of, which may read them all again for each link. */
   readonly scope = new Scope(async (link) => this.#blobs.get(link));
@@ -42,7 +41,7 @@ export class ClosedInput implements StatementInput {
     return linksOfHeldName;
   }
 
-  membersKeptOf(): undefined {
+  sqlMembersKeptOf(): undefined {
     return undefined;
   }
 

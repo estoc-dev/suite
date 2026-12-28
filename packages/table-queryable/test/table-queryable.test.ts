@@ -15,9 +15,6 @@ import {
 import {
   ascending,
   blobType,
-  committedBlobs,
-  committedRootSchema,
-  committedRoots,
   descending,
   FunctionTable,
   heldBlobs,
@@ -27,10 +24,10 @@ import {
   type LinkRowSchema,
   NamedFunction,
   type OrderedRowSchema,
+  objectType,
   QueryableSnapshot,
   type RowQuery,
   roots,
-  rowType,
 } from "@estoc/query";
 import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
@@ -331,15 +328,13 @@ describe("the rows a table queryable reads", () => {
     const queryable = new TableQueryable(store, memoryDatabase());
     await hold(store, ...variedCards);
     const reads = queryable.readsAt(await store.snapshot());
-    const rootRows = await readRows(reads, committedRoots);
-    expect(rootRows.map(({ data }) => data.root.link).toSorted()).toEqual(
-      variedCards.map(({ link }) => link).toSorted(),
-    );
-    expect((await readRows(reads, inputOf(rowType(committedRootSchema)))).map(({ link }) => link).toSorted()).toEqual(
-      rootRows.map(({ link }) => link).toSorted(),
-    );
-    expect(await reads.bind(inputOf(blobType)).readRootCount()).toBe(variedCards.length);
-    expect(await reads.bind(inputOf(blobType).linkRows()).readRootCount()).toBe(variedCards.length);
+    for (const input of [inputOf(objectType), inputOf(blobType)]) {
+      expect(Array.from(await reads.bind(input).readRoots(), ({ link }) => link).toSorted()).toEqual(
+        variedCards.map(({ link }) => link).toSorted(),
+      );
+      expect(await reads.bind(input).readRootCount()).toBe(variedCards.length);
+      expect(await reads.bind(input.linkRows()).readRootCount()).toBe(variedCards.length);
+    }
     expect(() => reads.bind(inputOf(cards.memberType))).toThrow(
       "a query is given an input of members that are not of a type it reads its input as",
     );
@@ -877,46 +872,6 @@ describe("the table of the links that blobs hold", () => {
     expect(await countReadBy(() => queryable.readsAt(early).bind(ofLinks).readRootCount())).toBe(0);
     expect(await queryable.readsAt(early).bind(ofLinks).readRootCount()).toBe(2);
     expect(await queryable.readsAt(late).bind(ofLinks).readRootCount()).toBe(4);
-  });
-});
-
-describe("the table of the blobs held, each beside the revision it was committed at", () => {
-  it("is made as rows of Committed Blob are first read", async () => {
-    const store = newStore();
-    const queryable = new TableQueryable(store, memoryDatabase());
-    await hold(store, ...variedCards);
-    const snapshot = await store.snapshot();
-    expect(tablesKeptOn(store)).toEqual([]);
-    expect(await queryable.readsAt(snapshot).bind(committedBlobs).readRootCount()).toBe(
-      await blobCountAt(queryable, snapshot),
-    );
-    expect(tablesKeptOn(store)).toHaveLength(1);
-  });
-
-  it("is filled with the blobs written since it was last filled and what those link to, and with none on a snapshot it holds", async () => {
-    const store = newStore();
-    const queryable = new TableQueryable(store, memoryDatabase());
-    const [first, second] = variedCards;
-    const early = await store.snapshotAt(await hold(store, first));
-    const blobsRead = vi.spyOn(store, "get");
-    const linksReadBy = async (read: () => Promise<unknown>) => {
-      blobsRead.mockClear();
-      await read();
-      return blobsRead.mock.calls.map(([link]) => link);
-    };
-
-    expect(await linksReadBy(() => queryable.readsAt(early).bind(committedBlobs).readRootCount())).toContain(
-      first.link,
-    );
-    const late = await store.snapshotAt(await hold(store, second));
-    const linksReadOfLate = await linksReadBy(() => queryable.readsAt(late).bind(committedBlobs).readRootCount());
-    expect(linksReadOfLate).toContain(second.link);
-    expect(linksReadOfLate).not.toContain(first.link);
-    expect(await linksReadBy(() => queryable.readsAt(early).bind(committedBlobs).readRootCount())).toEqual([]);
-    expect(await queryable.readsAt(early).bind(committedBlobs).readRootCount()).toBe(
-      await blobCountAt(queryable, early),
-    );
-    expect(await queryable.readsAt(late).bind(committedBlobs).readRootCount()).toBe(await blobCountAt(queryable, late));
   });
 });
 

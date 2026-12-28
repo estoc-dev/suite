@@ -6,7 +6,6 @@ import { ClosedSelection } from "./closed-selection.ts";
 import { columnOf } from "./columns.ts";
 import { tableUnder } from "./filled-tables.ts";
 import { columnsPutTogetherBy } from "./groups.ts";
-import { queryKeptByStore } from "./kept-by-store.ts";
 import { isGroupAmong } from "./query-node.ts";
 import type { RowsNarrowed, Statement } from "./statement.ts";
 import type { StoreRevisions } from "./store-revisions.ts";
@@ -176,7 +175,6 @@ class RegroupedTable extends NodeTable {
  */
 function isEachRowGivenOfOneBlobOrRoot(dependency: Query | Grouping): boolean {
   if (isGrouping(dependency)) return false;
-  if (queryKeptByStore(dependency) !== undefined) return true;
   const { node } = dependency;
   switch (node.of) {
     case "input":
@@ -211,7 +209,6 @@ export const growingTableOf = (rows: Query): NodeTable | undefined =>
 function isReadOfGroupAlone(dependency: Query | Grouping, grouping: Grouping): boolean {
   const { node } = dependency;
   if (node.of === "rowsOfGroup" && isGroupAmong([grouping], node.grouping)) return true;
-  if (queryKeptByStore(dependency) !== undefined) return false;
   const { dependencies } = node;
   return dependencies.length > 0 && dependencies.every((each) => isReadOfGroupAlone(each, grouping));
 }

@@ -2,8 +2,6 @@ import { type Blob, decodeBlob, encodeObject, type SchemaObject, setOf } from "@
 import {
   ascending,
   blobType,
-  committedBlobs,
-  committedRoots,
   descending,
   FunctionTable,
   heldBlobs,
@@ -152,10 +150,10 @@ function rowsTakenOf(random: Random, rows: Any): Any {
 const queryOfStore = (random: Random): Any =>
   random.pick<() => Query>([
     () => heldBlobs,
-    () => committedBlobs,
+    () => inputOf(blobType),
     () => heldObjects,
-    () => committedRoots,
     () => roots,
+    () => roots.objectRows(),
     ...schemasHeld.map((each) => () => heldBlobs.rowsOf(each)),
     ...schemasHeld.map((each) => () => roots.rowsOf(each)),
     () => heldBlobs.rowsOfFunction(placesOfObject),

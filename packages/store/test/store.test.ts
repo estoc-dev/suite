@@ -217,18 +217,14 @@ describe("a snapshot of a store", () => {
     expect(await (await store.snapshotAt(0)).get(early.link)).toBeUndefined();
   });
 
-  it("reads the roots the store was given up to its revision, each beside the revision that made it one", async () => {
+  it("reads the links of the roots the store was given up to its revision", async () => {
     const store = newStore();
     const [early, late] = [object({ text: "early" }), object({ text: "late" })];
     const earlyRevision = await store.commit({ roots: [early] });
-    const lateRevision = await store.commit({ roots: [late, early] });
-    const earlyRoot = { link: early.link, revision: earlyRevision };
+    await store.commit({ roots: [late, early] });
     expect(await (await store.snapshotAt(0)).readRoots()).toEqual([]);
-    expect(await (await store.snapshotAt(earlyRevision)).readRoots()).toEqual([earlyRoot]);
-    expect(await (await store.snapshot()).readRoots()).toEqual(
-      expect.arrayContaining([earlyRoot, { link: late.link, revision: lateRevision }]),
-    );
-    expect(await (await store.snapshot()).readRoots()).toHaveLength(2);
+    expect(await (await store.snapshotAt(earlyRevision)).readRoots()).toEqual([early.link]);
+    expect((await (await store.snapshot()).readRoots()).sort()).toEqual([early.link, late.link].sort());
   });
 
   it.each([-1, 1.5, Number.NaN])("is refused at %j, which is no revision", async (revision) => {

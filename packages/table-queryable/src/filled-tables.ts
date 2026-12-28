@@ -9,29 +9,17 @@ import {
   type SchemaObject,
   TaggedObject,
 } from "@estoc/object";
-import {
-  committedBlobOf,
-  committedBlobSchema,
-  committedBlobs,
-  type MemberFunction,
-  type NamedFunction,
-  type Query,
-} from "@estoc/query";
+import type { MemberFunction, NamedFunction, Query } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, fieldNamesOf, rowSchemaOf } from "./columns.ts";
 import { fieldValueOf } from "./field-value.ts";
 
-export interface PutBlob {
-  readonly blob: Blob;
-  readonly revision: number;
-}
-
 export interface FilledTable {
   readonly definition: Link<unknown>;
   readonly name: Sql;
   readonly sqlMaking: Sql;
-  sqlKeepingRowsOf(blob: PutBlob): Promise<Sql[]>;
+  sqlKeepingRowsOf(blob: Blob): Promise<Sql[]>;
 }
 
 /**
@@ -66,28 +54,6 @@ export function valuesOf(rowSchema: SchemaObject | undefined, member: Blob): Sql
   );
 }
 
-const committedBlobsDefinition = committedBlobs.node.object.link;
-
-const committedBlobsName = tableUnder(committedBlobsDefinition);
-
-export const committedBlobsTable: FilledTable = {
-  definition: committedBlobsDefinition,
-  name: committedBlobsName,
-  sqlMaking: sql`
-    CREATE TABLE IF NOT EXISTS ${committedBlobsName} (
-      ${columnOf()} TEXT PRIMARY KEY
-      ${columnsOf(committedBlobSchema)}
-    ) WITHOUT ROWID`,
-  async sqlKeepingRowsOf({ blob, revision }) {
-    const row = await committedBlobOf(blob, revision);
-    return [
-      sql`
-        INSERT OR IGNORE INTO ${committedBlobsName} (${columnOf()} ${columnsOf(committedBlobSchema)})
-        VALUES (${row.link} ${valuesOf(committedBlobSchema, row)})`,
-    ];
-  },
-};
-
 type MembersGivenOfBlob = (blob: Blob) => Promise<readonly TaggedObject[]>;
 
 type NamingTable = (definition: Link<unknown>) => Sql;
@@ -120,7 +86,7 @@ function tableOfMembersGivenOfEachBlob(
         ${columnsOf(rowSchema)},
         PRIMARY KEY (input, ${columnOf()})
       ) WITHOUT ROWID`,
-    sqlKeepingRowsOf: ({ blob }) => sqlKeepingMembersGivenOf(blob),
+    sqlKeepingRowsOf: sqlKeepingMembersGivenOf,
     sqlKeepingMembersGivenOf,
   };
 }
@@ -159,7 +125,7 @@ export const linksOfObjectsTable: FilledTable = {
       link TEXT NOT NULL,
       PRIMARY KEY (object, link)
     ) WITHOUT ROWID`,
-  async sqlKeepingRowsOf({ blob }) {
+  async sqlKeepingRowsOf(blob) {
     const links = blob instanceof DecodedObject ? blob.links : [];
     return links.map((heldLink) => sql`INSERT OR IGNORE INTO ${linksOfObjectsName} VALUES (${blob.link}, ${heldLink})`);
   },

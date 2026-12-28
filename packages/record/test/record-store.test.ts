@@ -226,13 +226,9 @@ describe("a snapshot of a RecordStore", () => {
     const { wrappedStore, store } = sides();
     const carol = card("Carol");
     const earlier = await wrappedStore.commit({ roots: [carol] });
-    const later = await store.commit({ roots: [alice] });
-    const rootOfCarol = { link: carol.link, revision: earlier };
-    expect(await (await store.snapshotAt(earlier)).readRoots()).toEqual([rootOfCarol]);
-    expect(await (await store.snapshot()).readRoots()).toEqual(
-      expect.arrayContaining([rootOfCarol, { link: record.link, revision: later }]),
-    );
-    expect(await (await store.snapshot()).readRoots()).toHaveLength(2);
+    await store.commit({ roots: [alice] });
+    expect(await (await store.snapshotAt(earlier)).readRoots()).toEqual([carol.link]);
+    expect((await (await store.snapshot()).readRoots()).sort()).toEqual([carol.link, record.link].sort());
   });
 
   it("reads the blobs that the store held at its revision", async () => {

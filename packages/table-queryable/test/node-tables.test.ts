@@ -1,5 +1,5 @@
 import { type Blob, type DataObject, encodeObject, type SchemaObject } from "@estoc/object";
-import { ascending, committedBlobs, committedRoots, descending, heldBlobs, type RowQuery, roots } from "@estoc/query";
+import { ascending, descending, heldBlobs, type RowQuery, roots } from "@estoc/query";
 import { integer, link, schema } from "@estoc/schema";
 import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { runOn, sql } from "@estoc/store/sqlite";
@@ -97,11 +97,11 @@ describe("the rows read at a snapshot", pastReadingEachQueryAtEachSnapshot, () =
     notes,
     moments,
     notesLinked,
-    committedRoots,
+    roots.objectRows(),
     rootNotes,
     notesLinked.union(rootNotes),
     rootNotes.groupedBy("thread").rowsOfEachGroup(latestNoteOf),
-    committedRoots.rowsJoinedAtClosureOf("root"),
+    roots.linkRows().rowsJoinedAtClosureOf("link"),
     notes.rowsJoinedAt("thread", roots),
     notes.rowsJoinedAtLinksOf("thread"),
     notes.rowsJoinedAtClosureOf("thread"),
@@ -251,8 +251,8 @@ describe("the table of what is given of each group of rows that are each given o
 });
 
 describe("the table of rows that are each given of one blob", () => {
-  const notesOfCommittedBlobs = committedBlobs.blobsLinkedAt("blob").rowsOf(note);
-  const notesInEither = notes.union(notesOfCommittedBlobs);
+  const notesOfBlobRows = heldBlobs.blobRows().blobsLinkedAt("blob").rowsOf(note);
+  const notesInEither = notes.union(notesOfBlobRows);
   const table = growingTableOf(notesInEither);
   assert.exists(table);
 
@@ -280,33 +280,10 @@ describe("the table of rows that are each given of one blob", () => {
     expect(await rowsAt(await hold(store, first))).toEqual(linksOf([first]));
     const middle = await hold(store, second);
     const late = await hold(store, third);
-    for (const rows of [notes, notesOfCommittedBlobs]) await queryable.readsAt(late).bind(rows).readRootCount();
+    for (const rows of [notes, notesOfBlobRows]) await queryable.readsAt(late).bind(rows).readRootCount();
 
     expect(await rowsAt(middle)).toEqual(linksOf([first, second]));
     expect(await rowsAt(late)).toEqual(linksOf([first, second, third]));
-  });
-});
-
-describe("the table of rows of committed blobs", () => {
-  const ofFirstRevisionOrSecond = committedBlobs
-    .rowsWithin("revision", 1, 2)
-    .union(committedBlobs.rowsWithin("revision", 2, 3));
-  assert.exists(growingTableOf(ofFirstRevisionOrSecond));
-
-  it("takes in at a later snapshot no other row of a blob held before it, which is made a root since", async () => {
-    const store = newStore();
-    const queryable = new TableQueryable(store, memoryDatabase());
-    const rowsAt = async (snapshot: Snapshot) =>
-      linksOf(await readRows(queryable.readsAt(snapshot), ofFirstRevisionOrSecond));
-    const innerNote = noteIn(one, 1);
-
-    const early = await hold(store, noteIn(innerNote, 2));
-    const rowsRead = await rowsAt(early);
-    expect(rowsRead).toEqual(linksOf(await readRows(queryable.readsAt(early), committedBlobs)));
-
-    const late = await hold(store, innerNote);
-    expect(late.revision).toBe(early.revision + 1);
-    expect(await rowsAt(late)).toEqual(rowsRead);
   });
 });
 

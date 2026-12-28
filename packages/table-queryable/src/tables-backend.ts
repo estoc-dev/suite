@@ -153,7 +153,7 @@ export class TablesBackend {
     const blobsRead = this.#read(query, source, (statement) => this.#sqlReadingClosedSelection(statement, query));
     const links = blobsRead.filter(({ isMember }) => isMember === 1).map(({ link }) => readLink(link));
     const blobsBesideInput = blobsRead.filter(({ isMember }) => isMember === 0).map(readBlobKept);
-    const schemas = collectSchemas(query, source.input);
+    const schemas = collectSchemas(query);
     const scope = await source.scope.readExtended([...schemas, ...blobsBesideInput]);
     const members: Blob[] = [];
     // why: a query that reads a group tells a member once beside the key of each group that gives it.
@@ -183,13 +183,8 @@ export class TablesBackend {
     const filledRevision = this.#revisionFilledOf(table.definition);
     if (filledRevision !== undefined && filledRevision >= revision) return;
     const sqlKeepingEach: Sql[][] = [];
-    for (const { link, firstRevision } of this.#blobsPutBetween(filledRevision ?? 0, revision))
-      sqlKeepingEach.push(
-        await table.sqlKeepingRowsOf({
-          blob: await snapshot.readBlob(link),
-          revision: firstRevision,
-        }),
-      );
+    for (const link of this.#linksPutBetween(filledRevision ?? 0, revision))
+      sqlKeepingEach.push(await table.sqlKeepingRowsOf(await snapshot.readBlob(link)));
     this.#runInTransaction([table.sqlMaking, ...sqlKeepingEach.flat(), sqlNotingFilled(table.definition, revision)]);
   }
 
@@ -251,17 +246,11 @@ export class TablesBackend {
     return revisionRow && readNumber(revisionRow.revision);
   }
 
-  #blobsPutBetween(
-    earlierRevision: number,
-    revision: number,
-  ): { readonly link: Link<unknown>; readonly firstRevision: number }[] {
+  #linksPutBetween(earlierRevision: number, revision: number): Link<unknown>[] {
     const blobs = this.#run(
-      sql`SELECT link, revision FROM (${this.#store.blobsAtRevision(revision)}) WHERE revision > ${earlierRevision}`,
+      sql`SELECT link FROM (${this.#store.blobsAtRevision(revision)}) WHERE revision > ${earlierRevision}`,
     );
-    return blobs.map((blob) => ({
-      link: readLink(blob.link),
-      firstRevision: readNumber(blob.revision),
-    }));
+    return blobs.map(({ link }) => readLink(link));
   }
 
   /** why: run and not yielded, as `runInTransactionOn` gives back the rows of the last statement yielded to it. */

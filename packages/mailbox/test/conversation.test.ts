@@ -1,13 +1,14 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { Closure, DataObject, type DataOf, encodeObject, type Link, objectFitting } from "@estoc/object";
-import { ascending, descending, FunctionTable, NamedFunction, type Queryable, QueryableSnapshot } from "@estoc/query";
-import { recordedStatements, statements } from "@estoc/record";
+import { ascending, FunctionTable, NamedFunction, type Queryable, QueryableSnapshot } from "@estoc/query";
+import { statements } from "@estoc/record";
 import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
 import { inboundSchema, type Reading, ReceiveBundleTask, Tasks } from "@estoc/task";
 import { describe, expect, it } from "vitest";
+import { readRows } from "../../query/test/read-rows.ts";
 import { newRecordStore } from "../../record/test/stores.ts";
 import { type Inbox, MailboxKey, mailboxSchema, outboundSchema, Post } from "../src/index.ts";
 import { type Faults, MemoryNetwork, type Queue } from "./memory-network.ts";
@@ -157,6 +158,20 @@ async function chat(faults: Faults = {}) {
   };
 }
 
+async function statementsLatestFirst(queryable: Queryable): Promise<Link<unknown>[]> {
+  const { store } = queryable;
+  const { revision } = await store.snapshot();
+  const recordedLinks = new Set<Link<unknown>>();
+  for (let earlier = 1; earlier <= revision; earlier++) {
+    const rows = await readRows(
+      new QueryableSnapshot(queryable, await store.snapshotAt(earlier)),
+      statements.linkRows(),
+    );
+    for (const { data } of rows) recordedLinks.add(data.link.link);
+  }
+  return [...recordedLinks].reverse();
+}
+
 describe("a conversation", () => {
   it("reads at each side in the order things happened there, from the records of what came in and went out", async () => {
     const { alice, bob } = await chat();
@@ -238,8 +253,7 @@ describe("a conversation", () => {
 
     const copy = newQueryable();
     const held = await alice.reading();
-    const latestFirst = recordedStatements.orderedBy(descending("revision"), ascending("root"));
-    const recorded = (await held.rowsInOrderOf(latestFirst)).map(({ data }) => data.root.link);
+    const recorded = await statementsLatestFirst(alice.queryable);
     for (const statement of [...recorded, ...recorded]) {
       await copy.store.commit({ roots: [(await Closure.readFrom(await held.readObject(statement))).root] });
     }

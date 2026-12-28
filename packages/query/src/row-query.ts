@@ -117,11 +117,9 @@ export class RowQuery<out S extends SchemaObject> extends ObjectQuery {
   }
 
   /**
-   * - why: typed as blobs whatever the schema says the field links to, as a stranger writes an object that
-   *   links to any blob under any field. Where the rows tell a type under the field, the query is of its
-   *   class, and `collectionLinkedAt` types it as the type given there.
-   * - must: take no object linked to for a root of the store because the rows are, since a root may link
-   *   to what a stranger sent. Where it has to be a root, ask whether it is among `roots`.
+   * why: typed as blobs whatever the schema says the field links to, as a stranger writes an object that
+   * links to any blob under any field. Where the rows tell a type under the field, the query is of its
+   * class, and `collectionLinkedAt` types it as the type given there.
    */
   blobsLinkedAt<N extends LinkedField<FieldValuesOf<S>>>(field: N): Query {
     return membersLinkedAt(this, field);

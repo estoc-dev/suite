@@ -3,7 +3,7 @@ import type { FunctionTable, Grouping, Query } from "@estoc/query";
 import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { ClosedSelection } from "./closed-selection.ts";
 import { sqlClosureOf } from "./closures.ts";
-import type { FilledTable, MembersGivenTable } from "./filled-tables.ts";
+import type { FilledTable } from "./filled-tables.ts";
 import { followLinks } from "./followed-links.ts";
 import { sqlRowsOfGroup, sqlRowsPutTogether } from "./groups.ts";
 import { sqlRowsJoined, sqlRowsJoinedBySame, sqlRowsReached } from "./joins.ts";
@@ -27,7 +27,7 @@ export interface RowsNarrowed {
 }
 
 export interface TableFilledOfMembers {
-  readonly table: MembersGivenTable;
+  readonly table: FilledTable;
   readonly query: Query;
 }
 
@@ -112,7 +112,7 @@ export class Statement {
    * why: a collection may have members that the tables are not filled of, and what is given of those is kept as
    * the collection is read.
    */
-  nameTableGivenOf(table: MembersGivenTable, query: Query): Sql {
+  nameTableGivenOf(table: FilledTable, query: Query): Sql {
     if (this.input.hasFilledTablesOf(query)) return this.nameTable(table);
     // why: the rows of the query are named first, so the tables that they read come before this one.
     this.nameRows(query);

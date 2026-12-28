@@ -422,8 +422,8 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     });
   });
 
-  describe("the objects of a schema that rows link to", () => {
-    it("are those among the roots, and no others that name the schema", async () => {
+  describe("the parcels among the roots", () => {
+    it("are each parcel given as a root, and none held only as an attachment", async () => {
       const store = newStore();
       await hold(store, ...variedParcels.slice(0, 3), encodeObject(other, { at: 1 }));
       await holdUnderRoot(store, parcelOf({ at: 1 }));
@@ -466,8 +466,10 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       expect(linksOf(await readRows(queryable.readsAt(early), rootParcels))).toEqual(linksOf([first]));
       expect(await queryable.readsAt(early).bind(rootParcels).readRootCount()).toBe(1);
     });
+  });
 
-    it("are found as well by the links that rows taken of others hold", async () => {
+  describe("the objects of a schema that rows link to", () => {
+    it("are found by the links that rows taken of others hold", async () => {
       const { snapshot, queryable } = await storeOfRootParcels();
       const parcelsTaken = takenParcels.blobsLinkedAt("parcel").rowsOf(parcel);
       expect(sortedLinksOf(await readRows(queryable.readsAt(snapshot), parcelsTaken))).toEqual(
@@ -693,7 +695,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       );
     });
 
-    it("are not read of a store that has lost a blob that they reach", async () => {
+    it("do not give their blobs once the store has lost a root or the plain blob that they lead to", async () => {
       for (const lost of [outer, inner, utf8("plain")]) {
         const { store, queryable } = await storeOfBatches();
         runOn(store.connection, sql`DELETE FROM blobs WHERE link = ${lost.link}`);
@@ -1344,7 +1346,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       expect(sortedLinksOf(await readRows(queryable.readsAt(snapshot), given))).toEqual(sortedLinksOf(labelsGiven));
     });
 
-    it("are those of the members alone, where they are given of the blobs that rows link to", async () => {
+    it("are those of each root parcel, and of none held only as an attachment, where they are given of the roots", async () => {
       const store = newStore();
       await hold(store, parcelOf({ at: 1, note: "root" }));
       await holdUnderRoot(store, parcelOf({ at: 2, note: "held" }));

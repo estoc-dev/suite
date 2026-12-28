@@ -13,8 +13,9 @@ export interface StatementInput {
   /** must: name a relation that gives each link of each object held. It may give the links of others. */
   sqlLinksOfHeldIn(statement: Statement): Sql;
   /**
-   * must: select the members kept only where they are those that the definition of the query gives of this input, read
-   * whole.
+   * must: select the members kept only where they are those that the definition of the query gives of this input, or,
+   * where this input only adds to one read before, where their union with the members read before is what the
+   * definition gives of the two inputs together.
    */
   sqlMembersKeptOf(query: Query): Sql | undefined;
   /** must: tell whether the tables that a statement names are filled of each member of `query` before it is run. */

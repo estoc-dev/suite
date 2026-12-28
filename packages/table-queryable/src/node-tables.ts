@@ -69,10 +69,7 @@ export abstract class NodeTable {
     return sql`SELECT * FROM ${this.name}`;
   }
 
-  /**
-   * why: the table does not keep the revision that each row is given at, so it gives the rows of every revision up
-   * to the one it is filled to, or none.
-   */
+  /** why: the table keeps no row history, so it can answer only for the full snapshot it was last filled from. */
   closedSelectionIn(revisions: StoreRevisions, filledRevision: number): ClosedSelection | undefined {
     return revisions.after === 0 && revisions.upTo === filledRevision
       ? new ClosedSelection(this.rows, revisions, this.sqlRows, [sql`SELECT link, bytes FROM ${this.#closureName}`])

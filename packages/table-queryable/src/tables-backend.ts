@@ -16,7 +16,7 @@ import {
 } from "@estoc/store/sqlite";
 import { ClosedInput } from "./closed-input.ts";
 import { type ClosedSelection, collectSchemas } from "./closed-selection.ts";
-import type { FilledTable, MembersGivenTable } from "./filled-tables.ts";
+import type { FilledTable } from "./filled-tables.ts";
 import { defineListOrderOn } from "./list-order.ts";
 import { sqlMembersAndMissingBlobs } from "./missing-blobs.ts";
 import { type NodeTable, type StatementReading, tableOf } from "./node-tables.ts";
@@ -39,7 +39,7 @@ interface InputSource {
   readonly input: StatementInput;
   readonly scope: Scope;
   sqlReading(rows: Query, sqlReadingBy: (statement: Statement) => Iterable<Sql>): Iterable<Sql>;
-  keepMembersGiven(table: MembersGivenTable, sqlKeepingMembers: readonly Sql[]): void;
+  keepMembersGiven(table: FilledTable, sqlKeepingMembers: readonly Sql[]): void;
 }
 
 function readBlobKept({ link, bytes }: Record<string, SqliteValue>): Blob {
@@ -143,7 +143,7 @@ export class TablesBackend {
       const sqlKeepingEach: Sql[][] = [];
       // why: run on each member at every read, as the table tells what was given of a member, and not whether
       // the function was run on one that it gave nothing of.
-      for (const member of members) sqlKeepingEach.push(await table.sqlKeepingMembersGivenOf(member));
+      for (const member of members) sqlKeepingEach.push(await table.sqlKeepingRowsOf(member));
       source.keepMembersGiven(table, sqlKeepingEach.flat());
     }
   }

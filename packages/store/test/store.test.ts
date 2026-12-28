@@ -224,7 +224,7 @@ describe("a snapshot of a store", () => {
     await store.commit({ roots: [late, early] });
     expect(await (await store.snapshotAt(0)).readRoots()).toEqual([]);
     expect(await (await store.snapshotAt(earlyRevision)).readRoots()).toEqual([early.link]);
-    expect((await (await store.snapshot()).readRoots()).sort()).toEqual([early.link, late.link].sort());
+    expect((await (await store.snapshot()).readRoots()).toSorted()).toEqual([early.link, late.link].toSorted());
   });
 
   it.each([-1, 1.5, Number.NaN])("is refused at %j, which is no revision", async (revision) => {

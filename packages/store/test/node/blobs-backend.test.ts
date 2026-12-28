@@ -11,6 +11,7 @@ import { BlobsBackend, Store } from "../../src/index.ts";
 import { nodeDatabase } from "../../src/node.ts";
 import {
   describeBlobsBackend,
+  nameOfRoots,
   pointersTo,
   putRoots,
   readBlobsOf,
@@ -47,6 +48,8 @@ describe("a backend of blobs in a file", () => {
     for (const blob of await readBlobsOf(roots)) expect((await reader.get(blob.link))?.bytes).toEqual(blob.bytes);
     expect(await sortedLinksIn(reader)).toEqual(await sortedClosureLinksOf(roots));
     expect(await sortedRootsIn(reader)).toEqual(sortedLinksOf(roots));
+    expect(await reader.revision()).toBe(1);
+    expect(await reader.readNameAtRevision(1)).toBe(nameOfRoots(roots));
   });
 
   it("gives what another backend open on the same file puts", async () => {
@@ -58,7 +61,7 @@ describe("a backend of blobs in a file", () => {
     expect(await sortedLinksIn(reader)).toEqual(await sortedClosureLinksOf(roots));
   });
 
-  it("gives what each of two backends open on the same file puts a revision of its own", async () => {
+  it("gives what each of two backends open on the same file puts a revision of its own, named by the roots of both", async () => {
     const path = await makeTemporaryPath();
     const [one, other] = [openBlobs(path), openBlobs(path)];
     expect(await putRoots(one, pointersTo("one", "two"))).toBe(1);
@@ -68,9 +71,14 @@ describe("a backend of blobs in a file", () => {
     expect(await sortedLinksIn(one, 1)).toEqual(await sortedClosureLinksOf(pointersTo("one", "two")));
     expect(await sortedRootsIn(one, 1)).toEqual(sortedLinksOf(pointersTo("one", "two")));
     expect(await sortedRootsIn(one, 2)).toEqual(sortedLinksOf(pointersTo("one", "two", "three")));
+    expect(await one.readNameAtRevision(1)).toBe(nameOfRoots(pointersTo("one", "two")));
+    expect(await one.readNameAtRevision(2)).toBe(nameOfRoots(pointersTo("one", "two", "three")));
   });
 
-  it("puts once another connection has committed what it was writing to the file", async () => {
+  it.for([
+    ["roots", pointersTo("one")],
+    ["no root", []],
+  ] as const)("puts %s once another connection has committed what it was writing to the file", async ([, roots]) => {
     const path = await makeTemporaryPath();
     const backend = openBlobs(path);
     const writer = new Worker(
@@ -90,7 +98,6 @@ describe("a backend of blobs in a file", () => {
       await writer.terminate();
     });
     await once(writer, "message");
-    const roots = pointersTo("one");
     await putRoots(backend, roots);
     expect(await sortedLinksIn(backend)).toEqual(await sortedClosureLinksOf(roots));
   });

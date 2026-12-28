@@ -1,3 +1,4 @@
+import { computeCollectionName, readClosedCollection } from "@estoc/collection";
 import {
   AbsentBlob,
   type Blob,
@@ -51,6 +52,9 @@ const newStore = (backend = new BlobsBackend(memoryDatabase())) => new Store(bac
 const linksOfClosureAt = async (store: Store, link: Link<unknown>) => [
   ...(await Closure.readFrom(await (await store.snapshot()).readObject(link))).blobs.keys(),
 ];
+
+const linksOf = (blobs: Iterable<Blob>) => Array.from(blobs, ({ link }) => link);
+const nameOf = (...roots: Blob[]) => computeCollectionName(linksOf(roots));
 
 const backendGiving = (under: Link<unknown>, other: Link<unknown>): BlobsBackend =>
   new (class extends BlobsBackend {
@@ -217,14 +221,34 @@ describe("a snapshot of a store", () => {
     expect(await (await store.snapshotAt(0)).get(early.link)).toBeUndefined();
   });
 
-  it("reads the links of the roots the store was given up to its revision", async () => {
+  it("reads the roots the store was given up to its revision, each as an object that reads its closure", async () => {
     const store = newStore();
-    const [early, late] = [object({ text: "early" }), object({ text: "late" })];
+    const [early, late] = [object({ text: "early" }), object({ text: "late", image: utf8("an image") })];
     const earlyRevision = await store.commit({ roots: [early] });
     await store.commit({ roots: [late, early] });
-    expect(await (await store.snapshotAt(0)).readRoots()).toEqual([]);
-    expect(await (await store.snapshotAt(earlyRevision)).readRoots()).toEqual([early.link]);
-    expect((await (await store.snapshot()).readRoots()).toSorted()).toEqual([early.link, late.link].toSorted());
+    expect(linksOf(await (await store.snapshotAt(0)).readRoots())).toEqual([]);
+    expect(linksOf(await (await store.snapshotAt(earlyRevision)).readRoots())).toEqual([early.link]);
+    const roots = await (await store.snapshot()).readRoots();
+    expect(linksOf(roots).toSorted()).toEqual([early.link, late.link].toSorted());
+    for (const root of roots)
+      expect([...(await Closure.readFrom(root)).blobs.keys()]).toEqual(await linksOfClosureAt(store, root.link));
+  });
+
+  it("is a closed collection, with the blobs of the one read of its roots and none written since", async () => {
+    const store = newStore();
+    const [image, inner] = [utf8("an image"), object({ text: "inner" })];
+    const outer = object({ image, inner });
+    await store.commit({ roots: [outer] });
+    const snapshot = await store.snapshot();
+    await store.commit({ roots: [object({ text: "late" })] });
+    const links = linksOf(await snapshot.readBlobs());
+    expect(links.toSorted()).toEqual(
+      linksOf(await (await readClosedCollection(await snapshot.readRoots())).readBlobs()).toSorted(),
+    );
+    expect(links.toSorted()).toEqual([outer, inner, image, anything, schemaRoot].map(({ link }) => link).toSorted());
+    const readOuter = await snapshot.get(outer.link);
+    assert.instanceOf(readOuter, TaggedObject);
+    expect([...(await Closure.readFrom(readOuter)).blobs.keys()].toSorted()).toEqual(links.toSorted());
   });
 
   it.each([-1, 1.5, Number.NaN])("is refused at %j, which is no revision", async (revision) => {
@@ -237,6 +261,52 @@ describe("a snapshot of a store", () => {
     await expect(store.snapshotAt(revision + 1)).rejects.toThrow(
       `the store is at revision ${revision}, and has no revision ${revision + 1}`,
     );
+  });
+});
+
+describe("the name of a snapshot", () => {
+  const image = utf8("an image");
+  const [first, second, third] = [object({ text: "first", image }), object({ text: "second" }), object({ image })];
+
+  it("is that of the collection of its roots, the empty one at revision 0", async () => {
+    const store = newStore();
+    await store.commit({ roots: [first] });
+    await store.commit({ roots: [third, second] });
+    const namesByRevision = [nameOf(), nameOf(first), nameOf(first, second, third)];
+    for (const [revision, name] of namesByRevision.entries())
+      expect((await store.snapshotAt(revision)).name).toBe(name);
+    expect((await store.snapshot()).name).toBe(namesByRevision.at(-1));
+  });
+
+  it("is the same of two stores given the same roots, in whichever order and batches", async () => {
+    const [store, another] = [newStore(), newStore()];
+    for (const roots of [[first], [second], [third]]) await store.commit({ roots });
+    for (const roots of [
+      [third, first],
+      [first, second],
+    ])
+      await another.commit({ roots });
+    const [snapshot, snapshotOfAnother] = [await store.snapshot(), await another.snapshot()];
+    expect(snapshotOfAnother.name).toBe(snapshot.name);
+    expect([snapshot.revision, snapshotOfAnother.revision]).toEqual([3, 2]);
+  });
+
+  it("stays as it is through a batch that gives no root the store lacks, and is another once a blob it held becomes a root", async () => {
+    const store = newStore();
+    const outer = object({ inner: first });
+    await store.commit({ roots: [outer] });
+    await store.commit({ roots: [outer] });
+    await store.commit({ roots: [] });
+    expect((await store.snapshot()).name).toBe(nameOf(outer));
+    await store.commit({ roots: [first] });
+    expect((await store.snapshot()).name).toBe(nameOf(outer, first));
+  });
+
+  it("is of every root, those of batches committed at the same time among them", async () => {
+    const store = newStore();
+    const revisions = await Promise.all([first, second, third].map((root) => store.commit({ roots: [root] })));
+    expect(revisions.toSorted()).toEqual([1, 2, 3]);
+    expect((await store.snapshot()).name).toBe(nameOf(first, second, third));
   });
 });
 

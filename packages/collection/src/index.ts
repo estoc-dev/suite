@@ -7,3 +7,4 @@ export {
   splitClosedCollection,
 } from "./closed.ts";
 export { Collection } from "./collection.ts";
+export { computeCollectionName } from "./collection-name.ts";

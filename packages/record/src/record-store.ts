@@ -1,15 +1,18 @@
+import type { Collection } from "@estoc/collection";
 import type { Blob, Link, Scope, TaggedObject } from "@estoc/object";
 import { type Batch, RefusedBatch, type Snapshot, type SqliteStore, type Store } from "@estoc/store";
 import type { Sql, SqliteConnection } from "@estoc/store/sqlite";
 import { isRecord, recordOf } from "./record.ts";
 
 class RecordSnapshot implements Snapshot {
+  readonly name: Link<unknown>;
   readonly revision: number;
   readonly scope: Scope;
   readonly #snapshot: Snapshot;
   readonly #store: RecordStore;
 
   constructor(snapshot: Snapshot, store: RecordStore) {
+    this.name = snapshot.name;
     this.revision = snapshot.revision;
     this.scope = snapshot.scope;
     this.#snapshot = snapshot;
@@ -40,8 +43,12 @@ class RecordSnapshot implements Snapshot {
     return unheldBlobs;
   }
 
-  readRoots(): Promise<Link<unknown>[]> {
+  readRoots(): Promise<Collection<TaggedObject>> {
     return this.#snapshot.readRoots();
+  }
+
+  readBlobs(): Promise<Collection<Blob>> {
+    return this.#snapshot.readBlobs();
   }
 }
 

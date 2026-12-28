@@ -1,3 +1,4 @@
+import { computeCollectionName } from "@estoc/collection";
 import { type Blob, Closure, decodeBlob, encodeObject, type Link, type TaggedObject } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
@@ -25,6 +26,8 @@ export const sortedClosureLinksOf = async (roots: readonly TaggedObject[]) => so
 
 export const putRoots = async (backend: BlobsBackend, roots: readonly TaggedObject[]) =>
   backend.put(linksOf(roots), await readBlobsOf(roots));
+
+export const nameOfRoots = (roots: readonly TaggedObject[]) => computeCollectionName(linksOf(roots));
 
 export async function sortedLinksIn(backend: BlobsBackend, revision?: number): Promise<Link<unknown>[]> {
   const blobs = backend.blobsAtRevision(revision ?? (await backend.revision()));
@@ -125,6 +128,15 @@ export function describeBlobsBackend(name: string, openNew: () => Promise<BlobsB
       );
     });
 
+    it("gives at each revision the name of the roots put up to it", async () => {
+      const backend = await openNew();
+      await putRoots(backend, pointersTo("a"));
+      await putRoots(backend, pointersTo("c", "a", "b"));
+      expect(await backend.readNameAtRevision(0)).toBe(nameOfRoots([]));
+      expect(await backend.readNameAtRevision(1)).toBe(nameOfRoots(pointersTo("a")));
+      expect(await backend.readNameAtRevision(2)).toBe(nameOfRoots(pointersTo("a", "b", "c")));
+    });
+
     it("leaves nothing of a put that fails partway", async () => {
       const backend = await openNew();
       const roots = pointersTo("one", "two");
@@ -145,6 +157,7 @@ export function describeBlobsBackend(name: string, openNew: () => Promise<BlobsB
       expect(await putRoots(backend, pointersTo("three"))).toBe(2);
       expect(await sortedLinksIn(backend)).toEqual(await sortedClosureLinksOf(pointersTo("zero", "three")));
       expect(await sortedRootsIn(backend)).toEqual(sortedLinksOf(pointersTo("zero", "three")));
+      expect(await backend.readNameAtRevision(2)).toBe(nameOfRoots(pointersTo("zero", "three")));
     });
   });
 }

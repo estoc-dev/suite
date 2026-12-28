@@ -26,6 +26,7 @@ const encodeTaken = (takenCard: Blob, timestamp: number) =>
   encodeObject(takenSchema, { card: takenCard, at: timestamp });
 const shown = (shownCard: Blob) => encodeObject(shownSchema, { card: shownCard });
 const utf8 = (text: string) => decodeBlob(new TextEncoder().encode(text));
+const linksOf = (blobs: Iterable<Blob>) => Array.from(blobs, ({ link }) => link);
 const scopeOf = (...blobs: Blob[]) => emptyScope.readExtended(blobs);
 
 function sides() {
@@ -227,8 +228,20 @@ describe("a snapshot of a RecordStore", () => {
     const carol = card("Carol");
     const earlier = await wrappedStore.commit({ roots: [carol] });
     await store.commit({ roots: [alice] });
-    expect(await (await store.snapshotAt(earlier)).readRoots()).toEqual([carol.link]);
-    expect((await (await store.snapshot()).readRoots()).toSorted()).toEqual([carol.link, record.link].toSorted());
+    expect(linksOf(await (await store.snapshotAt(earlier)).readRoots())).toEqual([carol.link]);
+    expect(linksOf(await (await store.snapshot()).readRoots()).toSorted()).toEqual(
+      [carol.link, record.link].toSorted(),
+    );
+  });
+
+  it("has the name and the blobs of the snapshot of the store it wraps", async () => {
+    const { wrappedStore, store } = sides();
+    await store.commit({ roots: [alice] });
+    const [snapshot, wrappedSnapshot] = [await store.snapshot(), await wrappedStore.snapshot()];
+    expect(snapshot.name).toBe(wrappedSnapshot.name);
+    expect(linksOf(await snapshot.readBlobs()).toSorted()).toEqual(
+      linksOf(await wrappedSnapshot.readBlobs()).toSorted(),
+    );
   });
 
   it("reads the blobs that the store held at its revision", async () => {

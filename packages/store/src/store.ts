@@ -1,4 +1,5 @@
-import { type Blob, type Link, readBlob, readObject, Scope, type TaggedObject } from "@estoc/object";
+import { type Closed, Collection, readClosedCollection } from "@estoc/collection";
+import { type Blob, DecodedObject, type Link, readBlob, readObject, Scope, TaggedObject } from "@estoc/object";
 import { type Batch, readUnheldBlobs } from "./batch.ts";
 import type { BlobsBackend } from "./blobs-backend.ts";
 import type { Sql, SqliteConnection } from "./sqlite.ts";
@@ -8,15 +9,13 @@ import type { Sql, SqliteConnection } from "./sqlite.ts";
  * is deleted, so the blobs held at a revision stay the same whatever is written after, and hold the closure of
  * each object among them.
  */
-export interface Snapshot {
+export interface Snapshot extends Closed<Collection<TaggedObject>> {
+  readonly name: Link<unknown>;
   readonly revision: number;
-  readonly scope: Scope;
   isOf(store: Store): boolean;
-  get(link: Link<unknown>): Promise<Blob | undefined>;
   readBlob(link: Link<unknown>): Promise<Blob>;
   readObject(link: Link<unknown>): Promise<TaggedObject>;
   readUnheldBlobs(root: TaggedObject): Promise<Blob[]>;
-  readRoots(): Promise<Link<unknown>[]>;
 }
 
 /**
@@ -54,13 +53,15 @@ export interface SqliteStore extends Store {
 }
 
 class StoreSnapshot implements Snapshot {
+  readonly name: Link<unknown>;
   readonly revision: number;
   readonly scope = new Scope((link) => this.get(link));
   readonly #store: Store;
   readonly #backend: BlobsBackend;
 
-  constructor(store: Store, revision: number, backend: BlobsBackend) {
+  constructor(store: Store, name: Link<unknown>, revision: number, backend: BlobsBackend) {
     this.#store = store;
+    this.name = name;
     this.revision = revision;
     this.#backend = backend;
   }
@@ -70,7 +71,8 @@ class StoreSnapshot implements Snapshot {
   }
 
   async get(link: Link<unknown>): Promise<Blob | undefined> {
-    return (await this.#backend.hasAtRevision(this.revision, link)) ? this.#store.get(link) : undefined;
+    const blob = (await this.#backend.hasAtRevision(this.revision, link)) ? await this.#store.get(link) : undefined;
+    return blob instanceof DecodedObject ? new TaggedObject(blob, this.scope) : blob;
   }
 
   async readBlob(link: Link<unknown>): Promise<Blob> {
@@ -85,8 +87,13 @@ class StoreSnapshot implements Snapshot {
     return readUnheldBlobs([root], (link) => this.#backend.hasAtRevision(this.revision, link));
   }
 
-  readRoots(): Promise<Link<unknown>[]> {
-    return this.#backend.readRootsAtRevision(this.revision);
+  async readRoots(): Promise<Collection<TaggedObject>> {
+    const links = await this.#backend.readRootsAtRevision(this.revision);
+    return new Collection(await Array.fromAsync(links, (link) => this.readObject(link)));
+  }
+
+  async readBlobs(): Promise<Collection<Blob>> {
+    return (await readClosedCollection(await this.readRoots())).readBlobs();
   }
 }
 
@@ -123,7 +130,7 @@ export class StoreOf implements SqliteStore {
   }
 
   async snapshot(): Promise<Snapshot> {
-    return new StoreSnapshot(this, await this.#backend.revision(), this.#backend);
+    return this.#snapshotHeldAt(await this.#backend.revision());
   }
 
   async snapshotAt(revision: number): Promise<Snapshot> {
@@ -132,7 +139,11 @@ export class StoreOf implements SqliteStore {
     const latestRevision = await this.#backend.revision();
     if (revision > latestRevision)
       throw new Error(`the store is at revision ${latestRevision}, and has no revision ${revision}`);
-    return new StoreSnapshot(this, revision, this.#backend);
+    return this.#snapshotHeldAt(revision);
+  }
+
+  async #snapshotHeldAt(revision: number): Promise<Snapshot> {
+    return new StoreSnapshot(this, await this.#backend.readNameAtRevision(revision), revision, this.#backend);
   }
 }
 

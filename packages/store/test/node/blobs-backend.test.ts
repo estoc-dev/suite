@@ -78,7 +78,7 @@ describe("a backend of blobs in a file", () => {
   it.for([
     ["roots", pointersTo("one")],
     ["no root", []],
-  ] as const)("puts %s once another connection has committed what it was writing to the file", async ([, roots]) => {
+  ] as const)("puts %s though another connection has a write transaction open on the file", async ([, roots]) => {
     const path = await makeTemporaryPath();
     const backend = openBlobs(path);
     const writer = new Worker(

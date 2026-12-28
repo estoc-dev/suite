@@ -278,7 +278,7 @@ describe("the name of a snapshot", () => {
     expect((await store.snapshot()).name).toBe(namesByRevision.at(-1));
   });
 
-  it("is the same of two stores given the same roots, in whichever order and batches", async () => {
+  it("is the same for stores given the same roots in different orders and batches", async () => {
     const [store, another] = [newStore(), newStore()];
     for (const roots of [[first], [second], [third]]) await store.commit({ roots });
     for (const roots of [
@@ -291,7 +291,7 @@ describe("the name of a snapshot", () => {
     expect([snapshot.revision, snapshotOfAnother.revision]).toEqual([3, 2]);
   });
 
-  it("stays as it is through a batch that gives no root the store lacks, and is another once a blob it held becomes a root", async () => {
+  it("stays the same for repeats and empty batches, and changes when a held object becomes a root", async () => {
     const store = newStore();
     const outer = object({ inner: first });
     await store.commit({ roots: [outer] });

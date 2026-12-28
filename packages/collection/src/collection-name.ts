@@ -8,7 +8,7 @@ const closedCollectionSchema = schema("Closed Collection", { roots: set(link()) 
  * may have different roots.
  */
 export function computeCollectionName(roots: Iterable<Link<unknown>>): Link<unknown> {
-  // why: written of links and not by `encodeObject`, which takes the blob of each root, and the name tells none of them.
+  // why: not by `encodeObject`, which takes the blob of each root, where the name is of their links alone.
   const fields = { roots: setOf(Array.from(roots, (root) => new LinkValue(root))) };
   return computeLink(objectFormat.encode(new ObjectValue(closedCollectionSchema.link, fields)));
 }

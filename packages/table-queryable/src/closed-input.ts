@@ -50,8 +50,8 @@ export class ClosedInput implements StatementInput {
   }
 
   /**
-   * why: the tables file holds results derived from the store alone, and a closed collection may have members that
-   * the store does not hold.
+   * why: the tables file holds results derived from what stores hold, and a closed collection may have members that
+   * none of them holds.
    */
   nameTableOfMembersGiven(definition: Link<unknown>): Sql {
     return sql`temp.${quoted(`_given ${definition}`)}`;

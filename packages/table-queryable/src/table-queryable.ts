@@ -7,14 +7,13 @@ import { requireReadOfTables } from "./query-node.ts";
 import { TablesBackend } from "./tables-backend.ts";
 
 /**
- * - must: keep the store readable while reading a bound query or following links from any object it returns.
- * - must: which objects a table holds and of which collection the table is filled are taken from the file and checked
- *   against nothing, so the file of the tables is trusted as that of the blobs is.
+ * - must: the rows of a table, and the collection that it is noted to be filled of, are taken as the file has them, so
+ *   the file of the tables is trusted as that of the blobs is.
  * - must: nothing in the file says which code filled it. Where the package comes to keep a table
  *   otherwise under the same definition, delete the file while nothing has it open; a table that is
  *   not found there is filled again.
- * - must: the file is not encrypted, and the rows hold what Secrets hold, so put it where only its
- *   user can read it.
+ * - must: the file is not encrypted, the rows hold what Secrets hold, and a table may keep rows of each store that
+ *   filled it, so put the file where only a user who may read all of those stores can read it.
  */
 export class TableQueryable implements Queryable {
   readonly store: Store;

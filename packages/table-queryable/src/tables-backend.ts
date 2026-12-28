@@ -183,7 +183,10 @@ export class TablesBackend {
     this.#runInTransaction([table.sqlMaking, ...sqlKeepingEach.flat(), this.#sqlNotingFilled(table, revision)]);
   }
 
-  /** why: read in the transaction that updates the tables, so no other connection takes one past the revision between. */
+  /**
+   * why: read in the transaction that updates the tables, before another connection can fill one of another
+   * collection.
+   */
   *#sqlReadingTables(
     rows: Query,
     revisions: StoreRevisions,

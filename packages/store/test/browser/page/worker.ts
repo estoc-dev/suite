@@ -1,8 +1,8 @@
-import { decodeBlob } from "@estoc/object";
-import { BlobsBackend } from "../../../src/index.ts";
+import { DataObject, encodeObject } from "@estoc/object";
+import { schema, string } from "@estoc/schema";
+import { BlobsBackend, Store } from "../../../src/index.ts";
 import {
   attachDerivedDatabase,
-  readLink,
   readText,
   runInTransactionOn,
   runOn,
@@ -66,16 +66,14 @@ function openBackendIn(
   return backend;
 }
 
+const note = schema("Note", { text: string() });
+
 async function putAndReadTexts({ blobs }: OpenBackend, texts: readonly string[]): Promise<string[]> {
-  for (const text of texts) {
-    const blob = decodeBlob(new TextEncoder().encode(text));
-    await blobs.put([blob.link], [blob]);
-  }
-  const heldBlobs = blobs.blobsAtRevision(await blobs.revision());
-  const linkRows = runOn(blobs.connection, sql`SELECT link FROM (${heldBlobs}) ORDER BY revision`);
-  return Promise.all(
-    linkRows.map(async ({ link }) => new TextDecoder().decode((await blobs.get(readLink(link)))?.bytes)),
-  );
+  const store = new Store(blobs);
+  for (const text of texts) await store.commit({ roots: [encodeObject(note, { text })] });
+  const snapshot = await store.snapshot();
+  const roots = (await snapshot.readRoots()).toSorted((one, other) => one.revision - other.revision);
+  return Promise.all(roots.map(async ({ link }) => new DataObject(await snapshot.readObject(link), note).data.text));
 }
 
 async function putAndReadHeldTexts({ medium, directory, fileNamePrefix, texts }: Put): Promise<string[]> {

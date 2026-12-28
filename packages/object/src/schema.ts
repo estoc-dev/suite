@@ -42,11 +42,12 @@ export class SchemaObject<D extends SchemaDocument = SchemaDocument> extends Tag
   readonly fields: D["fields"];
 
   // why: a document holds no link, so a schema links to the schema root alone, which is at hand whatever
-  // the bytes were read from.
+  // the bytes were read from. The document is validated before the object is tagged, as bytes that hold no
+  // schema may link to what that scope does not give.
   constructor(object: DecodedObject) {
-    super(object, scopeOfSchemas);
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: the document that the bytes hold is what `D` labels.
-    const { title, fields } = schemaRoot.validate(fieldsWrittenTo(schemaRoot, this)) as D;
+    const { title, fields } = schemaRoot.validate(fieldsWrittenTo(schemaRoot, object)) as D;
+    super(object, scopeOfSchemas);
     this.title = title;
     this.fields = fields;
   }

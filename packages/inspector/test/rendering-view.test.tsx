@@ -6,7 +6,6 @@ import {
   DecodedObject,
   decodeBlob,
   digestOf,
-  emptyScope,
   encodeObject,
   type Link,
   LinkValue,
@@ -14,7 +13,6 @@ import {
   objectFormat,
   SchemaObject,
   schemaRoot,
-  TaggedObject,
   type ValueMap,
 } from "@estoc/object";
 import { array, bytes, link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
@@ -39,15 +37,13 @@ async function viewOf(blob: Blob): Promise<HTMLElement> {
   return root;
 }
 
-const objectOf = (bytes: Uint8Array) => new TaggedObject(new DecodedObject(bytes), emptyScope);
-
 function viewOfObject(
   objectSchema: SchemaObject | typeof schemaRoot,
   data: ValueMap,
   ...others: readonly Blob[]
 ): Promise<HTMLElement> {
   const blobs = objectSchema instanceof SchemaObject ? [objectSchema, schemaRoot] : [objectSchema];
-  const object = objectOf(objectFormat.encode(new ObjectValue(objectSchema.link, data)));
+  const object = new DecodedObject(objectFormat.encode(new ObjectValue(objectSchema.link, data)));
   return viewOf(objectWithBlobs(object, ...blobs, ...others));
 }
 
@@ -172,7 +168,7 @@ describe("the view of a rendering", () => {
 
   it("shows no type where what the object names as its schema is not one", async () => {
     const note = encodeObject(noteSchema, { text: "a note", tags: [] });
-    const toNote = objectOf(objectFormat.encode(new ObjectValue(note.link, { text: "a note" })));
+    const toNote = new DecodedObject(objectFormat.encode(new ObjectValue(note.link, { text: "a note" })));
     const refused = await viewOf(objectWithBlobs(toNote, note, noteSchema, schemaRoot));
     expect(textsOf(refused, ".head .problem")).toEqual([expect.stringMatching(/^Not a schema of Estoc Schema: /)]);
     expect(textsOf(refused, ":scope > .note")).toEqual(["The data is not read as fields."]);
@@ -182,7 +178,7 @@ describe("the view of a rendering", () => {
     const caption = decodeBlob(new TextEncoder().encode("a caption"));
     const linkHex = (link: Link<unknown>) => `da656f66215820${Buffer.from(digestOf(link)).toString("hex")}`;
     const album = schema("Album", { title: string() });
-    const object = objectOf(
+    const object = new DecodedObject(
       Uint8Array.from(
         Buffer.from(`da656f663f82${linkHex(album.link)}83${linkHex(photo.link)}01${linkHex(caption.link)}`, "hex"),
       ),
@@ -206,7 +202,7 @@ describe("the view of a rendering", () => {
     it("says under its schema where the value is that no field holds, and still links to what the data links to", async () => {
       const titleHex = Buffer.from("title").toString("hex");
       const bytes = Buffer.from(`da656f663f82${linkHex(album.link)}a165${titleHex}82${linkHex(photo.link)}f6`, "hex");
-      const view = await viewOf(objectWithBlobs(objectOf(Uint8Array.from(bytes)), photo, album, schemaRoot));
+      const view = await viewOf(objectWithBlobs(new DecodedObject(Uint8Array.from(bytes)), photo, album, schemaRoot));
       expect(textsOf(view, ".head .problem")).toEqual([
         'The data does not fit it: ["title","1"]: not a value of the fields of an object.',
       ]);

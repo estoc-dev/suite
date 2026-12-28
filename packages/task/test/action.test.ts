@@ -1,16 +1,7 @@
 import { runInNewContext } from "node:vm";
-import {
-  type Blob,
-  DataObject,
-  type DataWithTargetsOf,
-  DecodedObject,
-  emptyScope,
-  encodeObject,
-  type Link,
-  LinkValue,
-  TaggedObject,
-} from "@estoc/object";
+import { type Blob, DataObject, type DataWithTargetsOf, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { ascending, heldBlobs, type Queryable, QueryableSnapshot } from "@estoc/query";
+import { recordOf } from "@estoc/record";
 import { array, integer, link, schema, string } from "@estoc/schema";
 import { type Batch, BlobsBackend, RefusedBatch } from "@estoc/store";
 import { TableQueryable } from "@estoc/table-queryable";
@@ -146,8 +137,7 @@ describe("an action performed in the tasks of a store", () => {
 
   it("gives no commit of a batch the store refused", async () => {
     const addAfterRefusal = actionOver(addCard.requestSchema, addCard.resultSchema, async ({ name }, tasks) => {
-      const cardReadingNothing = new TaggedObject(new DecodedObject(card("absent").bytes), emptyScope);
-      await expect(tasks.run(taskProposing({ roots: [cardReadingNothing] }))).rejects.toThrow(RefusedBatch);
+      await expect(tasks.run(taskProposing({ roots: [recordOf(card("absent"))] }))).rejects.toThrow(RefusedBatch);
       return tasks.run(taskAddingCard(name));
     });
     const { commits } = await addAfterRefusal.perform(tasksOver(newQueryable()), requestToAdd("ace"));

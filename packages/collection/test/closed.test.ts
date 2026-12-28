@@ -43,8 +43,6 @@ const linksOf = (...blobs: Blob[]) => new Set(blobs.map(({ link }) => link));
 const linksOfOuter = linksOf(outer, inner, text, pointer, schemaRoot);
 const linksOfInner = linksOf(inner, text, pointer, schemaRoot);
 
-const giveNone = async () => undefined;
-
 async function readLinks(collection: Closed<Collection<Blob>>) {
   const [roots, blobs] = await Promise.all([collection.readRoots(), collection.readBlobs()]);
   return { roots: linksOf(...roots), blobs: linksOf(...blobs) };
@@ -57,6 +55,11 @@ async function readLinksGiven(collection: Closed<Collection<Blob>>) {
 }
 
 const readClosedRoots = <T extends Blob>(...roots: T[]) => readClosedCollection(new Collection(roots));
+
+const failure = new Error("the blob is not read");
+const failingScope = new Scope(() => {
+  throw failure;
+});
 
 function rootTellingReads() {
   const linksRead: Link<unknown>[] = [];
@@ -86,9 +89,9 @@ describe("the closed collection read of roots", () => {
     expect((await readLinks(ofBoth)).roots).toEqual(linksOf(outer, inner));
   });
 
-  it("reads nothing of the roots after one that is refused", async () => {
+  it("reads nothing of the roots after one that fails to be read", async () => {
     const { root, linksRead } = rootTellingReads();
-    await expect(readClosedRoots(new TaggedObject(outer, emptyScope), root)).rejects.toBeInstanceOf(AbsentBlob);
+    await expect(readClosedRoots(new TaggedObject(outer, failingScope), root)).rejects.toBe(failure);
     expect(linksRead).toEqual([]);
     await readClosedRoots(root);
     expect(new Set(linksRead)).toEqual(linksOf(text, pointer, schemaRoot));
@@ -123,11 +126,11 @@ describe("a closed collection split by its roots", () => {
     );
   });
 
-  it("reads nothing of the roots after one that is refused", async () => {
+  it("reads nothing of the roots after one that fails to be read", async () => {
     const { root, linksRead } = rootTellingReads();
-    const roots = new Collection([new TaggedObject(outer, emptyScope), root]);
-    const whole = { scope: emptyScope, get: giveNone, readRoots: async () => roots, readBlobs: async () => roots };
-    await expect(splitClosedCollection(whole)).rejects.toBeInstanceOf(AbsentBlob);
+    const roots = new Collection([new TaggedObject(outer, failingScope), root]);
+    const whole = { ...(await readClosedRoots(readOuter, readInner)), readRoots: async () => roots };
+    await expect(splitClosedCollection(whole)).rejects.toBe(failure);
     expect(linksRead).toEqual([]);
   });
 
@@ -150,12 +153,13 @@ describe("closed collections merged", () => {
     const refuse = async () => {
       throw new AbsentBlob(text.link);
     };
-    const refused = { scope: emptyScope, get: refuse, readRoots: refuse, readBlobs: refuse };
-    const telling = (name: string) => async () => {
+    const refused = { scope: new Scope(refuse), get: refuse, readRoots: refuse, readBlobs: refuse };
+    const ofText = await readClosedRoots(text);
+    const telling = (name: "roots" | "blobs") => async () => {
       reads.push(name);
-      return new Collection<Blob>([text]);
+      return name === "roots" ? ofText.readRoots() : ofText.readBlobs();
     };
-    const next = { scope: emptyScope, get: giveNone, readRoots: telling("roots"), readBlobs: telling("blobs") };
+    const next = { ...ofText, readRoots: telling("roots"), readBlobs: telling("blobs") };
     await expect(mergeClosedCollections<Blob>([refused, next]).readRoots()).rejects.toBeInstanceOf(AbsentBlob);
     await expect(mergeClosedCollections<Blob>([refused, next]).readBlobs()).rejects.toBeInstanceOf(AbsentBlob);
     expect(reads).toEqual([]);

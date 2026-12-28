@@ -123,7 +123,15 @@ describe("a Secret Key", () => {
       secret: new LinkValue(heldSecret.link),
     });
     await expect(
-      secretKeys.read(await objectReading(blob, ...secretBlobs, ...(await readClosureBlobs(other.object)))),
+      secretKeys.read(
+        await objectReading(
+          blob,
+          secretKeys.schema,
+          schemaRoot,
+          ...secretBlobs,
+          ...(await readClosureBlobs(other.object)),
+        ),
+      ),
     ).rejects.toThrow(/is not that of/);
   });
 
@@ -145,7 +153,15 @@ describe("a Secret Key", () => {
         secret: new LinkValue(heldSecret.link),
       });
       await expect(
-        kit.secretKeys.read(await objectReading(blob, ...secretBlobs, ...(await readClosureBlobs(key.object)))),
+        kit.secretKeys.read(
+          await objectReading(
+            blob,
+            kit.secretKeys.schema,
+            schemaRoot,
+            ...secretBlobs,
+            ...(await readClosureBlobs(key.object)),
+          ),
+        ),
       ).rejects.toThrow(/not one a curve signs in/);
     },
   );

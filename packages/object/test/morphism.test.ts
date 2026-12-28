@@ -5,7 +5,6 @@ import {
   DataObject,
   DecodedObject,
   decodeBlob,
-  emptyScope,
   encodeObject,
   encodeSchema,
   type Link,
@@ -17,6 +16,7 @@ import {
   objectFormat,
   SchemaObject,
   schemaRoot,
+  scopeHolding,
   TaggedObject,
 } from "../src/index.ts";
 import { schemaTaking } from "./documents.ts";
@@ -204,7 +204,7 @@ describe("morphisms", () => {
   it("refuse an object whose data does not fit the source it names", () => {
     const misfit = new TaggedObject(
       new DecodedObject(objectFormat.encode(new ObjectValue(linked.link, {}))),
-      emptyScope,
+      scopeHolding(linked),
     );
     expect(() => toTitled.mapClosure(new Closure(misfit, [linked, schemaRoot]))).toThrow(
       "the data does not fit its schema",

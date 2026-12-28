@@ -1,5 +1,4 @@
 import {
-  AbsentLinkedBlob,
   DecodedObject,
   decodeBlob,
   emptyScope,
@@ -7,6 +6,7 @@ import {
   ObjectValue,
   objectFormat,
   readObject,
+  Scope,
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
@@ -74,8 +74,13 @@ describe("the rendering of a blob by renderers", () => {
   });
 
   it("holds why what the renderer embeds could not be read, and is read still", async () => {
+    const failure = new Error("the reply is not read");
     const scope = await emptyScope.readExtended([noteSchema, schemaRoot]);
-    expect((await renderers.readRendering(new TaggedObject(note, scope))).reading).toEqual({
+    const scopeFailingAtReply = new Scope(async (link) => {
+      if (link === reply.link) throw failure;
+      return scope.get(link);
+    });
+    expect((await renderers.readRendering(new TaggedObject(note, scopeFailingAtReply))).reading).toEqual({
       kind: "read",
       id: expect.any(Number),
       renderer: noteRenderer,
@@ -83,7 +88,7 @@ describe("the rendering of a blob by renderers", () => {
         text: "a note",
         reply: {
           link: reply.link,
-          rendering: { status: "rejected", reason: new AbsentLinkedBlob(note.link, reply.link) },
+          rendering: { status: "rejected", reason: failure },
         },
       },
     });

@@ -1,9 +1,9 @@
-import { type Blob, Closure, decodeBlob, emptyScope, encodeObject, schemaRoot, TaggedObject } from "@estoc/object";
+import { type Blob, decodeBlob, encodeObject, Scope, TaggedObject } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
-import { type Batch, BlobsBackend, RefusedBatch, Store } from "../src/index.ts";
+import { type Batch, BlobsBackend, Store } from "../src/index.ts";
 import { runOn } from "../src/sqlite.ts";
-import { sortedLinksIn, sortedRootsIn } from "./blobs-backend.ts";
+import { sortedClosureLinksOf, sortedLinksIn, sortedRootsIn } from "./blobs-backend.ts";
 import { memoryDatabase } from "./databases.ts";
 
 const pointerSchema = schema("Pointer", { name: string(), to: link() });
@@ -24,11 +24,6 @@ async function commitEach(store: Store, batches: readonly Batch[]): Promise<numb
   return revisions;
 }
 
-async function sortedClosureLinksOf(...roots: TaggedObject[]): Promise<string[]> {
-  const closures = await Promise.all(roots.map((root) => Closure.readFrom(root)));
-  return [...new Set(closures.flatMap(({ blobs }) => [...blobs.keys()]))].sort();
-}
-
 const revisionOfBlobIn = (backend: BlobsBackend, blob: Blob) =>
   runOn(backend.connection, backend.blobsAtRevision(Number.MAX_SAFE_INTEGER)).find(({ link }) => link === blob.link)
     ?.revision;
@@ -40,8 +35,8 @@ describe("a store given roots one batch after another", () => {
     expect(revisions).toEqual([1, 2, 2]);
     expect(await sortedRootsIn(backend, 1)).toEqual([outer.link]);
     expect(await sortedRootsIn(backend, 2)).toEqual([outer.link, inner.link].sort());
-    expect(await sortedLinksIn(backend, 1)).toEqual(await sortedClosureLinksOf(outer));
-    expect(await sortedLinksIn(backend, 2)).toEqual(await sortedClosureLinksOf(outer));
+    expect(await sortedLinksIn(backend, 1)).toEqual(await sortedClosureLinksOf([outer]));
+    expect(await sortedLinksIn(backend, 2)).toEqual(await sortedClosureLinksOf([outer]));
     expect(revisionOfBlobIn(backend, inner)).toBe(1);
   });
 
@@ -50,7 +45,7 @@ describe("a store given roots one batch after another", () => {
     await commitEach(store, [{ roots: [outer] }, { roots: [inner] }]);
     const earliest = await store.snapshotAt(1);
     const read = await earliest.readObject(outer.link);
-    expect(await sortedClosureLinksOf(read)).toEqual(await sortedClosureLinksOf(outer));
+    expect(await sortedClosureLinksOf([read])).toEqual(await sortedClosureLinksOf([outer]));
   });
 });
 
@@ -61,10 +56,16 @@ describe("a store given a batch", () => {
     expect(await sortedRootsIn(backend)).toEqual([inner.link]);
   });
 
-  it("keeps no root of a batch where one of them links to a blob that neither it reads nor the store holds", async () => {
+  it("keeps no root of a batch where one of them fails to read a blob that it links to", async () => {
     const { backend, store } = sides();
-    const unread = new TaggedObject(outer, await emptyScope.readExtended([pointerSchema, schemaRoot]));
-    await expect(store.commit({ roots: [inner, unread] })).rejects.toThrow(RefusedBatch);
+    const failure = new Error("the blob is not read");
+    const unread = new TaggedObject(
+      outer,
+      new Scope(() => {
+        throw failure;
+      }),
+    );
+    await expect(store.commit({ roots: [pointer("C", plain), unread] })).rejects.toBe(failure);
     expect(await backend.revision()).toBe(0);
     expect(await sortedRootsIn(backend)).toEqual([]);
     expect(await sortedLinksIn(backend, Number.MAX_SAFE_INTEGER)).toEqual([]);

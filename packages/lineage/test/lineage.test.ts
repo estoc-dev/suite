@@ -134,7 +134,7 @@ describe("reading a lineage", () => {
         }),
       ),
     );
-    const blobs = await emptyScope.readExtended([lineageNodeSchema, schemaRoot, first, note]);
+    const blobs = await emptyScope.readExtended([lineageNodeSchema, schemaRoot, first, second, note]);
     await expect(readLineage(new TaggedObject(head, blobs))).rejects.toThrow(
       `the object is written to ${note.link}, not to ${lineageNodeSchema.link}`,
     );

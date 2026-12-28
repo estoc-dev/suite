@@ -1,4 +1,12 @@
-import { Closure, DecodedObject, ObjectValue, objectFormat, schemaRoot, type ValueMap } from "@estoc/object";
+import {
+  Closure,
+  DecodedObject,
+  ObjectValue,
+  objectFormat,
+  type SchemaObject,
+  schemaRoot,
+  type ValueMap,
+} from "@estoc/object";
 import { bytes, schema } from "@estoc/schema";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
@@ -14,24 +22,23 @@ import {
 import { objectReading, readFromClosureOf, schemes, sortedLinksOf } from "./fixtures.ts";
 
 const { keys } = identityKit;
-const readKey = async (blob: DecodedObject) => keys.read(await objectReading(blob));
+const readKey = async (blob: DecodedObject, schemaOfBlob: SchemaObject) =>
+  keys.read(await objectReading(blob, schemaOfBlob, schemaRoot));
 
 const secretKey = new Uint8Array(32).fill(1);
 const publicKeyOf = (scheme: CurveScheme) => SoftwareSigner.fromSecretKey(scheme, secretKey).publicKey.bytes;
 const ed25519Key = publicKeyOf(ed25519);
 const eip191Key = publicKeyOf(eip191);
+const schemaOf = (scheme: CurveScheme) =>
+  keys.encode(SoftwareSigner.fromSecretKey(scheme, secretKey).publicKey).object.schema;
 const encodeKeyBlob = (scheme: CurveScheme, data: ValueMap) =>
-  new DecodedObject(
-    objectFormat.encode(
-      new ObjectValue(keys.encode(SoftwareSigner.fromSecretKey(scheme, secretKey).publicKey).object.type, data),
-    ),
-  );
+  new DecodedObject(objectFormat.encode(new ObjectValue(schemaOf(scheme).link, data)));
 
 describe("a key", () => {
   it.each(schemes)("in $name reads back from its object as the same key", async (scheme) => {
     const publicKey = SoftwareSigner.fromSecretKey(scheme, secretKey).publicKey;
     const key = keys.encode(publicKey);
-    const read = await readKey(key.object);
+    const read = await readKey(key.object, schemaOf(scheme));
     expect(isSameKey(read, publicKey)).toBe(true);
     expect(read.link).toBe(key.link);
   });
@@ -74,7 +81,7 @@ describe("a key", () => {
     ["the scheme written as a field", ed25519, { publicKey: ed25519Key, scheme: "ed25519" }, /does not fit/],
     ["no public key", ed25519, {}, /does not fit/],
   ])("is refused with %s", async (_, scheme, data, reason) => {
-    await expect(readKey(encodeKeyBlob(scheme, data))).rejects.toThrow(reason);
+    await expect(readKey(encodeKeyBlob(scheme, data), schemaOf(scheme))).rejects.toThrow(reason);
   });
 
   it("is refused written to the schema of a scheme it does not support, though shaped the same", async () => {
@@ -82,7 +89,7 @@ describe("a key", () => {
     const lookalikeBlob = new DecodedObject(
       objectFormat.encode(new ObjectValue(lookalike.link, { publicKey: ed25519Key })),
     );
-    await expect(readKey(lookalikeBlob)).rejects.toThrow(`${lookalike.link} is not a schema read here`);
+    await expect(readKey(lookalikeBlob, lookalike)).rejects.toThrow(`${lookalike.link} is not a schema read here`);
   });
 });
 

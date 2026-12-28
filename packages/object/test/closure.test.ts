@@ -98,7 +98,10 @@ describe("the closure read of an object", () => {
 
   it("gives its root as one that reads the closure, and not what the object was read of", async () => {
     let isClosed = false;
-    const closingScope = new Scope(async (link) => (isClosed ? undefined : scope.get(link)));
+    const closingScope = new Scope(async (link) => {
+      if (isClosed) throw new Error("the scope is asked once the closure is read");
+      return scope.get(link);
+    });
     const closure = await Closure.readFrom(new TaggedObject(outer, closingScope));
     isClosed = true;
     const innerHeld = await closure.root.readLinkedBlob(inner.link);
@@ -186,11 +189,6 @@ describe("a closure made of an object and blobs at hand", () => {
     const makeClosure = () => new Closure(readOuter, [outer, text, pointer, schemaRoot]);
     expect(makeClosure).toThrow(AbsentBlob);
     expect(makeClosure).toThrow(expect.objectContaining({ link: inner.link }));
-  });
-
-  it("gives its root as one that reads the blobs at hand, where the object reads none of them", async () => {
-    const { root } = new Closure(new TaggedObject(outer, emptyScope), blobsRead);
-    expect((await root.readLinkedBlob(inner.link)).bytes).toEqual(inner.bytes);
   });
 
   describe("where the object is decoded and bound to no scope", () => {

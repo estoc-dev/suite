@@ -1,4 +1,4 @@
-import { Closure, DataObject, decodeBlob, emptyScope, encodeObject, schemaRoot, TaggedObject } from "@estoc/object";
+import { Closure, DataObject, decodeBlob, encodeObject, Scope, schemaRoot, TaggedObject } from "@estoc/object";
 import { integer, link, schema, string } from "@estoc/schema";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { FunctionTable, type heldBlobs, NamedFunction } from "../src/index.ts";
@@ -59,9 +59,12 @@ describe("a named function", () => {
     expect(rows.map(({ data }) => data)).toEqual([{ text: "note" }]);
   });
 
-  it("is given the root as an object that reads the closure, where the object was read of nothing it links to", async () => {
+  it("is given the root as an object that reads the closure, and not what the object was read of", async () => {
     const pointer = schema("Pointer", { to: link() });
-    const pointing = new TaggedObject(encodeObject(pointer, { to: note }), emptyScope);
+    const scopeNotAsked = new Scope(() => {
+      throw new Error("the object is read of the scope it was given with");
+    });
+    const pointing = new TaggedObject(encodeObject(pointer, { to: note }), scopeNotAsked);
     const texts = new NamedFunction(crypto.randomUUID(), "texts", text, async function* (object) {
       const pointed = new DataObject(object, pointer);
       yield new DataObject(await pointed.readLinkedObject(pointed.data.to.link), text).data;

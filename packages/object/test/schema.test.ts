@@ -4,7 +4,6 @@ import {
   Closure,
   DataObject,
   DecodedObject,
-  emptyScope,
   encodeObject,
   encodeSchema,
   itemsOf,
@@ -15,6 +14,7 @@ import {
   type Schema,
   SchemaObject,
   schemaRoot,
+  scopeHolding,
   TaggedObject,
   typeNameOf,
   type Value,
@@ -26,7 +26,7 @@ const loginDocument = documentHolding("Login", "audience", "nonce");
 const login = encodeSchema(loginDocument);
 const other = schemaTaking("title");
 const objectOfDocument = (data: ValueMap) =>
-  new TaggedObject(new DecodedObject(objectFormat.encode(new ObjectValue(schemaRoot.link, data))), emptyScope);
+  new DecodedObject(objectFormat.encode(new ObjectValue(schemaRoot.link, data)));
 
 describe("a schema object", () => {
   it("reads back what encodeSchema wrote, an object of its document whose type links to the schema root", () => {
@@ -263,7 +263,7 @@ describe("the name of a type", () => {
 
 describe("an object checked against a schema", () => {
   const taggedObjectHolding = (schema: Schema, data: ValueMap) =>
-    new TaggedObject(new DecodedObject(objectFormat.encode(new ObjectValue(schema.link, data))), emptyScope);
+    new TaggedObject(new DecodedObject(objectFormat.encode(new ObjectValue(schema.link, data))), scopeHolding(schema));
 
   it("is a data object of the schema where its data fits", () => {
     const data = { audience: "https://app.estoc.dev", nonce: "6f1c" };
@@ -296,7 +296,7 @@ describe("an object checked against a schema", () => {
   it("is a misfit without data where its data is not a map of fields", () => {
     const listing = new TaggedObject(
       new DecodedObject(hexToBytes(`da656f663f82da656f66215820${login.link.slice("sha256:".length)}80`)),
-      emptyScope,
+      scopeHolding(login),
     );
     expect(login.checkObject(listing)).toMatchObject({
       data: undefined,
@@ -315,7 +315,7 @@ describe("an object checked against a schema", () => {
       new DecodedObject(
         hexToBytes(`da656f663f82da656f66215820${login.link.slice("sha256:".length)}a1656e6f6e63658200${hex}`),
       ),
-      emptyScope,
+      scopeHolding(login),
     );
     const problems = [{ path: ["nonce", "1"], message }];
     expect(login.checkObject(tagged)).toEqual(new MisfitObject(tagged, login, undefined, problems));

@@ -11,6 +11,7 @@ import {
   ObjectValue,
   objectFormat,
   schemaRoot,
+  scopeHolding,
   TaggedObject,
 } from "../src/index.ts";
 import { schemaTaking } from "./documents.ts";
@@ -72,7 +73,9 @@ describe("implementations", () => {
 
   it("refuse an object whose data does not fit its schema", async () => {
     const blob = new DecodedObject(objectFormat.encode(new ObjectValue(plain.link, { body: "hello" })));
-    await expect(texts.read(new TaggedObject(blob, emptyScope))).rejects.toThrow("the data does not fit its schema");
+    await expect(texts.read(new TaggedObject(blob, scopeHolding(plain)))).rejects.toThrow(
+      "the data does not fit its schema",
+    );
   });
 
   it("refuse two implementations of one schema", () => {

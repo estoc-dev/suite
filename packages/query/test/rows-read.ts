@@ -1016,31 +1016,28 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       const labelsLinkingTo = (type: MemberType) =>
         inputOf(rowType(label, (links) => [links.typeForField("to", type)]));
       const labelsOfOthers = labelsLinkingTo(rowType(other));
-      const readsOfRoots = (...written: readonly TaggedObject[]) => {
-        const members = new Collection<Blob>(written);
-        const read = async () => members;
-        return queryableOn(newStore()).readsOf({
-          scope: emptyScope,
-          get: async () => undefined,
-          readRoots: read,
-          readBlobs: read,
-        });
+      // why: the closed collection is read of the members through their scopes, so the links told start anew
+      // once it is read, and are those that a query follows.
+      const readsToldAnew = async (linksRead: Link<unknown>[], ...written: readonly TaggedObject[]) => {
+        const reads = await readsOfObjects(...written);
+        linksRead.length = 0;
+        return reads;
       };
 
       it("follows none of the members after one that is refused", async () => {
         const { root, linksRead } = rootTellingReads(labelOf("next", encodeObject(other, { at: 1 })));
-        const reads = readsOfRoots(labelOf("", variedParcels[0]), root);
+        const reads = await readsToldAnew(linksRead, labelOf("", variedParcels[0]), root);
         await expect(reads.bind(labelsOfOthers).readRoots()).rejects.toThrow();
         await expect(reads.bind(labelsOfOthers).readRootCount()).rejects.toThrow();
         expect(linksRead).toEqual([]);
-        expect(await readsOfRoots(root).bind(labelsOfOthers).readRootCount()).toBe(1);
+        expect(await (await readsToldAnew(linksRead, root)).bind(labelsOfOthers).readRootCount()).toBe(1);
         expect(linksRead).not.toEqual([]);
       });
 
       it("reads a member as no other type after the one that it is refused as", async () => {
         const { root, linksRead } = rootTellingReads(labelOf("", variedParcels[0]));
         const pairs = labelsOfOthers.linkRows().rowsJoinedAt("link", labelsLinkingTo(rowType(parcel)));
-        await expect(readsOfRoots(root).bind(pairs).readRootCount()).rejects.toThrow();
+        await expect((await readsToldAnew(linksRead, root)).bind(pairs).readRootCount()).rejects.toThrow();
         expect(linksRead).toEqual([variedParcels[0].link]);
       });
     });

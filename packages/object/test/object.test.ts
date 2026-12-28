@@ -26,6 +26,7 @@ import {
   readBlob,
   readObject,
   SchemaObject,
+  Scope,
   schemaRoot,
   scopeHolding,
   setOf,
@@ -57,7 +58,7 @@ const greeting = { audience: "https://app.estoc.dev", nonce: "6f1c" };
 const scopeOf = (...blobs: Blob[]) => emptyScope.readExtended(blobs);
 const encodeUncheckedObject = (schema: SchemaObject, data: ValueMap) =>
   new DecodedObject(objectFormat.encode(new ObjectValue(schema.link, data)));
-const readingNothing = (blob: DecodedObject) => new TaggedObject(blob, emptyScope);
+const objectOfLogin = (blob: DecodedObject) => new TaggedObject(blob, scopeHolding(login));
 const malformed: [string, Blob][] = [
   ["of no bytes", decodeBlob(new Uint8Array())],
   ["that is a map under no tag", decodeBlob(hexToBytes("a0"))],
@@ -166,12 +167,12 @@ describe("what a blob decodes to", () => {
       to: new TaggedObject(blob, await scopeOf(login, schemaRoot)),
     });
     expect(blob.type).toBe(login.link);
-    expect(new DataObject(readingNothing(blob), login).data).toEqual(data);
+    expect(new DataObject(objectOfLogin(blob), login).data).toEqual(data);
     expect(new DataObject(await pointing.readLinkedObject(pointing.data.to.link), login).data).toEqual(data);
   });
 
   test("a blob whose data does not fit its schema is refused each time it is read", () => {
-    const object = readingNothing(encodeUncheckedObject(login, { audience: 1 }));
+    const object = objectOfLogin(encodeUncheckedObject(login, { audience: 1 }));
     expect(() => new DataObject(object, login)).toThrow(/does not fit its schema/);
     expect(() => new DataObject(object, login)).toThrow(/does not fit its schema/);
   });
@@ -189,7 +190,7 @@ describe("a decoded object", () => {
 
   it("is read from data that is not a map, though no schema reads it", () => {
     const blob = new DecodedObject(hexToBytes(`da656f663f82da656f66215820${login.link.slice("sha256:".length)}f93c00`));
-    const object = readingNothing(blob);
+    const object = objectOfLogin(blob);
     expect(blob.links).toEqual([login.link]);
     expect(() => new DataObject(object, login)).toThrow(/map of its fields/);
     expect(objectFitting(object, login)).toBeUndefined();
@@ -218,7 +219,7 @@ describe("the blob decoded of bytes", () => {
 
 describe("a tagged object", () => {
   it("has its data read as fields by the schema its type names alone", () => {
-    const object = readingNothing(encodeObject(login, greeting));
+    const object = encodeObject(login, greeting);
     expect(() => new DataObject(object, texts)).toThrow(`the object is written to ${login.link}, not to ${texts.link}`);
   });
 
@@ -313,16 +314,6 @@ describe("what an object links to", () => {
     expect(await schemaOfBytes.readLinkedBlob(schemaRoot.link)).toBe(schemaRoot);
   });
 
-  it("holds the schema that an object is read by, where the object it is made of reads nothing", async () => {
-    const outerRead = new DataObject(readingNothing(new DecodedObject(outer.bytes)), pointer);
-    const schemaRead = await outerRead.readLinkedBlob(pointer.link);
-    expect(schemaRead.link).toBe(pointer.link);
-    assert.instanceOf(schemaRead, TaggedObject);
-    expect(await schemaRead.readLinkedBlob(schemaRoot.link)).toBe(schemaRoot);
-    await expect(outerRead.readLinkedBlob(inner.link)).rejects.toThrow(AbsentBlob);
-    await expect(outerRead.readLinkedBlob(outerRead.data.to.link)).rejects.toThrow(AbsentBlob);
-  });
-
   it("is read by an object made of another as that one reads it", async () => {
     const innerRead = await new DataObject(outer, pointer).readLinkedBlob(inner.link);
     assert.instanceOf(innerRead, TaggedObject);
@@ -358,18 +349,6 @@ describe("what an object links to", () => {
     await expect(outer.readLinkedBlob(photo.link)).rejects.toThrow(`${outer.link} does not link to ${photo.link}`);
   });
 
-  it("is absent of an object made of a scope that gives nothing, by an error that has the link", async () => {
-    const reading = readingNothing(outer).readLinkedBlob(inner.link);
-    await expect(reading).rejects.toBeInstanceOf(AbsentBlob);
-    await expect(reading).rejects.toMatchObject({ link: inner.link });
-  });
-
-  it("is absent past an object that reads nothing, where nothing else held gives it", async () => {
-    const innerRead = await encodeObject(pointer, { to: readingNothing(inner) }).readLinkedBlob(inner.link);
-    assert.instanceOf(innerRead, TaggedObject);
-    await expect(innerRead.readLinkedBlob(photo.link)).rejects.toThrow(AbsentBlob);
-  });
-
   it("is read of the scope of an object, and of that scope by each object among them in turn", async () => {
     const outerRead = new TaggedObject(outer, await scopeOfBlobsReadAgain(outer, inner, photo, pointer, schemaRoot));
     const innerRead = await outerRead.readLinkedBlob(inner.link);
@@ -381,7 +360,11 @@ describe("what an object links to", () => {
   });
 
   it("is read of the scope of an object, whatever the objects that the scope gives read themselves", async () => {
-    const outerRead = new TaggedObject(outer, await scopeOf(readingNothing(inner), photo, pointer, schemaRoot));
+    const scopeNotAsked = new Scope(() => {
+      throw new Error("the object is read of the scope that gave it");
+    });
+    const innerOfOtherScope = new TaggedObject(inner, scopeNotAsked);
+    const outerRead = new TaggedObject(outer, await scopeOf(innerOfOtherScope, photo, pointer, schemaRoot));
     const innerRead = await outerRead.readLinkedBlob(inner.link);
     assert.instanceOf(innerRead, TaggedObject);
     expect(await innerRead.readLinkedBlob(photo.link)).toBe(photo);
@@ -537,7 +520,7 @@ describe("the object that names a schema", () => {
   });
 
   it("is refused where the blob names the schema and its data does not fit it", () => {
-    const object = readingNothing(encodeUncheckedObject(login, { v: 1 }));
+    const object = objectOfLogin(encodeUncheckedObject(login, { v: 1 }));
     expect(() => objectNaming(object, login)).toThrow("does not fit its schema");
   });
 });
@@ -554,7 +537,7 @@ describe("the object that fits a schema", () => {
   });
 
   it("is none where the blob names the schema and its data does not fit it", () => {
-    const object = readingNothing(encodeUncheckedObject(login, { v: 1 }));
+    const object = objectOfLogin(encodeUncheckedObject(login, { v: 1 }));
     expect(objectFitting(object, login)).toBeUndefined();
   });
 });

@@ -1,4 +1,4 @@
-import { type Closed, Collection, readClosedCollection } from "@estoc/collection";
+import { type Closed, Collection, closedCollectionOf, readClosedCollection } from "@estoc/collection";
 import {
   type Blob,
   Closure,
@@ -532,19 +532,19 @@ describe("the rows read of members", () => {
     );
   });
 
-  it("are joined at none of the links after one that no blob is given for", async () => {
+  it("are joined at none of the links after one that fails to be read", async () => {
     const linksRead: Link<unknown>[] = [];
-    const get = async (link: Link<unknown>) => {
+    const failure = new Error("the schema is not read");
+    const closure = await Closure.readFrom(pointerTo(apart));
+    const scope = new Scope(async (link) => {
       linksRead.push(link);
-      return link === apart.link ? apart : undefined;
-    };
-    const scope = new Scope(get);
-    const members = new Collection<Blob>([new TaggedObject(pointerTo(apart), scope)]);
-    const read = async () => members;
-    const joined = new MemoryReads({ scope, get, readRoots: read, readBlobs: read }).bind(
-      pointers.rowsJoinedAtLinksOf("to"),
-    );
-    await expect(joined.readRoots()).rejects.toMatchObject({ link: apart.links[0] });
+      if (link === apart.links[0]) throw failure;
+      return closure.get(link);
+    });
+    const members = new Collection<Blob>([new TaggedObject(closure.root, scope)]);
+    const input = { ...closedCollectionOf(closure), readRoots: async () => members };
+    const joined = new MemoryReads(input).bind(pointers.rowsJoinedAtLinksOf("to"));
+    await expect(joined.readRoots()).rejects.toBe(failure);
     expect(linksRead).toEqual([apart.link, apart.links[0]]);
   });
 

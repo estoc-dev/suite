@@ -2,7 +2,6 @@ import {
   AbsentBlob,
   type Blob,
   Closure,
-  DataObject,
   type DataWithTargetsOf,
   DecodedObject,
   decodeBlob,
@@ -20,7 +19,7 @@ import {
 } from "@estoc/object";
 import { array, link, optional, schema, string } from "@estoc/schema";
 import { assert, describe, expect, expectTypeOf, it } from "vitest";
-import { BlobsBackend, RefusedBatch, Store } from "../src/index.ts";
+import { BlobsBackend, Store } from "../src/index.ts";
 import { memoryDatabase } from "./databases.ts";
 
 const anything = schema("Anything", {
@@ -36,8 +35,8 @@ type Anything = DataWithTargetsOf<typeof anything>;
 const object = (data: Omit<Anything, "attachments"> & Partial<Pick<Anything, "attachments">>) =>
   encodeObject(anything, { attachments: [], ...data });
 const scopeOf = (...blobs: Blob[]) => emptyScope.readExtended(blobs);
-/** why: written of links alone and read of the scope given, so that an object links to what it does not read. */
-const objectReading = (data: ValueMap, scope = emptyScope) =>
+/** must: `scope` gives the schema `anything` and each blob that `data` links to. */
+const objectReading = (data: ValueMap, scope: Scope) =>
   new TaggedObject(
     new DecodedObject(objectFormat.encode(new ObjectValue(anything.link, { attachments: [], ...data }))),
     scope,
@@ -92,53 +91,18 @@ describe("a store", () => {
     expect(await store.get(stray.link)).toBeUndefined();
   });
 
-  it("keeps an object that reads nothing once it is read by its schema, with the schema", async () => {
+  it("keeps none of a batch in which a root fails to read a blob that it links to", async () => {
     const store = newStore();
-    const note = new DataObject(objectReading({ text: "hello" }), anything);
-    await store.commit({ roots: [note] });
-    expect((await linksOfClosureAt(store, note.link)).sort()).toEqual(
-      [note.link, anything.link, schemaRoot.link].sort(),
-    );
-  });
-
-  it("refuses a batch in which an object links to a blob that neither it reads nor the store holds, and keeps none of it", async () => {
-    const store = newStore();
-    const image = utf8("held nowhere");
-    const note = objectReading({ image: new LinkValue(image.link) }, await scopeOf(anything, schemaRoot));
-    const refusal = store.commit({ roots: [object({ text: "kept with it" }), note] });
-    await expect(refusal).rejects.toThrow(RefusedBatch);
-    await expect(refusal).rejects.toThrow(
-      `${note.link} links to ${image.link}, which it does not read and the store does not hold`,
-    );
-    const noteWithoutSchema = objectReading({ text: "hello" });
-    await expect(store.commit({ roots: [noteWithoutSchema] })).rejects.toThrow(
-      `${noteWithoutSchema.link} links to ${anything.link}`,
-    );
+    const image = utf8("an image");
+    const failure = new Error("the image is not read");
+    const scope = await scopeOf(anything, schemaRoot);
+    const scopeFailingAtImage = new Scope(async (link) => {
+      if (link === image.link) throw failure;
+      return scope.get(link);
+    });
+    const note = objectReading({ image: new LinkValue(image.link) }, scopeFailingAtImage);
+    await expect(store.commit({ roots: [object({ text: "kept with it" }), note] })).rejects.toBe(failure);
     expect((await store.snapshot()).revision).toBe(0);
-  });
-
-  describe("given two roots of one schema, of which one reads the schema", () => {
-    const withSchema = object({ text: "milk" });
-    const withoutSchema = objectReading({ text: "bread" });
-    const orders = [
-      ["first", [withSchema, withoutSchema]],
-      ["last", [withoutSchema, withSchema]],
-    ] as const;
-
-    it.for(orders)("refuses the batch, and keeps none of it, where that one comes %s", async ([, roots]) => {
-      const store = newStore();
-      await expect(store.commit({ roots })).rejects.toThrow(
-        `${withoutSchema.link} links to ${anything.link}, which it does not read and the store does not hold`,
-      );
-      expect((await store.snapshot()).revision).toBe(0);
-    });
-
-    it.for(orders)("keeps both where it holds the schema and that one comes %s", async ([, roots]) => {
-      const store = newStore();
-      await store.commit({ roots: [anything] });
-      await store.commit({ roots });
-      for (const { link } of roots) expect(await store.get(link)).toBeDefined();
-    });
   });
 
   describe("given an object whose data is in many arrays", () => {
@@ -146,13 +110,10 @@ describe("a store", () => {
     const hexNestedBy = (depth: number) =>
       `da656f663f82${linkHex(anything.link)}${"81".repeat(depth)}${linkHex(image.link)}`;
 
-    it("refuses a batch without what it links to where it reads as an object, and keeps that in its closure", async () => {
+    it("keeps what it links to in its closure where it reads as an object, each time it is read", async () => {
       const store = newStore();
-      const deep = objectOfHex(hexNestedBy(253));
-      const pointerTo = async (...blobs: Blob[]) =>
-        object({ inner: new TaggedObject(deep, await scopeOf(...blobs, anything, schemaRoot)) });
-      await expect(store.commit({ roots: [await pointerTo()] })).rejects.toThrow(`${deep.link} links to ${image.link}`);
-      const pointer = await pointerTo(image);
+      const deep = new TaggedObject(objectOfHex(hexNestedBy(253)), await scopeOf(image, anything, schemaRoot));
+      const pointer = object({ inner: deep });
       await store.commit({ roots: [pointer] });
       for (let read = 0; read < 2; read++) expect(await linksOfClosureAt(store, pointer.link)).toContain(image.link);
     });
@@ -214,11 +175,11 @@ describe("a store", () => {
     expect(await store.get(reply.link)).toMatchObject({ bytes: reply.bytes });
   });
 
-  it("takes an object that links to a blob it holds, which the object does not read", async () => {
+  it("takes an object that reads of it what the object links to", async () => {
     const store = newStore();
     const held = object({ text: "held" });
     await store.commit({ roots: [held] });
-    const reply = objectReading({ inner: new LinkValue(held.link) });
+    const reply = objectReading({ inner: new LinkValue(held.link) }, (await store.snapshot()).scope);
     await store.commit({ roots: [reply] });
     expect(await store.get(reply.link)).toMatchObject({ bytes: reply.bytes });
   });
@@ -372,22 +333,10 @@ describe("the blobs that a snapshot does not hold of the closure of an object", 
     const attachment = utf8("an attachment");
     const given = objectReading(
       { inner: new LinkValue(held.link), attachments: [new LinkValue(attachment.link)] },
-      await scopeOf(attachment, utf8("led to by nothing given")),
+      await scopeOf(held, image, attachment, utf8("led to by nothing given"), anything, schemaRoot),
     );
     const unheldBlobs = await (await store.snapshot()).readUnheldBlobs(given);
     expect(unheldBlobs.map(({ link }) => link).sort()).toEqual([given.link, attachment.link].sort());
-  });
-
-  it("are refused as a batch is where the object links to a blob that neither it nor the snapshot holds", async () => {
-    const store = newStore();
-    const snapshot = await store.snapshot();
-    await store.commit({ roots: [held] });
-    const reply = objectReading({ inner: new LinkValue(held.link) }, await scopeOf(anything, schemaRoot));
-    const refusal = snapshot.readUnheldBlobs(reply);
-    await expect(refusal).rejects.toThrow(RefusedBatch);
-    await expect(refusal).rejects.toThrow(
-      `${reply.link} links to ${held.link}, which it does not read and the store does not hold`,
-    );
   });
 });
 

@@ -10,12 +10,11 @@ import {
 } from "@estoc/object";
 import { FunctionTable, type NamedFunction, type Queryable } from "@estoc/query";
 import { integer, link, optional, schema, string } from "@estoc/schema";
-import { type Batch, BlobsBackend } from "@estoc/store";
+import { type Batch, BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
 import { actionOver, type Task, unboundActionOver } from "@estoc/task";
 import { onTestFinished } from "vitest";
-import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import {
   type App,
   Client,
@@ -34,11 +33,11 @@ export const note = encodeObject(noteSchema, { text: "with an image", image });
 export const noteBlobs: readonly Blob[] = [schemaRoot, noteSchema, image, note];
 
 export const emptyQueryable = (backend = new BlobsBackend(nodeMemoryDatabase())) =>
-  new TableQueryable(newRecordStore(backend), nodeMemoryDatabase());
+  new TableQueryable(new Store(backend), nodeMemoryDatabase());
 
 export async function queryableOfNote(backend = new BlobsBackend(nodeMemoryDatabase())): Promise<Queryable> {
-  const queryable = new TableQueryable(newRecordStore(backend), nodeMemoryDatabase());
-  await wrappedStoreOf(queryable.store).commit({ roots: [note] });
+  const queryable = new TableQueryable(new Store(backend), nodeMemoryDatabase());
+  await queryable.store.commit({ roots: [note] });
   return queryable;
 }
 
@@ -138,7 +137,7 @@ export const appListing = (
 
 export const queryableOfApp = ({ functions }: App): Queryable =>
   new TableQueryable(
-    newRecordStore(new BlobsBackend(nodeMemoryDatabase())),
+    new Store(new BlobsBackend(nodeMemoryDatabase())),
     nodeMemoryDatabase(),
     new FunctionTable(functions),
   );

@@ -3,18 +3,17 @@ import { portChannel } from "@estoc/channel";
 import { writeNote } from "@estoc/notes";
 import { notesApp } from "@estoc/notes/app";
 import { FunctionTable } from "@estoc/query";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { assert, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { newRecordStore } from "../../record/test/stores.ts";
 import { type NotesSource, NotesView } from "../src/notes-view.tsx";
 
 function clientOfNotes(): Client {
   const queryable = new TableQueryable(
-    newRecordStore(new BlobsBackend(nodeMemoryDatabase())),
+    new Store(new BlobsBackend(nodeMemoryDatabase())),
     nodeMemoryDatabase(),
     new FunctionTable(notesApp.functions),
   );

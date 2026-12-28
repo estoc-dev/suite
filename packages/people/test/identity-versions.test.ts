@@ -10,13 +10,12 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { FunctionTable, type Queryable, QueryableSnapshot, type RowQuery } from "@estoc/query";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
 import { recordedWrittenObjects, writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { readRows } from "../../query/test/read-rows.ts";
-import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import {
   type IdentityVersionData,
   identityVersionOf,
@@ -63,11 +62,11 @@ async function readingOf(queryable: Queryable, rows: RowQuery<typeof identityVer
 
 async function queryableHolding(roots: readonly TaggedObject[]): Promise<Queryable> {
   const queryable = new TableQueryable(
-    newRecordStore(new BlobsBackend(nodeMemoryDatabase())),
+    new Store(new BlobsBackend(nodeMemoryDatabase())),
     nodeMemoryDatabase(),
     new FunctionTable(peopleFunctions),
   );
-  await wrappedStoreOf(queryable.store).commit({ roots });
+  await queryable.store.commit({ roots });
   return queryable;
 }
 

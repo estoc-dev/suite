@@ -5,7 +5,6 @@ import { writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { publish } from "../../identity/test/fixtures.ts";
 import { objectLinkingTo } from "../../people/test/fixtures.ts";
-import { wrappedStoreOf } from "../../record/test/stores.ts";
 import { recordedIdentityVersions } from "../src/recorded-identity-versions.ts";
 import { dataIn, memoryQueryable } from "./fixtures.ts";
 
@@ -17,13 +16,13 @@ async function queryableRecording(
   roots: readonly TaggedObject[] = [],
 ): Promise<Queryable> {
   const queryable = memoryQueryable();
-  await wrappedStoreOf(queryable.store).commit({ roots });
+  await queryable.store.commit({ roots });
   await queryable.store.commit({ roots: writtenObjectsOf(recordedObjects, 1) });
   return queryable;
 }
 
 describe("the recorded identity versions", () => {
-  it("hold the identifier and the link of a Signed Identity that a Written Object among the records links to, and none of one that is held and not recorded", async () => {
+  it("hold the identifier and the link of a Signed Identity that a Written Object among the roots links to, and none of one that is held and not recorded", async () => {
     const recordedVersion = await publish(signer(61), { at: 1_000 });
     const unrecordedVersion = await publish(signer(62), { at: 1_000 });
     const queryable = await queryableRecording([recordedVersion.object], [unrecordedVersion.object]);

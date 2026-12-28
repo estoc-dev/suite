@@ -5,7 +5,6 @@ import { writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { recordCardOf } from "../../correspondence/test/correspondents.ts";
 import { revisionOf, signatures } from "../../correspondence/test/fixtures.ts";
-import { wrappedStoreOf } from "../../record/test/stores.ts";
 import { textSchema, writeTextMessage } from "../src/index.ts";
 import { chatters, identifierOf, sendRequestOf, textRequestOf } from "./chatters.ts";
 
@@ -76,7 +75,7 @@ describe("Write Text Message", () => {
   it("fails for one whose card the store holds, and neither recorded nor took in a message, and writes nothing", async () => {
     const correspondents = chatters();
     const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
-    await wrappedStoreOf(alice.queryable.store).commit({ roots: [bob.card] });
+    await alice.queryable.store.commit({ roots: [bob.card] });
     const revision = await revisionOf(alice.queryable);
     const writing = writeTextMessage.perform(alice.tasks, textRequestOf(alice, bob, "hi Bob"));
     await expect(writing).rejects.toThrow(identifierOf(bob));

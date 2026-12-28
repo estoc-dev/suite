@@ -3,8 +3,7 @@ import { DataObject, decodeBlob, encodeObject, objectFitting } from "@estoc/obje
 import { writtenObjectSchema, writtenObjectsOf } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-anywhere.ts";
-import { statementLinksIn } from "../../record/test/statements-read.ts";
-import { wrappedStoreOf } from "../../record/test/stores.ts";
+import { rootLinksIn } from "../../query/test/links-read.ts";
 import { messageSchema, writeMessage } from "../src/index.ts";
 import {
   type Correspondent,
@@ -43,7 +42,7 @@ describe("Write Message", () => {
 
   it("commits a Written Object of the Signature at the time its Message says, and nothing else, and sends nothing", async () => {
     const { alice, bob, body } = await aliceWithContactBob();
-    const recordedBefore = await statementLinksIn(alice.queryable);
+    const recordedBefore = await rootLinksIn(alice.queryable);
     const { result, commits } = await writeFrom(alice, writeRequestOf(alice, bob, body));
     const [writtenObjectLink, ...others] = commits;
     expect(others).toEqual([]);
@@ -60,7 +59,7 @@ describe("Write Message", () => {
       messageSchema,
     ).data;
     expect(writtenObject?.data).toEqual({ object: result.data.message, at });
-    expect(await statementLinksIn(alice.queryable)).toEqual([...recordedBefore, writtenObjectLink].sort());
+    expect(await rootLinksIn(alice.queryable)).toEqual([...recordedBefore, writtenObjectLink].sort());
     expect(bob.queue.take()).toEqual([]);
   });
 
@@ -108,7 +107,7 @@ describe("Write Message", () => {
   it("fails for one whose card the store holds, and neither recorded nor took in a message, and writes nothing", async () => {
     const correspondents = new Correspondents();
     const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
-    await wrappedStoreOf(alice.queryable.store).commit({ roots: [bob.card] });
+    await alice.queryable.store.commit({ roots: [bob.card] });
     const body = await writeNote(alice, "hi Bob");
     const revision = await revisionOf(alice.queryable);
     const writing = writeFrom(alice, writeRequestOf(alice, bob, body));
@@ -126,7 +125,7 @@ describe("Write Message", () => {
 
   it("fails for an actor of whose keys the store records no Secret Key, and writes nothing", async () => {
     const { alice, bob, body } = await aliceWithContactBob();
-    await wrappedStoreOf(alice.queryable.store).commit({ roots: [bob.signedIdentity.object] });
+    await alice.queryable.store.commit({ roots: [bob.signedIdentity.object] });
     const revision = await revisionOf(alice.queryable);
     const request = encodeObject(writeMessage.requestSchema, {
       ...writeRequestDataOf(alice, bob, body),

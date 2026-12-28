@@ -113,7 +113,6 @@ export class Runtime {
 
   /**
    * - must: `queryable` was made with a table of the functions of `app`.
-   * - must: the store of `queryable` is what `Tasks` asks for, as the lists of `app` read its records.
    * - must: what is written to its store and is to be told to pages and triggers is written by the actions of
    *   this runtime, since a batch that is put another way is told to none of them.
    */

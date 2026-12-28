@@ -27,6 +27,7 @@ import { type Batch, BlobsBackend, type Snapshot, type SqliteStore, Store } from
 import { runOn, sql } from "@estoc/store/sqlite";
 import { assert, describe, expect, expectTypeOf, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
+import { holdUnderRoot } from "../../store/test/hold-under-root.ts";
 import {
   ascending,
   type Bound,
@@ -205,11 +206,6 @@ const misfitOf = async (namedSchema: SchemaObject, data: ValueMap) =>
   );
 
 const hold = (store: SqliteStore, ...written: readonly TaggedObject[]) => store.commit({ roots: written });
-
-const holder = schema("Holder", { held: array(link()) });
-
-const holdUnderRoot = (store: SqliteStore, ...written: readonly TaggedObject[]) =>
-  hold(store, encodeObject(holder, { held: written }));
 
 const linksOf = (rows: Iterable<RowReference>) => Array.from(rows, ({ link }) => link);
 

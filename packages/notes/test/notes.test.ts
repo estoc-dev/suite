@@ -2,7 +2,7 @@ import { encodeObject, type Link } from "@estoc/object";
 import { ascending, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { describe, expect, it } from "vitest";
 import { readRows } from "../../query/test/read-rows.ts";
-import { wrappedStoreOf } from "../../record/test/stores.ts";
+import { holdUnderRoot } from "../../store/test/hold-under-root.ts";
 import {
   currentNoteVersions,
   type NoteObject,
@@ -31,7 +31,7 @@ describe("the notes of a store", () => {
     const queryable = newQueryable();
     const note = await write(queryable, "milk", 1000);
     const heldNote = noteAt(5);
-    await wrappedStoreOf(queryable.store).commit({ roots: [heldNote] });
+    await holdUnderRoot(queryable.store, heldNote);
     expect((await readRows(await snapshotOf(queryable), notes)).map(({ link }) => link)).toEqual([note.link]);
   });
 });

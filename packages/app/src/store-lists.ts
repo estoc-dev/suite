@@ -1,5 +1,4 @@
-import { ascending, heldBlobs, heldObjects } from "@estoc/query";
-import { statements } from "@estoc/record";
+import { ascending, heldBlobs, heldObjects, roots } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
 import { type List, listOf } from "./list.ts";
 
@@ -15,7 +14,7 @@ export const heldLinks = heldObjectRows
   ]);
 
 export const storeLists: readonly List[] = [
-  listOf(statements.objectRows(), "Records", [ascending("schema"), ascending("object")]),
+  listOf(roots.objectRows(), "Roots", [ascending("schema"), ascending("object")]),
   listOf(heldBlobs.blobRows(), "Blobs", [ascending("blob")]),
   listOf(heldObjectRows, "Objects", [ascending("schema"), ascending("object")]),
   listOf(heldLinks, "Links", [ascending("target"), ascending("source")]),

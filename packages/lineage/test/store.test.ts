@@ -16,12 +16,11 @@ import {
   type RowQuery,
 } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
 import { recordedWrittenObjects, writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
-import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import { Lineage, type LineageNodeObject, lineageNodeSchema, readLineage, SchemaLineage } from "../src/index.ts";
 
 const note = schema("Note", { text: string() });
@@ -52,14 +51,13 @@ const headsOfItems: HeadIndex = writtenObjects.rowsOfFunction(headsOfEachItem);
 
 const newQueryable = (...functions: readonly NamedFunction<SchemaObject>[]) =>
   new TableQueryable(
-    newRecordStore(new BlobsBackend(nodeMemoryDatabase())),
+    new Store(new BlobsBackend(nodeMemoryDatabase())),
     nodeMemoryDatabase(),
     new FunctionTable([headsOfEachSeries, headsOfEachItem, ...functions]),
   );
 
 async function recordHeads(queryable: Queryable, ...chains: readonly Lineage[]) {
   const heads = chains.map(({ object }) => object);
-  await wrappedStoreOf(queryable.store).commit({ roots: heads });
   await queryable.store.commit({ roots: writtenObjectsOf(heads, Date.now()) });
 }
 
@@ -140,7 +138,6 @@ describe("an index that reads by a schema lineage", () => {
     await recordHeads(queryable, Lineage.startingWith(first));
     const untitledObject = encodeObject(note, { text: "untitled" });
     const titledObject = encodeObject(titledNote, { title: "Greeting", body: "titled" });
-    await wrappedStoreOf(queryable.store).commit({ roots: [untitledObject, titledObject] });
     await queryable.store.commit({ roots: writtenObjectsOf([untitledObject, titledObject], Date.now()) });
     const titledNotes = writtenObjects.rowsOfFunction(titledNotesOfObject);
     const rows: DataOf<typeof titledRowSchema>[] = [];

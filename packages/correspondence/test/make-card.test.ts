@@ -3,8 +3,8 @@ import { QueryableSnapshot } from "@estoc/query";
 import { earliestArrivals, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-anywhere.ts";
+import { rootLinksIn } from "../../query/test/links-read.ts";
 import { readRows } from "../../query/test/read-rows.ts";
-import { statementLinksIn } from "../../record/test/statements-read.ts";
 import { cardSchema, makeCard } from "../src/index.ts";
 import {
   type HeldObject,
@@ -57,11 +57,11 @@ describe("Make Card", () => {
 
   it("commits a Written Object of the Signature at the time of the reading, and nothing else", async () => {
     const queryable = await aliceQueryable(mailbox);
-    const recordedBefore = await statementLinksIn(queryable);
+    const recordedBefore = await rootLinksIn(queryable);
     const { result, commits } = await makeCard.perform(tasksOver(queryable, 2_000), request);
     const statements = commits;
     expect(statements).toHaveLength(1);
-    expect(await statementLinksIn(queryable)).toEqual(expect.arrayContaining([...recordedBefore, ...statements]));
+    expect(await rootLinksIn(queryable)).toEqual(expect.arrayContaining([...recordedBefore, ...statements]));
     const [statement] = statements;
     assert.exists(statement);
     const writtenObject = await objectFitting(

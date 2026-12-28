@@ -1,14 +1,13 @@
 import { DataObject, encodeObject, type Link } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
 import { Tasks } from "@estoc/task";
-import { newRecordStore } from "../../record/test/stores.ts";
 import { type NoteObject, type NoteVersionObject, noteSchema, reviseNote, writeNote } from "../src/index.ts";
 
 export const newQueryable = () =>
-  new TableQueryable(newRecordStore(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
+  new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
 
 export const tasksAt = (queryable: Queryable, at: number) => new Tasks(queryable, () => at);
 

@@ -11,15 +11,13 @@ import {
   schemaRoot,
   type ValueMap,
 } from "@estoc/object";
-import { ascending, QueryableSnapshot } from "@estoc/query";
-import { recordOf, statements } from "@estoc/record";
+import { ascending, QueryableSnapshot, roots } from "@estoc/query";
 import { integer, link, optional, schema, string } from "@estoc/schema";
-import { BlobsBackend, RefusedBatch } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table-queryable";
 import { describe, expect, it } from "vitest";
 import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
-import { statementLinksIn } from "../../record/test/statements-read.ts";
-import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
+import { rootLinksIn } from "../../query/test/links-read.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { inboundSchema, ReceiveBundleTask } from "../src/index.ts";
 import { readingOf, receiveBundle, tasksAt } from "./tasks.ts";
@@ -38,7 +36,7 @@ const bundleOf = (root: DataObject, blobs: Iterable<Blob> = [anything, schemaRoo
 
 function sides() {
   const queryable = new TableQueryable(
-    newRecordStore(new BlobsBackend(memoryDatabase())),
+    new Store(new BlobsBackend(memoryDatabase())),
     memoryDatabase(),
     functionsMade(),
   );
@@ -85,7 +83,7 @@ describe("ReceiveBundleTask", () => {
     expect(inbound.data).toEqual({ bundle: new LinkValue(note.link), at: 1000 });
     expect(await queryable.store.get(note.link)).toMatchObject({ bytes: note.bytes });
     expect(await queryable.store.get(image.link)).toEqual(image);
-    expect(await statementLinksIn(queryable)).toEqual([inbound.link]);
+    expect(await rootLinksIn(queryable)).toEqual([inbound.link]);
     expect(await queryable.store.get(inbound.link)).toMatchObject({ bytes: inbound.bytes });
   });
 
@@ -109,7 +107,7 @@ describe("ReceiveBundleTask", () => {
       at: 1000,
       via: new LinkValue(mailbox.link),
     });
-    expect(await statementLinksIn(queryable)).toEqual([inbound.link]);
+    expect(await rootLinksIn(queryable)).toEqual([inbound.link]);
     expect(await queryable.store.get(mailbox.link)).toMatchObject({ bytes: mailbox.bytes });
     expect(await queryable.store.get(channel.link)).toMatchObject({ bytes: channel.bytes });
   });
@@ -119,7 +117,7 @@ describe("ReceiveBundleTask", () => {
     const bundle = bundleOf(object({ text: "hello" }));
     const first = await receive(bundle, 1000);
     const second = await receive(bundle, 1001);
-    expect(await statementLinksIn(queryable)).toEqual([first.link, second.link].sort());
+    expect(await rootLinksIn(queryable)).toEqual([first.link, second.link].sort());
   });
 
   it("records a bundle once when it comes in twice at the same time", async () => {
@@ -128,13 +126,13 @@ describe("ReceiveBundleTask", () => {
     const first = await receive(bundle, 1000);
     const second = await receive(bundle, 1000);
     expect(second.link).toBe(first.link);
-    expect(await statementLinksIn(queryable)).toEqual([first.link]);
+    expect(await rootLinksIn(queryable)).toEqual([first.link]);
   });
 
   it("takes a bundle that leaves out blobs the store holds", async () => {
     const { queryable, receive } = sides();
     const heldNote = object({ text: "held" });
-    await wrappedStoreOf(queryable.store).commit({ roots: [heldNote] });
+    await queryable.store.commit({ roots: [heldNote] });
     const reply = object({ to: heldNote });
     await receive(bundleOf(reply, []), 1000);
     expect(await queryable.store.get(reply.link)).toMatchObject({ bytes: reply.bytes });
@@ -145,7 +143,7 @@ describe("ReceiveBundleTask", () => {
     const missing = utf8("not in the bundle");
     const note = object({ image: missing });
     await expect(receive(bundleOf(note), 1000)).rejects.toThrow(new AbsentLinkedBlob(note.link, missing.link));
-    expect(await statementLinksIn(queryable)).toEqual([]);
+    expect(await rootLinksIn(queryable)).toEqual([]);
     expect(await queryable.store.get(note.link)).toBeUndefined();
   });
 
@@ -156,13 +154,13 @@ describe("ReceiveBundleTask", () => {
       new AbsentLinkedBlob(anything.link, schemaRoot.link),
     );
     expect(await queryable.store.get(note.link)).toBeUndefined();
-    expect(await statementLinksIn(queryable)).toEqual([]);
+    expect(await rootLinksIn(queryable)).toEqual([]);
   });
 
   it("gives an Inbound that reads the closure of the bundle before its batch is put, of the reading what the bundle leaves out", async () => {
     const { queryable } = sides();
     const heldNote = object({ text: "held", image: utf8("an image") });
-    await wrappedStoreOf(queryable.store).commit({ roots: [heldNote] });
+    await queryable.store.commit({ roots: [heldNote] });
     const reply = object({ to: heldNote });
     const reading = await readingOf(queryable, 1000);
     const { output, batch } = await new ReceiveBundleTask(bundleOf(reply, [])).outcomeAt(reading);
@@ -177,36 +175,11 @@ describe("ReceiveBundleTask", () => {
     const snapshot = await queryable.store.snapshot();
     expect([...(await Closure.readFrom(await snapshot.readObject(output.link))).blobs.keys()].sort()).toEqual(links);
   });
-
-  it("refuses a bundle whose root reaches a Record that the store does not hold, and takes the same bundle once it holds the Record", async () => {
-    const { queryable, receive } = sides();
-    const note = object({ text: "a note" });
-    const pointer = object({ to: recordOf(note) });
-    const bundle = decodeBundle(encodeBundle(pointer.link, (await Closure.readFrom(pointer)).blobs.values()));
-    await expect(receive(bundle, 1000)).rejects.toThrow(RefusedBatch);
-    expect(await statementLinksIn(queryable)).toEqual([]);
-    await queryable.store.commit({ roots: [note] });
-    const inbound = await receive(bundle, 1001);
-    expect(await queryable.store.get(pointer.link)).toMatchObject({ bytes: pointer.bytes });
-    expect(await statementLinksIn(queryable)).toEqual([note.link, inbound.link].sort());
-  });
-
-  it("refuses a bundle whose root is a Record that the store lacks, and takes one whose root is a Record that it holds", async () => {
-    const { queryable, receive } = sides();
-    const [note, heldNote] = [object({ text: "a note" }), object({ text: "held" })];
-    const bundleOfRecord = async (record: DataObject) =>
-      decodeBundle(encodeBundle(record.link, (await Closure.readFrom(record)).blobs.values()));
-    await queryable.store.commit({ roots: [heldNote] });
-    await expect(receive(await bundleOfRecord(recordOf(note)), 1000)).rejects.toThrow(RefusedBatch);
-    expect(await statementLinksIn(queryable)).toEqual([heldNote.link]);
-    const inbound = await receive(await bundleOfRecord(recordOf(heldNote)), 1000);
-    expect(await statementLinksIn(queryable)).toEqual([heldNote.link, inbound.link].sort());
-  });
 });
 
 describe("what ReceiveBundleTask records", () => {
   const arrivalSchema = schema("Arrival", { bundle: link(), at: integer() });
-  const cameIn = rowsOverObjects(statements, inboundSchema, arrivalSchema, async function* (inbound) {
+  const cameIn = rowsOverObjects(roots, inboundSchema, arrivalSchema, async function* (inbound) {
     yield { bundle: await inbound.readLinkedBlob(inbound.data.bundle.link), at: inbound.data.at };
   });
 

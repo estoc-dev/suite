@@ -14,7 +14,6 @@ import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
-import { wrappedStoreOf } from "../../record/test/stores.ts";
 import { recordedSignatures } from "../src/recorded-signatures.ts";
 import { dataIn, memoryQueryable } from "./fixtures.ts";
 
@@ -28,12 +27,12 @@ const signature = encodeObject(signatureSchema, {
 });
 async function queryableHolding(): Promise<Queryable> {
   const queryable = memoryQueryable();
-  await wrappedStoreOf(queryable.store).commit({ roots: [signature] });
+  await queryable.store.commit({ roots: [signature] });
   return queryable;
 }
 
 describe("the recorded signatures", () => {
-  it("are those that a Written Object among the records links to, each once however often it was written", async () => {
+  it("are those that a Written Object among the roots links to, each once however often it was written", async () => {
     const queryable = await queryableHolding();
     await queryable.store.commit({ roots: writtenObjectsOf([signature], 1) });
     await queryable.store.commit({ roots: writtenObjectsOf([signature], 2) });

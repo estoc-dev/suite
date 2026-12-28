@@ -3,14 +3,13 @@ import { encodeObject, objectFitting } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { FunctionTable, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
 import { earliestArrivals, Tasks, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
+import { rootLinksIn } from "../../query/test/links-read.ts";
 import { readRows } from "../../query/test/read-rows.ts";
-import { statementLinksIn } from "../../record/test/statements-read.ts";
-import { newRecordStore } from "../../record/test/stores.ts";
 import { actorFor, CreateIdentityTask, createIdentity } from "../src/index.ts";
 
 const schemes = [ed25519, eip191, solanaOffchain];
@@ -20,7 +19,7 @@ const NOW = 1_700_000_000_000;
 
 const newQueryable = () =>
   new TableQueryable(
-    newRecordStore(new BlobsBackend(nodeMemoryDatabase())),
+    new Store(new BlobsBackend(nodeMemoryDatabase())),
     nodeMemoryDatabase(),
     new FunctionTable(peopleFunctions),
   );
@@ -91,7 +90,7 @@ describe("Create Identity", () => {
       await (await queryable.store.snapshot()).readObject(result.data.signedIdentity.link),
     );
     const statements = commits;
-    expect(statements.toSorted()).toEqual(await statementLinksIn(queryable));
+    expect(statements.toSorted()).toEqual(await rootLinksIn(queryable));
     expect(statements).toHaveLength(2);
 
     const [secretKey, written] = statements;
@@ -116,7 +115,7 @@ describe("Create Identity", () => {
     await expect(
       createIdentity.perform(tasksOver(queryable), encodeObject(createIdentity.requestSchema, { scheme: "ed448" })),
     ).rejects.toThrow(/ed448/);
-    expect(await statementLinksIn(queryable)).toEqual([]);
+    expect(await rootLinksIn(queryable)).toEqual([]);
   });
 });
 
@@ -125,6 +124,6 @@ describe("CreateIdentityTask", () => {
     const queryable = newQueryable();
     const elsewhere = curveScheme("ed25519-elsewhere", ed25519Curve, ed25519.message);
     await expect(tasksOver(queryable).run(new CreateIdentityTask(elsewhere))).rejects.toThrow(/not one written here/);
-    expect(await statementLinksIn(queryable)).toEqual([]);
+    expect(await rootLinksIn(queryable)).toEqual([]);
   });
 });

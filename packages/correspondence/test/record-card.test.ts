@@ -1,7 +1,7 @@
 import { DataObject, encodeObject } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-anywhere.ts";
-import { statementLinksIn } from "../../record/test/statements-read.ts";
+import { rootLinksIn } from "../../query/test/links-read.ts";
 import { contactSchema, recordCard } from "../src/index.ts";
 import { cardOf, mailboxNamed, publish, queryableHolding, secretKey, signatures, tasksOver } from "./fixtures.ts";
 
@@ -20,26 +20,28 @@ describe("Record Card", () => {
       new DataObject(await (await queryable.store.snapshot()).readObject(result.data.contact.link), contactSchema).data,
     ).toEqual(request.data);
     expect(commits).toEqual([result.data.contact.link]);
-    expect(await statementLinksIn(queryable)).toEqual(commits);
+    expect(await rootLinksIn(queryable)).toEqual([signature.link, ...commits].sort());
   });
 
   it("records one Contact of a card it is asked to record twice", async () => {
     const queryable = await queryableHolding(signature);
     await recordCard.perform(tasksOver(queryable), request);
     const { result } = await recordCard.perform(tasksOver(queryable), request);
-    expect(await statementLinksIn(queryable)).toEqual([result.data.contact.link]);
+    expect(await rootLinksIn(queryable)).toEqual([signature.link, result.data.contact.link].sort());
   });
 
   it("fails for a Signature the store does not hold, and records nothing", async () => {
     const queryable = await queryableHolding(alice, card);
+    const recordedBefore = await rootLinksIn(queryable);
     await expect(recordCard.perform(tasksOver(queryable), request)).rejects.toThrow(signature.link);
-    expect(await statementLinksIn(queryable)).toEqual([]);
+    expect(await rootLinksIn(queryable)).toEqual(recordedBefore);
   });
 
   it("fails for a link to an object that is not a Signature, and records nothing", async () => {
     const queryable = await queryableHolding(alice, card);
+    const recordedBefore = await rootLinksIn(queryable);
     const misfitRequest = encodeObjectLinkingAnywhere(recordCard.requestSchema, { card });
     await expect(recordCard.perform(tasksOver(queryable), misfitRequest)).rejects.toThrow("the object is written to");
-    expect(await statementLinksIn(queryable)).toEqual([]);
+    expect(await rootLinksIn(queryable)).toEqual(recordedBefore);
   });
 });

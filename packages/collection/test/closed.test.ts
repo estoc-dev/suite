@@ -153,7 +153,13 @@ describe("closed collections merged", () => {
     const refuse = async () => {
       throw new AbsentBlob(text.link);
     };
-    const refused = { scope: new Scope(refuse), get: refuse, readRoots: refuse, readBlobs: refuse };
+    const refused = {
+      scope: new Scope(refuse),
+      readName: refuse,
+      get: refuse,
+      readRoots: refuse,
+      readBlobs: refuse,
+    };
     const ofText = await readClosedRoots(text);
     const telling = (name: "roots" | "blobs") => async () => {
       reads.push(name);

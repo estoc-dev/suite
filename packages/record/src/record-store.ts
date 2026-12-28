@@ -1,26 +1,22 @@
 import type { Collection } from "@estoc/collection";
 import type { Blob, Link, Scope, TaggedObject } from "@estoc/object";
-import { type Batch, RefusedBatch, type Snapshot, type SqliteStore, type Store } from "@estoc/store";
+import { type Batch, RefusedBatch, type Snapshot, type SqliteStore } from "@estoc/store";
 import type { Sql, SqliteConnection } from "@estoc/store/sqlite";
 import { isRecord, recordOf } from "./record.ts";
 
 class RecordSnapshot implements Snapshot {
-  readonly name: Link<unknown>;
   readonly revision: number;
   readonly scope: Scope;
   readonly #snapshot: Snapshot;
-  readonly #store: RecordStore;
 
-  constructor(snapshot: Snapshot, store: RecordStore) {
-    this.name = snapshot.name;
+  constructor(snapshot: Snapshot) {
     this.revision = snapshot.revision;
     this.scope = snapshot.scope;
     this.#snapshot = snapshot;
-    this.#store = store;
   }
 
-  isOf(store: Store): boolean {
-    return store === this.#store;
+  readName(): Promise<Link<unknown>> {
+    return this.#snapshot.readName();
   }
 
   get(link: Link<unknown>): Promise<Blob | undefined> {
@@ -61,10 +57,12 @@ class RecordSnapshot implements Snapshot {
  */
 export class RecordStore implements SqliteStore {
   readonly connection: SqliteConnection;
+  readonly collections: Sql;
   readonly #store: SqliteStore;
 
   constructor(store: SqliteStore) {
     this.connection = store.connection;
+    this.collections = store.collections;
     this.#store = store;
   }
 
@@ -90,10 +88,15 @@ export class RecordStore implements SqliteStore {
   }
 
   async snapshot(): Promise<Snapshot> {
-    return new RecordSnapshot(await this.#store.snapshot(), this);
+    return new RecordSnapshot(await this.#store.snapshot());
   }
 
   async snapshotAt(revision: number): Promise<Snapshot> {
-    return new RecordSnapshot(await this.#store.snapshotAt(revision), this);
+    return new RecordSnapshot(await this.#store.snapshotAt(revision));
+  }
+
+  async snapshotNamed(name: Link<unknown>): Promise<Snapshot | undefined> {
+    const snapshot = await this.#store.snapshotNamed(name);
+    return snapshot && new RecordSnapshot(snapshot);
   }
 }

@@ -1,6 +1,6 @@
 import type { Closed, Collection } from "@estoc/collection";
 import type { Blob } from "@estoc/object";
-import type { Snapshot, Store } from "@estoc/store";
+import type { Store } from "@estoc/store";
 import type { Bound } from "./bound.ts";
 import type { Query } from "./queries.ts";
 
@@ -15,11 +15,9 @@ export interface Queryable {
    */
   readonly store: Store;
 
-  readsAt(snapshot: Snapshot): InputReads;
-
   /**
-   * must: the caller keeps the input readable while a query is read, and for as long as links are followed from
-   * the members given.
+   * must: the caller keeps the input and the store of the queryable readable while a query is read, and for as long
+   * as links are followed from the members given.
    */
   readsOf(input: Closed<Collection<Blob>>): InputReads;
 }

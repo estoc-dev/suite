@@ -1,9 +1,11 @@
 import { type Blob, type Closure, checkObject, type Link, readReachedBlobs, Scope, TaggedObject } from "@estoc/object";
 import { Collection } from "./collection.ts";
+import { computeCollectionName } from "./collection-name.ts";
 
 /**
  * must: an implementation gives as its blobs the roots and every blob that links lead to from them, gives for a
- * link the blob among them that has it and nothing for any other link, and gives as `scope` what `get` gives.
+ * link the blob among them that has it and nothing for any other link, gives as `scope` what `get` gives, and
+ * gives as its name what `computeCollectionName` gives of its roots.
  * must: each object that an implementation gives, as a root, among its blobs or for a link, reads its whole closure
  * through its own scope.
  * why: an object given is not made again to read these blobs alone the way `Closure` makes its root, which would
@@ -12,6 +14,7 @@ import { Collection } from "./collection.ts";
  */
 export interface Closed<C extends Collection<Blob>> {
   readonly scope: Scope;
+  readName(): Promise<Link<unknown>>;
   get(link: Link<unknown>): Promise<Blob | undefined>;
   readRoots(): Promise<C>;
   readBlobs(): Promise<Collection<Blob>>;
@@ -22,7 +25,8 @@ const closedCollectionReading = <C extends Collection<Blob>>(
   readBlobs: () => Promise<Collection<Blob>>,
 ): Closed<C> => {
   const get = async (link: Link<unknown>) => (await readBlobs()).get(link);
-  return { scope: new Scope(get), get, readRoots, readBlobs };
+  const readName = async () => computeCollectionName(Array.from(await readRoots(), ({ link }) => link));
+  return { scope: new Scope(get), readName, get, readRoots, readBlobs };
 };
 
 const closedCollectionHolding = <C extends Collection<Blob>>(roots: C, blobs: Collection<Blob>): Closed<C> =>

@@ -251,6 +251,20 @@ describe("a snapshot of a store", () => {
     expect([...(await Closure.readFrom(readOuter)).blobs.keys()].toSorted()).toEqual(links.toSorted());
   });
 
+  it("is given for the name of the collection that the store was at, and for no other name", async () => {
+    const store = newStore();
+    const [first, second] = [object({ text: "first" }), object({ text: "second" })];
+    await store.commit({ roots: [first] });
+    await store.commit({ roots: [second] });
+    for (const [revision, roots] of [[], [first], [second, first]].entries()) {
+      const snapshot = await store.snapshotNamed(nameOf(...roots));
+      expect(snapshot?.revision).toBe(revision);
+      assert.exists(snapshot);
+      expect(linksOf(await snapshot.readRoots()).toSorted()).toEqual(linksOf(roots).toSorted());
+    }
+    for (const name of [nameOf(second), first.link]) expect(await store.snapshotNamed(name)).toBeUndefined();
+  });
+
   it.each([-1, 1.5, Number.NaN])("is refused at %j, which is no revision", async (revision) => {
     await expect(newStore().snapshotAt(revision)).rejects.toThrow("a snapshot is at a revision");
   });
@@ -274,8 +288,8 @@ describe("the name of a snapshot", () => {
     await store.commit({ roots: [third, second] });
     const namesByRevision = [nameOf(), nameOf(first), nameOf(first, second, third)];
     for (const [revision, name] of namesByRevision.entries())
-      expect((await store.snapshotAt(revision)).name).toBe(name);
-    expect((await store.snapshot()).name).toBe(namesByRevision.at(-1));
+      expect(await (await store.snapshotAt(revision)).readName()).toBe(name);
+    expect(await (await store.snapshot()).readName()).toBe(namesByRevision.at(-1));
   });
 
   it("is the same for stores given the same roots in different orders and batches", async () => {
@@ -287,7 +301,7 @@ describe("the name of a snapshot", () => {
     ])
       await another.commit({ roots });
     const [snapshot, snapshotOfAnother] = [await store.snapshot(), await another.snapshot()];
-    expect(snapshotOfAnother.name).toBe(snapshot.name);
+    expect(await snapshotOfAnother.readName()).toBe(await snapshot.readName());
     expect([snapshot.revision, snapshotOfAnother.revision]).toEqual([3, 2]);
   });
 
@@ -297,16 +311,16 @@ describe("the name of a snapshot", () => {
     await store.commit({ roots: [outer] });
     await store.commit({ roots: [outer] });
     await store.commit({ roots: [] });
-    expect((await store.snapshot()).name).toBe(nameOf(outer));
+    expect(await (await store.snapshot()).readName()).toBe(nameOf(outer));
     await store.commit({ roots: [first] });
-    expect((await store.snapshot()).name).toBe(nameOf(outer, first));
+    expect(await (await store.snapshot()).readName()).toBe(nameOf(outer, first));
   });
 
   it("is of every root, those of batches committed at the same time among them", async () => {
     const store = newStore();
     const revisions = await Promise.all([first, second, third].map((root) => store.commit({ roots: [root] })));
     expect(revisions.toSorted()).toEqual([1, 2, 3]);
-    expect((await store.snapshot()).name).toBe(nameOf(first, second, third));
+    expect(await (await store.snapshot()).readName()).toBe(nameOf(first, second, third));
   });
 });
 

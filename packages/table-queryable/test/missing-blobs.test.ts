@@ -59,7 +59,7 @@ const pointersOfEachTimeAt = (index: number) =>
 const backendOn = (store: SqliteStore) => new TablesBackend(store, memoryDatabase(), new FunctionTable([]));
 
 async function readTellingMissing(backend: TablesBackend, rows: RowQuery<SchemaObject>, snapshot: Snapshot) {
-  const { members, blobsBesideInput } = await backend.readsAt(snapshot, rows).readMembers();
+  const { members, blobsBesideInput } = await backend.readsOf(snapshot, rows).readMembers();
   const rowsRead = members.map((member) => rows.memberType.parseMember(member));
   const linksRead = new Set(linksOf(rowsRead));
   return { rowsRead, missingLinks: linksOf(blobsBesideInput).filter((link) => !linksRead.has(link)) };
@@ -275,7 +275,7 @@ describe.each([
     runOn(store.connection, sql`DELETE FROM ${blobsKept}`);
 
     const late = await store.snapshotAt(await store.commit({ roots: [cardOf(2, there)] }));
-    await backend.readsAt(late, rows).readMemberCount();
+    await backend.readsOf(late, rows).readMemberCount();
     const linksKept = runOn(store.connection, sql`SELECT link FROM ${blobsKept}`).map(({ link }) => readLink(link));
     expect(linksKept.toSorted()).toEqual(linksOf(blobsKeptAgain));
   });

@@ -1,15 +1,14 @@
 import { MemoryQueryable } from "@estoc/memory-queryable";
-import { type Blob, encodeObject, type Link } from "@estoc/object";
-import { heldBlobs, type Queryable, QueryableSnapshot, roots } from "@estoc/query";
+import { type Blob, encodeObject } from "@estoc/object";
+import { heldBlobs, type Queryable, roots } from "@estoc/query";
 import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, type SqliteStore, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table-queryable";
 import { describe, expect, it } from "vitest";
 import { linksIn } from "../../query/test/links-read.ts";
-import { readRows } from "../../query/test/read-rows.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { RecordStore, recordOf, statements } from "../src/index.ts";
-import { statementLinksIn } from "./statements-read.ts";
+import { RecordStore, recordOf } from "../src/index.ts";
+import { statementLinksAt, statementLinksIn } from "./statements-read.ts";
 
 const cardSchema = schema("Card", { name: string() });
 const takenSchema = schema("Taken", { card: link(), at: integer() });
@@ -25,18 +24,13 @@ function sides(queryableOf: (store: SqliteStore) => Queryable) {
   return { wrappedStore, store, queryable: queryableOf(store) };
 }
 
-async function statementLinksAt(queryable: Queryable, revision: number): Promise<Link<unknown>[]> {
-  const snapshot = new QueryableSnapshot(queryable, await queryable.store.snapshotAt(revision));
-  return (await readRows(snapshot, statements.linkRows())).map(({ data }) => data.link.link).sort();
-}
-
 const queryables: readonly (readonly [string, (store: SqliteStore) => Queryable])[] = [
   ["memory", (store) => new MemoryQueryable(store)],
   ["tables", (store) => new TableQueryable(store, memoryDatabase())],
 ];
 
 describe.each(queryables)("the statements of a RecordStore, read of %s", (_, queryableOf) => {
-  it("are the roots it was given, which are no roots of the snapshot, and not their Records, which are", async () => {
+  it("are the roots it was given, each once, where the snapshot has their Records as its roots", async () => {
     const { store, queryable } = sides(queryableOf);
     await store.commit({ roots: [alice] });
     await store.commit({ roots: [bob, alice] });
@@ -53,20 +47,20 @@ describe.each(queryables)("the statements of a RecordStore, read of %s", (_, que
     expect(await statementLinksAt(queryable, 0)).toEqual([]);
   });
 
-  it("hold none of what a statement reads", async () => {
+  it("leave out what a statement links to and was not given as a root itself", async () => {
     const { store, queryable } = sides(queryableOf);
-    const taken = encodeTaken(alice, 1);
-    await store.commit({ roots: [taken] });
-    expect(await statementLinksIn(queryable)).toEqual([taken.link]);
+    const statement = encodeTaken(alice, 1);
+    await store.commit({ roots: [statement] });
+    expect(await statementLinksIn(queryable)).toEqual([statement.link]);
   });
 
   it("hold an object from the revision that gave it as a root, however early the store held it", async () => {
     const { store, queryable } = sides(queryableOf);
-    const taken = encodeTaken(alice, 1);
-    const earlier = await store.commit({ roots: [taken] });
+    const statement = encodeTaken(alice, 1);
+    const earlier = await store.commit({ roots: [statement] });
     const later = await store.commit({ roots: [alice] });
-    expect(await statementLinksAt(queryable, earlier)).toEqual([taken.link]);
-    expect(await statementLinksAt(queryable, later)).toEqual([taken.link, alice.link].sort());
+    expect(await statementLinksAt(queryable, earlier)).toEqual([statement.link]);
+    expect(await statementLinksAt(queryable, later)).toEqual([statement.link, alice.link].sort());
   });
 
   it("hold none of a root that the store it wraps was given itself and that is no Record", async () => {

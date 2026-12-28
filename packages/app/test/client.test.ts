@@ -136,7 +136,7 @@ describe("a client of a runtime", () => {
     await expect(client.readBlob(heldBlobSchema.link)).rejects.toThrow(new AbsentBlob(heldBlobSchema.link).message);
   });
 
-  it("is sent the rows of a page with the schema they are written to, and no blob that the store holds", async () => {
+  it("is sent, for a page, replies that attach its rows and the schema they are written to, and no blob that the store holds", async () => {
     const queryable = await queryableOfNote();
     const [near, far] = channelEnds();
     const sentReplies: Uint8Array[] = [];
@@ -152,14 +152,14 @@ describe("a client of a runtime", () => {
     const blobRows = heldBlobs.blobRows();
     const list = listOf(blobRows.linkRows(), "Links to Blobs", [ascending("link")]);
     const queryable = await queryableOfNote();
-    const held = await readRows(new QueryableSnapshot(queryable, await queryable.store.snapshot()), blobRows);
+    const storeRows = await readRows(new QueryableSnapshot(queryable, await queryable.store.snapshot()), blobRows);
     const { rows } = await (await snapshotOf(queryable, appListing([list]))).pageOf(list, 0, 10);
-    const linked = await Promise.all(
+    const linkedRows = await Promise.all(
       rows.map(async (row) => new DataObject(await row.readLinkedObject(row.data.link.link), heldBlobSchema)),
     );
     const dataByLink = (objects: readonly DataObject[]) => new Map(objects.map(({ link, data }) => [link, data]));
-    expect(linked).toHaveLength(noteBlobs.length);
-    expect(dataByLink(linked)).toEqual(dataByLink(held));
+    expect(linkedRows).toHaveLength(noteBlobs.length);
+    expect(dataByLink(linkedRows)).toEqual(dataByLink(storeRows));
   });
 
   it("reads the rows of a page that are left joined, the row on the right where one holds the same and none where none does", async () => {
@@ -333,15 +333,15 @@ describe("a client of a runtime", () => {
 
   it("reads a page of Records as a row for each statement recorded, sorted by its type and then by the statement", async () => {
     const queryable = await queryableOfNote();
-    const written = [...writtenObjectsOf([note], 1), ...writtenObjectsOf([image], 2)];
+    const writtenObjects = [...writtenObjectsOf([note], 1), ...writtenObjectsOf([image], 2)];
     const later = encodeObject(noteSchema, { text: "written later" });
-    await queryable.store.commit({ roots: written });
+    await queryable.store.commit({ roots: writtenObjects });
     await queryable.store.commit({ roots: [later] });
     const page = await (await snapshotOf(queryable)).page("Records", 0, 10);
     expect(page).toMatchObject({ start: 0, rowCount: 3 });
     expect(objectPairsIn(page.rows)).toEqual(
       sortedPairs([
-        ...written.map(({ link }): [string, string] => [writtenObjectSchema.link, link]),
+        ...writtenObjects.map(({ link }): [string, string] => [writtenObjectSchema.link, link]),
         [noteSchema.link, later.link],
       ]),
     );
@@ -368,20 +368,20 @@ describe("a client of a runtime", () => {
       }
     })(nodeMemoryDatabase());
     const queryable = await queryableOfNote(backend);
-    const recorded = writtenObjectsOf([note], 1);
-    await queryable.store.commit({ roots: recorded });
+    const earlierStatements = writtenObjectsOf([note], 1);
+    await queryable.store.commit({ roots: earlierStatements });
     const client = clientOf(queryable);
     const snapshot = await client.snapshot();
     const earlier = await snapshot.page("Records", 0, 10);
-    const later = writtenObjectsOf([image], 2);
-    recordAfterReading = () => queryable.store.commit({ roots: later });
+    const laterStatements = writtenObjectsOf([image], 2);
+    recordAfterReading = () => queryable.store.commit({ roots: laterStatements });
     expect(await snapshot.page("Records", 0, 10)).toEqual(earlier);
     const laterSnapshot = await client.snapshot();
     expect(laterSnapshot.revision).toBe(snapshot.revision + 1);
     const page = await laterSnapshot.page("Records", 0, 10);
     expect(page).toMatchObject({ start: 0, rowCount: 2 });
     expect(objectPairsIn(page.rows)).toEqual(
-      sortedPairs([...recorded, ...later].map(({ link }) => [writtenObjectSchema.link, link])),
+      sortedPairs([...earlierStatements, ...laterStatements].map(({ link }) => [writtenObjectSchema.link, link])),
     );
   });
 

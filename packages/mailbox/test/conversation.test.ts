@@ -8,7 +8,7 @@ import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
 import { inboundSchema, type Reading, ReceiveBundleTask, Tasks } from "@estoc/task";
 import { describe, expect, it } from "vitest";
-import { readRows } from "../../query/test/read-rows.ts";
+import { statementLinksAt } from "../../record/test/statements-read.ts";
 import { newRecordStore } from "../../record/test/stores.ts";
 import { type Inbox, MailboxKey, mailboxSchema, outboundSchema, Post } from "../src/index.ts";
 import { type Faults, MemoryNetwork, type Queue } from "./memory-network.ts";
@@ -159,17 +159,12 @@ async function chat(faults: Faults = {}) {
 }
 
 async function statementsLatestFirst(queryable: Queryable): Promise<Link<unknown>[]> {
-  const { store } = queryable;
-  const { revision } = await store.snapshot();
-  const recordedLinks = new Set<Link<unknown>>();
+  const { revision } = await queryable.store.snapshot();
+  const statementLinks = new Set<Link<unknown>>();
   for (let earlier = 1; earlier <= revision; earlier++) {
-    const rows = await readRows(
-      new QueryableSnapshot(queryable, await store.snapshotAt(earlier)),
-      statements.linkRows(),
-    );
-    for (const { data } of rows) recordedLinks.add(data.link.link);
+    for (const link of await statementLinksAt(queryable, earlier)) statementLinks.add(link);
   }
-  return [...recordedLinks].reverse();
+  return [...statementLinks].reverse();
 }
 
 describe("a conversation", () => {
@@ -252,10 +247,10 @@ describe("a conversation", () => {
     await alice.receiveWhatWaits();
 
     const copy = newQueryable();
-    const held = await alice.reading();
-    const recorded = await statementsLatestFirst(alice.queryable);
-    for (const statement of [...recorded, ...recorded]) {
-      await copy.store.commit({ roots: [(await Closure.readFrom(await held.readObject(statement))).root] });
+    const original = await alice.reading();
+    const statementLinks = await statementsLatestFirst(alice.queryable);
+    for (const link of [...statementLinks, ...statementLinks]) {
+      await copy.store.commit({ roots: [(await Closure.readFrom(await original.readObject(link))).root] });
     }
     const copied = await new Tasks(copy, () => 0).reading();
     expect(await alice.conversation(copied)).toEqual(await alice.conversation(await alice.reading()));

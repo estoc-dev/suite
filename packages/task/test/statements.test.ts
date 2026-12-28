@@ -5,7 +5,7 @@ import { BlobsBackend, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table-queryable";
 import { describe, expect, it } from "vitest";
 import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
-import { linksIn, rootLinksIn } from "../../query/test/links-read.ts";
+import { readLinks, readRootLinks } from "../../query/test/links-read.ts";
 import { readRows } from "../../query/test/read-rows.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { holdUnderRoot } from "../../store/test/hold-under-root.ts";
@@ -31,7 +31,7 @@ describe("a store that a batch of statements is committed to", () => {
     const writtenObjects = writtenObjectsOf([alice], 2);
     await queryable.store.commit({ roots: [statement, ...writtenObjects] });
     expect(await queryable.store.get(alice.link)).toMatchObject({ bytes: alice.bytes });
-    expect(await rootLinksIn(queryable)).toEqual([statement.link, ...writtenObjects.map(({ link }) => link)].sort());
+    expect(await readRootLinks(queryable)).toEqual([statement.link, ...writtenObjects.map(({ link }) => link)].sort());
   });
 });
 
@@ -132,7 +132,7 @@ describe("an index over written objects", () => {
     await queryable.store.commit({ roots: writtenObjectsOf([alice], 2) });
     expect(await namesByName(queryable, index)).toEqual(["Alice"]);
     const times: number[] = [];
-    for (const statement of await rootLinksIn(queryable))
+    for (const statement of await readRootLinks(queryable))
       times.push(
         new DataObject(await (await queryable.store.snapshot()).readObject(statement), writtenObjectSchema).data.at,
       );
@@ -170,7 +170,7 @@ describe("the Written Objects among the roots", () => {
     const image = utf8("not an object");
     await queryable.store.commit({ roots: writtenObjectsOf([alice, image], 1) });
     await queryable.store.commit({ roots: writtenObjectsOf([alice], 2) });
-    expect(await linksIn(queryable, recordedWrittenObjects.blobsLinkedAt("object"))).toEqual(
+    expect(await readLinks(queryable, recordedWrittenObjects.blobsLinkedAt("object"))).toEqual(
       [alice.link, image.link].sort(),
     );
   });

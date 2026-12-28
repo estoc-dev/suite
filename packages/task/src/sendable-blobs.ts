@@ -2,9 +2,8 @@ import { type Blob, DecodedObject } from "@estoc/object";
 import { secretSchema } from "@estoc/schema";
 
 /**
- * must: pass blobs through this where they leave for another party. What sends an object sends its
- * closure, so an object that links to a key, or to an object that does, would carry the key out,
- * and a store gives a Secret like any blob.
+ * must: pass every blob of a closure through this before it is handed to another party, since a store
+ * gives a Secret like any other blob.
  */
 export function* sendableBlobs<B extends Blob>(blobs: Iterable<B>): Generator<B> {
   for (const blob of blobs) {

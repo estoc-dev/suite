@@ -5,7 +5,7 @@ import { BlobsBackend, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table-queryable";
 import { describe, expect, it } from "vitest";
 import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
-import { heldLinksIn } from "../../query/test/links-read.ts";
+import { readHeldLinks } from "../../query/test/links-read.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { type Reading, recordedWrittenObjects, type Task, Tasks, writtenObjectsOf } from "../src/index.ts";
 
@@ -160,7 +160,7 @@ describe("a task", () => {
     const queryable = newQueryable();
     const output = await new Tasks(queryable, tickingClock(1000)).run({ outcomeAt: async () => ({ output: "soup" }) });
     expect(output).toBe("soup");
-    expect(await heldLinksIn(queryable)).toEqual([]);
+    expect(await readHeldLinks(queryable)).toEqual([]);
   });
 
   it("gives what a promise it gives as its output is fulfilled with", async () => {
@@ -179,7 +179,7 @@ describe("a task", () => {
       },
     });
     await expect(run).rejects.toBe(failure);
-    expect(await heldLinksIn(queryable)).toEqual([]);
+    expect(await readHeldLinks(queryable)).toEqual([]);
   });
 
   it("fails as a root of its batch does not read what it links to, which leaves the store as it was", async () => {
@@ -188,7 +188,7 @@ describe("a task", () => {
       outcomeAt: async () => ({ output: "soup", batch: { roots: [unreadNote] } }),
     });
     await expect(run).rejects.toThrow(new AbsentLinkedBlob(unreadNote.link, noteSchema.link));
-    expect(await heldLinksIn(queryable)).toEqual([]);
+    expect(await readHeldLinks(queryable)).toEqual([]);
   });
 
   it("is followed by one that reads what it proposed, at a later time", async () => {

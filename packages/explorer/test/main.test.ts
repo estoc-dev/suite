@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { Client, type OrderingFieldData } from "@estoc/app";
+import { postSchema } from "@estoc/blog";
 import { fetchMailboxOffer, openInbox } from "@estoc/carrier";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { createIdentity, generateKey, heldKeys } from "@estoc/keyring";
@@ -14,15 +15,16 @@ import { httpTransport } from "@estoc/mailbox/http";
 import { Closure, DataObject, encodeObject, type Link, LinkValue, objectFitting } from "@estoc/object";
 import { identityVersions } from "@estoc/people";
 import { ascending, FunctionTable, heldBlobSchema, heldBlobs, QueryableSnapshot } from "@estoc/query";
+import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase, nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
-import { earliestArrivals, Tasks, writtenObjectsOf } from "@estoc/task";
+import { earliestArrivals, recordedWrittenObjects, Tasks, writtenObjectsOf } from "@estoc/task";
 import { socketChannel } from "@estoc/websocket";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket } from "ws";
 import { startCarrier } from "../../carrier/test/fixtures.ts";
-import { rootLinksIn } from "../../query/test/links-read.ts";
+import { readRootLinks } from "../../query/test/links-read.ts";
 import { explorerApp } from "../src/app.ts";
 import { recordedSignatures } from "../src/recorded-signatures.ts";
 import { makeTemporaryFolder, note, noteSchema } from "./fixtures.ts";
@@ -242,7 +244,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     onTestFinished(() => reopened.close());
     const queryable = new TableQueryable(new Store(reopened), nodeMemoryDatabase());
     const outbounds: unknown[] = [];
-    for (const statement of await rootLinksIn(queryable)) {
+    for (const statement of await readRootLinks(queryable)) {
       const outbound = await objectFitting(
         await (await queryable.store.snapshot()).readObject(statement),
         outboundSchema,
@@ -304,13 +306,33 @@ describe("main.ts", { timeout: 20_000 }, () => {
   });
 });
 
+const photoSchema = schema("Photo", { caption: string(), image: link() });
+
+async function summarizeSample(database: string) {
+  const backend = new BlobsBackend(nodeDatabase(database));
+  try {
+    const store = new Store(backend);
+    const snapshot = await store.snapshot();
+    const reads = new QueryableSnapshot(new TableQueryable(store, nodeMemoryDatabase()), snapshot);
+    const writtenObjects = recordedWrittenObjects.blobsLinkedAt("object");
+    return {
+      storeName: await snapshot.readName(),
+      postCount: await reads.bind(writtenObjects.rowsOf(postSchema)).readRootCount(),
+      photoCount: await reads.bind(writtenObjects.rowsOf(photoSchema)).readRootCount(),
+      signatureCount: await reads.bind(recordedSignatures).readRootCount(),
+    };
+  } finally {
+    backend.close();
+  }
+}
+
 describe("sample.ts", { timeout: 20_000 }, () => {
-  it("writes posts, a photo and the records of them, and adds nothing when run again", async () => {
+  it("records posts, a photo and a signature as written, and adds nothing when run again", async () => {
     const { database } = await makePaths();
     expect(await run(sample, [database])).toEqual({ code: 0, stderr: "" });
-    const blobs = await blobsIn(database);
-    expect(blobs.length).toBeGreaterThan(360);
+    const summary = await summarizeSample(database);
+    expect(summary).toMatchObject({ postCount: 121, photoCount: 1, signatureCount: 1 });
     expect(await run(sample, [database])).toEqual({ code: 0, stderr: "" });
-    expect(await blobsIn(database)).toEqual(blobs);
+    expect(await summarizeSample(database)).toEqual(summary);
   });
 });

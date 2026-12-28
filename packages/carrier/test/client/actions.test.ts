@@ -5,7 +5,7 @@ import { AbsentBlob, type BlobAt, DataObject, encodeObject, type Link } from "@e
 import type { Queryable } from "@estoc/query";
 import { inboundSchema, Tasks, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
-import { heldLinksIn, rootLinksIn } from "../../../query/test/links-read.ts";
+import { readHeldLinks, readRootLinks } from "../../../query/test/links-read.ts";
 import { fetchMailboxOffer, mailboxOfferSchema, openInbox, originSchema } from "../../src/index.ts";
 import type { Mailboxes } from "../../src/mailboxes.ts";
 import { memoryCarrier, memoryQueryable, offerAt, startCarrier, startServer, terms } from "../fixtures.ts";
@@ -67,7 +67,7 @@ describe("Fetch Mailbox Offer", () => {
   it("commits the Inbound of the offer it took from that origin at the time of the task that took it, and nothing else", async () => {
     const { origin } = await startCarrier();
     const queryable = memoryQueryable();
-    const recordedBefore = await rootLinksIn(queryable);
+    const rootLinksBefore = await readRootLinks(queryable);
 
     const { result, commits } = await fetchMailboxOffer.perform(
       tasksOf(queryable, clock),
@@ -81,7 +81,7 @@ describe("Fetch Mailbox Offer", () => {
     expect(new DataObject(await (await queryable.store.snapshot()).readObject(via.link), originSchema).data).toEqual({
       origin,
     });
-    expect(await rootLinksIn(queryable)).toEqual([...recordedBefore, inbound].sort());
+    expect(await readRootLinks(queryable)).toEqual([...rootLinksBefore, inbound].sort());
   });
 
   it.each([
@@ -98,20 +98,20 @@ describe("Fetch Mailbox Offer", () => {
     const offer = offerAt(origin);
     answer = encodeBundle(offer.link, [offer]);
     const queryable = memoryQueryable();
-    const heldBefore = await heldLinksIn(queryable);
+    const heldBefore = await readHeldLinks(queryable);
 
     await expect(fetchOffer(origin, queryable)).rejects.toThrow(new AbsentBlob(mailboxOfferSchema.link));
-    expect(await heldLinksIn(queryable)).toEqual(heldBefore);
+    expect(await readHeldLinks(queryable)).toEqual(heldBefore);
   });
 
   it("refuses an offer that names another origin, and commits nothing", async () => {
     const { carrier } = memoryCarrier({ origin: "https://mail.example" });
     const { origin } = await startServer((request) => carrier.fetch(request));
     const queryable = memoryQueryable();
-    const heldBefore = await heldLinksIn(queryable);
+    const heldBefore = await readHeldLinks(queryable);
 
     await expect(fetchOffer(origin, queryable)).rejects.toThrow(/names https:\/\/mail\.example/);
-    expect(await heldLinksIn(queryable)).toEqual(heldBefore);
+    expect(await readHeldLinks(queryable)).toEqual(heldBefore);
   });
 });
 
@@ -147,7 +147,7 @@ describe("Open Inbox", () => {
 
   it("commits the Mailbox Key and the Written Object of the mailbox, and nothing else", async () => {
     const { queryable, offer } = await clientAtCarrier();
-    const recordedBefore = await rootLinksIn(queryable);
+    const rootLinksBefore = await readRootLinks(queryable);
 
     const { result, commits } = await openInbox.perform(
       tasksOf(queryable, clock),
@@ -163,7 +163,7 @@ describe("Open Inbox", () => {
       object: { link: result.data.mailbox.link },
       at: 9_000,
     });
-    expect(await rootLinksIn(queryable)).toEqual([...recordedBefore, ...commits].sort());
+    expect(await readRootLinks(queryable)).toEqual([...rootLinksBefore, ...commits].sort());
   });
 
   it("says that its offer takes a Mailbox offer", () => {
@@ -173,11 +173,11 @@ describe("Open Inbox", () => {
   it("fails while the carrier is not reached, and commits nothing", async () => {
     const { queryable, close, offer } = await clientAtCarrier();
     await close();
-    const heldBefore = await heldLinksIn(queryable);
+    const heldBefore = await readHeldLinks(queryable);
 
     await expect(
       openInbox.perform(tasksOf(queryable), encodeObject(openInbox.requestSchema, { offer })),
     ).rejects.toThrow();
-    expect(await heldLinksIn(queryable)).toEqual(heldBefore);
+    expect(await readHeldLinks(queryable)).toEqual(heldBefore);
   });
 });

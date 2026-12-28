@@ -14,7 +14,7 @@ import { BlobsBackend, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table-queryable";
 import { assert, describe, expect, it } from "vitest";
 import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
-import { rootLinksIn } from "../../query/test/links-read.ts";
+import { readRootLinks } from "../../query/test/links-read.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { recordedWrittenObjects, writtenObjectsOf } from "../src/index.ts";
 
@@ -29,7 +29,7 @@ const newQueryable = () =>
 
 async function recordsOf<F extends SchemaObject>(queryable: Queryable, schema: F): Promise<DataObject<F>[]> {
   const statements: DataObject<F>[] = [];
-  for (const link of await rootLinksIn(queryable)) {
+  for (const link of await readRootLinks(queryable)) {
     const statement = await (await queryable.store.snapshot()).readObject(link);
     if (statement.type === schema.link) statements.push(new DataObject(statement, schema));
   }

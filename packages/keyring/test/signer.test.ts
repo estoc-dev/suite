@@ -20,7 +20,7 @@ import { nodeDatabase, nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
 import { Tasks } from "@estoc/task";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
-import { rootLinksIn } from "../../query/test/links-read.ts";
+import { readRootLinks } from "../../query/test/links-read.ts";
 import { holdUnderRoot } from "../../store/test/hold-under-root.ts";
 import { GenerateKeyTask, signerFor } from "../src/index.ts";
 
@@ -43,13 +43,13 @@ describe("GenerateKeyTask", () => {
     const queryable = newQueryable();
     const elsewhere = curveScheme("ed25519-elsewhere", ed25519Curve, ed25519.message);
     await expect(keysOver(queryable).generate(elsewhere)).rejects.toThrow(/not one written here/);
-    expect(await rootLinksIn(queryable)).toEqual([]);
+    expect(await readRootLinks(queryable)).toEqual([]);
   });
 
   it("records the Secret Key of the key it gives, and writes the Secret with it", async () => {
     const queryable = newQueryable();
     const key = await keysOver(queryable).generate(ed25519);
-    const statements = await rootLinksIn(queryable);
+    const statements = await readRootLinks(queryable);
     const [statement, ...others] = statements;
     assert.exists(statement);
     expect(others).toEqual([]);

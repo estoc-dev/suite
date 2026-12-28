@@ -4,7 +4,7 @@ import type { Queryable } from "@estoc/query";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { inboundSchema, Tasks } from "@estoc/task";
 import { describe, expect, it } from "vitest";
-import { rootLinksIn } from "../../query/test/links-read.ts";
+import { readRootLinks } from "../../query/test/links-read.ts";
 import { listedAction, receiveBundleFile } from "../src/index.ts";
 import {
   appListing,
@@ -91,7 +91,7 @@ describe("Receive Bundle File", () => {
     );
     expect(inbound.data).toEqual({ bundle: new LinkValue(note.link), at: 7_000 });
     expect(commits).toEqual([inbound.link]);
-    expect(await rootLinksIn(queryable)).toEqual([inbound.link]);
+    expect(await readRootLinks(queryable)).toEqual([inbound.link]);
     expect(
       sortedLinksOf(
         (await Closure.readFrom(await (await queryable.store.snapshot()).readObject(note.link))).blobs.values(),

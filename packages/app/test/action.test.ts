@@ -12,10 +12,11 @@ import {
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
+import { heldObjectSchema } from "@estoc/query";
 import { schema } from "@estoc/schema";
 import { actionOver, Tasks } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
-import { Client, listedAction, Runtime, recordedStatementSchema } from "../src/index.ts";
+import { Client, listedAction, Runtime } from "../src/index.ts";
 import {
   annotate,
   annotatedSchema,
@@ -80,9 +81,7 @@ describe("a client of a runtime that is given actions", () => {
     assert.exists(secretKey);
     expect((await readStoreObject(client, secretKey, secretKeys.schema)).data.key.link).toBe(key.link);
     const records = await (await client.snapshot()).page("Records", 0, 10);
-    expect(records.rows.map((row) => new DataObject(row, recordedStatementSchema).data.statement.link)).toEqual(
-      commits,
-    );
+    expect(records.rows.map((row) => new DataObject(row, heldObjectSchema).data.object.link)).toEqual(commits);
     expect(await queryable.store.get(request.link)).toBeUndefined();
     expect(await queryable.store.get(result.link)).toBeUndefined();
   });

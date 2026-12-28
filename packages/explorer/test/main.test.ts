@@ -13,14 +13,7 @@ import { MailboxKey, mailboxSchema, outboundSchema, Post, send } from "@estoc/ma
 import { httpTransport } from "@estoc/mailbox/http";
 import { Closure, DataObject, encodeObject, type Link, LinkValue, objectFitting } from "@estoc/object";
 import { identityVersions } from "@estoc/people";
-import {
-  ascending,
-  committedBlobSchema,
-  committedBlobs,
-  descending,
-  FunctionTable,
-  QueryableSnapshot,
-} from "@estoc/query";
+import { ascending, FunctionTable, heldBlobSchema, heldBlobs, QueryableSnapshot } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase, nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
@@ -74,7 +67,7 @@ async function blobsIn(database: string): Promise<Link<unknown>[]> {
     const blobRows = await new QueryableSnapshot(
       new TableQueryable(store, nodeMemoryDatabase()),
       await store.snapshot(),
-    ).rowsInOrderOf(committedBlobs.orderedBy(descending("revision"), ascending("blob")));
+    ).rowsInOrderOf(heldBlobs.blobRows().orderedBy(ascending("blob")));
     return blobRows.map(({ data }) => data.blob.link);
   } finally {
     backend.close();
@@ -141,7 +134,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     await once(socket, "open");
     const page = await (await new Client(socketChannel(socket)).snapshot()).page("Blobs", 0, 3);
     expect(page).toMatchObject({ start: 0, rowCount: blobs.length });
-    expect(page.rows.map((row) => new DataObject(row, committedBlobSchema).data.blob.link)).toEqual(blobs.slice(0, 3));
+    expect(page.rows.map((row) => new DataObject(row, heldBlobSchema).data.blob.link)).toEqual(blobs.slice(0, 3));
     socket.terminate();
     expect(await runtime.stop()).toBe(0);
   });

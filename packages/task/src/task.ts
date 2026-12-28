@@ -101,8 +101,7 @@ class StoreTasks implements Tasks {
     if (batch === undefined) return output;
     const roots = Array.from(batch.roots);
     // why: read over the reading of the task and not left to the commit, which passes a Record that another batch
-    // brought in since. A task makes its batch of what its reading gives, and a Record that the reading lacks is
-    // none of that.
+    // brought in since.
     for (const root of roots) await reading.readUnheldBlobs(root);
     this.#tellRevision(await this.#queryable.store.commit({ roots }));
     return output;

@@ -1600,14 +1600,13 @@ describe("rows declared", () => {
         this.schemaWrittenTo = schemaWrittenTo;
       }
     }
-    const writtenTo = (schemaOfObject: SchemaObject, data: ValueMap) => new ObjectWrittenTo(schemaOfObject, data);
-    const writtenAs = ({ node }: RowsOfAnyFields, data: ValueMap) => writtenTo(node.object.schema, data);
+    const writtenAs = ({ node }: RowsOfAnyFields, data: ValueMap) => new ObjectWrittenTo(node.object.schema, data);
     const functionOf = ({ node }: RowsOfAnyFields) => {
       assert(node.of === "membersOf");
       return node.memberFunction;
     };
     const functionWrittenAs = (declared: RowsOfAnyFields, data: ValueMap) =>
-      writtenTo(functionOf(declared).object.schema, data);
+      new ObjectWrittenTo(functionOf(declared).object.schema, data);
     // why: the object is among the blobs read, so that one written here with a link to a blob that is not given
     // is refused before a query is read of it.
     const declaredBy = async (object: DecodedObject, ...others: readonly Blob[]) => {

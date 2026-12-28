@@ -8,15 +8,14 @@ export interface Reading extends Pick<QueryableSnapshot, "revision" | "bind" | "
   readonly scope: Scope;
   get(link: Link<unknown>): Promise<Blob | undefined>;
   readObject(link: Link<unknown>): Promise<TaggedObject>;
-  readUnheldBlobs(root: TaggedObject): Promise<Blob[]>;
 }
 
 export interface TaskOutcome<O> {
   readonly output: O;
   /**
    * must: give as a root a statement that the program composed itself, and put an object that came from elsewhere
-   * inside one, as `ReceiveBundleTask` does. Each root is recorded, so what reads the records of the store takes
-   * it for a statement recorded here, and nothing checks whose it is.
+   * inside one, as `ReceiveBundleTask` does. What reads the `roots` of the store takes each for a statement recorded
+   * here, and nothing checks whose it is.
    */
   readonly batch?: Batch | undefined;
 }
@@ -64,10 +63,6 @@ class StoreReading extends QueryableSnapshot implements Reading {
   readObject(link: Link<unknown>): Promise<TaggedObject> {
     return this.#blobs.readObject(link);
   }
-
-  readUnheldBlobs(root: TaggedObject): Promise<Blob[]> {
-    return this.#blobs.readUnheldBlobs(root);
-  }
 }
 
 class StoreTasks implements Tasks {
@@ -99,20 +94,14 @@ class StoreTasks implements Tasks {
     const reading = await this.reading();
     const { output, batch } = await settledOutcomeOf(task, reading);
     if (batch === undefined) return output;
-    const roots = Array.from(batch.roots);
-    // why: read over the reading of the task and not left to the commit, which passes a Record that another batch
-    // brought in since.
-    for (const root of roots) await reading.readUnheldBlobs(root);
-    this.#tellRevision(await this.#queryable.store.commit({ roots }));
+    this.#tellRevision(await this.#queryable.store.commit(batch));
     return output;
   }
 }
 
 /**
- * - must: give a queryable whose store is a `RecordStore`. The records that a task reads are the statements
- *   that a `RecordStore` made Records of, so a root committed to another store is read as none of them.
- * - must: `tellRevision` does not throw. It is called with the revision the store is at once
- *   the batch of a task is put, and where it throws, the run of that task fails though its batch is held.
+ * must: `tellRevision` does not throw. It is called with the revision the store is at once
+ * the batch of a task is put, and where it throws, the run of that task fails though its batch is held.
  */
 export const Tasks: new (
   queryable: Queryable,

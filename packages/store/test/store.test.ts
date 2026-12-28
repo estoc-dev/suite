@@ -403,23 +403,6 @@ describe("a blob read of a snapshot", () => {
   });
 });
 
-describe("the blobs that a snapshot does not hold of the closure of an object", () => {
-  const image = utf8("an image");
-  const held = object({ text: "held", image });
-
-  it("are the object and those it reads, and none that an object the snapshot holds links to", async () => {
-    const store = newStore();
-    await store.commit({ roots: [held] });
-    const attachment = utf8("an attachment");
-    const given = objectReading(
-      { inner: new LinkValue(held.link), attachments: [new LinkValue(attachment.link)] },
-      await scopeOf(held, image, attachment, utf8("led to by nothing given"), anything, schemaRoot),
-    );
-    const unheldBlobs = await (await store.snapshot()).readUnheldBlobs(given);
-    expect(unheldBlobs.map(({ link }) => link).sort()).toEqual([given.link, attachment.link].sort());
-  });
-});
-
 describe("the closure of an object read of a store", () => {
   it("holds the object, the blobs it links to and theirs in turn, its schema and the schema root among them", async () => {
     const store = newStore();

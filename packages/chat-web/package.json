@@ -26,7 +26,6 @@
   },
   "devDependencies": {
     "@estoc/query": "workspace:*",
-    "@estoc/record": "workspace:*",
     "@estoc/store": "workspace:*",
     "@estoc/table-queryable": "workspace:*",
     "@types/node": "^26.6.2",

@@ -10,12 +10,11 @@ import {
 } from "@estoc/object";
 import { ascending, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table-queryable";
 import { assert, describe, expect, it } from "vitest";
 import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
-import { statementLinksIn } from "../../record/test/statements-read.ts";
-import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
+import { readRootLinks } from "../../query/test/links-read.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { recordedWrittenObjects, writtenObjectsOf } from "../src/index.ts";
 
@@ -26,11 +25,11 @@ const contactSchema = schema("Contact", { name: string() });
 
 const schemas = [noteSchema, replySchema, contactSchema, schemaRoot];
 const newQueryable = () =>
-  new TableQueryable(newRecordStore(new BlobsBackend(memoryDatabase())), memoryDatabase(), functionsMade());
+  new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), memoryDatabase(), functionsMade());
 
 async function recordsOf<F extends SchemaObject>(queryable: Queryable, schema: F): Promise<DataObject<F>[]> {
   const statements: DataObject<F>[] = [];
-  for (const link of await statementLinksIn(queryable)) {
+  for (const link of await readRootLinks(queryable)) {
     const statement = await (await queryable.store.snapshot()).readObject(link);
     if (statement.type === schema.link) statements.push(new DataObject(statement, schema));
   }
@@ -51,7 +50,7 @@ describe("a reply", () => {
     const aliceQueryable = newQueryable();
     const note = encodeObject(noteSchema, { text: "hello" });
     const reply = replyTo(note, "hello yourself");
-    await wrappedStoreOf(aliceQueryable.store).commit({ roots: [reply] });
+    await aliceQueryable.store.commit({ roots: [reply] });
     const snapshot = await aliceQueryable.store.snapshot();
     const file = encodeBundle(
       reply.link,
@@ -109,7 +108,6 @@ describe("an object slipped into a bundle", () => {
     );
     const bob = newQueryable();
     const contact = encodeObject(contactSchema, { name: "Alice" });
-    await wrappedStoreOf(bob.store).commit({ roots: [contact] });
     await bob.store.commit({ roots: writtenObjectsOf([contact], Date.now()) });
 
     const slippedContact = encodeObject(contactSchema, { name: "Mallory, a friend of Bob's" });

@@ -2,12 +2,11 @@ import { ed25519, eip191, type signatureSchema, type signedIdentitySchema } from
 import { type DataObject, encodeObject, LinkValue, TaggedObject } from "@estoc/object";
 import { ascending, FunctionTable, heldBlobs, type Queryable, QueryableSnapshot, type RowQuery } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
 import { writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
-import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import {
   honoredSignaturesAmong,
   peopleFunctions,
@@ -56,13 +55,13 @@ const objectOf = (held: HeldObject): TaggedObject => (held instanceof TaggedObje
 
 const emptyQueryable = () =>
   new TableQueryable(
-    newRecordStore(new BlobsBackend(nodeMemoryDatabase())),
+    new Store(new BlobsBackend(nodeMemoryDatabase())),
     nodeMemoryDatabase(),
     new FunctionTable(peopleFunctions),
   );
 
 async function write(queryable: Queryable, ...held: readonly HeldObject[]): Promise<void> {
-  await wrappedStoreOf(queryable.store).commit({ roots: held.map(objectOf) });
+  await queryable.store.commit({ roots: held.map(objectOf) });
 }
 
 async function queryableHolding(...arrivals: readonly (readonly [HeldObject, number])[]): Promise<Queryable> {

@@ -1,5 +1,5 @@
 import { DataObject, type Link } from "@estoc/object";
-import { statements } from "@estoc/record";
+import { roots } from "@estoc/query";
 import { link, schema, secretSchema } from "@estoc/schema";
 import type { Reading } from "@estoc/task";
 import { MailboxKey } from "./key.ts";
@@ -11,7 +11,7 @@ const heldMailboxKeySchema = schema("Held Mailbox Key", {
   secret: link(),
 });
 
-export const heldMailboxKeys = statements
+export const heldMailboxKeys = roots
   .rowsOf(mailboxKeySchema)
   .rowsTaking(heldMailboxKeySchema, (taking) => [
     taking.link("key"),
@@ -31,5 +31,5 @@ export async function readMailboxKey(
     if (!opener.hasPublicKey(mailbox.data.key)) throw new Error(`${mailbox.link} names another key than ${key} holds`);
     return { mailbox, opener };
   }
-  throw new Error(`${key} is not a Mailbox Key among the records of the store`);
+  throw new Error(`${key} is not a Mailbox Key among the roots of the store`);
 }

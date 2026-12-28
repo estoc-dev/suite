@@ -1,7 +1,6 @@
 import { encodeMarkdownBody, postSchema } from "@estoc/blog";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { type DataObject, decodeBlob, encodeObject } from "@estoc/object";
-import { RecordStore } from "@estoc/record";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
@@ -19,13 +18,13 @@ if (database === undefined || rest.length > 0) {
 } else {
   const backend = new BlobsBackend(nodeDatabase(database));
   try {
-    await writeSample(new RecordStore(new Store(backend)));
+    await writeSample(new Store(backend));
   } finally {
     backend.close();
   }
 }
 
-async function writePost(store: RecordStore, day: number, text: string): Promise<DataObject> {
+async function writePost(store: Store, day: number, text: string): Promise<DataObject> {
   const at = firstDay + day * DAY;
   const body = encodeMarkdownBody(text);
   const post = encodeObject(postSchema, {
@@ -37,7 +36,7 @@ async function writePost(store: RecordStore, day: number, text: string): Promise
   return post;
 }
 
-async function writeSample(store: RecordStore): Promise<void> {
+async function writeSample(store: Store): Promise<void> {
   for (let day = 0; day < 120; day++) await writePost(store, day, `Written on day ${day + 1}.\n\n- one\n- two`);
   const longPost = await writePost(
     store,

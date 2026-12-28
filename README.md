@@ -56,7 +56,7 @@ Schemas are specified in [docs/schema.md](docs/schema.md).
 - `@estoc/bundle`: blobs carried together in one file, with one object as
   the way in, as they travel between programs.
 - `@estoc/store`: the blobs that come to a user and those they write,
-  kept on their device, with the Records of what their programs said and
+  kept on their device, with the statements of their programs and
   the Secrets, which they keep to themselves, among them.
 - `@estoc/query`: rows of the blobs of a store, written as queries to
   read at a snapshot, and the functions that give rows of a blob.

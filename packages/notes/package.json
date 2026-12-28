@@ -14,7 +14,6 @@
     "@estoc/app": "workspace:*",
     "@estoc/object": "workspace:*",
     "@estoc/query": "workspace:*",
-    "@estoc/record": "workspace:*",
     "@estoc/schema": "workspace:*",
     "@estoc/task": "workspace:*"
   },

@@ -4,10 +4,6 @@ export interface Batch {
   readonly roots: Iterable<TaggedObject>;
 }
 
-export class RefusedBatch extends Error {
-  override readonly name = "RefusedBatch";
-}
-
 type HeldLinks = (link: Link<unknown>) => boolean | Promise<boolean>;
 
 /**

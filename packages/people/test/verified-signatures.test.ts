@@ -13,13 +13,12 @@ import {
 } from "@estoc/object";
 import { FunctionTable, heldBlobs, type Queryable, QueryableSnapshot, type RowQuery } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
 import { recordedWrittenObjects, writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { readRows } from "../../query/test/read-rows.ts";
-import { newRecordStore, wrappedStoreOf } from "../../record/test/stores.ts";
 import {
   peopleFunctions,
   type VerifiedSignatureData,
@@ -58,11 +57,11 @@ const rowOf = ({ object, signedIdentity, key }: Signature, signedObject: Blob): 
 
 async function queryableHolding(roots: readonly TaggedObject[]): Promise<Queryable> {
   const queryable = new TableQueryable(
-    newRecordStore(new BlobsBackend(nodeMemoryDatabase())),
+    new Store(new BlobsBackend(nodeMemoryDatabase())),
     nodeMemoryDatabase(),
     new FunctionTable(peopleFunctions),
   );
-  await wrappedStoreOf(queryable.store).commit({ roots });
+  await queryable.store.commit({ roots });
   return queryable;
 }
 

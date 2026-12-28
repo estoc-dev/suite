@@ -2,7 +2,7 @@ import { signatureSchema } from "@estoc/identity";
 import { type Options, outboundSchema, UndeliveredMessage } from "@estoc/mailbox";
 import { DataObject, encodeObject, type Link, LinkValue, Scope, TaggedObject } from "@estoc/object";
 import { assert, describe, expect, it } from "vitest";
-import { statementLinksIn } from "../../record/test/statements-read.ts";
+import { readRootLinks } from "../../query/test/links-read.ts";
 import { receiveObject } from "../../task/test/tasks.ts";
 import { sendMessage } from "../src/index.ts";
 import {
@@ -68,7 +68,7 @@ describe("Send Message", () => {
     const { alice, bob } = await aliceWithContactBob();
     const written = await write(alice, bob);
     const { outbound } = (await send(alice, written)).result.data;
-    expect(await statementLinksIn(alice.queryable)).toContain(outbound.link);
+    expect(await readRootLinks(alice.queryable)).toContain(outbound.link);
     expect(
       new DataObject(await (await alice.queryable.store.snapshot()).readObject(outbound.link), outboundSchema).data,
     ).toMatchObject({

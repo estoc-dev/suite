@@ -1,6 +1,5 @@
 import type { Bundle } from "@estoc/bundle";
 import { AbsentLinkedBlob, Closure, DataObject, encodeObject, type Link, type TaggedObject } from "@estoc/object";
-import { RefusedBatch } from "@estoc/store";
 import type { Tasks } from "@estoc/task";
 import type { Delivery } from "./delivery.ts";
 import { readMailboxKey } from "./held-mailbox-keys.ts";
@@ -22,12 +21,9 @@ export class Post {
 
   /**
    * why: the closure of the mailbox is read here, before anything is sent, and the outbox keeps it. Left to the
-   * commit of the Outbound, a mailbox whose closure the store cannot hold, or can no longer read, would be sent to
-   * and leave no record.
+   * commit of the Outbound, a mailbox whose closure can no longer be read would be sent to and leave no record.
    */
   async outbox(mailbox: DataObject<typeof mailboxSchema>): Promise<Outbox> {
-    const reading = await this.#tasks.reading();
-    await reading.readUnheldBlobs(mailbox);
     const { root } = await Closure.readFrom(mailbox);
     return new Outbox(
       await readMailbox(new DataObject(root, mailboxSchema), { transports: this.#transports }),
@@ -108,7 +104,7 @@ export class Inbox {
     try {
       return await this.#tasks.run(new ReceiveAtMailboxTask(this.mailbox, bundle));
     } catch (error) {
-      if (error instanceof RefusedBatch || error instanceof AbsentLinkedBlob) return undefined;
+      if (error instanceof AbsentLinkedBlob) return undefined;
       throw error;
     }
   }

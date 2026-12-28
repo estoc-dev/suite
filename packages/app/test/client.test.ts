@@ -30,15 +30,14 @@ import {
   NamedFunction,
   type Queryable,
   QueryableSnapshot,
+  roots,
 } from "@estoc/query";
-import { statements } from "@estoc/record";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { writtenObjectSchema, writtenObjectsOf } from "@estoc/task";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { readRows } from "../../query/test/read-rows.ts";
-import { wrappedStoreOf } from "../../record/test/stores.ts";
 import {
   actionSchema,
   actionsCall,
@@ -216,11 +215,11 @@ describe("a client of a runtime", () => {
     },
   );
 
-  it("lists Records, Blobs, Objects and Links, each by its rows and its order", async () => {
+  it("lists Roots, Blobs, Objects and Links, each by its rows and its order", async () => {
     const client = clientOf(await queryableOfNote());
     const ascendingBy = (...fields: readonly string[]) => fields.map((field) => ({ field, isDescending: false }));
     expect(listsByRows(await client.lists())).toEqual([
-      { name: "Records", rows: heldObjectSchema.link, order: ascendingBy("schema", "object") },
+      { name: "Roots", rows: heldObjectSchema.link, order: ascendingBy("schema", "object") },
       { name: "Blobs", rows: heldBlobSchema.link, order: ascendingBy("blob") },
       { name: "Objects", rows: heldObjectSchema.link, order: ascendingBy("schema", "object") },
       { name: "Links", rows: heldLinkSchema.link, order: ascendingBy("target", "source") },
@@ -271,7 +270,7 @@ describe("a client of a runtime", () => {
     const client = clientOf(queryable);
     expect((await client.snapshot()).revision).toBe(1);
     const later = encodeObject(noteSchema, { text: "written later" });
-    await wrappedStoreOf(queryable.store).commit({ roots: [later] });
+    await queryable.store.commit({ roots: [later] });
     const snapshot = await client.snapshot();
     expect(snapshot.revision).toBe(2);
     const page = await snapshot.page("Blobs", 0, 10);
@@ -287,7 +286,7 @@ describe("a client of a runtime", () => {
     const client = clientOf(queryable);
     const readPages = async (snapshot: PagedSnapshot) => ({
       blobs: await snapshot.page("Blobs", 0, 20),
-      records: await snapshot.page("Records", 0, 10),
+      roots: await snapshot.page("Roots", 0, 10),
       links: await snapshot.page("Links", 0, 10),
       objects: await snapshot.objectsOf(noteSchema, 0, 10),
       sources: await snapshot.sourcesOf(image, 0, 10),
@@ -302,8 +301,8 @@ describe("a client of a runtime", () => {
     expect(await readPages(snapshot)).toEqual(earlier);
     expect(await readPages(client.snapshotAt(snapshot.revision))).toEqual(earlier);
     const latest = await readPages(await client.snapshot());
-    expect(latest.blobs.rowCount).toBe(earlier.blobs.rowCount + 5);
-    expect(latest.records.rowCount).toBe(earlier.records.rowCount + 2);
+    expect(latest.blobs.rowCount).toBe(earlier.blobs.rowCount + 3);
+    expect(latest.roots.rowCount).toBe(earlier.roots.rowCount + 2);
     expect(latest.links.rowCount).toBeGreaterThan(earlier.links.rowCount);
     expect(latest.objects.linkCount).toBe(earlier.objects.linkCount + 1);
     expect(latest.sources.linkCount).toBe(earlier.sources.linkCount + 2);
@@ -313,8 +312,8 @@ describe("a client of a runtime", () => {
   it("reads a page of a snapshot at an earlier revision from where it starts, as it reads one of all the store holds", async () => {
     const queryable = emptyQueryable();
     const earlierBlobs = [noteSchema, schemaRoot];
-    await wrappedStoreOf(queryable.store).commit({ roots: [noteSchema] });
-    await wrappedStoreOf(queryable.store).commit({ roots: [note] });
+    await queryable.store.commit({ roots: [noteSchema] });
+    await queryable.store.commit({ roots: [note] });
     const snapshot = clientOf(queryable).snapshotAt(1);
     const page = await snapshot.page("Blobs", -1, 1);
     expect(page).toMatchObject({ start: 1, rowCount: 2 });
@@ -331,29 +330,39 @@ describe("a client of a runtime", () => {
     await expect(snapshot.sourcesOf(image, 0, 10)).rejects.toThrow(reason);
   });
 
-  it("reads a page of Records as a row for each statement recorded, sorted by its type and then by the statement", async () => {
+  it("reads a page of Roots as a row for each root of the store, sorted by its type and then by the root", async () => {
     const queryable = await queryableOfNote();
     const writtenObjects = [...writtenObjectsOf([note], 1), ...writtenObjectsOf([image], 2)];
     const later = encodeObject(noteSchema, { text: "written later" });
     await queryable.store.commit({ roots: writtenObjects });
     await queryable.store.commit({ roots: [later] });
-    const page = await (await snapshotOf(queryable)).page("Records", 0, 10);
-    expect(page).toMatchObject({ start: 0, rowCount: 3 });
+    const page = await (await snapshotOf(queryable)).page("Roots", 0, 10);
+    expect(page).toMatchObject({ start: 0, rowCount: 4 });
     expect(objectPairsIn(page.rows)).toEqual(
       sortedPairs([
         ...writtenObjects.map(({ link }): [string, string] => [writtenObjectSchema.link, link]),
+        [noteSchema.link, note.link],
         [noteSchema.link, later.link],
       ]),
     );
   });
 
-  it("reads a page of Records with an object that the store held before only once it is recorded", async () => {
-    const queryable = await queryableOfNote();
+  it("reads a page of Roots with an object that the store held before only once it is a root", async () => {
+    const queryable = emptyQueryable();
+    const [writtenObject] = writtenObjectsOf([note], 1);
+    assert.exists(writtenObject);
+    await queryable.store.commit({ roots: [writtenObject] });
     await queryable.store.commit({ roots: [note] });
     const client = clientOf(queryable);
-    expect(await client.snapshotAt(1).page("Records", 0, 10)).toMatchObject({ rowCount: 0 });
-    const page = await client.snapshotAt(2).page("Records", 0, 10);
-    expect(objectPairsIn(page.rows)).toEqual([[noteSchema.link, note.link]]);
+    const earlier = await client.snapshotAt(1).page("Roots", 0, 10);
+    expect(objectPairsIn(earlier.rows)).toEqual([[writtenObjectSchema.link, writtenObject.link]]);
+    const page = await client.snapshotAt(2).page("Roots", 0, 10);
+    expect(objectPairsIn(page.rows)).toEqual(
+      sortedPairs([
+        [writtenObjectSchema.link, writtenObject.link],
+        [noteSchema.link, note.link],
+      ]),
+    );
   });
 
   it("reads a page of a snapshot as the store was at its revision, though a statement is recorded while it is read", async () => {
@@ -372,31 +381,37 @@ describe("a client of a runtime", () => {
     await queryable.store.commit({ roots: earlierStatements });
     const client = clientOf(queryable);
     const snapshot = await client.snapshot();
-    const earlier = await snapshot.page("Records", 0, 10);
+    const earlier = await snapshot.page("Roots", 0, 10);
     const laterStatements = writtenObjectsOf([image], 2);
     recordAfterReading = () => queryable.store.commit({ roots: laterStatements });
-    expect(await snapshot.page("Records", 0, 10)).toEqual(earlier);
+    expect(await snapshot.page("Roots", 0, 10)).toEqual(earlier);
     const laterSnapshot = await client.snapshot();
     expect(laterSnapshot.revision).toBe(snapshot.revision + 1);
-    const page = await laterSnapshot.page("Records", 0, 10);
-    expect(page).toMatchObject({ start: 0, rowCount: 2 });
+    const page = await laterSnapshot.page("Roots", 0, 10);
+    expect(page).toMatchObject({ start: 0, rowCount: 3 });
     expect(objectPairsIn(page.rows)).toEqual(
-      sortedPairs([...earlierStatements, ...laterStatements].map(({ link }) => [writtenObjectSchema.link, link])),
+      sortedPairs([
+        [noteSchema.link, note.link],
+        ...[...earlierStatements, ...laterStatements].map(({ link }): [string, string] => [
+          writtenObjectSchema.link,
+          link,
+        ]),
+      ]),
     );
   });
 
-  it("reads no blob of the store again for a page of Records or of Blobs once each was listed, but those that its rows link to", async () => {
+  it("reads no blob of the store again for a page of Roots or of Blobs once each was listed, but those that its rows link to", async () => {
     const requestedLinks: Link<unknown>[] = [];
     const queryable = await queryableOfNote(backendNoting(requestedLinks));
     await queryable.store.commit({ roots: writtenObjectsOf([note], 1) });
     await queryable.store.commit({ roots: writtenObjectsOf([image], 2) });
     const snapshot = await snapshotOf(queryable);
-    await snapshot.page("Records", 0, 10);
+    await snapshot.page("Roots", 0, 10);
     await snapshot.page("Blobs", 0, 10);
     requestedLinks.length = 0;
-    const records = await snapshot.page("Records", 0, 1);
-    const blobs = await snapshot.page("Blobs", 0, 1);
-    const rows = [...records.rows, ...blobs.rows];
+    const rootPage = await snapshot.page("Roots", 0, 1);
+    const blobPage = await snapshot.page("Blobs", 0, 1);
+    const rows = [...rootPage.rows, ...blobPage.rows];
     expect(await heldBlobsNotLinkedBy(rows, [...requestedLinks], queryable)).toEqual([]);
   });
 
@@ -427,7 +442,7 @@ describe("a client of a runtime", () => {
     const queryable = await queryableOfNote();
     const pairSchema = schema("Pair", { left: link(), right: link() });
     const pair = encodeObject(pairSchema, { left: image, right: image });
-    await wrappedStoreOf(queryable.store).commit({ roots: [pair] });
+    await queryable.store.commit({ roots: [pair] });
     const { rows } = await (await snapshotOf(queryable)).page("Links", 0, 10);
     expect(linkPairsIn(rows).filter(([, source]) => source === pair.link)).toEqual(
       sortedPairs([
@@ -442,7 +457,7 @@ describe("a client of a runtime", () => {
     const client = clientOf(queryable);
     expect(await (await client.snapshot()).page("Links", 1, 1)).toMatchObject({ start: 1, rowCount: 3 });
     const later = encodeObject(noteSchema, { text: "written later" });
-    await wrappedStoreOf(queryable.store).commit({ roots: [later] });
+    await queryable.store.commit({ roots: [later] });
     const page = await (await client.snapshot()).page("Links", -2, 1);
     expect(page).toMatchObject({ start: 2, rowCount: 4 });
     expect(page.rows).toHaveLength(1);
@@ -451,7 +466,7 @@ describe("a client of a runtime", () => {
   it("reads the objects held whose kind is the schema root, sorted as links are, and counts those alone", async () => {
     const queryable = await queryableOfNote();
     const otherSchema = schema("Other", {});
-    await wrappedStoreOf(queryable.store).commit({ roots: [otherSchema] });
+    await queryable.store.commit({ roots: [otherSchema] });
     const snapshot = await snapshotOf(queryable);
     const schemas = [otherSchema.link, noteSchema.link].sort();
     expect(await snapshot.schemas(0, 10)).toEqual({ start: 0, linkCount: 2, links: schemas });
@@ -467,7 +482,7 @@ describe("a client of a runtime", () => {
       new DecodedObject(objectFormat.encode(new ObjectValue(schemaRoot.link, float))),
       await emptyScope.readExtended([schemaRoot]),
     );
-    await wrappedStoreOf(queryable.store).commit({ roots: [misfit] });
+    await queryable.store.commit({ roots: [misfit] });
     const snapshot = await snapshotOf(queryable);
     expect((await snapshot.schemas(0, 10)).links).toEqual([misfit.link, noteSchema.link].sort());
   });
@@ -478,7 +493,7 @@ describe("a client of a runtime", () => {
       new DecodedObject(objectFormat.encode(new ObjectValue(noteSchema.link, { text: 7 }))),
       await emptyScope.readExtended([noteSchema, schemaRoot]),
     );
-    await wrappedStoreOf(queryable.store).commit({ roots: [misfit] });
+    await queryable.store.commit({ roots: [misfit] });
     const snapshot = await snapshotOf(queryable);
     expect(await snapshot.objectsOf(noteSchema, 0, 10)).toEqual({ start: 0, linkCount: 1, links: [note.link] });
   });
@@ -486,7 +501,7 @@ describe("a client of a runtime", () => {
   it("reads no object for a schema held that no object held fits", async () => {
     const queryable = await queryableOfNote();
     const unused = schema("Unused", {});
-    await wrappedStoreOf(queryable.store).commit({ roots: [unused] });
+    await queryable.store.commit({ roots: [unused] });
     const snapshot = await snapshotOf(queryable);
     expect(await snapshot.objectsOf(unused, 0, 10)).toEqual({ start: 0, linkCount: 0, links: [] });
   });
@@ -506,7 +521,7 @@ describe("a client of a runtime", () => {
   it("reads what links to a blob from where the page starts, up to its limit", async () => {
     const queryable = await queryableOfNote();
     const later = encodeObject(noteSchema, { text: "written later", image });
-    await wrappedStoreOf(queryable.store).commit({ roots: [later] });
+    await queryable.store.commit({ roots: [later] });
     const sources = [note.link, later.link].sort();
     const snapshot = await snapshotOf(queryable);
     expect(await snapshot.sourcesOf(image, 1, 1)).toEqual({ start: 1, linkCount: 2, links: sources.slice(1) });
@@ -523,7 +538,7 @@ describe("a client of a runtime", () => {
       const client = clientOf(queryable);
       await read(await client.snapshot());
       const later = encodeObject(noteSchema, { text: "written later" });
-      await wrappedStoreOf(queryable.store).commit({ roots: [later] });
+      await queryable.store.commit({ roots: [later] });
       requestedLinks.length = 0;
       const page = await read(await client.snapshot());
       const requestedBlobs = [...requestedLinks];
@@ -550,7 +565,7 @@ describe("a client of a runtime", () => {
 
   it("reads a blob of a store that holds the schema of what the call for blobs gives", async () => {
     const queryable = await queryableOfNote();
-    await wrappedStoreOf(queryable.store).commit({ roots: [blobsCall.result] });
+    await queryable.store.commit({ roots: [blobsCall.result] });
     expect((await clientOf(queryable).readBlob(note.link)).bytes).toEqual(note.bytes);
   });
 
@@ -569,7 +584,7 @@ describe("a client of a runtime", () => {
         encodeObject(noteSchema, { text: `note ${String(index).padStart(2, "0")}` }),
       );
       const queryable = emptyQueryable();
-      await wrappedStoreOf(queryable.store).commit({ roots: notesByText });
+      await queryable.store.commit({ roots: notesByText });
       const [near, far] = channelEnds();
       const sentCalls: Uint8Array[] = [];
       new Runtime(queryable, appListing([notes])).serve(far);
@@ -646,7 +661,7 @@ describe("a client of a runtime that is given the list of an index", () => {
     if (noted.data.text === "unreadable") throw new Error("the index does not read this note");
     return [{ text: noted.data.text, note: noted }];
   });
-  const notedTexts = statements.rowsOfFunction(notedTextsOfNote);
+  const notedTexts = roots.rowsOfFunction(notedTextsOfNote);
   const notesList = listOf(notedTexts, "Notes by text", [ascending("text")]);
   const notesApp = appListing([notesList], [], [notedTextsOfNote]);
 
@@ -665,7 +680,7 @@ describe("a client of a runtime that is given the list of an index", () => {
 
   it("lists it where the app does, by the name it is given, the schema of the index and the order of the list", async () => {
     const lists = await clientOf(await queryableRecording(), notesApp).lists();
-    expect(lists.map(({ name }) => name)).toEqual(["Records", "Blobs", "Objects", "Links", "Notes by text"]);
+    expect(lists.map(({ name }) => name)).toEqual(["Roots", "Blobs", "Objects", "Links", "Notes by text"]);
     expect(listsByRows(lists).at(-1)).toEqual({
       name: "Notes by text",
       rows: notedTextSchema.link,
@@ -734,7 +749,7 @@ describe("a client of a runtime that is given the list of an index", () => {
       readCount += 1;
       return [{ text: noted.data.text, note: noted }];
     });
-    const countedTexts = statements.rowsOfFunction(countedTextsOfNote);
+    const countedTexts = roots.rowsOfFunction(countedTextsOfNote);
     const countedTextsApp = appListing(
       [listOf(countedTexts, "Counted texts", [ascending("text")])],
       [],
@@ -773,7 +788,7 @@ describe("a runtime", () => {
   });
 
   it("is not made with two lists of one name", async () => {
-    const texts = statements
+    const texts = roots
       .rowsOf(noteSchema)
       .rowsTaking(schema("Text", { text: string() }), (taking) => [taking.field("text", "text")]);
     const queryable = await queryableOfNote();

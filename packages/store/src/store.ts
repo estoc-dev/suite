@@ -13,7 +13,6 @@ export interface Snapshot extends Closed<Collection<TaggedObject>> {
   readonly revision: number;
   readBlob(link: Link<unknown>): Promise<Blob>;
   readObject(link: Link<unknown>): Promise<TaggedObject>;
-  readUnheldBlobs(root: TaggedObject): Promise<Blob[]>;
 }
 
 /**
@@ -83,10 +82,6 @@ class StoreSnapshot implements Snapshot {
 
   async readObject(link: Link<unknown>): Promise<TaggedObject> {
     return readObject(link, this.scope);
-  }
-
-  readUnheldBlobs(root: TaggedObject): Promise<Blob[]> {
-    return readUnheldBlobs([root], (link) => this.#backend.hasAtRevision(this.revision, link));
   }
 
   async readRoots(): Promise<Collection<TaggedObject>> {

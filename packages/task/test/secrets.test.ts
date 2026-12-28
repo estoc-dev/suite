@@ -1,14 +1,12 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
 import { type Blob, Closure, decodeBlob, encodeObject, schemaRoot } from "@estoc/object";
-import { QueryableSnapshot } from "@estoc/query";
-import { recordOf, statements } from "@estoc/record";
+import { QueryableSnapshot, roots } from "@estoc/query";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table-queryable";
 import { assert, describe, expect, it } from "vitest";
 import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
 import { readRows } from "../../query/test/read-rows.ts";
-import { newRecordStore } from "../../record/test/stores.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { sendableBlobs } from "../src/index.ts";
 import { receiveBundle, tasksAt } from "./tasks.ts";
@@ -16,7 +14,7 @@ import { receiveBundle, tasksAt } from "./tasks.ts";
 const keySchema = schema("Key", { name: string(), secret: link() });
 const secretOf = (...bytes: number[]) => encodeObject(secretSchema, { bytes: Uint8Array.from(bytes) });
 const keyTo = (secret: Blob, name: string) => encodeObject(keySchema, { name, secret });
-const recordedKeys = rowsOverObjects(statements, keySchema, keySchema, async function* (key) {
+const recordedKeys = rowsOverObjects(roots, keySchema, keySchema, async function* (key) {
   yield { ...key.data, secret: await key.readLinkedBlob(key.data.secret.link) };
 });
 
@@ -48,20 +46,22 @@ describe("sendableBlobs", () => {
 });
 
 describe("a store that a statement which links to a Secret is recorded in", () => {
-  it("holds the Secret in the closure of the Record of the statement", async () => {
-    const store = newRecordStore(new BlobsBackend(memoryDatabase()));
+  it("holds the Secret in the closure of the statement", async () => {
+    const store = new Store(new BlobsBackend(memoryDatabase()));
     const secret = secretOf(7);
     const key = keyTo(secret, "a");
     await store.commit({ roots: [key] });
-    const record = await (await store.snapshot()).readObject(recordOf(key).link);
-    expect([...(await Closure.readFrom(record)).blobs.keys()]).toEqual(expect.arrayContaining([key.link, secret.link]));
+    const heldKey = await (await store.snapshot()).readObject(key.link);
+    expect([...(await Closure.readFrom(heldKey)).blobs.keys()]).toEqual(
+      expect.arrayContaining([key.link, secret.link]),
+    );
   });
 });
 
 describe("ReceiveBundleTask", () => {
   it("keeps a bundle that holds a Secret and what links to it, which records no key", async () => {
     const queryable = new TableQueryable(
-      newRecordStore(new BlobsBackend(memoryDatabase())),
+      new Store(new BlobsBackend(memoryDatabase())),
       memoryDatabase(),
       functionsMade(),
     );

@@ -1,5 +1,6 @@
-import { decodeBlob } from "@estoc/object";
-import { BlobsBackend } from "../../../src/index.ts";
+import { DataObject, encodeObject } from "@estoc/object";
+import { schema, string } from "@estoc/schema";
+import { BlobsBackend, Store } from "../../../src/index.ts";
 import {
   attachDerivedDatabase,
   readLink,
@@ -66,15 +67,18 @@ function openBackendIn(
   return backend;
 }
 
+const note = schema("Note", { text: string() });
+
 async function putAndReadTexts({ blobs }: OpenBackend, texts: readonly string[]): Promise<string[]> {
-  for (const text of texts) {
-    const blob = decodeBlob(new TextEncoder().encode(text));
-    await blobs.put([blob.link], [blob]);
-  }
-  const heldBlobs = blobs.blobsAtRevision(await blobs.revision());
-  const linkRows = runOn(blobs.connection, sql`SELECT link FROM (${heldBlobs}) ORDER BY revision`);
+  const store = new Store(blobs);
+  for (const text of texts) await store.commit({ roots: [encodeObject(note, { text })] });
+  const snapshot = await store.snapshot();
+  const linkRows = runOn(
+    blobs.connection,
+    sql`SELECT link FROM (${store.rootsAtRevision(snapshot.revision)}) ORDER BY revision`,
+  );
   return Promise.all(
-    linkRows.map(async ({ link }) => new TextDecoder().decode((await blobs.get(readLink(link)))?.bytes)),
+    linkRows.map(async ({ link }) => new DataObject(await snapshot.readObject(readLink(link)), note).data.text),
   );
 }
 

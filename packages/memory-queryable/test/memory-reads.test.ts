@@ -1,4 +1,4 @@
-import { type Closed, Collection, readClosedCollection } from "@estoc/collection";
+import { type Closed, Collection, closedCollectionOf, readClosedCollection } from "@estoc/collection";
 import {
   type Blob,
   Closure,
@@ -536,17 +536,14 @@ describe("the rows read of members", () => {
     const linksRead: Link<unknown>[] = [];
     const failure = new Error("the schema is not read");
     const closure = await Closure.readFrom(pointerTo(apart));
-    const get = async (link: Link<unknown>) => {
+    const scope = new Scope(async (link) => {
       linksRead.push(link);
       if (link === apart.links[0]) throw failure;
       return closure.get(link);
-    };
-    const scope = new Scope(get);
-    const members = new Collection<Blob>([new TaggedObject(pointerTo(apart), scope)]);
-    const read = async () => members;
-    const joined = new MemoryReads({ scope, get, readRoots: read, readBlobs: read }).bind(
-      pointers.rowsJoinedAtLinksOf("to"),
-    );
+    });
+    const members = new Collection<Blob>([new TaggedObject(closure.root, scope)]);
+    const input = { ...closedCollectionOf(closure), readRoots: async () => members };
+    const joined = new MemoryReads(input).bind(pointers.rowsJoinedAtLinksOf("to"));
     await expect(joined.readRoots()).rejects.toBe(failure);
     expect(linksRead).toEqual([apart.link, apart.links[0]]);
   });

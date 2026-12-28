@@ -1592,11 +1592,15 @@ describe("rows declared", () => {
       return emptyScope.readExtended(held.values());
     };
     const collectQueryObjects = (...declared: readonly RowsOfAnyFields[]) => declared.map(({ node }) => node.object);
-    const schemasWrittenTo = new Map<Link<unknown>, SchemaObject>();
-    const writtenTo = (schemaOfObject: SchemaObject, data: ValueMap) => {
-      schemasWrittenTo.set(schemaOfObject.link, schemaOfObject);
-      return new DecodedObject(objectFormat.encode(new ObjectValue(schemaOfObject.link, data)));
-    };
+    class ObjectWrittenTo extends DecodedObject {
+      readonly schemaWrittenTo: SchemaObject;
+
+      constructor(schemaWrittenTo: SchemaObject, data: ValueMap) {
+        super(objectFormat.encode(new ObjectValue(schemaWrittenTo.link, data)));
+        this.schemaWrittenTo = schemaWrittenTo;
+      }
+    }
+    const writtenTo = (schemaOfObject: SchemaObject, data: ValueMap) => new ObjectWrittenTo(schemaOfObject, data);
     const writtenAs = ({ node }: RowsOfAnyFields, data: ValueMap) => writtenTo(node.object.schema, data);
     const functionOf = ({ node }: RowsOfAnyFields) => {
       assert(node.of === "membersOf");
@@ -1608,7 +1612,7 @@ describe("rows declared", () => {
     // is refused before a query is read of it.
     const declaredBy = async (object: DecodedObject, ...others: readonly Blob[]) => {
       const schemas = [object, ...others].flatMap((blob) =>
-        blob instanceof DecodedObject ? (schemasWrittenTo.get(blob.type) ?? []) : [],
+        blob instanceof ObjectWrittenTo ? [blob.schemaWrittenTo] : [],
       );
       const scope = await readScopePreferringGivenBlobs(object, ...others, ...schemas, schemaRoot);
       return readQuery(new TaggedObject(object, scope));

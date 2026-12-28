@@ -35,7 +35,7 @@ type Anything = DataWithTargetsOf<typeof anything>;
 const object = (data: Omit<Anything, "attachments"> & Partial<Pick<Anything, "attachments">>) =>
   encodeObject(anything, { attachments: [], ...data });
 const scopeOf = (...blobs: Blob[]) => emptyScope.readExtended(blobs);
-/** must: `scope` gives each blob that `data` links to, the schema among them. */
+/** must: `scope` gives the schema `anything` and each blob that `data` links to. */
 const objectReading = (data: ValueMap, scope: Scope) =>
   new TaggedObject(
     new DecodedObject(objectFormat.encode(new ObjectValue(anything.link, { attachments: [], ...data }))),

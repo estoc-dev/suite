@@ -1,11 +1,10 @@
-import { type Blob, Closure, decodeBlob, encodeObject, type Link } from "@estoc/object";
+import { type Blob, Closure, decodeBlob, encodeObject, type Link, type TaggedObject } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import type { BlobsBackend } from "../src/index.ts";
 import { readLink, runOn } from "../src/sqlite.ts";
 
 export const utf8 = (text: string) => decodeBlob(new TextEncoder().encode(text));
-export const blobsOf = (...texts: string[]): Blob[] => texts.map(utf8);
 
 export const linksOf = (blobs: readonly Blob[]) => blobs.map(({ link }) => link);
 export const sortedLinksOf = (blobs: readonly Blob[]) => linksOf(blobs).sort();
@@ -15,7 +14,17 @@ const pointer = (to: Blob) => encodeObject(pointerSchema, { to });
 const inner = pointer(utf8("plain"));
 const outer = pointer(inner);
 
-export const putRoots = (backend: BlobsBackend, roots: readonly Blob[]) => backend.put(linksOf(roots), roots);
+export const pointersTo = (...texts: string[]) => texts.map((text) => pointer(utf8(text)));
+
+export async function readBlobsOf(roots: readonly TaggedObject[]): Promise<Blob[]> {
+  const closures = await Promise.all(roots.map((root) => Closure.readFrom(root)));
+  return [...new Map(closures.flatMap(({ blobs }) => [...blobs])).values()];
+}
+
+export const sortedClosureLinksOf = async (roots: readonly TaggedObject[]) => sortedLinksOf(await readBlobsOf(roots));
+
+export const putRoots = async (backend: BlobsBackend, roots: readonly TaggedObject[]) =>
+  backend.put(linksOf(roots), await readBlobsOf(roots));
 
 export async function sortedLinksIn(backend: BlobsBackend, revision?: number): Promise<Link<unknown>[]> {
   const blobs = backend.blobsAtRevision(revision ?? (await backend.revision()));
@@ -40,10 +49,10 @@ export function describeBlobsBackend(name: string, openNew: () => Promise<BlobsB
   describe(name, () => {
     it("gives back the bytes put under a link, and nothing for a link it was not given", async () => {
       const backend = await openNew();
-      const blobs = blobsOf("one", "two");
-      await putRoots(backend, blobs);
-      for (const blob of blobs) {
-        expect(await backend.get(blob.link)).toEqual(blob);
+      const roots = pointersTo("one", "two");
+      await putRoots(backend, roots);
+      for (const blob of await readBlobsOf(roots)) {
+        expect((await backend.get(blob.link))?.bytes).toEqual(blob.bytes);
         expect(await backend.has(blob.link)).toBe(true);
       }
       const missingLink = utf8("three").link;
@@ -58,18 +67,16 @@ export function describeBlobsBackend(name: string, openNew: () => Promise<BlobsB
           runOn(backend.connection, backend.blobsAtRevision(revision)).map(({ link, revision }) => [link, revision]),
         );
       const [a, b, c, d] = [utf8("a").link, utf8("b").link, utf8("c").link, utf8("d").link];
-      const earlier = await putRoots(backend, blobsOf("a", "b"));
-      const later = await putRoots(backend, blobsOf("d", "a", "c"));
+      const [putEarlier, putLater] = [pointersTo("a", "b"), pointersTo("d", "a", "c")];
+      const earlier = await putRoots(backend, putEarlier);
+      const later = await putRoots(backend, putLater);
+      const linksPutEarlier = await sortedClosureLinksOf(putEarlier);
+      const linksPut = await sortedClosureLinksOf([...putEarlier, ...putLater]);
       expect(await sortedLinksIn(backend, 0)).toEqual([]);
-      expect(await sortedLinksIn(backend, earlier)).toEqual([a, b].sort());
-      expect(await sortedLinksIn(backend, later)).toEqual([a, b, c, d].sort());
+      expect(await sortedLinksIn(backend, earlier)).toEqual(linksPutEarlier);
+      expect(await sortedLinksIn(backend, later)).toEqual(linksPut);
       expect(revisionsAt(later)).toEqual(
-        new Map([
-          [a, earlier],
-          [b, earlier],
-          [c, later],
-          [d, later],
-        ]),
+        new Map(linksPut.map((link) => [link, linksPutEarlier.includes(link) ? earlier : later])),
       );
       for (const link of [a, b]) expect(await backend.hasAtRevision(earlier, link)).toBe(true);
       for (const link of [c, d]) {
@@ -82,9 +89,9 @@ export function describeBlobsBackend(name: string, openNew: () => Promise<BlobsB
       const backend = await openNew();
       expect(await backend.revision()).toBe(0);
       expect(await backend.put([], [])).toBe(0);
-      expect(await putRoots(backend, blobsOf("a", "b", "c"))).toBe(1);
-      expect(await putRoots(backend, blobsOf("b", "a"))).toBe(1);
-      expect(await putRoots(backend, blobsOf("a", "d"))).toBe(2);
+      expect(await putRoots(backend, pointersTo("a", "b", "c"))).toBe(1);
+      expect(await putRoots(backend, pointersTo("b", "a"))).toBe(1);
+      expect(await putRoots(backend, pointersTo("a", "d"))).toBe(2);
       expect(await backend.revision()).toBe(2);
     });
 
@@ -120,9 +127,10 @@ export function describeBlobsBackend(name: string, openNew: () => Promise<BlobsB
 
     it("leaves nothing of a put that fails partway", async () => {
       const backend = await openNew();
-      const blobs = blobsOf("one", "two");
+      const roots = pointersTo("one", "two");
+      const blobs = await readBlobsOf(roots);
       const failure = new Error("cut short");
-      await expect(backend.put(linksOf(blobs), cutShort(blobs, failure))).rejects.toBe(failure);
+      await expect(backend.put(linksOf(roots), cutShort(blobs, failure))).rejects.toBe(failure);
       for (const { link } of blobs) expect(await backend.has(link)).toBe(false);
       expect(await backend.revision()).toBe(0);
       expect(await sortedRootsIn(backend)).toEqual([]);
@@ -130,13 +138,13 @@ export function describeBlobsBackend(name: string, openNew: () => Promise<BlobsB
 
     it("gives a blob put after a put that fails partway the revision next to that of those put before", async () => {
       const backend = await openNew();
-      await putRoots(backend, blobsOf("zero"));
+      await putRoots(backend, pointersTo("zero"));
       const failure = new Error("cut short");
-      const cut = blobsOf("one", "two");
-      await expect(backend.put(cutShort(linksOf(cut), failure), cut)).rejects.toBe(failure);
-      expect(await putRoots(backend, blobsOf("three"))).toBe(2);
-      expect(await sortedLinksIn(backend)).toEqual(sortedLinksOf(blobsOf("zero", "three")));
-      expect(await sortedRootsIn(backend)).toEqual(sortedLinksOf(blobsOf("zero", "three")));
+      const cut = pointersTo("one", "two");
+      await expect(backend.put(cutShort(linksOf(cut), failure), await readBlobsOf(cut))).rejects.toBe(failure);
+      expect(await putRoots(backend, pointersTo("three"))).toBe(2);
+      expect(await sortedLinksIn(backend)).toEqual(await sortedClosureLinksOf(pointersTo("zero", "three")));
+      expect(await sortedRootsIn(backend)).toEqual(sortedLinksOf(pointersTo("zero", "three")));
     });
   });
 }

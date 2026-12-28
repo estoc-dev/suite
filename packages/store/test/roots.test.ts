@@ -70,7 +70,7 @@ describe("a store given a batch", () => {
         throw failure;
       }),
     );
-    await expect(store.commit({ roots: [inner, unread] })).rejects.toBe(failure);
+    await expect(store.commit({ roots: [pointer("C", plain), unread] })).rejects.toBe(failure);
     expect(await backend.revision()).toBe(0);
     expect(await sortedRootsIn(backend)).toEqual([]);
     expect(await sortedLinksIn(backend, Number.MAX_SAFE_INTEGER)).toEqual([]);

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
-import type { Blob } from "@estoc/object";
+import type { TaggedObject } from "@estoc/object";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { BlobsBackend } from "../../src/index.ts";
 import { nodeDatabase } from "../../src/node.ts";
@@ -16,7 +16,7 @@ import {
   sql,
 } from "../../src/sqlite.ts";
 import { wasmMemoryDatabase } from "../../src/wasm.ts";
-import { blobsOf, putRoots, sortedLinksIn, sortedLinksOf } from "../blobs-backend.ts";
+import { pointersTo, putRoots, sortedClosureLinksOf, sortedLinksIn } from "../blobs-backend.ts";
 
 interface FilePaths {
   readonly blobsPath: string;
@@ -51,9 +51,9 @@ function openOn(blobs: SqliteDatabase, derived: SqliteDatabase): BlobsBackend {
 
 const openAt = ({ blobsPath, derivedPath }: FilePaths) => openOn(nodeDatabase(blobsPath), nodeDatabase(derivedPath));
 
-function writeTo({ blobsPath, derivedPath }: FilePaths, blobs: readonly Blob[]): Promise<void> {
+function writeTo({ blobsPath, derivedPath }: FilePaths, roots: readonly TaggedObject[]): Promise<void> {
   const writer = backendOn(nodeDatabase(blobsPath), nodeDatabase(derivedPath));
-  return putRoots(writer, blobs)
+  return putRoots(writer, roots)
     .then(() => {
       runOn(writer.connection, sql`INSERT INTO derived.texts VALUES ('derived')`);
     })
@@ -71,11 +71,11 @@ describe("a backend of blobs with a derived database, given the paths of their f
   }
 
   async function expectFilesHoldingWhatIsPut(files: FilePaths): Promise<void> {
-    const blobs = blobsOf("one");
-    await writeTo(files, blobs);
+    const roots = pointersTo("one");
+    await writeTo(files, roots);
     await Promise.all([access(files.blobsPath), access(files.derivedPath)]);
     const reader = openAt(files);
-    expect(await sortedLinksIn(reader)).toEqual(sortedLinksOf(blobs));
+    expect(await sortedLinksIn(reader)).toEqual(await sortedClosureLinksOf(roots));
     expect(derivedTextsIn(reader)).toEqual(["derived"]);
   }
 
@@ -106,7 +106,7 @@ describe("a backend of blobs with a derived database, given the paths of their f
     const [blobs, derived] = [nodeDatabase("blobs.db"), nodeDatabase("derived.db")];
     process.chdir(join(folder, "derived"));
     const backend = openOn(blobs, derived);
-    await putRoots(backend, blobsOf("one"));
+    await putRoots(backend, pointersTo("one"));
     expect(await readdir(join(folder, "blobs"))).toEqual([]);
     expect((await readdir(join(folder, "derived"))).sort()).toEqual([
       "blobs.db",
@@ -122,12 +122,13 @@ describe("a backend of blobs with a derived database, given the paths of their f
     await symlink(join("releases", "current"), join(folder, "active"));
     // why: joined by hand, since `join` takes `..` out as a URL does.
     const files = { blobsPath: `${folder}/active/../blobs.db`, derivedPath: `${folder}/active/../derived.db` };
-    await writeTo(files, blobsOf("one"));
+    const roots = pointersTo("one");
+    await writeTo(files, roots);
     expect((await readdir(join(folder, "releases"))).sort()).toEqual(["blobs.db", "current", "derived.db"]);
     expect((await readdir(folder)).sort()).toEqual(["active", "blobs", "derived", "releases"]);
     const countIn = (path: string, table: string) =>
       openDatabaseAt(path).prepare(`SELECT count(*) AS count FROM ${table}`).get()?.count;
-    expect(countIn(files.blobsPath, "blobs")).toBe(1);
+    expect(countIn(files.blobsPath, "blobs")).toBe((await sortedClosureLinksOf(roots)).length);
     expect(countIn(files.derivedPath, "texts")).toBe(1);
   });
 });

@@ -10,13 +10,14 @@ import { describe, expect, it, onTestFinished } from "vitest";
 import { BlobsBackend, Store } from "../../src/index.ts";
 import { nodeDatabase } from "../../src/node.ts";
 import {
-  blobsOf,
   describeBlobsBackend,
+  pointersTo,
   putRoots,
+  readBlobsOf,
+  sortedClosureLinksOf,
   sortedLinksIn,
   sortedLinksOf,
   sortedRootsIn,
-  utf8,
 } from "../blobs-backend.ts";
 
 const anything = schema("Anything", { text: string() });
@@ -38,35 +39,35 @@ describeBlobsBackend("a backend of blobs in a file", async () => openBlobs(await
 describe("a backend of blobs in a file", () => {
   it("gives what was put before, when the file is opened again", async () => {
     const path = await makeTemporaryPath();
-    const blobs = blobsOf("one", "two");
+    const roots = pointersTo("one", "two");
     const writer = new BlobsBackend(nodeDatabase(path));
-    await putRoots(writer, blobs);
+    await putRoots(writer, roots);
     writer.close();
     const reader = openBlobs(path);
-    for (const blob of blobs) expect(await reader.get(blob.link)).toEqual(blob);
-    expect(await sortedLinksIn(reader)).toEqual(sortedLinksOf(blobs));
-    expect(await sortedRootsIn(reader)).toEqual(sortedLinksOf(blobs));
+    for (const blob of await readBlobsOf(roots)) expect((await reader.get(blob.link))?.bytes).toEqual(blob.bytes);
+    expect(await sortedLinksIn(reader)).toEqual(await sortedClosureLinksOf(roots));
+    expect(await sortedRootsIn(reader)).toEqual(sortedLinksOf(roots));
   });
 
   it("gives what another backend open on the same file puts", async () => {
     const path = await makeTemporaryPath();
     const [writer, reader] = [openBlobs(path), openBlobs(path)];
-    const blobs = blobsOf("one");
-    await putRoots(writer, blobs);
-    expect(await reader.get(utf8("one").link)).toEqual(utf8("one"));
-    expect(await sortedLinksIn(reader)).toEqual(sortedLinksOf(blobs));
+    const roots = pointersTo("one");
+    await putRoots(writer, roots);
+    for (const blob of await readBlobsOf(roots)) expect((await reader.get(blob.link))?.bytes).toEqual(blob.bytes);
+    expect(await sortedLinksIn(reader)).toEqual(await sortedClosureLinksOf(roots));
   });
 
   it("gives what each of two backends open on the same file puts a revision of its own", async () => {
     const path = await makeTemporaryPath();
     const [one, other] = [openBlobs(path), openBlobs(path)];
-    expect(await putRoots(one, blobsOf("one", "two"))).toBe(1);
-    expect(await putRoots(other, blobsOf("two", "three"))).toBe(2);
+    expect(await putRoots(one, pointersTo("one", "two"))).toBe(1);
+    expect(await putRoots(other, pointersTo("two", "three"))).toBe(2);
     expect(await one.revision()).toBe(2);
-    expect(await putRoots(one, blobsOf("three"))).toBe(2);
-    expect(await sortedLinksIn(one, 1)).toEqual(sortedLinksOf(blobsOf("one", "two")));
-    expect(await sortedRootsIn(one, 1)).toEqual(sortedLinksOf(blobsOf("one", "two")));
-    expect(await sortedRootsIn(one, 2)).toEqual(sortedLinksOf(blobsOf("one", "two", "three")));
+    expect(await putRoots(one, pointersTo("three"))).toBe(2);
+    expect(await sortedLinksIn(one, 1)).toEqual(await sortedClosureLinksOf(pointersTo("one", "two")));
+    expect(await sortedRootsIn(one, 1)).toEqual(sortedLinksOf(pointersTo("one", "two")));
+    expect(await sortedRootsIn(one, 2)).toEqual(sortedLinksOf(pointersTo("one", "two", "three")));
   });
 
   it("puts once another connection has committed what it was writing to the file", async () => {
@@ -89,9 +90,9 @@ describe("a backend of blobs in a file", () => {
       await writer.terminate();
     });
     await once(writer, "message");
-    const blobs = blobsOf("one");
-    await putRoots(backend, blobs);
-    expect(await sortedLinksIn(backend)).toEqual(sortedLinksOf(blobs));
+    const roots = pointersTo("one");
+    await putRoots(backend, roots);
+    expect(await sortedLinksIn(backend)).toEqual(await sortedClosureLinksOf(roots));
   });
 });
 

@@ -58,23 +58,21 @@ const goodbye = encodeObject(note, { text: "goodbye" });
 
 const readBlobsOfIdentities = async (identities: readonly SignedIdentity[]) =>
   (await Promise.all(identities.map(({ object }) => readClosureBlobs(object)))).flat();
-/** why: with the notes and the signature schema, so that a signature written here of any of them reads all it links to. */
-const byLink = async (...identities: SignedIdentity[]) =>
+const readSignatureScope = async (...signedIdentities: SignedIdentity[]) =>
   emptyScope.readExtended([
-    ...(await readBlobsOfIdentities(identities)),
+    ...(await readBlobsOfIdentities(signedIdentities)),
     hello,
     goodbye,
     note,
     signatureSchema,
     schemaRoot,
   ]);
-const identityOf = (signature: Signature) => byLink(signature.signedIdentity);
 
 describe("a signature", () => {
   it.each(schemes)("by a $name key reads back with its identity and object", async (scheme) => {
     const by = signer(scheme);
     const signature = await sign(hello, by);
-    const read = await verifySignature(signature.object, identityOf(signature));
+    const read = await verifySignature(signature.object, readSignatureScope(signature.signedIdentity));
     expect(read.signedIdentity).toEqual(signature.signedIdentity);
     expect(read.signedIdentity.identity).toEqual(identities.encode(by.publicKey, { at: 0 }));
     expect(read.signedObject).toBe(hello.link);
@@ -86,7 +84,10 @@ describe("a signature", () => {
     const signature = await sign(hello, signer(ed25519));
     const changed = signature.signature.map((byte, at, bytes) => (at === bytes.length - 1 ? byte ^ 1 : byte));
     await expect(
-      verifySignature(rewriteSignature(signature, { signature: changed }), identityOf(signature)),
+      verifySignature(
+        rewriteSignature(signature, { signature: changed }),
+        readSignatureScope(signature.signedIdentity),
+      ),
     ).rejects.toThrow();
   });
 
@@ -97,7 +98,10 @@ describe("a signature", () => {
       await publish(signer(solanaOffchain), { at: 0 }),
     ]) {
       await expect(
-        verifySignature(rewriteSignature(signature, { signedIdentity: new LinkValue(other.link) }), byLink(other)),
+        verifySignature(
+          rewriteSignature(signature, { signedIdentity: new LinkValue(other.link) }),
+          readSignatureScope(other),
+        ),
       ).rejects.toThrow(/does not verify/);
     }
   });
@@ -105,7 +109,10 @@ describe("a signature", () => {
   it("is refused when it names another object", async () => {
     const signature = await sign(hello, signer(eip191));
     await expect(
-      verifySignature(rewriteSignature(signature, { object: new LinkValue(goodbye.link) }), identityOf(signature)),
+      verifySignature(
+        rewriteSignature(signature, { object: new LinkValue(goodbye.link) }),
+        readSignatureScope(signature.signedIdentity),
+      ),
     ).rejects.toThrow();
   });
 
@@ -142,7 +149,7 @@ describe("a signature", () => {
 
   it("is verified with its signed identity read of the scope its object is given with", async () => {
     const signature = await sign(hello, signer(ed25519));
-    const scope = await identityOf(signature);
+    const scope = await readSignatureScope(signature.signedIdentity);
     expect(await signatures.read(new TaggedObject(new DecodedObject(signature.object.bytes), scope))).toEqual(
       signature,
     );
@@ -150,7 +157,7 @@ describe("a signature", () => {
 
   it("over a note reads back from its object and the closure of its signed identity, and asks for no blob of the note", async () => {
     const signature = await sign(hello, signer(eip191));
-    const scope = await identityOf(signature);
+    const scope = await readSignatureScope(signature.signedIdentity);
     const scopeFailingAtNote = new Scope(async (link) => {
       if (link === hello.link) throw new Error("the note is read");
       return scope.get(link);
@@ -179,7 +186,7 @@ describe("a signature", () => {
   ])("is refused with %s", async (_, change) => {
     const signature = await sign(hello, signer(ed25519));
     await expect(
-      verifySignature(encodeSignature(change(signature.object.data)), identityOf(signature)),
+      verifySignature(encodeSignature(change(signature.object.data)), readSignatureScope(signature.signedIdentity)),
     ).rejects.toThrow();
   });
 
@@ -190,7 +197,7 @@ describe("a signature", () => {
     ],
   ])("is refused as an object %s", async (_, change) => {
     const signature = await sign(hello, signer(ed25519));
-    await expect(verifySignature(change(signature), identityOf(signature))).rejects.toThrow();
+    await expect(verifySignature(change(signature), readSignatureScope(signature.signedIdentity))).rejects.toThrow();
   });
 
   it("is not verified of an object written to another schema of the same fields, which the compiler checks", () => {
@@ -206,11 +213,14 @@ describe("a signature", () => {
     const signature = await sign(hello, signer(ed25519));
     const unverified = rewriteSignature(signature, { object: new LinkValue(goodbye.link) });
     expect(
-      new DataObject(new TaggedObject(unverified, await identityOf(signature)), signatureSchema).data,
+      new DataObject(new TaggedObject(unverified, await readSignatureScope(signature.signedIdentity)), signatureSchema)
+        .data,
     ).toMatchObject({
       object: new LinkValue(goodbye.link),
     });
-    await expect(verifySignature(unverified, identityOf(signature))).rejects.toThrow(/does not verify/);
+    await expect(verifySignature(unverified, readSignatureScope(signature.signedIdentity))).rejects.toThrow(
+      /does not verify/,
+    );
   });
 });
 
@@ -218,7 +228,7 @@ describe("a signature by an agent", () => {
   it("reads back with the second agent as its key, and stores that key's link before the signature of its scheme", async () => {
     const signedIdentity = await publish(signer(ed25519), { agents: [key(ed25519, 2), key(ed25519, 3)], at: 0 });
     const signature = await signatures.sign(hello, signer(ed25519, 3), signedIdentity);
-    const read = await verifySignature(signature.object, identityOf(signature));
+    const read = await verifySignature(signature.object, readSignatureScope(signature.signedIdentity));
     expect(read.signedIdentity).toEqual(signedIdentity);
     expect(read.key).toEqual(signedIdentity.identity.agents[1]);
     expect(read.object.data.signature).toEqual(
@@ -244,7 +254,7 @@ describe("a signature by an agent", () => {
   it("in another scheme than its root is read in the agent's scheme", async () => {
     const signedIdentity = await publish(signer(eip191), { agents: [key(ed25519, 2)], at: 0 });
     const signature = await signatures.sign(hello, signer(ed25519, 2), signedIdentity);
-    const read = await verifySignature(signature.object, identityOf(signature));
+    const read = await verifySignature(signature.object, readSignatureScope(signature.signedIdentity));
     expect(isSameKey(read.key, key(ed25519, 2))).toBe(true);
   });
 
@@ -269,7 +279,9 @@ describe("a signature by an agent", () => {
     const blob = rewriteSignature(signature, {
       signature: await signatureBy(SigningText.fromObject(hello.link, signedIdentity.link)),
     });
-    await expect(verifySignature(blob, identityOf(signature))).rejects.toThrow(/does not verify/);
+    await expect(verifySignature(blob, readSignatureScope(signature.signedIdentity))).rejects.toThrow(
+      /does not verify/,
+    );
   });
 
   it("made for one identity does not verify for another that lists the same agent", async () => {
@@ -278,7 +290,10 @@ describe("a signature by an agent", () => {
     const signature = await signatures.sign(hello, agent, signedIdentity);
     const other = await publish(signer(ed25519, 2), { agents: [agent.publicKey], at: 0 });
     await expect(
-      verifySignature(rewriteSignature(signature, { signedIdentity: new LinkValue(other.link) }), byLink(other)),
+      verifySignature(
+        rewriteSignature(signature, { signedIdentity: new LinkValue(other.link) }),
+        readSignatureScope(other),
+      ),
     ).rejects.toThrow(/does not verify/);
   });
 });
@@ -289,7 +304,7 @@ describe("a signature by a root", () => {
   it("reads back with the root as its key, though its identity lists agents", async () => {
     const signedIdentity = await publish(wallet, { agents: [laptop.publicKey], at: 0 });
     const signature = await signatures.sign(hello, wallet, signedIdentity);
-    const read = await verifySignature(signature.object, identityOf(signature));
+    const read = await verifySignature(signature.object, readSignatureScope(signature.signedIdentity));
     expect(read.key).toEqual(signedIdentity.identity.root);
   });
 });
@@ -300,9 +315,14 @@ describe("what a signature signs", () => {
     const signedIdentity = await publish(root, { agents: [agent.publicKey, key(ed25519, 2)], at: 0 });
     const other = await publish(root, { agents: [agent.publicKey], at: 0 });
     const signature = await signatures.sign(hello, agent, signedIdentity);
-    expect((await verifySignature(signature.object, identityOf(signature))).link).toBe(signature.link);
+    expect((await verifySignature(signature.object, readSignatureScope(signature.signedIdentity))).link).toBe(
+      signature.link,
+    );
     await expect(
-      verifySignature(rewriteSignature(signature, { signedIdentity: new LinkValue(other.link) }), byLink(other)),
+      verifySignature(
+        rewriteSignature(signature, { signedIdentity: new LinkValue(other.link) }),
+        readSignatureScope(other),
+      ),
     ).rejects.toThrow(/does not verify/);
   });
 
@@ -311,7 +331,7 @@ describe("what a signature signs", () => {
     const signature = await sign(hello, by);
     const bare = encodeSignatureBytes(by.publicKey, await by.sign(SigningText.fromIdentity(hello.link)));
     await expect(
-      verifySignature(rewriteSignature(signature, { signature: bare }), identityOf(signature)),
+      verifySignature(rewriteSignature(signature, { signature: bare }), readSignatureScope(signature.signedIdentity)),
     ).rejects.toThrow(/does not verify/);
   });
 
@@ -322,7 +342,7 @@ describe("what a signature signs", () => {
       object: new LinkValue(signedIdentity.identity.link),
       signature: encodeSignatureBytes(signedIdentity.identity.root, signedIdentity.signature),
     });
-    await expect(verifySignature(recast, byLink(signedIdentity))).rejects.toThrow(/does not verify/);
+    await expect(verifySignature(recast, readSignatureScope(signedIdentity))).rejects.toThrow(/does not verify/);
   });
 });
 
@@ -332,7 +352,7 @@ describe("the implementation of the signature schema", () => {
 
   it("reads a signature as verifying it does", async () => {
     const signature = await sign(hello, signer(ed25519));
-    const blobs = identityOf(signature);
+    const blobs = readSignatureScope(signature.signedIdentity);
     expect(await read(signature.object, blobs)).toEqual(await verifySignature(signature.object, blobs));
   });
 
@@ -341,13 +361,13 @@ describe("the implementation of the signature schema", () => {
     const first = await publish(wallet, { agents: [laptop.publicKey], at: 1_000 });
     const later = await publish(wallet, { prior: first, at: 2_000 });
     const signature = await signatures.sign(hello, laptop, first);
-    expect((await read(signature.object, byLink(first, later))).link).toBe(signature.link);
+    expect((await read(signature.object, readSignatureScope(first, later))).link).toBe(signature.link);
   });
 
   it("refuses a signature that does not verify", async () => {
     const signature = await sign(hello, signer(ed25519));
     const unverified = rewriteSignature(signature, { object: new LinkValue(goodbye.link) });
-    await expect(read(unverified, identityOf(signature))).rejects.toThrow(/does not verify/);
+    await expect(read(unverified, readSignatureScope(signature.signedIdentity))).rejects.toThrow(/does not verify/);
   });
 });
 

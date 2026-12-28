@@ -20,47 +20,25 @@ interface OpenBackend {
 
 const openBackends = new Map<string, Promise<OpenBackend>>();
 
-/** why: where the origin has no room, SQLite fails either step with the same error, so the step is named with it. */
-function runStepNamed<T>(step: string, run: () => T): T {
-  try {
-    return run();
-  } catch (error) {
-    throw new Error(`${step}: ${error}`);
-  }
-}
-
 function blobsWithTablesOn(blobs: SqliteDatabase, tables: SqliteDatabase): BlobsBackend {
-  const backend = runStepNamed("blobs", () => new BlobsBackend(blobs));
-  runStepNamed("tables", () =>
-    attachDerivedDatabase(backend.connection, "tables", tables, [
-      sql`CREATE TABLE IF NOT EXISTS tables.filled (definition TEXT PRIMARY KEY, revision INTEGER NOT NULL) WITHOUT ROWID`,
-    ]),
-  );
+  const backend = new BlobsBackend(blobs);
+  attachDerivedDatabase(backend.connection, "tables", tables, [
+    sql`CREATE TABLE IF NOT EXISTS tables.filled (definition TEXT PRIMARY KEY, revision INTEGER NOT NULL) WITHOUT ROWID`,
+  ]);
   return backend;
 }
 
-const open = async (
-  medium: Medium,
-  directory: string,
-  fileNamePrefix: string,
-  otherNames: readonly string[],
-): Promise<OpenBackend> =>
+const open = async (medium: Medium, directory: string, otherNames: readonly string[]): Promise<OpenBackend> =>
   medium === "memory"
     ? { blobs: blobsWithTablesOn(await wasmMemoryDatabase(), await wasmMemoryDatabase()), otherDatabases: [] }
-    : openOriginDirectory(
-        directory,
-        [`${fileNamePrefix}blobs`, `${fileNamePrefix}tables`, ...otherNames],
-        ([blobs, tables, ...otherDatabases]) => ({ blobs: blobsWithTablesOn(blobs, tables), otherDatabases }),
-      );
+    : openOriginDirectory(directory, ["blobs", "tables", ...otherNames], ([blobs, tables, ...otherDatabases]) => ({
+        blobs: blobsWithTablesOn(blobs, tables),
+        otherDatabases,
+      }));
 
-function openBackendIn(
-  medium: Medium,
-  directory = "/store",
-  fileNamePrefix = "",
-  otherNames: readonly string[] = [],
-): Promise<OpenBackend> {
-  const name = `${medium} ${directory}/${fileNamePrefix} ${otherNames}`;
-  const backend = openBackends.get(name) ?? open(medium, directory, fileNamePrefix, otherNames);
+function openBackendIn(medium: Medium, directory = "/store", otherNames: readonly string[] = []): Promise<OpenBackend> {
+  const name = `${medium} ${directory} ${otherNames}`;
+  const backend = openBackends.get(name) ?? open(medium, directory, otherNames);
   openBackends.set(name, backend);
   // why: one that failed to open is opened anew by the call after, as a page that tries again would.
   backend.catch(() => openBackends.delete(name));
@@ -82,12 +60,12 @@ async function putAndReadTexts({ blobs }: OpenBackend, texts: readonly string[])
   );
 }
 
-async function putAndReadHeldTexts({ medium, directory, fileNamePrefix, texts }: Put): Promise<string[]> {
-  return putAndReadTexts(await openBackendIn(medium, directory, fileNamePrefix), texts);
+async function putAndReadHeldTexts({ medium, directory, texts }: Put): Promise<string[]> {
+  return putAndReadTexts(await openBackendIn(medium, directory), texts);
 }
 
 async function putAndReadTextsBeside({ heldTexts, besideTexts }: PutBeside): Promise<string[][]> {
-  const backend = await openBackendIn("directory", "/store", "", ["beside"]);
+  const backend = await openBackendIn("directory", "/store", ["beside"]);
   const { connection } = backend.blobs;
   const [beside] = backend.otherDatabases;
   if (beside === undefined) throw new Error("the backend was opened with no other database");

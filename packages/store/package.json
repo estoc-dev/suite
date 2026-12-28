@@ -13,6 +13,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@estoc/collection": "workspace:*",
     "@estoc/object": "workspace:*",
     "@estoc/schema": "workspace:*",
     "@sqlite.org/sqlite-wasm": "3.55.0-build1"

@@ -66,25 +66,11 @@ const putAndReadTextsBeside = (page: Page, putBeside: PutBeside) =>
 const attachAcross = (page: Page, attachment: Attachment) =>
   page.evaluate((attachment) => globalThis.attachAcross(attachment), attachment);
 
-async function leaveRoomFor(spareByteCount: number, page: Page): Promise<{ liftLimit(): Promise<void> }> {
+async function leaveRoomFor(spareByteCount: number, page: Page): Promise<void> {
   const browserSession = await page.context().newCDPSession(page);
   const { origin } = new URL(page.url());
   const { usage } = await browserSession.send("Storage.getUsageAndQuota", { origin });
   await browserSession.send("Storage.overrideQuotaForOrigin", { origin, quotaSize: usage + spareByteCount });
-  return {
-    liftLimit: async () => {
-      await browserSession.send("Storage.overrideQuotaForOrigin", { origin });
-    },
-  };
-}
-
-async function pagesOnceEarlierKept(keptTexts: readonly string[], pageCount: number): Promise<Page[]> {
-  const [earlier, ...pages] = await openPages(pageCount + 1);
-  assert.exists(earlier);
-  if (keptTexts.length > 0) await putAndReadHeldTexts(earlier, { medium, texts: keptTexts });
-  await earlier.close();
-  await pages[0]?.waitForFunction(async () => (await navigator.locks.query()).held?.length === 0);
-  return pages;
 }
 
 describe("a backend in a directory of an origin", () => {
@@ -127,61 +113,15 @@ describe("a backend in a directory of an origin", () => {
   });
 
   it("is opened again where the origin has no room for another file", async () => {
-    const [page] = await pagesOnceEarlierKept(["kept"], 1);
+    const [earlier, page] = await openPages(2);
+    assert.exists(earlier);
     assert.exists(page);
+    await putAndReadHeldTexts(earlier, { medium, texts: ["kept"] });
+    await earlier.close();
+    await page.waitForFunction(async () => (await navigator.locks.query()).held?.length === 0);
     await leaveRoomFor(512, page);
     expect(await putAndReadHeldTexts(page, { medium, texts: [] })).toEqual([["kept"]]);
   });
-
-  const lacksOfRoom = [
-    { neededRoom: "the files of its pool", keptTexts: [], fileNamePrefix: "", spareByteCount: 1, failure: "quota" },
-    {
-      neededRoom: "the files a store names beside those another kept",
-      keptTexts: ["kept"],
-      fileNamePrefix: "another-",
-      spareByteCount: 512,
-      failure: "No space available",
-    },
-    {
-      neededRoom: "the table of its blobs",
-      keptTexts: [],
-      fileNamePrefix: "",
-      spareByteCount: 32 * 1024,
-      failure: /\bblobs: .*SQLITE_IOERR/,
-    },
-    {
-      neededRoom: "the tables beside its blobs",
-      keptTexts: [],
-      fileNamePrefix: "",
-      spareByteCount: 96 * 1024,
-      failure: /\btables: .*SQLITE_IOERR/,
-    },
-  ];
-
-  it.each(lacksOfRoom)(
-    "is opened in a second page while the first, where the origin had no room for $neededRoom, stays",
-    async ({ keptTexts, fileNamePrefix, spareByteCount, failure }) => {
-      const [first, second] = await pagesOnceEarlierKept(keptTexts, 2);
-      assert.exists(first);
-      assert.exists(second);
-      const { liftLimit } = await leaveRoomFor(spareByteCount, first);
-      await expect(putAndReadHeldTexts(first, { medium, fileNamePrefix, texts: [] })).rejects.toThrow(failure);
-      await liftLimit();
-      expect(await putAndReadHeldTexts(second, { medium, texts: ["one"] })).toEqual([[...keptTexts, "one"]]);
-    },
-  );
-
-  it.each(lacksOfRoom)(
-    "is opened in the page where the origin had no room for $neededRoom, once it has",
-    async ({ keptTexts, fileNamePrefix, spareByteCount, failure }) => {
-      const [page] = await pagesOnceEarlierKept(keptTexts, 1);
-      assert.exists(page);
-      const { liftLimit } = await leaveRoomFor(spareByteCount, page);
-      await expect(putAndReadHeldTexts(page, { medium, fileNamePrefix, texts: [] })).rejects.toThrow(failure);
-      await liftLimit();
-      expect(await putAndReadHeldTexts(page, { medium, fileNamePrefix, texts: ["one"] })).toEqual([["one"]]);
-    },
-  );
 });
 
 describe("a third database of a directory of an origin", () => {

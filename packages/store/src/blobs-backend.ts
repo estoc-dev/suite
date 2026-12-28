@@ -1,3 +1,4 @@
+import { computeCollectionName } from "@estoc/collection";
 import { type Blob, decodeBlob, type Link } from "@estoc/object";
 import {
   readBytes,
@@ -12,20 +13,8 @@ import {
   sql,
 } from "./sqlite.ts";
 
-const latestRevision = sql`SELECT coalesce(max(revision), 0) AS revision FROM roots`;
-
-function* sqlPutting(roots: Iterable<Link<unknown>>, blobs: Iterable<Blob>): Iterable<Sql> {
-  for (const { link, bytes } of blobs) yield sql`INSERT OR IGNORE INTO blobs (link, bytes) VALUES (${link}, ${bytes})`;
-  for (const link of roots) yield sql`INSERT OR IGNORE INTO roots (link) VALUES (${link})`;
-  // why: numbered once all of them are in, and the blobs ahead of the roots, as the first root numbered makes
-  // its revision the latest. The latest is not read ahead of them either, as a transaction that starts by
-  // reading may be refused as it comes to write.
-  yield sql`UPDATE blobs SET revision = 1 + (${latestRevision}) WHERE revision IS NULL`;
-  yield sql`UPDATE roots SET revision = 1 + (${latestRevision}) WHERE revision IS NULL`;
-  // why: read in the transaction that puts them, so it is of no root that another connection put since, and the
-  // statement reading it, where it fails, leaves none put.
-  yield latestRevision;
-}
+const latestRevision = sql`SELECT max(revision) AS revision FROM collections`;
+const nextRevision = sql`SELECT 1 + max(revision) FROM collections`;
 
 /**
  * - must: join stores by writing bundles from one to another, not by copying their files; a file
@@ -47,15 +36,21 @@ export class BlobsBackend {
         CREATE TABLE IF NOT EXISTS blobs (
           link TEXT PRIMARY KEY,
           bytes BLOB NOT NULL,
-          revision INTEGER
+          revision INTEGER NOT NULL
         )`);
       this.#run(sql`CREATE INDEX IF NOT EXISTS blobsByRevision ON blobs (revision)`);
       this.#run(sql`
         CREATE TABLE IF NOT EXISTS roots (
           link TEXT PRIMARY KEY,
-          revision INTEGER
+          revision INTEGER NOT NULL
         )`);
       this.#run(sql`CREATE INDEX IF NOT EXISTS rootsByRevision ON roots (revision)`);
+      this.#run(sql`
+        CREATE TABLE IF NOT EXISTS collections (
+          revision INTEGER PRIMARY KEY,
+          name TEXT NOT NULL UNIQUE
+        )`);
+      this.#run(sql`INSERT OR IGNORE INTO collections (revision, name) VALUES (0, ${computeCollectionName([])})`);
     } catch (error) {
       this.connection.close();
       throw error;
@@ -87,6 +82,11 @@ export class BlobsBackend {
     return this.#run(this.rootsAtRevision(revision)).map(({ link }) => readLink(link));
   }
 
+  async readNameAtRevision(revision: number): Promise<Link<unknown>> {
+    const [collectionRow] = this.#run(sql`SELECT name FROM collections WHERE revision = ${revision}`);
+    return readLink(collectionRow?.name);
+  }
+
   /**
    * must: give as roots the links of objects, and as blobs ones of their closures alone, among them each that
    * the file lacks. A snapshot takes the blobs put by its revision to hold the closure of each object among
@@ -94,7 +94,7 @@ export class BlobsBackend {
    * revision.
    */
   async put(roots: Iterable<Link<unknown>>, blobs: Iterable<Blob>): Promise<number> {
-    const [latest] = runInTransactionOn(this.connection, sqlPutting(roots, blobs));
+    const [latest] = runInTransactionOn(this.connection, this.#sqlPutting(roots, blobs));
     return readNumber(latest?.revision);
   }
 
@@ -105,6 +105,24 @@ export class BlobsBackend {
 
   close(): void {
     this.connection.close();
+  }
+
+  *#sqlPutting(roots: Iterable<Link<unknown>>, blobs: Iterable<Blob>): Iterable<Sql> {
+    // why: a transaction that starts by reading may be refused as it comes to write, and a put of no blob and no root
+    // would start by reading the roots.
+    yield sql`DELETE FROM collections WHERE false`;
+    for (const { link, bytes } of blobs)
+      yield sql`INSERT OR IGNORE INTO blobs (link, bytes, revision) VALUES (${link}, ${bytes}, (${nextRevision}))`;
+    for (const link of roots)
+      yield sql`INSERT OR IGNORE INTO roots (link, revision) VALUES (${link}, (${nextRevision}))`;
+    // why: named in the transaction that puts the roots, so the name is of every root held then, those that another
+    // connection put since the commit began among them.
+    const name = computeCollectionName(this.#run(sql`SELECT link FROM roots`).map(({ link }) => readLink(link)));
+    // why: a name that is there already is that of the latest collection, as roots are only added.
+    yield sql`INSERT OR IGNORE INTO collections (revision, name) VALUES ((${nextRevision}), ${name})`;
+    // why: read in the transaction that puts them, so it is of no root that another connection put since, and the
+    // statement reading it, where it fails, leaves none put.
+    yield latestRevision;
   }
 
   #run(statement: Sql): Record<string, SqliteValue>[] {

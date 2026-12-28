@@ -1,13 +1,7 @@
 import { type Blob, decodeBlob, encodeObject, setOf } from "@estoc/object";
 import { link, schema, set } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
-import {
-  type Closed,
-  Collection,
-  computeCollectionName,
-  mergeClosedCollections,
-  readClosedCollection,
-} from "../src/index.ts";
+import { Collection, computeCollectionName, mergeClosedCollections, readClosedCollection } from "../src/index.ts";
 
 const pointer = schema("Pointer", { to: link() });
 const pointerTo = (linked: Blob) => encodeObject(pointer, { to: linked });
@@ -18,7 +12,6 @@ const outer = pointerTo(inner);
 const elsewhere = pointerTo(pointer);
 
 const nameOf = (...roots: Blob[]) => computeCollectionName(roots.map(({ link }) => link));
-const readNameOf = async (collection: Closed<Collection<Blob>>) => nameOf(...(await collection.readRoots()));
 const readClosedRoots = (...roots: Blob[]) => readClosedCollection(new Collection(roots));
 const linksOf = (blobs: Iterable<Blob>) => new Set(Array.from(blobs, ({ link }) => link));
 
@@ -39,7 +32,8 @@ describe("the name of a closed collection", () => {
   it("is another once an object that it holds becomes a root, though it holds the same blobs", async () => {
     const [ofOuter, ofBoth] = [await readClosedRoots(outer), await readClosedRoots(outer, inner)];
     expect(linksOf(await ofBoth.readBlobs())).toEqual(linksOf(await ofOuter.readBlobs()));
-    expect(await readNameOf(ofBoth)).not.toBe(await readNameOf(ofOuter));
+    expect([await ofOuter.readName(), await ofBoth.readName()]).toEqual([nameOf(outer), nameOf(outer, inner)]);
+    expect(await ofBoth.readName()).not.toBe(await ofOuter.readName());
   });
 
   it("is that of all the roots once merged, in whichever order and groups", async () => {
@@ -54,6 +48,6 @@ describe("the name of a closed collection", () => {
       mergeClosedCollections([mergeClosedCollections([ofBoth, ofInner]), ofOuter]),
       mergeClosedCollections([ofInner, mergeClosedCollections([ofOuter, ofBoth]), ofOuter]),
     ];
-    for (const collection of merged) expect(await readNameOf(collection)).toBe(nameOf(outer, inner, elsewhere));
+    for (const collection of merged) expect(await collection.readName()).toBe(nameOf(outer, inner, elsewhere));
   });
 });

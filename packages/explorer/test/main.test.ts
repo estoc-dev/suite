@@ -286,7 +286,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const filledTables = () => {
       const tables = new DatabaseSync(`${database}-tables`, { readOnly: true });
       try {
-        return tables.prepare("SELECT definition, revision FROM filled ORDER BY definition").all();
+        return tables.prepare("SELECT definition, collection FROM filled ORDER BY definition").all();
       } finally {
         tables.close();
       }

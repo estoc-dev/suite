@@ -61,10 +61,8 @@ class ClosureOf extends CollectionNode<typeof ClosureOf.schema> {
 const collectInputs = (query: Query): Query[] =>
   collectDefinitions(query).filter((definition): definition is Query => definition.node.of === "input");
 
-export function requireInputFitting(query: Query, input: Query): void {
-  if (!collectInputs(query).every(({ memberType }) => input.memberType.fits(memberType)))
-    throw new Error("a query is given an input of members that are not of a type it reads its input as");
-}
+export const isInputFitting = (query: Query, input: Query): boolean =>
+  collectInputs(query).every(({ memberType }) => input.memberType.fits(memberType));
 
 export interface InputRead {
   readonly input: Query;

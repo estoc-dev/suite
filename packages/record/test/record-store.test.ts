@@ -13,7 +13,7 @@ import {
 import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, RefusedBatch, Store } from "@estoc/store";
 import { runOn } from "@estoc/store/sqlite";
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { sortedLinksIn, sortedRootsIn } from "../../store/test/blobs-backend.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { isRecord, RecordStore, recordOf, recordSchema } from "../src/index.ts";
@@ -216,13 +216,6 @@ describe("a snapshot of a RecordStore", () => {
   const record = recordOf(alice);
   const refusal = `${record.link} is a Record, which the store makes of a root and is not given`;
 
-  it("is of the RecordStore, and not of the store that it wraps", async () => {
-    const { wrappedStore, store } = sides();
-    const snapshot = await store.snapshot();
-    expect(snapshot.isOf(store)).toBe(true);
-    expect(snapshot.isOf(wrappedStore)).toBe(false);
-  });
-
   it("reads the roots of the store it wraps, the Record of each root it was given among them", async () => {
     const { wrappedStore, store } = sides();
     const carol = card("Carol");
@@ -238,7 +231,8 @@ describe("a snapshot of a RecordStore", () => {
     const { wrappedStore, store } = sides();
     await store.commit({ roots: [alice] });
     const [snapshot, wrappedSnapshot] = [await store.snapshot(), await wrappedStore.snapshot()];
-    expect(snapshot.name).toBe(wrappedSnapshot.name);
+    expect(await snapshot.readName()).toBe(await wrappedSnapshot.readName());
+    expect((await store.snapshotNamed(await snapshot.readName()))?.revision).toBe(snapshot.revision);
     expect(linksOf(await snapshot.readBlobs()).toSorted()).toEqual(
       linksOf(await wrappedSnapshot.readBlobs()).toSorted(),
     );
@@ -260,8 +254,12 @@ describe("a snapshot of a RecordStore", () => {
     expect((await snapshot.readUnheldBlobs(alice)).map((blob) => blob.link)).toEqual(
       expect.arrayContaining([alice.link, cardSchema.link]),
     );
-    await expect(snapshot.readUnheldBlobs(record)).rejects.toThrow(refusal);
-    await expect(snapshot.readUnheldBlobs(shown(record))).rejects.toThrow(refusal);
+    const sameSnapshot = await store.snapshotNamed(await snapshot.readName());
+    assert.exists(sameSnapshot);
+    for (const each of [snapshot, sameSnapshot]) {
+      await expect(each.readUnheldBlobs(record)).rejects.toThrow(refusal);
+      await expect(each.readUnheldBlobs(shown(record))).rejects.toThrow(refusal);
+    }
   });
 
   it("reads the unheld blobs of a root that reads a Record which it holds", async () => {

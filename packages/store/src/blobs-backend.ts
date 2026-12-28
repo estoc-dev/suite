@@ -25,6 +25,7 @@ const nextRevision = sql`SELECT 1 + max(revision) FROM collections`;
 export class BlobsBackend {
   /** why: what queries the blobs attaches a database of its own to their connection, so that a statement reads both. */
   readonly connection: SqliteConnection;
+  readonly collections = sql`SELECT name, revision FROM collections`;
 
   constructor(database: SqliteDatabase) {
     this.connection = database.open();
@@ -83,8 +84,13 @@ export class BlobsBackend {
   }
 
   async readNameAtRevision(revision: number): Promise<Link<unknown>> {
-    const [collectionRow] = this.#run(sql`SELECT name FROM collections WHERE revision = ${revision}`);
+    const [collectionRow] = this.#run(sql`SELECT name FROM (${this.collections}) WHERE revision = ${revision}`);
     return readLink(collectionRow?.name);
+  }
+
+  async readRevisionNamed(name: Link<unknown>): Promise<number | undefined> {
+    const [collectionRow] = this.#run(sql`SELECT revision FROM (${this.collections}) WHERE name = ${name}`);
+    return collectionRow && readNumber(collectionRow.revision);
   }
 
   /**

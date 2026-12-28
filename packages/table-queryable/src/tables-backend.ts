@@ -1,6 +1,6 @@
 import type { Closed, Collection } from "@estoc/collection";
 import { type Blob, decodeBlob, type Link, readBlob, type Scope } from "@estoc/object";
-import type { FunctionTable, Query } from "@estoc/query";
+import { type FunctionTable, isInputFitting, type Query, roots } from "@estoc/query";
 import type { Snapshot, SqliteStore } from "@estoc/store";
 import {
   attachDerivedDatabase,
@@ -48,10 +48,6 @@ function readBlobKept({ link, bytes }: Record<string, SqliteValue>): Blob {
   return blob;
 }
 
-const sqlNotingFilled = (definition: Link<unknown>, revision: number): Sql => sql`
-  INSERT INTO tables.filled VALUES (${definition}, ${revision})
-  ON CONFLICT (definition) DO UPDATE SET revision = max(revision, excluded.revision)`;
-
 function* sqlStartingByWriting(statements: Iterable<Sql>): Iterable<Sql> {
   // why: a transaction that starts by writing waits for another connection that is writing to the file, and one
   // that starts by reading may be refused as it comes to write.
@@ -79,28 +75,20 @@ export class TablesBackend {
       sql`
         CREATE TABLE IF NOT EXISTS tables.filled (
           definition TEXT PRIMARY KEY,
-          revision INTEGER NOT NULL
+          collection TEXT NOT NULL
         ) WITHOUT ROWID`,
     ]);
   }
 
-  readsAt(snapshot: Snapshot, query: Query): QueryReads {
-    return this.#readsOf(query, () => this.#sourceAt(snapshot, query));
-  }
-
-  readsOf(closed: Closed<Collection<Blob>>, query: Query): QueryReads {
-    return this.#readsOf(query, () => this.#sourceOf(closed, query));
-  }
-
-  #readsOf(query: Query, readSource: () => Promise<InputSource>): QueryReads {
+  readsOf(input: Closed<Collection<Blob>>, query: Query): QueryReads {
     return {
       readMembers: async () => {
-        const source = await readSource();
+        const source = await this.#sourceOf(input, query);
         await this.#keepMembersGivenReadBy(query, source);
         return this.#membersOf(query, source);
       },
       readMemberCount: async () => {
-        const source = await readSource();
+        const source = await this.#sourceOf(input, query);
         await this.#keepMembersGivenReadBy(query, source);
         const [countRow] = this.#read(query, source, (statement) => [
           statement.sqlReading(sql`count(*) AS memberCount`),
@@ -108,6 +96,13 @@ export class TablesBackend {
         return readNumber(countRow?.memberCount);
       },
     };
+  }
+
+  async #sourceOf(input: Closed<Collection<Blob>>, query: Query): Promise<InputSource> {
+    // why: the store tells its roots by their links alone, so an input read as rows is written to a table of its
+    // own, with the fields of each.
+    const snapshot = isInputFitting(query, roots) ? await this.#store.snapshotNamed(await input.readName()) : undefined;
+    return snapshot === undefined ? this.#sourceReadFrom(input, query) : this.#sourceAt(snapshot, query);
   }
 
   async #sourceAt(snapshot: Snapshot, query: Query): Promise<InputSource> {
@@ -123,7 +118,7 @@ export class TablesBackend {
     };
   }
 
-  async #sourceOf(closed: Closed<Collection<Blob>>, query: Query): Promise<InputSource> {
+  async #sourceReadFrom(closed: Closed<Collection<Blob>>, query: Query): Promise<InputSource> {
     const input = await ClosedInput.readFrom(closed, query);
     return {
       input,
@@ -175,8 +170,8 @@ export class TablesBackend {
 
   /**
    * why: the revision is read apart from the write, as the blobs between are waited for, and another may fill
-   * the table meanwhile. A row is kept once however often it is given, and the revision only grows, so two
-   * that fill the same table leave it whole.
+   * the table meanwhile. A row is kept once however often it is given and none is deleted, so the table has the
+   * rows of each collection it was filled of, whichever is noted last.
    */
   async #fill(table: FilledTable, snapshot: Snapshot): Promise<void> {
     const { revision } = snapshot;
@@ -185,7 +180,7 @@ export class TablesBackend {
     const sqlKeepingEach: Sql[][] = [];
     for (const link of this.#linksPutBetween(filledRevision ?? 0, revision))
       sqlKeepingEach.push(await table.sqlKeepingRowsOf(await snapshot.readBlob(link)));
-    this.#runInTransaction([table.sqlMaking, ...sqlKeepingEach.flat(), sqlNotingFilled(table.definition, revision)]);
+    this.#runInTransaction([table.sqlMaking, ...sqlKeepingEach.flat(), this.#sqlNotingFilled(table, revision)]);
   }
 
   /** why: read in the transaction that updates the tables, so no other connection takes one past the revision between. */
@@ -226,7 +221,7 @@ export class TablesBackend {
     yield* filledRevision === undefined
       ? table.sqlCreating(statementReading)
       : table.sqlUpdating(statementReading, filledRevision);
-    yield sqlNotingFilled(table.definition, revision);
+    yield this.#sqlNotingFilled(table, revision);
   }
 
   #statementReadingTables(rows: Query, revisions: StoreRevisions, rowsNarrowed?: RowsNarrowed): Statement {
@@ -241,8 +236,16 @@ export class TablesBackend {
     return filledRevision === undefined ? undefined : table.closedSelectionIn(revisions, filledRevision);
   }
 
+  #sqlNotingFilled({ definition }: FilledTable | NodeTable, revision: number): Sql {
+    return sql`
+      INSERT OR REPLACE INTO tables.filled (definition, collection)
+      SELECT ${definition}, name FROM (${this.#store.collections}) WHERE revision = ${revision}`;
+  }
+
   #revisionFilledOf(definition: Link<unknown>): number | undefined {
-    const [revisionRow] = this.#run(sql`SELECT revision FROM tables.filled WHERE definition = ${definition}`);
+    const [revisionRow] = this.#run(sql`
+      SELECT revision FROM (${this.#store.collections})
+      WHERE name = (SELECT collection FROM tables.filled WHERE definition = ${definition})`);
     return revisionRow && readNumber(revisionRow.revision);
   }
 

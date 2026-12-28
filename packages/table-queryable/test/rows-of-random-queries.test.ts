@@ -17,6 +17,8 @@ beforeEach(() => {
   vi.mocked(tableOf).mockReset();
 });
 
+const newStore = () => new Store(new BlobsBackend(memoryDatabase()));
+
 const seedCount = 150;
 
 // why: each row is read with its closure, so a query that gives more rows than this is passed over.
@@ -51,17 +53,17 @@ function describeRowsOfRandomQueries(): void {
     let queriesRead = 0;
     for (let seed = 0; seed < seedCount; seed += 1) {
       const random = randomOf(seed);
-      const store = new Store(new BlobsBackend(memoryDatabase()));
+      const store = newStore();
       await commitRandomRoots(random, store);
       const rows = rowsDeclaredOf(randomQuery(random));
       const [early, latest] = [await store.snapshotAt(1), await store.snapshot()];
       const inMemory = new MemoryQueryable(store, functions);
-      if (!isReadOfTables(rows) || (await inMemory.readsAt(latest).bind(rows).readRootCount()) > mostRowsRead) continue;
+      if (!isReadOfTables(rows) || (await inMemory.readsOf(latest).bind(rows).readRootCount()) > mostRowsRead) continue;
       queriesRead += 1;
       const tables = new TableQueryable(store, memoryDatabase(), functions);
       for (const snapshot of [early, latest, early]) {
-        const toldInMemory = await readResultLinks(inMemory.readsAt(snapshot).bind(rows));
-        const bound = tables.readsAt(snapshot).bind(rows);
+        const toldInMemory = await readResultLinks(inMemory.readsOf(snapshot).bind(rows));
+        const bound = tables.readsOf(snapshot).bind(rows);
         expect(await readResultLinks(bound), `of seed ${seed}`).toEqual(toldInMemory);
         expect(await bound.readRootCount(), `of seed ${seed}`).toBe(toldInMemory.closures.length);
       }
@@ -100,11 +102,11 @@ describe("the rows that tables give of queries made at random of a closed collec
     let queriesRead = 0;
     for (let seed = 0; seed < seedCount; seed += 1) {
       const random = randomOf(seed);
-      const store = new Store(new BlobsBackend(memoryDatabase()));
+      const store = newStore();
       await commitRandomRoots(random, store);
       const inMemory = new MemoryQueryable(store, functions);
       const given = rowsDeclaredOf(randomQuery(random));
-      const input = inMemory.readsAt(await store.snapshot()).bind(given);
+      const input = inMemory.readsOf(await store.snapshot()).bind(given);
       const rows = rowsDeclaredOf(randomQuery(random, (each) => queryOfMembers(each, given)));
       const readInMemory = inMemory.readsOf(input).bind(rows);
       if (!isReadOfTables(rows) || (await input.readRootCount()) > mostRowsRead) continue;
@@ -118,18 +120,19 @@ describe("the rows that tables give of queries made at random of a closed collec
     expect(queriesRead).toBeGreaterThan(seedCount / 4);
   }, 120_000);
 
-  it("are those read of a snapshot, where the collection is of its roots", async () => {
+  it("are those read of the snapshot that has its roots, where the store that the tables are of was not at them", async () => {
     let queriesRead = 0;
     for (let seed = 0; seed < seedCount; seed += 1) {
       const random = randomOf(seed);
-      const store = new Store(new BlobsBackend(memoryDatabase()));
+      const store = newStore();
       await commitRandomRoots(random, store);
       const rows = rowsDeclaredOf(randomQuery(random));
       const queryable = new TableQueryable(store, memoryDatabase(), functions);
-      const reads = queryable.readsAt(await store.snapshot());
+      const reads = queryable.readsOf(await store.snapshot());
       if (!isReadOfTables(rows) || (await reads.bind(rows).readRootCount()) > mostRowsRead) continue;
       queriesRead += 1;
-      const readOfRoots = queryable.readsOf(reads.bind(roots)).bind(rows);
+      const queryableOfNone = new TableQueryable(newStore(), memoryDatabase(), functions);
+      const readOfRoots = queryableOfNone.readsOf(reads.bind(roots)).bind(rows);
       expect(await readResultLinks(readOfRoots), `of seed ${seed}`).toEqual(await readResultLinks(reads.bind(rows)));
     }
     expect(queriesRead).toBeGreaterThan(seedCount / 2);

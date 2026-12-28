@@ -1,4 +1,4 @@
-import { type Closed, type Collection, readClosedCollection } from "@estoc/collection";
+import { type Closed, type Collection, computeCollectionName, readClosedCollection } from "@estoc/collection";
 import { type Blob, type Link, Scope } from "@estoc/object";
 import type { MemberOf, Query } from "./queries.ts";
 
@@ -19,6 +19,10 @@ export class Bound<Q extends Query> implements Closed<Collection<MemberOf<Q>>> {
   constructor(query: Q, reads: RootReads<Q>) {
     this.query = query;
     this.#reads = reads;
+  }
+
+  async readName(): Promise<Link<unknown>> {
+    return computeCollectionName(Array.from(await this.readRoots(), ({ link }) => link));
   }
 
   /** must: rely on no order of the roots given. */

@@ -1,7 +1,7 @@
 import type { Closed, Collection } from "@estoc/collection";
 import type { Blob } from "@estoc/object";
-import { FunctionTable, type InputReads, type Queryable, requireInputFitting, roots } from "@estoc/query";
-import type { Snapshot, Store } from "@estoc/store";
+import { FunctionTable, type InputReads, type Queryable } from "@estoc/query";
+import type { Store } from "@estoc/store";
 import { MemoryReads } from "./memory-reads.ts";
 
 export class MemoryQueryable implements Queryable {
@@ -11,18 +11,6 @@ export class MemoryQueryable implements Queryable {
   constructor(store: Store, functions: FunctionTable = new FunctionTable([])) {
     this.store = store;
     this.#functions = functions;
-  }
-
-  readsAt(snapshot: Snapshot): InputReads {
-    if (!snapshot.isOf(this.store))
-      throw new Error("the snapshot is of another store than the one this queryable reads");
-    const reads = this.readsOf(snapshot);
-    return {
-      bind: (query) => {
-        requireInputFitting(query, roots);
-        return reads.bind(query);
-      },
-    };
   }
 
   readsOf(input: Closed<Collection<Blob>>): InputReads {

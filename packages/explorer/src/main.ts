@@ -12,10 +12,9 @@ if (database === undefined || pages === undefined || rest.length > 0) {
   console.error("Usage: main.ts <database> <folder of the pages> [port]");
   process.exitCode = 1;
 } else {
-  // must: the tables that the lists read are kept from one run to the next, and say nothing of which blobs
-  // or which code filled them. Whoever runs this deletes the file of the tables while nothing has it open
-  // when another database, or an earlier copy of this one, is put at its path, and when the packages come
-  // to give other rows of the same blobs.
+  // must: the tables that the lists read are kept from one run to the next, and say nothing of which code
+  // filled them. Whoever runs this deletes the file of the tables while nothing has it open when the packages
+  // come to give other rows of the same blobs.
   const queryable = new TableQueryable(
     new RecordStore(new Store(new BlobsBackend(nodeDatabase(database)))),
     nodeDatabase(`${database}-tables`),

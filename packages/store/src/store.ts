@@ -10,9 +10,7 @@ import type { Sql, SqliteConnection } from "./sqlite.ts";
  * each object among them.
  */
 export interface Snapshot extends Closed<Collection<TaggedObject>> {
-  readonly name: Link<unknown>;
   readonly revision: number;
-  isOf(store: Store): boolean;
   readBlob(link: Link<unknown>): Promise<Blob>;
   readObject(link: Link<unknown>): Promise<TaggedObject>;
   readUnheldBlobs(root: TaggedObject): Promise<Blob[]>;
@@ -35,11 +33,17 @@ export interface Store {
   commit(batch: Batch): Promise<number>;
   snapshot(): Promise<Snapshot>;
   snapshotAt(revision: number): Promise<Snapshot>;
+  snapshotNamed(name: Link<unknown>): Promise<Snapshot | undefined>;
 }
 
 /** why: apart from `Store`, so that what only reads and writes blobs is handed no connection to run statements on. */
 export interface SqliteStore extends Store {
   readonly connection: SqliteConnection;
+  /**
+   * must: give a statement that selects each `revision` and the `name` of the collection that the store is at it,
+   * which the caller runs on `connection`.
+   */
+  readonly collections: Sql;
   /**
    * must: give a statement that selects the `link`, the `bytes` and the `revision` of each blob held at
    * `revision`, which the caller runs on `connection`.
@@ -53,21 +57,19 @@ export interface SqliteStore extends Store {
 }
 
 class StoreSnapshot implements Snapshot {
-  readonly name: Link<unknown>;
   readonly revision: number;
   readonly scope = new Scope((link) => this.get(link));
   readonly #store: Store;
   readonly #backend: BlobsBackend;
 
-  constructor(store: Store, name: Link<unknown>, revision: number, backend: BlobsBackend) {
+  constructor(store: Store, revision: number, backend: BlobsBackend) {
     this.#store = store;
-    this.name = name;
     this.revision = revision;
     this.#backend = backend;
   }
 
-  isOf(store: Store): boolean {
-    return store === this.#store;
+  readName(): Promise<Link<unknown>> {
+    return this.#backend.readNameAtRevision(this.revision);
   }
 
   async get(link: Link<unknown>): Promise<Blob | undefined> {
@@ -99,6 +101,7 @@ class StoreSnapshot implements Snapshot {
 
 export class StoreOf implements SqliteStore {
   readonly connection: SqliteConnection;
+  readonly collections: Sql;
   readonly #backend: BlobsBackend;
   readonly #scope: Scope;
 
@@ -106,6 +109,7 @@ export class StoreOf implements SqliteStore {
     this.#backend = backend;
     this.#scope = new Scope((link) => backend.get(link));
     this.connection = backend.connection;
+    this.collections = backend.collections;
   }
 
   get(link: Link<unknown>): Promise<Blob | undefined> {
@@ -142,8 +146,13 @@ export class StoreOf implements SqliteStore {
     return this.#snapshotHeldAt(revision);
   }
 
-  async #snapshotHeldAt(revision: number): Promise<Snapshot> {
-    return new StoreSnapshot(this, await this.#backend.readNameAtRevision(revision), revision, this.#backend);
+  async snapshotNamed(name: Link<unknown>): Promise<Snapshot | undefined> {
+    const revision = await this.#backend.readRevisionNamed(name);
+    return revision === undefined ? undefined : this.#snapshotHeldAt(revision);
+  }
+
+  #snapshotHeldAt(revision: number): Snapshot {
+    return new StoreSnapshot(this, revision, this.#backend);
   }
 }
 

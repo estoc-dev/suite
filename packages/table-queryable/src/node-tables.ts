@@ -35,6 +35,8 @@ export abstract class NodeTable {
   abstract sqlUpdating(statementReading: StatementReading, filledRevision: number): Iterable<Sql>;
 
   *sqlCreating(statementReading: StatementReading): Iterable<Sql> {
+    // why: a table that is there was filled of another collection, and may have rows that are not of this one.
+    yield* [this.name, this.#closureName].map((name) => sql`DROP TABLE IF EXISTS ${name}`);
     yield sql`CREATE TABLE ${this.#closureName} (link TEXT PRIMARY KEY, bytes BLOB NOT NULL) WITHOUT ROWID`;
     yield* this.sqlKeepingClosedSelection(statementReading(this.rows, 0), (rowsGiven) =>
       this.sqlCreatingTableOf(rowsGiven),
@@ -61,10 +63,6 @@ export abstract class NodeTable {
     return statement.sqlReading(sql`*`);
   }
 
-  protected get sqlDropping(): Sql[] {
-    return [this.name, this.#closureName].map((name) => sql`DROP TABLE ${name}`);
-  }
-
   protected get sqlRows(): Sql {
     return sql`SELECT * FROM ${this.name}`;
   }
@@ -87,7 +85,7 @@ export class RebuiltTable extends NodeTable {
   }
 
   sqlUpdating(statementReading: StatementReading): Iterable<Sql> {
-    return [...this.sqlDropping, ...this.sqlCreating(statementReading)];
+    return this.sqlCreating(statementReading);
   }
 }
 

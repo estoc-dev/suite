@@ -11,7 +11,7 @@ export class QueryableSnapshot {
   readonly #reads: InputReads;
 
   constructor(queryable: Queryable, snapshot: Snapshot) {
-    this.#reads = queryable.readsAt(snapshot);
+    this.#reads = queryable.readsOf(snapshot);
     this.revision = snapshot.revision;
   }
 

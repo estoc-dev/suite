@@ -1,5 +1,5 @@
 import { type Blob, DecodedObject, type Link, schemaRoot } from "@estoc/object";
-import { type Grouping, isGrouping, isRowQuery, type Query } from "@estoc/query";
+import { collectDefinitions, isGrouping, isRowQuery, type Query } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, holdsFields } from "./columns.ts";
 import { sqlBlobsOf, sqlLinksHeldIn } from "./object-functions.ts";
@@ -7,18 +7,10 @@ import type { StatementInput } from "./statement-input.ts";
 
 const [linksReached, links] = [verbatim("linksReached"), verbatim("links")];
 
-export function collectSchemas(query: Query, input: StatementInput): Blob[] {
+export function collectSchemas(query: Query): Blob[] {
   const schemas = new Map<Link<unknown>, Blob>([[schemaRoot.link, schemaRoot]]);
-  const visited = new Set<Link<unknown>>();
-  const visit = (each: Query | Grouping) => {
-    const { link } = each.node.object;
-    if (visited.has(link)) return;
-    visited.add(link);
-    const rows = !isGrouping(each) && isRowQuery(each) ? each : each.node.of === "input" ? input.rowsMade : undefined;
-    if (rows !== undefined) schemas.set(rows.rowSchema.link, rows.rowSchema);
-    if (input.membersKeptOf(each) === undefined) each.node.dependencies.forEach(visit);
-  };
-  visit(query);
+  for (const definition of collectDefinitions(query))
+    if (!isGrouping(definition) && isRowQuery(definition)) schemas.set(definition.rowSchema.link, definition.rowSchema);
   return [...schemas.values()];
 }
 
@@ -42,7 +34,7 @@ export class ClosedSelection<C extends Query = Query> {
     this.rows = rows;
     this.blobs = blobs;
     this.#heldBlobs = input.heldBlobs;
-    this.#schemas = collectSchemas(query, input);
+    this.#schemas = collectSchemas(query);
   }
 
   get #blobsLinking(): readonly Sql[] {

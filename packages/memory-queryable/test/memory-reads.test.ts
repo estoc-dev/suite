@@ -19,8 +19,6 @@ import {
 import {
   ascending,
   blobType,
-  committedRootSchema,
-  committedRoots,
   descending,
   FunctionTable,
   inputOf,
@@ -278,23 +276,19 @@ describe("the members a query gives, passed as they are to a second query", () =
   });
 
   it("give rows of each group within those of a grouping that the second query tells apart, though both group the same members", async () => {
-    type RootRows = typeof committedRoots;
-    const rootRows = [far, near].map((root) => encodeObject(committedRootSchema, { root, revision: 1 }));
-    const pairsOfEach = (one: RootRows, other: RootRows) =>
-      one
-        .groupedBy("root")
-        .rowsOfEachGroup((ofOne) =>
-          other
-            .groupedBy("root")
-            .rowsOfEachGroup((ofOther) =>
-              ofOne.rowsJoinedWhere(ofOther, (sides) => [sides.same("revision", "revision")]),
-            ),
+    const given = [cardOf({ at: 1, name: "one" }), cardOf({ at: 1, name: "other" })];
+    const pairsOfEach = (left: typeof cards, right: typeof cards) =>
+      left
+        .groupedBy("name")
+        .rowsOfEachGroup((ofLeft) =>
+          right
+            .groupedBy("name")
+            .rowsOfEachGroup((ofRight) => ofLeft.rowsJoinedWhere(ofRight, (sides) => [sides.same("at", "at")])),
         );
-    const pairs = pairsOfEach(committedRoots, inputOf(rowType(committedRootSchema)));
-    for (const first of [committedRoots, committedRoots.rowsWithin("revision", 1, 2)])
-      expect(await readInTwoSteps(rootRows, first, pairs)).toHaveLength(4);
-    const ofOneGrouping = pairsOfEach(committedRoots, committedRoots);
-    expect(await readInTwoSteps(rootRows, committedRoots, ofOneGrouping)).toHaveLength(2);
+    const pairs = pairsOfEach(cards, inputOf(rowType(card)));
+    for (const first of [cards, cards.rowsWithin("at", 1, 2)])
+      expect(await readInTwoSteps(given, first, pairs)).toHaveLength(4);
+    expect(await readInTwoSteps(given, cards, pairsOfEach(cards, cards))).toHaveLength(2);
   });
 
   it("hold, where they are rows that link to each member, the schema of the rows and the members linked to", async () => {

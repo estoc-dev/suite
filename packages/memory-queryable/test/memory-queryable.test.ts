@@ -1,19 +1,9 @@
-import { type Blob, Closure, decodeBlob, encodeObject, type Link, schemaRoot } from "@estoc/object";
-import {
-  blobType,
-  committedBlobs,
-  committedRootSchema,
-  committedRoots,
-  heldBlobs,
-  type InputReads,
-  inputOf,
-  roots,
-  rowType,
-} from "@estoc/query";
+import { type Blob, decodeBlob, encodeObject, schemaRoot, type TaggedObject } from "@estoc/object";
+import { blobType, type InputReads, inputOf, roots, rowType } from "@estoc/query";
 import { integer, link, schema } from "@estoc/schema";
 import { BlobsBackend, type SqliteStore, Store } from "@estoc/store";
 import { runOn, sql } from "@estoc/store/sqlite";
-import { assert, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { readRows } from "../../query/test/read-rows.ts";
 import { describeRowsReadOf } from "../../query/test/rows-read.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
@@ -30,174 +20,53 @@ const inner = pointerTo(plain);
 const outer = pointerTo(inner);
 const apart = encodeObject(card, { at: 2 });
 
-type RevisionEntry = readonly [link: Link<unknown>, revision: number];
-
-const sorted = (entries: Iterable<RevisionEntry>) => [...entries].toSorted(([one], [other]) => (one < other ? -1 : 1));
-
-const sortedLinksOf = (blobs: Iterable<Blob>) => Array.from(blobs, ({ link }) => link).toSorted();
-
-async function storeGiven(...batches: readonly (readonly (typeof outer | typeof apart)[])[]): Promise<SqliteStore> {
+async function storeGiven(...given: readonly TaggedObject[]): Promise<SqliteStore> {
   const store = new Store(new BlobsBackend(memoryDatabase()));
-  for (const batch of batches) await store.commit({ roots: batch });
+  await store.commit({ roots: given });
   return store;
 }
 
 const readsOf = async (store: SqliteStore): Promise<InputReads> =>
   new MemoryQueryable(store).readsAt(await store.snapshot());
 
-const rootsTold = async (reads: InputReads) =>
-  sorted((await readRows(reads, committedRoots)).map(({ data }): RevisionEntry => [data.root.link, data.revision]));
-
-const blobsTold = async (reads: InputReads) =>
-  sorted((await readRows(reads, committedBlobs)).map(({ data }): RevisionEntry => [data.blob.link, data.revision]));
-
 describe("the roots of a snapshot, read as the input of a query", () => {
-  const given = () => storeGiven([outer], [inner], [apart]);
-
-  it("are a row of Committed Root for each root beside the revision that made it one, which reaches the closure of its root", async () => {
-    const rows = await readRows(await readsOf(await given()), committedRoots);
-    expect(sorted(rows.map(({ data }): RevisionEntry => [data.root.link, data.revision]))).toEqual(
-      sorted([
-        [outer.link, 1],
-        [inner.link, 2],
-        [apart.link, 3],
-      ]),
-    );
-    const rowOfOuter = rows.find(({ data }) => data.root.link === outer.link);
-    assert.exists(rowOfOuter);
-    const closure = await Closure.readFrom(rowOfOuter);
-    expect(sortedLinksOf(closure.blobs.values())).toEqual(
-      sortedLinksOf([rowOfOuter, committedRootSchema, schemaRoot, outer, inner, plain, pointer]),
-    );
-  });
-
-  it("hold as their blobs the rows, the closure of the schema of the rows and each blob that the snapshot holds", async () => {
-    const reads = await readsOf(await given());
-    const blobs = await reads.bind(committedRoots).readBlobs();
-    expect(sortedLinksOf(blobs)).toEqual(
-      sortedLinksOf([
-        ...(await readRows(reads, committedRoots)),
-        ...[committedRootSchema, schemaRoot, outer, inner, plain, pointer, apart, card],
-      ]),
-    );
-  });
-
-  it("give for a link each row and the schema of the rows, where the store holds neither", async () => {
-    const store = await given();
-    const snapshot = await store.snapshot();
-    const reads = new MemoryQueryable(store).readsAt(snapshot);
-    for (const { link } of [...(await readRows(reads, committedRoots)), committedRootSchema]) {
-      expect(await reads.bind(committedRoots).get(link)).toBeDefined();
-      expect(await snapshot.get(link)).toBeUndefined();
-    }
-  });
-
   it.for([
-    ["a root", outer, outer],
-    ["a plain blob in the closure of a root", outer, plain],
-    ["the schema of schemas, which the schema of the rows links to as well", outer, schemaRoot],
-    ["the schema of the rows, which a root links to", pointerTo(committedRootSchema), committedRootSchema],
-  ] as const)("are read of no store that has lost %s", async ([, root, lost]) => {
-    const store = await storeGiven([root]);
+    ["a root", outer],
+    ["a plain blob in the closure of a root", plain],
+    ["the schema of schemas", schemaRoot],
+  ] as const)("are read of no store that has lost %s", async ([, lost]) => {
+    const store = await storeGiven(outer);
     runOn(store.connection, sql`DELETE FROM blobs WHERE link = ${lost.link}`);
-    await expect((await readsOf(store)).bind(committedRoots).readRoots()).rejects.toMatchObject({
+    await expect((await readsOf(store)).bind(roots).readRoots()).rejects.toMatchObject({
       name: "AbsentBlob",
       link: lost.link,
     });
   });
-
-  it("link to the roots that the queryable gives", async () => {
-    const reads = await readsOf(await given());
-    expect(sortedLinksOf(await readRows(reads, roots.rowsOf(pointer)))).toEqual(sortedLinksOf([outer, inner]));
-    expect(await reads.bind(roots).readRootCount()).toBe(3);
-  });
-
-  it("are one row at the first revision, and reach what the first root reaches alone", async () => {
-    const store = await given();
-    const reads = new MemoryQueryable(store).readsAt(await store.snapshotAt(1));
-    expect(await rootsTold(reads)).toEqual([[outer.link, 1]]);
-    expect(await reads.bind(heldBlobs).readRootCount()).toBe(
-      sortedLinksOf([outer, inner, plain, pointer, schemaRoot]).length,
-    );
-  });
-
-  it("reach each blob since the least revision of the roots that reach it, though one of them is a root since later", async () => {
-    const reads = await readsOf(await given());
-    expect(await blobsTold(reads)).toEqual(
-      sorted([
-        [outer.link, 1],
-        [inner.link, 1],
-        [plain.link, 1],
-        [pointer.link, 1],
-        [schemaRoot.link, 1],
-        [apart.link, 3],
-        [card.link, 3],
-      ]),
-    );
-    expect(new Map(await rootsTold(reads)).get(inner.link)).toBe(2);
-  });
-});
-
-describe("two stores given the same roots, one after the other and the other way round", () => {
-  const sides = async () =>
-    [await readsOf(await storeGiven([outer], [inner])), await readsOf(await storeGiven([inner], [outer]))] as const;
-
-  it("give the same of what is read of their roots", async () => {
-    const [one, other] = await sides();
-    const linksReadOf = async (reads: InputReads) => [
-      sortedLinksOf(await readRows(reads, roots.rowsOf(pointer))),
-      sortedLinksOf(await readRows(reads, heldBlobs.rowsOf(pointer))),
-      sortedLinksOf(await readRows(reads, heldBlobs.blobRows())),
-      await reads.bind(heldBlobs).readRootCount(),
-    ];
-    expect(await linksReadOf(one)).toEqual(await linksReadOf(other));
-  });
-
-  it("give other rows of the roots committed, and of the blobs beside the revision that first reached them", async () => {
-    const [one, other] = await sides();
-    expect(new Map(await rootsTold(one))).toEqual(
-      new Map([
-        [outer.link, 1],
-        [inner.link, 2],
-      ]),
-    );
-    expect(new Map(await rootsTold(other))).toEqual(
-      new Map([
-        [inner.link, 1],
-        [outer.link, 2],
-      ]),
-    );
-    expect(new Map(await blobsTold(one)).get(outer.link)).toBe(1);
-    expect(new Map(await blobsTold(other)).get(outer.link)).toBe(2);
-    expect(new Map(await blobsTold(one)).get(inner.link)).toBe(1);
-    expect(new Map(await blobsTold(other)).get(inner.link)).toBe(1);
-  });
 });
 
 describe("a query that reads its input as more than the roots of a snapshot are told to be", () => {
-  const rootsOfCards = inputOf(rowType(committedRootSchema, (links) => [links.typeForField("root", rowType(card))]));
+  const cardsGiven = inputOf(rowType(card));
   const refusal = "a query is given an input of members that are not of a type it reads its input as";
 
   it("is refused, whether the snapshot holds a root or none", async () => {
-    for (const store of [await storeGiven(), await storeGiven([apart]), await storeGiven([outer])]) {
+    for (const store of [await storeGiven(), await storeGiven(apart), await storeGiven(outer)]) {
       const reads = await readsOf(store);
-      expect(() => reads.bind(rootsOfCards)).toThrow(refusal);
-      expect(() => reads.bind(rootsOfCards.collectionLinkedAt("root", rowType(card)))).toThrow(refusal);
-      expect(() => reads.bind(inputOf(blobType).union(rootsOfCards))).toThrow(refusal);
+      expect(() => reads.bind(cardsGiven)).toThrow(refusal);
+      expect(() => reads.bind(cardsGiven.linkRows())).toThrow(refusal);
+      expect(() => reads.bind(inputOf(blobType).union(cardsGiven))).toThrow(refusal);
     }
   });
 
   it("is read of what another query gives of that snapshot, where those members are of that type", async () => {
-    const reads = await readsOf(await storeGiven([apart], [outer]));
+    const reads = await readsOf(await storeGiven(apart, outer));
     const readsOfCards = new MemoryReads(reads.bind(roots.rowsOf(card)));
-    expect(sortedLinksOf(await readRows(readsOfCards, inputOf(rowType(card))))).toEqual([apart.link]);
-    expect(await reads.bind(inputOf(rowType(committedRootSchema))).readRootCount()).toBe(2);
+    expect((await readRows(readsOfCards, cardsGiven)).map((row) => row.link)).toEqual([apart.link]);
   });
 });
 
 describe("a queryable in memory", () => {
   it("reads no snapshot of another store than its own", async () => {
-    const [store, another] = [await storeGiven([outer]), await storeGiven([outer])];
+    const [store, another] = [await storeGiven(outer), await storeGiven(outer)];
     const snapshotOfAnother = await another.snapshot();
     expect(() => new MemoryQueryable(store).readsAt(snapshotOfAnother)).toThrow(
       "the snapshot is of another store than the one this queryable reads",

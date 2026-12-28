@@ -17,8 +17,6 @@ import { readLinkedSchema } from "./read-query.ts";
 /**
  * - why: an object of its own that links to nothing of the collection it is run on, so one function is told
  *   once and run on any collection whose members it takes.
- * - must: `membersOf` refuses a collection of members that the function does not take, as what is read of a store
- *   is of no type that tells.
  * - must: a function writes its object of all that settles what `membersGivenOf` gives, as a queryable keeps what
  *   it gives of a member by the link of that object.
  */

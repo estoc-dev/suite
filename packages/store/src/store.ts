@@ -1,6 +1,6 @@
 import { type Blob, type Link, readBlob, readObject, Scope, type TaggedObject } from "@estoc/object";
 import { type Batch, readUnheldBlobs } from "./batch.ts";
-import type { BlobsBackend, CommittedRoot } from "./blobs-backend.ts";
+import type { BlobsBackend } from "./blobs-backend.ts";
 import type { Sql, SqliteConnection } from "./sqlite.ts";
 
 /**
@@ -16,7 +16,7 @@ export interface Snapshot {
   readBlob(link: Link<unknown>): Promise<Blob>;
   readObject(link: Link<unknown>): Promise<TaggedObject>;
   readUnheldBlobs(root: TaggedObject): Promise<Blob[]>;
-  readRoots(): Promise<CommittedRoot[]>;
+  readRoots(): Promise<Link<unknown>[]>;
 }
 
 /**
@@ -85,7 +85,7 @@ class StoreSnapshot implements Snapshot {
     return readUnheldBlobs([root], (link) => this.#backend.hasAtRevision(this.revision, link));
   }
 
-  readRoots(): Promise<CommittedRoot[]> {
+  readRoots(): Promise<Link<unknown>[]> {
     return this.#backend.readRootsAtRevision(this.revision);
   }
 }

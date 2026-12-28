@@ -6,7 +6,6 @@ import { ClosedSelection } from "./closed-selection.ts";
 import { columnOf } from "./columns.ts";
 import { tableUnder } from "./filled-tables.ts";
 import { columnsPutTogetherBy } from "./groups.ts";
-import { queryKeptByStore } from "./kept-by-store.ts";
 import { isGroupAmong } from "./query-node.ts";
 import type { RowsNarrowed, Statement } from "./statement.ts";
 import type { StoreRevisions } from "./store-revisions.ts";
@@ -70,10 +69,7 @@ export abstract class NodeTable {
     return sql`SELECT * FROM ${this.name}`;
   }
 
-  /**
-   * why: the table does not keep the revision that each row is given at, so it gives the rows of every revision up
-   * to the one it is filled to, or none.
-   */
+  /** why: the table keeps no row history, so it can answer only for the full snapshot it was last filled from. */
   closedSelectionIn(revisions: StoreRevisions, filledRevision: number): ClosedSelection | undefined {
     return revisions.after === 0 && revisions.upTo === filledRevision
       ? new ClosedSelection(this.rows, revisions, this.sqlRows, [sql`SELECT link, bytes FROM ${this.#closureName}`])
@@ -176,7 +172,6 @@ class RegroupedTable extends NodeTable {
  */
 function isEachRowGivenOfOneBlobOrRoot(dependency: Query | Grouping): boolean {
   if (isGrouping(dependency)) return false;
-  if (queryKeptByStore(dependency) !== undefined) return true;
   const { node } = dependency;
   switch (node.of) {
     case "input":
@@ -211,7 +206,6 @@ export const growingTableOf = (rows: Query): NodeTable | undefined =>
 function isReadOfGroupAlone(dependency: Query | Grouping, grouping: Grouping): boolean {
   const { node } = dependency;
   if (node.of === "rowsOfGroup" && isGroupAmong([grouping], node.grouping)) return true;
-  if (queryKeptByStore(dependency) !== undefined) return false;
   const { dependencies } = node;
   return dependencies.length > 0 && dependencies.every((each) => isReadOfGroupAlone(each, grouping));
 }

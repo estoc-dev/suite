@@ -39,8 +39,6 @@ import { assert, describe, expect, expectTypeOf, it } from "vitest";
 import {
   ascending,
   blobType,
-  committedBlobs,
-  committedRoots,
   descending,
   fieldOf,
   type Grouping,
@@ -1394,8 +1392,7 @@ describe("rows declared", () => {
     });
     return [
       heldBlobs,
-      committedBlobs,
-      committedRoots,
+      roots,
       heldBlobs.rowsOf(parcel),
       heldBlobs.rowsOfFunction(destinationOfObject),
       heldBlobs.objects(),
@@ -1434,7 +1431,7 @@ describe("rows declared", () => {
 
   it("have no dependencies where they are the input, and depend on the linking rows when read at links", () => {
     const links = parcels.blobsLinkedAt("to");
-    expect(committedRoots.node.dependencies).toEqual([]);
+    expect(roots.node.dependencies).toEqual([]);
     expect(heldBlobs.node.dependencies).toEqual([roots]);
     expect(links.rowsOf(parcel).node.dependencies).toEqual([links]);
     expect(links.rowsOfFunction(destinationOfObject).node.dependencies).toEqual([links]);
@@ -1542,7 +1539,7 @@ describe("rows declared", () => {
     expect(group.node).not.toBe(groupAgain?.node);
     expect(once.map(linkTo)).toEqual(again.map(linkTo));
     expect(new Set(once.map(({ node }) => node.of)).size).toBe(21);
-    expect(new Set(once.map(({ node }) => node.object.link)).size).toBe(24);
+    expect(new Set(once.map(({ node }) => node.object.link)).size).toBe(23);
     expect(linkTo(parcels.rowsWhere("weight", 3))).not.toEqual(linkTo(light));
     expect(linkTo(receipts.rowsWhere("at", 2))).not.toEqual(linkTo(parcels.rowsWhere("at", 2)));
   });

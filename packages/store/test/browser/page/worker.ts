@@ -3,6 +3,7 @@ import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "../../../src/index.ts";
 import {
   attachDerivedDatabase,
+  readLink,
   readText,
   runInTransactionOn,
   runOn,
@@ -72,8 +73,13 @@ async function putAndReadTexts({ blobs }: OpenBackend, texts: readonly string[])
   const store = new Store(blobs);
   for (const text of texts) await store.commit({ roots: [encodeObject(note, { text })] });
   const snapshot = await store.snapshot();
-  const roots = (await snapshot.readRoots()).toSorted((one, other) => one.revision - other.revision);
-  return Promise.all(roots.map(async ({ link }) => new DataObject(await snapshot.readObject(link), note).data.text));
+  const roots = runOn(
+    store.connection,
+    sql`SELECT link FROM (${store.rootsAtRevision(snapshot.revision)}) ORDER BY revision`,
+  );
+  return Promise.all(
+    roots.map(async ({ link }) => new DataObject(await snapshot.readObject(readLink(link)), note).data.text),
+  );
 }
 
 async function putAndReadHeldTexts({ medium, directory, fileNamePrefix, texts }: Put): Promise<string[]> {

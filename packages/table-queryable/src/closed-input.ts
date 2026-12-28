@@ -3,7 +3,7 @@ import { type Blob, DecodedObject, type Link, Scope } from "@estoc/object";
 import { type InputRead, type Query, readInputsOf } from "@estoc/query";
 import { quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, rowSchemaOf } from "./columns.ts";
-import { columnsOf, type MembersGivenTable, valuesOf } from "./filled-tables.ts";
+import { columnsOf, type FilledTable, valuesOf } from "./filled-tables.ts";
 import type { StatementInput } from "./statement-input.ts";
 
 const [heldBlobsName, linksOfHeldName] = [verbatim("temp._heldBlobs"), verbatim("temp._linksOfHeld")];
@@ -11,13 +11,12 @@ const [heldBlobsName, linksOfHeldName] = [verbatim("temp._heldBlobs"), verbatim(
 const nameOfInput = ({ node }: Query): Sql => sql`temp.${quoted(`_input ${node.object.link}`)}`;
 
 interface TableOfMembersKept {
-  readonly table: MembersGivenTable;
+  readonly table: FilledTable;
   readonly sqlKeepingMembers: readonly Sql[];
 }
 
 /** must: create the tables before a statement of the query read is run, and drop them in the same transaction. */
 export class ClosedInput implements StatementInput {
-  readonly rowsMade = undefined;
   readonly heldBlobs = sql`SELECT link FROM ${heldBlobsName}`;
   /** why: the blobs read, and not the collection that they were read of, which may read them all again for each link. */
   readonly scope = new Scope(async (link) => this.#blobs.get(link));
@@ -42,7 +41,7 @@ export class ClosedInput implements StatementInput {
     return linksOfHeldName;
   }
 
-  membersKeptOf(): undefined {
+  sqlMembersKeptOf(): undefined {
     return undefined;
   }
 
@@ -58,7 +57,7 @@ export class ClosedInput implements StatementInput {
     return sql`temp.${quoted(`_given ${definition}`)}`;
   }
 
-  keepMembersGiven(table: MembersGivenTable, sqlKeepingMembers: readonly Sql[]): void {
+  keepMembersGiven(table: FilledTable, sqlKeepingMembers: readonly Sql[]): void {
     const kept = this.#tablesOfMembersKept.get(table.definition)?.sqlKeepingMembers ?? [];
     this.#tablesOfMembersKept.set(table.definition, { table, sqlKeepingMembers: [...kept, ...sqlKeepingMembers] });
   }

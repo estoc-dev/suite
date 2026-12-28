@@ -2,7 +2,7 @@ import type { Link } from "@estoc/object";
 import type { MembersOf, Query, QueryNode } from "@estoc/query";
 import { joined, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, columnsLinkedAt, fieldNamesOfMembers } from "./columns.ts";
-import { type MembersGivenTable, tableOfFunction, tableOfMembersGiven } from "./filled-tables.ts";
+import { type FilledTable, tableOfFunction, tableOfMembersGiven } from "./filled-tables.ts";
 import { tellMembersGiven } from "./members-given.ts";
 import type { Statement } from "./statement.ts";
 
@@ -20,12 +20,7 @@ function sqlRowsBesideLinks(collection: Query, statement: Statement): Sql {
   return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameRows(collection)} linking`;
 }
 
-function sqlMembersGivenAmong(
-  collection: Query,
-  table: MembersGivenTable,
-  membersGiven: Query,
-  statement: Statement,
-): Sql {
+function sqlMembersGivenAmong(collection: Query, table: FilledTable, membersGiven: Query, statement: Statement): Sql {
   const columns = [
     sql`given.${columnOf()}`,
     ...fieldNamesOfMembers(membersGiven).map((fieldName) => sql`given.${columnOf(fieldName)}`),

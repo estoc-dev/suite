@@ -1,7 +1,7 @@
 import type { Closed, Collection } from "@estoc/collection";
 import { MemoryQueryable } from "@estoc/memory-queryable";
 import { Closure, type DataObject, type Link, type SchemaObject } from "@estoc/object";
-import { committedRoots, isRowQuery, type Query, type RowQuery } from "@estoc/query";
+import { isRowQuery, type Query, type RowQuery, roots } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
@@ -118,7 +118,7 @@ describe("the rows that tables give of queries made at random of a closed collec
     expect(queriesRead).toBeGreaterThan(seedCount / 4);
   }, 120_000);
 
-  it("are those read of a snapshot, where the collection is of the rows of its roots", async () => {
+  it("are those read of a snapshot, where the collection is of its roots", async () => {
     let queriesRead = 0;
     for (let seed = 0; seed < seedCount; seed += 1) {
       const random = randomOf(seed);
@@ -129,7 +129,7 @@ describe("the rows that tables give of queries made at random of a closed collec
       const reads = queryable.readsAt(await store.snapshot());
       if (!isReadOfTables(rows) || (await reads.bind(rows).readRootCount()) > mostRowsRead) continue;
       queriesRead += 1;
-      const readOfRoots = queryable.readsOf(reads.bind(committedRoots)).bind(rows);
+      const readOfRoots = queryable.readsOf(reads.bind(roots)).bind(rows);
       expect(await readResultLinks(readOfRoots), `of seed ${seed}`).toEqual(await readResultLinks(reads.bind(rows)));
     }
     expect(queriesRead).toBeGreaterThan(seedCount / 2);

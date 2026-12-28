@@ -9,37 +9,17 @@ import {
   type SchemaObject,
   TaggedObject,
 } from "@estoc/object";
-import {
-  committedBlobOf,
-  committedBlobSchema,
-  committedBlobs,
-  type MemberFunction,
-  type NamedFunction,
-  type Query,
-} from "@estoc/query";
+import type { MemberFunction, NamedFunction, Query } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, fieldNamesOf, rowSchemaOf } from "./columns.ts";
 import { fieldValueOf } from "./field-value.ts";
 
-export interface PutBlob {
-  readonly blob: Blob;
-  readonly revision: number;
-}
-
 export interface FilledTable {
   readonly definition: Link<unknown>;
   readonly name: Sql;
   readonly sqlMaking: Sql;
-  sqlKeepingRowsOf(blob: PutBlob): Promise<Sql[]>;
-}
-
-/**
- * why: what is given of a member is kept by the link of the member, so the table takes what is given of a member
- * that the store does not hold as it does that of a blob held.
- */
-export interface MembersGivenTable extends FilledTable {
-  sqlKeepingMembersGivenOf(member: Blob): Promise<Sql[]>;
+  sqlKeepingRowsOf(blob: Blob): Promise<Sql[]>;
 }
 
 export const tableUnder = (definition: Link<unknown>): Sql => sql`tables.${quoted(definition)}`;
@@ -66,28 +46,6 @@ export function valuesOf(rowSchema: SchemaObject | undefined, member: Blob): Sql
   );
 }
 
-const committedBlobsDefinition = committedBlobs.node.object.link;
-
-const committedBlobsName = tableUnder(committedBlobsDefinition);
-
-export const committedBlobsTable: FilledTable = {
-  definition: committedBlobsDefinition,
-  name: committedBlobsName,
-  sqlMaking: sql`
-    CREATE TABLE IF NOT EXISTS ${committedBlobsName} (
-      ${columnOf()} TEXT PRIMARY KEY
-      ${columnsOf(committedBlobSchema)}
-    ) WITHOUT ROWID`,
-  async sqlKeepingRowsOf({ blob, revision }) {
-    const row = await committedBlobOf(blob, revision);
-    return [
-      sql`
-        INSERT OR IGNORE INTO ${committedBlobsName} (${columnOf()} ${columnsOf(committedBlobSchema)})
-        VALUES (${row.link} ${valuesOf(committedBlobSchema, row)})`,
-    ];
-  },
-};
-
 type MembersGivenOfBlob = (blob: Blob) => Promise<readonly TaggedObject[]>;
 
 type NamingTable = (definition: Link<unknown>) => Sql;
@@ -97,14 +55,8 @@ function tableOfMembersGivenOfEachBlob(
   nameTable: NamingTable,
   rowSchema: SchemaObject | undefined,
   membersGivenOf: MembersGivenOfBlob,
-): MembersGivenTable {
+): FilledTable {
   const name = nameTable(definition);
-  const sqlKeepingMembersGivenOf = async (member: Blob): Promise<Sql[]> =>
-    (await membersGivenOf(member)).map(
-      (given) => sql`
-        INSERT OR IGNORE INTO ${name} (input, ${columnOf()} ${columnsOf(rowSchema)})
-        VALUES (${member.link}, ${given.link} ${valuesOf(rowSchema, given)})`,
-    );
   return {
     definition,
     name,
@@ -120,8 +72,13 @@ function tableOfMembersGivenOfEachBlob(
         ${columnsOf(rowSchema)},
         PRIMARY KEY (input, ${columnOf()})
       ) WITHOUT ROWID`,
-    sqlKeepingRowsOf: ({ blob }) => sqlKeepingMembersGivenOf(blob),
-    sqlKeepingMembersGivenOf,
+    async sqlKeepingRowsOf(blob) {
+      return (await membersGivenOf(blob)).map(
+        (given) => sql`
+          INSERT OR IGNORE INTO ${name} (input, ${columnOf()} ${columnsOf(rowSchema)})
+          VALUES (${blob.link}, ${given.link} ${valuesOf(rowSchema, given)})`,
+      );
+    },
   };
 }
 
@@ -129,14 +86,14 @@ export const tableOfMembersGiven = (
   memberFunction: MemberFunction,
   membersGiven: Query,
   nameTable: NamingTable,
-): MembersGivenTable =>
+): FilledTable =>
   tableOfMembersGivenOfEachBlob(memberFunction.object.link, nameTable, rowSchemaOf(membersGiven), (blob) =>
     memberFunction.membersGivenOf(blob),
   );
 
 const rowsOfFunctionSchema = schema("Rows Of Function", { name: string(), rows: link<SchemaObject>() });
 
-export function tableOfFunction(namedFunction: NamedFunction<SchemaObject>, nameTable: NamingTable): MembersGivenTable {
+export function tableOfFunction(namedFunction: NamedFunction<SchemaObject>, nameTable: NamingTable): FilledTable {
   const definition = encodeObject(rowsOfFunctionSchema, {
     name: namedFunction.name,
     rows: namedFunction.rows,
@@ -159,7 +116,7 @@ export const linksOfObjectsTable: FilledTable = {
       link TEXT NOT NULL,
       PRIMARY KEY (object, link)
     ) WITHOUT ROWID`,
-  async sqlKeepingRowsOf({ blob }) {
+  async sqlKeepingRowsOf(blob) {
     const links = blob instanceof DecodedObject ? blob.links : [];
     return links.map((heldLink) => sql`INSERT OR IGNORE INTO ${linksOfObjectsName} VALUES (${blob.link}, ${heldLink})`);
   },

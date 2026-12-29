@@ -44,7 +44,6 @@ import {
   snapshotCall,
   sourcesCall,
 } from "./calls.ts";
-import { GrowthWaits } from "./growth-waits.ts";
 import { indexRangeIn, type List } from "./list.ts";
 import { heldLinks } from "./store-lists.ts";
 import type { Trigger } from "./trigger.ts";
@@ -105,7 +104,6 @@ function tellRevision(growthCaller: Caller, revision: number): void {
  */
 export class Runtime {
   readonly #answers: readonly Answer[];
-  readonly #growthReceivers = new Set<(revision: number) => void>();
   readonly #store: Store;
   readonly #storeBlobs: SharedBlobs;
   readonly #tasks: Tasks;
@@ -115,8 +113,6 @@ export class Runtime {
    * - must: `queryable` was made with a table of the functions of `app`.
    * - must: each root of the store of `queryable`, those from before included, is one that `app` is to take for a
    *   statement recorded here, since its lists and actions do so and nothing checks whose it is.
-   * - must: what is written to its store and is to be told to pages and triggers is written by the actions of
-   *   this runtime, since a batch that is put another way is told to none of them.
    */
   constructor(queryable: Queryable, { lists, actions, triggers }: App) {
     const { store } = queryable;
@@ -139,11 +135,7 @@ export class Runtime {
       isKnownToHold: async (link) => (await store.get(link)) !== undefined,
     };
     const snapshotAt = async (revision: number) => new QueryableSnapshot(queryable, await store.snapshotAt(revision));
-    // why: told as each batch is put and not as an action answers, since an action that fails may
-    // have written before it did.
-    const tasks = new Tasks(queryable, Date.now, (revision) => {
-      for (const tell of this.#growthReceivers) tell(revision);
-    });
+    const tasks = new Tasks(queryable, Date.now);
     this.#tasks = tasks;
     this.#answers = [
       answerTo(blobsCall, async ({ data: { digests } }) => {
@@ -213,67 +205,46 @@ export class Runtime {
    */
   async tellOfGrowth(channel: Channel): Promise<void> {
     const growthCaller = new Caller(channel);
-    const tell = (revision: number) => tellRevision(growthCaller, revision);
-    this.#growthReceivers.add(tell);
+    const channelEnd = new AbortController();
+    void growthCaller.isToldOfClose.then(() => channelEnd.abort());
     try {
-      tell((await this.#store.snapshot()).revision);
+      let head = await this.#store.snapshot();
+      for (;;) {
+        tellRevision(growthCaller, head.revision);
+        head = await this.#store.readHeadOtherThan(await head.readName(), channelEnd.signal);
+      }
     } catch {
-      // why: a page whose channel is open takes it that it was told what the store held as it joined,
-      // so the channel to one that cannot be told closes.
-      channel.close();
+      // why: a page whose channel is open takes it that it is told what the store holds, so the channel to
+      // one that cannot be told closes.
+      if (!channelEnd.signal.aborted) channel.close();
     }
     await growthCaller.isToldOfClose;
-    this.#growthReceivers.delete(tell);
   }
 
-  /**
-   * - why: a page is told the revision as it joins and the triggers are told none as they start, since each batch
-   *   that an action of this runtime puts after this began is told, so a trigger that asks past the revision of a
-   *   reading it took of its host misses none of those.
-   * - why: the triggers are told until the last of them ends or `signal` aborts, and not until this is done,
-   *   since this is done at the first of them to fail, and the others run on.
-   */
   async runTriggers(signal: AbortSignal): Promise<void> {
-    const growthWaits = new GrowthWaits();
-    const stopError = new Error("the triggers were stopped");
-    const tell = (revision: number) => growthWaits.tell(revision);
-    const stopTelling = () => {
-      signal.removeEventListener("abort", stopTelling);
-      this.#growthReceivers.delete(tell);
-      growthWaits.end(stopError);
-    };
-    this.#growthReceivers.add(tell);
-    if (signal.aborted) stopTelling();
-    else signal.addEventListener("abort", stopTelling);
-    // why: the host refuses and not the waits alone, since the waits give a revision that the store had grown to
-    // though they have ended, and a trigger that was given it after `signal` aborted would have an action begun.
-    const refuseOnceAborted = () => {
-      if (signal.aborted) throw stopError;
-    };
     // why: async, so a trigger that throws before it returns a promise fails its own run and the ones listed
     // after it are started.
     const runs = this.#triggers.map(async (trigger) => {
       await trigger.run(
         {
           reading: async () => {
-            refuseOnceAborted();
+            signal.throwIfAborted();
             return this.#tasks.reading();
           },
           revisionPast: async (revision) => {
-            refuseOnceAborted();
-            return growthWaits.revisionPast(revision);
+            signal.throwIfAborted();
+            let head = await this.#store.snapshot();
+            while (head.revision <= revision) head = await this.#store.readHeadOtherThan(await head.readName(), signal);
+            return head.revision;
           },
           perform: async (request) => {
-            refuseOnceAborted();
+            signal.throwIfAborted();
             await trigger.action.perform(this.#tasks, encodeObject(trigger.action.requestSchema, request));
           },
         },
         signal,
       );
     });
-    const tellingEnd = Promise.allSettled(runs).then(stopTelling);
     await Promise.all(runs);
-    // why: each of them has ended where none failed, so this is not done while the run is still told.
-    await tellingEnd;
   }
 }

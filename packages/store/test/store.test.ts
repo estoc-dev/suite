@@ -1,3 +1,5 @@
+import { getEventListeners } from "node:events";
+import { setImmediate } from "node:timers/promises";
 import { computeCollectionName, readClosedCollection } from "@estoc/collection";
 import {
   AbsentBlob,
@@ -321,6 +323,68 @@ describe("the name of a snapshot", () => {
     const revisions = await Promise.all([first, second, third].map((root) => store.commit({ roots: [root] })));
     expect(revisions.toSorted()).toEqual([1, 2, 3]);
     expect(await (await store.snapshot()).readName()).toBe(nameOf(first, second, third));
+  });
+});
+
+describe("a store asked for a head other than the one named", () => {
+  const [first, second] = [object({ text: "first" }), object({ text: "second" })];
+  const unabortedSignal = () => new AbortController().signal;
+
+  it("gives its head at once for the name of a collection that it was at before, and for one that it was not at", async () => {
+    const store = newStore();
+    await store.commit({ roots: [first] });
+    await store.commit({ roots: [second] });
+    for (const name of [nameOf(), nameOf(first), nameOf(second)])
+      expect(await (await store.readHeadOtherThan(name, unabortedSignal())).readName()).toBe(nameOf(first, second));
+  });
+
+  it("gives its head for the name of that head once a batch adds a root, and not as one that adds none is committed", async () => {
+    const store = newStore();
+    await store.commit({ roots: [first] });
+    let isGiven = false;
+    const head = store.readHeadOtherThan(nameOf(first), unabortedSignal()).then((snapshot) => {
+      isGiven = true;
+      return snapshot;
+    });
+
+    await store.commit({ roots: [first] });
+    await store.commit({ roots: [] });
+    await setImmediate();
+    expect(isGiven).toBe(false);
+    await store.commit({ roots: [second] });
+    expect(await (await head).readName()).toBe(nameOf(first, second));
+  });
+
+  it("gives each of several that wait the head once a batch adds a root", async () => {
+    const store = newStore();
+    const heads = [unabortedSignal(), unabortedSignal()].map((signal) => store.readHeadOtherThan(nameOf(), signal));
+    await store.commit({ roots: [first] });
+    for (const head of heads) expect(await (await head).readName()).toBe(nameOf(first));
+  });
+
+  it("is refused with the reason of its signal once that aborts, and for the name of its head where that had aborted", async () => {
+    const store = newStore();
+    const controller = new AbortController();
+    const head = store.readHeadOtherThan(nameOf(), controller.signal);
+    await setImmediate();
+    controller.abort();
+    await expect(head).rejects.toBe(controller.signal.reason);
+    await expect(store.readHeadOtherThan(nameOf(), controller.signal)).rejects.toBe(controller.signal.reason);
+  });
+
+  it("leaves nothing listening to its signal once it gave a head or was refused", async () => {
+    const store = newStore();
+    const controller = new AbortController();
+    const head = store.readHeadOtherThan(nameOf(), controller.signal);
+    await store.commit({ roots: [first] });
+    await head;
+    expect(getEventListeners(controller.signal, "abort")).toEqual([]);
+
+    const refusedHead = store.readHeadOtherThan(nameOf(first), controller.signal);
+    await setImmediate();
+    controller.abort();
+    await expect(refusedHead).rejects.toBe(controller.signal.reason);
+    expect(getEventListeners(controller.signal, "abort")).toEqual([]);
   });
 });
 

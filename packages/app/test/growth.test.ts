@@ -137,6 +137,15 @@ describe("a runtime", () => {
     expect((await client.readBlob(lateNote.link)).bytes).toEqual(lateNote.bytes);
   });
 
+  it("tells a page the revision of the store once a batch is committed to the store and not by an action", async () => {
+    const queryable = await queryableOfNote();
+    const { client, growth } = pageOf(new Runtime(queryable, appListing()));
+    const readRevision = await growth.revisionPast(0);
+    await queryable.store.commit({ roots: [lateNote] });
+    expect(await growth.revisionPast(readRevision)).toBe(readRevision + 1);
+    expect((await client.readBlob(lateNote.link)).bytes).toEqual(lateNote.bytes);
+  });
+
   it("tells a page as it joins and as an action writes, and not as one that wrote nothing answers", async () => {
     const actions = [listedAction(tellTime.boundTo({ clock: () => 9_000 })), listedAction(annotate)];
     const runtime = new Runtime(await queryableOfNote(), appListing([], actions));

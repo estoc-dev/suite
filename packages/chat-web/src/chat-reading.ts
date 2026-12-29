@@ -2,13 +2,14 @@ import type { Client } from "@estoc/app";
 import type { ChatMessageData } from "@estoc/chat";
 import { chatMessagesList, contactsList, givenCardsList, writtenCardsList } from "@estoc/chat/app";
 import type { GivenCardData, RecordedContactData, WrittenCardData } from "@estoc/correspondence";
+import type { Link } from "@estoc/object";
 
 export interface WrittenCard extends WrittenCardData {
   readonly file: Uint8Array;
 }
 
 export interface ChatReading {
-  readonly revision: number;
+  readonly snapshot: Link<unknown>;
   readonly writtenCard: WrittenCard | undefined;
   readonly contacts: readonly RecordedContactData[];
   readonly givenCards: readonly GivenCardData[];
@@ -23,7 +24,7 @@ export async function readChat(source: Pick<Client, "snapshot" | "bundleFileOf">
   const messages = await snapshot.pageOf(chatMessagesList, 0);
   const [writtenCard] = writtenCards.rows;
   return {
-    revision: snapshot.revision,
+    snapshot: snapshot.name,
     writtenCard:
       writtenCard === undefined
         ? undefined

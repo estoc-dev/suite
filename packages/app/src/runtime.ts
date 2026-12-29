@@ -1,9 +1,10 @@
 import { encodeBundle } from "@estoc/bundle";
-import { type Answer, answerCalls, answerTo, Caller, type Channel, type SharedBlobs } from "@estoc/channel";
+import { type Answer, answerCalls, answerTo, type Channel, type SharedBlobs } from "@estoc/channel";
 import {
   Closure,
   type DataOf,
   type DataWithTargetsOf,
+  digestOf,
   encodeObject,
   type Link,
   type LinkValue,
@@ -22,7 +23,7 @@ import {
   QueryableSnapshot,
   type RowQuery,
 } from "@estoc/query";
-import type { Store } from "@estoc/store";
+import type { Snapshot, Store } from "@estoc/store";
 import { sendableBlobs, Tasks } from "@estoc/task";
 import type { ListedAction } from "./action.ts";
 import type { App } from "./app.ts";
@@ -32,7 +33,7 @@ import {
   actionTargetSchema,
   blobsCall,
   bundleFileCall,
-  growthCall,
+  headOtherThanCall,
   type linkPageSchema,
   listSchema,
   listsCall,
@@ -92,11 +93,7 @@ const describeAction = ({ requestSchema, resultSchema, targetSchemas }: ListedAc
     ),
   });
 
-// why: a call fails where the page refuses it or its channel closed, and neither leaves the runtime
-// anything to do.
-function tellRevision(growthCaller: Caller, revision: number): void {
-  growthCaller.call(growthCall, { revision }).catch(() => {});
-}
+const readNameDigest = async (snapshot: Snapshot) => digestOf(await snapshot.readName());
 
 /**
  * must: a page is given the whole of the store, Secrets as well, and has any of the actions of the app
@@ -134,7 +131,12 @@ export class Runtime {
       scope: new Scope((link) => store.get(link)),
       isKnownToHold: async (link) => (await store.get(link)) !== undefined,
     };
-    const snapshotAt = async (revision: number) => new QueryableSnapshot(queryable, await store.snapshotAt(revision));
+    const snapshotNamed = async (nameDigest: Uint8Array) => {
+      const name = linkOf(nameDigest);
+      const snapshot = await store.snapshotNamed(name);
+      if (snapshot === undefined) throw new Error(`the store was at no collection named ${name}`);
+      return new QueryableSnapshot(queryable, snapshot);
+    };
     const tasks = new Tasks(queryable, Date.now);
     this.#tasks = tasks;
     this.#answers = [
@@ -152,18 +154,21 @@ export class Runtime {
         return { file: encodeBundle(root.link, sendableBlobs(blobs.values())) };
       }),
       answerTo(listsCall, async () => ({ lists: lists.map((list) => describeList(list)) })),
-      answerTo(snapshotCall, async () => ({ revision: (await store.snapshot()).revision })),
-      answerTo(pageCall, async ({ data: { revision, list: name, start, limit } }) => {
+      answerTo(snapshotCall, async () => ({ name: await readNameDigest(await store.snapshot()) })),
+      answerTo(headOtherThanCall, async ({ data: { name } }, channelClose) => ({
+        name: await readNameDigest(await store.readHeadOtherThan(linkOf(name), channelClose)),
+      })),
+      answerTo(pageCall, async ({ data: { snapshot, list: name, start, limit } }) => {
         const list = listsByName.get(name);
         if (list === undefined) throw new Error(`there is no list named ${name}`);
-        const { rows, ...rest } = await list.page(await snapshotAt(revision), start, limit);
+        const { rows, ...rest } = await list.page(await snapshotNamed(snapshot), start, limit);
         return { ...rest, rows };
       }),
       answerTo(objectsCall, async (parameters) => {
-        const { revision, schema, start, limit } = parameters.data;
+        const { snapshot, schema, start, limit } = parameters.data;
         const objects = heldBlobs.rowsOf(new SchemaObject(await parameters.readLinkedObject(schema.link)));
         return linkPageOf(
-          await snapshotAt(revision),
+          await snapshotNamed(snapshot),
           objects.linkRows(),
           ascending("link"),
           ({ link }) => link,
@@ -171,13 +176,27 @@ export class Runtime {
           limit,
         );
       }),
-      answerTo(schemasCall, async ({ data: { revision, start, limit } }) => {
+      answerTo(schemasCall, async ({ data: { snapshot, start, limit } }) => {
         const rows = heldObjects.objectRows().rowsWhere("schema", schemaRoot.link);
-        return linkPageOf(await snapshotAt(revision), rows, ascending("object"), ({ object }) => object, start, limit);
+        return linkPageOf(
+          await snapshotNamed(snapshot),
+          rows,
+          ascending("object"),
+          ({ object }) => object,
+          start,
+          limit,
+        );
       }),
-      answerTo(sourcesCall, async ({ data: { revision, target, start, limit } }) => {
+      answerTo(sourcesCall, async ({ data: { snapshot, target, start, limit } }) => {
         const rows = heldLinks.rowsWhere("target", target.link);
-        return linkPageOf(await snapshotAt(revision), rows, ascending("source"), ({ source }) => source, start, limit);
+        return linkPageOf(
+          await snapshotNamed(snapshot),
+          rows,
+          ascending("source"),
+          ({ source }) => source,
+          start,
+          limit,
+        );
       }),
       answerTo(actionsCall, async () => ({
         actions: actions.map((action) => describeAction(action)),
@@ -199,28 +218,6 @@ export class Runtime {
     return answerCalls(channel, this.#answers, this.#storeBlobs);
   }
 
-  /**
-   * why: the page is told the revision as it joins as well, so that what was written before it joined
-   * and after it last read is not left untold.
-   */
-  async tellOfGrowth(channel: Channel): Promise<void> {
-    const growthCaller = new Caller(channel);
-    const channelEnd = new AbortController();
-    void growthCaller.isToldOfClose.then(() => channelEnd.abort());
-    try {
-      let head = await this.#store.snapshot();
-      for (;;) {
-        tellRevision(growthCaller, head.revision);
-        head = await this.#store.readHeadOtherThan(await head.readName(), channelEnd.signal);
-      }
-    } catch {
-      // why: a page whose channel is open takes it that it is told what the store holds, so the channel to
-      // one that cannot be told closes.
-      if (!channelEnd.signal.aborted) channel.close();
-    }
-    await growthCaller.isToldOfClose;
-  }
-
   async runTriggers(signal: AbortSignal): Promise<void> {
     // why: async, so a trigger that throws before it returns a promise fails its own run and the ones listed
     // after it are started.
@@ -231,11 +228,8 @@ export class Runtime {
             signal.throwIfAborted();
             return this.#tasks.reading();
           },
-          revisionPast: async (revision) => {
-            signal.throwIfAborted();
-            let head = await this.#store.snapshot();
-            while (head.revision <= revision) head = await this.#store.readHeadOtherThan(await head.readName(), signal);
-            return head.revision;
+          waitForHeadOtherThan: async (name) => {
+            await this.#store.readHeadOtherThan(name, signal);
           },
           perform: async (request) => {
             signal.throwIfAborted();

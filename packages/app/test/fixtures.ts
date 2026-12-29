@@ -41,6 +41,8 @@ export async function queryableOfNote(backend = new BlobsBackend(nodeMemoryDatab
   return queryable;
 }
 
+export const readHeadName = async ({ store }: Queryable): Promise<Link<unknown>> => (await store.snapshot()).readName();
+
 export function backendWithFailingRevisions(): {
   backend: BlobsBackend;
   failRevisions(): void;

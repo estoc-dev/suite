@@ -1,14 +1,14 @@
 import { LinkView, quantityOf } from "@estoc/inspector";
 import type { ReactNode } from "react";
-import type { LinkSetPage, LinksAtRevision } from "./link-page.ts";
+import type { LinkSetPage, LinksOfSnapshot } from "./link-page.ts";
 import { fragmentOf, type LinkSet, type LinksPlace } from "./place.ts";
 
-export function remainingLinksView({ links, linkCount, revision }: LinksAtRevision, set: LinkSet): ReactNode {
+export function remainingLinksView({ links, linkCount, snapshot }: LinksOfSnapshot, set: LinkSet): ReactNode {
   return (
     linkCount > links.length && (
       <p className="note remaining">
         The first {links.length} of{" "}
-        <a className="link" href={fragmentOf({ ...set, revision })}>
+        <a className="link" href={fragmentOf({ ...set, snapshot })}>
           {quantityOf(linkCount, "object", "objects")}
         </a>
         .
@@ -19,7 +19,7 @@ export function remainingLinksView({ links, linkCount, revision }: LinksAtRevisi
 
 export function LinksView({ place, page }: { place: LinksPlace; page: LinkSetPage }) {
   const placeAt = (from: number | undefined): LinksPlace | undefined =>
-    from === undefined ? undefined : { ...place, from, revision: page.revision };
+    from === undefined ? undefined : { ...place, from, snapshot: page.snapshot };
   const previous = placeAt(page.previous);
   const next = placeAt(page.next);
   return (

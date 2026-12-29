@@ -6,11 +6,11 @@ import type { LinkSet } from "./place.ts";
 
 export const shownLinkLimit = 10;
 
-export interface LinksAtRevision extends LinkPage {
-  readonly revision: number;
+export interface LinksOfSnapshot extends LinkPage {
+  readonly snapshot: Link<unknown>;
 }
 
-export interface LinkSetPage extends LinksAtRevision {
+export interface LinkSetPage extends LinksOfSnapshot {
   readonly previous?: number;
   readonly next?: number;
 }
@@ -38,7 +38,7 @@ export async function readLinkSetPage(
     links,
     start,
     linkCount,
-    revision: snapshot.revision,
+    snapshot: snapshot.name,
     ...(start > 0 && { previous: Math.max(start - pageSize, 0) }),
     ...(end < linkCount && { next: end }),
   };

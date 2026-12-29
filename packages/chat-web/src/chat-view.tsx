@@ -1,4 +1,4 @@
-import { type Client, type Growth, receiveBundleFile } from "@estoc/app";
+import { type Client, receiveBundleFile } from "@estoc/app";
 import { type ChatMessageData, writeTextMessage } from "@estoc/chat";
 import { type RecordedContactData, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
 import type { signatureSchema } from "@estoc/identity";
@@ -10,7 +10,7 @@ import { type Conversation, conversationsOf } from "./conversations.ts";
 import { MessageTime } from "./message-time.tsx";
 import { makeCardAtCarrier } from "./start.ts";
 
-type ChatSource = Pick<Client, "snapshot" | "perform" | "bundleFileOf" | "readBlob">;
+type ChatSource = Pick<Client, "snapshot" | "readHeadOtherThan" | "perform" | "bundleFileOf" | "readBlob">;
 
 type Failure = { readonly error: unknown };
 
@@ -416,36 +416,33 @@ function StartedChat({
   );
 }
 
-function useChatReading(source: ChatSource, growth: Pick<Growth, "revisionPast">) {
+function useChatReading(source: ChatSource) {
   const [reading, setReading] = useState<ChatReading>();
   const [failure, setFailure] = useState<Failure>();
 
-  // why: readings overlap, as adding a card reads while the store is read as it grows, and the one that
-  // ends last may be of the earlier store.
   const read = useCallback(async (): Promise<ChatReading> => {
     const chat = await readChat(source);
-    setReading((shownReading) =>
-      shownReading !== undefined && shownReading.revision > chat.revision ? shownReading : chat,
-    );
+    setReading(chat);
     return chat;
   }, [source]);
 
+  // why: the store is asked for a head other than the snapshot that is shown, and not than the one read last.
+  // Readings overlap, as adding a card reads while the store is read as its head changes, and the one that ends
+  // last, which is shown, may be of an earlier head. The store then answers at once, and it is read again.
+  const shownSnapshot = reading?.snapshot;
   useEffect(() => {
     let isShown = true;
-    async function readAsStoreGrows(): Promise<void> {
-      let { revision } = await read();
-      while (isShown) {
-        await growth.revisionPast(revision);
-        ({ revision } = await read());
-      }
-    }
-    readAsStoreGrows().catch((error: unknown) => {
+    const readOfOtherHead = async (): Promise<void> => {
+      if (shownSnapshot !== undefined) await source.readHeadOtherThan(shownSnapshot);
+      if (isShown) await read();
+    };
+    readOfOtherHead().catch((error: unknown) => {
       if (isShown) setFailure({ error });
     });
     return () => {
       isShown = false;
     };
-  }, [read, growth]);
+  }, [read, source, shownSnapshot]);
 
   return { reading, failure, read };
 }
@@ -475,16 +472,8 @@ function useOfferedFragment() {
   return { offeredFragment: fragment.length > 1 ? fragment : undefined, dismissOfferedCardIn };
 }
 
-export function ChatView({
-  source,
-  growth,
-  carrierOrigin,
-}: {
-  source: ChatSource;
-  growth: Pick<Growth, "revisionPast">;
-  carrierOrigin: string;
-}) {
-  const { reading, failure, read } = useChatReading(source, growth);
+export function ChatView({ source, carrierOrigin }: { source: ChatSource; carrierOrigin: string }) {
+  const { reading, failure, read } = useChatReading(source);
   const { offeredFragment, dismissOfferedCardIn } = useOfferedFragment();
 
   async function addCardIn(fragment: string): Promise<RecordedContactData> {

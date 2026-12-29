@@ -10,21 +10,25 @@ import { type CallKind, callSchema, replySchema } from "./call.ts";
 import type { Channel } from "./channel.ts";
 import { encodeMessage, noSharedBlobs, ReceivedMessage, type SharedBlobs } from "./message.ts";
 
-type WriteResult = (call: ReceivedMessage<typeof callSchema>) => Promise<TaggedObject>;
+type WriteResult = (call: ReceivedMessage<typeof callSchema>, channelClose: AbortSignal) => Promise<TaggedObject>;
 
 export interface Answer {
   readonly parametersSchema: Link<SchemaObject>;
-  writeResult(parameters: TaggedObject): Promise<TaggedObject>;
+  writeResult(parameters: TaggedObject, channelClose: AbortSignal): Promise<TaggedObject>;
 }
 
+/**
+ * must: an `answer` that waits for what may not come ends once `channelClose` aborts, as the calls of a channel
+ * are done with only once each of its answers has ended.
+ */
 export function answerTo<P extends SchemaObject, R extends SchemaObject>(
   kind: CallKind<P, R>,
-  answer: (parameters: DataObject<P>) => Promise<NoInfer<DataWithTargetsOf<R>>>,
+  answer: (parameters: DataObject<P>, channelClose: AbortSignal) => Promise<NoInfer<DataWithTargetsOf<R>>>,
 ): Answer {
   return {
     parametersSchema: kind.parameters.link,
-    writeResult: async (parameters) =>
-      encodeObject(kind.result, await answer(new DataObject(parameters, kind.parameters))),
+    writeResult: async (parameters, channelClose) =>
+      encodeObject(kind.result, await answer(new DataObject(parameters, kind.parameters), channelClose)),
   };
 }
 
@@ -36,10 +40,11 @@ async function replyTo(
   call: ReceivedMessage<typeof callSchema>,
   writeResult: WriteResult,
   sharedBlobs: SharedBlobs,
+  channelClose: AbortSignal,
 ): Promise<Uint8Array<ArrayBuffer>> {
   const { id } = call.data;
   try {
-    const result = await writeResult(call);
+    const result = await writeResult(call, channelClose);
     return await encodeMessage(encodeObject(replySchema, { id, result }), sharedBlobs);
   } catch (error) {
     // why: what failed may be the reading of the shared blobs, for the call or for the result, and a reply that
@@ -50,6 +55,7 @@ async function replyTo(
 
 function answerEach(channel: Channel, sharedBlobs: SharedBlobs, writeResult: WriteResult): Promise<void> {
   const unfinishedCalls = new Set<Promise<void>>();
+  const channelClose = new AbortController();
   return new Promise((resolve) => {
     channel.receive(
       (message) => {
@@ -64,12 +70,15 @@ function answerEach(channel: Channel, sharedBlobs: SharedBlobs, writeResult: Wri
         }
         // why: the reading of a call is waited for as its answer is, so that a channel that closes while
         // the blobs that both hold are read is done with only once that reading is over.
-        const pendingAnswer = replyTo(call, writeResult, sharedBlobs)
+        const pendingAnswer = replyTo(call, writeResult, sharedBlobs, channelClose.signal)
           .then((reply) => channel.send(reply))
           .finally(() => unfinishedCalls.delete(pendingAnswer));
         unfinishedCalls.add(pendingAnswer);
       },
-      () => resolve(Promise.allSettled(unfinishedCalls).then(() => {})),
+      () => {
+        channelClose.abort();
+        resolve(Promise.allSettled(unfinishedCalls).then(() => {}));
+      },
     );
   });
 }
@@ -86,12 +95,12 @@ export function answerCalls(
       throw new Error(`two calls take parameters written to ${parametersSchema}`);
     answersBySchema.set(parametersSchema, answer);
   }
-  return answerEach(channel, sharedBlobs, async (message) => {
+  return answerEach(channel, sharedBlobs, async (message, channelClose) => {
     const call = await message.readObject();
     const parameters = await call.readLinkedObject(call.data.parameters.link);
     const answer = answersBySchema.get(parameters.type);
     if (answer === undefined) throw new Error(`no call takes parameters written to ${parameters.type}`);
-    return answer.writeResult(parameters);
+    return answer.writeResult(parameters, channelClose);
   });
 }
 

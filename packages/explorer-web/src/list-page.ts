@@ -1,5 +1,5 @@
 import type { ListDescription, PagedSnapshot } from "@estoc/app";
-import { DataObject, type Field, memberOf, type Value } from "@estoc/object";
+import { DataObject, type Field, type Link, memberOf, type Value } from "@estoc/object";
 
 export const pageSize = 50;
 
@@ -13,13 +13,13 @@ export interface ListPage {
   readonly rows: readonly (readonly (Value | undefined)[])[];
   readonly start: number;
   readonly rowCount: number;
-  readonly revision: number;
+  readonly snapshot: Link<unknown>;
   readonly previous?: number;
   readonly next?: number;
 }
 
 export async function readListPage(
-  snapshot: Pick<PagedSnapshot, "revision" | "page">,
+  snapshot: Pick<PagedSnapshot, "name" | "page">,
   list: ListDescription,
   from: number | undefined,
 ): Promise<ListPage> {
@@ -41,7 +41,7 @@ export async function readListPage(
     rows,
     start: page.start,
     rowCount: page.rowCount,
-    revision: snapshot.revision,
+    snapshot: snapshot.name,
     ...(page.start > 0 && { previous: Math.max(page.start - pageSize, 0) }),
     ...(end < page.rowCount && { next: end }),
   };

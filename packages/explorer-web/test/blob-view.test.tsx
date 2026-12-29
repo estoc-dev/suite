@@ -16,7 +16,14 @@ import { ActionForms } from "../src/action-page.ts";
 import { BlobView } from "../src/blob-view.tsx";
 import { composeInspectorPage } from "../src/inspector-page.ts";
 import { type PlaceSource, readBlob } from "../src/place-reading.ts";
-import { type GivenAction, sourceHolding, sourceOf, sourceWithActions, sourceWithLinks } from "./fixtures.ts";
+import {
+  type GivenAction,
+  snapshotParameterOf,
+  sourceHolding,
+  sourceOf,
+  sourceWithActions,
+  sourceWithLinks,
+} from "./fixtures.ts";
 
 async function viewOver(source: PlaceSource, link: Link<unknown>): Promise<HTMLElement> {
   const reading = await readBlob(source, new ActionForms(source), link);
@@ -73,7 +80,7 @@ describe("what links to a blob, under its view", () => {
     expect(textsOf(sectionOf(view), ".note")).toEqual(["The first 10 of 12 objects."]);
     expect(hrefsOf(sectionOf(view), "a")).toEqual([
       ...sources.slice(0, 10).map((link) => `#${link}`),
-      `#sources=${encodeURIComponent(target)}&revision=13`,
+      `#sources=${encodeURIComponent(target)}&${snapshotParameterOf(13)}`,
     ]);
   });
 

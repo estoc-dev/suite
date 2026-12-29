@@ -3,23 +3,23 @@ import { type Rendering, readRendering } from "@estoc/inspector";
 import { AbsentBlob, type Blob, DataObject, type Link, type SchemaObject, schemaRoot } from "@estoc/object";
 import { type ActionForm, ActionForms, entryOf, fieldsTaking, type TakingField } from "./action-page.ts";
 import type { BlobSource } from "./blob-source.ts";
-import { type LinkSetPage, type LinksAtRevision, readLinkSetPage, shownLinkLimit } from "./link-page.ts";
+import { type LinkSetPage, type LinksOfSnapshot, readLinkSetPage, shownLinkLimit } from "./link-page.ts";
 import { type ListPage, readListPage } from "./list-page.ts";
 import type { LinksPlace, Place } from "./place.ts";
 import { settleReading } from "./settle-reading.ts";
 
-export type PlaceSource = Pick<Client, "actions" | "lists" | "snapshot" | "snapshotAt"> & BlobSource;
+export type PlaceSource = Pick<Client, "actions" | "lists" | "snapshot" | "snapshotNamed"> & BlobSource;
 
 export interface BlobReading {
   readonly link: Link<unknown>;
   readonly rendering: Rendering;
-  readonly sources: PromiseSettledResult<LinksAtRevision>;
+  readonly sources: PromiseSettledResult<LinksOfSnapshot>;
   readonly takingFields?: PromiseSettledResult<readonly TakingField[]>;
 }
 
 export interface Candidates {
   readonly target: SchemaObject;
-  readonly objects: PromiseSettledResult<LinksAtRevision>;
+  readonly objects: PromiseSettledResult<LinksOfSnapshot>;
 }
 
 export interface ActionReading {
@@ -43,14 +43,14 @@ export function findShownList(
   return "list" in place ? lists.find(({ name }) => name === place.list) : undefined;
 }
 
-async function readObjectsOf(schema: SchemaObject, source: Pick<PlaceSource, "snapshot">): Promise<LinksAtRevision> {
+async function readObjectsOf(schema: SchemaObject, source: Pick<PlaceSource, "snapshot">): Promise<LinksOfSnapshot> {
   const snapshot = await source.snapshot();
-  return { ...(await snapshot.objectsOf(schema, 0, shownLinkLimit)), revision: snapshot.revision };
+  return { ...(await snapshot.objectsOf(schema, 0, shownLinkLimit)), snapshot: snapshot.name };
 }
 
-async function readSourcesOf(blob: Blob, source: Pick<PlaceSource, "snapshot">): Promise<LinksAtRevision> {
+async function readSourcesOf(blob: Blob, source: Pick<PlaceSource, "snapshot">): Promise<LinksOfSnapshot> {
   const snapshot = await source.snapshot();
-  return { ...(await snapshot.sourcesOf(blob, 0, shownLinkLimit)), revision: snapshot.revision };
+  return { ...(await snapshot.sourcesOf(blob, 0, shownLinkLimit)), snapshot: snapshot.name };
 }
 
 // why: what links to a blob and the actions that take it are held as results, so a failure to read them leaves the
@@ -122,7 +122,7 @@ export class PlaceReader {
       if (lists.status === "rejected") throw lists.reason;
       const list = findShownList(lists.value, place);
       if (list === undefined) return { kind: "unlisted" };
-      const snapshot = await this.#snapshotAt(place?.revision);
+      const snapshot = await this.#snapshotNamed(place?.snapshot);
       return { kind: "list", list, page: await readListPage(snapshot, list, place?.from) };
     }
     if ("blob" in place) return { kind: "blob", blob: await readBlob(this.#blobSource, this.#forms, place.blob) };
@@ -131,12 +131,12 @@ export class PlaceReader {
       const form = (await this.#forms.all()).find(({ request }) => request.link === place.action);
       return { kind: "action", action: form && (await readAction(form, this.#source)) };
     }
-    const snapshot = await this.#snapshotAt(place.revision);
+    const snapshot = await this.#snapshotNamed(place.snapshot);
     return { kind: "links", place, page: await readLinkSetPage(this.#blobSource, snapshot, place, place.from) };
   }
 
-  async #snapshotAt(revision: number | undefined): Promise<PagedSnapshot> {
-    return revision === undefined ? this.#source.snapshot() : this.#source.snapshotAt(revision);
+  async #snapshotNamed(name: Link<unknown> | undefined): Promise<PagedSnapshot> {
+    return name === undefined ? this.#source.snapshot() : this.#source.snapshotNamed(name);
   }
 
   // why: the page links to the schemas that a runtime describes its lists and actions with, which its store need not

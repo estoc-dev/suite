@@ -66,7 +66,7 @@ export const receiveArrivals = new Trigger(listedAction(receive), async (host, s
         const { link } = data.key;
         if (!receivers.has(link)) receivers.set(link, keepReceivingAt(link, host, signal));
       }
-      await host.revisionPast(reading.revision);
+      await host.waitForHeadOtherThan(await reading.readName());
       continue;
     } catch {
       // why: a failure is thrown no further, as the receivers that run are no part of it, and it is done again.

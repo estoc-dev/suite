@@ -10,7 +10,7 @@ function orderTold({ order }: ListDescription): string {
 
 export function ListView({ list, page }: { list: ListDescription; page: ListPage }) {
   const placeAt = (from: number | undefined): ListPlace | undefined =>
-    from === undefined ? undefined : { list: list.name, from, revision: page.revision };
+    from === undefined ? undefined : { list: list.name, from, snapshot: page.snapshot };
   const previous = placeAt(page.previous);
   const next = placeAt(page.next);
   return (

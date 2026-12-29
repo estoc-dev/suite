@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { readLinkSetPage } from "../src/link-page.ts";
 import type { LinkSet } from "../src/place.ts";
 import type { PlaceSource } from "../src/place-reading.ts";
-import { sourceHolding, sourceOf, sourceWithLinks } from "./fixtures.ts";
+import { snapshotNameOf, sourceHolding, sourceOf, sourceWithLinks } from "./fixtures.ts";
 
 const readLatestPage = async (source: PlaceSource, set: LinkSet, from?: number) =>
   readLinkSetPage(source, await source.snapshot(), set, from);
@@ -29,7 +29,7 @@ describe("a page of a set of links", async () => {
       links: held.slice(0, 50),
       start: 0,
       linkCount: 120,
-      revision: 121,
+      snapshot: snapshotNameOf(121),
       next: 50,
     });
   });
@@ -39,7 +39,7 @@ describe("a page of a set of links", async () => {
       links: held.slice(70),
       start: 70,
       linkCount: 120,
-      revision: 121,
+      snapshot: snapshotNameOf(121),
       previous: 20,
     });
     expect(await readLatestPage(source, { objectsOf: noteSchema }, 30)).toMatchObject({ previous: 0, next: 80 });
@@ -52,7 +52,7 @@ describe("a page of a set of links", async () => {
       links: held.slice(0, 30),
       start: 0,
       linkCount: 30,
-      revision: 121,
+      snapshot: snapshotNameOf(121),
     });
     expect(sourcesOf.mock.calls).toEqual([[targetBlob, 0, 50]]);
   });
@@ -66,17 +66,18 @@ describe("a page of a set of links", async () => {
       links: [schemaHeld],
       start: 0,
       linkCount: 1,
-      revision: 1,
+      snapshot: snapshotNameOf(1),
     });
     expect(schemas.mock.calls).toEqual([[0, 50]]);
   });
 
-  it("holds, read at a revision, the links of the set as it was at that revision", async () => {
-    expect(await readLinkSetPage(source, source.snapshotAt(81), { objectsOf: noteSchema }, 50)).toEqual({
+  it("holds, read of the snapshot that is named, the links of the set as it was then", async () => {
+    const snapshot = source.snapshotNamed(snapshotNameOf(81));
+    expect(await readLinkSetPage(source, snapshot, { objectsOf: noteSchema }, 50)).toEqual({
       links: held.slice(50, 80),
       start: 50,
       linkCount: 80,
-      revision: 81,
+      snapshot: snapshotNameOf(81),
       previous: 0,
     });
   });
@@ -101,7 +102,7 @@ describe("a page of a set of links", async () => {
       links: [],
       start: 0,
       linkCount: 0,
-      revision: 121,
+      snapshot: snapshotNameOf(121),
     });
   });
 });

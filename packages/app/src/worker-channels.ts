@@ -2,16 +2,10 @@ import { type Channel, refuseCalls, type ServingWorker, serveWorkerChannels } fr
 import type { Runtime } from "./runtime.ts";
 
 const callsChannelName = "calls";
-const growthChannelName = "growth";
 
 /** must: the entry of the worker calls `serveInWorker` as it starts. */
 export function callsChannel(worker: ServingWorker): Channel {
   return worker.channelNamed(callsChannelName);
-}
-
-/** must: the entry of the worker calls `serveInWorker` as it starts. */
-export function growthChannel(worker: ServingWorker): Channel {
-  return worker.channelNamed(growthChannelName);
 }
 
 /**
@@ -19,18 +13,9 @@ export function growthChannel(worker: ServingWorker): Channel {
  * a channel that a page opens as soon as the worker is made.
  */
 export function serveRuntimeChannels(scope: Pick<EventTarget, "addEventListener">, runtime: Promise<Runtime>): void {
-  const services = runtime.then(
-    (openRuntime) => ({
-      serve: (channel: Channel) => openRuntime.serve(channel),
-      tellOfGrowth: (channel: Channel) => openRuntime.tellOfGrowth(channel),
-    }),
-    (error: unknown) => ({
-      serve: (channel: Channel) => refuseCalls(channel, error),
-      tellOfGrowth: async (channel: Channel) => channel.close(),
-    }),
+  const serve = runtime.then(
+    (openRuntime) => (channel: Channel) => openRuntime.serve(channel),
+    (error: unknown) => (channel: Channel) => refuseCalls(channel, error),
   );
-  serveWorkerChannels(scope, [
-    [callsChannelName, async (channel) => (await services).serve(channel)],
-    [growthChannelName, async (channel) => (await services).tellOfGrowth(channel)],
-  ]);
+  serveWorkerChannels(scope, [[callsChannelName, async (channel) => (await serve)(channel)]]);
 }

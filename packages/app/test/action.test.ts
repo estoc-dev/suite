@@ -134,8 +134,9 @@ describe("a client of a runtime that is given actions", () => {
     // why: a page writes a request with no types in hand, so a link of it can be to anything.
     const requestSchema: SchemaObject = annotate.requestSchema;
     const request = encodeObject(requestSchema, { note: noteSchema, text: "seen" });
+    const { name } = await client.snapshot();
     await expect(client.performEncoded(request)).rejects.toThrow(`not to ${noteSchema.link}`);
-    expect((await client.snapshot()).revision).toBe(1);
+    expect((await client.snapshot()).name).toBe(name);
   });
 
   it("is refused a request whose data its schema refuses, and nothing is recorded", async () => {

@@ -8,8 +8,8 @@ import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
 
-const { calls, growth } = workerData;
-assert(calls instanceof MessagePort && growth instanceof MessagePort);
+const { calls } = workerData;
+assert(calls instanceof MessagePort);
 const runtime = new Runtime(
   new TableQueryable(
     new Store(new BlobsBackend(nodeMemoryDatabase())),
@@ -19,6 +19,5 @@ const runtime = new Runtime(
   chatApp,
 );
 void runtime.serve(portChannel(calls));
-void runtime.tellOfGrowth(portChannel(growth));
 // why: the thread is terminated to end the triggers, as a page ends those of its worker.
 void runtime.runTriggers(new AbortController().signal);

@@ -5,9 +5,11 @@ import {
   DataObject,
   type DataWithTargetsOf,
   DecodedObject,
+  digestOf,
   emptyScope,
   encodeObject,
   type Link,
+  linkOf,
   ObjectValue,
   objectFormat,
   readBlob,
@@ -28,7 +30,25 @@ export const entriesOf = (count: number) =>
 
 type BlobSource = Pick<PlaceSource, "readBlob">;
 
-type SnapshotSource = Pick<PlaceSource, "snapshot" | "snapshotAt">;
+type SnapshotSource = Pick<PlaceSource, "snapshot" | "snapshotNamed">;
+
+/**
+ * why: each row and each pair of a source stands for what one commit added, so a snapshot holds as many of the
+ * first of them as commits were made by then, and its name tells that count.
+ */
+export function snapshotNameOf(commitCount: number): Link<unknown> {
+  const digest = new Uint8Array(32);
+  new DataView(digest.buffer).setUint32(0, commitCount);
+  return linkOf(digest);
+}
+
+export const snapshotParameterOf = (commitCount: number): string =>
+  `snapshot=${encodeURIComponent(snapshotNameOf(commitCount))}`;
+
+function commitCountOf(name: Link<unknown>): number {
+  const digest = digestOf(name);
+  return new DataView(digest.buffer, digest.byteOffset).getUint32(0);
+}
 
 const blobSourceOf = (scope: Scope): BlobSource => ({ readBlob: (link) => readBlob(link, scope) });
 
@@ -56,19 +76,15 @@ function pageIn<T>(items: readonly T[], start: number, limit = items.length): { 
   return { start: first, items: items.slice(first, first + Math.max(limit, 0)) };
 }
 
-/**
- * - why: each row stands for what one revision added, so a snapshot holds as many of the first rows of a list as its
- *   revision.
- * - why: the source holds no blob, as a store need not hold the schema that the rows of a list are written to.
- */
+/** why: the source holds no blob, as a store need not hold the schema that the rows of a list are written to. */
 export function sourceOf(...lists: readonly GivenList[]): ExplorerSource {
   const noLinks = async () => ({ start: 0, linkCount: 0, links: [] });
-  const snapshotAt = (revision: number): PagedSnapshot => ({
-    revision,
+  const snapshotNamed = (snapshotName: Link<unknown>): PagedSnapshot => ({
+    name: snapshotName,
     async page(name, start, limit) {
       const list = lists.find(({ description }) => description.name === name);
       if (list === undefined) throw new Error(`there is no list named ${name}`);
-      const rows = list.rows.slice(0, revision);
+      const rows = list.rows.slice(0, commitCountOf(snapshotName));
       const page = pageIn(rows, start, limit);
       return {
         start: page.start,
@@ -86,8 +102,8 @@ export function sourceOf(...lists: readonly GivenList[]): ExplorerSource {
   return {
     ...blobSourceOf(emptyScope),
     lists: async () => lists.map(({ description }) => description),
-    snapshot: async () => snapshotAt(Math.max(0, ...lists.map(({ rows }) => rows.length))),
-    snapshotAt,
+    snapshot: async () => snapshotNamed(snapshotNameOf(Math.max(0, ...lists.map(({ rows }) => rows.length)))),
+    snapshotNamed,
     actions: async () => [],
     performEncoded: async () => {
       throw new Error("the source performs no action");
@@ -101,13 +117,12 @@ export const sourceWithSnapshots = <S extends SnapshotSource>(
 ): S => ({
   ...source,
   snapshot: async () => snapshotOver(await source.snapshot()),
-  snapshotAt: (revision) => snapshotOver(source.snapshotAt(revision)),
+  snapshotNamed: (name) => snapshotOver(source.snapshotNamed(name)),
 });
 
 export type ObjectPair = readonly [kind: Link<unknown>, object: Link<unknown>];
 type LinkPair = readonly [target: Link<unknown>, source: Link<unknown>];
 
-/** why: each pair stands for what one revision added, so a snapshot holds as many of the first pairs as its revision. */
 export function sourceWithLinks<S extends SnapshotSource>(
   source: S,
   { objects = [], links = [] }: { readonly objects?: readonly ObjectPair[]; readonly links?: readonly LinkPair[] },
@@ -122,11 +137,11 @@ export function sourceWithLinks<S extends SnapshotSource>(
     const page = pageIn(matchingLinks, start, limit);
     return { start: page.start, linkCount: matchingLinks.length, links: page.items };
   };
-  const snapshotAt = (revision: number): PagedSnapshot => {
-    const heldObjects = objects.slice(0, revision);
-    const heldLinks = links.slice(0, revision);
+  const snapshotNamed = (name: Link<unknown>): PagedSnapshot => {
+    const heldObjects = objects.slice(0, commitCountOf(name));
+    const heldLinks = links.slice(0, commitCountOf(name));
     return {
-      ...source.snapshotAt(revision),
+      ...source.snapshotNamed(name),
       objectsOf: async (schema, start, limit) => pageUnder(heldObjects, schema.link, start, limit),
       sourcesOf: async (target, start, limit) => pageUnder(heldLinks, target.link, start, limit),
       schemas: async (start, limit) => pageUnder(heldObjects, schemaRoot.link, start, limit),
@@ -134,8 +149,11 @@ export function sourceWithLinks<S extends SnapshotSource>(
   };
   return {
     ...source,
-    snapshot: async () => snapshotAt(Math.max((await source.snapshot()).revision, objects.length, links.length)),
-    snapshotAt,
+    snapshot: async () => {
+      const commitCount = Math.max(commitCountOf((await source.snapshot()).name), objects.length, links.length);
+      return snapshotNamed(snapshotNameOf(commitCount));
+    },
+    snapshotNamed,
   };
 }
 

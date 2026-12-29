@@ -25,9 +25,9 @@ function pageOf(runtime: Runtime): { client: Client } {
   return { client: new Client(pageEnd) };
 }
 
-const readingNameAt = async (host: Pick<TriggerHost<SchemaObject>, "reading">) => (await host.reading()).readName();
+const readReadingName = async (host: Pick<TriggerHost<SchemaObject>, "reading">) => (await host.reading()).readName();
 
-const headNameOf = async (runtime: Runtime) => (await pageOf(runtime).client.snapshot()).name;
+const readPageHeadName = async (runtime: Runtime) => (await pageOf(runtime).client.snapshot()).name;
 
 const unabortedSignal = () => new AbortController().signal;
 
@@ -207,10 +207,10 @@ describe("a runtime that runs the triggers of its app", () => {
     const readName = Promise.withResolvers<Link<unknown>>();
     const otherNames: Link<unknown>[] = [];
     const watchingTrigger = new Trigger(listedAction(annotate), async (host) => {
-      const name = await readingNameAt(host);
+      const name = await readReadingName(host);
       readName.resolve(name);
       await host.waitForHeadOtherThan(name);
-      otherNames.push(await readingNameAt(host));
+      otherNames.push(await readReadingName(host));
     });
     const runtime = await runtimeOf([listedAction(annotate)], watchingTrigger);
     const { client } = pageOf(runtime);
@@ -229,7 +229,7 @@ describe("a runtime that runs the triggers of its app", () => {
     const readName = Promise.withResolvers<Link<unknown>>();
     const writeCompletion = Promise.withResolvers<void>();
     const lateTrigger = new Trigger(listedAction(annotate), async (host) => {
-      const name = await readingNameAt(host);
+      const name = await readReadingName(host);
       readName.resolve(name);
       await writeCompletion.promise;
       await host.waitForHeadOtherThan(name);
@@ -248,10 +248,10 @@ describe("a runtime that runs the triggers of its app", () => {
     const readName = Promise.withResolvers<Link<unknown>>();
     const otherNames: Link<unknown>[] = [];
     const watchingTrigger = new Trigger(listedAction(annotate), async (host) => {
-      const name = await readingNameAt(host);
+      const name = await readReadingName(host);
       readName.resolve(name);
       await host.waitForHeadOtherThan(name);
-      otherNames.push(await readingNameAt(host));
+      otherNames.push(await readReadingName(host));
     });
     const annotationTrigger = new Trigger(listedAction(annotate), async (host) => {
       await readName.promise;
@@ -260,7 +260,7 @@ describe("a runtime that runs the triggers of its app", () => {
     const runtime = await runtimeOf([], watchingTrigger, annotationTrigger);
 
     await runtime.runTriggers(unabortedSignal());
-    expect(otherNames).toEqual([await headNameOf(runtime)]);
+    expect(otherNames).toEqual([await readPageHeadName(runtime)]);
     expect(otherNames).not.toContain(await readName.promise);
   });
 
@@ -276,10 +276,10 @@ describe("a runtime that runs the triggers of its app", () => {
     const readName = Promise.withResolvers<Link<unknown>>();
     const otherNames: Link<unknown>[] = [];
     const watchingTrigger = new Trigger(listedAction(annotate), async (host) => {
-      const name = await readingNameAt(host);
+      const name = await readReadingName(host);
       readName.resolve(name);
       await host.waitForHeadOtherThan(name);
-      otherNames.push(await readingNameAt(host));
+      otherNames.push(await readReadingName(host));
     });
     const run = new Runtime(queryable, appListing([], [], [], [watchingTrigger])).runTriggers(unabortedSignal());
     const name = await readName.promise;
@@ -298,7 +298,7 @@ describe("a runtime that runs the triggers of its app", () => {
     const readName = Promise.withResolvers<Link<unknown>>();
     const waitEnd = Promise.withResolvers<void>();
     const watchingTrigger = new Trigger(listedAction(annotate), async (host) => {
-      const name = await readingNameAt(host);
+      const name = await readReadingName(host);
       readName.resolve(name);
       await host.waitForHeadOtherThan(name);
       waitEnd.resolve();
@@ -315,7 +315,7 @@ describe("a runtime that runs the triggers of its app", () => {
   it("fails what a trigger waits for once its signal aborts, and what the trigger asks after", async () => {
     const waitErrors: unknown[] = [];
     const waitingTrigger = new Trigger(listedAction(annotate), async (host) => {
-      const name = await readingNameAt(host);
+      const name = await readReadingName(host);
       await host.waitForHeadOtherThan(name).catch((error: unknown) => waitErrors.push(error));
       await host.waitForHeadOtherThan(name).catch((error: unknown) => waitErrors.push(error));
     });
@@ -335,7 +335,7 @@ describe("a runtime that runs the triggers of its app", () => {
     const abortCompletion = Promise.withResolvers<void>();
     const askErrors: unknown[] = [];
     const lateTrigger = new Trigger(listedAction(annotate), async (host) => {
-      const name = await readingNameAt(host);
+      const name = await readReadingName(host);
       readName.resolve(name);
       await abortCompletion.promise;
       await host.waitForHeadOtherThan(name).catch((error: unknown) => askErrors.push(error));
@@ -370,7 +370,7 @@ describe("a runtime that runs the triggers of its app", () => {
   it("leaves nothing listening to its signal once a trigger that waited for another head has ended", async () => {
     const readName = Promise.withResolvers<Link<unknown>>();
     const watchingTrigger = new Trigger(listedAction(annotate), async (host) => {
-      const name = await readingNameAt(host);
+      const name = await readReadingName(host);
       readName.resolve(name);
       await host.waitForHeadOtherThan(name);
     });

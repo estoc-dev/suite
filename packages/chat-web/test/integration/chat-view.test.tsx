@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 import { Worker as Thread, MessageChannel as ThreadMessageChannel } from "node:worker_threads";
 import { Client, receiveBundleFile } from "@estoc/app";
 import { portChannel } from "@estoc/channel";
@@ -6,7 +7,7 @@ import { writeTextMessage } from "@estoc/chat";
 import { chatMessagesList, givenCardsList, writtenCardsList } from "@estoc/chat/app";
 import { makeCard, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
 import type { signatureSchema } from "@estoc/identity";
-import type { BlobAt, DataObject, Link } from "@estoc/object";
+import type { BlobAt, DataObject } from "@estoc/object";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, assert, describe, expect, it, onTestFinished } from "vitest";
@@ -410,51 +411,64 @@ describe("the page of a chat that is opened at the link of a card", () => {
     await expect.poll(() => buttonNamed(root, "Add to contacts")).toBeDefined();
   });
 
-  it("shows what the head of the store holds once a reading of an earlier head ends after the reading that added the card", async () => {
+  it("reads for the card it adds once a reading asked for before it has ended, and then shows a later text with what is typed kept", async () => {
     const { origin } = await startTestCarrier();
     const [alice, bob, carol] = [startChatPage(), startChatPage(), startChatPage()];
     await makeCardAtCarrier(bob.client, origin, "Bob");
     await makeCardAtCarrier(carol.client, origin, "Carol");
     await makeCardAtCarrier(alice.client, origin, "Alice");
     location.hash = cardFragmentOf((await writtenCardAt(bob)).file);
-    let heldReading:
-      | { readonly snapshot: PromiseWithResolvers<Link<unknown>>; readonly end: Promise<void> }
-      | undefined;
-    const askedSnapshots: Link<unknown>[] = [];
+    let heldReading: { readonly start: PromiseWithResolvers<void>; readonly end: Promise<void> } | undefined;
+    let isHoldingReading = false;
+    let snapshotCountWhileHolding = 0;
+    const recordOfBob = Promise.withResolvers<void>();
     const root = show(alice, origin, {
       snapshot: async () => {
+        if (isHoldingReading) snapshotCountWhileHolding += 1;
         const snapshot = await alice.client.snapshot();
         const held = heldReading;
+        if (held === undefined) return snapshot;
         heldReading = undefined;
-        held?.snapshot.resolve(snapshot.name);
-        await held?.end;
+        isHoldingReading = true;
+        held.start.resolve();
+        await held.end;
+        isHoldingReading = false;
         return snapshot;
       },
-      readHeadOtherThan: (name) => {
-        askedSnapshots.push(name);
-        return alice.client.readHeadOtherThan(name);
+      readHeadOtherThan: (name) => alice.client.readHeadOtherThan(name),
+      perform: async (action, request) => {
+        const performed = await alice.client.perform(action, request);
+        if (isSameAction(action, recordCard)) recordOfBob.resolve();
+        return performed;
       },
-      perform: (action, request) => alice.client.perform(action, request),
       bundleFileOf: (card) => alice.client.bundleFileOf(card),
       readBlob: (link) => alice.client.readBlob(link),
     });
     await expect.poll(() => buttonNamed(root, "Add to contacts")).toBeDefined();
     const earlierReadingEnd = Promise.withResolvers<void>();
-    const earlierSnapshot = Promise.withResolvers<Link<unknown>>();
-    heldReading = { snapshot: earlierSnapshot, end: earlierReadingEnd.promise };
+    const earlierReadingStart = Promise.withResolvers<void>();
+    heldReading = { start: earlierReadingStart, end: earlierReadingEnd.promise };
     await recordCardOf(carol, alice);
-    const earlierName = await earlierSnapshot.promise;
+    await earlierReadingStart.promise;
 
     buttonNamed(root, "Add to contacts")?.click();
-    await expect.poll(() => [contactNamesIn(root), othersIn(root)]).toEqual([["Bob"], ["Carol"]]);
-    await expect.poll(() => givenCardNamesIn(bob)).toEqual(["Alice"]);
-    await expect.poll(() => cardSendNotesIn(root)).toEqual([]);
-    expect(askedSnapshots).not.toContain(earlierName);
-
+    await recordOfBob.promise;
+    // why: the page asks for the reading of the card in the microtasks that follow its record, which have run by
+    // the next task, so a snapshot asked for ahead of the reading that is held is counted.
+    await setImmediate();
     earlierReadingEnd.resolve();
-    await expect.poll(() => askedSnapshots).toContain(earlierName);
     await expect.poll(() => [contactNamesIn(root), othersIn(root)]).toEqual([["Bob"], ["Carol"]]);
-    expect(askedSnapshots.at(-1)).toBe((await alice.client.snapshot()).name);
+    expect(snapshotCountWhileHolding).toBe(0);
+    await expect.poll(() => givenCardNamesIn(bob)).toEqual(["Alice"]);
+
+    await pickContact(root, "Bob");
+    const field = messageFieldOf(root);
+    assert.exists(field);
+    field.value = "a draft for Bob";
+    await sayText(bob, alice, "hello Alice");
+    await expect.poll(() => messagesOf(root)).toEqual([["theirs", "hello Alice"]]);
+    expect(messageFieldOf(root)).toBe(field);
+    expect(field.value).toBe("a draft for Bob");
   });
 });
 

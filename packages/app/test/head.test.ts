@@ -13,6 +13,7 @@ import {
   note,
   noteSchema,
   queryableOfNote,
+  queryableOfNoteWithHeadWaitStart,
   readHeadName,
   readStoreObject,
   tellTime,
@@ -110,14 +111,14 @@ describe("a page that asks its runtime for a head other than the one named", () 
   });
 
   it("is refused once its channel closes, which the runtime is then done with, and the runtime performs for the others", async () => {
-    const runtime = new Runtime(await queryableOfNote(), appListing([], [listedAction(annotate)]));
+    const { queryable, headWaitStart } = await queryableOfNoteWithHeadWaitStart();
+    const runtime = new Runtime(queryable, appListing([], [listedAction(annotate)]));
     const waiting = pageOf(runtime);
     const { name } = await waiting.client.snapshot();
     const otherHead = expect(waiting.client.readHeadOtherThan(name)).rejects.toThrow(
       "the channel closed before the reply",
     );
-    // why: the call has reached the runtime by the time a call made after it is answered.
-    await waiting.client.snapshot();
+    await headWaitStart;
     waiting.close();
     await otherHead;
     await waiting.isDoneServing;

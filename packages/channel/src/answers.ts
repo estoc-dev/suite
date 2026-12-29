@@ -18,8 +18,8 @@ export interface Answer {
 }
 
 /**
- * must: an `answer` that waits for what may not come ends once `channelClose` aborts, as the calls of a channel
- * are done with only once each of its answers has ended.
+ * must: an `answer` that waits for what may not come ends once `channelClose` aborts, which it may have done
+ * before the `answer` is called, as the calls of a channel are done with only once each of its answers has ended.
  */
 export function answerTo<P extends SchemaObject, R extends SchemaObject>(
   kind: CallKind<P, R>,

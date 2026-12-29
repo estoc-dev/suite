@@ -420,29 +420,38 @@ function useChatReading(source: ChatSource) {
   const [reading, setReading] = useState<ChatReading>();
   const [failure, setFailure] = useState<Failure>();
 
-  const read = useCallback(async (): Promise<ChatReading> => {
-    const chat = await readChat(source);
-    setReading(chat);
+  // why: one reading after another, and not each as it is asked for. A reading asked for earlier would otherwise
+  // end after a later one and be shown in its place until the store has another head, and a conversation that
+  // the earlier head does not list would leave the page with what is typed there.
+  const endOfLastReading = useRef<Promise<void>>(Promise.resolve());
+  const read = useCallback((): Promise<ChatReading> => {
+    const chat = endOfLastReading.current.then(async () => {
+      const chat = await readChat(source);
+      setReading(chat);
+      return chat;
+    });
+    endOfLastReading.current = chat.then(
+      () => undefined,
+      () => undefined,
+    );
     return chat;
   }, [source]);
 
-  // why: the store is asked for a head other than the snapshot that is shown, and not than the one read last.
-  // Readings overlap, as adding a card reads while the store is read as its head changes, and the one that ends
-  // last, which is shown, may be of an earlier head. The store then answers at once, and it is read again.
-  const shownSnapshot = reading?.snapshot;
   useEffect(() => {
     let isShown = true;
-    const readOfOtherHead = async (): Promise<void> => {
-      if (shownSnapshot !== undefined) await source.readHeadOtherThan(shownSnapshot);
-      if (isShown) await read();
+    const readEachHead = async (): Promise<void> => {
+      while (isShown) {
+        const { snapshot } = await read();
+        await source.readHeadOtherThan(snapshot);
+      }
     };
-    readOfOtherHead().catch((error: unknown) => {
+    readEachHead().catch((error: unknown) => {
       if (isShown) setFailure({ error });
     });
     return () => {
       isShown = false;
     };
-  }, [read, source, shownSnapshot]);
+  }, [read, source]);
 
   return { reading, failure, read };
 }

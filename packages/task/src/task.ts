@@ -68,16 +68,10 @@ class StoreReading extends QueryableSnapshot implements Reading {
 class StoreTasks implements Tasks {
   readonly #queryable: Queryable;
   readonly #clock: () => UnixMilliseconds;
-  readonly #tellRevision: (revision: number) => void;
 
-  constructor(
-    queryable: Queryable,
-    clock: () => UnixMilliseconds,
-    tellRevision: (revision: number) => void = () => {},
-  ) {
+  constructor(queryable: Queryable, clock: () => UnixMilliseconds) {
     this.#queryable = queryable;
     this.#clock = clock;
-    this.#tellRevision = tellRevision;
   }
 
   async reading(): Promise<Reading> {
@@ -93,18 +87,9 @@ class StoreTasks implements Tasks {
   async run<O>(task: Task<O>): Promise<Awaited<O>> {
     const reading = await this.reading();
     const { output, batch } = await settledOutcomeOf(task, reading);
-    if (batch === undefined) return output;
-    this.#tellRevision(await this.#queryable.store.commit(batch));
+    if (batch !== undefined) await this.#queryable.store.commit(batch);
     return output;
   }
 }
 
-/**
- * must: `tellRevision` does not throw. It is called with the revision the store is at once
- * the batch of a task is put, and where it throws, the run of that task fails though its batch is held.
- */
-export const Tasks: new (
-  queryable: Queryable,
-  clock: () => UnixMilliseconds,
-  tellRevision?: (revision: number) => void,
-) => Tasks = StoreTasks;
+export const Tasks: new (queryable: Queryable, clock: () => UnixMilliseconds) => Tasks = StoreTasks;

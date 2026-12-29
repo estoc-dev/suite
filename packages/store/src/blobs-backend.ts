@@ -21,11 +21,14 @@ const nextRevision = sql`SELECT 1 + max(revision) FROM collections`;
  *   copied while it is open, as by a tool that syncs a folder, can come out damaged.
  * - must: the file is not encrypted, and the blobs hold Secrets, so put it where only its user can
  *   read it.
+ * - must: put through this backend what is to end a wait for its next put, as that of a store asked for a head
+ *   other than the one named. What another connection puts into the file ends none, until this backend puts.
  */
 export class BlobsBackend {
   /** why: what queries the blobs attaches a database of its own to their connection, so that a statement reads both. */
   readonly connection: SqliteConnection;
   readonly collections = sql`SELECT name, revision FROM collections`;
+  #nextPut = Promise.withResolvers<void>();
 
   constructor(database: SqliteDatabase) {
     this.connection = database.open();
@@ -101,7 +104,14 @@ export class BlobsBackend {
    */
   async put(roots: Iterable<Link<unknown>>, blobs: Iterable<Blob>): Promise<number> {
     const [latest] = runInTransactionOn(this.connection, this.#sqlPutting(roots, blobs));
+    const put = this.#nextPut;
+    this.#nextPut = Promise.withResolvers();
+    put.resolve();
     return readNumber(latest?.revision);
+  }
+
+  get nextPut(): Promise<void> {
+    return this.#nextPut.promise;
   }
 
   async revision(): Promise<number> {

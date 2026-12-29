@@ -136,26 +136,6 @@ describe("a task", () => {
     expect(await textsOfNotesListedIn(await new Tasks(queryable, tickingClock(2000)).reading())).toEqual(["soup"]);
   });
 
-  it("has the revision the store is at told once its batch is put, and nothing told when it gives no batch", async () => {
-    const queryable = newQueryable();
-    const toldRevisions: number[] = [];
-    const tasks = new Tasks(queryable, tickingClock(1000), (revision) => toldRevisions.push(revision));
-    await tasks.run({ outcomeAt: async () => ({ output: "soup" }) });
-    expect(toldRevisions).toEqual([]);
-    await tasks.run(taskWritingNote("soup"));
-    expect(toldRevisions).toEqual([(await queryable.store.snapshot()).revision]);
-  });
-
-  it("tells no revision as its batch is not put", async () => {
-    const toldRevisions: number[] = [];
-    const tasks = new Tasks(newQueryable(), tickingClock(1000), (revision) => toldRevisions.push(revision));
-    const run = tasks.run({
-      outcomeAt: async () => ({ output: "soup", batch: { roots: [unreadNote] } }),
-    });
-    await expect(run).rejects.toThrow(new AbsentLinkedBlob(unreadNote.link, noteSchema.link));
-    expect(toldRevisions).toEqual([]);
-  });
-
   it("has nothing put when it gives no batch", async () => {
     const queryable = newQueryable();
     const output = await new Tasks(queryable, tickingClock(1000)).run({ outcomeAt: async () => ({ output: "soup" }) });

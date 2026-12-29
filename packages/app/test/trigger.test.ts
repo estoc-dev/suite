@@ -257,21 +257,33 @@ describe("a runtime that runs the triggers of its app", () => {
     expect(grownRevisions).toEqual([(await readRevision.promise) + 1]);
   });
 
-  it("has a trigger that asks past a revision wait until an action writes, though the store was past that as the triggers started", async () => {
+  it("gives a trigger the revision of the store at once where it asks past one that the store was past as the triggers started", async () => {
     let grownRevision: number | undefined;
-    const waitingTrigger = new Trigger(listedAction(annotate), async (host) => {
+    const askingTrigger = new Trigger(listedAction(annotate), async (host) => {
       grownRevision = await host.revisionPast(-1);
     });
-    const runtime = await runtimeOf([listedAction(annotate)], waitingTrigger);
-    const { client, growth } = pageOf(runtime);
-    const readRevision = await growth.revisionPast(-1);
-    const run = runtime.runTriggers(unabortedSignal());
+    const runtime = await runtimeOf([], askingTrigger);
+    const { growth } = pageOf(runtime);
 
-    await setImmediate();
-    expect(grownRevision).toBeUndefined();
-    await client.perform(annotate, { note, text: "seen" });
+    await runtime.runTriggers(unabortedSignal());
+    expect(grownRevision).toBe(await growth.revisionPast(-1));
+  });
+
+  it("gives a trigger the revision of the store once a batch is committed to the store and not by an action", async () => {
+    const queryable = await queryableOfNote();
+    const readRevision = Promise.withResolvers<number>();
+    const grownRevisions: number[] = [];
+    const watchingTrigger = new Trigger(listedAction(annotate), async (host) => {
+      const { revision } = await host.reading();
+      readRevision.resolve(revision);
+      grownRevisions.push(await host.revisionPast(revision));
+    });
+    const run = new Runtime(queryable, appListing([], [], [], [watchingTrigger])).runTriggers(unabortedSignal());
+    const revision = await readRevision.promise;
+
+    await queryable.store.commit({ roots: [lateNote] });
     await run;
-    expect(grownRevision).toBe(readRevision + 1);
+    expect(grownRevisions).toEqual([revision + 1]);
   });
 
   it("gives a trigger the revision of the store though a trigger listed before it has failed the run", async () => {
@@ -309,8 +321,7 @@ describe("a runtime that runs the triggers of its app", () => {
     expect(waitErrors).toEqual([]);
     controller.abort();
     await run;
-    const stopError = new Error("the triggers were stopped");
-    expect(waitErrors).toEqual([stopError, stopError]);
+    expect(waitErrors).toEqual([controller.signal.reason, controller.signal.reason]);
   });
 
   it("fails what a trigger asks of its host after its signal aborted, though the store had grown past the revision that the trigger asks past, and begins no action", async () => {
@@ -335,8 +346,8 @@ describe("a runtime that runs the triggers of its app", () => {
     controller.abort();
     abortCompletion.resolve();
     await run;
-    const stopError = new Error("the triggers were stopped");
-    expect(askErrors).toEqual([stopError, stopError, stopError]);
+    const { reason } = controller.signal;
+    expect(askErrors).toEqual([reason, reason, reason]);
     await expect(client.readBlob(annotationOf("after the abort").link)).rejects.toThrow(
       new AbsentBlob(annotationOf("after the abort").link).message,
     );
@@ -347,31 +358,26 @@ describe("a runtime that runs the triggers of its app", () => {
       await host.revisionPast(-1);
     });
     const runtime = await runtimeOf([], askingTrigger);
+    const signal = AbortSignal.abort();
 
-    await expect(runtime.runTriggers(AbortSignal.abort())).rejects.toThrow("the triggers were stopped");
+    await expect(runtime.runTriggers(signal)).rejects.toBe(signal.reason);
   });
 
-  it("leaves nothing listening to its signal once each of its triggers has ended, whether or not one of them failed", async () => {
-    const triggerError = new Error("the trigger has no source");
-    const failingTrigger = new Trigger(listedAction(annotate), async () => {
-      throw triggerError;
+  it("leaves nothing listening to its signal once a trigger that waited for the store to grow has ended", async () => {
+    const readRevision = Promise.withResolvers<number>();
+    const watchingTrigger = new Trigger(listedAction(annotate), async (host) => {
+      const { revision } = await host.reading();
+      readRevision.resolve(revision);
+      await host.revisionPast(revision);
     });
-    const laterEnd = Promise.withResolvers<void>();
-    const readingTrigger = new Trigger(listedAction(annotate), async (host) => {
-      await host.reading();
-      await laterEnd.promise;
-    });
+    const runtime = await runtimeOf([listedAction(annotate)], watchingTrigger);
+    const { client } = pageOf(runtime);
     const { signal } = new AbortController();
+    const run = runtime.runTriggers(signal);
 
-    await (await runtimeOf([])).runTriggers(signal);
-    expect(getEventListeners(signal, "abort")).toEqual([]);
-    const failingRun = (await runtimeOf([], failingTrigger, readingTrigger)).runTriggers(signal);
-    await expect(failingRun).rejects.toBe(triggerError);
-    expect(getEventListeners(signal, "abort")).toHaveLength(1);
-    laterEnd.resolve();
-    await setImmediate();
-    expect(getEventListeners(signal, "abort")).toEqual([]);
-    await (await runtimeOf([], readingTrigger)).runTriggers(signal);
+    await readRevision.promise;
+    await client.perform(annotate, { note, text: "seen" });
+    await run;
     expect(getEventListeners(signal, "abort")).toEqual([]);
   });
 });

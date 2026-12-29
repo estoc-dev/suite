@@ -31,10 +31,6 @@ export interface Store {
   get(link: Link<unknown>): Promise<Blob | undefined>;
   commit(batch: Batch): Promise<number>;
   snapshot(): Promise<Snapshot>;
-  /**
-   * must: put through this store what is to end a wait. A batch that another connection puts into the same file
-   * ends none, until this store commits.
-   */
   readHeadOtherThan(name: Link<unknown>, signal: AbortSignal): Promise<Snapshot>;
   snapshotAt(revision: number): Promise<Snapshot>;
   snapshotNamed(name: Link<unknown>): Promise<Snapshot | undefined>;
@@ -99,14 +95,12 @@ class StoreSnapshot implements Snapshot {
   }
 }
 
-// why: a listener that is added once the signal has aborted is not called, so that is asked first.
-async function settledUnlessAborted(promise: Promise<void>, signal: AbortSignal): Promise<void> {
-  signal.throwIfAborted();
+async function waitForPutOrAbort(nextPut: Promise<void>, signal: AbortSignal): Promise<void> {
   const abort = Promise.withResolvers<never>();
   const fail = () => abort.reject(signal.reason);
   signal.addEventListener("abort", fail);
   try {
-    await Promise.race([promise, abort.promise]);
+    await Promise.race([nextPut, abort.promise]);
   } finally {
     signal.removeEventListener("abort", fail);
   }
@@ -117,7 +111,6 @@ export class StoreOf implements SqliteStore {
   readonly collections: Sql;
   readonly #backend: BlobsBackend;
   readonly #scope: Scope;
-  #nextCommit = Promise.withResolvers<void>();
 
   constructor(backend: BlobsBackend) {
     this.#backend = backend;
@@ -133,14 +126,10 @@ export class StoreOf implements SqliteStore {
   async commit(batch: Batch): Promise<number> {
     const roots = Array.from(batch.roots);
     const unheldBlobs = await readUnheldBlobs(roots, (link) => this.#backend.has(link));
-    const revision = await this.#backend.put(
+    return this.#backend.put(
       roots.map(({ link }) => link),
       unheldBlobs,
     );
-    const commit = this.#nextCommit;
-    this.#nextCommit = Promise.withResolvers();
-    commit.resolve();
-    return revision;
   }
 
   blobsAtRevision(revision: number): Sql {
@@ -157,12 +146,16 @@ export class StoreOf implements SqliteStore {
 
   async readHeadOtherThan(name: Link<unknown>, signal: AbortSignal): Promise<Snapshot> {
     for (;;) {
-      // why: taken before the head is read, so a commit between that read and the wait ends the wait. Each commit
-      // ends it and the name is read again, since a commit that adds no root leaves the name.
-      const { promise: nextCommit } = this.#nextCommit;
+      // why: taken before the head is read, so a put between that read and the wait ends the wait. Each put ends
+      // it and the name is read again, since a put that adds no root leaves the name.
+      const { nextPut } = this.#backend;
       const head = await this.snapshot();
-      if ((await head.readName()) !== name) return head;
-      await settledUnlessAborted(nextCommit, signal);
+      const headName = await head.readName();
+      // why: asked once the head is read and in the step that gives it or starts to listen, so a head read since
+      // the signal aborted is not given, and no listener is added to a signal that will not call it.
+      signal.throwIfAborted();
+      if (headName !== name) return head;
+      await waitForPutOrAbort(nextPut, signal);
     }
   }
 

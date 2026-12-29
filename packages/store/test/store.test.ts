@@ -362,14 +362,46 @@ describe("a store asked for a head other than the one named", () => {
     for (const head of heads) expect(await (await head).readName()).toBe(nameOf(first));
   });
 
-  it("is refused with the reason of its signal once that aborts, and for the name of its head where that had aborted", async () => {
+  it("gives its head once a batch adds a root through another store of its backend", async () => {
+    const backend = new BlobsBackend(memoryDatabase());
+    const head = newStore(backend).readHeadOtherThan(nameOf(), unabortedSignal());
+    await newStore(backend).commit({ roots: [first] });
+    expect(await (await head).readName()).toBe(nameOf(first));
+  });
+
+  it("is refused with the reason of its signal once that aborts, and for any name where that had aborted", async () => {
     const store = newStore();
     const controller = new AbortController();
     const head = store.readHeadOtherThan(nameOf(), controller.signal);
     await setImmediate();
     controller.abort();
     await expect(head).rejects.toBe(controller.signal.reason);
-    await expect(store.readHeadOtherThan(nameOf(), controller.signal)).rejects.toBe(controller.signal.reason);
+    for (const name of [nameOf(), nameOf(first)])
+      await expect(store.readHeadOtherThan(name, controller.signal)).rejects.toBe(controller.signal.reason);
+  });
+
+  it("is refused where its signal aborts as it reads its head again, though a batch has added a root", async () => {
+    let heldRead = Promise.resolve();
+    const store = newStore(
+      new (class extends BlobsBackend {
+        override async revision() {
+          await heldRead;
+          return super.revision();
+        }
+      })(memoryDatabase()),
+    );
+    const controller = new AbortController();
+    const refusedHead = store.readHeadOtherThan(nameOf(), controller.signal);
+    await setImmediate();
+
+    const release = Promise.withResolvers<void>();
+    heldRead = release.promise;
+    await store.commit({ roots: [] });
+    await store.commit({ roots: [first] });
+    await setImmediate();
+    controller.abort();
+    release.resolve();
+    await expect(refusedHead).rejects.toBe(controller.signal.reason);
   });
 
   it("leaves nothing listening to its signal once it gave a head or was refused", async () => {

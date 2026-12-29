@@ -8,8 +8,8 @@ export class GrowthWaits {
   #endError: Error | undefined;
 
   tell(revision: number): void {
-    // why: the highest and not the last told, since the revision that is read as a page joins can be told after
-    // that of a batch that was put since.
+    // why: the highest and not the last told, since a call that tells a revision can be answered after one that
+    // was made since.
     this.#latestRevision = Math.max(this.#latestRevision, revision);
     for (const wait of this.#waits) {
       if (wait.revision >= this.#latestRevision) continue;

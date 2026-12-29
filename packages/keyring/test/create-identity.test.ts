@@ -76,33 +76,31 @@ describe("Create Identity", () => {
     expect(times).toEqual([NOW]);
   });
 
-  it("commits the Secret Key of its root and a Written Object of the Signed Identity at once, and nothing else", async () => {
+  it("commits the Secret Key of its root and a Written Object of the Signed Identity in one revision, and nothing else", async () => {
     const queryable = newQueryable();
     const { revision } = await queryable.store.snapshot();
     const { result, commits } = await createIdentity.perform(
       tasksOver(queryable),
       encodeObject(createIdentity.requestSchema, { scheme: ed25519.name }),
     );
-    // why: a commit that adds a root makes one revision.
     expect((await queryable.store.snapshot()).revision).toBe(revision + 1);
     const { link, identity } = await signedIdentities.read(
       await (await queryable.store.snapshot()).readObject(result.data.signedIdentity.link),
     );
-    const statements = commits;
-    expect(statements.toSorted()).toEqual(await readRootLinks(queryable));
-    expect(statements).toHaveLength(2);
+    expect(commits.toSorted()).toEqual(await readRootLinks(queryable));
+    expect(commits).toHaveLength(2);
 
-    const [secretKey, written] = statements;
-    assert.exists(secretKey);
-    assert.exists(written);
+    const [secretKeyLink, writtenObjectLink] = commits;
+    assert.exists(secretKeyLink);
+    assert.exists(writtenObjectLink);
     const secretKeyObject = await objectFitting(
-      await (await queryable.store.snapshot()).readObject(secretKey),
+      await (await queryable.store.snapshot()).readObject(secretKeyLink),
       secretKeys.schema,
     );
     assert.exists(secretKeyObject);
     expect(secretKeyObject.data.key.link).toBe(identity.root.link);
     const writtenObject = await objectFitting(
-      await (await queryable.store.snapshot()).readObject(written),
+      await (await queryable.store.snapshot()).readObject(writtenObjectLink),
       writtenObjectSchema,
     );
     assert.exists(writtenObject);

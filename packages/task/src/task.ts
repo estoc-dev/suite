@@ -6,6 +6,7 @@ import type { Batch, Snapshot } from "@estoc/store";
 export interface Reading extends Pick<QueryableSnapshot, "revision" | "bind" | "rowsInOrderOf"> {
   readonly at: UnixMilliseconds;
   readonly scope: Scope;
+  readName(): Promise<Link<unknown>>;
   get(link: Link<unknown>): Promise<Blob | undefined>;
   readObject(link: Link<unknown>): Promise<TaggedObject>;
 }
@@ -54,6 +55,10 @@ class StoreReading extends QueryableSnapshot implements Reading {
     this.at = at;
     this.scope = blobs.scope;
     this.#blobs = blobs;
+  }
+
+  readName(): Promise<Link<unknown>> {
+    return this.#blobs.readName();
   }
 
   get(link: Link<unknown>): Promise<Blob | undefined> {

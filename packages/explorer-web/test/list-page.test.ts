@@ -1,11 +1,11 @@
-import { decodeBlob, LinkValue } from "@estoc/object";
+import { decodeBlob, type Link, LinkValue } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { readListPage } from "../src/list-page.ts";
-import { ascendingBy, entriesOf, type GivenList, listOf, sourceOf } from "./fixtures.ts";
+import { ascendingBy, entriesOf, type GivenList, listOf, snapshotNameOf, sourceOf } from "./fixtures.ts";
 
-async function pageOf(list: GivenList, from?: number, revision?: number) {
+async function pageOf(list: GivenList, from?: number, snapshotName?: Link<unknown>) {
   const source = sourceOf(list);
-  const snapshot = revision === undefined ? await source.snapshot() : source.snapshotAt(revision);
+  const snapshot = snapshotName === undefined ? await source.snapshot() : source.snapshotNamed(snapshotName);
   const { columns, rows, ...rest } = await readListPage(snapshot, list.description, from);
   return { counts: rows.map((row) => row[columns.findIndex(({ name }) => name === "count")]), ...rest };
 }
@@ -48,7 +48,7 @@ describe("a page of a list", () => {
       counts: countsFrom(0, 49),
       start: 0,
       rowCount: 120,
-      revision: 120,
+      snapshot: snapshotNameOf(120),
       next: 50,
     });
   });
@@ -65,7 +65,7 @@ describe("a page of a list", () => {
       counts: countsFrom(100, 149),
       start: 100,
       rowCount: 200,
-      revision: 200,
+      snapshot: snapshotNameOf(200),
       previous: 50,
       next: 150,
     });
@@ -75,17 +75,21 @@ describe("a page of a list", () => {
     expect(await pageOf(sortedList(120), 30)).toMatchObject({ counts: countsFrom(30, 79), previous: 0 });
   });
 
-  it("holds, read at the revision of an earlier page, the rows as they were then", async () => {
+  it("holds, read of the snapshot of an earlier page, the rows as they were then", async () => {
     const list = sortedList(120);
     const second = await pageOf(list, 50);
     list.rows.push(...entriesOf(180).slice(120));
-    expect(await pageOf(list, 50, second.revision)).toEqual(second);
-    expect(await pageOf(list, 100, second.revision)).toMatchObject({ counts: countsFrom(100, 119), rowCount: 120 });
-    expect(await pageOf(list, 100)).toMatchObject({ counts: countsFrom(100, 149), rowCount: 180, revision: 180 });
+    expect(await pageOf(list, 50, second.snapshot)).toEqual(second);
+    expect(await pageOf(list, 100, second.snapshot)).toMatchObject({ counts: countsFrom(100, 119), rowCount: 120 });
+    expect(await pageOf(list, 100)).toMatchObject({
+      counts: countsFrom(100, 149),
+      rowCount: 180,
+      snapshot: snapshotNameOf(180),
+    });
   });
 
   it("holds no rows and stands beside no page where the list has none", async () => {
-    expect(await pageOf(sortedList(0))).toEqual({ counts: [], start: 0, rowCount: 0, revision: 0 });
+    expect(await pageOf(sortedList(0))).toEqual({ counts: [], start: 0, rowCount: 0, snapshot: snapshotNameOf(0) });
   });
 
   it("holds the rows left at the end of the list, with no page after it", async () => {
@@ -93,7 +97,7 @@ describe("a page of a list", () => {
       counts: countsFrom(100, 119),
       start: 100,
       rowCount: 120,
-      revision: 120,
+      snapshot: snapshotNameOf(120),
       previous: 50,
     });
   });

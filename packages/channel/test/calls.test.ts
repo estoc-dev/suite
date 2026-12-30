@@ -457,6 +457,24 @@ describe("answerCalls", () => {
     expect(startedAnswerCount).toBe(1);
   });
 
+  it("gives an answer a signal that aborts once the channel closes, and is done once an answer that waited for that has ended", async () => {
+    const [near, far] = channelEnds();
+    const start = Promise.withResolvers<boolean>();
+    const isDone = answerCalls(far, [
+      answerTo(pauseCall, (_, channelClose) => {
+        start.resolve(channelClose.aborted);
+        return new Promise((_, reject) => {
+          channelClose.addEventListener("abort", () => reject(channelClose.reason));
+        });
+      }),
+    ]);
+    const call = expect(new Caller(near).call(pauseCall, {})).rejects.toThrow("the channel closed before the reply");
+    expect(await start.promise).toBe(false);
+    near.close();
+    await isDone;
+    await call;
+  });
+
   it("answers a call with a reason that holds half of a surrogate pair, and the calls after it", async () => {
     const [near, far] = channelEnds();
     answerCalls(far, [
@@ -574,9 +592,9 @@ describe("the ends of a channel that are given the blobs that both hold", () => 
     answerCalls(
       far,
       [
-        answerTo(echoCall, async (parameters) => {
+        answerTo(echoCall, async (parameters, channelClose) => {
           isAnswered = true;
-          return echoAnswer.writeResult(parameters).then(() => ({ object: pair }));
+          return echoAnswer.writeResult(parameters, channelClose).then(() => ({ object: pair }));
         }),
       ],
       {

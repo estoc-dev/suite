@@ -1,5 +1,5 @@
 import type { Caller } from "@estoc/channel";
-import { type Blob, DataObject, type Link, type SchemaObject, type TaggedObject } from "@estoc/object";
+import { type Blob, DataObject, digestOf, type Link, type SchemaObject, type TaggedObject } from "@estoc/object";
 import { type LinkPageData, objectsCall, pageCall, schemasCall, sourcesCall } from "./calls.ts";
 import type { List, RowPage } from "./list.ts";
 
@@ -14,7 +14,7 @@ export interface Page extends Omit<RowPage, "rows"> {
 }
 
 export interface PagedSnapshot {
-  readonly revision: number;
+  readonly name: Link<unknown>;
   page(list: string, start: number, limit?: number): Promise<Page>;
   pageOf<F extends SchemaObject>(list: List<F>, start: number, limit?: number): Promise<RowPage<F>>;
   objectsOf(schema: SchemaObject, start: number, limit: number): Promise<LinkPage>;
@@ -28,17 +28,19 @@ const linkPageOf = ({ links, ...rest }: LinkPageData): LinkPage => ({
 });
 
 export class RemoteSnapshot implements PagedSnapshot {
-  readonly revision: number;
+  readonly name: Link<unknown>;
   readonly #caller: Caller;
+  readonly #nameDigest: Uint8Array;
 
-  constructor(caller: Caller, revision: number) {
+  constructor(caller: Caller, name: Link<unknown>) {
     this.#caller = caller;
-    this.revision = revision;
+    this.name = name;
+    this.#nameDigest = digestOf(name);
   }
 
   async page(list: string, start: number, limit?: number): Promise<Page> {
     const result = await this.#caller.call(pageCall, {
-      revision: this.revision,
+      snapshot: this.#nameDigest,
       list,
       start,
       ...(limit !== undefined && { limit }),
@@ -53,16 +55,16 @@ export class RemoteSnapshot implements PagedSnapshot {
   }
 
   async objectsOf(schema: SchemaObject, start: number, limit: number): Promise<LinkPage> {
-    const parameters = { revision: this.revision, schema, start, limit };
+    const parameters = { snapshot: this.#nameDigest, schema, start, limit };
     return linkPageOf((await this.#caller.call(objectsCall, parameters)).data);
   }
 
   async schemas(start: number, limit: number): Promise<LinkPage> {
-    return linkPageOf((await this.#caller.call(schemasCall, { revision: this.revision, start, limit })).data);
+    return linkPageOf((await this.#caller.call(schemasCall, { snapshot: this.#nameDigest, start, limit })).data);
   }
 
   async sourcesOf(target: Blob, start: number, limit: number): Promise<LinkPage> {
-    const parameters = { revision: this.revision, target, start, limit };
+    const parameters = { snapshot: this.#nameDigest, target, start, limit };
     return linkPageOf((await this.#caller.call(sourcesCall, parameters)).data);
   }
 }

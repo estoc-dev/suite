@@ -1,9 +1,9 @@
 import { getEventListeners } from "node:events";
 import { setImmediate } from "node:timers/promises";
-import { AbsentBlob, type Blob, encodeObject } from "@estoc/object";
+import { AbsentBlob, type Blob, encodeObject, type Link, type SchemaObject } from "@estoc/object";
 
 import { describe, expect, it } from "vitest";
-import { Client, Growth, type ListedAction, listedAction, Runtime, Trigger, type TriggerHost } from "../src/index.ts";
+import { Client, type ListedAction, listedAction, Runtime, Trigger, type TriggerHost } from "../src/index.ts";
 import {
   annotate,
   appListing,
@@ -12,19 +12,22 @@ import {
   note,
   noteSchema,
   queryableOfNote,
+  readHeadName,
   writeThenFail,
 } from "./fixtures.ts";
 
 const runtimeOf = async (actions: readonly ListedAction[], ...triggers: readonly Trigger[]) =>
   new Runtime(await queryableOfNote(), appListing([], actions, [], triggers));
 
-function pageOf(runtime: Runtime): { client: Client; growth: Growth } {
-  const [callsPageEnd, callsRuntimeEnd] = channelEnds();
-  const [growthPageEnd, growthRuntimeEnd] = channelEnds();
-  runtime.serve(callsRuntimeEnd);
-  runtime.tellOfGrowth(growthRuntimeEnd);
-  return { client: new Client(callsPageEnd), growth: new Growth(growthPageEnd) };
+function pageOf(runtime: Runtime): { client: Client } {
+  const [pageEnd, runtimeEnd] = channelEnds();
+  runtime.serve(runtimeEnd);
+  return { client: new Client(pageEnd) };
 }
+
+const readReadingName = async (host: Pick<TriggerHost<SchemaObject>, "reading">) => (await host.reading()).readName();
+
+const readPageHeadName = async (runtime: Runtime) => (await pageOf(runtime).client.snapshot()).name;
 
 const unabortedSignal = () => new AbortController().signal;
 
@@ -65,16 +68,16 @@ describe("a trigger", () => {
 });
 
 describe("a runtime that runs the triggers of its app", () => {
-  it("has the action of a trigger performed on a request that the trigger hands it, and tells a page the revision of the store once it wrote", async () => {
+  it("has the action of a trigger performed on a request that the trigger hands it, and gives a page a head other than the one it read once it wrote", async () => {
     const annotationTrigger = new Trigger(listedAction(annotate), (host) =>
       host.perform({ note, text: "from a trigger" }),
     );
     const runtime = await runtimeOf([], annotationTrigger);
-    const { client, growth } = pageOf(runtime);
-    const readRevision = await growth.revisionPast(-1);
+    const { client } = pageOf(runtime);
+    const { name } = await client.snapshot();
 
     await runtime.runTriggers(unabortedSignal());
-    expect(await growth.revisionPast(readRevision)).toBe(readRevision + 1);
+    expect((await client.readHeadOtherThan(name)).name).toBe((await client.snapshot()).name);
     const annotation = annotationOf("from a trigger");
     expect((await client.readBlob(annotation.link)).bytes).toEqual(annotation.bytes);
   });
@@ -132,13 +135,13 @@ describe("a runtime that runs the triggers of its app", () => {
     );
     const runtime = await runtimeOf([], misfitTrigger);
     const { client } = pageOf(runtime);
-    const { revision } = await client.snapshot();
+    const { name } = await client.snapshot();
 
     await runtime.runTriggers(unabortedSignal());
     expect(performErrors).toEqual([
       expect.objectContaining({ message: expect.stringContaining("the data does not fit its schema") }),
     ]);
-    expect((await client.snapshot()).revision).toBe(revision);
+    expect((await client.snapshot()).name).toBe(name);
   });
 
   it("fails itself with what a trigger threw before it returned a promise, and runs the triggers listed after that one", async () => {
@@ -200,118 +203,121 @@ describe("a runtime that runs the triggers of its app", () => {
     await run;
   });
 
-  it("gives a trigger the revision of the store once an action that a page had performed wrote after the reading that the trigger took", async () => {
-    const readRevision = Promise.withResolvers<number>();
-    const grownRevisions: number[] = [];
+  it("ends the wait of a trigger for a head other than that of the reading it took once an action that a page had performed wrote", async () => {
+    const readName = Promise.withResolvers<Link<unknown>>();
+    const otherNames: Link<unknown>[] = [];
     const watchingTrigger = new Trigger(listedAction(annotate), async (host) => {
-      const { revision } = await host.reading();
-      readRevision.resolve(revision);
-      grownRevisions.push(await host.revisionPast(revision));
+      const name = await readReadingName(host);
+      readName.resolve(name);
+      await host.waitForHeadOtherThan(name);
+      otherNames.push(await readReadingName(host));
     });
     const runtime = await runtimeOf([listedAction(annotate)], watchingTrigger);
     const { client } = pageOf(runtime);
     const run = runtime.runTriggers(unabortedSignal());
-    const revision = await readRevision.promise;
+    const name = await readName.promise;
 
+    await setImmediate();
+    expect(otherNames).toEqual([]);
     await client.perform(annotate, { note, text: "seen" });
     await run;
-    expect(grownRevisions).toEqual([revision + 1]);
+    expect(otherNames).toEqual([(await client.snapshot()).name]);
+    expect(otherNames).not.toContain(name);
   });
 
-  it("gives a trigger the revision of the store at once where an action wrote between the reading that the trigger took and its asking", async () => {
-    const readRevision = Promise.withResolvers<number>();
+  it("ends the wait of a trigger at once where an action wrote between the reading that the trigger took and its asking", async () => {
+    const readName = Promise.withResolvers<Link<unknown>>();
     const writeCompletion = Promise.withResolvers<void>();
-    const grownRevisions: number[] = [];
     const lateTrigger = new Trigger(listedAction(annotate), async (host) => {
-      const { revision } = await host.reading();
-      readRevision.resolve(revision);
+      const name = await readReadingName(host);
+      readName.resolve(name);
       await writeCompletion.promise;
-      grownRevisions.push(await host.revisionPast(revision));
+      await host.waitForHeadOtherThan(name);
     });
     const runtime = await runtimeOf([listedAction(annotate)], lateTrigger);
     const { client } = pageOf(runtime);
     const run = runtime.runTriggers(unabortedSignal());
-    const revision = await readRevision.promise;
+    await readName.promise;
 
     await client.perform(annotate, { note, text: "seen" });
     writeCompletion.resolve();
     await run;
-    expect(grownRevisions).toEqual([revision + 1]);
   });
 
-  it("gives a trigger the revision of the store once the action of another trigger wrote", async () => {
-    const readRevision = Promise.withResolvers<number>();
-    const grownRevisions: number[] = [];
+  it("ends the wait of a trigger once the action of another trigger wrote", async () => {
+    const readName = Promise.withResolvers<Link<unknown>>();
+    const otherNames: Link<unknown>[] = [];
     const watchingTrigger = new Trigger(listedAction(annotate), async (host) => {
-      const { revision } = await host.reading();
-      readRevision.resolve(revision);
-      grownRevisions.push(await host.revisionPast(revision));
+      const name = await readReadingName(host);
+      readName.resolve(name);
+      await host.waitForHeadOtherThan(name);
+      otherNames.push(await readReadingName(host));
     });
     const annotationTrigger = new Trigger(listedAction(annotate), async (host) => {
-      await readRevision.promise;
+      await readName.promise;
       await host.perform({ note, text: "from a trigger" });
     });
     const runtime = await runtimeOf([], watchingTrigger, annotationTrigger);
 
     await runtime.runTriggers(unabortedSignal());
-    expect(grownRevisions).toEqual([(await readRevision.promise) + 1]);
+    expect(otherNames).toEqual([await readPageHeadName(runtime)]);
+    expect(otherNames).not.toContain(await readName.promise);
   });
 
-  it("gives a trigger the revision of the store at once where it asks past one that the store was past as the triggers started", async () => {
-    let grownRevision: number | undefined;
-    const askingTrigger = new Trigger(listedAction(annotate), async (host) => {
-      grownRevision = await host.revisionPast(-1);
-    });
+  it("ends the wait of a trigger at once where it names a collection that the head of the store is not", async () => {
+    const askingTrigger = new Trigger(listedAction(annotate), (host) => host.waitForHeadOtherThan(note.link));
     const runtime = await runtimeOf([], askingTrigger);
-    const { growth } = pageOf(runtime);
 
     await runtime.runTriggers(unabortedSignal());
-    expect(grownRevision).toBe(await growth.revisionPast(-1));
   });
 
-  it("gives a trigger the revision of the store once a batch is committed to the store and not by an action", async () => {
+  it("ends the wait of a trigger once a batch is committed to the store and not by an action", async () => {
     const queryable = await queryableOfNote();
-    const readRevision = Promise.withResolvers<number>();
-    const grownRevisions: number[] = [];
+    const readName = Promise.withResolvers<Link<unknown>>();
+    const otherNames: Link<unknown>[] = [];
     const watchingTrigger = new Trigger(listedAction(annotate), async (host) => {
-      const { revision } = await host.reading();
-      readRevision.resolve(revision);
-      grownRevisions.push(await host.revisionPast(revision));
+      const name = await readReadingName(host);
+      readName.resolve(name);
+      await host.waitForHeadOtherThan(name);
+      otherNames.push(await readReadingName(host));
     });
     const run = new Runtime(queryable, appListing([], [], [], [watchingTrigger])).runTriggers(unabortedSignal());
-    const revision = await readRevision.promise;
+    const name = await readName.promise;
 
     await queryable.store.commit({ roots: [lateNote] });
     await run;
-    expect(grownRevisions).toEqual([revision + 1]);
+    expect(otherNames).toEqual([await readHeadName(queryable)]);
+    expect(otherNames).not.toContain(name);
   });
 
-  it("gives a trigger the revision of the store though a trigger listed before it has failed the run", async () => {
+  it("ends the wait of a trigger though a trigger listed before it has failed the run", async () => {
     const triggerError = new Error("the trigger has no source");
     const throwingTrigger = new Trigger(listedAction(annotate), () => {
       throw triggerError;
     });
-    const readRevision = Promise.withResolvers<number>();
-    const grownRevision = Promise.withResolvers<number>();
+    const readName = Promise.withResolvers<Link<unknown>>();
+    const waitEnd = Promise.withResolvers<void>();
     const watchingTrigger = new Trigger(listedAction(annotate), async (host) => {
-      const { revision } = await host.reading();
-      readRevision.resolve(revision);
-      grownRevision.resolve(await host.revisionPast(revision));
+      const name = await readReadingName(host);
+      readName.resolve(name);
+      await host.waitForHeadOtherThan(name);
+      waitEnd.resolve();
     });
     const runtime = await runtimeOf([listedAction(annotate)], throwingTrigger, watchingTrigger);
     const { client } = pageOf(runtime);
 
     await expect(runtime.runTriggers(unabortedSignal())).rejects.toBe(triggerError);
-    const revision = await readRevision.promise;
+    await readName.promise;
     await client.perform(annotate, { note, text: "seen" });
-    expect(await grownRevision.promise).toBe(revision + 1);
+    await waitEnd.promise;
   });
 
   it("fails what a trigger waits for once its signal aborts, and what the trigger asks after", async () => {
     const waitErrors: unknown[] = [];
     const waitingTrigger = new Trigger(listedAction(annotate), async (host) => {
-      await host.revisionPast(Number.MAX_SAFE_INTEGER).catch((error: unknown) => waitErrors.push(error));
-      await host.revisionPast(Number.MAX_SAFE_INTEGER).catch((error: unknown) => waitErrors.push(error));
+      const name = await readReadingName(host);
+      await host.waitForHeadOtherThan(name).catch((error: unknown) => waitErrors.push(error));
+      await host.waitForHeadOtherThan(name).catch((error: unknown) => waitErrors.push(error));
     });
     const runtime = await runtimeOf([], waitingTrigger);
     const controller = new AbortController();
@@ -324,15 +330,15 @@ describe("a runtime that runs the triggers of its app", () => {
     expect(waitErrors).toEqual([controller.signal.reason, controller.signal.reason]);
   });
 
-  it("fails what a trigger asks of its host after its signal aborted, though the store had grown past the revision that the trigger asks past, and begins no action", async () => {
-    const readRevision = Promise.withResolvers<number>();
+  it("fails what a trigger asks of its host after its signal aborted, though the head of the store is by then other than the one that the trigger names, and begins no action", async () => {
+    const readName = Promise.withResolvers<Link<unknown>>();
     const abortCompletion = Promise.withResolvers<void>();
     const askErrors: unknown[] = [];
     const lateTrigger = new Trigger(listedAction(annotate), async (host) => {
-      const { revision } = await host.reading();
-      readRevision.resolve(revision);
+      const name = await readReadingName(host);
+      readName.resolve(name);
       await abortCompletion.promise;
-      await host.revisionPast(revision).catch((error: unknown) => askErrors.push(error));
+      await host.waitForHeadOtherThan(name).catch((error: unknown) => askErrors.push(error));
       await host.perform({ note, text: "after the abort" }).catch((error: unknown) => askErrors.push(error));
       await host.reading().catch((error: unknown) => askErrors.push(error));
     });
@@ -341,7 +347,7 @@ describe("a runtime that runs the triggers of its app", () => {
     const controller = new AbortController();
     const run = runtime.runTriggers(controller.signal);
 
-    await readRevision.promise;
+    await readName.promise;
     await client.perform(annotate, { note, text: "seen" });
     controller.abort();
     abortCompletion.resolve();
@@ -354,28 +360,26 @@ describe("a runtime that runs the triggers of its app", () => {
   });
 
   it("fails what a trigger asks where its signal had aborted before the triggers ran", async () => {
-    const askingTrigger = new Trigger(listedAction(annotate), async (host) => {
-      await host.revisionPast(-1);
-    });
+    const askingTrigger = new Trigger(listedAction(annotate), (host) => host.waitForHeadOtherThan(note.link));
     const runtime = await runtimeOf([], askingTrigger);
     const signal = AbortSignal.abort();
 
     await expect(runtime.runTriggers(signal)).rejects.toBe(signal.reason);
   });
 
-  it("leaves nothing listening to its signal once a trigger that waited for the store to grow has ended", async () => {
-    const readRevision = Promise.withResolvers<number>();
+  it("leaves nothing listening to its signal once a trigger that waited for another head has ended", async () => {
+    const readName = Promise.withResolvers<Link<unknown>>();
     const watchingTrigger = new Trigger(listedAction(annotate), async (host) => {
-      const { revision } = await host.reading();
-      readRevision.resolve(revision);
-      await host.revisionPast(revision);
+      const name = await readReadingName(host);
+      readName.resolve(name);
+      await host.waitForHeadOtherThan(name);
     });
     const runtime = await runtimeOf([listedAction(annotate)], watchingTrigger);
     const { client } = pageOf(runtime);
     const { signal } = new AbortController();
     const run = runtime.runTriggers(signal);
 
-    await readRevision.promise;
+    await readName.promise;
     await client.perform(annotate, { note, text: "seen" });
     await run;
     expect(getEventListeners(signal, "abort")).toEqual([]);

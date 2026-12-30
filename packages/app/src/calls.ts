@@ -32,14 +32,23 @@ export const listsCall = {
   result: schema("Lists Result", { lists: array(link<DataObject<typeof listSchema>>()) }),
 };
 
+/**
+ * why: a snapshot is told by the digest of its name and not by a link, here and in the calls that take one, as
+ * what links to the name would be sent with the object of that link, which neither end holds.
+ */
 export const snapshotCall = {
   parameters: schema("Snapshot Parameters", {}),
-  result: schema("Snapshot Result", { revision: integer() }),
+  result: schema("Snapshot Result", { name: bytes() }),
+};
+
+export const headOtherThanCall = {
+  parameters: schema("Head Other Than Parameters", { name: bytes() }),
+  result: schema("Head Other Than Result", { name: bytes() }),
 };
 
 export const pageCall = {
   parameters: schema("Page Parameters", {
-    revision: integer(),
+    snapshot: bytes(),
     list: string(),
     start: integer(),
     limit: optional(integer()),
@@ -61,7 +70,7 @@ export type LinkPageData = DataOf<typeof linkPageSchema>;
 
 export const objectsCall = {
   parameters: schema("Objects Parameters", {
-    revision: integer(),
+    snapshot: bytes(),
     schema: link<SchemaObject>(),
     start: integer(),
     limit: integer(),
@@ -70,13 +79,13 @@ export const objectsCall = {
 };
 
 export const schemasCall = {
-  parameters: schema("Schemas Parameters", { revision: integer(), start: integer(), limit: integer() }),
+  parameters: schema("Schemas Parameters", { snapshot: bytes(), start: integer(), limit: integer() }),
   result: linkPageSchema,
 };
 
 export const sourcesCall = {
   parameters: schema("Sources Parameters", {
-    revision: integer(),
+    snapshot: bytes(),
     target: link(),
     start: integer(),
     limit: integer(),
@@ -100,9 +109,4 @@ export const actionsCall = {
 export const performCall = {
   parameters: schema("Perform Parameters", { request: link<DataObject>() }),
   result: schema("Perform Result", { result: link<DataObject>(), commits: array(link()) }),
-};
-
-export const growthCall = {
-  parameters: schema("Growth Parameters", { revision: integer() }),
-  result: schema("Growth Result", {}),
 };

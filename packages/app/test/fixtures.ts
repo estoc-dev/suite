@@ -41,6 +41,23 @@ export async function queryableOfNote(backend = new BlobsBackend(nodeMemoryDatab
   return queryable;
 }
 
+export async function queryableOfNoteWithHeadWaitStart(): Promise<{
+  queryable: Queryable;
+  headWaitStart: Promise<void>;
+}> {
+  const headWaitStart = Promise.withResolvers<void>();
+  const store = new (class extends Store {
+    override readHeadOtherThan(name: Link<unknown>, signal: AbortSignal) {
+      headWaitStart.resolve();
+      return super.readHeadOtherThan(name, signal);
+    }
+  })(new BlobsBackend(nodeMemoryDatabase()));
+  await store.commit({ roots: [note] });
+  return { queryable: new TableQueryable(store, nodeMemoryDatabase()), headWaitStart: headWaitStart.promise };
+}
+
+export const readHeadName = async ({ store }: Queryable): Promise<Link<unknown>> => (await store.snapshot()).readName();
+
 export function backendWithFailingRevisions(): {
   backend: BlobsBackend;
   failRevisions(): void;

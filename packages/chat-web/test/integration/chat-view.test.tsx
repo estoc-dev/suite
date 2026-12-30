@@ -1,6 +1,7 @@
 import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 import { Worker as Thread, MessageChannel as ThreadMessageChannel } from "node:worker_threads";
-import { Client, Growth, receiveBundleFile } from "@estoc/app";
+import { Client, receiveBundleFile } from "@estoc/app";
 import { portChannel } from "@estoc/channel";
 import { writeTextMessage } from "@estoc/chat";
 import { chatMessagesList, givenCardsList, writtenCardsList } from "@estoc/chat/app";
@@ -23,7 +24,6 @@ async function startTestCarrier(): Promise<RunningCarrier> {
 
 interface Page {
   readonly client: Client;
-  readonly growth: Growth;
 }
 
 // why: the runtime is in a thread of its own, as that of a page is in a worker: the `fetch` and the
@@ -31,29 +31,26 @@ interface Page {
 // that this file runs with.
 function startChatPage(): Page {
   const calls = new ThreadMessageChannel();
-  const growth = new ThreadMessageChannel();
   const thread = new Thread(join(import.meta.dirname, "runtime-thread.ts"), {
-    workerData: { calls: calls.port2, growth: growth.port2 },
-    transferList: [calls.port2, growth.port2],
+    workerData: { calls: calls.port2 },
+    transferList: [calls.port2],
   });
   const callsChannel = portChannel(calls.port1);
-  const growthChannel = portChannel(growth.port1);
   onTestFinished(async () => {
     await thread.terminate();
     callsChannel.close();
-    growthChannel.close();
   });
-  return { client: new Client(callsChannel), growth: new Growth(growthChannel) };
+  return { client: new Client(callsChannel) };
 }
 
-type Source = Pick<Client, "snapshot" | "perform" | "bundleFileOf" | "readBlob">;
+type Source = Pick<Client, "snapshot" | "readHeadOtherThan" | "perform" | "bundleFileOf" | "readBlob">;
 
-function show({ client, growth }: Page, carrierOrigin: string, source: Source = client): HTMLElement {
+function show({ client }: Page, carrierOrigin: string, source: Source = client): HTMLElement {
   const root = document.createElement("div");
   document.body.append(root);
   const reactRoot = createRoot(root);
   // why: the page is shown before the test looks at it, while React otherwise renders it later.
-  flushSync(() => reactRoot.render(<ChatView source={source} growth={growth} carrierOrigin={carrierOrigin} />));
+  flushSync(() => reactRoot.render(<ChatView source={source} carrierOrigin={carrierOrigin} />));
   onTestFinished(() => {
     reactRoot.unmount();
     root.remove();
@@ -355,6 +352,7 @@ describe("the page of a chat that is opened at the link of a card", () => {
     let performCount = 0;
     const root = show(alice, origin, {
       snapshot: () => alice.client.snapshot(),
+      readHeadOtherThan: (name) => alice.client.readHeadOtherThan(name),
       perform: (action, request) => {
         performCount += 1;
         return alice.client.perform(action, request);
@@ -411,6 +409,66 @@ describe("the page of a chat that is opened at the link of a card", () => {
 
     location.hash = cardFragmentOf((await writtenCardAt(bob)).file);
     await expect.poll(() => buttonNamed(root, "Add to contacts")).toBeDefined();
+  });
+
+  it("reads for the card it adds once a reading asked for before it has ended, and then shows a later text with what is typed kept", async () => {
+    const { origin } = await startTestCarrier();
+    const [alice, bob, carol] = [startChatPage(), startChatPage(), startChatPage()];
+    await makeCardAtCarrier(bob.client, origin, "Bob");
+    await makeCardAtCarrier(carol.client, origin, "Carol");
+    await makeCardAtCarrier(alice.client, origin, "Alice");
+    location.hash = cardFragmentOf((await writtenCardAt(bob)).file);
+    let heldReading: { readonly start: PromiseWithResolvers<void>; readonly end: Promise<void> } | undefined;
+    let isHoldingReading = false;
+    let snapshotCountWhileHolding = 0;
+    const recordOfBob = Promise.withResolvers<void>();
+    const root = show(alice, origin, {
+      snapshot: async () => {
+        if (isHoldingReading) snapshotCountWhileHolding += 1;
+        const snapshot = await alice.client.snapshot();
+        const held = heldReading;
+        if (held === undefined) return snapshot;
+        heldReading = undefined;
+        isHoldingReading = true;
+        held.start.resolve();
+        await held.end;
+        isHoldingReading = false;
+        return snapshot;
+      },
+      readHeadOtherThan: (name) => alice.client.readHeadOtherThan(name),
+      perform: async (action, request) => {
+        const performed = await alice.client.perform(action, request);
+        if (isSameAction(action, recordCard)) recordOfBob.resolve();
+        return performed;
+      },
+      bundleFileOf: (card) => alice.client.bundleFileOf(card),
+      readBlob: (link) => alice.client.readBlob(link),
+    });
+    await expect.poll(() => buttonNamed(root, "Add to contacts")).toBeDefined();
+    const earlierReadingEnd = Promise.withResolvers<void>();
+    const earlierReadingStart = Promise.withResolvers<void>();
+    heldReading = { start: earlierReadingStart, end: earlierReadingEnd.promise };
+    await recordCardOf(carol, alice);
+    await earlierReadingStart.promise;
+
+    buttonNamed(root, "Add to contacts")?.click();
+    await recordOfBob.promise;
+    // why: the page asks for the reading of the card in the microtasks that follow its record, which have run by
+    // the next task, so a snapshot asked for ahead of the reading that is held is counted.
+    await setImmediate();
+    earlierReadingEnd.resolve();
+    await expect.poll(() => [contactNamesIn(root), othersIn(root)]).toEqual([["Bob"], ["Carol"]]);
+    expect(snapshotCountWhileHolding).toBe(0);
+    await expect.poll(() => givenCardNamesIn(bob)).toEqual(["Alice"]);
+
+    await pickContact(root, "Bob");
+    const field = messageFieldOf(root);
+    assert.exists(field);
+    field.value = "a draft for Bob";
+    await sayText(bob, alice, "hello Alice");
+    await expect.poll(() => messagesOf(root)).toEqual([["theirs", "hello Alice"]]);
+    expect(messageFieldOf(root)).toBe(field);
+    expect(field.value).toBe("a draft for Bob");
   });
 });
 
@@ -484,6 +542,7 @@ describe("the page of a chat with a contact", () => {
     let areListsRead = true;
     const root = show(alice, origin, {
       snapshot: () => (areListsRead ? alice.client.snapshot() : Promise.reject(new Error("the list is not read"))),
+      readHeadOtherThan: (name) => alice.client.readHeadOtherThan(name),
       perform: (action, request) => alice.client.perform(action, request),
       bundleFileOf: (card) => alice.client.bundleFileOf(card),
       readBlob: (link) => alice.client.readBlob(link),
@@ -524,6 +583,7 @@ describe("the page of a chat with a contact", () => {
     let areListsRead = true;
     const root = show(alice, origin, {
       snapshot: () => (areListsRead ? alice.client.snapshot() : Promise.reject(new Error("the list is not read"))),
+      readHeadOtherThan: (name) => alice.client.readHeadOtherThan(name),
       perform: (action, request) => alice.client.perform(action, request),
       bundleFileOf: (card) => alice.client.bundleFileOf(card),
       readBlob: (link) => alice.client.readBlob(link),
@@ -602,6 +662,7 @@ describe("the page of a chat with two contacts", () => {
       second: carol,
     } = await showWithContacts(origin, ["Bob", "Carol"], (client) => ({
       snapshot: () => client.snapshot(),
+      readHeadOtherThan: (name) => client.readHeadOtherThan(name),
       perform: (action, request) => {
         if (!isSameAction(action, writeTextMessage) || !isWritingHeld) return client.perform(action, request);
         writingRequest.resolve();
@@ -649,6 +710,7 @@ describe("the page of a chat with two contacts", () => {
       second: carol,
     } = await showWithContacts(origin, ["Bob", "Carol"], (client) => ({
       snapshot: () => client.snapshot(),
+      readHeadOtherThan: (name) => client.readHeadOtherThan(name),
       perform: (action, request) => {
         if (!isSameAction(action, sendMessage) || !isSendHeld) return client.perform(action, request);
         sendRequest.resolve();

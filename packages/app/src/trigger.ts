@@ -1,10 +1,10 @@
-import type { DataWithTargetsOf, SchemaObject } from "@estoc/object";
+import type { DataWithTargetsOf, Link, SchemaObject } from "@estoc/object";
 import type { Reading } from "@estoc/task";
 import type { ListedAction } from "./action.ts";
 
 export interface TriggerHost<Q extends SchemaObject> {
   reading(): Promise<Reading>;
-  revisionPast(revision: number): Promise<number>;
+  waitForHeadOtherThan(name: Link<unknown>): Promise<void>;
   // why: a property, since the compiler compares the parameters of a method both ways, and would take a host
   // for the host of a request that leaves out fields of its own.
   readonly perform: (request: DataWithTargetsOf<Q>) => Promise<void>;

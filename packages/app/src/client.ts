@@ -9,6 +9,7 @@ import {
   encodeObject,
   type Link,
   type LinkValue,
+  linkOf,
   readBlob,
   readObject,
   SchemaObject,
@@ -25,6 +26,7 @@ import {
   actionTargetSchema,
   blobsCall,
   bundleFileCall,
+  headOtherThanCall,
   listSchema,
   listsCall,
   type OrderingFieldData,
@@ -108,11 +110,16 @@ export class Client {
   }
 
   async snapshot(): Promise<PagedSnapshot> {
-    return this.snapshotAt((await this.#caller.call(snapshotCall, {})).data.revision);
+    return this.snapshotNamed(linkOf((await this.#caller.call(snapshotCall, {})).data.name));
   }
 
-  snapshotAt(revision: number): PagedSnapshot {
-    return new RemoteSnapshot(this.#caller, revision);
+  async readHeadOtherThan(name: Link<unknown>): Promise<PagedSnapshot> {
+    const result = await this.#caller.call(headOtherThanCall, { name: digestOf(name) });
+    return this.snapshotNamed(linkOf(result.data.name));
+  }
+
+  snapshotNamed(name: Link<unknown>): PagedSnapshot {
+    return new RemoteSnapshot(this.#caller, name);
   }
 
   async actions(): Promise<ActionDescription[]> {

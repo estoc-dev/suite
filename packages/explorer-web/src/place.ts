@@ -1,11 +1,11 @@
 import { isLink, type Link, type SchemaObject } from "@estoc/object";
 
 /**
- * why: a link from one page to another of the same list carries the `revision` of the page it is on,
- * so the two are pages of one list, whatever is written between reading them.
+ * why: a link from one page to another of the same list carries the name of the snapshot that the page it is on
+ * was read of, so the two are pages of one list, whatever is written between reading them.
  */
 interface PageOfSnapshot {
-  readonly revision?: number;
+  readonly snapshot?: Link<unknown>;
 }
 
 export interface ListPlace extends PageOfSnapshot {
@@ -55,12 +55,10 @@ export function fragmentOf(place: Place): string {
     const fieldParameters = filledField === undefined ? {} : { field: filledField.name, link: filledField.link };
     return `#${new URLSearchParams({ action, ...fieldParameters })}`;
   }
-  const start = (
-    [
-      ["from", place.from],
-      ["revision", place.revision],
-    ] as const
-  ).flatMap(([name, number]) => (number === undefined ? [] : [[name, String(number)]]));
+  const start = [
+    ...(place.from === undefined ? [] : [["from", String(place.from)]]),
+    ...(place.snapshot === undefined ? [] : [["snapshot", place.snapshot]]),
+  ];
   if ("schemas" in place) return ["#schemas", ...start.map((parameter) => new URLSearchParams([parameter]))].join("&");
   const [name, value] =
     "list" in place
@@ -89,8 +87,8 @@ export function placeIn(fragment: string): Place | undefined {
     return name !== null && link !== null && isLink(link) ? { action, filledField: { name, link } } : { action };
   }
   const from = numberIn(parameters.get("from"));
-  const revision = numberIn(parameters.get("revision"));
-  const start = { ...(from !== undefined && { from }), ...(revision !== undefined && { revision }) };
+  const snapshot = parameters.get("snapshot");
+  const start = { ...(from !== undefined && { from }), ...(snapshot !== null && isLink(snapshot) && { snapshot }) };
   const list = parameters.get("list");
   if (list !== null) return { list, ...start };
   if (parameters.get("schemas") === "") return { schemas: "all", ...start };

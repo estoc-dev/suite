@@ -28,8 +28,8 @@ async function makeFolder(): Promise<string> {
   return folder;
 }
 
-function openIn(folder: string, blobsName = "blobs.db") {
-  const blobs = new BlobsBackend(nodeDatabase(join(folder, blobsName)));
+function openIn(folder: string) {
+  const blobs = new BlobsBackend(nodeDatabase(join(folder, "blobs.db")));
   const store = new Store(blobs);
   return {
     blobs,
@@ -38,8 +38,8 @@ function openIn(folder: string, blobsName = "blobs.db") {
   };
 }
 
-function openUntilFinishedIn(folder: string, blobsName?: string) {
-  const connection = openIn(folder, blobsName);
+function openUntilFinishedIn(folder: string) {
+  const connection = openIn(folder);
   onTestFinished(() => connection.blobs.close());
   return connection;
 }
@@ -136,23 +136,5 @@ describe("a table kept in a file", () => {
         .readRootCount(),
     ).toBe(2);
     expect(await early.bind(firstOfEachNumber).readRootCount()).toBe(1);
-  });
-
-  it("is refused to a queryable of another store than the one it was first opened with", async () => {
-    const folder = await makeFolder();
-    const { store, queryable } = openUntilFinishedIn(folder);
-    await write(store, 1);
-    expect(
-      await queryable
-        .readsOf(await store.readHead())
-        .bind(entries)
-        .readRootCount(),
-    ).toBe(1);
-
-    const other = new BlobsBackend(nodeDatabase(join(folder, "other.db")));
-    onTestFinished(() => other.close());
-    expect(() => new TableQueryable(new Store(other), nodeDatabase(join(folder, "tables.db")))).toThrow(
-      "the database attached as tables was derived of another database than this one",
-    );
   });
 });

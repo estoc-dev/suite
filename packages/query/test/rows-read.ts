@@ -892,7 +892,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       expect(await timesReadOf(queryable.readsOf(await store.readHead()))).toEqual(new Map(timesOfEarly));
     });
 
-    it("stay those of the store that gave a snapshot, for what a query gave of it, once the store whose queryable reads that comes to the same roots at other times", async () => {
+    it("stay those of the original snapshot when another store commits the same roots at a different time", async () => {
       const store = await storeOfBoth();
       const given = queryableOn(store)
         .readsOf(await store.readHead())

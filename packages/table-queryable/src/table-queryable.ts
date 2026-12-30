@@ -18,6 +18,9 @@ import { TablesBackend } from "./tables-backend.ts";
  * - must: nothing in the file says which code filled it. Where the package comes to keep a table
  *   otherwise under the same definition, delete the file while nothing has it open; a table that is
  *   not found there is filled again.
+ * - must: nothing in the file says which store filled it either, and a table is noted to be filled of a collection by
+ *   its name, which tells the roots and not when each blob arrived. So keep the file to stores over one file of blobs,
+ *   and delete it while nothing has it open where that file is replaced by another or put back as it earlier was.
  * - must: the file is not encrypted and the rows hold what Secrets hold, so put the file where only a user who may
  *   read the store can read it.
  */

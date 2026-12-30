@@ -66,10 +66,9 @@ async function hold(store: SqliteStore, ...writtenObjects: readonly DataObject[]
 }
 
 const tablesKeptOn = ({ connection }: SqliteStore) =>
-  runOn(
-    connection,
-    sql`SELECT name FROM tables.sqlite_schema WHERE type = 'table' AND name NOT IN ('filled', 'mark')`,
-  ).map(({ name }) => readText(name));
+  runOn(connection, sql`SELECT name FROM tables.sqlite_schema WHERE type = 'table' AND name <> 'filled'`).map(
+    ({ name }) => readText(name),
+  );
 
 const blobCountAt = (queryable: TableQueryable, snapshot: Snapshot) =>
   queryable.readsOf(snapshot).bind(heldBlobs).readRootCount();

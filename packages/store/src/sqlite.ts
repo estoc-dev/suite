@@ -116,24 +116,6 @@ export function limitOf(stretch: Stretch | undefined): Sql {
 }
 
 /**
- * why: what was worked out of one main database is not what is worked out of another, and nothing in a derived
- * database would tell which it was worked out of. So the main database holds a mark that no other holds, and the
- * derived one keeps the mark of the first that it is attached beside.
- */
-function requireDerivedOfMain(connection: SqliteConnection, schemaName: string): void {
-  const derived = quoted(schemaName);
-  const sqlMakingMarkIn = (schema: Sql) =>
-    sql`CREATE TABLE IF NOT EXISTS ${schema}.mark (id INTEGER PRIMARY KEY CHECK (id = 0), mark TEXT NOT NULL)`;
-  runOn(connection, sqlMakingMarkIn(verbatim("main")));
-  runOn(connection, sql`INSERT OR IGNORE INTO main.mark VALUES (0, lower(hex(randomblob(16))))`);
-  runOn(connection, sqlMakingMarkIn(derived));
-  runOn(connection, sql`INSERT OR IGNORE INTO ${derived}.mark SELECT id, mark FROM main.mark`);
-  const [markOfBoth] = runOn(connection, sql`SELECT 1 FROM main.mark JOIN ${derived}.mark USING (id, mark)`);
-  if (markOfBoth === undefined)
-    throw new Error(`the database attached as ${schemaName} was derived of another database than this one`);
-}
-
-/**
  * must: what `database` comes to hold is worked out of what else the connection reads, and is worked out
  * again where it is lost, since its last commits may be lost with the power.
  */
@@ -150,7 +132,6 @@ export function attachDerivedDatabase(
     // why: with a journal and not a log, SQLite that syncs less may leave the file damaged once the power
     // is lost, and a damaged file may fail to open, with nothing read again.
     if (journal?.journal_mode === "wal") runOn(connection, sql`PRAGMA ${quoted(schemaName)}.synchronous = NORMAL`);
-    requireDerivedOfMain(connection, schemaName);
     for (const table of tables) runOn(connection, table);
   } catch (error) {
     // why: the connection stays open with what else it reads, so the database is detached for one to be attached once it is mended.

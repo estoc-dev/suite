@@ -12,8 +12,9 @@ if (database === undefined || pages === undefined || rest.length > 0) {
   process.exitCode = 1;
 } else {
   // must: the tables that the lists read are kept from one run to the next, and say nothing of which code
-  // filled them. Whoever runs this deletes the file of the tables while nothing has it open when the packages
-  // come to give other rows of the same blobs.
+  // filled them, nor of which database. Whoever runs this deletes the file of the tables while nothing has it open
+  // when the packages come to give other rows of the same blobs, and when the database is replaced by another or
+  // put back as it earlier was.
   const queryable = new TableQueryable(
     new Store(new BlobsBackend(nodeDatabase(database))),
     nodeDatabase(`${database}-tables`),

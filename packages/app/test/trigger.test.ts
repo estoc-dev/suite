@@ -284,7 +284,7 @@ describe("a runtime that runs the triggers of its app", () => {
     const run = new Runtime(queryable, appListing([], [], [], [watchingTrigger])).runTriggers(unabortedSignal());
     const name = await readName.promise;
 
-    await queryable.store.commit({ roots: [lateNote] });
+    await queryable.store.commit({ roots: [lateNote], at: 0 });
     await run;
     expect(otherNames).toEqual([await readHeadName(queryable)]);
     expect(otherNames).not.toContain(name);

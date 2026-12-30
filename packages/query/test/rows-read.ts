@@ -22,13 +22,14 @@ import {
   TaggedObject,
   type ValueMap,
 } from "@estoc/object";
-import { array, boolean, bytes, integer, link, optional, schema, set, string } from "@estoc/schema";
+import { array, boolean, bytes, integer, link, optional, schema, set, string, unixMilliseconds } from "@estoc/schema";
 import { type Batch, BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { runOn, sql } from "@estoc/store/sqlite";
 import { assert, describe, expect, expectTypeOf, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { holdUnderRoot } from "../../store/test/hold-under-root.ts";
 import {
+  arrivals,
   ascending,
   type Bound,
   blobType,
@@ -59,6 +60,7 @@ import {
   rowType,
   unnestedRowSchema,
 } from "../src/index.ts";
+import { inputTellingNoArrival } from "./inputs.ts";
 import { readRows } from "./read-rows.ts";
 import { heldRowsInOrder } from "./rows-held.ts";
 
@@ -205,7 +207,7 @@ const misfitOf = async (namedSchema: SchemaObject, data: ValueMap) =>
     await emptyScope.readExtended([namedSchema, schemaRoot]),
   );
 
-const hold = (store: SqliteStore, ...written: readonly TaggedObject[]) => store.commit({ roots: written });
+const hold = (store: SqliteStore, ...written: readonly TaggedObject[]) => store.commit({ roots: written, at: 0 });
 
 const linksOf = (rows: Iterable<RowReference>) => Array.from(rows, ({ link }) => link);
 
@@ -587,11 +589,11 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     const last = encodeObject(pointer, { at: 3, to: inner });
     const [rootsUpToOuter, rootsUpToInner, rootsUpToLast] = [[outer], [outer, inner], [outer, inner, last]];
     const batchesAndRootsHeldAfter: readonly (readonly [Batch, readonly TaggedObject[]])[] = [
-      [{ roots: [outer] }, rootsUpToOuter],
-      [{ roots: [inner] }, rootsUpToInner],
-      [{ roots: [inner] }, rootsUpToInner],
-      [{ roots: [last] }, rootsUpToLast],
-      [{ roots: [last] }, rootsUpToLast],
+      [{ roots: [outer], at: 0 }, rootsUpToOuter],
+      [{ roots: [inner], at: 0 }, rootsUpToInner],
+      [{ roots: [inner], at: 0 }, rootsUpToInner],
+      [{ roots: [last], at: 0 }, rootsUpToLast],
+      [{ roots: [last], at: 0 }, rootsUpToLast],
     ];
 
     async function readsOfRoots(queryable: Queryable, rootsHeld: readonly TaggedObject[]) {
@@ -650,12 +652,12 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       const atClosure = pointers.rowsWhere("at", 1).rowsJoinedAtClosureOf("to");
       const rowsJoinedAtClosure = (await sortedLinksOfClosures([inner])).map((link) => joinedRowOf(outer, { link }));
 
-      await store.commit({ roots: [outer] });
+      await store.commit({ roots: [outer], at: 0 });
       const early = queryable.readsOf(await store.readHead());
       expect(await readRows(early, toRoots)).toEqual([]);
       expect(sortedLinksOf(await readRows(early, atClosure))).toEqual(sortedLinksOf(rowsJoinedAtClosure));
 
-      await store.commit({ roots: [inner] });
+      await store.commit({ roots: [inner], at: 0 });
       const late = queryable.readsOf(await store.readHead());
       expect(linksOf(await readRows(late, toRoots))).toEqual([joinedRowOf(outer, inner).link]);
       expect(await late.bind(toRoots).readRootCount()).toBe(1);
@@ -737,7 +739,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
         const store = newStore();
         const queryable = queryableOn(store);
         for (const root of rootsInOrder) {
-          await store.commit({ roots: [root] });
+          await store.commit({ roots: [root], at: 0 });
           if (isReadInBetween) await readEach(queryable.readsOf(await store.readHead()));
         }
         return readEach(queryable.readsOf(await store.readHead()));
@@ -817,11 +819,130 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     });
   });
 
+  describe("the arrivals of an input", () => {
+    const [early, late] = [parcelOf({ at: 1 }), parcelOf({ at: 2, to: there })];
+    const timesOf = (at: number, ...blobs: readonly Blob[]) => blobs.map(({ link }) => [link, at] as const);
+    const timesOfEarly = timesOf(5, early, here, parcel, schemaRoot);
+    const timesOfLate = timesOf(9, late, there);
+
+    const timesReadOf = async (reads: InputReads, rows: RowQuery<typeof arrivals.rowSchema> = arrivals) =>
+      new Map((await readRows(reads, rows)).map(({ data }) => [data.object.link, data.at]));
+
+    async function storeOfBoth() {
+      const store = newStore();
+      await store.commit({ roots: [early], at: 5 });
+      await store.commit({ roots: [late, early], at: 9 });
+      return store;
+    }
+
+    it("are of each blob that a snapshot holds, one that is no object among them, at the time of the batch that first brought it in", async () => {
+      const store = await storeOfBoth();
+      const reads = queryableOn(store).readsOf(await store.readHead());
+      expect(await timesReadOf(reads)).toEqual(new Map([...timesOfEarly, ...timesOfLate]));
+      expect(await reads.bind(arrivals).readRootCount()).toBe(6);
+    });
+
+    it.for([
+      ["read alone", arrivals],
+      ["put together with some of them", arrivals.union(arrivals.rowsWithin("at", 0, 6))],
+    ] as const)("are those of the snapshot read, as each is read while batches are committed, %s", async ([, rows]) => {
+      const store = newStore();
+      const queryable = queryableOn(store);
+      await store.commit({ roots: [early], at: 5 });
+      const before = await store.readHead();
+      expect(await timesReadOf(queryable.readsOf(before), rows)).toEqual(new Map(timesOfEarly));
+      await store.commit({ roots: [late, early], at: 9 });
+      expect(await timesReadOf(queryable.readsOf(await store.readHead()), rows)).toEqual(
+        new Map([...timesOfEarly, ...timesOfLate]),
+      );
+      expect(await timesReadOf(queryable.readsOf(before), rows)).toEqual(new Map(timesOfEarly));
+    });
+
+    it("are joined to rows by what the rows link to, and their time is taken beside the fields of those", async () => {
+      const store = await storeOfBoth();
+      const arrivalOfDestination = schema("Arrival Of Destination", { at: integer(), arrivedAt: unixMilliseconds() });
+      const taken = rootParcels
+        .rowsJoinedWhere(arrivals, (sides) => [sides.same("to", "object")])
+        .rowsTaking(arrivalOfDestination, (taking) => [
+          taking.fieldAt("at", "left", "at"),
+          taking.fieldAt("arrivedAt", "right", "at"),
+        ]);
+      const rows = await readRows(queryableOn(store).readsOf(await store.readHead()), taken);
+      expect(rows.map(({ data }) => data).toSorted((one, other) => one.at - other.at)).toEqual([
+        { at: 1, arrivedAt: 5 },
+        { at: 2, arrivedAt: 9 },
+      ]);
+    });
+
+    it("are none of an input that tells no arrival", async () => {
+      const input = inputTellingNoArrival(await readClosedCollection(new Collection<Blob>([early])));
+      const reads = queryableOn(newStore()).readsOf(input);
+      expect(await timesReadOf(reads)).toEqual(new Map());
+      expect(await reads.bind(arrivals).readRootCount()).toBe(0);
+    });
+
+    it("stay none of an input that tells no arrival, once the store whose queryable reads it comes to hold the same roots", async () => {
+      const store = newStore();
+      const queryable = queryableOn(store);
+      const reads = queryable.readsOf(inputTellingNoArrival(await readClosedCollection(new Collection<Blob>([early]))));
+      expect(await timesReadOf(reads)).toEqual(new Map());
+      await store.commit({ roots: [early], at: 5 });
+      expect(await timesReadOf(reads)).toEqual(new Map());
+      expect(await reads.bind(arrivals).readRootCount()).toBe(0);
+      expect(await timesReadOf(queryable.readsOf(await store.readHead()))).toEqual(new Map(timesOfEarly));
+    });
+
+    it("stay those of the original snapshot when another store commits the same roots at a different time", async () => {
+      const store = await storeOfBoth();
+      const given = queryableOn(store)
+        .readsOf(await store.readHead())
+        .bind(roots);
+      const timesOfBoth = new Map([...timesOfEarly, ...timesOfLate]);
+      const other = newStore();
+      const queryableOfOther = queryableOn(other);
+      const reads = queryableOfOther.readsOf(given);
+      expect(await timesReadOf(reads)).toEqual(timesOfBoth);
+
+      await other.commit({ roots: [late, early], at: 20 });
+      expect(await other.readHead().then((head) => head.readName())).toBe(await given.readName());
+      expect(await timesReadOf(reads)).toEqual(timesOfBoth);
+      expect(await reads.bind(arrivals).readRootCount()).toBe(timesOfBoth.size);
+      expect(await given.readArrivals()).toEqual(timesOfBoth);
+      expect(await timesReadOf(queryableOfOther.readsOf(await other.readHead()))).toEqual(
+        new Map(timesOf(20, early, here, parcel, schemaRoot, late, there)),
+      );
+    });
+
+    it("are those that the input tells, for the blobs of what a query gave of it, read as an input by any queryable", async () => {
+      const store = await storeOfBoth();
+      const queryableOfStore = queryableOn(store);
+      const reads = queryableOfStore.readsOf(await store.readHead());
+      for (const queryable of [queryableOfStore, queryableOn(newStore())]) {
+        expect(await timesReadOf(queryable.readsOf(reads.bind(roots)))).toEqual(
+          new Map([...timesOfEarly, ...timesOfLate]),
+        );
+        expect(await timesReadOf(queryable.readsOf(reads.bind(rootParcels.rowsWhere("at", 1))))).toEqual(
+          new Map(timesOfEarly),
+        );
+      }
+    });
+
+    it("are read as declared, of the object that declares them", async () => {
+      const store = await storeOfBoth();
+      const declared = await readQuery(arrivals.node.object);
+      expect(declared.node.object.link).toBe(arrivals.node.object.link);
+      const reads = queryableOn(store).readsOf(await store.readHead());
+      expect(await reads.bind(declared).readRootCount()).toBe(6);
+    });
+  });
+
   describe("a query of a closed collection", () => {
     const parcelsGiven = inputOf(rowType(parcel));
     const functions = new FunctionTable([labelsOfParcel]);
     const readsOfObjects = async (...objects: readonly TaggedObject[]) =>
-      queryableOn(newStore(), functions).readsOf(await readClosedCollection(new Collection<Blob>(objects)));
+      queryableOn(newStore(), functions).readsOf(
+        inputTellingNoArrival(await readClosedCollection(new Collection<Blob>(objects))),
+      );
 
     it("gives rows of the objects given and of what they link to, where the store holds none of them", async () => {
       const outer = parcelOf({ at: 1, to: variedParcels[0] });
@@ -877,7 +998,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       const others = inputOf(rowType(other));
       const queryable = queryableOn(newStore(), functions);
       const given = await readClosedCollection(new Collection([encodeObject(other, { at: 1 })]));
-      const ordered = queryable.readsOf(given).bind(others.orderedBy());
+      const ordered = queryable.readsOf(inputTellingNoArrival(given)).bind(others.orderedBy());
       const reads = queryable.readsOf(ordered);
       const linked = inputOf(parcelsGiven.orderedBy().memberType).collectionLinkedAt("row", parcelsGiven.memberType);
       for (const query of [linked, linked.linkRows(), linked.rowsOf(other), linked.rowsOf(parcel)]) {
@@ -969,7 +1090,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       await hold(store, ...variedParcels.slice(0, 3));
       await holdUnderRoot(store, ...variedParcels, encodeObject(other, { at: 1 }));
       const snapshot = await store.readHead();
-      const madeOfRoots = await readClosedCollection(await snapshot.readRoots());
+      const madeOfRoots = inputTellingNoArrival(await readClosedCollection(await snapshot.readRoots()));
       await hold(store, parcelOf({ at: 8 }));
       const [queryable, queryableOfNone] = [queryableOn(store, functions), queryableOn(newStore(), functions)];
       const reads = queryable.readsOf(snapshot);
@@ -3727,7 +3848,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       const [reads, readsOfDeclared, declarations] = [await readsOfWritten(), await readsOfWritten(), newStore()];
       async function expectReadAsDeclared(query: Query) {
         const { object } = query.node;
-        await declarations.commit({ roots: [object] });
+        await declarations.commit({ roots: [object], at: 0 });
         const snapshot = await declarations.readHead();
         const declared = await readQuery(await snapshot.readObject(object.link));
         expect(declared.node.object.link).toBe(object.link);

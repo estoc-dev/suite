@@ -39,7 +39,7 @@ async function recordsOf<F extends SchemaObject>(queryable: Queryable, schema: F
 async function receive(queryable: Queryable, file: Uint8Array) {
   const root = await decodeBundle(file).readRootOver((await queryable.store.readHead()).scope);
   const receivedStatement = encodeObject(receivedSchema, { bundle: root });
-  await queryable.store.commit({ roots: [receivedStatement] });
+  await queryable.store.commit({ roots: [receivedStatement], at: 0 });
   return receivedStatement;
 }
 
@@ -50,7 +50,7 @@ describe("a reply", () => {
     const aliceQueryable = newQueryable();
     const note = encodeObject(noteSchema, { text: "hello" });
     const reply = replyTo(note, "hello yourself");
-    await aliceQueryable.store.commit({ roots: [reply] });
+    await aliceQueryable.store.commit({ roots: [reply], at: 0 });
     const snapshot = await aliceQueryable.store.readHead();
     const file = encodeBundle(
       reply.link,
@@ -108,7 +108,7 @@ describe("an object slipped into a bundle", () => {
     );
     const bob = newQueryable();
     const contact = encodeObject(contactSchema, { name: "Alice" });
-    await bob.store.commit({ roots: writtenObjectsOf([contact], Date.now()) });
+    await bob.store.commit({ roots: writtenObjectsOf([contact], Date.now()), at: 0 });
 
     const slippedContact = encodeObject(contactSchema, { name: "Mallory, a friend of Bob's" });
     const reply = replyTo(slippedContact, "a friend of yours");

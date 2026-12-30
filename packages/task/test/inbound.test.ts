@@ -132,7 +132,7 @@ describe("ReceiveBundleTask", () => {
   it("takes a bundle that leaves out blobs the store holds", async () => {
     const { queryable, receive } = sides();
     const heldNote = object({ text: "held" });
-    await queryable.store.commit({ roots: [heldNote] });
+    await queryable.store.commit({ roots: [heldNote], at: 0 });
     const reply = object({ to: heldNote });
     await receive(bundleOf(reply, []), 1000);
     expect(await queryable.store.get(reply.link)).toMatchObject({ bytes: reply.bytes });
@@ -160,7 +160,7 @@ describe("ReceiveBundleTask", () => {
   it("gives an Inbound that reads the closure of the bundle before its batch is put, of the reading what the bundle leaves out", async () => {
     const { queryable } = sides();
     const heldNote = object({ text: "held", image: utf8("an image") });
-    await queryable.store.commit({ roots: [heldNote] });
+    await queryable.store.commit({ roots: [heldNote], at: 0 });
     const reply = object({ to: heldNote });
     const reading = await readingOf(queryable, 1000);
     const { output, batch } = await new ReceiveBundleTask(bundleOf(reply, [])).outcomeAt(reading);
@@ -171,7 +171,7 @@ describe("ReceiveBundleTask", () => {
         ...(await Closure.readFrom(await reading.readObject(heldNote.link))).blobs.keys(),
       ]),
     );
-    await queryable.store.commit(batch ?? { roots: [] });
+    await queryable.store.commit({ roots: batch?.roots ?? [], at: 0 });
     const snapshot = await queryable.store.readHead();
     expect([...(await Closure.readFrom(await snapshot.readObject(output.link))).blobs.keys()].sort()).toEqual(links);
   });

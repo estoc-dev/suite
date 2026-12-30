@@ -36,6 +36,7 @@ import {
 } from "@estoc/query";
 import { array, integer, link, optional, schema, string } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
+import { inputTellingNoArrival } from "../../query/test/inputs.ts";
 import { readRows } from "../../query/test/read-rows.ts";
 import { MemoryReads } from "../src/index.ts";
 
@@ -84,7 +85,8 @@ const closureLinksOfEach = async (members: readonly Blob[]) =>
     .toSorted(([one], [other]) => (one < other ? -1 : 1))
     .map(([link, closure]) => ({ link, closure }));
 
-const readInput = (members: Iterable<Blob>) => readClosedCollection(new Collection(members));
+const readInput = async (members: Iterable<Blob>) =>
+  inputTellingNoArrival(await readClosedCollection(new Collection(members)));
 
 const readRoots = async <M extends Blob>(collection: Closed<Collection<M>>): Promise<M[]> => [
   ...(await collection.readRoots()),
@@ -537,7 +539,7 @@ describe("the rows read of members", () => {
     });
     const members = new Collection<Blob>([new TaggedObject(closure.root, scope)]);
     const input = { ...closedCollectionOf(closure), readRoots: async () => members };
-    const joined = new MemoryReads(input).bind(pointers.rowsJoinedAtLinksOf("to"));
+    const joined = new MemoryReads(inputTellingNoArrival(input)).bind(pointers.rowsJoinedAtLinksOf("to"));
     await expect(joined.readRoots()).rejects.toBe(failure);
     expect(linksRead).toEqual([apart.link, apart.links[0]]);
   });

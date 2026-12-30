@@ -56,7 +56,7 @@ async function queryableHolding(...held: readonly (Signature | SignedIdentity)[]
 }
 
 async function write(queryable: Queryable, ...held: readonly (Signature | SignedIdentity)[]): Promise<void> {
-  await queryable.store.commit({ roots: held.map(({ object }) => object) });
+  await queryable.store.commit({ roots: held.map(({ object }) => object), at: 0 });
 }
 
 async function rowsOfSource(source: QueryableSnapshot, rows: RowQuery<SchemaWithVerifiedSignature>) {

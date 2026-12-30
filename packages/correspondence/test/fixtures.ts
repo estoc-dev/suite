@@ -43,11 +43,11 @@ export const contactOf = (card: Signature) => encodeObject(contactSchema, { card
 
 export async function queryableHolding(...held: readonly HeldObject[]): Promise<Queryable> {
   const queryable = newQueryable();
-  await queryable.store.commit({ roots: held.map(objectOf) });
+  await queryable.store.commit({ roots: held.map(objectOf), at: 0 });
   return queryable;
 }
 
-export const recordSecretKey = (store: Store, { object }: SecretKey) => store.commit({ roots: [object] });
+export const recordSecretKey = (store: Store, { object }: SecretKey) => store.commit({ roots: [object], at: 0 });
 
 export async function receive(held: HeldObject, queryable: Queryable, at?: number) {
   return receiveObject(tasksOver(queryable, at), objectOf(held));

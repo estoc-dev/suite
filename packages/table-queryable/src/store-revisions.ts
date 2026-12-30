@@ -14,9 +14,9 @@ export interface RevisionRange {
 }
 
 /**
- * must: read revisions after a later one than 0 only to add to what was read up to that one. The input and the
- * query `heldBlobs` then give the members that they gained since, and not what the query is declared as of the
- * roots committed since.
+ * must: read revisions after a later one than 0 only to add to what was read up to that one. The input, its
+ * arrivals and the query `heldBlobs` then give the members that they gained since, and not what the query is
+ * declared as of the roots committed since.
  */
 export class StoreRevisions implements StatementInput {
   readonly after: number;
@@ -32,6 +32,12 @@ export class StoreRevisions implements StatementInput {
   /** why: not of the range alone, as a root committed within it may link to a blob put before it. */
   get heldBlobs(): Sql {
     return this.#store.blobsAtRevision(this.upTo);
+  }
+
+  get arrivals(): Sql {
+    return sql`
+      SELECT link AS ${columnOf("object")}, at AS ${columnOf("at")}
+      FROM (${this.#store.arrivalsAtRevision(this.upTo)}) WHERE revision > ${this.after}`;
   }
 
   sqlMembersReadAs(): Sql {

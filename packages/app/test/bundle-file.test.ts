@@ -26,7 +26,7 @@ describe("a client of a runtime", () => {
   it("reads the bundle file of a root as that root with the blobs of its closure, and no other blob that the store holds", async () => {
     const queryable = await queryableOfNote();
     const plainNote = encodeObject(noteSchema, { text: "with no image" });
-    await queryable.store.commit({ roots: [plainNote] });
+    await queryable.store.commit({ roots: [plainNote], at: 0 });
 
     const client = clientOf(queryable);
     const bundle = decodeBundle(await client.bundleFileOf(await readStoreObject(client, plainNote.link, noteSchema)));
@@ -65,7 +65,7 @@ describe("a client of a runtime", () => {
     const secret = encodeObject(secretSchema, { bytes: new Uint8Array(32).fill(1) });
     const keeper = encodeObject(noteSchema, { text: "links to a secret", image: secret });
     const queryable = emptyQueryable();
-    await queryable.store.commit({ roots: [keeper] });
+    await queryable.store.commit({ roots: [keeper], at: 0 });
 
     const client = clientOf(queryable);
     await expect(client.bundleFileOf(await readStoreObject(client, keeper.link, noteSchema))).rejects.toThrow(
@@ -123,7 +123,7 @@ describe("Receive Bundle File", () => {
     const tasks = new Tasks(queryable, () => 7_000);
     const tasksAfterTheNoteIsKept: Tasks = {
       reading: () => tasks.reading(),
-      run: (task) => queryable.store.commit({ roots: [note] }).then(() => tasks.run(task)),
+      run: (task) => queryable.store.commit({ roots: [note], at: 0 }).then(() => tasks.run(task)),
     };
     const laterNote = encodeObject(noteSchema, {
       text: "with the image of the store",

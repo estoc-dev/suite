@@ -26,6 +26,7 @@ import {
   type OrderedRowSchema,
   objectType,
   QueryableSnapshot,
+  type QueryInput,
   type RowQuery,
   roots,
 } from "@estoc/query";
@@ -33,6 +34,7 @@ import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { quoted, readText, runOn, sql } from "@estoc/store/sqlite";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
+import { inputTellingNoArrival } from "../../query/test/inputs.ts";
 import { readRows } from "../../query/test/read-rows.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { TableQueryable } from "../src/index.ts";
@@ -59,7 +61,7 @@ const cardOf = (data: Partial<DataWithTargetsOf<typeof card>>): Card =>
 const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase()));
 
 async function hold(store: SqliteStore, ...writtenObjects: readonly DataObject[]): Promise<Snapshot> {
-  await store.commit({ roots: writtenObjects });
+  await store.commit({ roots: writtenObjects, at: 0 });
   return store.readHead();
 }
 
@@ -802,9 +804,10 @@ describe("the table of the rows a function gives", () => {
 });
 
 describe("a table queryable that reads a query of a closed collection", () => {
-  const readClosedCards = (...roots: readonly Blob[]) => readClosedCollection(new Collection(roots));
+  const readClosedCards = async (...roots: readonly Blob[]) =>
+    inputTellingNoArrival(await readClosedCollection(new Collection(roots)));
 
-  it("reads it of the tables where the store was at the same roots, and fills them with what it adds alone", async () => {
+  it("reads it of no table where the store is at the same roots, and runs a function on its blobs at each read", async () => {
     const store = newStore();
     let runCount = 0;
     const times = new NamedFunction(crypto.randomUUID(), "times", other, async function* (tagged) {
@@ -813,31 +816,27 @@ describe("a table queryable that reads a query of a closed collection", () => {
       if (object !== undefined) yield { at: object.data.at };
     });
     const queryable = new TableQueryable(store, memoryDatabase(), new FunctionTable([times]));
-    const [first, second, third] = variedCards;
-    for (const written of [first, second, third]) await hold(store, written);
-    const timesReadOf = async (...roots: readonly Card[]) => {
+    const [first, second] = variedCards;
+    for (const written of [first, second]) await hold(store, written);
+    const timesReadOf = async (input: QueryInput) => {
       runCount = 0;
-      const reads = queryable.readsOf(await readClosedCards(...roots));
-      const rows = await readRows(reads, heldBlobs.rowsOfFunction(times));
+      const rows = await readRows(queryable.readsOf(input), heldBlobs.rowsOfFunction(times));
       return { times: rows.map(({ data }) => data.at).toSorted(), runCount };
     };
-    const timesOf = (...written: readonly Card[]) => written.map(({ data }) => data.at).toSorted();
+    const timesOfBoth = [first, second].map(({ data }) => data.at).toSorted();
+    const blobCount = [first, second, card].length;
 
-    expect(await timesReadOf(second, first)).toEqual({
-      times: timesOf(first, second),
-      runCount: [first, second, card].length,
-    });
-    expect(await timesReadOf(first)).toEqual({ times: timesOf(first), runCount: 0 });
-    expect(await timesReadOf(third, first, second)).toEqual({ times: timesOf(first, second, third), runCount: 1 });
-    const tablesKept = tablesKeptOn(store);
-    expect(await timesReadOf(first, third)).toEqual({
-      times: timesOf(first, third),
-      runCount: [first, third, card].length,
-    });
-    expect(tablesKeptOn(store)).toEqual(tablesKept);
+    for (const _ of ["read", "read again"])
+      expect(await timesReadOf(await readClosedCards(second, first))).toEqual({
+        times: timesOfBoth,
+        runCount: blobCount,
+      });
+    expect(tablesKeptOn(store)).toEqual([]);
+    expect(await timesReadOf(await store.readHead())).toEqual({ times: timesOfBoth, runCount: blobCount });
+    expect(await timesReadOf(await store.readHead())).toEqual({ times: timesOfBoth, runCount: 0 });
   });
 
-  it("keeps no table of it where the store was not at its roots, nor what a function gives of its members", async () => {
+  it("keeps no table of one whose roots the store does not hold, nor what a function gives of its members", async () => {
     const store = newStore();
     const moments = new NamedFunction(crypto.randomUUID(), "times", schema("Time", { at: integer() }), function* () {
       yield { at: 1 };

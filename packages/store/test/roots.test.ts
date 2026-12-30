@@ -32,7 +32,7 @@ describe("a store given roots one batch after another", () => {
     const { backend, store } = sides();
     const revisions: number[] = [];
     for (const root of [outer, inner, inner]) {
-      await store.commit({ roots: [root] });
+      await store.commit({ roots: [root], at: 0 });
       revisions.push(await backend.revision());
     }
     expect(revisions).toEqual([1, 2, 2]);
@@ -45,7 +45,10 @@ describe("a store given roots one batch after another", () => {
 
   it("gives at an earlier snapshot the blobs under a root, whatever is made a root after", async () => {
     const { store } = sides();
-    await commitEach(store, [{ roots: [outer] }, { roots: [inner] }]);
+    await commitEach(store, [
+      { roots: [outer], at: 0 },
+      { roots: [inner], at: 0 },
+    ]);
     const earliest = await store.snapshotNamed(computeCollectionName([outer.link]));
     const read = await earliest?.readObject(outer.link);
     assert.exists(read);
@@ -56,7 +59,7 @@ describe("a store given roots one batch after another", () => {
 describe("a store given a batch", () => {
   it("keeps a root once, however often the batch gives it", async () => {
     const { backend, store } = sides();
-    await store.commit({ roots: [inner, inner] });
+    await store.commit({ roots: [inner, inner], at: 0 });
     expect(await backend.revision()).toBe(1);
     expect(await sortedRootsIn(backend)).toEqual([inner.link]);
   });
@@ -70,7 +73,7 @@ describe("a store given a batch", () => {
         throw failure;
       }),
     );
-    await expect(store.commit({ roots: [pointer("C", plain), unread] })).rejects.toBe(failure);
+    await expect(store.commit({ roots: [pointer("C", plain), unread], at: 0 })).rejects.toBe(failure);
     expect(await backend.revision()).toBe(0);
     expect(await sortedRootsIn(backend)).toEqual([]);
     expect(await sortedLinksIn(backend, Number.MAX_SAFE_INTEGER)).toEqual([]);

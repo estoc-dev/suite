@@ -1,10 +1,13 @@
 import { type Closed, type Collection, computeCollectionName, readClosedCollection } from "@estoc/collection";
 import { type Blob, type Link, Scope } from "@estoc/object";
+import type { UnixMilliseconds } from "@estoc/schema";
 import type { MemberOf, Query } from "./queries.ts";
 
 interface RootReads<Q extends Query> {
   readonly readRoots: () => Promise<Collection<MemberOf<Q>>>;
   readonly readRootCount: () => Promise<number>;
+  /** must: give the arrivals that the input of the query tells. */
+  readonly readArrivals: () => Promise<ReadonlyMap<Link<unknown>, UnixMilliseconds>>;
 }
 
 /**
@@ -40,5 +43,13 @@ export class Bound<Q extends Query> implements Closed<Collection<MemberOf<Q>>> {
 
   async get(link: Link<unknown>): Promise<Blob | undefined> {
     return (await this.readBlobs()).get(link);
+  }
+
+  /**
+   * why: those of the input, as the query brings in no blob, so one among the members or reached of one came when
+   * the input says.
+   */
+  readArrivals(): Promise<ReadonlyMap<Link<unknown>, UnixMilliseconds>> {
+    return this.#reads.readArrivals();
   }
 }

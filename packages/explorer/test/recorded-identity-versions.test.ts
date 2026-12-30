@@ -16,8 +16,8 @@ async function queryableRecording(
   roots: readonly TaggedObject[] = [],
 ): Promise<Queryable> {
   const queryable = memoryQueryable();
-  await queryable.store.commit({ roots });
-  await queryable.store.commit({ roots: writtenObjectsOf(recordedObjects, 1) });
+  await queryable.store.commit({ roots, at: 0 });
+  await queryable.store.commit({ roots: writtenObjectsOf(recordedObjects, 1), at: 0 });
   return queryable;
 }
 

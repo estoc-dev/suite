@@ -17,8 +17,9 @@ export interface TaskOutcome<O> {
    * must: give as a root a statement that the program composed itself, and put an object that came from elsewhere
    * inside one, as `ReceiveBundleTask` does. What reads the `roots` of the store takes each for a statement recorded
    * here, and nothing checks whose it is.
+   * why: the roots alone, as what runs the task gives the batch the time of the reading.
    */
-  readonly batch?: Batch | undefined;
+  readonly batch?: Pick<Batch, "roots"> | undefined;
 }
 
 /** must: run only a task you trust with the store. Beyond the reading, it can use whatever it was made with. */
@@ -92,7 +93,7 @@ class StoreTasks implements Tasks {
   async run<O>(task: Task<O>): Promise<Awaited<O>> {
     const reading = await this.reading();
     const { output, batch } = await settledOutcomeOf(task, reading);
-    if (batch !== undefined) await this.#queryable.store.commit(batch);
+    if (batch !== undefined) await this.#queryable.store.commit({ roots: batch.roots, at: reading.at });
     return output;
   }
 }

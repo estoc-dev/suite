@@ -1,12 +1,12 @@
 import { curveScheme, ed25519, ed25519Curve, eip191, identityKit, solanaOffchain } from "@estoc/identity";
 import { encodeObject, objectFitting } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
-import { FunctionTable, type Queryable, QueryableSnapshot } from "@estoc/query";
+import { arrivals, FunctionTable, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
-import { earliestArrivals, Tasks, writtenObjectSchema } from "@estoc/task";
+import { Tasks, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it, vi } from "vitest";
 import { readRootLinks } from "../../query/test/links-read.ts";
 import { readRows } from "../../query/test/read-rows.ts";
@@ -62,17 +62,17 @@ describe("Create Identity", () => {
     expect(signature.key.link).toBe(identity.root.link);
   });
 
-  it("gives a Signed Identity whose earliest arrival is at the time of the reading", async () => {
+  it("gives a Signed Identity that arrives at the time read once the task has run", async () => {
     const queryable = newQueryable();
     const { result } = await createIdentity.perform(
       tasksOver(queryable),
       encodeObject(createIdentity.requestSchema, { scheme: ed25519.name }),
     );
     const { signedIdentity } = result.data;
-    const arrivals = earliestArrivals.rowsWhere("object", signedIdentity.link);
+    const arrivalsOfIdentity = arrivals.rowsWhere("object", signedIdentity.link);
+    const snapshot = new QueryableSnapshot(queryable, await queryable.store.readHead());
     const times: number[] = [];
-    for (const { data } of await readRows(new QueryableSnapshot(queryable, await queryable.store.readHead()), arrivals))
-      times.push(data.at);
+    for (const { data } of await readRows(snapshot, arrivalsOfIdentity)) times.push(data.at);
     expect(times).toEqual([NOW]);
   });
 

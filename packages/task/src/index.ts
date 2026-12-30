@@ -6,10 +6,6 @@ export {
   unboundActionOver,
 } from "./action.ts";
 export {
-  arrivalSchema,
-  earliestArrivals,
-} from "./arrival.ts";
-export {
   type InboundData,
   type InboundObject,
   inboundSchema,

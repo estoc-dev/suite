@@ -1,6 +1,6 @@
-import { inputOf } from "./input.ts";
+import { arrivalRows, type arrivalSchema, inputOf } from "./input.ts";
 import { objectType } from "./member-type.ts";
-import type { ObjectQuery, Query } from "./queries.ts";
+import type { ObjectQuery, Query, RowQuery } from "./queries.ts";
 
 /**
  * - why: made in a module that the modules of the queries and of the kinds do not load, as those load each
@@ -20,3 +20,9 @@ export const heldBlobs: Query = roots.closure();
  * what its bytes name, and anyone can send a bundle with any object in it.
  */
 export const heldObjects: ObjectQuery = heldBlobs.objects();
+
+/**
+ * must: take the time as that of the input read and of no other, as the same blob comes to another store at another
+ * time, and an input that tells no arrival gives no row.
+ */
+export const arrivals: RowQuery<typeof arrivalSchema> = arrivalRows();

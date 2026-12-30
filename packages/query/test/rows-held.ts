@@ -21,7 +21,7 @@ export async function heldRowsInOrder<S extends SchemaObject, N extends keyof Da
 ): Promise<DataObject<S>[]> {
   const store = new Store(new BlobsBackend(memoryDatabase()));
   const objects = written.map((data) => encodeObject(rowSchema, data));
-  await store.commit({ roots: objects });
+  await store.commit({ roots: objects, at: 0 });
   return new QueryableSnapshot(queryableOn(store), await store.readHead()).rowsInOrderOf(
     heldBlobs.rowsOf(rowSchema).orderedBy(...by),
   );

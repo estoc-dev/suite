@@ -3,8 +3,17 @@ export { Bound } from "./bound.ts";
 export { collectDefinitions } from "./definitions.ts";
 export type { Grouping, RowsGroupedBy, RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
 export { isGrouping, refusalOfGroupRead, requireEachGroupGiven } from "./groups.ts";
-export { heldBlobs, heldObjects, roots } from "./held-queries.ts";
-export { type ClosureOf, type Input, type InputRead, inputOf, isInputFitting, readInputsOf } from "./input.ts";
+export { arrivals, heldBlobs, heldObjects, roots } from "./held-queries.ts";
+export {
+  type Arrivals,
+  arrivalSchema,
+  type ClosureOf,
+  type Input,
+  type InputRead,
+  inputOf,
+  isInputFitting,
+  readInputsOf,
+} from "./input.ts";
 export {
   type JoinedRowSchema,
   joinedRowSchema,
@@ -66,7 +75,7 @@ export {
   type ValueComparedWith,
 } from "./queries.ts";
 export type { QueryNode } from "./query-node.ts";
-export type { InputReads, Queryable } from "./queryable.ts";
+export type { InputReads, Queryable, QueryInput } from "./queryable.ts";
 export { QueryableSnapshot } from "./queryable-snapshot.ts";
 export { readMemberType, readQuery } from "./read-query.ts";
 export { fieldOf } from "./row-fields.ts";

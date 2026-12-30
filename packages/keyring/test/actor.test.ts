@@ -27,7 +27,7 @@ const tasksOf = (queryable: Queryable) => new Tasks(queryable, () => 0);
 
 const readingOf = (queryable: Queryable): Promise<Reading> => tasksOf(queryable).reading();
 
-const hold = (queryable: Queryable, { object }: SignedIdentity) => queryable.store.commit({ roots: [object] });
+const hold = (queryable: Queryable, { object }: SignedIdentity) => queryable.store.commit({ roots: [object], at: 0 });
 
 const generateKey = (queryable: Queryable) => tasksOf(queryable).run(new GenerateKeyTask(ed25519));
 

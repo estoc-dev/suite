@@ -10,6 +10,7 @@ import {
   type mailboxSchema,
   type Options,
   Post,
+  readInbox,
 } from "../src/index.ts";
 
 export { linksOf, receiveBundle, receiveObject } from "../../task/test/hosts.ts";
@@ -57,7 +58,7 @@ export class StoredPost {
   }
 
   async inbox(key: Link<DataObject<typeof mailboxKeySchema>>): Promise<StoredInbox> {
-    return this.#storedInbox(await this.#post.inbox(key, await this.#host.reading()));
+    return this.#storedInbox(await readInbox(key, await this.#host.reading()));
   }
 
   #storedInbox(inbox: Inbox): StoredInbox {

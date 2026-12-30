@@ -32,7 +32,7 @@ async function aliceQueryable(...held: readonly HeldObject[]) {
 }
 
 describe("Make Card", () => {
-  it("gives a Signature by the actor over a Card of the name and the mailbox it is asked for, at the time of the reading", async () => {
+  it("gives a Signature by the actor over a Card of the name and the mailbox it is asked for, at the time that the clock gives", async () => {
     const queryable = await aliceQueryable(mailbox);
     const { result } = await hostOver(queryable, 2_000).perform(makeCard, request);
     const signature = await signatures.read(await (await queryable.store.readHead()).readObject(result.data.card.link));
@@ -56,7 +56,7 @@ describe("Make Card", () => {
     ).toBe(laterAlice.link);
   });
 
-  it("commits a Written Object of the Signature at the time of the reading, and nothing else", async () => {
+  it("commits a Written Object of the Signature at the time that the clock gives, and nothing else", async () => {
     const queryable = await aliceQueryable(mailbox);
     const rootLinksBefore = await readRootLinks(queryable);
     const { result, roots } = await hostOver(queryable, 2_000).perform(makeCard, request);

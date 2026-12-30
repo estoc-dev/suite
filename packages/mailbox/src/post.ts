@@ -46,11 +46,11 @@ export class Post {
     });
     return { inbox: new Inbox(mailbox, object, key), roots: [object, ...writtenObjectsOf([mailbox], at)] };
   }
+}
 
-  async inbox(key: Link<DataObject<typeof mailboxKeySchema>>, reading: Reading): Promise<Inbox> {
-    const { mailbox, opener } = await readMailboxKey(key, reading);
-    return new Inbox(mailbox, new DataObject(await reading.readObject(key), mailboxKeySchema), opener);
-  }
+export async function readInbox(key: Link<DataObject<typeof mailboxKeySchema>>, reading: Reading): Promise<Inbox> {
+  const { mailbox, opener } = await readMailboxKey(key, reading);
+  return new Inbox(mailbox, new DataObject(await reading.readObject(key), mailboxKeySchema), opener);
 }
 
 export class Outbox {
@@ -66,8 +66,7 @@ export class Outbox {
 
   /**
    * - must: commit the object of the delivery given, as the outbox records nothing itself.
-   * - why: the clock is given and not a time, as it is read once the mailbox has taken the bundle, so the Outbound
-   *   is of no earlier time than that.
+   * - why: the clock is given and not a time, as it is read once the mailbox has taken the bundle.
    */
   async send(object: TaggedObject, clock: Clock): Promise<Delivery> {
     const closure = await Closure.readFrom(object);
@@ -93,8 +92,6 @@ export class Inbox {
    *   nothing itself.
    * - why: the mailbox that the Inbound links to is read of `reading` and not taken of the inbox, so the closure of
    *   the Inbound is read of the store it is committed to alone.
-   * - why: the closure of the Inbound is read here, so a bundle that leaves out what `reading` does not give is
-   *   answered with no delivery, and not with one whose commit fails.
    */
   async receive(ciphertext: Uint8Array, reading: Reading, at: UnixMilliseconds): Promise<Delivery | undefined> {
     let bundle: Bundle;
@@ -105,9 +102,7 @@ export class Inbox {
     }
     try {
       const mailbox = new DataObject(await reading.readObject(this.mailbox.link), mailboxSchema);
-      const inbound = await encodeInbound(bundle, reading.scope, at, mailbox);
-      await Closure.readFrom(inbound);
-      return new Delivery(inbound, mailbox.link);
+      return new Delivery(await encodeInbound(bundle, reading.scope, at, mailbox), mailbox.link);
     } catch (error) {
       if (error instanceof AbsentLinkedBlob) return undefined;
       throw error;

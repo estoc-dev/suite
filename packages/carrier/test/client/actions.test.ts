@@ -1,5 +1,5 @@
 import { encodeBundle } from "@estoc/bundle";
-import { mailboxKeySchema, mailboxSchema, Post } from "@estoc/mailbox";
+import { mailboxKeySchema, mailboxSchema, readInbox } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { AbsentBlob, type BlobAt, DataObject, encodeObject, type Link } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
@@ -12,7 +12,7 @@ import type { Mailboxes } from "../../src/mailboxes.ts";
 import { memoryCarrier, memoryQueryable, offerAt, startCarrier, startServer, terms } from "../fixtures.ts";
 
 const clock = () => 9_000;
-const hostOf = (queryable: Queryable, tasksClock: () => number = Date.now) => new ActionHost(queryable, tasksClock);
+const hostOf = (queryable: Queryable, clock: () => number = Date.now) => new ActionHost(queryable, clock);
 
 async function fetchOffer(origin: string, queryable: Queryable) {
   const { result } = await hostOf(queryable).perform(
@@ -131,7 +131,7 @@ describe("Open Inbox", () => {
       httpTransport.schema,
     ).data;
     expect(new URL(url).origin).toBe(origin);
-    const inbox = await new Post({ transports: [] }).inbox(mailboxKey.link, await hostOf(queryable).reading());
+    const inbox = await readInbox(mailboxKey.link, await hostOf(queryable).reading());
     expect(inbox.mailbox.link).toBe(mailbox.link);
   });
 

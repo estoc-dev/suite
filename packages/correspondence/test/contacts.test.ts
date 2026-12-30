@@ -35,8 +35,8 @@ const [homeCard, workCard, carolCard] = [
 const signedBy = (card: TaggedObject, by = aliceKey, signedIdentity = alice) =>
   signatures.sign(card, by.signer, signedIdentity);
 
-const record = (card: DataObject<typeof signatureSchema>, queryable: Queryable) =>
-  hostOver(queryable).perform(recordCard, encodeObject(recordCard.requestSchema, { card }));
+const record = (card: DataObject<typeof signatureSchema>, queryable: Queryable, at?: number) =>
+  hostOver(queryable, at).perform(recordCard, encodeObject(recordCard.requestSchema, { card }));
 
 describe("the contacts of a store", () => {
   const { identifier } = alice.identity;
@@ -139,7 +139,7 @@ describe("the contacts of a store", () => {
     it.each(bundlesOf)("list the card that came %s before that identity version", async (_, bundleOf) => {
       const [queryable, card, laterAlice] = [newQueryable(), await signedBy(homeCard, laptop), await withoutLaptop];
       await receive(bundleOf(card), queryable, 1_000);
-      await record(card.object, queryable);
+      await record(card.object, queryable, 1_000);
       await receive(laterAlice, queryable, 2_000);
       expect(await contactsIn(queryable)).toEqual([
         { identifier, card: card.link, name: "Alice", mailbox: home.link, at: 0 },
@@ -150,7 +150,23 @@ describe("the contacts of a store", () => {
       const [queryable, card, laterAlice] = [newQueryable(), await signedBy(homeCard, laptop), await withoutLaptop];
       await receive(laterAlice, queryable, 1_000);
       await receive(bundleOf(card), queryable, 2_000);
-      await record(card.object, queryable);
+      await record(card.object, queryable, 2_000);
+      expect(await contactsIn(queryable)).toEqual([]);
+    });
+
+    it("list the card that the store first held when it was recorded, before that identity version", async () => {
+      const [queryable, card, laterAlice] = [newQueryable(), await signedBy(homeCard, laptop), await withoutLaptop];
+      await record(card.object, queryable, 1_000);
+      await receive(laterAlice, queryable, 2_000);
+      expect(await contactsIn(queryable)).toEqual([
+        { identifier, card: card.link, name: "Alice", mailbox: home.link, at: 0 },
+      ]);
+    });
+
+    it("list no card that the store first held when it was recorded, after that identity version", async () => {
+      const [queryable, card, laterAlice] = [newQueryable(), await signedBy(homeCard, laptop), await withoutLaptop];
+      await receive(laterAlice, queryable, 1_000);
+      await record(card.object, queryable, 2_000);
       expect(await contactsIn(queryable)).toEqual([]);
     });
 
@@ -158,10 +174,10 @@ describe("the contacts of a store", () => {
       const [byRoot, byLaptop] = [await signedBy(homeCard), await signedBy(homeCard, laptop)];
       const queryable = newQueryable();
       await receive(byRoot, queryable, 1_000);
-      await record(byRoot.object, queryable);
+      await record(byRoot.object, queryable, 1_000);
       await receive(await withoutLaptop, queryable, 2_000);
       await receive(byLaptop, queryable, 3_000);
-      await record(byLaptop.object, queryable);
+      await record(byLaptop.object, queryable, 3_000);
       expect(await contactsIn(queryable)).toEqual([
         { identifier, card: byRoot.link, name: "Alice", mailbox: home.link, at: 0 },
       ]);

@@ -7,7 +7,7 @@ import { CarrierOrigin } from "../carrier-origin.ts";
 import { mailboxOfferSchema } from "../schemas.ts";
 import { decodeMailboxOffer, fetchMailboxOfferAnswerAt, MailboxOffer } from "./mailbox-offer.ts";
 
-// why: each reads the clock once the carrier has answered, so what it records is of no earlier time than that.
+// why: each reads the clock once the carrier has answered, and not before it asks.
 
 export const fetchMailboxOffer = actionOver(
   schema("Fetch Mailbox Offer", { origin: string() }),

@@ -19,7 +19,7 @@ export class ActionHost {
   /**
    * - must: perform only an action that is trusted with the store, as it is given a reading of the whole of it and
    *   its roots are committed as it gives them.
-   * - why: `action` alone says what `T` is, so a request written for another action is refused where it is passed.
+   * - why: the request takes no part in inferring `T`, so it is checked against the request that `action` takes.
    */
   async perform<T extends TaggedObject, R extends SchemaObject>(
     action: { readonly perform: (request: T, reading: Reading, clock: Clock) => Promise<ActionOutcome<R>> },

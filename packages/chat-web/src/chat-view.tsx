@@ -186,10 +186,10 @@ type Sends = ReturnType<typeof useSends>;
 /** why: a reading taken after an action tells whether the store lists what it wrote, which its result does not. */
 async function readListedRow<Row>(
   read: () => Promise<ChatReading>,
-  rowIn: (reading: ChatReading) => Row | undefined,
+  findRow: (reading: ChatReading) => Row | undefined,
   problem: string,
 ): Promise<Row> {
-  const row = rowIn(await read());
+  const row = findRow(await read());
   if (row === undefined) throw new Error(problem);
   return row;
 }
@@ -359,7 +359,7 @@ function StartedChat({
     const givenCard = await readListedRow(
       onRead,
       ({ givenCards }) => givenCards.find((card) => card.message.link === message.link),
-      "Your card was written, and the cards that this store lists as given do not hold it.",
+      "Your card was not sent. The message that carries it was written, and this store does not list it among the cards that you gave.",
     );
     return givenCard.message;
   }
@@ -374,7 +374,7 @@ function StartedChat({
     const listedMessage = await readListedRow(
       onRead,
       ({ messages }) => messages.find((row) => row.message.link === message.link),
-      "The text was written, and the messages that this store lists do not hold it.",
+      "Your message was not sent. It was written, and this store does not list it among your messages.",
     );
     void sends.start(listedMessage.message);
   }

@@ -97,9 +97,9 @@ const messageFieldOf = (root: HTMLElement) =>
   root.querySelector<HTMLTextAreaElement>("form:not([hidden]) [aria-label='Message']");
 const sendOfShownFormIn = (root: HTMLElement) =>
   messageFieldOf(root)?.closest("form")?.querySelector<HTMLButtonElement>("button[type=submit]");
-const alertOfShownFormIn = (root: HTMLElement) =>
+const readShownFormAlert = (root: HTMLElement) =>
   messageFieldOf(root)?.closest("form")?.querySelector("[role=alert]")?.textContent;
-const alertOfOfferIn = (root: HTMLElement) => root.querySelector(".offer [role=alert]")?.textContent;
+const readOfferAlert = (root: HTMLElement) => root.querySelector(".offer [role=alert]")?.textContent;
 const sendNotesIn = (root: HTMLElement) => textsOf(root, ".message .note");
 const sendsOfferedIn = (root: HTMLElement) => textsOf(root, ".message button");
 const cardSendNotesIn = (root: HTMLElement) => textsOf(root, ".given-cards .note");
@@ -436,7 +436,7 @@ describe("the page of a chat that is opened at the link of a card", () => {
     await expect.poll(() => buttonNamed(root, "Add to contacts")).toBeDefined();
 
     buttonNamed(root, "Add to contacts")?.click();
-    await expect.poll(() => alertOfOfferIn(root)).toBe("the list is not read");
+    await expect.poll(() => readOfferAlert(root)).toBe("the list is not read");
     expect(buttonNamed(root, "Add to contacts")).toBeDefined();
     expect(location.hash).toBe(fragment);
     expect(await givenCardNamesIn(bob)).toEqual([]);
@@ -655,7 +655,7 @@ describe("the page of a chat with a contact", () => {
     areListsRead = false;
 
     await say(root, "hi Bob");
-    await expect.poll(() => alertOfShownFormIn(root)).toBe("the list is not read");
+    await expect.poll(() => readShownFormAlert(root)).toBe("the list is not read");
     expect(messageFieldOf(root)?.value).toBe("hi Bob");
     expect(await textsAt(bob)).toEqual([]);
   });

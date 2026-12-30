@@ -7,8 +7,8 @@ import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
-import { Tasks } from "@estoc/task";
-import { receiveObject } from "../../task/test/tasks.ts";
+import { ActionHost } from "@estoc/task";
+import { receiveObject } from "../../task/test/hosts.ts";
 import { cardSchema, contactSchema, contacts, givenCards, messages, writtenCards } from "../src/index.ts";
 
 export { publish } from "../../identity/test/fixtures.ts";
@@ -23,7 +23,7 @@ export const newQueryable = (): Queryable =>
     new FunctionTable(peopleFunctions),
   );
 
-export const tasksOver = (queryable: Queryable, at = 1_000): Tasks => new Tasks(queryable, () => at);
+export const hostOver = (queryable: Queryable, at = 1_000): ActionHost => new ActionHost(queryable, () => at);
 
 const transportSchema = schema("Test Transport", { name: string() });
 
@@ -50,7 +50,7 @@ export async function queryableHolding(...held: readonly HeldObject[]): Promise<
 export const recordSecretKey = (store: Store, { object }: SecretKey) => store.commit({ roots: [object], at: 0 });
 
 export async function receive(held: HeldObject, queryable: Queryable, at?: number) {
-  return receiveObject(tasksOver(queryable, at), objectOf(held));
+  return receiveObject(hostOver(queryable, at), objectOf(held));
 }
 
 export const readHeadName = async ({ store }: Queryable): Promise<Link<unknown>> => (await store.readHead()).readName();

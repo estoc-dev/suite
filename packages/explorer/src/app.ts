@@ -12,7 +12,8 @@ const environment: Options = { transports: [httpTransport] };
 
 /**
  * must: serve this app only to pages that are trusted, as a page has any of these actions performed on any
- * request: `send` delivers closures that the store holds.
+ * request: `send` delivers a closure that the store holds or that the page gives, to a mailbox that the store
+ * holds or that the page gives.
  */
 export const explorerApp: App = {
   lists: [

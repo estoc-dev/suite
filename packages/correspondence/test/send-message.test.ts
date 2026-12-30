@@ -1,9 +1,9 @@
 import { signatureSchema } from "@estoc/identity";
 import { type Options, outboundSchema, UndeliveredMessage } from "@estoc/mailbox";
-import { DataObject, encodeObject, type Link, LinkValue, Scope, TaggedObject } from "@estoc/object";
+import { DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { assert, describe, expect, it } from "vitest";
 import { readRootLinks } from "../../query/test/links-read.ts";
-import { receiveObject } from "../../task/test/tasks.ts";
+import { receiveObject } from "../../task/test/hosts.ts";
 import { sendMessage } from "../src/index.ts";
 import {
   type Correspondent,
@@ -29,10 +29,10 @@ async function write(from: Correspondent, to: Correspondent, text = "hello") {
 }
 
 const send = (from: Correspondent, written: Awaited<ReturnType<typeof write>>, environment = from.environment) =>
-  sendMessage.boundTo(environment).perform(from.tasks, encodeObject(sendMessage.requestSchema, written));
+  from.host.perform(sendMessage.boundTo(environment), encodeObject(sendMessage.requestSchema, written));
 
 async function take(message: Link<unknown>, from: Correspondent, at: Correspondent): Promise<void> {
-  await receiveObject(at.tasks, await readHeldObject(from.queryable, message));
+  await receiveObject(at.host, await readHeldObject(from.queryable, message));
 }
 
 describe("Send Message", () => {
@@ -47,21 +47,6 @@ describe("Send Message", () => {
     expect(
       new DataObject(await (await bob.queryable.store.readHead()).readObject(listed.body), noteSchema).data.text,
     ).toBe("hi Bob");
-  });
-
-  it("sends the message that the store holds, and asks the scope of the request for no blob", async () => {
-    const { alice, bob } = await aliceWithContactBob();
-    const { message } = await write(alice, bob);
-    const request = encodeObject(sendMessage.requestSchema, { message });
-    const linksAsked: Link<unknown>[] = [];
-    const scopeTellingAsks = new Scope(async (link) => {
-      linksAsked.push(link);
-      return request.scope.get(link);
-    });
-    const requestOverScope = new DataObject(new TaggedObject(request, scopeTellingAsks), sendMessage.requestSchema);
-    await sendMessage.boundTo(alice.environment).perform(alice.tasks, requestOverScope);
-    expect((await bob.inbox.receive(bob.queue.takeOne()))?.bundle).toBe(message.link);
-    expect(linksAsked).toEqual([]);
   });
 
   it("gives the Outbound that the store records of the message and of the mailbox", async () => {

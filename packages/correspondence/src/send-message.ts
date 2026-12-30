@@ -15,16 +15,15 @@ import { messages } from "./messages.ts";
 export const sendMessage = unboundActionOver(
   schema("Send Message", { message: link<DataObject<typeof signatureSchema>>() }),
   schema("Sent Message", { outbound: link<DataObject>() }),
-  async ({ message }, tasks, environment: Options) => {
-    const reading = await tasks.reading();
+  async ({ data: { message } }, reading, clock, environment: Options) => {
     const rows = await reading.bind(messages.rowsWhere("message", message.link)).readRoots();
     for (const row of rows) {
       const { mailbox } = await readLatestCardGivenBy(row.data.to.link, row.data.from.link, reading);
-      const outbox = await new Post(tasks, environment).outbox(
+      const outbox = await new Post(environment).outbox(
         new DataObject(await reading.readObject(mailbox.link), mailboxSchema),
       );
-      const outbound = await outbox.send(await row.readLinkedObject(row.data.message.link));
-      return { outbound: outbound.object };
+      const outbound = await outbox.send(await row.readLinkedObject(row.data.message.link), clock);
+      return { result: { outbound: outbound.object }, roots: [outbound.object] };
     }
     throw new Error(`${message.link} is not a message that the store lists`);
   },

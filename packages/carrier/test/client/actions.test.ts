@@ -1,21 +1,22 @@
 import { encodeBundle } from "@estoc/bundle";
-import { mailboxKeySchema, mailboxSchema, Post } from "@estoc/mailbox";
+import { mailboxKeySchema, mailboxSchema, readInbox } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { AbsentBlob, type BlobAt, DataObject, encodeObject, type Link } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
-import { inboundSchema, Tasks, writtenObjectSchema } from "@estoc/task";
+import { ActionHost, inboundSchema, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { readHeldLinks, readRootLinks } from "../../../query/test/links-read.ts";
+import { linksOf } from "../../../task/test/hosts.ts";
 import { fetchMailboxOffer, mailboxOfferSchema, openInbox, originSchema } from "../../src/index.ts";
 import type { Mailboxes } from "../../src/mailboxes.ts";
 import { memoryCarrier, memoryQueryable, offerAt, startCarrier, startServer, terms } from "../fixtures.ts";
 
 const clock = () => 9_000;
-const tasksOf = (queryable: Queryable, tasksClock: () => number = Date.now) => new Tasks(queryable, tasksClock);
+const hostOf = (queryable: Queryable, clock: () => number = Date.now) => new ActionHost(queryable, clock);
 
 async function fetchOffer(origin: string, queryable: Queryable) {
-  const { result } = await fetchMailboxOffer.perform(
-    tasksOf(queryable),
+  const { result } = await hostOf(queryable).perform(
+    fetchMailboxOffer,
     encodeObject(fetchMailboxOffer.requestSchema, { origin }),
   );
   return result.readLinkedBlob(result.data.mailboxOffer.link);
@@ -31,7 +32,7 @@ async function openInboxAndReadUrl(
   offer: BlobAt<DataObject<typeof mailboxOfferSchema>>,
   queryable: Queryable,
 ): Promise<URL> {
-  const { mailbox } = (await openInbox.perform(tasksOf(queryable), encodeObject(openInbox.requestSchema, { offer })))
+  const { mailbox } = (await hostOf(queryable).perform(openInbox, encodeObject(openInbox.requestSchema, { offer })))
     .result.data;
   const { transport } = new DataObject(await (await queryable.store.readHead()).readObject(mailbox.link), mailboxSchema)
     .data;
@@ -64,17 +65,17 @@ describe("Fetch Mailbox Offer", () => {
     ).toEqual({ origin, ...terms });
   });
 
-  it("commits the Inbound of the offer it took from that origin at the time of the task that took it, and nothing else", async () => {
+  it("commits the Inbound of the offer it took from that origin at the time that the clock gives, and nothing else", async () => {
     const { origin } = await startCarrier();
     const queryable = memoryQueryable();
     const rootLinksBefore = await readRootLinks(queryable);
 
-    const { result, commits } = await fetchMailboxOffer.perform(
-      tasksOf(queryable, clock),
+    const { result, roots } = await hostOf(queryable, clock).perform(
+      fetchMailboxOffer,
       encodeObject(fetchMailboxOffer.requestSchema, { origin }),
     );
-    expect(commits).toHaveLength(1);
-    const [inbound] = commits;
+    expect(linksOf(roots)).toHaveLength(1);
+    const [inbound] = linksOf(roots);
     const { via, ...received } = await inboundAt(queryable, inbound);
     expect(received).toEqual({ bundle: result.data.mailboxOffer, at: 9_000 });
     assert.exists(via);
@@ -119,7 +120,7 @@ describe("Open Inbox", () => {
   it("gives a mailbox at the carrier, and the Mailbox Key of it that the store records", async () => {
     const { origin, queryable, offer } = await clientAtCarrier();
 
-    const { result } = await openInbox.perform(tasksOf(queryable), encodeObject(openInbox.requestSchema, { offer }));
+    const { result } = await hostOf(queryable).perform(openInbox, encodeObject(openInbox.requestSchema, { offer }));
     const { mailbox, mailboxKey } = result.data;
     const { transport } = new DataObject(
       await (await queryable.store.readHead()).readObject(mailbox.link),
@@ -130,7 +131,8 @@ describe("Open Inbox", () => {
       httpTransport.schema,
     ).data;
     expect(new URL(url).origin).toBe(origin);
-    expect((await new Post(tasksOf(queryable), { transports: [] }).inbox(mailboxKey.link)).mailbox).toBe(mailbox.link);
+    const inbox = await readInbox(mailboxKey.link, await hostOf(queryable).reading());
+    expect(inbox.mailbox.link).toBe(mailbox.link);
   });
 
   it("opens the mailbox at the carrier whose offer it is given, of two on the same terms whose offers the store holds", async () => {
@@ -149,12 +151,12 @@ describe("Open Inbox", () => {
     const { queryable, offer } = await clientAtCarrier();
     const rootLinksBefore = await readRootLinks(queryable);
 
-    const { result, commits } = await openInbox.perform(
-      tasksOf(queryable, clock),
+    const { result, roots } = await hostOf(queryable, clock).perform(
+      openInbox,
       encodeObject(openInbox.requestSchema, { offer }),
     );
-    expect(await schemasAt(queryable, commits)).toEqual([mailboxKeySchema.link, writtenObjectSchema.link]);
-    const [mailboxKey, writtenObject] = commits;
+    expect(await schemasAt(queryable, linksOf(roots))).toEqual([mailboxKeySchema.link, writtenObjectSchema.link]);
+    const [mailboxKey, writtenObject] = linksOf(roots);
     expect(mailboxKey).toBe(result.data.mailboxKey.link);
     assert.exists(writtenObject);
     expect(
@@ -163,7 +165,7 @@ describe("Open Inbox", () => {
       object: { link: result.data.mailbox.link },
       at: 9_000,
     });
-    expect(await readRootLinks(queryable)).toEqual([...rootLinksBefore, ...commits].sort());
+    expect(await readRootLinks(queryable)).toEqual([...rootLinksBefore, ...linksOf(roots)].sort());
   });
 
   it("says that its offer takes a Mailbox offer", () => {
@@ -176,7 +178,7 @@ describe("Open Inbox", () => {
     const heldBefore = await readHeldLinks(queryable);
 
     await expect(
-      openInbox.perform(tasksOf(queryable), encodeObject(openInbox.requestSchema, { offer })),
+      hostOf(queryable).perform(openInbox, encodeObject(openInbox.requestSchema, { offer })),
     ).rejects.toThrow();
     expect(await readHeldLinks(queryable)).toEqual(heldBefore);
   });

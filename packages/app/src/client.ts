@@ -18,7 +18,6 @@ import {
   setOf,
   type TaggedObject,
 } from "@estoc/object";
-import type { ActionOutcome } from "@estoc/task";
 import { BatchingScope } from "./batching-scope.ts";
 import {
   actionSchema,
@@ -153,7 +152,7 @@ export class Client {
   async perform<Q extends SchemaObject, R extends SchemaObject>(
     action: { readonly requestSchema: Q; readonly resultSchema: R },
     request: NoInfer<DataWithTargetsOf<Q>>,
-  ): Promise<ActionOutcome<R>> {
+  ): Promise<{ result: DataObject<R>; commits: Link<unknown>[] }> {
     const { result, commits } = await this.performEncoded(encodeObject(action.requestSchema, request));
     return { result: new DataObject(result, action.resultSchema), commits };
   }

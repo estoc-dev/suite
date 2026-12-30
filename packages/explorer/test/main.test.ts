@@ -19,7 +19,7 @@ import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase, nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
-import { recordedWrittenObjects, Tasks, writtenObjectsOf } from "@estoc/task";
+import { ActionHost, recordedWrittenObjects, writtenObjectsOf } from "@estoc/task";
 import { socketChannel } from "@estoc/websocket";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket } from "ws";
@@ -110,11 +110,11 @@ async function openInboxAt(origin: string, database: string) {
       nodeMemoryDatabase(),
       new FunctionTable(explorerApp.functions),
     );
-    const tasks = new Tasks(queryable, Date.now);
-    const fetched = (await fetchMailboxOffer.perform(tasks, encodeObject(fetchMailboxOffer.requestSchema, { origin })))
+    const host = new ActionHost(queryable, Date.now);
+    const fetched = (await host.perform(fetchMailboxOffer, encodeObject(fetchMailboxOffer.requestSchema, { origin })))
       .result;
     const offer = await fetched.readLinkedBlob(fetched.data.mailboxOffer.link);
-    const { link } = (await openInbox.perform(tasks, encodeObject(openInbox.requestSchema, { offer }))).result.data
+    const { link } = (await host.perform(openInbox, encodeObject(openInbox.requestSchema, { offer }))).result.data
       .mailbox;
     // why: the mailbox is read of its closure, which is in hand once the store is closed.
     const closure = await Closure.readFrom(await (await queryable.store.readHead()).readObject(link));
@@ -260,9 +260,8 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const mailbox = await openInboxAt((await startCarrier()).origin, database);
     const runtime = await start([database, pages]);
     const posted = encodeObject(noteSchema, { text: "posted to the mailbox" });
-    const sender = new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
-    const outbox = await new Post(new Tasks(sender, Date.now), { transports: [httpTransport] }).outbox(mailbox);
-    await outbox.send(posted);
+    const outbox = await new Post({ transports: [httpTransport] }).outbox(mailbox);
+    await outbox.send(posted, Date.now);
 
     const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
     await once(socket, "open");

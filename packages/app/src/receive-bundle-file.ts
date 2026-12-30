@@ -1,7 +1,7 @@
 import { decodeBundle } from "@estoc/bundle";
 import type { TaggedObject } from "@estoc/object";
 import { bytes, link, schema } from "@estoc/schema";
-import { actionOver, type InboundObject, ReceiveBundleTask } from "@estoc/task";
+import { actionOver, encodeInbound, type InboundObject } from "@estoc/task";
 
 /**
  * must: perform this on a file that was handed over out of band, as the Inbound it records names
@@ -10,8 +10,11 @@ import { actionOver, type InboundObject, ReceiveBundleTask } from "@estoc/task";
 export const receiveBundleFile = actionOver(
   schema("Receive Bundle File", { file: bytes() }),
   schema("Received Bundle File", { root: link<TaggedObject>(), inbound: link<InboundObject>() }),
-  async ({ file }, tasks) => {
-    const inbound = await tasks.run(new ReceiveBundleTask(decodeBundle(file)));
-    return { root: await inbound.readLinkedObject(inbound.data.bundle.link), inbound };
+  async ({ data: { file } }, reading, clock) => {
+    const inbound = await encodeInbound(decodeBundle(file), reading.scope, clock());
+    return {
+      result: { root: await inbound.readLinkedObject(inbound.data.bundle.link), inbound },
+      roots: [inbound],
+    };
   },
 );

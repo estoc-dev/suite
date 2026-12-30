@@ -4,7 +4,7 @@ import { FunctionTable, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
-import { type Reading, Tasks } from "@estoc/task";
+import { ActionHost, type Reading } from "@estoc/task";
 import { readRows } from "../../query/test/read-rows.ts";
 import { identityVersions, type People, peopleFunctions, peopleIn } from "../src/index.ts";
 
@@ -15,9 +15,7 @@ export const signer = (scheme: CurveScheme, fill = 1) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
 export const key = (scheme: CurveScheme, fill = 1) => signer(scheme, fill).publicKey;
 
-export const tasksAt = (queryable: Queryable, at = 0): Tasks => new Tasks(queryable, () => at);
-
-export const readingOf = (queryable: Queryable, at = 0): Promise<Reading> => new Tasks(queryable, () => at).reading();
+export const readingOf = (queryable: Queryable): Promise<Reading> => new ActionHost(queryable, () => 0).reading();
 
 export async function queryableHavingSeen(...versions: readonly SignedIdentity[]): Promise<Queryable> {
   const queryable = new TableQueryable(

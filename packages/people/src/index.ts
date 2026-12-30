@@ -14,8 +14,8 @@ export {
   identityVersionsOver,
   peopleIn,
 } from "./identity-versions.ts";
+export { encodeInboundIdentityVersion } from "./inbound-identity-version.ts";
 export type { People, Person, SeenIdentityVersions } from "./person.ts";
-export { ReceiveIdentityVersionTask } from "./receive-identity-version-task.ts";
 export { signaturesHonoredAsOfArrivalAmong } from "./signatures-honored-as-of-arrival.ts";
 export {
   type SchemaWithVerifiedSignature,

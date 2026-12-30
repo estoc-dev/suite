@@ -1,4 +1,4 @@
-import { curveScheme, ed25519, ed25519Curve, eip191, identityKit, solanaOffchain } from "@estoc/identity";
+import { ed25519, eip191, identityKit, solanaOffchain } from "@estoc/identity";
 import { encodeObject, objectFitting } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { arrivals, FunctionTable, type Queryable, QueryableSnapshot } from "@estoc/query";
@@ -6,11 +6,11 @@ import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
-import { Tasks, writtenObjectSchema } from "@estoc/task";
+import { ActionHost, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it, vi } from "vitest";
 import { readRootLinks } from "../../query/test/links-read.ts";
 import { readRows } from "../../query/test/read-rows.ts";
-import { actorFor, CreateIdentityTask, createIdentity } from "../src/index.ts";
+import { actorFor, createIdentity } from "../src/index.ts";
 
 const schemes = [ed25519, eip191, solanaOffchain];
 const { secretKeys, signedIdentities } = identityKit;
@@ -23,15 +23,15 @@ const newQueryable = () =>
     nodeMemoryDatabase(),
     new FunctionTable(peopleFunctions),
   );
-const tasksOver = (queryable: Queryable) => new Tasks(queryable, () => NOW);
+const hostOver = (queryable: Queryable) => new ActionHost(queryable, () => NOW);
 
 describe("Create Identity", () => {
   it.each(schemes)(
-    "gives a first identity version at the time of the reading, whose root is a key in the scheme named $name",
+    "gives a first identity version at the time that the clock gives, whose root is a key in the scheme named $name",
     async (scheme) => {
       const queryable = newQueryable();
-      const { result } = await createIdentity.perform(
-        tasksOver(queryable),
+      const { result } = await hostOver(queryable).perform(
+        createIdentity,
         encodeObject(createIdentity.requestSchema, { scheme: scheme.name }),
       );
       const { identity } = await signedIdentities.read(
@@ -46,26 +46,26 @@ describe("Create Identity", () => {
 
   it("gives a Signed Identity that an actor signs as in a later reading, by its root", async () => {
     const queryable = newQueryable();
-    const { result } = await createIdentity.perform(
-      tasksOver(queryable),
+    const { result } = await hostOver(queryable).perform(
+      createIdentity,
       encodeObject(createIdentity.requestSchema, { scheme: ed25519.name }),
     );
     const { link, identity } = await signedIdentities.read(
       await (await queryable.store.readHead()).readObject(result.data.signedIdentity.link),
     );
 
-    const reading = await tasksOver(queryable).reading();
-    const actor = await actorFor(link, reading);
+    const reading = await hostOver(queryable).reading();
+    const actor = await actorFor(await reading.readObject(link), reading);
     expect(actor.identifier).toBe(identity.identifier);
     const signature = await actor.sign(note, reading);
     expect(signature.signedIdentity.link).toBe(link);
     expect(signature.key.link).toBe(identity.root.link);
   });
 
-  it("gives a Signed Identity that arrives at the time read once the task has run", async () => {
+  it("gives a Signed Identity that arrives at the time that the clock gives", async () => {
     const queryable = newQueryable();
-    const { result } = await createIdentity.perform(
-      tasksOver(queryable),
+    const { result } = await hostOver(queryable).perform(
+      createIdentity,
       encodeObject(createIdentity.requestSchema, { scheme: ed25519.name }),
     );
     const { signedIdentity } = result.data;
@@ -79,10 +79,11 @@ describe("Create Identity", () => {
   it("commits the Secret Key of its root and a Written Object of the Signed Identity in one batch, and nothing else", async () => {
     const queryable = newQueryable();
     const commit = vi.spyOn(queryable.store, "commit");
-    const { result, commits } = await createIdentity.perform(
-      tasksOver(queryable),
+    const { result, roots } = await hostOver(queryable).perform(
+      createIdentity,
       encodeObject(createIdentity.requestSchema, { scheme: ed25519.name }),
     );
+    const commits = roots.map(({ link }) => link);
     expect(commit).toHaveBeenCalledTimes(1);
     const { link, identity } = await signedIdentities.read(
       await (await queryable.store.readHead()).readObject(result.data.signedIdentity.link),
@@ -110,17 +111,8 @@ describe("Create Identity", () => {
   it("fails for a name no scheme has, and records nothing", async () => {
     const queryable = newQueryable();
     await expect(
-      createIdentity.perform(tasksOver(queryable), encodeObject(createIdentity.requestSchema, { scheme: "ed448" })),
+      hostOver(queryable).perform(createIdentity, encodeObject(createIdentity.requestSchema, { scheme: "ed448" })),
     ).rejects.toThrow(/ed448/);
-    expect(await readRootLinks(queryable)).toEqual([]);
-  });
-});
-
-describe("CreateIdentityTask", () => {
-  it("gives no identity whose root is in a scheme that a curve signs in and the suite does not write, and records nothing", async () => {
-    const queryable = newQueryable();
-    const elsewhere = curveScheme("ed25519-elsewhere", ed25519Curve, ed25519.message);
-    await expect(tasksOver(queryable).run(new CreateIdentityTask(elsewhere))).rejects.toThrow(/not one written here/);
     expect(await readRootLinks(queryable)).toEqual([]);
   });
 });

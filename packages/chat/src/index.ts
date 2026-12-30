@@ -1,4 +1,3 @@
 export { type ChatMessageData, chatMessages } from "./chat-messages.ts";
 export { textSchema } from "./text.ts";
 export { writeTextMessage } from "./write-text-message.ts";
-export { WriteTextMessageTask } from "./write-text-message-task.ts";

@@ -8,12 +8,13 @@ import {
   annotate,
   appListing,
   channelEnds,
+  fail,
   lateNote,
   note,
   noteSchema,
   queryableOfNote,
   readHeadName,
-  writeThenFail,
+  writeLateNote,
 } from "./fixtures.ts";
 
 const runtimeOf = async (actions: readonly ListedAction[], ...triggers: readonly Trigger[]) =>
@@ -33,7 +34,7 @@ const unabortedSignal = () => new AbortController().signal;
 
 const annotationOf = (text: string) => encodeObject(noteSchema, { text, image: note });
 
-const handEmptyRequest = (host: TriggerHost<typeof writeThenFail.requestSchema>) => host.perform({});
+const handEmptyRequest = (host: TriggerHost<typeof writeLateNote.requestSchema>) => host.perform({});
 
 describe("a trigger", () => {
   it("is refused by the compiler where, listed by an app, its function hands its host another request than that of its action", () => {
@@ -49,13 +50,13 @@ describe("a trigger", () => {
   });
 
   it("is refused by the compiler where its function takes the host of another action, whose request leaves out fields that its own action requires", () => {
-    new Trigger(listedAction(writeThenFail), handEmptyRequest);
+    new Trigger(listedAction(writeLateNote), handEmptyRequest);
     // @ts-expect-error: a request of Annotate holds a note and a text.
     new Trigger(listedAction(annotate), handEmptyRequest);
   });
 
   it("is refused by the compiler where its function hands its host on as the host of another action, whose request leaves out fields that its own action requires", () => {
-    new Trigger(listedAction(writeThenFail), (host) => handEmptyRequest(host));
+    new Trigger(listedAction(writeLateNote), (host) => handEmptyRequest(host));
     // @ts-expect-error: a request of Annotate holds a note and a text.
     new Trigger(listedAction(annotate), (host) => handEmptyRequest(host));
   });
@@ -102,7 +103,7 @@ describe("a runtime that runs the triggers of its app", () => {
     const annotationTrigger = new Trigger(listedAction(annotate), (host) =>
       host.perform({ note, text: "from a trigger" }),
     );
-    const lateNoteTrigger = new Trigger(listedAction(writeThenFail), (host) => host.perform({}).catch(() => {}));
+    const lateNoteTrigger = new Trigger(listedAction(writeLateNote), (host) => host.perform({}));
     const runtime = await runtimeOf([], annotationTrigger, lateNoteTrigger);
     const { client } = pageOf(runtime);
 
@@ -113,16 +114,14 @@ describe("a runtime that runs the triggers of its app", () => {
 
   it("fails what a trigger has performed with what failed the action, and fails itself with what failed a trigger", async () => {
     const performErrors: unknown[] = [];
-    const failingTrigger = new Trigger(listedAction(writeThenFail), async (host) => {
+    const failingTrigger = new Trigger(listedAction(fail), async (host) => {
       await host.perform({}).catch((error: unknown) => performErrors.push(error));
       await host.perform({});
     });
     const runtime = await runtimeOf([], failingTrigger);
-    const { client } = pageOf(runtime);
 
-    await expect(runtime.runTriggers(unabortedSignal())).rejects.toThrow("the action failed after it wrote");
-    expect(performErrors).toEqual([new Error("the action failed after it wrote")]);
-    expect((await client.readBlob(lateNote.link)).bytes).toEqual(lateNote.bytes);
+    await expect(runtime.runTriggers(unabortedSignal())).rejects.toThrow("the action failed");
+    expect(performErrors).toEqual([new Error("the action failed")]);
   });
 
   it("fails what a trigger has performed on data that the request schema of its action refuses, and begins no action", async () => {

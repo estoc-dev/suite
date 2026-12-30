@@ -48,7 +48,7 @@ describe("the given cards of a store", () => {
     const { alice, bob } = await aliceAndBob();
     const written = await writeMessageFrom(bob, alice, bob.card);
     expect((await givenCardsIn(bob.queryable)).map(({ outboundBundle }) => outboundBundle)).toEqual([undefined]);
-    await sendMessage.boundTo(bob.environment).perform(bob.tasks, encodeObject(sendMessage.requestSchema, written));
+    await bob.host.perform(sendMessage.boundTo(bob.environment), encodeObject(sendMessage.requestSchema, written));
     expect((await givenCardsIn(bob.queryable)).map(({ outboundBundle }) => outboundBundle)).toEqual([
       written.message.link,
     ]);
@@ -78,7 +78,7 @@ describe("the given cards of a store", () => {
     await recordCardOf(carol, bob);
     const write = (to: Correspondent) => writeMessageFrom(bob, to, bob.card);
     const [toAlice, toCarol] = [await write(alice), await write(carol)];
-    await sendMessage.boundTo(bob.environment).perform(bob.tasks, encodeObject(sendMessage.requestSchema, toAlice));
+    await bob.host.perform(sendMessage.boundTo(bob.environment), encodeObject(sendMessage.requestSchema, toAlice));
     const c = carol.signedIdentity.identity.identifier;
     const rows = (await givenCardsIn(bob.queryable)).map(({ to, message, card, outboundBundle }) => [
       to,

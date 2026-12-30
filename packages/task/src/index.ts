@@ -1,18 +1,20 @@
 export {
   type Action,
+  type ActionAnswer,
   type ActionOutcome,
   actionOver,
   type UnboundAction,
   unboundActionOver,
 } from "./action.ts";
+export { ActionHost } from "./action-host.ts";
 export {
+  encodeInbound,
   type InboundData,
   type InboundObject,
   inboundSchema,
 } from "./inbound.ts";
-export { ReceiveBundleTask } from "./receive-bundle-task.ts";
+export type { Clock, Reading } from "./reading.ts";
 export { sendableBlobs } from "./sendable-blobs.ts";
-export { type Reading, type Task, type TaskOutcome, Tasks } from "./task.ts";
 export {
   recordedWrittenObjects,
   type WrittenObject,

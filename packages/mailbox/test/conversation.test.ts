@@ -5,10 +5,11 @@ import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
-import { inboundSchema, type Reading, ReceiveBundleTask, Tasks } from "@estoc/task";
+import { ActionHost, inboundSchema, type Reading } from "@estoc/task";
 import { describe, expect, it } from "vitest";
-import { type Inbox, MailboxKey, mailboxSchema, outboundSchema, Post } from "../src/index.ts";
+import { MailboxKey, mailboxSchema, outboundSchema } from "../src/index.ts";
 import { type Faults, MemoryNetwork, type Queue } from "./memory-network.ts";
+import { receiveBundle, type StoredInbox, StoredPost } from "./stored-post.ts";
 
 const line = schema("Line", { text: string() });
 
@@ -72,8 +73,8 @@ async function conversation(reading: Reading, mine: Mailbox, theirs: Mailbox): P
 
 interface Person {
   readonly queryable: Queryable;
-  readonly tasks: Tasks;
-  readonly post: Post;
+  readonly host: ActionHost;
+  readonly post: StoredPost;
 }
 
 async function handOver(from: Person, to: Person, root: Link<unknown>) {
@@ -83,7 +84,7 @@ async function handOver(from: Person, to: Person, root: Link<unknown>) {
       (await Closure.readFrom(await (await from.queryable.store.readHead()).readObject(root))).blobs.values(),
     ),
   );
-  await to.tasks.run(new ReceiveBundleTask(bundle));
+  await receiveBundle(to.host, bundle);
 }
 
 async function chat(faults: Faults = {}) {
@@ -92,8 +93,8 @@ async function chat(faults: Faults = {}) {
   const clock = () => ++now;
   const person = (): Person => {
     const queryable = newQueryable();
-    const tasks = new Tasks(queryable, clock);
-    return { queryable, tasks, post: new Post(tasks, { transports: [network.transport] }) };
+    const host = new ActionHost(queryable, clock);
+    return { queryable, host, post: new StoredPost(host, { transports: [network.transport] }) };
   };
   const alice = person();
   const bob = person();
@@ -114,7 +115,7 @@ async function chat(faults: Faults = {}) {
     await (await outboxOf(person, to)).send(object);
     return object;
   };
-  const receiveWhatWaits = async ({ inbox, queue }: { inbox: Inbox; queue: Queue }) => {
+  const receiveWhatWaits = async ({ inbox, queue }: { inbox: StoredInbox; queue: Queue }) => {
     for (const ciphertext of queue.take()) await inbox.receive(ciphertext);
   };
 
@@ -136,8 +137,8 @@ async function chat(faults: Faults = {}) {
     alice: {
       say: (text: string) => say(alice, atBob.mailbox, text),
       receiveWhatWaits: () => receiveWhatWaits(atAlice),
-      reading: () => alice.tasks.reading(),
-      show: async (reading?: Reading) => show(atAlice.mailbox, atBob.mailbox, reading ?? (await alice.tasks.reading())),
+      reading: () => alice.host.reading(),
+      show: async (reading?: Reading) => show(atAlice.mailbox, atBob.mailbox, reading ?? (await alice.host.reading())),
       recorded: (direction: Direction) => recorded(alice, direction),
       resend: async (root: Link<unknown>) => {
         const snapshot = await alice.queryable.store.readHead();
@@ -149,7 +150,7 @@ async function chat(faults: Faults = {}) {
     bob: {
       say: (text: string) => say(bob, atAlice.mailbox, text),
       receiveWhatWaits: () => receiveWhatWaits(atBob),
-      show: async () => show(atBob.mailbox, atAlice.mailbox, await bob.tasks.reading()),
+      show: async () => show(atBob.mailbox, atAlice.mailbox, await bob.host.reading()),
       recorded: (direction: Direction) => recorded(bob, direction),
     },
   };
@@ -239,7 +240,7 @@ describe("a conversation", () => {
       const copy = newQueryable();
       for (const root of [...rootsInOrder, ...rootsInOrder])
         await copy.store.commit({ roots: [(await Closure.readFrom(root)).root], at: 0 });
-      const copied = await new Tasks(copy, () => 0).reading();
+      const copied = await new ActionHost(copy, () => 0).reading();
       expect(await alice.conversation(copied)).toEqual(await alice.conversation(await alice.reading()));
     }
   });

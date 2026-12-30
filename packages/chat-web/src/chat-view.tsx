@@ -183,6 +183,17 @@ function useSends(send: (message: ChatMessageData["message"]) => Promise<unknown
 
 type Sends = ReturnType<typeof useSends>;
 
+/** why: a reading taken after an action tells whether the store lists what it wrote, which its result does not. */
+async function readListedRow<Row>(
+  read: () => Promise<ChatReading>,
+  findRow: (reading: ChatReading) => Row | undefined,
+  problem: string,
+): Promise<Row> {
+  const row = findRow(await read());
+  if (row === undefined) throw new Error(problem);
+  return row;
+}
+
 function SendOfMessage({
   what,
   startedSend,
@@ -319,6 +330,7 @@ function StartedChat({
   reading,
   writtenCard,
   offeredFragment,
+  onRead,
   onAddCardIn,
   onDismissOfferedCardIn,
 }: {
@@ -326,6 +338,7 @@ function StartedChat({
   reading: ChatReading;
   writtenCard: WrittenCard;
   offeredFragment: string | undefined;
+  onRead: () => Promise<ChatReading>;
   onAddCardIn: (fragment: string) => Promise<RecordedContactData>;
   onDismissOfferedCardIn: (fragment: string) => boolean;
 }) {
@@ -342,7 +355,13 @@ function StartedChat({
       to: await source.readBlob(to.link),
       body: await source.readBlob(writtenCard.card.link),
     };
-    return (await source.perform(writeMessage, request)).result.data.message;
+    const { message } = (await source.perform(writeMessage, request)).result.data;
+    const givenCard = await readListedRow(
+      onRead,
+      ({ givenCards }) => givenCards.find((card) => card.message.link === message.link),
+      "Your card was not sent. The message that carries it was written, and this store does not list it among the cards that you gave.",
+    );
+    return givenCard.message;
   }
 
   async function write(to: LinkValue, text: string): Promise<void> {
@@ -352,7 +371,12 @@ function StartedChat({
       text,
     };
     const { message } = (await source.perform(writeTextMessage, request)).result.data;
-    void sends.start(message);
+    const listedMessage = await readListedRow(
+      onRead,
+      ({ messages }) => messages.find((row) => row.message.link === message.link),
+      "Your message was not sent. It was written, and this store does not list it among your messages.",
+    );
+    void sends.start(listedMessage.message);
   }
 
   return (
@@ -491,9 +515,11 @@ export function ChatView({ source, carrierOrigin }: { source: ChatSource; carrie
     const root = await received.readLinkedBlob(received.data.root.link);
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: `recordCard` reads the root as a card of `signatureSchema`, and refuses one of another schema.
     await source.perform(recordCard, { card: root as BlobAt<DataObject<typeof signatureSchema>> });
-    const contact = (await read()).contacts.find(({ card }) => card.link === root.link);
-    if (contact === undefined) throw new Error("The link holds no card that the contacts of this store list.");
-    return contact;
+    return readListedRow(
+      read,
+      ({ contacts }) => contacts.find(({ card }) => card.link === root.link),
+      "The link holds no card that the contacts of this store list.",
+    );
   }
 
   return (
@@ -515,6 +541,7 @@ export function ChatView({ source, carrierOrigin }: { source: ChatSource; carrie
           reading={reading}
           writtenCard={reading.writtenCard}
           offeredFragment={offeredFragment}
+          onRead={read}
           onAddCardIn={addCardIn}
           onDismissOfferedCardIn={dismissOfferedCardIn}
         />

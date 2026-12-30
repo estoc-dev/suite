@@ -10,7 +10,7 @@ import { readRows } from "../../query/test/read-rows.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { holdUnderRoot } from "../../store/test/hold-under-root.ts";
 import { recordedWrittenObjects, writtenObjectSchema, writtenObjectsOf } from "../src/index.ts";
-import { readingOf } from "./tasks.ts";
+import { readingOf } from "./hosts.ts";
 
 const cardSchema = schema("Card", { name: string() });
 const takenSchema = schema("Taken", { card: link(), at: integer() });

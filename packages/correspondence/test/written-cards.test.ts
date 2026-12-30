@@ -5,13 +5,13 @@ import { makeCard, writtenCards } from "../src/index.ts";
 import { Correspondents, recordCardOf, say } from "./correspondents.ts";
 import {
   contactsIn,
+  hostOver,
   mailboxNamed,
   publish,
   queryableHolding,
   receive,
   recordSecretKey,
   secretKey,
-  tasksOver,
   writtenCardsIn,
 } from "./fixtures.ts";
 
@@ -27,8 +27,8 @@ async function aliceQueryable(signedIdentity = alice): Promise<Queryable> {
 
 const makeCardIn = async (queryable: Queryable, name: string, mailbox = home, at = 1_000) =>
   (
-    await makeCard.perform(
-      tasksOver(queryable, at),
+    await hostOver(queryable, at).perform(
+      makeCard,
       encodeObject(makeCard.requestSchema, {
         actor: alice.object,
         name,
@@ -72,8 +72,8 @@ describe("the written cards of a store", () => {
     const queryable = await queryableHolding(withDevice, home);
     await recordSecretKey(queryable.store, deviceKey);
     const { card } = (
-      await makeCard.perform(
-        tasksOver(queryable),
+      await hostOver(queryable).perform(
+        makeCard,
         encodeObject(makeCard.requestSchema, {
           actor: withDevice.object,
           name: "Alice",

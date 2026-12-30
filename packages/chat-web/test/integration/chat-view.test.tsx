@@ -97,6 +97,9 @@ const messageFieldOf = (root: HTMLElement) =>
   root.querySelector<HTMLTextAreaElement>("form:not([hidden]) [aria-label='Message']");
 const sendOfShownFormIn = (root: HTMLElement) =>
   messageFieldOf(root)?.closest("form")?.querySelector<HTMLButtonElement>("button[type=submit]");
+const readShownFormAlert = (root: HTMLElement) =>
+  messageFieldOf(root)?.closest("form")?.querySelector("[role=alert]")?.textContent;
+const readOfferAlert = (root: HTMLElement) => root.querySelector(".offer [role=alert]")?.textContent;
 const sendNotesIn = (root: HTMLElement) => textsOf(root, ".message .note");
 const sendsOfferedIn = (root: HTMLElement) => textsOf(root, ".message button");
 const cardSendNotesIn = (root: HTMLElement) => textsOf(root, ".given-cards .note");
@@ -411,6 +414,34 @@ describe("the page of a chat that is opened at the link of a card", () => {
     await expect.poll(() => buttonNamed(root, "Add to contacts")).toBeDefined();
   });
 
+  it("keeps asking about a card and says why when the lists are not read after its own card is written", async () => {
+    const { origin } = await startTestCarrier();
+    const [alice, bob] = [startChatPage(), startChatPage()];
+    await makeCardAtCarrier(bob.client, origin, "Bob");
+    await makeCardAtCarrier(alice.client, origin, "Alice");
+    const fragment = cardFragmentOf((await writtenCardAt(bob)).file);
+    location.hash = fragment;
+    let areListsRead = true;
+    const root = show(alice, origin, {
+      snapshot: () => (areListsRead ? alice.client.snapshot() : Promise.reject(new Error("the list is not read"))),
+      readHeadOtherThan: (name) => alice.client.readHeadOtherThan(name),
+      perform: async (action, request) => {
+        const performed = await alice.client.perform(action, request);
+        if (isSameAction(action, writeMessage)) areListsRead = false;
+        return performed;
+      },
+      bundleFileOf: (card) => alice.client.bundleFileOf(card),
+      readBlob: (link) => alice.client.readBlob(link),
+    });
+    await expect.poll(() => buttonNamed(root, "Add to contacts")).toBeDefined();
+
+    buttonNamed(root, "Add to contacts")?.click();
+    await expect.poll(() => readOfferAlert(root)).toBe("the list is not read");
+    expect(buttonNamed(root, "Add to contacts")).toBeDefined();
+    expect(location.hash).toBe(fragment);
+    expect(await givenCardNamesIn(bob)).toEqual([]);
+  });
+
   it("reads for the card it adds once a reading asked for before it has ended, and then shows a later text with what is typed kept", async () => {
     const { origin } = await startTestCarrier();
     const [alice, bob, carol] = [startChatPage(), startChatPage(), startChatPage()];
@@ -483,8 +514,7 @@ describe("the page of a chat with a contact", () => {
     await pickContact(root, "Bob");
 
     await say(root, "hi Bob");
-    await expect.poll(() => messagesOf(root)).toEqual([["mine", "hi Bob"]]);
-    expect(messageFieldOf(root)?.value).toBe("");
+    await expect.poll(() => [messagesOf(root), messageFieldOf(root)?.value]).toEqual([[["mine", "hi Bob"]], ""]);
     await expect.poll(() => textsAt(bob)).toEqual(["hi Bob"]);
     await expect.poll(() => sendNotesIn(root)).toEqual([]);
     expect(sendsOfferedIn(root)).toEqual([]);
@@ -574,7 +604,40 @@ describe("the page of a chat with a contact", () => {
     expect(sendsOfferedIn(root)).toEqual(["Send it"]);
   });
 
-  it("sends a text that is written though the lists are not read after it", async () => {
+  it("keeps a text in its field until the lists show it, and sends it and empties the field then", async () => {
+    const { origin } = await startTestCarrier();
+    const [alice, bob] = [startChatPage(), startChatPage()];
+    await makeCardAtCarrier(bob.client, origin, "Bob");
+    await makeCardAtCarrier(alice.client, origin, "Alice");
+    await addContact(bob, alice);
+    let heldReadings: Promise<void> | undefined;
+    const root = show(alice, origin, {
+      snapshot: async () => {
+        await heldReadings;
+        return alice.client.snapshot();
+      },
+      readHeadOtherThan: (name) => alice.client.readHeadOtherThan(name),
+      perform: (action, request) => alice.client.perform(action, request),
+      bundleFileOf: (card) => alice.client.bundleFileOf(card),
+      readBlob: (link) => alice.client.readBlob(link),
+    });
+    await pickContact(root, "Bob");
+    const release = Promise.withResolvers<void>();
+    heldReadings = release.promise;
+
+    await say(root, "hi Bob");
+    await expect.poll(() => textsAt(alice)).toEqual(["hi Bob"]);
+    expect(messageFieldOf(root)?.value).toBe("hi Bob");
+    expect(messageFieldOf(root)?.closest("fieldset")?.disabled).toBe(true);
+    expect(await textsAt(bob)).toEqual([]);
+
+    release.resolve();
+    await expect.poll(() => textsAt(bob)).toEqual(["hi Bob"]);
+    await expect.poll(() => [messagesOf(root), messageFieldOf(root)?.value]).toEqual([[["mine", "hi Bob"]], ""]);
+    expect(alertsOf(root)).toEqual([]);
+  });
+
+  it("keeps a text and says why when the lists are not read after it is written", async () => {
     const { origin } = await startTestCarrier();
     const [alice, bob] = [startChatPage(), startChatPage()];
     await makeCardAtCarrier(bob.client, origin, "Bob");
@@ -592,7 +655,9 @@ describe("the page of a chat with a contact", () => {
     areListsRead = false;
 
     await say(root, "hi Bob");
-    await expect.poll(() => textsAt(bob)).toEqual(["hi Bob"]);
+    await expect.poll(() => readShownFormAlert(root)).toBe("the list is not read");
+    expect(messageFieldOf(root)?.value).toBe("hi Bob");
+    expect(await textsAt(bob)).toEqual([]);
   });
 });
 

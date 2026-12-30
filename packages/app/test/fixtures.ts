@@ -7,14 +7,13 @@ import {
   type Link,
   type SchemaObject,
   schemaRoot,
-  type TaggedObject,
 } from "@estoc/object";
 import { FunctionTable, type NamedFunction, type Queryable } from "@estoc/query";
 import { integer, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, type SqliteStore, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
-import { actionOver, type Task, unboundActionOver } from "@estoc/task";
+import { actionOver, unboundActionOver } from "@estoc/task";
 import { onTestFinished } from "vitest";
 import {
   type App,
@@ -114,34 +113,33 @@ export function backendFailingFirstRead(): {
   };
 }
 
-const taskProposing = (roots: Iterable<TaggedObject>): Task<void> => ({
-  outcomeAt: async () => ({ output: undefined, batch: { roots } }),
-});
-
 export const annotatedSchema = schema("Annotated", { annotation: link() });
 
 export const annotate = actionOver(
   schema("Annotate", { note: link<DataObject<typeof noteSchema>>(), text: string() }),
   annotatedSchema,
-  async ({ note: annotated, text }, tasks) => {
-    const annotatedNote = await (await tasks.reading()).readObject(annotated.link);
-    const annotation = encodeObject(noteSchema, { text, image: annotatedNote });
-    await tasks.run(taskProposing([annotation]));
-    return { annotation };
+  async (request) => {
+    const { note: annotated, text } = request.data;
+    const annotation = encodeObject(noteSchema, { text, image: await request.readLinkedObject(annotated.link) });
+    return { result: { annotation }, roots: [annotation] };
   },
 ).taking("note", noteSchema);
 
-export const lateNote = encodeObject(noteSchema, { text: "written before it failed" });
+export const lateNote = encodeObject(noteSchema, { text: "written late" });
 
-export const writeThenFail = actionOver(schema("Write Then Fail", {}), schema("Nothing", {}), async (_, tasks) => {
-  await tasks.run(taskProposing([lateNote]));
-  throw new Error("the action failed after it wrote");
+export const writeLateNote = actionOver(schema("Write Late Note", {}), schema("Nothing", {}), () => ({
+  result: {},
+  roots: [lateNote],
+}));
+
+export const fail = actionOver(schema("Fail", {}), schema("Nothing", {}), () => {
+  throw new Error("the action failed");
 });
 
 export const tellTime = unboundActionOver(
   schema("Tell Time", {}),
   schema("Time", { at: integer() }),
-  (_, __, { clock }: { readonly clock: () => number }) => ({ at: clock() }),
+  (_, __, ___, { clock }: { readonly clock: () => number }) => ({ result: { at: clock() }, roots: [] }),
 );
 
 export function channelEnds(): [Channel, Channel] {

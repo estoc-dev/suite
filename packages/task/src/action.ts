@@ -6,25 +6,38 @@ import {
   type Link,
   LinkValue,
   type SchemaObject,
+  type TaggedObject,
   type Value,
 } from "@estoc/object";
-import { type Reading, settledOutcomeOf, type Task, type Tasks } from "./task.ts";
+import type { Clock, Reading } from "./reading.ts";
+
+export interface ActionAnswer<R extends SchemaObject> {
+  readonly result: DataWithTargetsOf<R>;
+  /**
+   * must: give as a root a statement that the program composed itself, and put an object that came from elsewhere
+   * inside one, as `encodeInbound` does. What reads the `roots` of the store takes each for a statement recorded
+   * here, and nothing checks whose it is.
+   */
+  readonly roots: Iterable<TaggedObject>;
+}
 
 export interface ActionOutcome<R extends SchemaObject> {
   readonly result: DataObject<R>;
-  readonly commits: readonly Link<unknown>[];
+  readonly roots: readonly TaggedObject[];
 }
 
 type Run<Q extends SchemaObject, R extends SchemaObject> = (
-  request: DataOf<Q>,
-  tasks: Tasks,
-) => DataWithTargetsOf<R> | Promise<DataWithTargetsOf<R>>;
+  request: DataObject<Q>,
+  reading: Reading,
+  clock: Clock,
+) => ActionAnswer<R> | Promise<ActionAnswer<R>>;
 
 type RunInEnvironment<Q extends SchemaObject, R extends SchemaObject, E extends object> = (
-  request: DataOf<Q>,
-  tasks: Tasks,
+  request: DataObject<Q>,
+  reading: Reading,
+  clock: Clock,
   environment: E,
-) => DataWithTargetsOf<R> | Promise<DataWithTargetsOf<R>>;
+) => ActionAnswer<R> | Promise<ActionAnswer<R>>;
 
 /** why: the schema of a request does not say what its links are to; there a link is to anything. */
 type TargetSchemas<Q extends SchemaObject> = {
@@ -52,25 +65,20 @@ export class Action<Q extends SchemaObject, R extends SchemaObject> {
     return new Action(this.requestSchema, this.resultSchema, this.#run, { ...this.targetSchemas, [field]: schema });
   }
 
-  async perform(tasks: Tasks, request: DataObject<Q>): Promise<ActionOutcome<R>> {
+  /**
+   * - must: commit the roots of the outcome to the store that `reading` is of, as the action records nothing
+   *   itself.
+   * - why: what a field takes is read of the request and not of `reading`, so a request is performed that links
+   *   to what the store does not hold.
+   */
+  async perform(request: DataObject<Q>, reading: Reading, clock: Clock): Promise<ActionOutcome<R>> {
     const targetSchemas: { readonly [field: string]: SchemaObject | undefined } = this.targetSchemas;
-    const reading = await tasks.reading();
     for (const [field, schema] of Object.entries(targetSchemas)) {
       if (schema === undefined) continue;
-      for (const link of linksAt(request.data[field])) new DataObject(await reading.readObject(link), schema);
+      for (const link of linksAt(request.data[field])) new DataObject(await request.readLinkedObject(link), schema);
     }
-    const notingTasks = new NotingTasks(tasks);
-    let data: DataWithTargetsOf<R>;
-    let commits: readonly Link<unknown>[];
-    try {
-      data = await this.#run(request.data, notingTasks);
-    } finally {
-      notingTasks.close();
-      // why: an action that throws waits as one that answers does, so once either is given back, no
-      // run begun before it still has a batch to put.
-      commits = await notingTasks.settledLinks();
-    }
-    return { result: encodeObject(this.resultSchema, data), commits };
+    const { result, roots } = await this.#run(request, reading, clock);
+    return { result: encodeObject(this.resultSchema, result), roots: Array.from(roots) };
   }
 }
 
@@ -98,7 +106,7 @@ export class UnboundAction<Q extends SchemaObject, R extends SchemaObject, E ext
     return new Action(
       this.requestSchema,
       this.resultSchema,
-      (request, tasks) => this.#run(request, tasks, environment),
+      (request, reading, clock) => this.#run(request, reading, clock, environment),
       this.targetSchemas,
     );
   }
@@ -107,7 +115,11 @@ export class UnboundAction<Q extends SchemaObject, R extends SchemaObject, E ext
 export function actionOver<Q extends SchemaObject, R extends SchemaObject>(
   requestSchema: Q,
   resultSchema: R,
-  run: (request: DataOf<Q>, tasks: Tasks) => NoInfer<DataWithTargetsOf<R>> | Promise<NoInfer<DataWithTargetsOf<R>>>,
+  run: (
+    request: DataObject<Q>,
+    reading: Reading,
+    clock: Clock,
+  ) => NoInfer<ActionAnswer<R>> | Promise<NoInfer<ActionAnswer<R>>>,
 ): Action<Q, R> {
   return new Action(requestSchema, resultSchema, run);
 }
@@ -116,10 +128,11 @@ export function unboundActionOver<Q extends SchemaObject, R extends SchemaObject
   requestSchema: Q,
   resultSchema: R,
   run: (
-    request: DataOf<Q>,
-    tasks: Tasks,
+    request: DataObject<Q>,
+    reading: Reading,
+    clock: Clock,
     environment: E,
-  ) => NoInfer<DataWithTargetsOf<R>> | Promise<NoInfer<DataWithTargetsOf<R>>>,
+  ) => NoInfer<ActionAnswer<R>> | Promise<NoInfer<ActionAnswer<R>>>,
 ): UnboundAction<Q, R, E> {
   return new UnboundAction(requestSchema, resultSchema, run);
 }
@@ -127,57 +140,4 @@ export function unboundActionOver<Q extends SchemaObject, R extends SchemaObject
 function linksAt(value: Value | undefined): Link<unknown>[] {
   const values = Array.isArray(value) ? value : [value];
   return values.filter((each) => each instanceof LinkValue).map(({ link }) => link);
-}
-
-class NotingTasks implements Tasks {
-  readonly #tasks: Tasks;
-  readonly #links: Link<unknown>[] = [];
-  readonly #runs: Promise<void>[] = [];
-  #isClosed = false;
-
-  constructor(tasks: Tasks) {
-    this.#tasks = tasks;
-  }
-
-  reading(): Promise<Reading> {
-    return this.#tasks.reading();
-  }
-
-  run<O>(task: Task<O>): Promise<Awaited<O>> {
-    // why: the answer waits for each run begun before it, so what such a run proposes late is still
-    // among the commits of the answer.
-    const isBegunAfterAnswer = this.#isClosed;
-    let proposedLinks: readonly Link<unknown>[] = [];
-    const output = this.#tasks.run({
-      async outcomeAt(reading) {
-        const outcome = await settledOutcomeOf(task, reading);
-        if (outcome.batch === undefined) return outcome;
-        if (isBegunAfterAnswer) throw new Error("a task run after the action answered proposes no batch");
-        // why: read once, since an iterable may give its links only the first time.
-        const roots = [...outcome.batch.roots];
-        proposedLinks = roots.map(({ link }) => link);
-        return { output: outcome.output, batch: { roots } };
-      },
-    });
-    this.#runs.push(
-      output.then(
-        () => {
-          // why: one at a time, since a batch may give more links than a call takes arguments.
-          for (const link of proposedLinks) this.#links.push(link);
-        },
-        // why: a run that fails notes nothing, and what ran it is given the failure.
-        () => undefined,
-      ),
-    );
-    return output;
-  }
-
-  close(): void {
-    this.#isClosed = true;
-  }
-
-  async settledLinks(): Promise<readonly Link<unknown>[]> {
-    await Promise.all(this.#runs);
-    return this.#links;
-  }
 }

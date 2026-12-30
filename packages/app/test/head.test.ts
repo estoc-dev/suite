@@ -17,7 +17,6 @@ import {
   readStoreObject,
   storeWithFailingHeads,
   tellTime,
-  writeThenFail,
 } from "./fixtures.ts";
 
 function pageOf(runtime: Runtime): { client: Client; isDoneServing: Promise<void>; close(): void } {
@@ -57,16 +56,6 @@ describe("a page that asks its runtime for a head other than the one named", () 
     expect(await blobsOf(readSnapshot)).not.toContainEqual(result.data.annotation);
     expect(await blobsOf(otherSnapshot)).toContainEqual(result.data.annotation);
     expect((await readStoreObject(reader.client, result.data.annotation.link, noteSchema)).data.text).toBe("seen");
-  });
-
-  it("is given a snapshot of the head once an action wrote and then failed", async () => {
-    const runtime = new Runtime(emptyQueryable(), appListing([], [listedAction(writeThenFail)]));
-    const { client } = pageOf(runtime);
-    const { name } = await client.snapshot();
-    const otherHead = client.readHeadOtherThan(name);
-    await expect(client.perform(writeThenFail, {})).rejects.toThrow("the action failed after it wrote");
-    expect((await otherHead).name).toBe((await client.snapshot()).name);
-    expect((await client.readBlob(lateNote.link)).bytes).toEqual(lateNote.bytes);
   });
 
   it("is given a snapshot of the head once a batch is committed to the store and not by an action", async () => {

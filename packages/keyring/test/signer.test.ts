@@ -3,9 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   type CurveScheme,
-  curveScheme,
   ed25519,
-  ed25519Curve,
   eip191,
   identityKit,
   isSameKey,
@@ -14,15 +12,14 @@ import {
   solanaOffchain,
   verify,
 } from "@estoc/identity";
-import { DataObject, type Link, linkOf } from "@estoc/object";
+import { encodeObject, type Link, linkOf } from "@estoc/object";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase, nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
-import { Tasks } from "@estoc/task";
+import { ActionHost } from "@estoc/task";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
-import { readRootLinks } from "../../query/test/links-read.ts";
 import { holdUnderRoot } from "../../store/test/hold-under-root.ts";
-import { GenerateKeyTask, signerFor } from "../src/index.ts";
+import { generateKey, signerFor } from "../src/index.ts";
 
 const schemes = [ed25519, eip191, solanaOffchain];
 const { keys, secretKeys } = identityKit;
@@ -31,33 +28,18 @@ const text = SigningText.fromIdentity(linkOf(new Uint8Array(32).fill(7)));
 const newQueryable = () => new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
 
 function keysOver(queryable = newQueryable()) {
-  const tasks = new Tasks(queryable, () => 0);
+  const host = new ActionHost(queryable, () => 0);
   return {
-    generate: (scheme: CurveScheme) => tasks.run(new GenerateKeyTask(scheme)),
-    signerFor: async (key: Link<unknown>) => signerFor(key, await tasks.reading()),
+    generate: async (scheme: CurveScheme) => {
+      const { result } = await host.perform(
+        generateKey,
+        encodeObject(generateKey.requestSchema, { scheme: scheme.name }),
+      );
+      return keys.read(await result.readLinkedObject(result.data.key.link));
+    },
+    signerFor: async (key: Link<unknown>) => signerFor(key, await host.reading()),
   };
 }
-
-describe("GenerateKeyTask", () => {
-  it("gives no key in a scheme that a curve signs in and the suite does not write, and records nothing", async () => {
-    const queryable = newQueryable();
-    const elsewhere = curveScheme("ed25519-elsewhere", ed25519Curve, ed25519.message);
-    await expect(keysOver(queryable).generate(elsewhere)).rejects.toThrow(/not one written here/);
-    expect(await readRootLinks(queryable)).toEqual([]);
-  });
-
-  it("records the Secret Key of the key it gives, and writes the Secret with it", async () => {
-    const queryable = newQueryable();
-    const key = await keysOver(queryable).generate(ed25519);
-    const statements = await readRootLinks(queryable);
-    const [statement, ...others] = statements;
-    assert.exists(statement);
-    expect(others).toEqual([]);
-    const { data } = new DataObject(await (await queryable.store.readHead()).readObject(statement), secretKeys.schema);
-    expect(data.key.link).toBe(key.link);
-    expect(await queryable.store.get(data.secret.link)).toBeDefined();
-  });
-});
 
 describe("the signer for a key", () => {
   it.each(schemes)("is one the key verifies, for a key generated in $name", async (scheme) => {

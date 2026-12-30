@@ -133,7 +133,7 @@ describe("a mailbox that a carrier opened", () => {
     const { url } = transport.data;
     const inbox = await new Post(new Tasks(queryable, Date.now), options).openInbox(key, transport);
     const note = encodeObject(schema("Note", { text: string() }), { text: "hello, Alice" });
-    const snapshot = await queryable.store.snapshot();
+    const snapshot = await queryable.store.readHead();
     const { root: mailbox } = await Closure.readFrom(await snapshot.readObject(inbox.mailbox));
     const outbox = await new Post(new Tasks(memoryQueryable(), Date.now), options).outbox(
       new DataObject(mailbox, mailboxSchema),

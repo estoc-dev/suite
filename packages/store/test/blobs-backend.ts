@@ -24,8 +24,17 @@ export async function readBlobsOf(roots: readonly TaggedObject[]): Promise<Blob[
 
 export const sortedClosureLinksOf = async (roots: readonly TaggedObject[]) => sortedLinksOf(await readBlobsOf(roots));
 
+async function putAndReadRevision(
+  backend: BlobsBackend,
+  roots: Iterable<Link<unknown>>,
+  blobs: Iterable<Blob>,
+): Promise<number> {
+  await backend.put(roots, blobs);
+  return backend.revision();
+}
+
 export const putRoots = async (backend: BlobsBackend, roots: readonly TaggedObject[]) =>
-  backend.put(linksOf(roots), await readBlobsOf(roots));
+  putAndReadRevision(backend, linksOf(roots), await readBlobsOf(roots));
 
 export const nameOfRoots = (roots: readonly TaggedObject[]) => computeCollectionName(linksOf(roots));
 
@@ -91,7 +100,7 @@ export function describeBlobsBackend(name: string, openNew: () => Promise<BlobsB
     it("is at revision 0 with no root, at the next once a put adds roots, however many, and at the same once it adds none", async () => {
       const backend = await openNew();
       expect(await backend.revision()).toBe(0);
-      expect(await backend.put([], [])).toBe(0);
+      expect(await putAndReadRevision(backend, [], [])).toBe(0);
       expect(await putRoots(backend, pointersTo("a", "b", "c"))).toBe(1);
       expect(await putRoots(backend, pointersTo("b", "a"))).toBe(1);
       expect(await putRoots(backend, pointersTo("a", "d"))).toBe(2);
@@ -101,7 +110,7 @@ export function describeBlobsBackend(name: string, openNew: () => Promise<BlobsB
     it("gives at a revision the roots put up to it, and not the other blobs of their closures put with them", async () => {
       const backend = await openNew();
       const { blobs } = await Closure.readFrom(outer);
-      const earlier = await backend.put([outer.link], blobs.values());
+      const earlier = await putAndReadRevision(backend, [outer.link], blobs.values());
       expect(await sortedRootsIn(backend, 0)).toEqual([]);
       expect(await sortedRootsIn(backend, earlier)).toEqual([outer.link]);
       expect(await sortedLinksIn(backend, earlier)).toEqual([...blobs.keys()].sort());
@@ -110,10 +119,10 @@ export function describeBlobsBackend(name: string, openNew: () => Promise<BlobsB
     it("is at the next revision once a put makes a root of a blob it holds, which stays under the revision it was put at", async () => {
       const backend = await openNew();
       const { blobs } = await Closure.readFrom(outer);
-      const earlier = await backend.put([outer.link], blobs.values());
-      const later = await backend.put([inner.link], []);
+      const earlier = await putAndReadRevision(backend, [outer.link], blobs.values());
+      const later = await putAndReadRevision(backend, [inner.link], []);
       expect(later).toBe(earlier + 1);
-      expect(await backend.put([inner.link], [])).toBe(later);
+      expect(await putAndReadRevision(backend, [inner.link], [])).toBe(later);
       expect(await sortedRootsIn(backend, earlier)).toEqual([outer.link]);
       expect(await sortedRootsIn(backend, later)).toEqual(sortedLinksOf([outer, inner]));
       expect(await backend.hasAtRevision(earlier, inner.link)).toBe(true);

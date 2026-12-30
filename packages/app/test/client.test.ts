@@ -33,7 +33,7 @@ import {
   roots,
 } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
-import { BlobsBackend } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { writtenObjectSchema, writtenObjectsOf } from "@estoc/task";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
@@ -152,7 +152,7 @@ describe("a client of a runtime", () => {
     const blobRows = heldBlobs.blobRows();
     const list = listOf(blobRows.linkRows(), "Links to Blobs", [ascending("link")]);
     const queryable = await queryableOfNote();
-    const storeRows = await readRows(new QueryableSnapshot(queryable, await queryable.store.snapshot()), blobRows);
+    const storeRows = await readRows(new QueryableSnapshot(queryable, await queryable.store.readHead()), blobRows);
     const { rows } = await (await snapshotOf(queryable, appListing([list]))).pageOf(list, 0, 10);
     const linkedRows = await Promise.all(
       rows.map(async (row) => new DataObject(await row.readLinkedObject(row.data.link.link), heldBlobSchema)),
@@ -372,16 +372,16 @@ describe("a client of a runtime", () => {
 
   it("reads a page of a snapshot as the store was at the head that it names, though a statement is recorded while it is read", async () => {
     let recordAfterReading: (() => Promise<unknown>) | undefined;
-    const backend = new (class extends BlobsBackend {
-      override async readRevisionNamed(name: Link<unknown>) {
-        const revision = await super.readRevisionNamed(name);
+    const store = new (class extends Store {
+      override async snapshotNamed(name: Link<unknown>) {
+        const snapshot = await super.snapshotNamed(name);
         const record = recordAfterReading;
         recordAfterReading = undefined;
         await record?.();
-        return revision;
+        return snapshot;
       }
-    })(nodeMemoryDatabase());
-    const queryable = await queryableOfNote(backend);
+    })(new BlobsBackend(nodeMemoryDatabase()));
+    const queryable = await queryableOfNote(store);
     const earlierStatements = writtenObjectsOf([note], 1);
     await queryable.store.commit({ roots: earlierStatements });
     const client = clientOf(queryable);
@@ -407,7 +407,7 @@ describe("a client of a runtime", () => {
 
   it("reads no blob of the store again for a page of Roots or of Blobs once each was listed, but those that its rows link to", async () => {
     const requestedLinks: Link<unknown>[] = [];
-    const queryable = await queryableOfNote(backendNoting(requestedLinks));
+    const queryable = await queryableOfNote(new Store(backendNoting(requestedLinks)));
     await queryable.store.commit({ roots: writtenObjectsOf([note], 1) });
     await queryable.store.commit({ roots: writtenObjectsOf([image], 2) });
     const snapshot = await snapshotOf(queryable);
@@ -539,7 +539,7 @@ describe("a client of a runtime", () => {
     "reads from the store, for %s, the blobs written since the read before with their closures and those that its rows link to, and no others",
     async (_, read) => {
       const requestedLinks: Link<unknown>[] = [];
-      const queryable = await queryableOfNote(backendNoting(requestedLinks));
+      const queryable = await queryableOfNote(new Store(backendNoting(requestedLinks)));
       const client = clientOf(queryable);
       await read(await client.snapshot());
       const later = encodeObject(noteSchema, { text: "written later" });
@@ -766,7 +766,7 @@ describe("a client of a runtime that is given the list of an index", () => {
     await recordNotes(queryable, "a");
     const texts: string[] = [];
     for (const { data } of await readRows(
-      new QueryableSnapshot(queryable, await queryable.store.snapshot()),
+      new QueryableSnapshot(queryable, await queryable.store.readHead()),
       countedTexts,
     ))
       texts.push(data.text);
@@ -780,7 +780,7 @@ describe("a client of a runtime that is given the list of an index", () => {
 describe("a runtime", () => {
   it("is done with a channel on which a call for two blobs failed at the read of one with no read of the other left unfinished", async () => {
     const { backend, failFirstReadAmong, unfinishedReadCount } = backendFailingFirstRead();
-    const queryable = await queryableOfNote(backend);
+    const queryable = await queryableOfNote(new Store(backend));
     const [near, far] = channelEnds();
     const service = new Runtime(queryable, appListing()).serve(far);
     const client = new Client(near);

@@ -12,7 +12,7 @@ describe("Write Note", () => {
       tasksAt(queryable, 1000),
       encodeObject(writeNote.requestSchema, { text: "milk" }),
     );
-    const note = new DataObject(await (await queryable.store.snapshot()).readObject(result.data.note.link), noteSchema);
+    const note = new DataObject(await (await queryable.store.readHead()).readObject(result.data.note.link), noteSchema);
     expect(note.data.at).toBe(1000);
     const version = encodeObject(noteVersionSchema, { note, text: "milk", at: 1000 });
     expect(commits).toEqual([note.link, version.link]);
@@ -32,7 +32,7 @@ describe("Revise Note", () => {
     const request = encodeObject(reviseNote.requestSchema, { note, text: "milk, eggs" });
     const { result, commits } = await reviseNote.perform(tasksAt(queryable, 2000), request);
     const version = new DataObject(
-      await (await queryable.store.snapshot()).readObject(result.data.version.link),
+      await (await queryable.store.readHead()).readObject(result.data.version.link),
       noteVersionSchema,
     );
     expect(version.data).toEqual({ note: new LinkValue(note.link), text: "milk, eggs", at: 2000 });

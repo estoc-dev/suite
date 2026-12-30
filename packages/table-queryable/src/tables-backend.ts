@@ -1,7 +1,7 @@
 import type { Closed, Collection } from "@estoc/collection";
 import { type Blob, decodeBlob, type Link, readBlob, type Scope } from "@estoc/object";
 import { type FunctionTable, isInputFitting, type Query, roots } from "@estoc/query";
-import type { Snapshot, SqliteStore } from "@estoc/store";
+import type { SqliteSnapshot, SqliteStore } from "@estoc/store";
 import {
   attachDerivedDatabase,
   readBytes,
@@ -101,11 +101,12 @@ export class TablesBackend {
   async #sourceOf(input: Closed<Collection<Blob>>, query: Query): Promise<InputSource> {
     // why: the store tells its roots by their links alone, so an input read as rows is written to a table of its
     // own, with the fields of each.
-    const snapshot = isInputFitting(query, roots) ? await this.#store.snapshotNamed(await input.readName()) : undefined;
+    if (!isInputFitting(query, roots)) return this.#sourceReadFrom(input, query);
+    const snapshot = await this.#store.snapshotNamed(await input.readName());
     return snapshot === undefined ? this.#sourceReadFrom(input, query) : this.#sourceAt(snapshot, query);
   }
 
-  async #sourceAt(snapshot: Snapshot, query: Query): Promise<InputSource> {
+  async #sourceAt(snapshot: SqliteSnapshot, query: Query): Promise<InputSource> {
     const input = new StoreRevisions(this.#store, { after: 0, upTo: snapshot.revision });
     for (const table of this.#statementReadingNoTable(query, input).tables) await this.#fill(table, snapshot);
     return {
@@ -173,7 +174,7 @@ export class TablesBackend {
    * the table meanwhile. A row is kept once however often it is given and none is deleted, so the table has the
    * rows of each collection it was filled of, whichever is noted last.
    */
-  async #fill(table: FilledTable, snapshot: Snapshot): Promise<void> {
+  async #fill(table: FilledTable, snapshot: SqliteSnapshot): Promise<void> {
     const { revision } = snapshot;
     const filledRevision = this.#revisionFilledOf(table.definition);
     if (filledRevision !== undefined && filledRevision >= revision) return;

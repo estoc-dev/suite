@@ -12,7 +12,7 @@ import { messagesIn, newQueryable, publish, recordSecretKey, secretKey } from ".
 export const noteSchema = schema("Note", { text: string() });
 
 export async function readHeldObject({ store }: Queryable, link: Link<unknown>): Promise<TaggedObject> {
-  return (await store.snapshot()).readObject(link);
+  return (await store.readHead()).readObject(link);
 }
 
 export interface Correspondent {
@@ -114,7 +114,7 @@ type Line = [from: Link<unknown>, to: Link<unknown>, text: string];
 export async function linesIn({ queryable }: Correspondent): Promise<Line[]> {
   const lines: Line[] = [];
   for (const { from, to, body } of await messagesIn(queryable)) {
-    const note = await objectFitting(await (await queryable.store.snapshot()).readObject(body), noteSchema);
+    const note = await objectFitting(await (await queryable.store.readHead()).readObject(body), noteSchema);
     if (note !== undefined) lines.push([from, to, note.data.text]);
   }
   return lines;

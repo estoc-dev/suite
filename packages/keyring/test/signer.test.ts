@@ -53,7 +53,7 @@ describe("GenerateKeyTask", () => {
     const [statement, ...others] = statements;
     assert.exists(statement);
     expect(others).toEqual([]);
-    const { data } = new DataObject(await (await queryable.store.snapshot()).readObject(statement), secretKeys.schema);
+    const { data } = new DataObject(await (await queryable.store.readHead()).readObject(statement), secretKeys.schema);
     expect(data.key.link).toBe(key.link);
     expect(await queryable.store.get(data.secret.link)).toBeDefined();
   });

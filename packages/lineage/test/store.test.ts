@@ -67,7 +67,7 @@ async function readHeads(
   key: Link<unknown>,
 ): Promise<Link<LineageNodeObject>[]> {
   const heads: Link<LineageNodeObject>[] = [];
-  for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(
+  for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
     rows.rowsWhere("key", key).orderedBy(ascending("head")),
   ))
     heads.push(data.head.link);
@@ -79,7 +79,7 @@ describe("a lineage written to a store", () => {
     const queryable = newQueryable();
     const lineage = Lineage.startingWith(first).appending(second);
     await recordHeads(queryable, lineage);
-    const loadedLineage = await readLineage(await (await queryable.store.snapshot()).readObject(lineage.link));
+    const loadedLineage = await readLineage(await (await queryable.store.readHead()).readObject(lineage.link));
     expect(loadedLineage.first.link).toBe(lineage.first.link);
     expect(loadedLineage.items).toEqual([first.link, second.link]);
   });
@@ -141,7 +141,7 @@ describe("an index that reads by a schema lineage", () => {
     await queryable.store.commit({ roots: writtenObjectsOf([untitledObject, titledObject], Date.now()) });
     const titledNotes = writtenObjects.rowsOfFunction(titledNotesOfObject);
     const rows: DataOf<typeof titledRowSchema>[] = [];
-    for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(
+    for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
       titledNotes.orderedBy(ascending("text")),
     ))
       rows.push(data);

@@ -51,7 +51,7 @@ describe("a store that a statement which links to a Secret is recorded in", () =
     const secret = secretOf(7);
     const key = keyTo(secret, "a");
     await store.commit({ roots: [key] });
-    const heldKey = await (await store.snapshot()).readObject(key.link);
+    const heldKey = await (await store.readHead()).readObject(key.link);
     expect([...(await Closure.readFrom(heldKey)).blobs.keys()]).toEqual(
       expect.arrayContaining([key.link, secret.link]),
     );
@@ -70,7 +70,7 @@ describe("ReceiveBundleTask", () => {
     const bundle = decodeBundle(encodeBundle(key.link, [key, secret, keySchema, schemaRoot, secretSchema, schemaRoot]));
     await receiveBundle(tasksAt(queryable), bundle);
     expect(await queryable.store.get(secret.link)).toMatchObject({ bytes: secret.bytes });
-    expect(await readRows(new QueryableSnapshot(queryable, await queryable.store.snapshot()), recordedKeys)).toEqual(
+    expect(await readRows(new QueryableSnapshot(queryable, await queryable.store.readHead()), recordedKeys)).toEqual(
       [],
     );
   });

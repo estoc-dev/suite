@@ -44,7 +44,7 @@ describe("Send", () => {
 
     const { result } = await send.boundTo(environment).perform(tasks, request);
     expect(
-      new DataObject(await (await queryable.store.snapshot()).readObject(result.data.outbound.link), outboundSchema)
+      new DataObject(await (await queryable.store.readHead()).readObject(result.data.outbound.link), outboundSchema)
         .data,
     ).toEqual({
       bundle: new LinkValue(hello.link),
@@ -53,7 +53,7 @@ describe("Send", () => {
     });
     const bundle = await bob.open(queue.takeOne());
     expect(bundle.root.link).toBe(hello.link);
-    const { blobs } = await Closure.readFrom(await (await queryable.store.snapshot()).readObject(hello.link));
+    const { blobs } = await Closure.readFrom(await (await queryable.store.readHead()).readObject(hello.link));
     expect(new Set(bundle.blobs.map(({ link }) => link))).toEqual(new Set(blobs.keys()));
   });
 
@@ -107,7 +107,7 @@ describe("Send", () => {
 describe("the recorded Outbounds of a store", () => {
   async function outboundsIn(queryable: Queryable) {
     const listed: [bundle: unknown, mailbox: unknown, at: number][] = [];
-    for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(
+    for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
       recordedOutbounds.orderedBy(ascending("at")),
     ))
       listed.push([data.bundle.link, data.mailbox.link, data.at]);
@@ -159,7 +159,7 @@ describe("the recorded Outbounds of a store", () => {
     const receiverTasks = tasksAt(receiver);
     await receiverTasks.run(new ReceiveBundleTask(await bob.open(queue.takeOne())));
     expect(
-      new DataObject(await (await receiver.store.snapshot()).readObject(outbound.link), outboundSchema).data.bundle
+      new DataObject(await (await receiver.store.readHead()).readObject(outbound.link), outboundSchema).data.bundle
         .link,
     ).toBe(hello.link);
     expect(await outboundsIn(receiver)).toEqual([]);

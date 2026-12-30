@@ -11,8 +11,8 @@ import {
   mailboxNamed,
   publish,
   queryableHolding,
+  readHeadName,
   recordSecretKey,
-  revisionOf,
   secretKey,
   signatures,
   tasksOver,
@@ -34,10 +34,10 @@ describe("Make Card", () => {
   it("gives a Signature by the actor over a Card of the name and the mailbox it is asked for, at the time of the reading", async () => {
     const queryable = await aliceQueryable(mailbox);
     const { result } = await makeCard.perform(tasksOver(queryable, 2_000), request);
-    const signature = await signatures.read(await (await queryable.store.snapshot()).readObject(result.data.card.link));
+    const signature = await signatures.read(await (await queryable.store.readHead()).readObject(result.data.card.link));
     expect(signature.signedIdentity.link).toBe(alice.link);
     expect(
-      new DataObject(await (await queryable.store.snapshot()).readObject(signature.signedObject), cardSchema).data,
+      new DataObject(await (await queryable.store.readHead()).readObject(signature.signedObject), cardSchema).data,
     ).toEqual({
       name: "Alice",
       mailbox: request.data.mailbox,
@@ -50,7 +50,7 @@ describe("Make Card", () => {
     const queryable = await aliceQueryable(laterAlice, mailbox);
     const { result } = await makeCard.perform(tasksOver(queryable), request);
     expect(
-      (await signatures.read(await (await queryable.store.snapshot()).readObject(result.data.card.link))).signedIdentity
+      (await signatures.read(await (await queryable.store.readHead()).readObject(result.data.card.link))).signedIdentity
         .link,
     ).toBe(laterAlice.link);
   });
@@ -65,7 +65,7 @@ describe("Make Card", () => {
     const [statement] = statements;
     assert.exists(statement);
     const writtenObject = await objectFitting(
-      await (await queryable.store.snapshot()).readObject(statement),
+      await (await queryable.store.readHead()).readObject(statement),
       writtenObjectSchema,
     );
     expect(writtenObject?.data).toEqual({ object: result.data.card, at: 2_000 });
@@ -76,7 +76,7 @@ describe("Make Card", () => {
     const { result } = await makeCard.perform(tasksOver(queryable, 2_000), request);
     const arrivals = earliestArrivals.rowsWhere("object", result.data.card.link);
     const times: number[] = [];
-    for (const { data } of await readRows(new QueryableSnapshot(queryable, await queryable.store.snapshot()), arrivals))
+    for (const { data } of await readRows(new QueryableSnapshot(queryable, await queryable.store.readHead()), arrivals))
       times.push(data.at);
     expect(times).toEqual([2_000]);
   });
@@ -86,23 +86,23 @@ describe("Make Card", () => {
     ["mailbox", { mailbox: alice.object }],
   ])("fails for a link under %s to an object of another schema, and writes nothing", async (_, misfit) => {
     const queryable = await aliceQueryable(mailbox);
-    const revision = await revisionOf(queryable);
+    const headName = await readHeadName(queryable);
     const misfitRequest = encodeObjectLinkingAnywhere(makeCard.requestSchema, { ...requestData, ...misfit });
     await expect(makeCard.perform(tasksOver(queryable), misfitRequest)).rejects.toThrow("the object is written to");
-    expect(await revisionOf(queryable)).toBe(revision);
+    expect(await readHeadName(queryable)).toBe(headName);
   });
 
   it("fails for a mailbox the store does not hold, and writes nothing", async () => {
     const queryable = await aliceQueryable();
-    const revision = await revisionOf(queryable);
+    const headName = await readHeadName(queryable);
     await expect(makeCard.perform(tasksOver(queryable), request)).rejects.toThrow(mailbox.link);
-    expect(await revisionOf(queryable)).toBe(revision);
+    expect(await readHeadName(queryable)).toBe(headName);
   });
 
   it("fails for an actor of whose keys the store records no Secret Key, and writes nothing", async () => {
     const queryable = await queryableHolding(alice, mailbox);
-    const revision = await revisionOf(queryable);
+    const headName = await readHeadName(queryable);
     await expect(makeCard.perform(tasksOver(queryable), request)).rejects.toThrow(alice.link);
-    expect(await revisionOf(queryable)).toBe(revision);
+    expect(await readHeadName(queryable)).toBe(headName);
   });
 });

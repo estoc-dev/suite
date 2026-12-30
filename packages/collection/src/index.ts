@@ -8,3 +8,4 @@ export {
 } from "./closed.ts";
 export { Collection } from "./collection.ts";
 export { computeCollectionName } from "./collection-name.ts";
+export type { Continuation } from "./continuation.ts";

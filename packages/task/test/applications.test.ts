@@ -30,14 +30,14 @@ const newQueryable = () =>
 async function recordsOf<F extends SchemaObject>(queryable: Queryable, schema: F): Promise<DataObject<F>[]> {
   const statements: DataObject<F>[] = [];
   for (const link of await readRootLinks(queryable)) {
-    const statement = await (await queryable.store.snapshot()).readObject(link);
+    const statement = await (await queryable.store.readHead()).readObject(link);
     if (statement.type === schema.link) statements.push(new DataObject(statement, schema));
   }
   return statements;
 }
 
 async function receive(queryable: Queryable, file: Uint8Array) {
-  const root = await decodeBundle(file).readRootOver((await queryable.store.snapshot()).scope);
+  const root = await decodeBundle(file).readRootOver((await queryable.store.readHead()).scope);
   const receivedStatement = encodeObject(receivedSchema, { bundle: root });
   await queryable.store.commit({ roots: [receivedStatement] });
   return receivedStatement;
@@ -51,7 +51,7 @@ describe("a reply", () => {
     const note = encodeObject(noteSchema, { text: "hello" });
     const reply = replyTo(note, "hello yourself");
     await aliceQueryable.store.commit({ roots: [reply] });
-    const snapshot = await aliceQueryable.store.snapshot();
+    const snapshot = await aliceQueryable.store.readHead();
     const file = encodeBundle(
       reply.link,
       (await Closure.readFrom(await snapshot.readObject(reply.link))).blobs.values(),
@@ -65,12 +65,12 @@ describe("a reply", () => {
     expect(readStatement.link).toBe(receivedStatement.link);
     expect(others).toEqual([]);
     const readReply = new DataObject(
-      await (await bob.store.snapshot()).readObject(readStatement.data.bundle.link),
+      await (await bob.store.readHead()).readObject(readStatement.data.bundle.link),
       replySchema,
     );
     expect(readReply.data.text).toBe("hello yourself");
     expect(
-      new DataObject(await (await bob.store.snapshot()).readObject(readReply.data.inReplyTo.link), noteSchema).data
+      new DataObject(await (await bob.store.readHead()).readObject(readReply.data.inReplyTo.link), noteSchema).data
         .text,
     ).toBe("hello");
   });
@@ -115,10 +115,10 @@ describe("an object slipped into a bundle", () => {
     await receive(bob, encodeBundle(reply.link, [reply, slippedContact, ...schemas]));
 
     expect(
-      new DataObject(await (await bob.store.snapshot()).readObject(slippedContact.link), contactSchema).data.name,
+      new DataObject(await (await bob.store.readHead()).readObject(slippedContact.link), contactSchema).data.name,
     ).toBe("Mallory, a friend of Bob's");
     const names: string[] = [];
-    for (const { data } of await new QueryableSnapshot(bob, await bob.store.snapshot()).rowsInOrderOf(
+    for (const { data } of await new QueryableSnapshot(bob, await bob.store.readHead()).rowsInOrderOf(
       writtenContacts.orderedBy(ascending("name")),
     ))
       names.push(data.name);

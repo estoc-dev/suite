@@ -6,7 +6,6 @@ import { Client, listedAction, type PagedSnapshot, Runtime } from "../src/index.
 import {
   annotate,
   appListing,
-  backendWithFailingRevisions,
   channelEnds,
   emptyQueryable,
   lateNote,
@@ -16,6 +15,7 @@ import {
   queryableOfNoteWithHeadWaitStart,
   readHeadName,
   readStoreObject,
+  storeWithFailingHeads,
   tellTime,
   writeThenFail,
 } from "./fixtures.ts";
@@ -97,13 +97,13 @@ describe("a page that asks its runtime for a head other than the one named", () 
   });
 
   it("is refused where the head is not read, and is given a snapshot of the head once it is", async () => {
-    const { backend, failRevisions, mendRevisions } = backendWithFailingRevisions();
-    const runtime = new Runtime(await queryableOfNote(backend), appListing([], [listedAction(annotate)]));
+    const { store, failHeads, mendHeads } = storeWithFailingHeads();
+    const runtime = new Runtime(await queryableOfNote(store), appListing([], [listedAction(annotate)]));
     const { client } = pageOf(runtime);
     const { name } = await client.snapshot();
-    failRevisions();
-    await expect(client.readHeadOtherThan(name)).rejects.toThrow("the blobs gave no revision");
-    mendRevisions();
+    failHeads();
+    await expect(client.readHeadOtherThan(name)).rejects.toThrow("the store gave no head");
+    mendHeads();
 
     const otherHead = client.readHeadOtherThan(name);
     await client.perform(annotate, { note, text: "seen" });

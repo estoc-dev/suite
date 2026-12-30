@@ -69,7 +69,7 @@ const retargeted = ({ signedIdentity, signature }: Signature, object: Blob) =>
   encodeObject(signatures.schema, { signedIdentity: signedIdentity.object, object, signature });
 
 async function readingOf(queryable: Queryable, rows: RowQuery<typeof verifiedSignatureSchema>) {
-  const snapshot = new QueryableSnapshot(queryable, await queryable.store.snapshot());
+  const snapshot = new QueryableSnapshot(queryable, await queryable.store.readHead());
   const data: VerifiedSignatureData[] = [];
   for (const row of await readRows(snapshot, rows)) data.push(row.data);
   return data;

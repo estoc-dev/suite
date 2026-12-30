@@ -28,7 +28,7 @@ async function openReceiver(network = new MemoryNetwork()) {
   const queue = network.queue();
   const post = new Post(tasks, { transports: [network.transport] });
   const inbox = await post.openInbox(await MailboxKey.generate(), queue.transport);
-  const snapshot = await queryable.store.snapshot();
+  const snapshot = await queryable.store.readHead();
   const mailbox = new DataObject(await snapshot.readObject(inbox.mailbox), mailboxSchema);
   const sendToIt = async () => {
     await (await readMailbox(mailbox, { transports: [network.transport] })).send(
@@ -41,7 +41,7 @@ async function openReceiver(network = new MemoryNetwork()) {
     queryable,
     tasks,
     inbox,
-    mailboxKey: new DataObject(await (await queryable.store.snapshot()).readObject(inbox.key), mailboxKeySchema),
+    mailboxKey: new DataObject(await (await queryable.store.readHead()).readObject(inbox.key), mailboxKeySchema),
     sendToIt,
     sealToIt: (bundle: Uint8Array) => sealBytes(mailbox.data.key, bundle),
     latestTime: () => latestTime,
@@ -56,7 +56,7 @@ describe("Receive", () => {
     const { result } = await receive.perform(tasks, encodeObject(receive.requestSchema, { mailboxKey, ciphertext }));
     assert.exists(result.data.inbound);
     expect(
-      new DataObject(await (await queryable.store.snapshot()).readObject(result.data.inbound.link), inboundSchema).data,
+      new DataObject(await (await queryable.store.readHead()).readObject(result.data.inbound.link), inboundSchema).data,
     ).toEqual({
       bundle: new LinkValue(signature.link),
       at: latestTime(),
@@ -115,7 +115,7 @@ describe("Receive", () => {
     const ciphertext = await sendToIt();
     const recordedBefore = await recordedIn(queryable);
 
-    const mailbox = await (await queryable.store.snapshot()).readObject(inbox.mailbox);
+    const mailbox = await (await queryable.store.readHead()).readObject(inbox.mailbox);
     const request = encodeObjectLinkingAnywhere(receive.requestSchema, { mailboxKey: mailbox, ciphertext });
     await expect(receive.perform(tasks, request)).rejects.toThrow(mailboxKeySchema.link);
     expect(await recordedIn(queryable)).toEqual(recordedBefore);

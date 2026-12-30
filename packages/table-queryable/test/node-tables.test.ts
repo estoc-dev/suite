@@ -28,8 +28,10 @@ const noteIn = (thread: Blob, at: number): Note => encodeObject(note, { thread, 
 
 const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase()));
 
-const hold = async (store: SqliteStore, ...writtenNotes: readonly Note[]): Promise<Snapshot> =>
-  store.snapshotAt(await store.commit({ roots: writtenNotes }));
+async function hold(store: SqliteStore, ...writtenNotes: readonly Note[]): Promise<Snapshot> {
+  await store.commit({ roots: writtenNotes });
+  return store.readHead();
+}
 
 const latestNoteOf = (group: RowQuery<typeof note>) =>
   group
@@ -138,7 +140,7 @@ describe("the rows read at a snapshot", pastReadingEachQueryAtEachSnapshot, () =
   async function rowsReadEachTime() {
     const store = newStore();
     const queryable = new TableQueryable(store, memoryDatabase());
-    const snapshots = [await store.snapshot()];
+    const snapshots = [await store.readHead()];
     const results: unknown[] = [];
     const readAllAt = async (snapshot: Snapshot) => {
       const reads = queryable.readsOf(snapshot);
@@ -304,7 +306,7 @@ describe("the table of rows that are each given of one root", () => {
     emptyTableOn(store, table);
 
     const late = await hold(store, innerNote);
-    expect(late.revision).toBe(early.revision + 1);
+    expect(await late.readName()).not.toBe(await early.readName());
     expect(await rowsAt(late)).toEqual([innerNote.link]);
     expect(await rowsAt(early)).toEqual([outerNote.link]);
   });

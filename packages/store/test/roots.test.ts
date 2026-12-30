@@ -1,6 +1,7 @@
+import { computeCollectionName } from "@estoc/collection";
 import { type Blob, decodeBlob, encodeObject, Scope, TaggedObject } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { type Batch, BlobsBackend, Store } from "../src/index.ts";
 import { runOn } from "../src/sqlite.ts";
 import { sortedClosureLinksOf, sortedLinksIn, sortedRootsIn } from "./blobs-backend.ts";
@@ -18,10 +19,8 @@ function sides() {
   return { backend, store: new Store(backend) };
 }
 
-async function commitEach(store: Store, batches: readonly Batch[]): Promise<number[]> {
-  const revisions: number[] = [];
-  for (const batch of batches) revisions.push(await store.commit(batch));
-  return revisions;
+async function commitEach(store: Store, batches: readonly Batch[]): Promise<void> {
+  for (const batch of batches) await store.commit(batch);
 }
 
 const revisionOfBlobIn = (backend: BlobsBackend, blob: Blob) =>
@@ -31,7 +30,11 @@ const revisionOfBlobIn = (backend: BlobsBackend, blob: Blob) =>
 describe("a store given roots one batch after another", () => {
   it("is at the next revision for each batch that gives a root it lacks, though it holds every blob of the batch", async () => {
     const { backend, store } = sides();
-    const revisions = await commitEach(store, [{ roots: [outer] }, { roots: [inner] }, { roots: [inner] }]);
+    const revisions: number[] = [];
+    for (const root of [outer, inner, inner]) {
+      await store.commit({ roots: [root] });
+      revisions.push(await backend.revision());
+    }
     expect(revisions).toEqual([1, 2, 2]);
     expect(await sortedRootsIn(backend, 1)).toEqual([outer.link]);
     expect(await sortedRootsIn(backend, 2)).toEqual([outer.link, inner.link].sort());
@@ -43,8 +46,9 @@ describe("a store given roots one batch after another", () => {
   it("gives at an earlier snapshot the blobs under a root, whatever is made a root after", async () => {
     const { store } = sides();
     await commitEach(store, [{ roots: [outer] }, { roots: [inner] }]);
-    const earliest = await store.snapshotAt(1);
-    const read = await earliest.readObject(outer.link);
+    const earliest = await store.snapshotNamed(computeCollectionName([outer.link]));
+    const read = await earliest?.readObject(outer.link);
+    assert.exists(read);
     expect(await sortedClosureLinksOf([read])).toEqual(await sortedClosureLinksOf([outer]));
   });
 });
@@ -52,7 +56,8 @@ describe("a store given roots one batch after another", () => {
 describe("a store given a batch", () => {
   it("keeps a root once, however often the batch gives it", async () => {
     const { backend, store } = sides();
-    expect(await store.commit({ roots: [inner, inner] })).toBe(1);
+    await store.commit({ roots: [inner, inner] });
+    expect(await backend.revision()).toBe(1);
     expect(await sortedRootsIn(backend)).toEqual([inner.link]);
   });
 

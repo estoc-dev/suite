@@ -3,7 +3,7 @@ import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import type { UnixMilliseconds } from "@estoc/schema";
 import type { Batch, Snapshot } from "@estoc/store";
 
-export interface Reading extends Pick<QueryableSnapshot, "revision" | "bind" | "rowsInOrderOf"> {
+export interface Reading extends Pick<QueryableSnapshot, "bind" | "rowsInOrderOf"> {
   readonly at: UnixMilliseconds;
   readonly scope: Scope;
   readName(): Promise<Link<unknown>>;
@@ -85,7 +85,7 @@ class StoreTasks implements Tasks {
      * statements with the `at` of their reading, and the clock does not go back, no such statement in
      * the snapshot is stamped later than `at`.
      */
-    const blobs = await this.#queryable.store.snapshot();
+    const blobs = await this.#queryable.store.readHead();
     return new StoreReading(this.#queryable, blobs, this.#clock());
   }
 

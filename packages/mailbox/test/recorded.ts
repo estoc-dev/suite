@@ -7,7 +7,7 @@ export async function recordedIn(queryable: Queryable): Promise<Link<unknown>[]>
   const links: Link<unknown>[] = [];
   for (const statement of await readRootLinks(queryable)) {
     links.push(
-      (await objectFitting(await (await queryable.store.snapshot()).readObject(statement), writtenObjectSchema))?.data
+      (await objectFitting(await (await queryable.store.readHead()).readObject(statement), writtenObjectSchema))?.data
         .object.link ?? statement,
     );
   }

@@ -43,7 +43,7 @@ describe("the chat messages of a store", () => {
     await sendMessage.boundTo(alice.environment).perform(alice.tasks, await sendRequestOf(result));
     expect(await chatMessagesIn(alice)).toEqual([[a, b, "hi Bob", true]]);
     const rows = await readRows(
-      new QueryableSnapshot(alice.queryable, await alice.queryable.store.snapshot()),
+      new QueryableSnapshot(alice.queryable, await alice.queryable.store.readHead()),
       chatMessages,
     );
     expect(rows.map(({ data }) => data.outboundBundle?.link)).toEqual([result.data.message.link]);

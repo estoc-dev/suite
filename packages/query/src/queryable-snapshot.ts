@@ -7,12 +7,10 @@ import { membersTold, type Query, type RowQuery } from "./queries.ts";
 import type { InputReads, Queryable } from "./queryable.ts";
 
 export class QueryableSnapshot {
-  readonly revision: number;
   readonly #reads: InputReads;
 
   constructor(queryable: Queryable, snapshot: Snapshot) {
     this.#reads = queryable.readsOf(snapshot);
-    this.revision = snapshot.revision;
   }
 
   bind<Q extends Query>(query: Q): Bound<Q> {

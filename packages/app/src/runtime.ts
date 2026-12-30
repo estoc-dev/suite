@@ -154,7 +154,7 @@ export class Runtime {
         return { file: encodeBundle(root.link, sendableBlobs(blobs.values())) };
       }),
       answerTo(listsCall, async () => ({ lists: lists.map((list) => describeList(list)) })),
-      answerTo(snapshotCall, async () => ({ name: await readNameDigest(await store.snapshot()) })),
+      answerTo(snapshotCall, async () => ({ name: await readNameDigest(await store.readHead()) })),
       answerTo(headOtherThanCall, async ({ data: { name } }, channelClose) => ({
         name: await readNameDigest(await store.readHeadOtherThan(linkOf(name), channelClose)),
       })),
@@ -206,7 +206,7 @@ export class Runtime {
         const action = actionsByRequestSchema.get(requestObject.type);
         if (action === undefined) throw new Error(`no action takes a request written to ${requestObject.type}`);
         const { result, commits } = await action.perform(tasks, requestObject);
-        const held = await store.snapshot();
+        const held = await store.readHead();
         // why: one at a time, so that no read goes on once one has failed and this has answered.
         const committedBlobs = await Array.fromAsync(commits, (link) => held.readBlob(link));
         return { result, commits: committedBlobs };

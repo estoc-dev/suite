@@ -102,12 +102,11 @@ export class BlobsBackend {
    * them, and only a root that the file lacks makes a revision, so a blob put under none is held at no
    * revision.
    */
-  async put(roots: Iterable<Link<unknown>>, blobs: Iterable<Blob>): Promise<number> {
-    const [latest] = runInTransactionOn(this.connection, this.#sqlPutting(roots, blobs));
+  async put(roots: Iterable<Link<unknown>>, blobs: Iterable<Blob>): Promise<void> {
+    runInTransactionOn(this.connection, this.#sqlPutting(roots, blobs));
     const put = this.#nextPut;
     this.#nextPut = Promise.withResolvers();
     put.resolve();
-    return readNumber(latest?.revision);
   }
 
   get nextPut(): Promise<void> {
@@ -136,9 +135,6 @@ export class BlobsBackend {
     const name = computeCollectionName(this.#run(sql`SELECT link FROM roots`).map(({ link }) => readLink(link)));
     // why: a name that is there already is that of the latest collection, as roots are only added.
     yield sql`INSERT OR IGNORE INTO collections (revision, name) VALUES ((${nextRevision}), ${name})`;
-    // why: read in the transaction that puts them, so it is of no root that another connection put since, and the
-    // statement reading it, where it fails, leaves none put.
-    yield latestRevision;
   }
 
   #run(statement: Sql): Record<string, SqliteValue>[] {

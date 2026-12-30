@@ -7,7 +7,7 @@ import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
 import { earliestArrivals, Tasks, writtenObjectSchema } from "@estoc/task";
-import { assert, describe, expect, it } from "vitest";
+import { assert, describe, expect, it, vi } from "vitest";
 import { readRootLinks } from "../../query/test/links-read.ts";
 import { readRows } from "../../query/test/read-rows.ts";
 import { actorFor, CreateIdentityTask, createIdentity } from "../src/index.ts";
@@ -35,7 +35,7 @@ describe("Create Identity", () => {
         encodeObject(createIdentity.requestSchema, { scheme: scheme.name }),
       );
       const { identity } = await signedIdentities.read(
-        await (await queryable.store.snapshot()).readObject(result.data.signedIdentity.link),
+        await (await queryable.store.readHead()).readObject(result.data.signedIdentity.link),
       );
       expect(identity.root.scheme).toBe(scheme);
       expect(identity.prior).toBeUndefined();
@@ -51,7 +51,7 @@ describe("Create Identity", () => {
       encodeObject(createIdentity.requestSchema, { scheme: ed25519.name }),
     );
     const { link, identity } = await signedIdentities.read(
-      await (await queryable.store.snapshot()).readObject(result.data.signedIdentity.link),
+      await (await queryable.store.readHead()).readObject(result.data.signedIdentity.link),
     );
 
     const reading = await tasksOver(queryable).reading();
@@ -71,21 +71,21 @@ describe("Create Identity", () => {
     const { signedIdentity } = result.data;
     const arrivals = earliestArrivals.rowsWhere("object", signedIdentity.link);
     const times: number[] = [];
-    for (const { data } of await readRows(new QueryableSnapshot(queryable, await queryable.store.snapshot()), arrivals))
+    for (const { data } of await readRows(new QueryableSnapshot(queryable, await queryable.store.readHead()), arrivals))
       times.push(data.at);
     expect(times).toEqual([NOW]);
   });
 
-  it("commits the Secret Key of its root and a Written Object of the Signed Identity in one revision, and nothing else", async () => {
+  it("commits the Secret Key of its root and a Written Object of the Signed Identity in one batch, and nothing else", async () => {
     const queryable = newQueryable();
-    const { revision } = await queryable.store.snapshot();
+    const commit = vi.spyOn(queryable.store, "commit");
     const { result, commits } = await createIdentity.perform(
       tasksOver(queryable),
       encodeObject(createIdentity.requestSchema, { scheme: ed25519.name }),
     );
-    expect((await queryable.store.snapshot()).revision).toBe(revision + 1);
+    expect(commit).toHaveBeenCalledTimes(1);
     const { link, identity } = await signedIdentities.read(
-      await (await queryable.store.snapshot()).readObject(result.data.signedIdentity.link),
+      await (await queryable.store.readHead()).readObject(result.data.signedIdentity.link),
     );
     expect(commits.toSorted()).toEqual(await readRootLinks(queryable));
     expect(commits).toHaveLength(2);
@@ -94,13 +94,13 @@ describe("Create Identity", () => {
     assert.exists(secretKeyLink);
     assert.exists(writtenObjectLink);
     const secretKeyObject = await objectFitting(
-      await (await queryable.store.snapshot()).readObject(secretKeyLink),
+      await (await queryable.store.readHead()).readObject(secretKeyLink),
       secretKeys.schema,
     );
     assert.exists(secretKeyObject);
     expect(secretKeyObject.data.key.link).toBe(identity.root.link);
     const writtenObject = await objectFitting(
-      await (await queryable.store.snapshot()).readObject(writtenObjectLink),
+      await (await queryable.store.readHead()).readObject(writtenObjectLink),
       writtenObjectSchema,
     );
     assert.exists(writtenObject);

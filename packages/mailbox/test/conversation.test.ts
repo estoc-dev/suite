@@ -80,7 +80,7 @@ async function handOver(from: Person, to: Person, root: Link<unknown>) {
   const bundle = decodeBundle(
     encodeBundle(
       root,
-      (await Closure.readFrom(await (await from.queryable.store.snapshot()).readObject(root))).blobs.values(),
+      (await Closure.readFrom(await (await from.queryable.store.readHead()).readObject(root))).blobs.values(),
     ),
   );
   await to.tasks.run(new ReceiveBundleTask(bundle));
@@ -108,7 +108,7 @@ async function chat(faults: Faults = {}) {
   const atBob = await mailboxFor(bob, alice);
 
   const outboxOf = async ({ queryable, post }: Person, to: Mailbox) =>
-    post.outbox(new DataObject(await (await queryable.store.snapshot()).readObject(to), mailboxSchema));
+    post.outbox(new DataObject(await (await queryable.store.readHead()).readObject(to), mailboxSchema));
   const say = async (person: Person, to: Mailbox, text: string) => {
     const object = encodeObject(line, { text });
     await (await outboxOf(person, to)).send(object);
@@ -126,7 +126,7 @@ async function chat(faults: Faults = {}) {
       }),
     );
   const recorded = async ({ queryable }: Person, direction: Direction) =>
-    new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(
+    new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
       deliveries
         .rowsWhere("direction", direction)
         .orderedBy(ascending("mailbox"), ascending("at"), ascending("bundle")),
@@ -140,7 +140,7 @@ async function chat(faults: Faults = {}) {
       show: async (reading?: Reading) => show(atAlice.mailbox, atBob.mailbox, reading ?? (await alice.tasks.reading())),
       recorded: (direction: Direction) => recorded(alice, direction),
       resend: async (root: Link<unknown>) => {
-        const snapshot = await alice.queryable.store.snapshot();
+        const snapshot = await alice.queryable.store.readHead();
         return (await outboxOf(alice, atBob.mailbox)).send(await snapshot.readObject(root));
       },
       queryable: alice.queryable,
@@ -153,15 +153,6 @@ async function chat(faults: Faults = {}) {
       recorded: (direction: Direction) => recorded(bob, direction),
     },
   };
-}
-
-async function readRootLinksLatestFirst({ store }: Queryable): Promise<Link<unknown>[]> {
-  const { revision } = await store.snapshot();
-  const rootLinks = new Set<Link<unknown>>();
-  for (let earlier = 1; earlier <= revision; earlier++) {
-    for (const { link } of await (await store.snapshotAt(earlier)).readRoots()) rootLinks.add(link);
-  }
-  return [...rootLinks].reverse();
 }
 
 describe("a conversation", () => {
@@ -236,20 +227,20 @@ describe("a conversation", () => {
     expect(await alice.show(earlier)).toEqual([["inbound", "hi Alice"]]);
   });
 
-  it("reads the same when the statements are recorded in another order and more than once", async () => {
+  it("reads the same when the statements are recorded in an order and in its reverse, each more than once", async () => {
     const { alice, bob } = await chat({ deliversTwice: true, isLatestFirst: true });
     await alice.say("hi Bob");
     await bob.receiveWhatWaits();
     await bob.say("hi Alice");
     await alice.receiveWhatWaits();
 
-    const copy = newQueryable();
-    const original = await alice.reading();
-    const rootLinks = await readRootLinksLatestFirst(alice.queryable);
-    for (const link of [...rootLinks, ...rootLinks]) {
-      await copy.store.commit({ roots: [(await Closure.readFrom(await original.readObject(link))).root] });
+    const recorded = Array.from(await (await alice.queryable.store.readHead()).readRoots());
+    for (const rootsInOrder of [recorded, recorded.toReversed()]) {
+      const copy = newQueryable();
+      for (const root of [...rootsInOrder, ...rootsInOrder])
+        await copy.store.commit({ roots: [(await Closure.readFrom(root)).root] });
+      const copied = await new Tasks(copy, () => 0).reading();
+      expect(await alice.conversation(copied)).toEqual(await alice.conversation(await alice.reading()));
     }
-    const copied = await new Tasks(copy, () => 0).reading();
-    expect(await alice.conversation(copied)).toEqual(await alice.conversation(await alice.reading()));
   });
 });

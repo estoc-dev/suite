@@ -146,7 +146,7 @@ describe("the messages of a store, as to whether it records an Outbound of each"
     await receiveWhatWaits(bob);
 
     expect(
-      new DataObject(await (await bob.queryable.store.snapshot()).readObject(outbound.link), outboundSchema).data
+      new DataObject(await (await bob.queryable.store.readHead()).readObject(outbound.link), outboundSchema).data
         .bundle,
     ).toEqual(new LinkValue(message.link));
     expect(await messagesWithOutboundIn(bob.queryable)).toEqual([[message.link, undefined]]);

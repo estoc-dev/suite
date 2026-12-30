@@ -16,7 +16,7 @@ import {
   roots,
 } from "@estoc/query";
 import { array, integer, link, optional, schema, set } from "@estoc/schema";
-import type { SqliteStore } from "@estoc/store";
+import type { Snapshot, SqliteStore } from "@estoc/store";
 import { keccakprg } from "@noble/hashes/sha3-addons.js";
 
 // biome-ignore lint/suspicious/noExplicitAny: a query made at random is of schemas chosen as it runs, so the types hold none of its fields.
@@ -75,10 +75,11 @@ export const functions = new FunctionTable([placesOfObject]);
 
 const plainBlobOf = (text: string): Blob => decodeBlob(new TextEncoder().encode(text));
 
-export async function commitRandomRoots(random: Random, store: SqliteStore): Promise<void> {
+export async function commitRandomRoots(random: Random, store: SqliteStore): Promise<Snapshot[]> {
   const blobs: Blob[] = [plainBlobOf("a"), plainBlobOf("b")];
   const linked = () => random.pick(blobs);
   const commitCount = 1 + random.below(2);
+  const headsAfterEachCommit: Snapshot[] = [];
   for (let commit = 0; commit < commitCount; commit += 1) {
     const rootCount = 2 + random.below(3);
     const committed = Array.from({ length: rootCount }, () => {
@@ -102,7 +103,9 @@ export async function commitRandomRoots(random: Random, store: SqliteStore): Pro
       return root;
     });
     await store.commit({ roots: committed });
+    headsAfterEachCommit.push(await store.readHead());
   }
+  return headsAfterEachCommit;
 }
 
 function fieldsOf(rowSchema: SchemaObject, type: string, withOptional = false): string[] {

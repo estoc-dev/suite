@@ -66,7 +66,7 @@ async function rowsOfSource(source: QueryableSnapshot, rows: RowQuery<SchemaWith
 }
 
 const rowsIn = async (queryable: Queryable, rows: RowQuery<SchemaWithVerifiedSignature> = honoredSignatures) =>
-  rowsOfSource(new QueryableSnapshot(queryable, await queryable.store.snapshot()), rows);
+  rowsOfSource(new QueryableSnapshot(queryable, await queryable.store.readHead()), rows);
 
 const signaturesIn = async (queryable: Queryable, rows?: RowQuery<SchemaWithVerifiedSignature>) =>
   (await rowsIn(queryable, rows)).map(({ signature }) => signature.link);

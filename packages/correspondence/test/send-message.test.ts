@@ -45,7 +45,7 @@ describe("Send Message", () => {
     const [listed] = await messagesIn(bob.queryable);
     assert.exists(listed);
     expect(
-      new DataObject(await (await bob.queryable.store.snapshot()).readObject(listed.body), noteSchema).data.text,
+      new DataObject(await (await bob.queryable.store.readHead()).readObject(listed.body), noteSchema).data.text,
     ).toBe("hi Bob");
   });
 
@@ -70,7 +70,7 @@ describe("Send Message", () => {
     const { outbound } = (await send(alice, written)).result.data;
     expect(await readRootLinks(alice.queryable)).toContain(outbound.link);
     expect(
-      new DataObject(await (await alice.queryable.store.snapshot()).readObject(outbound.link), outboundSchema).data,
+      new DataObject(await (await alice.queryable.store.readHead()).readObject(outbound.link), outboundSchema).data,
     ).toMatchObject({
       bundle: new LinkValue(written.message.link),
       mailbox: new LinkValue(bob.mailbox.link),
@@ -141,7 +141,7 @@ describe("Send Message", () => {
 describe("the mailbox that Send Message sends to", () => {
   const mailboxSentTo = async (from: Correspondent, to: Correspondent, written?: Awaited<ReturnType<typeof write>>) => {
     const { outbound } = (await send(from, written ?? (await write(from, to)))).result.data;
-    return new DataObject(await (await from.queryable.store.snapshot()).readObject(outbound.link), outboundSchema).data
+    return new DataObject(await (await from.queryable.store.readHead()).readObject(outbound.link), outboundSchema).data
       .mailbox.link;
   };
 

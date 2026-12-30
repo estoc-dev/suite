@@ -17,7 +17,7 @@ describe("Record Card", () => {
     const queryable = await queryableHolding(signature);
     const { result, commits } = await recordCard.perform(tasksOver(queryable), request);
     expect(
-      new DataObject(await (await queryable.store.snapshot()).readObject(result.data.contact.link), contactSchema).data,
+      new DataObject(await (await queryable.store.readHead()).readObject(result.data.contact.link), contactSchema).data,
     ).toEqual(request.data);
     expect(commits).toEqual([result.data.contact.link]);
     expect(await readRootLinks(queryable)).toEqual([signature.link, ...commits].sort());

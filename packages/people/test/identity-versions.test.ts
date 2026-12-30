@@ -54,7 +54,7 @@ describe("the identity version of a signed identity", () => {
 });
 
 async function readingOf(queryable: Queryable, rows: RowQuery<typeof identityVersionSchema>) {
-  const snapshot = new QueryableSnapshot(queryable, await queryable.store.snapshot());
+  const snapshot = new QueryableSnapshot(queryable, await queryable.store.readHead());
   const data: IdentityVersionData[] = [];
   for (const row of await readRows(snapshot, rows)) data.push(row.data);
   return data;

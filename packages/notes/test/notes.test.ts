@@ -13,7 +13,7 @@ import {
 } from "../src/index.ts";
 import { newQueryable, noteAt, record, revise, write } from "./store.ts";
 
-const snapshotOf = async (queryable: Queryable) => new QueryableSnapshot(queryable, await queryable.store.snapshot());
+const snapshotOf = async (queryable: Queryable) => new QueryableSnapshot(queryable, await queryable.store.readHead());
 
 const currentVersions = async (queryable: Queryable): Promise<Link<NoteVersionObject>[]> =>
   (await readRows(await snapshotOf(queryable), currentNoteVersions)).map(({ link }) => link).sort();

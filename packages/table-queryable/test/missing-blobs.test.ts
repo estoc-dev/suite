@@ -58,6 +58,11 @@ const pointersOfEachTimeAt = (index: number) =>
 
 const backendOn = (store: SqliteStore) => new TablesBackend(store, memoryDatabase(), new FunctionTable([]));
 
+async function commitAndReadHead(store: SqliteStore, ...roots: readonly TaggedObject[]): Promise<Snapshot> {
+  await store.commit({ roots });
+  return store.readHead();
+}
+
 async function readTellingMissing(backend: TablesBackend, rows: RowQuery<SchemaObject>, snapshot: Snapshot) {
   const { members, blobsBesideInput } = await backend.readsOf(snapshot, rows).readMembers();
   const rowsRead = members.map((member) => rows.memberType.parseMember(member));
@@ -81,8 +86,7 @@ describe.each([
     backend = backendOn(store);
   });
 
-  const hold = async (...roots: readonly TaggedObject[]): Promise<Snapshot> =>
-    store.snapshotAt(await store.commit({ roots }));
+  const hold = (...roots: readonly TaggedObject[]): Promise<Snapshot> => commitAndReadHead(store, ...roots);
 
   async function expectMissing(rows: RowQuery<SchemaObject>, snapshot: Snapshot, expectedBlobs: readonly Blob[]) {
     const { rowsRead, missingLinks } = await readTellingMissing(backend, rows, snapshot);
@@ -268,13 +272,13 @@ describe.each([
     const backend = backendOn(store);
     const missingAt = async (snapshot: Snapshot) => (await readTellingMissing(backend, rows, snapshot)).missingLinks;
 
-    const early = await store.snapshotAt(await store.commit({ roots: [cardOf(1, here)] }));
+    const early = await commitAndReadHead(store, cardOf(1, here));
     expect(await missingAt(early)).toEqual([pointerTo(here).link]);
     assert.exists(table);
     const blobsKept = sql`tables.${quoted(`${table.definition} closure`)}`;
     runOn(store.connection, sql`DELETE FROM ${blobsKept}`);
 
-    const late = await store.snapshotAt(await store.commit({ roots: [cardOf(2, there)] }));
+    const late = await commitAndReadHead(store, cardOf(2, there));
     await backend.readsOf(late, rows).readMemberCount();
     const linksKept = runOn(store.connection, sql`SELECT link FROM ${blobsKept}`).map(({ link }) => readLink(link));
     expect(linksKept.toSorted()).toEqual(linksOf(blobsKeptAgain));
@@ -293,7 +297,7 @@ describe.each([
     const backend = backendOn(store);
     const missingAt = async (snapshot: Snapshot) => (await readTellingMissing(backend, rows, snapshot)).missingLinks;
 
-    const early = await store.snapshotAt(await store.commit({ roots: [cardOf(1, here)] }));
+    const early = await commitAndReadHead(store, cardOf(1, here));
     expect(await missingAt(early)).toEqual([pointerTo(here).link]);
     const table = tableOf(rowsOfTable);
     assert.exists(table);
@@ -301,7 +305,7 @@ describe.each([
     const lackingPointerToHere = { name: "AbsentBlob", link: pointerTo(here).link };
     await expect(missingAt(early)).rejects.toMatchObject(lackingPointerToHere);
 
-    const late = await store.snapshotAt(await store.commit({ roots: [cardOf(2, there)] }));
+    const late = await commitAndReadHead(store, cardOf(2, there));
     await expect(missingAt(late)).rejects.toMatchObject(lackingPointerToHere);
     expect(await missingAt(early)).toEqual([pointerTo(here).link]);
   });

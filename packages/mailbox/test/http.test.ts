@@ -123,7 +123,7 @@ describe("an HTTP mailbox", () => {
   });
 });
 
-describe("an HTTP outbox", () => {
+describe("an HTTP outbox that an action host commits for", () => {
   it("records nothing of a send that the server timed out on, and records the same object once sent again", async () => {
     const backend = new BlobsBackend(nodeMemoryDatabase());
     const queryable = new TableQueryable(new Store(backend), nodeMemoryDatabase());

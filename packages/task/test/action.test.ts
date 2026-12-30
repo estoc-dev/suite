@@ -117,7 +117,7 @@ describe("an action performed at the host of a store", () => {
     expect(await readHeldLinks(queryable)).toEqual(blobs);
   });
 
-  it("reads the clock of the host each time it asks, so what it stamps once it has waited is of the later time", async () => {
+  it("reads the clock of the host each time it asks", async () => {
     const stampTwice = actionOver(
       schema("Stamp Twice", {}),
       schema("Stamped Twice", { before: integer(), after: integer() }),

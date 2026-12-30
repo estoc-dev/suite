@@ -83,7 +83,7 @@ async function sendTo(network: MemoryNetwork, queryable: Queryable, mailbox: Lin
   await (await readMailbox(object, { transports: [network.transport] })).send(await Closure.readFrom(signature.object));
 }
 
-describe("an outbox", () => {
+describe("an outbox that an action host commits for", () => {
   it("sends the closure of an object, and records that it went out once the transport takes it", async () => {
     const network = new MemoryNetwork();
     const { queryable, post, queue, mailbox } = await prepareSender(network);
@@ -248,7 +248,7 @@ describe("an outbox", () => {
   });
 });
 
-describe("an inbox", () => {
+describe("an inbox that an action host commits for", () => {
   it("is opened at a mailbox of the key and the transport object given, which the store holds and records, with a record of its Mailbox Key and the Secret that links to", async () => {
     const network = new MemoryNetwork();
     const { queryable, queue, key, inbox } = await openReceiver(network);

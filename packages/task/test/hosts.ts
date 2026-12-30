@@ -10,7 +10,6 @@ export const readingOf = (queryable: Queryable): Promise<Reading> => hostAt(quer
 
 const nothing = encodeObject(schema("Nothing", {}), {});
 
-/** why: what a test records with no action of its own is performed as one, so the host reads and commits for it. */
 export async function recordAt<O>(
   host: ActionHost,
   write: (reading: Reading, clock: Clock) => Promise<{ readonly output: O; readonly roots: Iterable<TaggedObject> }>,

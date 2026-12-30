@@ -19,6 +19,9 @@ export class ActionHost {
   /**
    * - must: perform only an action that is trusted with the store, as it is given a reading of the whole of it and
    *   its roots are committed as it gives them.
+   * - must: tell what the store makes of what an action gave from a reading taken afterwards and not from its
+   *   result, as its roots come in on a head that may hold more than the reading it was given: what its request
+   *   brought, and what other actions committed meanwhile.
    * - why: the request takes no part in inferring `T`, so it is checked against the request that `action` takes.
    */
   async perform<T extends TaggedObject, R extends SchemaObject>(

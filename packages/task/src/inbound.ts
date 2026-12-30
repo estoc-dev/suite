@@ -22,7 +22,7 @@ export type InboundObject = DataObject<typeof inboundSchema>;
 
 /**
  * - must: the Inbound says only that the bundle came in, so a reader of it verifies what it reads itself.
- * - must: give the Inbound as the root for what comes from elsewhere; it is a rule for programs, which the store
+ * - must: record a bundle that came in with its Inbound as the root; it is a rule for programs, which the store
  *   does not enforce.
  * - why: the root is read over `scope`, as a bundle may leave out what its receiver holds.
  */

@@ -3,10 +3,7 @@ import type { UnixMilliseconds } from "@estoc/schema";
 
 export interface Batch {
   readonly roots: Iterable<TaggedObject>;
-  /**
-   * must: read it of a clock of this device and take none from what the roots say, as each blob that the batch
-   * brings in is told to have arrived then.
-   */
+  /** must: read it of a clock of this device, and take none from what the roots say. */
   readonly at: UnixMilliseconds;
 }
 

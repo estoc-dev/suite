@@ -7,10 +7,11 @@ import {
   type Link,
   type SchemaObject,
   schemaRoot,
+  type TaggedObject,
 } from "@estoc/object";
 import { FunctionTable, type NamedFunction, type Queryable } from "@estoc/query";
 import { integer, link, optional, schema, string } from "@estoc/schema";
-import { type Batch, BlobsBackend, type SqliteStore, Store } from "@estoc/store";
+import { BlobsBackend, type SqliteStore, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
 import { actionOver, type Task, unboundActionOver } from "@estoc/task";
@@ -113,7 +114,9 @@ export function backendFailingFirstRead(): {
   };
 }
 
-const taskProposing = (batch: Batch): Task<void> => ({ outcomeAt: async () => ({ output: undefined, batch }) });
+const taskProposing = (roots: Iterable<TaggedObject>): Task<void> => ({
+  outcomeAt: async () => ({ output: undefined, batch: { roots } }),
+});
 
 export const annotatedSchema = schema("Annotated", { annotation: link() });
 
@@ -123,7 +126,7 @@ export const annotate = actionOver(
   async ({ note: annotated, text }, tasks) => {
     const annotatedNote = await (await tasks.reading()).readObject(annotated.link);
     const annotation = encodeObject(noteSchema, { text, image: annotatedNote });
-    await tasks.run(taskProposing({ roots: [annotation], at: 0 }));
+    await tasks.run(taskProposing([annotation]));
     return { annotation };
   },
 ).taking("note", noteSchema);
@@ -131,7 +134,7 @@ export const annotate = actionOver(
 export const lateNote = encodeObject(noteSchema, { text: "written before it failed" });
 
 export const writeThenFail = actionOver(schema("Write Then Fail", {}), schema("Nothing", {}), async (_, tasks) => {
-  await tasks.run(taskProposing({ roots: [lateNote], at: 0 }));
+  await tasks.run(taskProposing([lateNote]));
   throw new Error("the action failed after it wrote");
 });
 

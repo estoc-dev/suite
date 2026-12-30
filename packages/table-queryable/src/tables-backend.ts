@@ -100,9 +100,9 @@ export class TablesBackend {
   async #sourceOf(input: QueryInput, query: Query): Promise<InputSource> {
     // why: the store tells its roots by their links alone, so an input read as rows is written to a table of its
     // own, with the fields of each.
-    if (!isInputFitting(query, roots)) return this.#sourceReadFrom(input, query);
-    const snapshot = await this.#store.snapshotNamed(await input.readName());
-    return snapshot === undefined ? this.#sourceReadFrom(input, query) : this.#sourceAt(snapshot, query);
+    return isInputFitting(query, roots) && this.#store.hasGiven(input)
+      ? this.#sourceAt(input, query)
+      : this.#sourceReadFrom(input, query);
   }
 
   async #sourceAt(snapshot: SqliteSnapshot, query: Query): Promise<InputSource> {

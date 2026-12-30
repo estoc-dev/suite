@@ -46,8 +46,8 @@ export class Bound<Q extends Query> implements Closed<Collection<MemberOf<Q>>> {
   }
 
   /**
-   * why: those of the input, as a blob of it that is among the members or reached of one came when the input says, and
-   * a row made by the query is told of by none.
+   * why: those of the input, as the query brings in no blob, so one among the members or reached of one came when
+   * the input says.
    */
   readArrivals(): Promise<ReadonlyMap<Link<unknown>, UnixMilliseconds>> {
     return this.#reads.readArrivals();

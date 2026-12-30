@@ -881,6 +881,38 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       expect(await reads.bind(arrivals).readRootCount()).toBe(0);
     });
 
+    it("stay none of an input that tells no arrival, once the store whose queryable reads it comes to hold the same roots", async () => {
+      const store = newStore();
+      const queryable = queryableOn(store);
+      const reads = queryable.readsOf(inputTellingNoArrival(await readClosedCollection(new Collection<Blob>([early]))));
+      expect(await timesReadOf(reads)).toEqual(new Map());
+      await store.commit({ roots: [early], at: 5 });
+      expect(await timesReadOf(reads)).toEqual(new Map());
+      expect(await reads.bind(arrivals).readRootCount()).toBe(0);
+      expect(await timesReadOf(queryable.readsOf(await store.readHead()))).toEqual(new Map(timesOfEarly));
+    });
+
+    it("stay those of the store that gave a snapshot, for what a query gave of it, once the store whose queryable reads that comes to the same roots at other times", async () => {
+      const store = await storeOfBoth();
+      const given = queryableOn(store)
+        .readsOf(await store.readHead())
+        .bind(roots);
+      const timesOfBoth = new Map([...timesOfEarly, ...timesOfLate]);
+      const other = newStore();
+      const queryableOfOther = queryableOn(other);
+      const reads = queryableOfOther.readsOf(given);
+      expect(await timesReadOf(reads)).toEqual(timesOfBoth);
+
+      await other.commit({ roots: [late, early], at: 20 });
+      expect(await other.readHead().then((head) => head.readName())).toBe(await given.readName());
+      expect(await timesReadOf(reads)).toEqual(timesOfBoth);
+      expect(await reads.bind(arrivals).readRootCount()).toBe(timesOfBoth.size);
+      expect(await given.readArrivals()).toEqual(timesOfBoth);
+      expect(await timesReadOf(queryableOfOther.readsOf(await other.readHead()))).toEqual(
+        new Map(timesOf(20, early, here, parcel, schemaRoot, late, there)),
+      );
+    });
+
     it("are those that the input tells, for the blobs of what a query gave of it, read as an input by any queryable", async () => {
       const store = await storeOfBoth();
       const queryableOfStore = queryableOn(store);

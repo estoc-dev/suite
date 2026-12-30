@@ -133,6 +133,27 @@ describe("a backend of blobs with a derived database, given the paths of their f
   });
 });
 
+describe("a derived database in a file", () => {
+  function attachTo(blobsPath: string, derivedPath: string): BlobsBackend {
+    const backend = new BlobsBackend(nodeDatabase(blobsPath));
+    onTestFinished(() => backend.close());
+    attachDerivedDatabase(backend.connection, "derived", nodeDatabase(derivedPath), []);
+    return backend;
+  }
+
+  it("is attached beside the main database that it was first attached beside, and refused beside another, also one made anew at the path of the first", async () => {
+    const folder = await makeTemporaryFolder();
+    const [blobsPath, derivedPath] = [join(folder, "blobs.db"), join(folder, "derived.db")];
+    await writeTo({ blobsPath, derivedPath }, pointersTo("one"));
+    expect(derivedTextsIn(attachTo(blobsPath, derivedPath))).toEqual(["derived"]);
+
+    const refusal = "the database attached as derived was derived of another database than this one";
+    expect(() => attachTo(join(folder, "other.db"), derivedPath)).toThrow(refusal);
+    await rm(blobsPath);
+    expect(() => attachTo(blobsPath, derivedPath)).toThrow(refusal);
+  });
+});
+
 describe("a backend of blobs with a derived database, each in a file", () => {
   const [normal, full, extra] = [1, 2, 3];
 

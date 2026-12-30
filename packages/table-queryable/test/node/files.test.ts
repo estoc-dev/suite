@@ -137,51 +137,22 @@ describe("a table kept in a file", () => {
     ).toBe(2);
     expect(await early.bind(firstOfEachNumber).readRootCount()).toBe(1);
   });
-});
 
-describe("a file of tables that queryables of two stores fill", () => {
-  const entriesAmongBlobs = heldBlobs.blobRows().blobsLinkedAt("blob").rowsOf(entry);
-  const entriesOfEither = entries.union(entriesAmongBlobs);
-  const firstOfEachAgain = firstOfEachNumber
-    .groupedBy("at")
-    .rowsOfEachGroup((group) => group.orderedBy(ascending("at")).rowsWithin("index", 0, 1).blobsLinkedAt("row"))
-    .rowsOf(entry);
-  const rowsKeptInEachWay = [entries, entriesOfEither, firstOfEachNumber, firstOfEachAgain];
+  it("is refused to a queryable of another store than the one it was first opened with", async () => {
+    const folder = await makeFolder();
+    const { store, queryable } = openUntilFinishedIn(folder);
+    await write(store, 1);
+    expect(
+      await queryable
+        .readsOf(await store.readHead())
+        .bind(entries)
+        .readRootCount(),
+    ).toBe(1);
 
-  const readNumbers = async (queryable: TableQueryable, snapshot: Snapshot) => {
-    const reads = queryable.readsOf(snapshot);
-    return Array.fromAsync(rowsKeptInEachWay, async (rows) =>
-      (await readRows(reads, rows)).map(({ data }) => data.at).toSorted(),
+    const other = new BlobsBackend(nodeDatabase(join(folder, "other.db")));
+    onTestFinished(() => other.close());
+    expect(() => new TableQueryable(new Store(other), nodeDatabase(join(folder, "tables.db")))).toThrow(
+      "the database attached as tables was derived of another database than this one",
     );
-  };
-
-  it("gives each store its own rows, in whichever order their snapshots are read", async () => {
-    const folder = await makeFolder();
-    const [one, other] = [openUntilFinishedIn(folder, "one.db"), openUntilFinishedIn(folder, "other.db")];
-    const [early, late] = [await write(one.store, 1, 2), await write(one.store, 3)];
-    const ofOther = await write(other.store, 2, 5);
-    const inEachWay = (...numbers: readonly number[]) => rowsKeptInEachWay.map(() => numbers);
-
-    for (const _ of ["filled", "filled again"]) {
-      expect(await readNumbers(one.queryable, early)).toEqual(inEachWay(1, 2));
-      expect(await readNumbers(other.queryable, ofOther)).toEqual(inEachWay(2, 5));
-      expect(await readNumbers(one.queryable, late)).toEqual(inEachWay(1, 2, 3));
-      expect(await readNumbers(other.queryable, ofOther)).toEqual(inEachWay(2, 5));
-    }
-  });
-
-  it("is read as one store filled it by the other, once that has come to the same roots in batches of its own", async () => {
-    const folder = await makeFolder();
-    const [one, other] = [openUntilFinishedIn(folder, "one.db"), openUntilFinishedIn(folder, "other.db")];
-    await write(one.store, 1, 2);
-    await write(one.store, 3);
-    await readNumbers(one.queryable, await one.store.readHead());
-    await write(other.store, 3, 2, 1);
-
-    const blobsRead = vi.spyOn(other.store, "get");
-    const reads = other.queryable.readsOf(await other.store.readHead());
-    // why: counted, as reading the rows asks the store for what they link to.
-    for (const rows of rowsKeptInEachWay) expect(await reads.bind(rows).readRootCount()).toBe(3);
-    expect(blobsRead).not.toHaveBeenCalled();
   });
 });

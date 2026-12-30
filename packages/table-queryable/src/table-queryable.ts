@@ -18,8 +18,8 @@ import { TablesBackend } from "./tables-backend.ts";
  * - must: nothing in the file says which code filled it. Where the package comes to keep a table
  *   otherwise under the same definition, delete the file while nothing has it open; a table that is
  *   not found there is filled again.
- * - must: the file is not encrypted, the rows hold what Secrets hold, and a table may keep rows of each store that
- *   filled it, so put the file where only a user who may read all of those stores can read it.
+ * - must: the file is not encrypted and the rows hold what Secrets hold, so put the file where only a user who may
+ *   read the store can read it.
  */
 export class TableQueryable implements Queryable {
   readonly store: Store;
@@ -32,10 +32,6 @@ export class TableQueryable implements Queryable {
     this.#backend = new TablesBackend(store, database, functions);
   }
 
-  /**
-   * must: give an input named as a head of the store only where it tells the arrivals that the store tells of that
-   * head, as a snapshot of the store does. Such an input is read as that head, and its own arrivals are not asked.
-   */
   readsOf(input: QueryInput): InputReads {
     return {
       bind: (query) => {

@@ -9,9 +9,9 @@ export interface Snapshot extends Closed<Collection<TaggedObject>> {
   readBlob(link: Link<unknown>): Promise<Blob>;
   readObject(link: Link<unknown>): Promise<TaggedObject>;
   /**
-   * must: an implementation gives for each blob of the snapshot one time, no earlier than that of the batch that
-   * first brought it into the store, gives the same for it in each later snapshot, and gives a blob that an earlier
-   * batch brought an earlier time.
+   * must: an implementation tells one time for each batch that brought a blob into the store, later than that of
+   * each batch before it, and gives each blob of the snapshot the time of the batch that first brought it, the same
+   * in each later snapshot.
    */
   readArrivals(): Promise<ReadonlyMap<Link<unknown>, UnixMilliseconds>>;
 }
@@ -41,6 +41,11 @@ export interface SqliteSnapshot extends Snapshot {
 /** why: apart from `Store`, so that what only reads and writes blobs is handed no connection to run statements on. */
 export interface SqliteStore extends Store {
   snapshotNamed(name: Link<unknown>): Promise<SqliteSnapshot | undefined>;
+  /**
+   * why: asked of the object and not of its name, as a collection of the same roots that another gave is not at a
+   * revision of this store, and tells arrivals of its own.
+   */
+  hasGiven(closed: Closed<Collection<Blob>>): closed is SqliteSnapshot;
   readonly connection: SqliteConnection;
   /**
    * must: give a statement that selects each `revision` and the `name` of the collection that the store is at it,
@@ -79,6 +84,10 @@ class StoreSnapshot implements SqliteSnapshot {
     this.#store = store;
     this.revision = revision;
     this.#backend = backend;
+  }
+
+  static isGivenBy(store: Store, closed: Closed<Collection<Blob>>): closed is StoreSnapshot {
+    return closed instanceof StoreSnapshot && closed.#store === store;
   }
 
   readName(): Promise<Link<unknown>> {
@@ -184,6 +193,10 @@ export class StoreOf implements SqliteStore {
   async snapshotNamed(name: Link<unknown>): Promise<SqliteSnapshot | undefined> {
     const revision = await this.#backend.readRevisionNamed(name);
     return revision === undefined ? undefined : this.#snapshotHeldAt(revision);
+  }
+
+  hasGiven(closed: Closed<Collection<Blob>>): closed is SqliteSnapshot {
+    return StoreSnapshot.isGivenBy(this, closed);
   }
 
   #snapshotHeldAt(revision: number): SqliteSnapshot {

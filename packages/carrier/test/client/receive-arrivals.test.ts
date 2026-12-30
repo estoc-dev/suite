@@ -1,6 +1,6 @@
 import { type App, Client, listedAction, Runtime } from "@estoc/app";
 import { type Channel, portChannel } from "@estoc/channel";
-import { MailboxKey, mailboxSchema, Post, type Transport } from "@estoc/mailbox";
+import { MailboxKey, mailboxSchema, readMailbox, type Transport } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { Closure, DataObject, encodeObject, type Link, objectFitting } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
@@ -104,10 +104,10 @@ async function urlOf(queryable: Queryable, mailbox: Link<DataObject<typeof mailb
 }
 
 async function sendNote(queryable: Queryable, mailbox: Link<DataObject<typeof mailboxSchema>>, sentNote = note) {
-  const post = new Post({ transports: [httpTransport] });
   const snapshot = await queryable.store.readHead();
   const { root } = await Closure.readFrom(await snapshot.readObject(mailbox));
-  await (await post.outbox(new DataObject(root, mailboxSchema))).send(sentNote, Date.now);
+  const destination = await readMailbox(new DataObject(root, mailboxSchema), { transports: [httpTransport] });
+  await destination.send(await Closure.readFrom(sentNote));
 }
 
 async function waitingCountAt(

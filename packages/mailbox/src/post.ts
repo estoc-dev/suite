@@ -1,12 +1,11 @@
 import type { Bundle } from "@estoc/bundle";
 import { AbsentLinkedBlob, Closure, DataObject, encodeObject, type Link, type TaggedObject } from "@estoc/object";
 import type { UnixMilliseconds } from "@estoc/schema";
-import { type Clock, encodeInbound, type Reading, writtenObjectsOf } from "@estoc/task";
-import { Delivery } from "./delivery.ts";
+import { encodeInbound, type InboundObject, type Reading, writtenObjectsOf } from "@estoc/task";
 import { readMailboxKey } from "./held-mailbox-keys.ts";
 import type { MailboxKey } from "./key.ts";
-import { decodeTransport, type Mailbox, type Options, readMailbox, type Transport } from "./mailbox.ts";
-import { mailboxKeySchema, mailboxSchema, outboundSchema } from "./schema.ts";
+import { decodeTransport, type Options, readMailbox, type Transport } from "./mailbox.ts";
+import { type dispatchSchema, mailboxKeySchema, mailboxSchema, outboundSchema } from "./schema.ts";
 
 export class Post {
   readonly #transports: readonly Transport[];
@@ -15,13 +14,15 @@ export class Post {
     this.#transports = transports;
   }
 
-  /**
-   * why: the closure of the mailbox is read here, before anything is sent, and the outbox keeps it. Left to the
-   * commit of the Outbound, a mailbox whose closure can no longer be read would be sent to and leave no record.
-   */
-  async outbox(mailbox: DataObject<typeof mailboxSchema>): Promise<Outbox> {
-    const { root } = await Closure.readFrom(mailbox);
-    return new Outbox(await readMailbox(new DataObject(root, mailboxSchema), { transports: this.#transports }));
+  /** must: commit the Outbound given, as the post records nothing itself. */
+  async deliver(dispatch: DataObject<typeof dispatchSchema>): Promise<DataObject<typeof outboundSchema>> {
+    const { bundle, mailbox } = dispatch.data;
+    const destination = await readMailbox(
+      new DataObject(await dispatch.readLinkedObject(mailbox.link), mailboxSchema),
+      { transports: this.#transports },
+    );
+    await destination.send(await Closure.readFrom(await dispatch.readLinkedObject(bundle.link)));
+    return encodeObject(outboundSchema, { dispatch });
   }
 
   /**
@@ -53,29 +54,6 @@ export async function readInbox(key: Link<DataObject<typeof mailboxKeySchema>>, 
   return new Inbox(mailbox, new DataObject(await reading.readObject(key), mailboxKeySchema), opener);
 }
 
-export class Outbox {
-  readonly #mailbox: Mailbox;
-
-  constructor(mailbox: Mailbox) {
-    this.#mailbox = mailbox;
-  }
-
-  get mailbox(): Link<DataObject<typeof mailboxSchema>> {
-    return this.#mailbox.link;
-  }
-
-  /**
-   * - must: commit the object of the delivery given, as the outbox records nothing itself.
-   * - why: the clock is given and not a time, as it is read once the mailbox has taken the bundle.
-   */
-  async send(object: TaggedObject, clock: Clock): Promise<Delivery> {
-    const closure = await Closure.readFrom(object);
-    await this.#mailbox.send(closure);
-    const mailbox = this.#mailbox.object;
-    return new Delivery(encodeObject(outboundSchema, { bundle: closure.root, mailbox, at: clock() }), mailbox.link);
-  }
-}
-
 export class Inbox {
   readonly mailbox: DataObject<typeof mailboxSchema>;
   readonly key: DataObject<typeof mailboxKeySchema>;
@@ -88,12 +66,11 @@ export class Inbox {
   }
 
   /**
-   * - must: commit the object of the delivery given to the store that `reading` is of, as the inbox records
-   *   nothing itself.
+   * - must: commit the Inbound given to the store that `reading` is of, as the inbox records nothing itself.
    * - why: the mailbox that the Inbound links to is read of `reading` and not taken of the inbox, so the closure of
    *   the Inbound is read of the store it is committed to alone.
    */
-  async receive(ciphertext: Uint8Array, reading: Reading, at: UnixMilliseconds): Promise<Delivery | undefined> {
+  async receive(ciphertext: Uint8Array, reading: Reading, at: UnixMilliseconds): Promise<InboundObject | undefined> {
     let bundle: Bundle;
     try {
       bundle = await this.#opener.open(ciphertext);
@@ -102,7 +79,7 @@ export class Inbox {
     }
     try {
       const mailbox = new DataObject(await reading.readObject(this.mailbox.link), mailboxSchema);
-      return new Delivery(await encodeInbound(bundle, reading.scope, at, mailbox), mailbox.link);
+      return await encodeInbound(bundle, reading.scope, at, mailbox);
     } catch (error) {
       if (error instanceof AbsentLinkedBlob) return undefined;
       throw error;

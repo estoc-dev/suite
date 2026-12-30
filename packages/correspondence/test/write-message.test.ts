@@ -1,5 +1,6 @@
 import { signedIdentitySchema } from "@estoc/identity";
-import { DataObject, decodeBlob, encodeObject, objectFitting } from "@estoc/object";
+import { dispatchSchema } from "@estoc/mailbox";
+import { DataObject, decodeBlob, encodeObject, LinkValue, objectFitting } from "@estoc/object";
 import { writtenObjectSchema, writtenObjectsOf } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-anywhere.ts";
@@ -41,13 +42,14 @@ describe("Write Message", () => {
     expect(message.data.body.link).toBe(body.link);
   });
 
-  it("commits a Written Object of the Signature at the time its Message says, and nothing else, and sends nothing", async () => {
+  it("commits a Written Object of the Signature at the time its Message says and a Dispatch of the Signature to the mailbox of the latest card, of that time, and nothing else, and sends nothing", async () => {
     const { alice, bob, body } = await aliceWithContactBob();
     const rootLinksBefore = await readRootLinks(alice.queryable);
     const { result, roots } = await writeFrom(alice, writeRequestOf(alice, bob, body));
-    const [writtenObjectLink, ...others] = linksOf(roots);
+    const [writtenObjectLink, dispatchLink, ...others] = linksOf(roots);
     expect(others).toEqual([]);
     assert.exists(writtenObjectLink);
+    assert.exists(dispatchLink);
     const writtenObject = await objectFitting(
       await (await alice.queryable.store.readHead()).readObject(writtenObjectLink),
       writtenObjectSchema,
@@ -60,7 +62,10 @@ describe("Write Message", () => {
       messageSchema,
     ).data;
     expect(writtenObject?.data).toEqual({ object: result.data.message, at });
-    expect(await readRootLinks(alice.queryable)).toEqual([...rootLinksBefore, writtenObjectLink].sort());
+    expect(
+      new DataObject(await (await alice.queryable.store.readHead()).readObject(dispatchLink), dispatchSchema).data,
+    ).toEqual({ bundle: new LinkValue(result.data.message.link), mailbox: new LinkValue(bob.mailbox.link), at });
+    expect(await readRootLinks(alice.queryable)).toEqual([...rootLinksBefore, writtenObjectLink, dispatchLink].sort());
     expect(bob.queue.take()).toEqual([]);
   });
 

@@ -1,5 +1,5 @@
 import type { signatureSchema } from "@estoc/identity";
-import { recordedOutbounds } from "@estoc/mailbox";
+import { undeliveredDispatches } from "@estoc/mailbox";
 import type { DataObject } from "@estoc/object";
 import { signaturesHonoredAsOfArrivalAmong, verifiedSignaturesOf } from "@estoc/people";
 import { heldBlobs, type RowQuery } from "@estoc/query";
@@ -17,11 +17,11 @@ const messageOfSignerFields = {
 const messageOfSignerSchema = schema("Message Of Signer", messageOfSignerFields);
 
 /**
- * why: `outboundBundle` is the bundle that an Outbound of the message names and not the Outbound or
- * when it was recorded, as every Outbound of one message names the same bundle. So a message is one
- * row however many of them the store records, and holds nothing there where it records none.
+ * why: `undeliveredBundle` is the bundle that an undelivered Dispatch of the message names and not the
+ * Dispatch, as every Dispatch of one message names the same bundle. So a message is one row however many
+ * of its Dispatches the store records no Outbound of, and holds nothing there where it records one of each.
  */
-const signedMessageSchema = schema("Signed Message", { ...messageOfSignerFields, outboundBundle: optional(link()) });
+const signedMessageSchema = schema("Signed Message", { ...messageOfSignerFields, undeliveredBundle: optional(link()) });
 
 const honoredMessages = signaturesHonoredAsOfArrivalAmong(verifiedSignaturesOf(messageSchema, heldBlobs)).rowsJoinedAt(
   "object",
@@ -40,18 +40,18 @@ const messagesOfSigners = honoredMessages.rowsTaking(messageOfSignerSchema, (tak
  * - why: by the signatures honored as of when each came and not by the ones honored now, so a message
  *   that came before its identity took out the key that signed it stays listed.
  * - must: a row says who signed a message and not that the signer is a contact, nor that the message
- *   is to an identity of this store, nor which mailbox an Outbound of it names; what reads the rows
+ *   is to an identity of this store, nor which mailbox a Dispatch of it names; what reads the rows
  *   checks each where it matters.
  * - must: the function table of a queryable that reads these rows holds the `peopleFunctions`
  *   of `@estoc/people`.
  */
 export const messages: RowQuery<typeof signedMessageSchema> = messagesOfSigners
-  .rowsLeftJoinedWhere(recordedOutbounds, (sides) => [sides.same("message", "bundle")])
+  .rowsLeftJoinedWhere(undeliveredDispatches, (sides) => [sides.same("message", "bundle")])
   .rowsTaking(signedMessageSchema, (taking) => [
     taking.fieldAt("from", "left", "from"),
     taking.fieldAt("message", "left", "message"),
     taking.fieldAt("to", "left", "to"),
     taking.fieldAt("body", "left", "body"),
     taking.fieldAt("at", "left", "at"),
-    taking.fieldAt("outboundBundle", "right", "bundle"),
+    taking.fieldAt("undeliveredBundle", "right", "bundle"),
   ]);

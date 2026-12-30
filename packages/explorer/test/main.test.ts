@@ -10,7 +10,7 @@ import { postSchema } from "@estoc/blog";
 import { fetchMailboxOffer, openInbox } from "@estoc/carrier";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { createIdentity, generateKey, heldKeys } from "@estoc/keyring";
-import { MailboxKey, mailboxSchema, outboundSchema, Post, send } from "@estoc/mailbox";
+import { dispatchSchema, MailboxKey, mailboxSchema, outboundSchema, readMailbox, send } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { Closure, DataObject, encodeObject, type Link, LinkValue, objectFitting } from "@estoc/object";
 import { identityVersions } from "@estoc/people";
@@ -157,7 +157,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
       ["Held Keys", ["key"]],
       ["Identity Versions", ["identifier", "at", "signedIdentity"]],
       ["Held Mailbox Keys", ["key"]],
-      ["Recorded Outbounds", ["at", "bundle", "mailbox"]],
+      ["Recorded Dispatches", ["at", "dispatch"]],
       ["Arrivals", ["object"]],
       ["Recorded Identity Versions", ["identifier", "signedIdentity"]],
       ["Recorded Signatures", ["object", "signature"]],
@@ -168,7 +168,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
       { key: new LinkValue(agentKey.key.object.link), secretKey: new LinkValue(agentKey.object.link) },
     ]);
     expect(await snapshot.page("Held Mailbox Keys", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
-    expect(await snapshot.page("Recorded Outbounds", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
+    expect(await snapshot.page("Recorded Dispatches", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     expect(await snapshot.page("Recorded Identity Versions", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     const recorded = await snapshot.page("Recorded Signatures", 0, 10);
     expect(recorded.rows.map((row) => new DataObject(row, recordedSignatures.rowSchema).data.signature.link)).toEqual([
@@ -205,7 +205,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     expect(await blobsIn(database)).toEqual(expect.arrayContaining([key.link, ...commits]));
   });
 
-  it("records the Outbound of a bundle that a mailbox answers for after it is told to stop", async () => {
+  it("records the Outbound of a Dispatch that a mailbox answers for after it is told to stop", async () => {
     const { database, pages } = await makePaths();
     const mailboxServer = createServer((incoming) => void incoming.resume());
     onTestFinished(() => void mailboxServer.close());
@@ -231,15 +231,12 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const pendingResponse = new Promise<ServerResponse>((resolve) =>
       mailboxServer.once("request", (_, outgoing) => resolve(outgoing)),
     );
-    const reply = expect(new Client(socketChannel(socket)).perform(send, request)).rejects.toThrow(
-      "the channel closed before the reply",
-    );
+    const { dispatch } = (await new Client(socketChannel(socket)).perform(send, request)).result.data;
     const outgoing = await pendingResponse;
     const exitCode = runtime.stop();
     await once(socket, "close");
     outgoing.writeHead(200).end();
     expect(await exitCode).toBe(0);
-    await reply;
 
     const reopened = new BlobsBackend(nodeDatabase(database));
     onTestFinished(() => reopened.close());
@@ -252,7 +249,11 @@ describe("main.ts", { timeout: 20_000 }, () => {
       );
       if (outbound !== undefined) outbounds.push(outbound.data);
     }
-    expect(outbounds).toMatchObject([{ bundle: { link: note.link } }]);
+    expect(outbounds).toEqual([{ dispatch: new LinkValue(dispatch.link) }]);
+    expect(
+      new DataObject(await (await queryable.store.readHead()).readObject(dispatch.link), dispatchSchema).data.bundle
+        .link,
+    ).toBe(note.link);
   });
 
   it("receives what is posted to a mailbox that a carrier opened for its store, with no page asking for it, and stops while its channels to the carrier are open", async () => {
@@ -260,8 +261,8 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const mailbox = await openInboxAt((await startCarrier()).origin, database);
     const runtime = await start([database, pages]);
     const posted = encodeObject(noteSchema, { text: "posted to the mailbox" });
-    const outbox = await new Post({ transports: [httpTransport] }).outbox(mailbox);
-    await outbox.send(posted, Date.now);
+    const destination = await readMailbox(mailbox, { transports: [httpTransport] });
+    await destination.send(await Closure.readFrom(posted));
 
     const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
     await once(socket, "open");

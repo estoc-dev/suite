@@ -1,7 +1,7 @@
 import { Client, Runtime, receiveBundleFile } from "@estoc/app";
 import { fetchMailboxOffer, type MailboxTerms, openInbox } from "@estoc/carrier";
 import { portChannel } from "@estoc/channel";
-import { makeCard, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
+import { makeCard, recordCard, writeMessage } from "@estoc/correspondence";
 import { ed25519, signatureSchema, type signedIdentitySchema } from "@estoc/identity";
 import { createIdentity } from "@estoc/keyring";
 import { type BlobAt, DataObject, type Link } from "@estoc/object";
@@ -78,8 +78,7 @@ async function recordCardInFile(file: Uint8Array, page: Client) {
 }
 
 async function sayText(page: Client, actor: Actor, to: Link<unknown>, text: string): Promise<void> {
-  const { result } = await page.perform(writeTextMessage, { actor, to: await page.readBlob(to), text });
-  await page.perform(sendMessage, { message: await result.readLinkedBlob(result.data.message.link) });
+  await page.perform(writeTextMessage, { actor, to: await page.readBlob(to), text });
 }
 
 const chatMessagesAt = async (page: Client) =>
@@ -87,7 +86,7 @@ const chatMessagesAt = async (page: Client) =>
     data.from.link,
     data.to.link,
     data.text,
-    data.outboundBundle !== undefined,
+    data.undeliveredBundle !== undefined,
   ]);
 
 const givenCardsAt = async (page: Client) =>
@@ -96,11 +95,11 @@ const givenCardsAt = async (page: Client) =>
     data.to.link,
     data.card.link,
     data.name,
-    data.outboundBundle !== undefined,
+    data.undeliveredBundle !== undefined,
   ]);
 
 describe("a client of the chat app", () => {
-  it("lists Contacts, Written Cards, Given Cards and Chat Messages, and the actions by which a page opens a mailbox, records and gives cards and writes and sends a text", async () => {
+  it("lists Contacts, Written Cards, Given Cards and Chat Messages, and the actions by which a page opens a mailbox, records and gives cards and writes a text", async () => {
     const page = pageOfChat();
     expect((await page.lists()).map(({ name }) => name)).toEqual([
       "Contacts",
@@ -118,14 +117,13 @@ describe("a client of the chat app", () => {
         recordCard,
         writeMessage,
         writeTextMessage,
-        sendMessage,
       ].map(({ requestSchema }) => requestSchema.link),
     );
   });
 });
 
 describe("two pages of the chat app that each opened a mailbox at one carrier and recorded the card file of the other", () => {
-  it("each read in Written Cards the identity to write as and the card to hand over, and in Chat Messages the texts that the two wrote and sent to each other, which the trigger of the app received", async () => {
+  it("each read in Written Cards the identity to write as and the card to hand over, and in Chat Messages the texts that the two wrote to each other, which the triggers of the app delivered and received", async () => {
     const { origin } = await startCarrier({ offeredTerms });
     const [alicePage, bobPage] = [pageOfChat(), pageOfChat()];
     await makeCardAt(origin, alicePage, "Alice");
@@ -146,21 +144,17 @@ describe("two pages of the chat app that each opened a mailbox at one carrier an
     await sayText(alicePage, alice.actor, bobAtAlice.identifier.link, "hi Bob");
     await expect.poll(() => chatMessagesAt(bobPage)).toEqual([[a, b, "hi Bob", false]]);
     await sayText(bobPage, bob.actor, aliceAtBob.identifier.link, "hi Alice");
-    await expect
-      .poll(() => chatMessagesAt(alicePage))
-      .toEqual([
-        [a, b, "hi Bob", true],
-        [b, a, "hi Alice", false],
-      ]);
-    expect(await chatMessagesAt(bobPage)).toEqual([
+    const texts = [
       [a, b, "hi Bob", false],
-      [b, a, "hi Alice", true],
-    ]);
+      [b, a, "hi Alice", false],
+    ];
+    await expect.poll(() => chatMessagesAt(alicePage)).toEqual(texts);
+    await expect.poll(() => chatMessagesAt(bobPage)).toEqual(texts);
   });
 });
 
 describe("two pages of the chat app that each opened a mailbox at one carrier, of which one recorded the card file of the other", () => {
-  it("each read in Given Cards the card that the one gave the other in a message, and in Chat Messages the texts that the two then wrote and sent to each other", async () => {
+  it("each read in Given Cards the card that the one gave the other in a message, and in Chat Messages the texts that the two then wrote to each other", async () => {
     const { origin } = await startCarrier({ offeredTerms });
     const [alicePage, bobPage] = [pageOfChat(), pageOfChat()];
     await makeCardAt(origin, alicePage, "Alice");
@@ -172,16 +166,12 @@ describe("two pages of the chat app that each opened a mailbox at one carrier, o
     );
     const [a, b] = [alice.identifier, bob.identifier];
 
-    const given = await bobPage.perform(writeMessage, {
+    await bobPage.perform(writeMessage, {
       actor: bob.actor,
       to: await bobPage.readBlob(aliceAtBob.identifier.link),
       body: bob.card,
     });
-    expect(await givenCardsAt(bobPage)).toEqual([[b, a, bob.card.link, "Bob", false]]);
-    await bobPage.perform(sendMessage, {
-      message: await given.result.readLinkedBlob(given.result.data.message.link),
-    });
-    expect(await givenCardsAt(bobPage)).toEqual([[b, a, bob.card.link, "Bob", true]]);
+    await expect.poll(() => givenCardsAt(bobPage)).toEqual([[b, a, bob.card.link, "Bob", false]]);
     await expect.poll(() => givenCardsAt(alicePage)).toEqual([[b, a, bob.card.link, "Bob", false]]);
     expect((await (await alicePage.snapshot()).pageOf(contactsList, 0)).rows).toEqual([]);
 
@@ -191,7 +181,7 @@ describe("two pages of the chat app that each opened a mailbox at one carrier, o
     await expect
       .poll(() => chatMessagesAt(alicePage))
       .toEqual([
-        [a, b, "hi Bob", true],
+        [a, b, "hi Bob", false],
         [b, a, "hi Alice", false],
       ]);
   });

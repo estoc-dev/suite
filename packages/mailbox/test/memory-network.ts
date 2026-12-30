@@ -16,11 +16,14 @@ export interface Queue {
   take(): Uint8Array[];
   takeOne(): Uint8Array;
   turnBack(kind: UndeliveredMessage["kind"]): void;
+  takeAgain(): void;
+  attemptCount(): number;
 }
 
 interface QueueState {
   readonly waiting: Uint8Array[];
   turnedBackAs?: UndeliveredMessage["kind"];
+  attemptCount: number;
 }
 
 export const transportSchema = schema("Memory transport", { name: string() });
@@ -40,7 +43,7 @@ export class MemoryNetwork {
     // why: a random name, so that a mailbox taken to another network names no queue there rather
     // than someone else's.
     const name = hex.encode(crypto.getRandomValues(new Uint8Array(16)));
-    const state: QueueState = { waiting: [] };
+    const state: QueueState = { waiting: [], attemptCount: 0 };
     const { waiting } = state;
     const transport = encodeObject(transportSchema, { name });
     this.#queues.set(name, state);
@@ -63,6 +66,10 @@ export class MemoryNetwork {
       turnBack: (kind) => {
         state.turnedBackAs = kind;
       },
+      takeAgain: () => {
+        delete state.turnedBackAs;
+      },
+      attemptCount: () => state.attemptCount,
     };
   }
 
@@ -72,7 +79,9 @@ export class MemoryNetwork {
     return { deliver: async (ciphertext) => this.#deliver(state, ciphertext) };
   }
 
-  #deliver({ waiting, turnedBackAs }: QueueState, ciphertext: Uint8Array): void {
+  #deliver(state: QueueState, ciphertext: Uint8Array): void {
+    const { waiting, turnedBackAs } = state;
+    state.attemptCount += 1;
     if (turnedBackAs !== undefined) throw new UndeliveredMessage(turnedBackAs, "the queue turns it back");
     if (this.#faults.isLost?.(this.#deliveries++)) return;
     waiting.push(ciphertext);

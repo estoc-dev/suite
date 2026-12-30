@@ -9,9 +9,7 @@ export const receive = actionOver(
   schema("Received Bundle", { inbound: optional(link<DataObject>()) }),
   async ({ data: { mailboxKey, ciphertext } }, reading, clock) => {
     const inbox = await readInbox(mailboxKey.link, reading);
-    const delivery = await inbox.receive(ciphertext, reading, clock());
-    return delivery === undefined
-      ? { result: {}, roots: [] }
-      : { result: { inbound: delivery.object }, roots: [delivery.object] };
+    const inbound = await inbox.receive(ciphertext, reading, clock());
+    return inbound === undefined ? { result: {}, roots: [] } : { result: { inbound }, roots: [inbound] };
   },
 ).taking("mailboxKey", mailboxKeySchema);

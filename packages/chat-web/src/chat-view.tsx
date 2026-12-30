@@ -1,6 +1,6 @@
 import { type Client, receiveBundleFile } from "@estoc/app";
-import { type ChatMessageData, writeTextMessage } from "@estoc/chat";
-import { type RecordedContactData, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
+import { writeTextMessage } from "@estoc/chat";
+import { type RecordedContactData, recordCard, writeMessage } from "@estoc/correspondence";
 import type { signatureSchema } from "@estoc/identity";
 import type { BlobAt, DataObject, Link, LinkValue } from "@estoc/object";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -159,30 +159,6 @@ function MessageForm({ isShown, onWrite }: { isShown: boolean; onWrite: (text: s
   );
 }
 
-type StartedSend = "pending" | "sent" | Failure;
-
-/**
- * why: what came of a send is kept by its message and not by the form that wrote the message, as a message
- * is also sent from the list, and the next is written while one is sent.
- */
-function useSends(send: (message: ChatMessageData["message"]) => Promise<unknown>) {
-  const [sendsByMessage, setSendsByMessage] = useState<ReadonlyMap<Link<unknown>, StartedSend>>(new Map());
-  const put = (message: Link<unknown>, startedSend: StartedSend) =>
-    setSendsByMessage((heldSends) => new Map(heldSends).set(message, startedSend));
-  return {
-    startedSendOf: (message: Link<unknown>): StartedSend | undefined => sendsByMessage.get(message),
-    async start(message: ChatMessageData["message"]): Promise<void> {
-      put(message.link, "pending");
-      await send(message).then(
-        () => put(message.link, "sent"),
-        (error: unknown) => put(message.link, { error }),
-      );
-    },
-  };
-}
-
-type Sends = ReturnType<typeof useSends>;
-
 /** why: a reading taken after an action tells whether the store lists what it wrote, which its result does not. */
 async function readListedRow<Row>(
   read: () => Promise<ChatReading>,
@@ -194,43 +170,13 @@ async function readListedRow<Row>(
   return row;
 }
 
-function SendOfMessage({
-  what,
-  startedSend,
-  onSend,
-}: {
-  what: string;
-  startedSend: StartedSend | undefined;
-  onSend: () => void;
-}) {
-  if (startedSend === "sent") return null;
-  if (startedSend === "pending") return <p className="note">Sending.</p>;
-  return (
-    <>
-      {startedSend === undefined ? (
-        <p className="note">No send of {what} is recorded.</p>
-      ) : (
-        <p className="problem" role="alert">
-          {/* why: the mailbox may have taken a message whose `send` fails, as when its answer is lost. */}
-          Whether its mailbox took the last send of {what} is not known: {messageOf(startedSend.error)}
-        </p>
-      )}
-      <button type="button" className="quiet" onClick={onSend}>
-        Send it
-      </button>
-    </>
-  );
-}
-
 function ConversationView({
   self,
   conversation,
-  sends,
   children,
 }: {
   self: Link<unknown>;
   conversation: Conversation;
-  sends: Sends;
   children: ReactNode;
 }) {
   const list = useRef<HTMLOListElement>(null);
@@ -239,7 +185,9 @@ function ConversationView({
   useLayoutEffect(() => {
     if (list.current !== null) list.current.scrollTop = list.current.scrollHeight;
   }, [conversation.other.link, conversation.messages.length]);
-  const ownUnsentCards = conversation.ownGivenCards.filter(({ outboundBundle }) => outboundBundle === undefined);
+  const ownUndeliveredCards = conversation.ownGivenCards.filter(
+    ({ undeliveredBundle }) => undeliveredBundle !== undefined,
+  );
   return (
     <section className="conversation">
       <header className="foot" title={conversation.other.link}>
@@ -253,30 +201,12 @@ function ConversationView({
           <li key={message.message.link} className={message.from.link === self ? "message mine" : "message"}>
             <p className="text">{message.text}</p>
             <MessageTime at={message.at} />
-            {message.from.link === self && message.outboundBundle === undefined && (
-              <SendOfMessage
-                what="this message"
-                startedSend={sends.startedSendOf(message.message.link)}
-                onSend={() => void sends.start(message.message)}
-              />
-            )}
+            {message.from.link === self && message.undeliveredBundle !== undefined && <p className="note">Sending.</p>}
           </li>
         ))}
       </ol>
       {conversation.messages.length === 0 && <p className="note">No messages yet.</p>}
-      {ownUnsentCards.length > 0 && (
-        <ul className="given-cards">
-          {ownUnsentCards.map((card) => (
-            <li key={card.message.link}>
-              <SendOfMessage
-                what="your card"
-                startedSend={sends.startedSendOf(card.message.link)}
-                onSend={() => void sends.start(card.message)}
-              />
-            </li>
-          ))}
-        </ul>
-      )}
+      {ownUndeliveredCards.length > 0 && <p className="note given-cards">Sending your card.</p>}
       {children}
     </section>
   );
@@ -347,21 +277,19 @@ function StartedChat({
   const listedConversations = [...conversations.contacts, ...conversations.others];
   const [pickedOther, setPickedOther] = useState<Link<unknown>>();
   const shownConversation = listedConversations.find(({ other }) => other.link === pickedOther);
-  const sends = useSends(async ({ link }) => source.perform(sendMessage, { message: await source.readBlob(link) }));
 
-  async function giveOwnCardTo(to: RecordedContactData["identifier"]) {
+  async function giveOwnCardTo(to: RecordedContactData["identifier"]): Promise<void> {
     const request = {
       actor: await source.readBlob(writtenCard.signedIdentity.link),
       to: await source.readBlob(to.link),
       body: await source.readBlob(writtenCard.card.link),
     };
     const { message } = (await source.perform(writeMessage, request)).result.data;
-    const givenCard = await readListedRow(
+    await readListedRow(
       onRead,
       ({ givenCards }) => givenCards.find((card) => card.message.link === message.link),
-      "Your card was not sent. The message that carries it was written, and this store does not list it among the cards that you gave.",
+      "The message that carries your card was written, and this store does not list it among the cards that you gave.",
     );
-    return givenCard.message;
   }
 
   async function write(to: LinkValue, text: string): Promise<void> {
@@ -371,12 +299,11 @@ function StartedChat({
       text,
     };
     const { message } = (await source.perform(writeTextMessage, request)).result.data;
-    const listedMessage = await readListedRow(
+    await readListedRow(
       onRead,
       ({ messages }) => messages.find((row) => row.message.link === message.link),
-      "Your message was not sent. It was written, and this store does not list it among your messages.",
+      "Your message was written, and this store does not list it among your messages.",
     );
-    void sends.start(listedMessage.message);
   }
 
   return (
@@ -389,7 +316,7 @@ function StartedChat({
             onAdd={async () => {
               if (!isOfferedAtAddress(offeredFragment)) return;
               const { identifier } = await onAddCardIn(offeredFragment);
-              void sends.start(await giveOwnCardTo(identifier));
+              await giveOwnCardTo(identifier);
               if (onDismissOfferedCardIn(offeredFragment)) setPickedOther(identifier.link);
             }}
             onDismiss={() => onDismissOfferedCardIn(offeredFragment)}
@@ -415,7 +342,7 @@ function StartedChat({
         )}
       </aside>
       {shownConversation !== undefined ? (
-        <ConversationView self={self} conversation={shownConversation} sends={sends}>
+        <ConversationView self={self} conversation={shownConversation}>
           {/* why: a form for each conversation for as long as it is listed, and not one for the conversation
               that is shown, so what is typed in one and what came of writing it are kept while another is shown. */}
           {listedConversations

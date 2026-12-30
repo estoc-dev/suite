@@ -172,12 +172,11 @@ describe("the contacts of a store", () => {
       expect(await contactsIn(queryable)).toEqual([]);
     });
 
-    it("list no card recorded after that identity version came with what the store sent, nor once the version is received after the card", async () => {
+    it("list no card recorded after that identity version came with a Dispatch that the store recorded, nor once the version is received after the card", async () => {
       const [queryable, card, laterAlice] = [newQueryable(), await signedBy(homeCard, laptop), await withoutLaptop];
-      const network = new MemoryNetwork();
-      const mailbox = network.queue().mailbox((await MailboxKey.generate()).publicKey);
+      const mailbox = new MemoryNetwork().queue().mailbox((await MailboxKey.generate()).publicKey);
       await hostOver(queryable, 1_000).perform(
-        send.boundTo({ transports: [network.transport] }),
+        send,
         encodeObject(send.requestSchema, { root: laterAlice.object, mailbox }),
       );
       await record(card.object, queryable, 2_000);

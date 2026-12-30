@@ -123,17 +123,17 @@ describe("an HTTP mailbox", () => {
   });
 });
 
-describe("an HTTP outbox that an action host commits for", () => {
-  it("records nothing of a send that the server timed out on, and records the same object once sent again", async () => {
+describe("a post that an action host commits for, over an HTTP transport", () => {
+  it("records no Outbound of a Dispatch that the server timed out on, and records one once the Dispatch is delivered again", async () => {
     const backend = new BlobsBackend(nodeMemoryDatabase());
     const queryable = new TableQueryable(new Store(backend), nodeMemoryDatabase());
     const post = new StoredPost(new ActionHost(queryable, Date.now), options);
-    const outbox = await post.outbox(mailboxWithUrl(`http://127.0.0.1:${port}/late-once`));
-    expect(await rejectedAs(outbox.send(hello))).toBe("later");
-    expect(await recordedIn(queryable)).toEqual([]);
+    const dispatch = await post.dispatch(hello, mailboxWithUrl(`http://127.0.0.1:${port}/late-once`));
+    expect(await rejectedAs(post.deliver(dispatch))).toBe("later");
+    expect(await recordedIn(queryable)).toEqual([dispatch.link]);
 
-    const delivery = await outbox.send(hello);
-    expect(await recordedIn(queryable)).toEqual([delivery.link]);
+    const outbound = await post.deliver(dispatch);
+    expect(await recordedIn(queryable)).toEqual([dispatch.link, outbound.link].sort());
     const sentRequests = take();
     expect(sentRequests.map(({ path }) => path)).toEqual(["/late-once", "/late-once"]);
     const through = sentRequests.at(-1);

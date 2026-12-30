@@ -1,11 +1,13 @@
-export type { Delivery } from "./delivery.ts";
+export { deliver, dispatchDelivery } from "./deliver.ts";
+export { encodeDispatch } from "./dispatch.ts";
 export { heldMailboxKeys, readMailboxKey } from "./held-mailbox-keys.ts";
 export { MailboxKey, MailboxPublicKey } from "./key.ts";
 export { type Mailbox, type Options, type Route, readMailbox, type Transport, UndeliveredMessage } from "./mailbox.ts";
-export { type Inbox, type Outbox, Post, readInbox } from "./post.ts";
+export { type Inbox, Post, readInbox } from "./post.ts";
 export { receive } from "./receive.ts";
-export { recordedOutbounds } from "./recorded-outbounds.ts";
+export { recordedDispatches, undeliveredDispatches } from "./recorded-dispatches.ts";
 export {
+  dispatchSchema,
   mailboxKeySchema,
   mailboxSchema,
   outboundSchema,

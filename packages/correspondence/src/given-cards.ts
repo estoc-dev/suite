@@ -14,7 +14,7 @@ const givenCardSchema = schema("Given Card", {
   name: string(),
   mailbox: link<DataObject<typeof mailboxSchema>>(),
   at: unixMilliseconds(),
-  outboundBundle: optional(link()),
+  undeliveredBundle: optional(link()),
 });
 
 export type GivenCardData = DataOf<typeof givenCardSchema>;
@@ -42,5 +42,5 @@ export const givenCards: RowQuery<typeof givenCardSchema> = messages
     taking.fieldAt("name", "right", "name"),
     taking.fieldAt("mailbox", "right", "mailbox"),
     taking.fieldAt("at", "right", "at"),
-    taking.fieldAt("outboundBundle", "left", "outboundBundle"),
+    taking.fieldAt("undeliveredBundle", "left", "undeliveredBundle"),
   ]);

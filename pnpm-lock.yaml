@@ -732,6 +732,9 @@ importers:
 
   packages/mailbox:
     dependencies:
+      '@estoc/app':
+        specifier: workspace:*
+        version: link:../app
       '@estoc/bundle':
         specifier: workspace:*
         version: link:../bundle

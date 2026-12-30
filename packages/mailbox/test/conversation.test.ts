@@ -7,7 +7,7 @@ import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
 import { ActionHost, inboundSchema, type Reading } from "@estoc/task";
 import { describe, expect, it } from "vitest";
-import { MailboxKey, mailboxSchema, outboundSchema } from "../src/index.ts";
+import { dispatchSchema, MailboxKey, mailboxSchema, outboundSchema } from "../src/index.ts";
 import { type Faults, MemoryNetwork, type Queue } from "./memory-network.ts";
 import { receiveBundle, type StoredInbox, StoredPost } from "./stored-post.ts";
 
@@ -37,12 +37,13 @@ const deliveriesOfStatement = new NamedFunction(crypto.randomUUID(), "deliveries
   }
   const outbound = objectFitting(object, outboundSchema);
   if (outbound !== undefined) {
-    const { mailbox, at, bundle } = outbound.data;
+    const dispatch = new DataObject(await outbound.readLinkedObject(outbound.data.dispatch.link), dispatchSchema);
+    const { mailbox, at, bundle } = dispatch.data;
     yield {
       direction: "outbound",
-      mailbox: await outbound.readLinkedBlob(mailbox.link),
+      mailbox: await dispatch.readLinkedBlob(mailbox.link),
       at,
-      bundle: await outbound.readLinkedBlob(bundle.link),
+      bundle: await dispatch.readLinkedBlob(bundle.link),
     };
   }
 });
@@ -108,11 +109,11 @@ async function chat(faults: Faults = {}) {
   const atAlice = await mailboxFor(alice, bob);
   const atBob = await mailboxFor(bob, alice);
 
-  const outboxOf = async ({ queryable, post }: Person, to: Mailbox) =>
-    post.outbox(new DataObject(await (await queryable.store.readHead()).readObject(to), mailboxSchema));
+  const send = async ({ queryable, post }: Person, to: Mailbox, object: Parameters<StoredPost["send"]>[0]) =>
+    post.send(object, new DataObject(await (await queryable.store.readHead()).readObject(to), mailboxSchema));
   const say = async (person: Person, to: Mailbox, text: string) => {
     const object = encodeObject(line, { text });
-    await (await outboxOf(person, to)).send(object);
+    await send(person, to, object);
     return object;
   };
   const receiveWhatWaits = async ({ inbox, queue }: { inbox: StoredInbox; queue: Queue }) => {
@@ -142,7 +143,7 @@ async function chat(faults: Faults = {}) {
       recorded: (direction: Direction) => recorded(alice, direction),
       resend: async (root: Link<unknown>) => {
         const snapshot = await alice.queryable.store.readHead();
-        return (await outboxOf(alice, atBob.mailbox)).send(await snapshot.readObject(root));
+        await send(alice, atBob.mailbox, await snapshot.readObject(root));
       },
       queryable: alice.queryable,
       conversation: (reading: Reading) => conversation(reading, atAlice.mailbox, atBob.mailbox),

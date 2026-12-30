@@ -1,13 +1,14 @@
-import { messageSchema, sendMessage } from "@estoc/correspondence";
+import { messageSchema } from "@estoc/correspondence";
 import { signedIdentitySchema } from "@estoc/identity";
+import { dispatchSchema } from "@estoc/mailbox";
 import { DataObject } from "@estoc/object";
 import { writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
-import { recordCardOf } from "../../correspondence/test/correspondents.ts";
+import { deliverDispatchesOf, recordCardOf } from "../../correspondence/test/correspondents.ts";
 import { readHeadName, signatures } from "../../correspondence/test/fixtures.ts";
 import { linksOf } from "../../task/test/hosts.ts";
 import { textSchema, writeTextMessage } from "../src/index.ts";
-import { chatters, identifierOf, sendRequestOf, textRequestOf } from "./chatters.ts";
+import { chatters, identifierOf, textRequestOf } from "./chatters.ts";
 
 async function aliceWithContactBob() {
   const correspondents = chatters();
@@ -37,12 +38,21 @@ describe("Write Text Message", () => {
     });
   });
 
-  it("commits a Written Object of the Signature, and sends nothing", async () => {
+  it("commits a Written Object of the Signature and a Dispatch of it to the mailbox of the card, and sends nothing", async () => {
     const { alice, bob } = await aliceWithContactBob();
     const { result, roots } = await alice.host.perform(writeTextMessage, textRequestOf(alice, bob, "hi Bob"));
-    const [writtenObjectLink, ...others] = linksOf(roots);
+    const [writtenObjectLink, dispatchLink, ...others] = linksOf(roots);
     expect(others).toEqual([]);
     assert.exists(writtenObjectLink);
+    assert.exists(dispatchLink);
+    const dispatch = new DataObject(
+      await (await alice.queryable.store.readHead()).readObject(dispatchLink),
+      dispatchSchema,
+    );
+    expect([dispatch.data.bundle.link, dispatch.data.mailbox.link]).toEqual([
+      result.data.message.link,
+      bob.mailbox.link,
+    ]);
     const writtenObject = new DataObject(
       await (await alice.queryable.store.readHead()).readObject(writtenObjectLink),
       writtenObjectSchema,
@@ -51,12 +61,12 @@ describe("Write Text Message", () => {
     expect(bob.queue.take()).toEqual([]);
   });
 
-  it("gives what Send Message takes, by which the Text reaches the mailbox of the card", async () => {
+  it("records a Dispatch by which the Text reaches the mailbox of the card once it is delivered", async () => {
     const { alice, bob } = await aliceWithContactBob();
     const { result } = await alice.host.perform(writeTextMessage, textRequestOf(alice, bob, "hi Bob"));
-    await alice.host.perform(sendMessage.boundTo(alice.environment), await sendRequestOf(result));
-    const delivery = await bob.inbox.receive(bob.queue.takeOne());
-    expect(delivery?.bundle).toBe(result.data.message.link);
+    await deliverDispatchesOf(alice);
+    const inbound = await bob.inbox.receive(bob.queue.takeOne());
+    expect(inbound?.data.bundle.link).toBe(result.data.message.link);
     const signature = await signatures.read(
       await (await bob.queryable.store.readHead()).readObject(result.data.message.link),
     );

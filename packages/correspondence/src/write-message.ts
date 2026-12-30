@@ -1,6 +1,7 @@
 import { type signatureSchema, signedIdentitySchema } from "@estoc/identity";
 import { actorFor } from "@estoc/keyring";
-import { type DataObject, encodeObject, type TaggedObject } from "@estoc/object";
+import { encodeDispatch, mailboxSchema } from "@estoc/mailbox";
+import { DataObject, encodeObject, type TaggedObject } from "@estoc/object";
 import type { Actor } from "@estoc/people";
 import { link, schema, type UnixMilliseconds } from "@estoc/schema";
 import { type ActionAnswer, actionOver, type Reading, writtenObjectsOf } from "@estoc/task";
@@ -16,16 +17,21 @@ export async function writeMessageAs(
   reading: Reading,
   at: UnixMilliseconds,
 ): Promise<ActionAnswer<typeof writtenMessageSchema>> {
-  // why: a message is written only to one it can be sent to, though the card that says where is read
-  // again each time the message is sent.
-  await readLatestCardGivenBy(to.link, actor.identifier, reading);
+  // why: the mailbox is that of the latest card as the message is written, and the Dispatch records it. So the
+  // store says where the message goes, and what delivers it reads no card.
+  const { mailbox } = await readLatestCardGivenBy(to.link, actor.identifier, reading);
   const signature = await actor.sign(encodeObject(messageSchema, { to, body, at }), reading);
-  return { result: { message: signature.object }, roots: writtenObjectsOf([signature.object], at) };
+  const dispatch = await encodeDispatch(
+    signature.object,
+    new DataObject(await reading.readObject(mailbox.link), mailboxSchema),
+    at,
+  );
+  return { result: { message: signature.object }, roots: [...writtenObjectsOf([signature.object], at), dispatch] };
 }
 
 /**
- * - why: the message is written here and not sent. One action that also sent it and failed over the
- *   sending would have written a message and given no link to it; `sendMessage` takes what this gives.
+ * - why: the message is not sent here. It is recorded together with a Dispatch of it, and the `deliver` of
+ *   `@estoc/mailbox` sends it, so a message that the store holds as written is one that it holds as to be sent.
  * - must: the function table of the queryable holds the `peopleFunctions` of `@estoc/people`.
  */
 export const writeMessage = actionOver(

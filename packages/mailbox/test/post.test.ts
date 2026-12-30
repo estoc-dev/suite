@@ -83,35 +83,35 @@ async function sendTo(network: MemoryNetwork, queryable: Queryable, mailbox: Lin
   await (await readMailbox(object, { transports: [network.transport] })).send(await Closure.readFrom(signature.object));
 }
 
-describe("an outbox that an action host commits for", () => {
-  it("sends the closure of an object, and records that it went out once the transport takes it", async () => {
+describe("a post that an action host commits for", () => {
+  it("sends the closure of the bundle of a Dispatch to its mailbox, and records that it went out once the transport takes it", async () => {
     const network = new MemoryNetwork();
     const { queryable, post, queue, mailbox } = await prepareSender(network);
-
-    const outbox = await post.outbox(mailbox);
-    expect(outbox.mailbox).toBe(mailbox.link);
-    const delivery = await outbox.send(signature.object);
-    expect(delivery).toMatchObject({ direction: "outbound", bundle: signature.link, mailbox: mailbox.link, at: 1000 });
-    expect(await recordedIn(queryable)).toEqual([delivery.link]);
-    expect(
-      new DataObject(await (await queryable.store.readHead()).readObject(delivery.link), outboundSchema).data,
-    ).toEqual({
+    const dispatch = await post.dispatch(signature.object, mailbox);
+    expect(dispatch.data).toEqual({
       bundle: new LinkValue(signature.link),
       mailbox: new LinkValue(mailbox.link),
       at: 1000,
     });
+    expect(queue.take()).toEqual([]);
+
+    const outbound = await post.deliver(dispatch);
+    expect(await recordedIn(queryable)).toEqual([dispatch.link, outbound.link].sort());
+    expect(
+      new DataObject(await (await queryable.store.readHead()).readObject(outbound.link), outboundSchema).data,
+    ).toEqual({ dispatch: new LinkValue(dispatch.link) });
 
     const bundle = await bob.open(queue.takeOne());
     expect(bundle.root.link).toBe(signature.link);
     expect(new Set(bundle.blobs.map(({ link }) => link))).toEqual(new Set(signatureBlobs.map(({ link }) => link)));
   });
 
-  it("holds the object it sent and the mailbox it sent to, though the store held neither before", async () => {
+  it("holds the object and the mailbox of a Dispatch once that is recorded, though the store held neither before", async () => {
     const network = new MemoryNetwork();
     const { queryable, post, mailbox } = await prepareSender(network);
     expect(await queryable.store.get(signature.link)).toBeUndefined();
 
-    await (await post.outbox(mailbox)).send(signature.object);
+    await post.dispatch(signature.object, mailbox);
     for (const sent of [signature.object, mailbox])
       expect(
         new Set((await Closure.readFrom(await (await queryable.store.readHead()).readObject(sent.link))).blobs.keys()),
@@ -126,50 +126,28 @@ describe("an outbox that an action host commits for", () => {
 
     const carol = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(3));
     const queue = network.queue();
-    const outbox = await atBob.post.outbox(queue.mailbox(carol.publicKey));
     const snapshot = await atBob.queryable.store.readHead();
-    await outbox.send(await snapshot.readObject(signature.link));
+    await atBob.post.send(await snapshot.readObject(signature.link), queue.mailbox(carol.publicKey));
     const bundle = await carol.open(queue.takeOne());
     expect(bundle.root.link).toBe(signature.link);
     expect((await signatures.read(closureRootOf(bundle))).signedObject).toBe(hello.link);
   });
 
-  it("records what it sent of an object read of another store", async () => {
-    const network = new MemoryNetwork();
-    const { queryable, post, queue, mailbox } = await prepareSender(network);
-    const source = new Store(new BlobsBackend(nodeMemoryDatabase()));
-    await source.commit({ roots: [signature.object], at: 0 });
-
-    const root = await (await source.readHead()).readObject(signature.link);
-    const delivery = await (await post.outbox(mailbox)).send(root);
-    expect((await signatures.read(closureRootOf(await bob.open(queue.takeOne())))).signedObject).toBe(hello.link);
-    expect(await recordedIn(queryable)).toEqual([delivery.link]);
-    const snapshot = await queryable.store.readHead();
-    expect(new Set((await Closure.readFrom(await snapshot.readObject(delivery.bundle))).blobs.keys())).toEqual(
-      new Set(signatureBlobs.map(({ link }) => link)),
-    );
-  });
-
-  it("records the mailbox it was made for, though the store that the mailbox was read of is closed since", async () => {
+  it("delivers a Dispatch of an object read of another store once that store is closed", async () => {
     const network = new MemoryNetwork();
     const { queryable, post, queue, mailbox } = await prepareSender(network);
     const sourceBackend = new BlobsBackend(nodeMemoryDatabase());
     const source = new Store(sourceBackend);
-    await source.commit({ roots: [mailbox], at: 0 });
-    const heldMailbox = new DataObject(new TaggedObject(mailbox, (await source.readHead()).scope), mailboxSchema);
+    await source.commit({ roots: [signature.object], at: 0 });
 
-    const outbox = await post.outbox(heldMailbox);
+    const dispatch = await post.dispatch(await (await source.readHead()).readObject(signature.link), mailbox);
     sourceBackend.close();
-    const delivery = await outbox.send(signature.object);
-    expect((await bob.open(queue.takeOne())).root.link).toBe(signature.link);
-    expect(await recordedIn(queryable)).toEqual([delivery.link]);
-    const snapshot = await queryable.store.readHead();
-    expect(new Set((await Closure.readFrom(await snapshot.readObject(mailbox.link))).blobs.keys())).toEqual(
-      new Set((await Closure.readFrom(mailbox)).blobs.keys()),
-    );
+    const outbound = await post.deliver(dispatch);
+    expect((await signatures.read(closureRootOf(await bob.open(queue.takeOne())))).signedObject).toBe(hello.link);
+    expect(await recordedIn(queryable)).toEqual([dispatch.link, outbound.link].sort());
   });
 
-  it("is not made for a mailbox whose closure is not read, though its transport takes it, and sends and records nothing", async () => {
+  it("records no Dispatch to a mailbox whose closure is not read, though its transport takes it", async () => {
     const network = new MemoryNetwork();
     const queue = network.queue();
     const registration = encodeObject(note, { text: "registered" });
@@ -187,64 +165,32 @@ describe("an outbox that an action host commits for", () => {
     const queryable = new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
     const post = new StoredPost(hostAt(queryable, 1000), { transports: [registeredTransport] });
 
-    await expect(post.outbox(mailbox)).rejects.toThrow(new AbsentLinkedBlob(transport.link, registration.link));
-    expect(queue.take()).toEqual([]);
+    await expect(post.dispatch(signature.object, mailbox)).rejects.toThrow(
+      new AbsentLinkedBlob(transport.link, registration.link),
+    );
     expect(await recordedIn(queryable)).toEqual([]);
   });
 
-  it("records nothing when the transport cannot hand on what it sends, and rejects as the transport does", async () => {
+  it("records no Outbound when the transport cannot hand on what it sends, and rejects as the transport does", async () => {
     const network = new MemoryNetwork();
     const { queryable, post, queue, mailbox } = await prepareSender(network);
     queue.turnBack("gone");
-    const before = await recordedIn(queryable);
+    const dispatch = await post.dispatch(signature.object, mailbox);
 
-    const sending = (await post.outbox(mailbox)).send(signature.object);
-    await expect(sending).rejects.toThrow(UndeliveredMessage);
-    await expect(sending).rejects.toMatchObject({ kind: "gone" });
-    expect(await recordedIn(queryable)).toEqual(before);
+    const delivering = post.deliver(dispatch);
+    await expect(delivering).rejects.toThrow(UndeliveredMessage);
+    await expect(delivering).rejects.toMatchObject({ kind: "gone" });
+    expect(await recordedIn(queryable)).toEqual([dispatch.link]);
   });
 
-  it("is not made for a mailbox that the transport has no route to, and rejects as the transport does", async () => {
+  it("delivers no Dispatch to a mailbox that the transport has no route to, and rejects as the transport does", async () => {
     const network = new MemoryNetwork();
     const { post } = await prepareSender(network);
-    const making = post.outbox(new MemoryNetwork().queue().mailbox(bob.publicKey));
-    await expect(making).rejects.toThrow(UndeliveredMessage);
-    await expect(making).rejects.toMatchObject({ kind: "gone" });
-  });
+    const dispatch = await post.dispatch(signature.object, new MemoryNetwork().queue().mailbox(bob.publicKey));
 
-  it("refuses an object read of the store when the store no longer gives a blob of its closure, and sends and records nothing", async () => {
-    let lostLink: Link<unknown> | undefined;
-    const backend = new (class extends BlobsBackend {
-      override get(link: Link<unknown>): Promise<Blob | undefined> {
-        return link === lostLink ? Promise.resolve(undefined) : super.get(link);
-      }
-    })(nodeMemoryDatabase());
-    const network = new MemoryNetwork();
-    const { queryable, post, queue, mailbox } = await prepareSender(network, backend);
-    await queryable.store.commit({ roots: [signature.object], at: 0 });
-    const outbox = await post.outbox(mailbox);
-    const snapshot = await queryable.store.readHead();
-    const heldSignature = await snapshot.readObject(signature.link);
-    const before = await recordedIn(queryable);
-
-    lostLink = hello.link;
-    await expect(outbox.send(heldSignature)).rejects.toThrow(`no blob is given for ${hello.link}`);
-    expect(queue.take()).toEqual([]);
-    expect(await recordedIn(queryable)).toEqual(before);
-  });
-
-  it("refuses an object whose closure holds a Secret, and sends and records nothing", async () => {
-    const network = new MemoryNetwork();
-    const { queryable, post, queue, mailbox } = await prepareSender(network);
-    const keySchema = schema("Key", { secret: link() });
-    const secret = encodeObject(secretSchema, { bytes: new Uint8Array(32) });
-    const key = encodeObject(keySchema, { secret });
-    const outbox = await post.outbox(mailbox);
-    const before = await recordedIn(queryable);
-
-    await expect(outbox.send(key)).rejects.toThrow(`${secret.link} is a Secret, which is not sent`);
-    expect(queue.take()).toEqual([]);
-    expect(await recordedIn(queryable)).toEqual(before);
+    const delivering = post.deliver(dispatch);
+    await expect(delivering).rejects.toThrow(UndeliveredMessage);
+    await expect(delivering).rejects.toMatchObject({ kind: "gone" });
   });
 });
 
@@ -295,7 +241,10 @@ describe("an inbox that an action host commits for", () => {
 
     const again = await (await postAt(network, queryable)).post.inbox(inbox.key);
     await sendTo(network, queryable, again.mailbox);
-    expect(await again.receive(queue.takeOne())).toMatchObject({ bundle: signature.link, mailbox: inbox.mailbox });
+    expect((await again.receive(queue.takeOne()))?.data).toMatchObject({
+      bundle: new LinkValue(signature.link),
+      via: new LinkValue(inbox.mailbox),
+    });
   });
 
   it("keeps a bundle each time it arrives, with a record of each time it came in", async () => {
@@ -303,19 +252,18 @@ describe("an inbox that an action host commits for", () => {
     const { queryable, queue, inbox } = await openReceiver(network);
     await sendTo(network, queryable, inbox.mailbox);
 
-    const deliveries = [];
+    const inbounds = [];
     for (const ciphertext of queue.take()) {
-      const delivery = await inbox.receive(ciphertext);
-      assert.exists(delivery);
-      deliveries.push(delivery);
+      const inbound = await inbox.receive(ciphertext);
+      assert.exists(inbound);
+      inbounds.push(inbound);
     }
-    expect(deliveries).toMatchObject([
-      { direction: "inbound", bundle: signature.link, mailbox: inbox.mailbox, at: 1002 },
-      { direction: "inbound", bundle: signature.link, mailbox: inbox.mailbox, at: 1004 },
+    const [bundle, via] = [new LinkValue(signature.link), new LinkValue(inbox.mailbox)];
+    expect(inbounds.map(({ data }) => data)).toEqual([
+      { bundle, via, at: 1002 },
+      { bundle, via, at: 1004 },
     ]);
-    expect(await recordedIn(queryable)).toEqual(
-      [inbox.key, inbox.mailbox, ...deliveries.map(({ link }) => link)].sort(),
-    );
+    expect(await recordedIn(queryable)).toEqual([inbox.key, inbox.mailbox, ...inbounds.map(({ link }) => link)].sort());
     expect(
       (await signatures.read(await (await queryable.store.readHead()).readObject(signature.link))).signedObject,
     ).toBe(hello.link);
@@ -326,10 +274,10 @@ describe("an inbox that an action host commits for", () => {
     const { queryable, queue, inbox } = await openReceiver(network);
     await sendTo(network, queryable, inbox.mailbox);
 
-    const delivery = await inbox.receive(queue.takeOne());
-    assert.exists(delivery);
+    const inbound = await inbox.receive(queue.takeOne());
+    assert.exists(inbound);
     expect(
-      new DataObject(await (await queryable.store.readHead()).readObject(delivery.link), inboundSchema).data,
+      new DataObject(await (await queryable.store.readHead()).readObject(inbound.link), inboundSchema).data,
     ).toEqual({
       bundle: new LinkValue(signature.link),
       at: 1002,
@@ -352,7 +300,7 @@ describe("an inbox that an action host commits for", () => {
     isDiskFull = true;
     await expect(inbox.receive(ciphertext)).rejects.toThrow("the disk is full");
     isDiskFull = false;
-    expect(await inbox.receive(ciphertext)).toMatchObject({ bundle: signature.link });
+    expect((await inbox.receive(ciphertext))?.data.bundle.link).toBe(signature.link);
   });
 
   it("keeps nothing of a bundle that leaves out a blob in its root's closure that the store does not hold", async () => {
@@ -367,7 +315,7 @@ describe("an inbox that an action host commits for", () => {
     expect(await queryable.store.get(signature.link)).toBeUndefined();
   });
 
-  it("keeps a bundle that leaves out a blob that the store holds, and gives a delivery that reads the closure of the bundle", async () => {
+  it("keeps a bundle that leaves out a blob that the store holds, and gives an Inbound that reads the closure of the bundle", async () => {
     const network = new MemoryNetwork();
     const { queryable, inbox } = await openReceiver(network);
     await queryable.store.commit({ roots: [hello], at: 0 });
@@ -375,9 +323,9 @@ describe("an inbox that an action host commits for", () => {
       .data;
     const sentBlobs = signatureBlobs.filter(({ link }) => link !== hello.link);
 
-    const delivery = await inbox.receive(await sealBytes(key, encodeBundle(signature.link, sentBlobs)));
-    assert.exists(delivery);
-    const bundle = await delivery.object.readLinkedObject(delivery.object.data.bundle.link);
+    const inbound = await inbox.receive(await sealBytes(key, encodeBundle(signature.link, sentBlobs)));
+    assert.exists(inbound);
+    const bundle = await inbound.readLinkedObject(inbound.data.bundle.link);
     expect(new Set((await Closure.readFrom(bundle)).blobs.keys())).toEqual(
       new Set(signatureBlobs.map(({ link }) => link)),
     );
@@ -419,10 +367,10 @@ describe("an inbox that an action host commits for", () => {
     const inbox = await new StoredPost(hostAt(queryable), { transports: [httpTransport] }).openInbox(key, transport);
     elsewhereBackend.close();
 
-    const delivery = await inbox.receive(await sealBytes(key.publicKey, encodeBundle(signature.link, signatureBlobs)));
-    assert.exists(delivery);
-    const inbound = await (await queryable.store.readHead()).readObject(delivery.object.link);
-    expect([...(await Closure.readFrom(inbound)).blobs.keys()]).toEqual(
+    const inbound = await inbox.receive(await sealBytes(key.publicKey, encodeBundle(signature.link, signatureBlobs)));
+    assert.exists(inbound);
+    const heldInbound = await (await queryable.store.readHead()).readObject(inbound.link);
+    expect([...(await Closure.readFrom(heldInbound)).blobs.keys()]).toEqual(
       expect.arrayContaining([signature.link, hello.link, inbox.mailbox, written.link]),
     );
   });

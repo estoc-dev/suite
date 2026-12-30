@@ -1,4 +1,4 @@
-import { listedAction, Trigger, type TriggerHost } from "@estoc/app";
+import { delayRetryUnlessAborted, listedAction, runAtEachHead, Trigger, type TriggerHost } from "@estoc/app";
 import { heldMailboxKeys, type mailboxKeySchema, readMailboxKey, receive } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { type DataObject, type Link, objectNaming, readBlob } from "@estoc/object";
@@ -6,22 +6,6 @@ import { type DataObject, type Link, objectNaming, readBlob } from "@estoc/objec
 import { takeCiphertexts } from "./take-ciphertexts.ts";
 
 type Host = TriggerHost<typeof receive.requestSchema>;
-
-const RETRY_DELAY_MILLISECONDS = 1000;
-
-// why: a listener that is added once the signal has aborted is not called, so that is asked first.
-function delayUnlessAborted(signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    if (signal.aborted) return resolve();
-    const end = () => {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", end);
-      resolve();
-    };
-    const timer = setTimeout(end, RETRY_DELAY_MILLISECONDS);
-    signal.addEventListener("abort", end);
-  });
-}
 
 /**
  * - why: the Mailbox Key and the transport of the mailbox are read here, for the one mailbox, and are not handed
@@ -48,7 +32,7 @@ async function keepReceivingAt(
     } catch {
       // why: a failure is thrown no further, as it leaves what a channel that closed does: this to do again.
     }
-    await delayUnlessAborted(signal);
+    await delayRetryUnlessAborted(signal);
   }
 }
 
@@ -58,20 +42,12 @@ async function keepReceivingAt(
  */
 export const receiveArrivals = new Trigger(listedAction(receive), async (host, signal) => {
   const receivers = new Map<Link<unknown>, Promise<void>>();
-  while (!signal.aborted) {
-    try {
-      const reading = await host.reading();
-      const keys = await reading.bind(heldMailboxKeys).readRoots();
-      for (const { data } of keys) {
-        const { link } = data.key;
-        if (!receivers.has(link)) receivers.set(link, keepReceivingAt(link, host, signal));
-      }
-      await host.waitForHeadOtherThan(await reading.readName());
-      continue;
-    } catch {
-      // why: a failure is thrown no further, as the receivers that run are no part of it, and it is done again.
+  await runAtEachHead(host, signal, async (reading) => {
+    const keys = await reading.bind(heldMailboxKeys).readRoots();
+    for (const { data } of keys) {
+      const { link } = data.key;
+      if (!receivers.has(link)) receivers.set(link, keepReceivingAt(link, host, signal));
     }
-    await delayUnlessAborted(signal);
-  }
+  });
   await Promise.all(receivers.values());
 });

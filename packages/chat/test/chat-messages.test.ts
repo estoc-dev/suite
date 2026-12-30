@@ -1,11 +1,16 @@
-import { sendMessage } from "@estoc/correspondence";
 import { QueryableSnapshot } from "@estoc/query";
 import { assert, describe, expect, it } from "vitest";
-import { readHeldObject, receiveWhatWaits, recordCardOf, say } from "../../correspondence/test/correspondents.ts";
+import {
+  deliverDispatchesOf,
+  readHeldObject,
+  receiveWhatWaits,
+  recordCardOf,
+  say,
+} from "../../correspondence/test/correspondents.ts";
 import { messagesIn, receive } from "../../correspondence/test/fixtures.ts";
 import { readRows } from "../../query/test/read-rows.ts";
 import { chatMessages, writeTextMessage } from "../src/index.ts";
-import { chatMessagesIn, chatters, identifierOf, sayText, sendRequestOf, textRequestOf } from "./chatters.ts";
+import { chatMessagesIn, chatters, identifierOf, sayText, textRequestOf } from "./chatters.ts";
 
 async function aliceAndBob(correspondents = chatters()) {
   const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
@@ -15,7 +20,7 @@ async function aliceAndBob(correspondents = chatters()) {
 }
 
 describe("the chat messages of a store", () => {
-  it("list the texts of two that each recorded the card of the other by when each was written, those that the store sent as with an Outbound and those that came in as with none", async () => {
+  it("list the texts of two that each recorded the card of the other by when each was written, those whose Dispatch was delivered and those that came in as with no undelivered Dispatch", async () => {
     const { alice, bob, a, b } = await aliceAndBob();
     await sayText(alice, bob, "hi Bob");
     await receiveWhatWaits(bob);
@@ -25,28 +30,27 @@ describe("the chat messages of a store", () => {
     await receiveWhatWaits(bob);
 
     expect(await chatMessagesIn(alice)).toEqual([
-      [a, b, "hi Bob", true],
+      [a, b, "hi Bob", false],
       [b, a, "hi Alice", false],
-      [a, b, "lunch at noon?", true],
+      [a, b, "lunch at noon?", false],
     ]);
     expect(await chatMessagesIn(bob)).toEqual([
       [a, b, "hi Bob", false],
-      [b, a, "hi Alice", true],
+      [b, a, "hi Alice", false],
       [a, b, "lunch at noon?", false],
     ]);
   });
 
-  it("list a text that the store wrote as with no Outbound until the store sends it, and then with the message as the bundle that its Outbound names", async () => {
+  it("list a text that the store wrote with the message as the bundle that its undelivered Dispatch names, until that Dispatch is delivered", async () => {
     const { alice, bob, a, b } = await aliceAndBob();
     const { result } = await alice.host.perform(writeTextMessage, textRequestOf(alice, bob, "hi Bob"));
-    expect(await chatMessagesIn(alice)).toEqual([[a, b, "hi Bob", false]]);
-    await alice.host.perform(sendMessage.boundTo(alice.environment), await sendRequestOf(result));
-    expect(await chatMessagesIn(alice)).toEqual([[a, b, "hi Bob", true]]);
     const rows = await readRows(
       new QueryableSnapshot(alice.queryable, await alice.queryable.store.readHead()),
       chatMessages,
     );
-    expect(rows.map(({ data }) => data.outboundBundle?.link)).toEqual([result.data.message.link]);
+    expect(rows.map(({ data }) => data.undeliveredBundle?.link)).toEqual([result.data.message.link]);
+    await deliverDispatchesOf(alice);
+    expect(await chatMessagesIn(alice)).toEqual([[a, b, "hi Bob", false]]);
   });
 
   it("list a text of one whose card the store did not record", async () => {

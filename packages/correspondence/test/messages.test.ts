@@ -1,12 +1,13 @@
 import type { SignedIdentity } from "@estoc/identity";
-import { outboundSchema, send, UndeliveredMessage } from "@estoc/mailbox";
-import { type Blob, DataObject, encodeObject, LinkValue, type TaggedObject } from "@estoc/object";
+import { send, UndeliveredMessage, undeliveredDispatches } from "@estoc/mailbox";
+import { type Blob, encodeObject, type TaggedObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { messageSchema, messages } from "../src/index.ts";
 import {
   type Correspondent,
   Correspondents,
+  deliverDispatchesOf,
   receiveWhatWaits,
   recordCardOf,
   writeMessageFrom,
@@ -15,7 +16,7 @@ import {
 import {
   contactsIn,
   messagesIn,
-  messagesWithOutboundIn,
+  messagesWithUndeliveredIn,
   newQueryable,
   publish,
   queryableHolding,
@@ -111,7 +112,7 @@ describe("the messages of a store", () => {
   });
 });
 
-describe("the messages of a store, as to whether it records an Outbound of each", () => {
+describe("the messages of a store, as to whether a Dispatch of each is undelivered", () => {
   async function aliceWithContactBob(correspondents = new Correspondents()) {
     const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
     await recordCardOf(bob, alice);
@@ -123,69 +124,67 @@ describe("the messages of a store, as to whether it records an Outbound of each"
     return (await writeMessageFrom(from, to, body)).message;
   }
 
-  const sendRequestOf = (root: Blob, to: Correspondent) =>
-    encodeObject(send.requestSchema, { root, mailbox: to.mailbox });
+  const sendFrom = (from: Correspondent, root: Blob, to: Correspondent) =>
+    from.host.perform(send, encodeObject(send.requestSchema, { root, mailbox: to.mailbox }));
 
-  it("list a message that the store wrote as with none until the store sends it, and one that came in as with none", async () => {
+  it("list a message that the store wrote as with one until its Dispatch is delivered, and one that came in as with none", async () => {
     const { alice, bob } = await aliceWithContactBob();
     const message = await write(alice, bob);
-    expect(await messagesWithOutboundIn(alice.queryable)).toEqual([[message.link, undefined]]);
+    expect(await messagesWithUndeliveredIn(alice.queryable)).toEqual([[message.link, message.link]]);
 
-    await alice.host.perform(send.boundTo(alice.environment), sendRequestOf(message, bob));
-    expect(await messagesWithOutboundIn(alice.queryable)).toEqual([[message.link, message.link]]);
+    await deliverDispatchesOf(alice);
+    expect(await messagesWithUndeliveredIn(alice.queryable)).toEqual([[message.link, undefined]]);
     await receiveWhatWaits(bob);
-    expect(await messagesWithOutboundIn(bob.queryable)).toEqual([[message.link, undefined]]);
+    expect(await messagesWithUndeliveredIn(bob.queryable)).toEqual([[message.link, undefined]]);
   });
 
-  it("list a message that came in as with none when the Outbound that its sender recorded came in too", async () => {
+  it("list a message that came in as with none when the Dispatch that its sender recorded came in too", async () => {
     const { alice, bob } = await aliceWithContactBob();
     const message = await write(alice, bob);
-    const { result } = await alice.host.perform(send.boundTo(alice.environment), sendRequestOf(message, bob));
-    const outbound = await result.readLinkedBlob(result.data.outbound.link);
-    await alice.host.perform(send.boundTo(alice.environment), sendRequestOf(outbound, bob));
+    const [waiting] = await (await alice.host.reading()).bind(undeliveredDispatches).readRoots();
+    assert.exists(waiting);
+    const { dispatch } = waiting.data;
+    await sendFrom(alice, await waiting.readLinkedBlob(dispatch.link), bob);
+    await deliverDispatchesOf(alice);
     await receiveWhatWaits(bob);
 
-    expect(
-      new DataObject(await (await bob.queryable.store.readHead()).readObject(outbound.link), outboundSchema).data
-        .bundle,
-    ).toEqual(new LinkValue(message.link));
-    expect(await messagesWithOutboundIn(bob.queryable)).toEqual([[message.link, undefined]]);
-    expect(await messagesWithOutboundIn(alice.queryable)).toEqual([[message.link, message.link]]);
+    expect(await bob.queryable.store.get(dispatch.link)).toBeDefined();
+    expect(await messagesWithUndeliveredIn(bob.queryable)).toEqual([[message.link, undefined]]);
   });
 
-  it("list a message that came in as with one once the store sends it on, to whichever mailbox", async () => {
+  it("list a message that came in as with one once the store sends it on, to whichever mailbox, until that Dispatch is delivered", async () => {
     const { alice, bob, correspondents } = await aliceWithContactBob();
     const carol = await correspondents.join("Carol");
-    await recordCardOf(carol, bob);
     const message = await write(alice, bob);
-    await alice.host.perform(send.boundTo(alice.environment), sendRequestOf(message, bob));
+    await deliverDispatchesOf(alice);
     await receiveWhatWaits(bob);
 
-    await bob.host.perform(send.boundTo(bob.environment), sendRequestOf(message, carol));
+    await sendFrom(bob, message, carol);
+    expect(await messagesWithUndeliveredIn(bob.queryable)).toEqual([[message.link, message.link]]);
+    await deliverDispatchesOf(bob);
     await receiveWhatWaits(carol);
-    expect(await messagesWithOutboundIn(bob.queryable)).toEqual([[message.link, message.link]]);
-    expect(await messagesWithOutboundIn(carol.queryable)).toEqual([[message.link, undefined]]);
+    expect(await messagesWithUndeliveredIn(bob.queryable)).toEqual([[message.link, undefined]]);
+    expect(await messagesWithUndeliveredIn(carol.queryable)).toEqual([[message.link, undefined]]);
   });
 
-  it("list a message as with none after a send of it that the mailbox turned back", async () => {
+  it("list a message as with one after its mailbox turned its Dispatch back", async () => {
     const { alice, bob } = await aliceWithContactBob();
     const message = await write(alice, bob);
     bob.queue.turnBack("gone");
-    await expect(alice.host.perform(send.boundTo(alice.environment), sendRequestOf(message, bob))).rejects.toThrow(
-      UndeliveredMessage,
-    );
-    expect(await messagesWithOutboundIn(alice.queryable)).toEqual([[message.link, undefined]]);
+    await expect(deliverDispatchesOf(alice)).rejects.toThrow(UndeliveredMessage);
+    expect(await messagesWithUndeliveredIn(alice.queryable)).toEqual([[message.link, message.link]]);
   });
 
-  it("list once a message that the store sent twice, next to one that it wrote and did not send", async () => {
+  it("list once a message that two undelivered Dispatches name, next to one whose Dispatch was delivered", async () => {
     const { alice, bob } = await aliceWithContactBob();
-    const sent = await write(alice, bob, "hi Bob");
-    await alice.host.perform(send.boundTo(alice.environment), sendRequestOf(sent, bob));
-    await alice.host.perform(send.boundTo(alice.environment), sendRequestOf(sent, bob));
-    const unsent = await write(alice, bob, "lunch at noon?");
-    expect(await messagesWithOutboundIn(alice.queryable)).toEqual([
-      [sent.link, sent.link],
-      [unsent.link, undefined],
+    const delivered = await write(alice, bob, "hi Bob");
+    await deliverDispatchesOf(alice);
+    const waiting = await write(alice, bob, "lunch at noon?");
+    await sendFrom(alice, waiting, bob);
+    expect(await (await alice.host.reading()).bind(undeliveredDispatches).readRootCount()).toBe(2);
+    expect(await messagesWithUndeliveredIn(alice.queryable)).toEqual([
+      [delivered.link, undefined],
+      [waiting.link, waiting.link],
     ]);
   });
 });

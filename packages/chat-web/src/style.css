@@ -226,19 +226,7 @@ fieldset:disabled button {
   font-size: var(--text-label);
 }
 
-.message .quiet,
-.given-cards .quiet {
-  margin-top: var(--space-1);
-}
-
 .given-cards {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: var(--space-3);
-}
-
-.given-cards li {
   text-align: right;
 }
 

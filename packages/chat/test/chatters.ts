@@ -1,10 +1,9 @@
-import { sendMessage } from "@estoc/correspondence";
-import { type DataObject, encodeObject, type Link } from "@estoc/object";
+import { encodeObject, type Link } from "@estoc/object";
 import { ascending, FunctionTable, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
-import { type Correspondent, Correspondents } from "../../correspondence/test/correspondents.ts";
+import { type Correspondent, Correspondents, deliverDispatchesOf } from "../../correspondence/test/correspondents.ts";
 import { chatApp } from "../src/app.ts";
 import { chatMessages, writeTextMessage } from "../src/index.ts";
 
@@ -26,21 +25,18 @@ export const textRequestOf = (from: Correspondent, to: Correspondent, text: stri
     text,
   });
 
-export const sendRequestOf = async (written: DataObject<typeof writeTextMessage.resultSchema>) =>
-  encodeObject(sendMessage.requestSchema, { message: await written.readLinkedBlob(written.data.message.link) });
-
 export async function sayText(from: Correspondent, to: Correspondent, text: string): Promise<void> {
-  const { result } = await from.host.perform(writeTextMessage, textRequestOf(from, to, text));
-  await from.host.perform(sendMessage.boundTo(from.environment), await sendRequestOf(result));
+  await from.host.perform(writeTextMessage, textRequestOf(from, to, text));
+  await deliverDispatchesOf(from);
 }
 
-export type ListedChatMessage = [from: Link<unknown>, to: Link<unknown>, text: string, hasOutbound: boolean];
+export type ListedChatMessage = [from: Link<unknown>, to: Link<unknown>, text: string, isUndelivered: boolean];
 
 export async function chatMessagesIn({ queryable }: Correspondent): Promise<ListedChatMessage[]> {
   const listed: ListedChatMessage[] = [];
   for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
     chatMessages.orderedBy(ascending("at"), ascending("message")),
   ))
-    listed.push([data.from.link, data.to.link, data.text, data.outboundBundle !== undefined]);
+    listed.push([data.from.link, data.to.link, data.text, data.undeliveredBundle !== undefined]);
   return listed;
 }

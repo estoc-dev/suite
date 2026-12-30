@@ -1,8 +1,8 @@
 import { getEventListeners, once } from "node:events";
 import { connect, createServer } from "node:net";
-import { MailboxKey, mailboxSchema, Post } from "@estoc/mailbox";
+import { MailboxKey, mailboxSchema, readMailbox } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { Closure, DataObject, encodeObject } from "@estoc/object";
+import { Closure, DataObject, encodeObject, LinkValue } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { ActionHost } from "@estoc/task";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -136,16 +136,16 @@ describe("a mailbox that a carrier opened", () => {
     const note = encodeObject(schema("Note", { text: string() }), { text: "hello, Alice" });
     const snapshot = await queryable.store.readHead();
     const { root: mailbox } = await Closure.readFrom(await snapshot.readObject(inbox.mailbox));
-    const outbox = await new Post(options).outbox(new DataObject(mailbox, mailboxSchema));
-    await outbox.send(note, Date.now);
-    const receivedDeliveries: unknown[] = [];
+    const destination = await readMailbox(new DataObject(mailbox, mailboxSchema), options);
+    await destination.send(await Closure.readFrom(note));
+    const receivedInbounds: unknown[] = [];
     takeCiphertextsAt(url, {
       key,
-      take: async (ciphertext) => void receivedDeliveries.push(await inbox.receive(ciphertext)),
+      take: async (ciphertext) => void receivedInbounds.push((await inbox.receive(ciphertext))?.data),
     });
     await expect
-      .poll(() => receivedDeliveries)
-      .toMatchObject([{ direction: "inbound", bundle: note.link, mailbox: inbox.mailbox }]);
+      .poll(() => receivedInbounds)
+      .toMatchObject([{ bundle: new LinkValue(note.link), via: new LinkValue(inbox.mailbox) }]);
     expect(await queryable.store.get(note.link)).toMatchObject({ bytes: note.bytes });
     await expect.poll(() => waitingAt(run.mailboxes, url)).toEqual([]);
   });

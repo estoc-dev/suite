@@ -1,5 +1,5 @@
 import { type SignedIdentity, signatureSchema } from "@estoc/identity";
-import { MailboxKey, mailboxSchema, type Options } from "@estoc/mailbox";
+import { deliver, MailboxKey, mailboxSchema, type Options, undeliveredDispatches } from "@estoc/mailbox";
 import { DataObject, encodeObject, type Link, objectFitting, type TaggedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
@@ -7,7 +7,7 @@ import { ActionHost } from "@estoc/task";
 import { type Faults, MemoryNetwork, type Queue } from "../../mailbox/test/memory-network.ts";
 import { type StoredInbox, StoredPost } from "../../mailbox/test/stored-post.ts";
 import { receiveObject } from "../../task/test/hosts.ts";
-import { makeCard, recordCard, sendMessage, writeMessage } from "../src/index.ts";
+import { makeCard, recordCard, writeMessage } from "../src/index.ts";
 import { messagesIn, newQueryable, publish, recordSecretKey, secretKey } from "./fixtures.ts";
 
 export const noteSchema = schema("Note", { text: string() });
@@ -94,9 +94,18 @@ export async function writeMessageFrom(from: Correspondent, to: Correspondent, b
   return { message: await result.readLinkedBlob(result.data.message.link) };
 }
 
+/** why: one after another, as what delivers the Dispatches of a store does for each that waits. */
+export async function deliverDispatchesOf({ host, environment }: Correspondent): Promise<void> {
+  const waiting = await (await host.reading()).bind(undeliveredDispatches).readRoots();
+  for (const row of waiting) {
+    const request = { dispatch: await row.readLinkedBlob(row.data.dispatch.link) };
+    await host.perform(deliver.boundTo(environment), encodeObject(deliver.requestSchema, request));
+  }
+}
+
 export async function writeAndSend(from: Correspondent, to: Correspondent, body: TaggedObject) {
   const written = await writeMessageFrom(from, to, body);
-  await from.host.perform(sendMessage.boundTo(from.environment), encodeObject(sendMessage.requestSchema, written));
+  await deliverDispatchesOf(from);
   return written;
 }
 

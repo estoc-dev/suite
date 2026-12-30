@@ -1,7 +1,7 @@
 import { type App, listedAction, listOf, storeLists } from "@estoc/app";
 import { fetchMailboxOffer, openInbox, receiveArrivals } from "@estoc/carrier";
 import { createIdentity, generateKey, heldKeys } from "@estoc/keyring";
-import { heldMailboxKeys, type Options, recordedOutbounds, send } from "@estoc/mailbox";
+import { dispatchDelivery, heldMailboxKeys, type Options, recordedDispatches, send } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { identityVersions, peopleFunctions } from "@estoc/people";
 import { arrivals, ascending } from "@estoc/query";
@@ -12,8 +12,8 @@ const environment: Options = { transports: [httpTransport] };
 
 /**
  * must: serve this app only to pages that are trusted, as a page has any of these actions performed on any
- * request: `send` delivers a closure that the store holds or that the page gives, to a mailbox that the store
- * holds or that the page gives.
+ * request: a closure that the store holds or that the page gives to `send` is delivered to a mailbox that the
+ * store holds or that the page gives.
  */
 export const explorerApp: App = {
   lists: [
@@ -25,7 +25,7 @@ export const explorerApp: App = {
       ascending("signedIdentity"),
     ]),
     listOf(heldMailboxKeys, "Held Mailbox Keys", [ascending("key")]),
-    listOf(recordedOutbounds, "Recorded Outbounds", [ascending("at"), ascending("bundle"), ascending("mailbox")]),
+    listOf(recordedDispatches, "Recorded Dispatches", [ascending("at"), ascending("dispatch")]),
     listOf(arrivals, "Arrivals", [ascending("object")]),
     listOf(recordedIdentityVersions, "Recorded Identity Versions", [
       ascending("identifier"),
@@ -36,10 +36,10 @@ export const explorerApp: App = {
   actions: [
     listedAction(generateKey),
     listedAction(createIdentity),
-    listedAction(send.boundTo(environment)),
+    listedAction(send),
     listedAction(fetchMailboxOffer),
     listedAction(openInbox),
   ],
-  triggers: [receiveArrivals],
+  triggers: [receiveArrivals, dispatchDelivery(environment)],
   functions: peopleFunctions,
 };

@@ -203,21 +203,19 @@ async function cardsOfOneIdentity(pagesOrigin: string, names: readonly [earlier:
 }
 
 describe("the page of a chat that added two cards of one identity, each of a mailbox of its own", () => {
-  it("lists the identity once by the name on the later card, sends a text to the mailbox of the later card each time it is asked to, before and after it is loaded again, and shows the text once", async () => {
+  it("lists the identity once by the name on the later card, has a text delivered to the mailbox of the later card, again while that mailbox is not reached, before and after it is loaded again, and shows the text once", async () => {
     const origin = await servePages();
     const [home, work] = await cardsOfOneIdentity(origin, ["Bob at home", "Bob at work"]);
     const alice = await openPage(origin);
     await start(alice, "Alice");
     const posts: string[] = [];
-    let postsToTurnBack = 0;
+    let isTurningPostsBack = false;
     await alice.context().route(`${carrierOrigin}/**`, (route) => {
       const request = route.request();
       if (request.method() !== "POST" || ![home.mailboxAddress, work.mailboxAddress].includes(request.url()))
         return route.continue();
       posts.push(request.url());
-      if (postsToTurnBack === 0) return route.continue();
-      postsToTurnBack -= 1;
-      return route.abort("connectionrefused");
+      return isTurningPostsBack ? route.abort("connectionrefused") : route.continue();
     });
     await addContactAt(home.link, alice);
     await expect.poll(() => contactNamesIn(alice)).toEqual(["Bob at home"]);
@@ -225,27 +223,25 @@ describe("the page of a chat that added two cards of one identity, each of a mai
     await addContactAt(work.link, alice);
     await expect.poll(() => contactNamesIn(alice)).toEqual(["Bob at work"]);
     await expect.poll(() => posts).toEqual([home.mailboxAddress, work.mailboxAddress]);
-    const sendOfTextAt = async () => ({
-      postCount: posts.length,
-      alertCount: await alice.locator(".message [role=alert]").count(),
-      noteCount: await alice.locator(".message .note").count(),
-      sendsOffered: await alice.locator(".message button").allTextContents(),
-    });
+    const sendNotesOfText = () => alice.locator(".message", { hasText: "hi Bob" }).locator(".note").allTextContents();
 
-    postsToTurnBack = 2;
+    isTurningPostsBack = true;
     await say(alice, "hi Bob");
-    const turnedBack = { alertCount: 1, noteCount: 0, sendsOffered: ["Send it"] };
-    const sendOfText = alice.locator(".message", { hasText: "hi Bob" }).getByRole("button", { name: "Send it" });
-    await expect.poll(sendOfTextAt).toEqual({ postCount: 3, ...turnedBack });
-    await sendOfText.click();
-    await expect.poll(sendOfTextAt).toEqual({ postCount: 4, ...turnedBack });
+    await expect.poll(() => posts.length).toBeGreaterThanOrEqual(4);
+    expect(await sendNotesOfText()).toEqual(["Sending."]);
 
     await alice.reload();
     await alice.getByRole("navigation", { name: "Contacts" }).getByText("Bob at work").click();
-    await sendOfText.click();
-    await expect.poll(sendOfTextAt).toEqual({ postCount: 5, alertCount: 0, noteCount: 0, sendsOffered: [] });
-    expect(posts.slice(2)).toEqual([work.mailboxAddress, work.mailboxAddress, work.mailboxAddress]);
-    expect(await messagesOf(alice)).toEqual([["mine", "hi Bob"]]);
+    await expect.poll(sendNotesOfText).toEqual(["Sending."]);
+    const turnedBackPostCount = posts.length;
+    isTurningPostsBack = false;
+    await expect
+      .poll(async () => [await messagesOf(alice), await sendNotesOfText()])
+      .toEqual([[["mine", "hi Bob"]], []]);
+    expect(posts.length).toBeGreaterThan(turnedBackPostCount);
+    expect(new Set(posts.slice(2))).toEqual(new Set([work.mailboxAddress]));
+    expect(await alice.locator(".message button").count()).toBe(0);
+    expect(await alice.locator("[role=alert]").count()).toBe(0);
   });
 });
 

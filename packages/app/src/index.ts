@@ -7,5 +7,5 @@ export type { LinkPage, Page, PagedSnapshot } from "./paged-snapshot.ts";
 export { receiveBundleFile } from "./receive-bundle-file.ts";
 export { Runtime } from "./runtime.ts";
 export { heldLinkSchema, storeLists } from "./store-lists.ts";
-export { Trigger, type TriggerHost } from "./trigger.ts";
+export { delayRetryUnlessAborted, runAtEachHead, Trigger, type TriggerHost } from "./trigger.ts";
 export { callsChannel } from "./worker-channels.ts";

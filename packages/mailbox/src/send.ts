@@ -1,19 +1,23 @@
 import { DataObject } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
-import { unboundActionOver } from "@estoc/task";
-import type { Options } from "./mailbox.ts";
-import { Post } from "./post.ts";
-import { mailboxSchema } from "./schema.ts";
+import { actionOver } from "@estoc/task";
+import { encodeDispatch } from "./dispatch.ts";
+import { type dispatchSchema, mailboxSchema } from "./schema.ts";
 
-export const send = unboundActionOver(
+/**
+ * why: the bundle is not sent here. The action records that it is to be sent, and `deliver` sends it, so the
+ * store says that the bundle is on its way from when it was asked for, whatever becomes of what asked.
+ */
+export const send = actionOver(
   schema("Send", { root: link(), mailbox: link<DataObject<typeof mailboxSchema>>() }),
-  schema("Sent Bundle", { outbound: link<DataObject>() }),
-  async (request, _, clock, environment: Options) => {
+  schema("Dispatched Bundle", { dispatch: link<DataObject<typeof dispatchSchema>>() }),
+  async (request, _, clock) => {
     const { root, mailbox } = request.data;
-    const outbox = await new Post(environment).outbox(
+    const dispatch = await encodeDispatch(
+      await request.readLinkedObject(root.link),
       new DataObject(await request.readLinkedObject(mailbox.link), mailboxSchema),
+      clock(),
     );
-    const outbound = await outbox.send(await request.readLinkedObject(root.link), clock);
-    return { result: { outbound: outbound.object }, roots: [outbound.object] };
+    return { result: { dispatch }, roots: [dispatch] };
   },
 ).taking("mailbox", mailboxSchema);

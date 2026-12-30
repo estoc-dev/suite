@@ -11,7 +11,7 @@ const chatMessageSchema = schema("Chat Message", {
   to: link(),
   at: unixMilliseconds(),
   text: string(),
-  outboundBundle: optional(link()),
+  undeliveredBundle: optional(link()),
 });
 
 export type ChatMessageData = DataOf<typeof chatMessageSchema>;
@@ -32,6 +32,6 @@ export const chatMessages: RowQuery<typeof chatMessageSchema> = messagesOfTexts.
     taking.fieldAt("to", "left", "to"),
     taking.fieldAt("at", "left", "at"),
     taking.fieldAt("text", "right", "text"),
-    taking.fieldAt("outboundBundle", "left", "outboundBundle"),
+    taking.fieldAt("undeliveredBundle", "left", "undeliveredBundle"),
   ],
 );

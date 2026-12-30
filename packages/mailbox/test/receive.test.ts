@@ -45,13 +45,12 @@ async function openReceiver(network = new MemoryNetwork()) {
     mailboxKey: new DataObject(await (await queryable.store.readHead()).readObject(inbox.key), mailboxKeySchema),
     sendToIt,
     sealToIt: (bundle: Uint8Array) => sealBytes(mailbox.data.key, bundle),
-    latestTime: () => latestTime,
   };
 }
 
 describe("Receive", () => {
   it("keeps the bundle that the ciphertext opens to with the Mailbox Key, and gives the Inbound of it at the time that the clock gives", async () => {
-    const { queryable, host, inbox, mailboxKey, sendToIt, latestTime } = await openReceiver();
+    const { queryable, host, inbox, mailboxKey, sendToIt } = await openReceiver();
     const ciphertext = await sendToIt();
 
     const { result } = await host.perform(receive, encodeObject(receive.requestSchema, { mailboxKey, ciphertext }));
@@ -60,7 +59,7 @@ describe("Receive", () => {
       new DataObject(await (await queryable.store.readHead()).readObject(result.data.inbound.link), inboundSchema).data,
     ).toEqual({
       bundle: new LinkValue(signature.link),
-      at: latestTime(),
+      at: 1003,
       via: new LinkValue(inbox.mailbox),
     });
     expect(await queryable.store.get(hello.link)).toMatchObject({ bytes: hello.bytes });

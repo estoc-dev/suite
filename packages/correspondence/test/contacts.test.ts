@@ -1,8 +1,10 @@
 import type { Signature, signatureSchema } from "@estoc/identity";
+import { MailboxKey, send } from "@estoc/mailbox";
 import { DataObject, encodeObject, type TaggedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
+import { MemoryNetwork } from "../../mailbox/test/memory-network.ts";
 import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-anywhere.ts";
 import { cardSchema, contacts, makeCard, recordCard } from "../src/index.ts";
 import { readHeldObject } from "./correspondents.ts";
@@ -167,6 +169,20 @@ describe("the contacts of a store", () => {
       const [queryable, card, laterAlice] = [newQueryable(), await signedBy(homeCard, laptop), await withoutLaptop];
       await receive(laterAlice, queryable, 1_000);
       await record(card.object, queryable, 2_000);
+      expect(await contactsIn(queryable)).toEqual([]);
+    });
+
+    it("list no card recorded after that identity version came with what the store sent, nor once the version is received after the card", async () => {
+      const [queryable, card, laterAlice] = [newQueryable(), await signedBy(homeCard, laptop), await withoutLaptop];
+      const network = new MemoryNetwork();
+      const mailbox = network.queue().mailbox((await MailboxKey.generate()).publicKey);
+      await hostOver(queryable, 1_000).perform(
+        send.boundTo({ transports: [network.transport] }),
+        encodeObject(send.requestSchema, { root: laterAlice.object, mailbox }),
+      );
+      await record(card.object, queryable, 2_000);
+      expect(await contactsIn(queryable)).toEqual([]);
+      await receive(laterAlice, queryable, 3_000);
       expect(await contactsIn(queryable)).toEqual([]);
     });
 

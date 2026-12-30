@@ -310,8 +310,8 @@ describe("an inbox", () => {
       deliveries.push(delivery);
     }
     expect(deliveries).toMatchObject([
-      { direction: "inbound", bundle: signature.link, mailbox: inbox.mailbox, at: 1001 },
       { direction: "inbound", bundle: signature.link, mailbox: inbox.mailbox, at: 1002 },
+      { direction: "inbound", bundle: signature.link, mailbox: inbox.mailbox, at: 1004 },
     ]);
     expect(await recordedIn(queryable)).toEqual(
       [inbox.key, inbox.mailbox, ...deliveries.map(({ link }) => link)].sort(),
@@ -332,7 +332,7 @@ describe("an inbox", () => {
       new DataObject(await (await queryable.store.readHead()).readObject(delivery.link), inboundSchema).data,
     ).toEqual({
       bundle: new LinkValue(signature.link),
-      at: 1001,
+      at: 1002,
       via: new LinkValue(inbox.mailbox),
     });
   });

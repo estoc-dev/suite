@@ -7,7 +7,7 @@ import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
 import { earliestArrivals, Tasks, writtenObjectSchema } from "@estoc/task";
-import { assert, describe, expect, it } from "vitest";
+import { assert, describe, expect, it, vi } from "vitest";
 import { readRootLinks } from "../../query/test/links-read.ts";
 import { readRows } from "../../query/test/read-rows.ts";
 import { actorFor, CreateIdentityTask, createIdentity } from "../src/index.ts";
@@ -17,8 +17,12 @@ const { secretKeys, signedIdentities } = identityKit;
 const note = encodeObject(schema("Note", { text: string() }), { text: "hello" });
 const NOW = 1_700_000_000_000;
 
-const newQueryable = (backend = new BlobsBackend(nodeMemoryDatabase())) =>
-  new TableQueryable(new Store(backend), nodeMemoryDatabase(), new FunctionTable(peopleFunctions));
+const newQueryable = () =>
+  new TableQueryable(
+    new Store(new BlobsBackend(nodeMemoryDatabase())),
+    nodeMemoryDatabase(),
+    new FunctionTable(peopleFunctions),
+  );
 const tasksOver = (queryable: Queryable) => new Tasks(queryable, () => NOW);
 
 describe("Create Identity", () => {
@@ -73,20 +77,13 @@ describe("Create Identity", () => {
   });
 
   it("commits the Secret Key of its root and a Written Object of the Signed Identity in one batch, and nothing else", async () => {
-    let putCount = 0;
-    const queryable = newQueryable(
-      new (class extends BlobsBackend {
-        override put(...given: Parameters<BlobsBackend["put"]>): Promise<void> {
-          putCount += 1;
-          return super.put(...given);
-        }
-      })(nodeMemoryDatabase()),
-    );
+    const queryable = newQueryable();
+    const commit = vi.spyOn(queryable.store, "commit");
     const { result, commits } = await createIdentity.perform(
       tasksOver(queryable),
       encodeObject(createIdentity.requestSchema, { scheme: ed25519.name }),
     );
-    expect(putCount).toBe(1);
+    expect(commit).toHaveBeenCalledTimes(1);
     const { link, identity } = await signedIdentities.read(
       await (await queryable.store.readHead()).readObject(result.data.signedIdentity.link),
     );

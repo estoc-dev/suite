@@ -594,8 +594,8 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       [{ roots: [last] }, rootsUpToLast],
     ];
 
-    async function readsOfRoots(queryable: Queryable, store: SqliteStore, rootsHeld: readonly TaggedObject[]) {
-      const snapshot = await store.snapshotNamed(computeCollectionName(linksOf(rootsHeld)));
+    async function readsOfRoots(queryable: Queryable, rootsHeld: readonly TaggedObject[]) {
+      const snapshot = await queryable.store.snapshotNamed(computeCollectionName(linksOf(rootsHeld)));
       assert.exists(snapshot);
       return queryable.readsOf(snapshot);
     }
@@ -603,8 +603,8 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     const memberLinksOf = async (reads: InputReads, members: Query) =>
       (await readRows(reads, members.linkRows())).map(({ data }) => data.link.link).toSorted();
 
-    async function expectRootsRead(queryable: Queryable, store: SqliteStore, rootsHeld: readonly TaggedObject[]) {
-      const reads = await readsOfRoots(queryable, store, rootsHeld);
+    async function expectRootsRead(queryable: Queryable, rootsHeld: readonly TaggedObject[]) {
+      const reads = await readsOfRoots(queryable, rootsHeld);
       const [rootLinks, heldLinks] = [sortedLinksOf(rootsHeld), await sortedLinksOfClosures(rootsHeld)];
       const rootsRead = await reads.bind(roots).readRoots();
 
@@ -631,16 +631,16 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       const queryable = queryableOn(store);
       for (const [batch, rootsHeld] of batchesAndRootsHeldAfter) {
         await store.commit(batch);
-        await expectRootsRead(queryable, store, rootsHeld);
+        await expectRootsRead(queryable, rootsHeld);
       }
 
-      await expectRootsRead(queryable, store, rootsUpToOuter);
+      await expectRootsRead(queryable, rootsUpToOuter);
     });
 
     it("are the same where the snapshots are first read once all the roots are added, the latest ahead of the others", async () => {
-      const { store, queryable } = await storeOfBatches();
+      const { queryable } = await storeOfBatches();
       for (const rootsHeld of [rootsUpToLast, rootsUpToOuter, rootsUpToInner])
-        await expectRootsRead(queryable, store, rootsHeld);
+        await expectRootsRead(queryable, rootsHeld);
     });
 
     it("are joined to at a link once a batch makes the object there a root, though its closure was joined to before", async () => {
@@ -664,10 +664,10 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     });
 
     it("give the blobs held as their closures put together, and a joined row for each of them that a blob is in the closure of", async () => {
-      const { store, queryable } = await storeOfBatches();
+      const { queryable } = await storeOfBatches();
       const atClosures = roots.linkRows().rowsJoinedAtClosureOf("link");
       for (const rootsHeld of [rootsUpToOuter, rootsUpToInner, rootsUpToLast]) {
-        const reads = await readsOfRoots(queryable, store, rootsHeld);
+        const reads = await readsOfRoots(queryable, rootsHeld);
         let pairCount = 0;
         for (const root of rootsHeld) pairCount += (await sortedLinksOfClosures([root])).length;
 
@@ -758,9 +758,9 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       const late = rootPointers.rowsWithin("at", 2, 4);
 
       it("gives what it would of a store that held those roots alone, of each snapshot, while the same query gives of all the roots what it did", async () => {
-        const { store, queryable } = await storeOfBatches();
+        const { queryable } = await storeOfBatches();
         for (const rootsHeld of [rootsUpToInner, rootsUpToLast]) {
-          const reads = await readsOfRoots(queryable, store, rootsHeld);
+          const reads = await readsOfRoots(queryable, rootsHeld);
           const readsOfLate = queryable.readsOf(reads.bind(late));
           const rootsKept = rootsHeld.filter((root) => root !== outer);
           expect(await memberLinksOf(readsOfLate, roots)).toEqual(sortedLinksOf(rootsKept));

@@ -155,11 +155,6 @@ async function chat(faults: Faults = {}) {
   };
 }
 
-/** why: sorted, as the order of the links is unlike the order that the statements were recorded in. */
-async function readSortedRootLinks({ store }: Queryable): Promise<Link<unknown>[]> {
-  return Array.from(await (await store.readHead()).readRoots(), ({ link }) => link).toSorted();
-}
-
 describe("a conversation", () => {
   it("reads at each side in the order things happened there, from the records of what came in and went out", async () => {
     const { alice, bob } = await chat();
@@ -232,20 +227,20 @@ describe("a conversation", () => {
     expect(await alice.show(earlier)).toEqual([["inbound", "hi Alice"]]);
   });
 
-  it("reads the same when the statements are recorded in another order and more than once", async () => {
+  it("reads the same when the statements are recorded in an order and in its reverse, each more than once", async () => {
     const { alice, bob } = await chat({ deliversTwice: true, isLatestFirst: true });
     await alice.say("hi Bob");
     await bob.receiveWhatWaits();
     await bob.say("hi Alice");
     await alice.receiveWhatWaits();
 
-    const copy = newQueryable();
-    const original = await alice.reading();
-    const rootLinks = await readSortedRootLinks(alice.queryable);
-    for (const link of [...rootLinks, ...rootLinks]) {
-      await copy.store.commit({ roots: [(await Closure.readFrom(await original.readObject(link))).root] });
+    const recorded = Array.from(await (await alice.queryable.store.readHead()).readRoots());
+    for (const rootsInOrder of [recorded, recorded.toReversed()]) {
+      const copy = newQueryable();
+      for (const root of [...rootsInOrder, ...rootsInOrder])
+        await copy.store.commit({ roots: [(await Closure.readFrom(root)).root] });
+      const copied = await new Tasks(copy, () => 0).reading();
+      expect(await alice.conversation(copied)).toEqual(await alice.conversation(await alice.reading()));
     }
-    const copied = await new Tasks(copy, () => 0).reading();
-    expect(await alice.conversation(copied)).toEqual(await alice.conversation(await alice.reading()));
   });
 });

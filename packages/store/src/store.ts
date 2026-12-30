@@ -27,8 +27,13 @@ export interface Store extends Continuation<Snapshot> {
   snapshotNamed(name: Link<unknown>): Promise<Snapshot | undefined>;
 }
 
+export interface SqliteSnapshot extends Snapshot {
+  readonly revision: number;
+}
+
 /** why: apart from `Store`, so that what only reads and writes blobs is handed no connection to run statements on. */
 export interface SqliteStore extends Store {
+  snapshotNamed(name: Link<unknown>): Promise<SqliteSnapshot | undefined>;
   readonly connection: SqliteConnection;
   /**
    * must: give a statement that selects each `revision` and the `name` of the collection that the store is at it,
@@ -52,24 +57,24 @@ export interface SqliteStore extends Store {
  * and none is deleted, so the blobs held at a revision stay the same whatever is written after, and hold the
  * closure of each object among them.
  */
-class StoreSnapshot implements Snapshot {
+class StoreSnapshot implements SqliteSnapshot {
   readonly scope = new Scope((link) => this.get(link));
+  readonly revision: number;
   readonly #store: Store;
-  readonly #revision: number;
   readonly #backend: BlobsBackend;
 
   constructor(store: Store, revision: number, backend: BlobsBackend) {
     this.#store = store;
-    this.#revision = revision;
+    this.revision = revision;
     this.#backend = backend;
   }
 
   readName(): Promise<Link<unknown>> {
-    return this.#backend.readNameAtRevision(this.#revision);
+    return this.#backend.readNameAtRevision(this.revision);
   }
 
   async get(link: Link<unknown>): Promise<Blob | undefined> {
-    const blob = (await this.#backend.hasAtRevision(this.#revision, link)) ? await this.#store.get(link) : undefined;
+    const blob = (await this.#backend.hasAtRevision(this.revision, link)) ? await this.#store.get(link) : undefined;
     return blob instanceof DecodedObject ? new TaggedObject(blob, this.scope) : blob;
   }
 
@@ -82,7 +87,7 @@ class StoreSnapshot implements Snapshot {
   }
 
   async readRoots(): Promise<Collection<TaggedObject>> {
-    const links = await this.#backend.readRootsAtRevision(this.#revision);
+    const links = await this.#backend.readRootsAtRevision(this.revision);
     return new Collection(await Array.fromAsync(links, (link) => this.readObject(link)));
   }
 
@@ -155,12 +160,12 @@ export class StoreOf implements SqliteStore {
     }
   }
 
-  async snapshotNamed(name: Link<unknown>): Promise<Snapshot | undefined> {
+  async snapshotNamed(name: Link<unknown>): Promise<SqliteSnapshot | undefined> {
     const revision = await this.#backend.readRevisionNamed(name);
     return revision === undefined ? undefined : this.#snapshotHeldAt(revision);
   }
 
-  #snapshotHeldAt(revision: number): Snapshot {
+  #snapshotHeldAt(revision: number): SqliteSnapshot {
     return new StoreSnapshot(this, revision, this.#backend);
   }
 }

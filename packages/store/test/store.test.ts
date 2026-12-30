@@ -319,6 +319,17 @@ describe("a store asked for a head other than the one named", () => {
       expect(await (await store.readHeadOtherThan(name, unabortedSignal())).readName()).toBe(nameOf(first, second));
   });
 
+  it("gives its head at once for the name of a collection of a root more, and that collection once the root is committed", async () => {
+    const store = newStore();
+    await store.commit({ roots: [first] });
+    const head = await store.readHeadOtherThan(nameOf(first, second), unabortedSignal());
+    expect(await head.readName()).toBe(nameOf(first));
+
+    const next = store.readHeadOtherThan(await head.readName(), unabortedSignal());
+    await store.commit({ roots: [second] });
+    expect(await (await next).readName()).toBe(nameOf(first, second));
+  });
+
   it("gives its head for the name of that head once a batch adds a root, and not as one that adds none is committed", async () => {
     const store = newStore();
     await store.commit({ roots: [first] });

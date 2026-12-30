@@ -33,7 +33,7 @@ const blobsWith = (...blobs: readonly Blob[]) => [
   schemaRoot,
 ];
 
-const snapshotOf = async (queryable: Queryable) => new QueryableSnapshot(queryable, await queryable.store.snapshot());
+const snapshotOf = async (queryable: Queryable) => new QueryableSnapshot(queryable, await queryable.store.readHead());
 
 async function timesIn(snapshot: QueryableSnapshot, link: Link<unknown>): Promise<number[]> {
   const times: number[] = [];
@@ -165,19 +165,19 @@ describe("when something came to a user's devices, by the statements of a store"
     expect(await timesIn(await snapshot(), ada.link)).toEqual([]);
   });
 
-  it("is read of a snapshot while the store fails to give its revision", async () => {
-    let isRevisionGiven = true;
-    const backend = new (class extends BlobsBackend {
-      override async revision() {
-        if (!isRevisionGiven) throw new Error("the revision is gone");
-        return super.revision();
+  it("is read of a snapshot while the store fails to give its head", async () => {
+    let isHeadGiven = true;
+    const store = new (class extends Store {
+      override async readHead() {
+        if (!isHeadGiven) throw new Error("the head is gone");
+        return super.readHead();
       }
-    })(memoryDatabase());
-    const queryable = new TableQueryable(new Store(backend), memoryDatabase());
+    })(new BlobsBackend(memoryDatabase()));
+    const queryable = new TableQueryable(store, memoryDatabase());
     const ada = card("Ada");
     await queryable.store.commit({ roots: writtenObjectsOf([ada], 7) });
     const snapshotBefore = await snapshotOf(queryable);
-    isRevisionGiven = false;
+    isHeadGiven = false;
 
     expect(await timesIn(snapshotBefore, ada.link)).toEqual([7]);
   });

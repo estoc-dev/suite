@@ -1,16 +1,10 @@
-import { type Closed, Collection, readClosedCollection } from "@estoc/collection";
+import { type Closed, Collection, type Continuation, readClosedCollection } from "@estoc/collection";
 import { type Blob, DecodedObject, type Link, readBlob, readObject, Scope, TaggedObject } from "@estoc/object";
 import { type Batch, readUnheldBlobs } from "./batch.ts";
 import type { BlobsBackend } from "./blobs-backend.ts";
 import type { Sql, SqliteConnection } from "./sqlite.ts";
 
-/**
- * why: a revision and not the links, since an object is put with the blobs it links to or after them, and none
- * is deleted, so the blobs held at a revision stay the same whatever is written after, and hold the closure of
- * each object among them.
- */
 export interface Snapshot extends Closed<Collection<TaggedObject>> {
-  readonly revision: number;
   readBlob(link: Link<unknown>): Promise<Blob>;
   readObject(link: Link<unknown>): Promise<TaggedObject>;
 }
@@ -27,12 +21,9 @@ export interface Snapshot extends Closed<Collection<TaggedObject>> {
  *   missing will both write it, so write what has to come out as one so that every device writes the
  *   same object, with the same link.
  */
-export interface Store {
+export interface Store extends Continuation<Snapshot> {
   get(link: Link<unknown>): Promise<Blob | undefined>;
-  commit(batch: Batch): Promise<number>;
-  snapshot(): Promise<Snapshot>;
-  readHeadOtherThan(name: Link<unknown>, signal: AbortSignal): Promise<Snapshot>;
-  snapshotAt(revision: number): Promise<Snapshot>;
+  commit(batch: Batch): Promise<void>;
   snapshotNamed(name: Link<unknown>): Promise<Snapshot | undefined>;
 }
 
@@ -56,24 +47,29 @@ export interface SqliteStore extends Store {
   rootsAtRevision(revision: number): Sql;
 }
 
+/**
+ * why: held by a revision and not by the links, since an object is put with the blobs it links to or after them,
+ * and none is deleted, so the blobs held at a revision stay the same whatever is written after, and hold the
+ * closure of each object among them.
+ */
 class StoreSnapshot implements Snapshot {
-  readonly revision: number;
   readonly scope = new Scope((link) => this.get(link));
   readonly #store: Store;
+  readonly #revision: number;
   readonly #backend: BlobsBackend;
 
   constructor(store: Store, revision: number, backend: BlobsBackend) {
     this.#store = store;
-    this.revision = revision;
+    this.#revision = revision;
     this.#backend = backend;
   }
 
   readName(): Promise<Link<unknown>> {
-    return this.#backend.readNameAtRevision(this.revision);
+    return this.#backend.readNameAtRevision(this.#revision);
   }
 
   async get(link: Link<unknown>): Promise<Blob | undefined> {
-    const blob = (await this.#backend.hasAtRevision(this.revision, link)) ? await this.#store.get(link) : undefined;
+    const blob = (await this.#backend.hasAtRevision(this.#revision, link)) ? await this.#store.get(link) : undefined;
     return blob instanceof DecodedObject ? new TaggedObject(blob, this.scope) : blob;
   }
 
@@ -86,7 +82,7 @@ class StoreSnapshot implements Snapshot {
   }
 
   async readRoots(): Promise<Collection<TaggedObject>> {
-    const links = await this.#backend.readRootsAtRevision(this.revision);
+    const links = await this.#backend.readRootsAtRevision(this.#revision);
     return new Collection(await Array.fromAsync(links, (link) => this.readObject(link)));
   }
 
@@ -123,10 +119,10 @@ export class StoreOf implements SqliteStore {
     return this.#scope.get(link);
   }
 
-  async commit(batch: Batch): Promise<number> {
+  async commit(batch: Batch): Promise<void> {
     const roots = Array.from(batch.roots);
     const unheldBlobs = await readUnheldBlobs(roots, (link) => this.#backend.has(link));
-    return this.#backend.put(
+    await this.#backend.put(
       roots.map(({ link }) => link),
       unheldBlobs,
     );
@@ -140,7 +136,7 @@ export class StoreOf implements SqliteStore {
     return this.#backend.rootsAtRevision(revision);
   }
 
-  async snapshot(): Promise<Snapshot> {
+  async readHead(): Promise<Snapshot> {
     return this.#snapshotHeldAt(await this.#backend.revision());
   }
 
@@ -149,7 +145,7 @@ export class StoreOf implements SqliteStore {
       // why: taken before the head is read, so a put between that read and the wait ends the wait. Each put ends
       // it and the name is read again, since a put that adds no root leaves the name.
       const { nextPut } = this.#backend;
-      const head = await this.snapshot();
+      const head = await this.readHead();
       const headName = await head.readName();
       // why: asked once the head is read and in the step that gives it or starts to listen, so a head read since
       // the signal aborted is not given, and no listener is added to a signal that will not call it.
@@ -157,15 +153,6 @@ export class StoreOf implements SqliteStore {
       if (headName !== name) return head;
       await waitForPutOrAbort(nextPut, signal);
     }
-  }
-
-  async snapshotAt(revision: number): Promise<Snapshot> {
-    if (!Number.isInteger(revision) || revision < 0)
-      throw new Error(`a snapshot is at a revision, which ${revision} is not`);
-    const latestRevision = await this.#backend.revision();
-    if (revision > latestRevision)
-      throw new Error(`the store is at revision ${latestRevision}, and has no revision ${revision}`);
-    return this.#snapshotHeldAt(revision);
   }
 
   async snapshotNamed(name: Link<unknown>): Promise<Snapshot | undefined> {

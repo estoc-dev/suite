@@ -24,7 +24,7 @@ async function storeGiven(...given: readonly TaggedObject[]): Promise<SqliteStor
 }
 
 const readsOf = async (store: SqliteStore): Promise<InputReads> =>
-  new MemoryQueryable(store).readsOf(await store.snapshot());
+  new MemoryQueryable(store).readsOf(await store.readHead());
 
 describe("the roots of a snapshot, read as the input of a query", () => {
   it.for([

@@ -124,7 +124,7 @@ describe("a store with nothing made to query it", () => {
     const note = encodeObject(anything, { text: "hello" });
     await store.commit({ roots: [note] });
     expect(await store.get(note.link)).toMatchObject({ bytes: note.bytes });
-    expect([...(await Closure.readFrom(await (await store.snapshot()).readObject(note.link))).blobs.keys()]).toContain(
+    expect([...(await Closure.readFrom(await (await store.readHead()).readObject(note.link))).blobs.keys()]).toContain(
       anything.link,
     );
     backend.close();

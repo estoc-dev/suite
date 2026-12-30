@@ -31,6 +31,6 @@ export const memoryQueryable = (): Queryable =>
   );
 
 export async function dataIn<F extends SchemaObject>(queryable: Queryable, rows: RowQuery<F>): Promise<DataOf<F>[]> {
-  const snapshot = new QueryableSnapshot(queryable, await queryable.store.snapshot());
+  const snapshot = new QueryableSnapshot(queryable, await queryable.store.readHead());
   return (await readRows(snapshot, rows)).map(({ data }) => data);
 }

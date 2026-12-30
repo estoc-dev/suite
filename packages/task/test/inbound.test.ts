@@ -172,7 +172,7 @@ describe("ReceiveBundleTask", () => {
       ]),
     );
     await queryable.store.commit(batch ?? { roots: [] });
-    const snapshot = await queryable.store.snapshot();
+    const snapshot = await queryable.store.readHead();
     expect([...(await Closure.readFrom(await snapshot.readObject(output.link))).blobs.keys()].sort()).toEqual(links);
   });
 });
@@ -188,7 +188,7 @@ describe("what ReceiveBundleTask records", () => {
     const bundle = bundleOf(object({ text: "hello" }));
     await receive(bundle, 1000);
     await receive(bundle, 1001);
-    const rows = await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(
+    const rows = await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
       cameIn.rowsWhere("bundle", bundle.root.link).orderedBy(ascending("at")),
     );
     expect(rows.map(({ data }) => data.at)).toEqual([1000, 1001]);
@@ -200,7 +200,7 @@ describe("what ReceiveBundleTask records", () => {
     const sentInbound = encodeObject(inboundSchema, { bundle: note, at: 0 });
     await receive(bundleOf(sentInbound, [note, anything, schemaRoot, inboundSchema, schemaRoot]), 1000);
     expect(await queryable.store.get(sentInbound.link)).toMatchObject({ bytes: sentInbound.bytes });
-    const rows = await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(
+    const rows = await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
       cameIn.orderedBy(ascending("bundle"), ascending("at")),
     );
     expect(rows.map(({ data }) => data)).toEqual([{ bundle: new LinkValue(sentInbound.link), at: 1000 }]);

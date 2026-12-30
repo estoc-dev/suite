@@ -17,12 +17,8 @@ const { secretKeys, signedIdentities } = identityKit;
 const note = encodeObject(schema("Note", { text: string() }), { text: "hello" });
 const NOW = 1_700_000_000_000;
 
-const newQueryable = () =>
-  new TableQueryable(
-    new Store(new BlobsBackend(nodeMemoryDatabase())),
-    nodeMemoryDatabase(),
-    new FunctionTable(peopleFunctions),
-  );
+const newQueryable = (backend = new BlobsBackend(nodeMemoryDatabase())) =>
+  new TableQueryable(new Store(backend), nodeMemoryDatabase(), new FunctionTable(peopleFunctions));
 const tasksOver = (queryable: Queryable) => new Tasks(queryable, () => NOW);
 
 describe("Create Identity", () => {
@@ -35,7 +31,7 @@ describe("Create Identity", () => {
         encodeObject(createIdentity.requestSchema, { scheme: scheme.name }),
       );
       const { identity } = await signedIdentities.read(
-        await (await queryable.store.snapshot()).readObject(result.data.signedIdentity.link),
+        await (await queryable.store.readHead()).readObject(result.data.signedIdentity.link),
       );
       expect(identity.root.scheme).toBe(scheme);
       expect(identity.prior).toBeUndefined();
@@ -51,7 +47,7 @@ describe("Create Identity", () => {
       encodeObject(createIdentity.requestSchema, { scheme: ed25519.name }),
     );
     const { link, identity } = await signedIdentities.read(
-      await (await queryable.store.snapshot()).readObject(result.data.signedIdentity.link),
+      await (await queryable.store.readHead()).readObject(result.data.signedIdentity.link),
     );
 
     const reading = await tasksOver(queryable).reading();
@@ -71,21 +67,28 @@ describe("Create Identity", () => {
     const { signedIdentity } = result.data;
     const arrivals = earliestArrivals.rowsWhere("object", signedIdentity.link);
     const times: number[] = [];
-    for (const { data } of await readRows(new QueryableSnapshot(queryable, await queryable.store.snapshot()), arrivals))
+    for (const { data } of await readRows(new QueryableSnapshot(queryable, await queryable.store.readHead()), arrivals))
       times.push(data.at);
     expect(times).toEqual([NOW]);
   });
 
-  it("commits the Secret Key of its root and a Written Object of the Signed Identity in one revision, and nothing else", async () => {
-    const queryable = newQueryable();
-    const { revision } = await queryable.store.snapshot();
+  it("commits the Secret Key of its root and a Written Object of the Signed Identity in one batch, and nothing else", async () => {
+    let putCount = 0;
+    const queryable = newQueryable(
+      new (class extends BlobsBackend {
+        override put(...given: Parameters<BlobsBackend["put"]>): Promise<void> {
+          putCount += 1;
+          return super.put(...given);
+        }
+      })(nodeMemoryDatabase()),
+    );
     const { result, commits } = await createIdentity.perform(
       tasksOver(queryable),
       encodeObject(createIdentity.requestSchema, { scheme: ed25519.name }),
     );
-    expect((await queryable.store.snapshot()).revision).toBe(revision + 1);
+    expect(putCount).toBe(1);
     const { link, identity } = await signedIdentities.read(
-      await (await queryable.store.snapshot()).readObject(result.data.signedIdentity.link),
+      await (await queryable.store.readHead()).readObject(result.data.signedIdentity.link),
     );
     expect(commits.toSorted()).toEqual(await readRootLinks(queryable));
     expect(commits).toHaveLength(2);
@@ -94,13 +97,13 @@ describe("Create Identity", () => {
     assert.exists(secretKeyLink);
     assert.exists(writtenObjectLink);
     const secretKeyObject = await objectFitting(
-      await (await queryable.store.snapshot()).readObject(secretKeyLink),
+      await (await queryable.store.readHead()).readObject(secretKeyLink),
       secretKeys.schema,
     );
     assert.exists(secretKeyObject);
     expect(secretKeyObject.data.key.link).toBe(identity.root.link);
     const writtenObject = await objectFitting(
-      await (await queryable.store.snapshot()).readObject(writtenObjectLink),
+      await (await queryable.store.readHead()).readObject(writtenObjectLink),
       writtenObjectSchema,
     );
     assert.exists(writtenObject);

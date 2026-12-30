@@ -9,7 +9,7 @@ const keySchema = schema("Key", { name: string(), secret: link() });
 const secretOf = (...bytes: number[]) => encodeObject(secretSchema, { bytes: Uint8Array.from(bytes) });
 const keyTo = (secret: Blob, name: string) => encodeObject(keySchema, { name, secret });
 const closureAt = async (store: Store, link: Link<unknown>) =>
-  Closure.readFrom(await (await store.snapshot()).readObject(link));
+  Closure.readFrom(await (await store.readHead()).readObject(link));
 
 describe("a store", () => {
   it("keeps a Secret as any blob: gives it, holds it among its blobs, and gives it in a closure", async () => {
@@ -18,7 +18,7 @@ describe("a store", () => {
     const secret = secretOf(7);
     const key = keyTo(secret, "a");
     await store.commit({ roots: [key] });
-    const readSecret = await (await store.snapshot()).readObject(secret.link);
+    const readSecret = await (await store.readHead()).readObject(secret.link);
     expect(new DataObject(readSecret, secretSchema).data.bytes).toEqual(Uint8Array.of(7));
     expect(await sortedLinksIn(backend)).toContain(secret.link);
     expect([...(await closureAt(store, key.link)).blobs.keys()]).toContain(secret.link);

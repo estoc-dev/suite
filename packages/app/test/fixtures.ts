@@ -10,7 +10,7 @@ import {
 } from "@estoc/object";
 import { FunctionTable, type NamedFunction, type Queryable } from "@estoc/query";
 import { integer, link, optional, schema, string } from "@estoc/schema";
-import { type Batch, BlobsBackend, Store } from "@estoc/store";
+import { type Batch, BlobsBackend, type SqliteStore, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
 import { actionOver, type Task, unboundActionOver } from "@estoc/task";
@@ -35,10 +35,9 @@ export const noteBlobs: readonly Blob[] = [schemaRoot, noteSchema, image, note];
 export const emptyQueryable = (backend = new BlobsBackend(nodeMemoryDatabase())) =>
   new TableQueryable(new Store(backend), nodeMemoryDatabase());
 
-export async function queryableOfNote(backend = new BlobsBackend(nodeMemoryDatabase())): Promise<Queryable> {
-  const queryable = new TableQueryable(new Store(backend), nodeMemoryDatabase());
-  await queryable.store.commit({ roots: [note] });
-  return queryable;
+export async function queryableOfNote(store = new Store(new BlobsBackend(nodeMemoryDatabase()))): Promise<Queryable> {
+  await store.commit({ roots: [note] });
+  return new TableQueryable(store, nodeMemoryDatabase());
 }
 
 export async function queryableOfNoteWithHeadWaitStart(): Promise<{
@@ -52,28 +51,32 @@ export async function queryableOfNoteWithHeadWaitStart(): Promise<{
       return super.readHeadOtherThan(name, signal);
     }
   })(new BlobsBackend(nodeMemoryDatabase()));
-  await store.commit({ roots: [note] });
-  return { queryable: new TableQueryable(store, nodeMemoryDatabase()), headWaitStart: headWaitStart.promise };
+  return { queryable: await queryableOfNote(store), headWaitStart: headWaitStart.promise };
 }
 
-export const readHeadName = async ({ store }: Queryable): Promise<Link<unknown>> => (await store.snapshot()).readName();
+export const readHeadName = async ({ store }: Queryable): Promise<Link<unknown>> => (await store.readHead()).readName();
 
-export function backendWithFailingRevisions(): {
-  backend: BlobsBackend;
-  failRevisions(): void;
-  mendRevisions(): void;
+export function storeWithFailingHeads(): {
+  store: SqliteStore;
+  failHeads(): void;
+  mendHeads(): void;
 } {
   let isFailing = false;
+  const failure = () => Promise.reject(new Error("the store gave no head"));
   return {
-    backend: new (class extends BlobsBackend {
-      override revision() {
-        return isFailing ? Promise.reject(new Error("the blobs gave no revision")) : super.revision();
+    store: new (class extends Store {
+      override readHead() {
+        return isFailing ? failure() : super.readHead();
       }
-    })(nodeMemoryDatabase()),
-    failRevisions() {
+
+      override readHeadOtherThan(name: Link<unknown>, signal: AbortSignal) {
+        return isFailing ? failure() : super.readHeadOtherThan(name, signal);
+      }
+    })(new BlobsBackend(nodeMemoryDatabase())),
+    failHeads() {
       isFailing = true;
     },
-    mendRevisions() {
+    mendHeads() {
       isFailing = false;
     },
   };

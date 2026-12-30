@@ -33,10 +33,10 @@ async function openInboxAndReadUrl(
 ): Promise<URL> {
   const { mailbox } = (await openInbox.perform(tasksOf(queryable), encodeObject(openInbox.requestSchema, { offer })))
     .result.data;
-  const { transport } = new DataObject(await (await queryable.store.snapshot()).readObject(mailbox.link), mailboxSchema)
+  const { transport } = new DataObject(await (await queryable.store.readHead()).readObject(mailbox.link), mailboxSchema)
     .data;
   return new URL(
-    new DataObject(await (await queryable.store.snapshot()).readObject(transport.link), httpTransport.schema).data.url,
+    new DataObject(await (await queryable.store.readHead()).readObject(transport.link), httpTransport.schema).data.url,
   );
 }
 
@@ -46,21 +46,21 @@ const isOpenAt = async (mailboxes: Mailboxes, { pathname }: URL): Promise<boolea
 function schemasAt(queryable: Queryable, links: readonly Link<unknown>[]) {
   return Promise.all(
     links.map(async (link) => {
-      return (await (await queryable.store.snapshot()).readObject(link)).type;
+      return (await (await queryable.store.readHead()).readObject(link)).type;
     }),
   );
 }
 
 async function inboundAt(queryable: Queryable, link: Link<unknown> | undefined) {
   assert.exists(link);
-  return new DataObject(await (await queryable.store.snapshot()).readObject(link), inboundSchema).data;
+  return new DataObject(await (await queryable.store.readHead()).readObject(link), inboundSchema).data;
 }
 
 describe("Fetch Mailbox Offer", () => {
   it("gives the Mailbox offer of the carrier at the origin, which the store then holds", async () => {
     const { origin, queryable, offer } = await clientAtCarrier();
     expect(
-      new DataObject(await (await queryable.store.snapshot()).readObject(offer.link), mailboxOfferSchema).data,
+      new DataObject(await (await queryable.store.readHead()).readObject(offer.link), mailboxOfferSchema).data,
     ).toEqual({ origin, ...terms });
   });
 
@@ -78,7 +78,7 @@ describe("Fetch Mailbox Offer", () => {
     const { via, ...received } = await inboundAt(queryable, inbound);
     expect(received).toEqual({ bundle: result.data.mailboxOffer, at: 9_000 });
     assert.exists(via);
-    expect(new DataObject(await (await queryable.store.snapshot()).readObject(via.link), originSchema).data).toEqual({
+    expect(new DataObject(await (await queryable.store.readHead()).readObject(via.link), originSchema).data).toEqual({
       origin,
     });
     expect(await readRootLinks(queryable)).toEqual([...rootLinksBefore, inbound].sort());
@@ -122,11 +122,11 @@ describe("Open Inbox", () => {
     const { result } = await openInbox.perform(tasksOf(queryable), encodeObject(openInbox.requestSchema, { offer }));
     const { mailbox, mailboxKey } = result.data;
     const { transport } = new DataObject(
-      await (await queryable.store.snapshot()).readObject(mailbox.link),
+      await (await queryable.store.readHead()).readObject(mailbox.link),
       mailboxSchema,
     ).data;
     const { url } = new DataObject(
-      await (await queryable.store.snapshot()).readObject(transport.link),
+      await (await queryable.store.readHead()).readObject(transport.link),
       httpTransport.schema,
     ).data;
     expect(new URL(url).origin).toBe(origin);
@@ -158,7 +158,7 @@ describe("Open Inbox", () => {
     expect(mailboxKey).toBe(result.data.mailboxKey.link);
     assert.exists(writtenObject);
     expect(
-      new DataObject(await (await queryable.store.snapshot()).readObject(writtenObject), writtenObjectSchema).data,
+      new DataObject(await (await queryable.store.readHead()).readObject(writtenObject), writtenObjectSchema).data,
     ).toMatchObject({
       object: { link: result.data.mailbox.link },
       at: 9_000,

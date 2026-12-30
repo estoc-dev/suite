@@ -44,7 +44,10 @@ function openUntilFinishedIn(folder: string, blobsName?: string) {
   return connection;
 }
 
-const write = (store: SqliteStore, ...ats: readonly number[]) => store.commit({ roots: ats.map(entryAt) });
+async function write(store: SqliteStore, ...ats: readonly number[]): Promise<Snapshot> {
+  await store.commit({ roots: ats.map(entryAt) });
+  return store.readHead();
+}
 
 /** why: on another thread, as what waits for the write holds the one it is on. */
 async function startWritingElsewhere(folder: string): Promise<void> {
@@ -74,7 +77,7 @@ describe("a table kept in a file", () => {
     await write(first.store, 2, 1);
     const linksInOrder = async (from: TableQueryable, snapshot: Snapshot) =>
       rowsInIndexOrder(await readRows(from.readsOf(snapshot), entriesInOrder)).map(({ data }) => data.row.link);
-    expect(await linksInOrder(first.queryable, await first.store.snapshot())).toEqual([
+    expect(await linksInOrder(first.queryable, await first.store.readHead())).toEqual([
       entryAt(1).link,
       entryAt(2).link,
     ]);
@@ -82,13 +85,13 @@ describe("a table kept in a file", () => {
 
     const { store, queryable } = openUntilFinishedIn(folder);
     const blobsRead = vi.spyOn(store, "get");
-    const snapshot = await store.snapshot();
+    const snapshot = await store.readHead();
     // why: counted, as reading the rows asks the store for what they link to.
     expect(await queryable.readsOf(snapshot).bind(entriesInOrder).readRootCount()).toBe(2);
     expect(blobsRead).not.toHaveBeenCalled();
     expect(await linksInOrder(queryable, snapshot)).toEqual([entryAt(1).link, entryAt(2).link]);
 
-    const later = await store.snapshotAt(await write(store, 0));
+    const later = await write(store, 0);
     blobsRead.mockClear();
     expect(await queryable.readsOf(later).bind(entriesInOrder).readRootCount()).toBe(3);
     expect(blobsRead.mock.calls).toEqual([[entryAt(0).link]]);
@@ -99,12 +102,12 @@ describe("a table kept in a file", () => {
     const folder = await makeFolder();
     const { store, queryable } = openUntilFinishedIn(folder);
     await write(store, 1);
-    await readRows(queryable.readsOf(await store.snapshot()), entries);
+    await readRows(queryable.readsOf(await store.readHead()), entries);
     await write(store, 2);
 
     await startWritingElsewhere(folder);
 
-    const rows = await new QueryableSnapshot(queryable, await store.snapshot()).rowsInOrderOf(entriesInOrder);
+    const rows = await new QueryableSnapshot(queryable, await store.readHead()).rowsInOrderOf(entriesInOrder);
     expect(rows.map(({ link }) => link)).toEqual([entryAt(1).link, entryAt(2).link]);
   });
 
@@ -112,7 +115,7 @@ describe("a table kept in a file", () => {
     const folder = await makeFolder();
     const { store, queryable } = openUntilFinishedIn(folder);
     await write(store, 1, 2);
-    const reads = queryable.readsOf(await store.snapshot());
+    const reads = queryable.readsOf(await store.readHead());
     await readRows(reads, entries);
     await startWritingElsewhere(folder);
 
@@ -123,12 +126,12 @@ describe("a table kept in a file", () => {
     const folder = await makeFolder();
     const [first, second] = [openUntilFinishedIn(folder), openUntilFinishedIn(folder)];
     await write(first.store, 1);
-    const early = first.queryable.readsOf(await first.store.snapshot());
+    const early = first.queryable.readsOf(await first.store.readHead());
     expect(await early.bind(firstOfEachNumber).readRootCount()).toBe(1);
     await write(second.store, 2);
     expect(
       await second.queryable
-        .readsOf(await second.store.snapshot())
+        .readsOf(await second.store.readHead())
         .bind(firstOfEachNumber)
         .readRootCount(),
     ).toBe(2);
@@ -155,11 +158,8 @@ describe("a file of tables that queryables of two stores fill", () => {
   it("gives each store its own rows, in whichever order their snapshots are read", async () => {
     const folder = await makeFolder();
     const [one, other] = [openUntilFinishedIn(folder, "one.db"), openUntilFinishedIn(folder, "other.db")];
-    const [early, late] = [
-      await one.store.snapshotAt(await write(one.store, 1, 2)),
-      await one.store.snapshotAt(await write(one.store, 3)),
-    ];
-    const ofOther = await other.store.snapshotAt(await write(other.store, 2, 5));
+    const [early, late] = [await write(one.store, 1, 2), await write(one.store, 3)];
+    const ofOther = await write(other.store, 2, 5);
     const inEachWay = (...numbers: readonly number[]) => rowsKeptInEachWay.map(() => numbers);
 
     for (const _ of ["filled", "filled again"]) {
@@ -175,11 +175,11 @@ describe("a file of tables that queryables of two stores fill", () => {
     const [one, other] = [openUntilFinishedIn(folder, "one.db"), openUntilFinishedIn(folder, "other.db")];
     await write(one.store, 1, 2);
     await write(one.store, 3);
-    await readNumbers(one.queryable, await one.store.snapshot());
+    await readNumbers(one.queryable, await one.store.readHead());
     await write(other.store, 3, 2, 1);
 
     const blobsRead = vi.spyOn(other.store, "get");
-    const reads = other.queryable.readsOf(await other.store.snapshot());
+    const reads = other.queryable.readsOf(await other.store.readHead());
     // why: counted, as reading the rows asks the store for what they link to.
     for (const rows of rowsKeptInEachWay) expect(await reads.bind(rows).readRootCount()).toBe(3);
     expect(blobsRead).not.toHaveBeenCalled();

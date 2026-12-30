@@ -61,7 +61,7 @@ describe("an index over written objects", () => {
   );
   const namesByName = async (queryable: Queryable, index: typeof writtenNames) =>
     (
-      await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(
+      await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
         index.orderedBy(ascending("name")),
       )
     ).map(({ data }) => data.name);
@@ -134,7 +134,7 @@ describe("an index over written objects", () => {
     const times: number[] = [];
     for (const statement of await readRootLinks(queryable))
       times.push(
-        new DataObject(await (await queryable.store.snapshot()).readObject(statement), writtenObjectSchema).data.at,
+        new DataObject(await (await queryable.store.readHead()).readObject(statement), writtenObjectSchema).data.at,
       );
     expect(times.sort()).toEqual([1, 2]);
   });
@@ -142,7 +142,7 @@ describe("an index over written objects", () => {
 
 describe("the Written Objects among the roots", () => {
   const writtenLinksIn = async (queryable: Queryable) =>
-    (await readRows(new QueryableSnapshot(queryable, await queryable.store.snapshot()), recordedWrittenObjects)).map(
+    (await readRows(new QueryableSnapshot(queryable, await queryable.store.readHead()), recordedWrittenObjects)).map(
       ({ link }) => link,
     );
 

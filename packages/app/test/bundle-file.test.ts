@@ -20,7 +20,7 @@ import {
 
 const sortedLinksOf = (blobs: Iterable<Blob>) => Array.from(blobs, (blob) => blob.link).sort();
 
-const revisionOf = async (queryable: Queryable) => (await queryable.store.snapshot()).revision;
+const readRootCount = async ({ store }: Queryable) => (await (await store.readHead()).readRoots()).size;
 
 describe("a client of a runtime", () => {
   it("reads the bundle file of a root as that root with the blobs of its closure, and no other blob that the store holds", async () => {
@@ -86,7 +86,7 @@ describe("Receive Bundle File", () => {
     );
     expect(result.data.root.link).toBe(note.link);
     const inbound = new DataObject(
-      await (await queryable.store.snapshot()).readObject(result.data.inbound.link),
+      await (await queryable.store.readHead()).readObject(result.data.inbound.link),
       inboundSchema,
     );
     expect(inbound.data).toEqual({ bundle: new LinkValue(note.link), at: 7_000 });
@@ -94,7 +94,7 @@ describe("Receive Bundle File", () => {
     expect(await readRootLinks(queryable)).toEqual([inbound.link]);
     expect(
       sortedLinksOf(
-        (await Closure.readFrom(await (await queryable.store.snapshot()).readObject(note.link))).blobs.values(),
+        (await Closure.readFrom(await (await queryable.store.readHead()).readObject(note.link))).blobs.values(),
       ),
     ).toEqual(sortedLinksOf(noteBlobs));
   });
@@ -157,7 +157,7 @@ describe("Receive Bundle File", () => {
       encodeObject(receiveBundleFile.requestSchema, { file: image.bytes }),
     );
     await expect(performed).rejects.toThrow("the bytes are not a CBOR sequence");
-    expect(await revisionOf(queryable)).toBe(0);
+    expect(await readRootCount(queryable)).toBe(0);
   });
 
   it("fails for a file that leaves out a blob that its root links to and the store does not hold, and writes nothing", async () => {
@@ -168,6 +168,6 @@ describe("Receive Bundle File", () => {
       encodeObject(receiveBundleFile.requestSchema, { file }),
     );
     await expect(performed).rejects.toThrow(new AbsentLinkedBlob(note.link, image.link).message);
-    expect(await revisionOf(queryable)).toBe(0);
+    expect(await readRootCount(queryable)).toBe(0);
   });
 });

@@ -26,7 +26,7 @@ abstract class DeclaredFunction<O extends SchemaObject = SchemaObject> {
 
   /**
    * must: what is given of `member` is settled by its closure alone. A queryable keeps what is given by the link of
-   * the member, and reads it at any revision that holds the member.
+   * the member, and reads it of any collection that holds the member.
    */
   abstract membersGivenOf(member: Blob): Promise<readonly TaggedObject[]>;
 

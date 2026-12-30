@@ -4,7 +4,7 @@ import { readRows } from "./read-rows.ts";
 
 /** why: the rows come in no order, so the links are sorted, and a test compares them with links it sorts. */
 export const readLinks = async (queryable: Queryable, blobs: Query): Promise<Link<unknown>[]> =>
-  (await readRows(new QueryableSnapshot(queryable, await queryable.store.snapshot()), blobs.linkRows()))
+  (await readRows(new QueryableSnapshot(queryable, await queryable.store.readHead()), blobs.linkRows()))
     .map(({ data }) => data.link.link)
     .sort();
 

@@ -53,7 +53,7 @@ export async function receive(held: HeldObject, queryable: Queryable, at?: numbe
   return receiveObject(tasksOver(queryable, at), objectOf(held));
 }
 
-export const revisionOf = async (queryable: Queryable): Promise<number> => (await queryable.store.snapshot()).revision;
+export const readHeadName = async ({ store }: Queryable): Promise<Link<unknown>> => (await store.readHead()).readName();
 
 export interface ListedContact {
   readonly identifier: Link<unknown>;
@@ -65,7 +65,7 @@ export interface ListedContact {
 
 export async function contactsIn(queryable: Queryable, rows: typeof contacts = contacts) {
   const listed: ListedContact[] = [];
-  for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(
+  for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
     rows.orderedBy(ascending("identifier"), ascending("name"), ascending("mailbox"), ascending("card")),
   ))
     listed.push({
@@ -84,7 +84,7 @@ export interface ListedWrittenCard extends ListedContact {
 
 export async function writtenCardsIn(queryable: Queryable, rows: typeof writtenCards = writtenCards) {
   const listed: ListedWrittenCard[] = [];
-  for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(
+  for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
     rows.orderedBy(ascending("identifier"), ascending("name"), ascending("mailbox"), ascending("card")),
   ))
     listed.push({
@@ -108,7 +108,7 @@ export interface ListedMessage {
 
 export async function messagesIn(queryable: Queryable, rows: typeof messages = messages): Promise<ListedMessage[]> {
   const listed: ListedMessage[] = [];
-  for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(
+  for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
     rows.orderedBy(ascending("at"), ascending("message")),
   ))
     listed.push({
@@ -125,7 +125,7 @@ export async function messagesWithOutboundIn(
   queryable: Queryable,
 ): Promise<[message: Link<unknown>, outboundBundle: Link<unknown> | undefined][]> {
   const listed: [message: Link<unknown>, outboundBundle: Link<unknown> | undefined][] = [];
-  for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(
+  for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
     messages.orderedBy(ascending("at"), ascending("message")),
   ))
     listed.push([data.message.link, data.outboundBundle?.link]);
@@ -148,7 +148,7 @@ export async function givenCardsIn(
   rows: typeof givenCards = givenCards,
 ): Promise<ListedGivenCard[]> {
   const listed: ListedGivenCard[] = [];
-  for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(
+  for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
     rows.orderedBy(ascending("at"), ascending("message")),
   ))
     listed.push({

@@ -186,12 +186,12 @@ async function cardsOfOneIdentity(pagesOrigin: string, names: readonly [earlier:
   const mailbox = await opened.readLinkedBlob(opened.data.mailbox.link);
   const later = (await client.perform(makeCard, { actor, name: names[1], mailbox })).result.data;
   const cardAt = async (card: Link<unknown>, mailbox: Link<DataObject<typeof mailboxSchema>>) => {
-    const { transport } = new DataObject(await (await queryable.store.snapshot()).readObject(mailbox), mailboxSchema)
+    const { transport } = new DataObject(await (await queryable.store.readHead()).readObject(mailbox), mailboxSchema)
       .data;
     return {
       link: pagesOrigin + cardFragmentOf(await client.bundleFileOf(await client.readObject(card))),
       mailboxAddress: new DataObject(
-        await (await queryable.store.snapshot()).readObject(transport.link),
+        await (await queryable.store.readHead()).readObject(transport.link),
         httpTransport.schema,
       ).data.url,
     };

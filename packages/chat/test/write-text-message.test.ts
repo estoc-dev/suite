@@ -4,7 +4,7 @@ import { DataObject } from "@estoc/object";
 import { writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { recordCardOf } from "../../correspondence/test/correspondents.ts";
-import { revisionOf, signatures } from "../../correspondence/test/fixtures.ts";
+import { readHeadName, signatures } from "../../correspondence/test/fixtures.ts";
 import { textSchema, writeTextMessage } from "../src/index.ts";
 import { chatters, identifierOf, sendRequestOf, textRequestOf } from "./chatters.ts";
 
@@ -20,16 +20,16 @@ describe("Write Text Message", () => {
     const { alice, bob } = await aliceWithContactBob();
     const { result } = await writeTextMessage.perform(alice.tasks, textRequestOf(alice, bob, "hi Bob"));
     const signature = await signatures.read(
-      await (await alice.queryable.store.snapshot()).readObject(result.data.message.link),
+      await (await alice.queryable.store.readHead()).readObject(result.data.message.link),
     );
     expect(signature.signedIdentity.link).toBe(alice.signedIdentity.link);
     const message = new DataObject(
-      await (await alice.queryable.store.snapshot()).readObject(signature.signedObject),
+      await (await alice.queryable.store.readHead()).readObject(signature.signedObject),
       messageSchema,
     );
     expect(message.data.to.link).toBe(identifierOf(bob));
     expect(
-      new DataObject(await (await alice.queryable.store.snapshot()).readObject(message.data.body.link), textSchema)
+      new DataObject(await (await alice.queryable.store.readHead()).readObject(message.data.body.link), textSchema)
         .data,
     ).toEqual({
       text: "hi Bob",
@@ -43,7 +43,7 @@ describe("Write Text Message", () => {
     expect(others).toEqual([]);
     assert.exists(writtenObjectLink);
     const writtenObject = new DataObject(
-      await (await alice.queryable.store.snapshot()).readObject(writtenObjectLink),
+      await (await alice.queryable.store.readHead()).readObject(writtenObjectLink),
       writtenObjectSchema,
     );
     expect(writtenObject.data.object.link).toBe(result.data.message.link);
@@ -57,14 +57,14 @@ describe("Write Text Message", () => {
     const delivery = await bob.inbox.receive(bob.queue.takeOne());
     expect(delivery?.bundle).toBe(result.data.message.link);
     const signature = await signatures.read(
-      await (await bob.queryable.store.snapshot()).readObject(result.data.message.link),
+      await (await bob.queryable.store.readHead()).readObject(result.data.message.link),
     );
     const { body } = new DataObject(
-      await (await bob.queryable.store.snapshot()).readObject(signature.signedObject),
+      await (await bob.queryable.store.readHead()).readObject(signature.signedObject),
       messageSchema,
     ).data;
     expect(
-      new DataObject(await (await bob.queryable.store.snapshot()).readObject(body.link), textSchema).data.text,
+      new DataObject(await (await bob.queryable.store.readHead()).readObject(body.link), textSchema).data.text,
     ).toBe("hi Bob");
   });
 
@@ -76,9 +76,9 @@ describe("Write Text Message", () => {
     const correspondents = chatters();
     const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
     await alice.queryable.store.commit({ roots: [bob.card] });
-    const revision = await revisionOf(alice.queryable);
+    const headName = await readHeadName(alice.queryable);
     const writing = writeTextMessage.perform(alice.tasks, textRequestOf(alice, bob, "hi Bob"));
     await expect(writing).rejects.toThrow(identifierOf(bob));
-    expect(await revisionOf(alice.queryable)).toBe(revision);
+    expect(await readHeadName(alice.queryable)).toBe(headName);
   });
 });

@@ -169,7 +169,7 @@ describe("a listed action", () => {
     const queryable = emptyQueryable();
     const performed = listedAction(writeThenFail).perform(new Tasks(queryable, Date.now), note);
     await expect(performed).rejects.toThrow(`not to ${writeThenFail.requestSchema.link}`);
-    expect((await queryable.store.snapshot()).revision).toBe(0);
+    expect((await (await queryable.store.readHead()).readRoots()).size).toBe(0);
   });
 });
 

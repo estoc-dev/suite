@@ -75,7 +75,7 @@ async function queryableHolding(...arrivals: readonly (readonly [HeldObject, num
 
 async function rowsIn(queryable: Queryable, rows: RowQuery<SchemaWithVerifiedSignature>) {
   const read: VerifiedSignatureData[] = [];
-  for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(
+  for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
     rows.orderedBy(ascending("signature")),
   ))
     read.push(data);

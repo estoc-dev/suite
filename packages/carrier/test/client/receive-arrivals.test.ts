@@ -95,16 +95,16 @@ async function receiverAt(origin: string, backend = new BlobsBackend(nodeMemoryD
 }
 
 async function urlOf(queryable: Queryable, mailbox: Link<DataObject<typeof mailboxSchema>>): Promise<URL> {
-  const { transport } = new DataObject(await (await queryable.store.snapshot()).readObject(mailbox), mailboxSchema)
+  const { transport } = new DataObject(await (await queryable.store.readHead()).readObject(mailbox), mailboxSchema)
     .data;
   return new URL(
-    new DataObject(await (await queryable.store.snapshot()).readObject(transport.link), httpTransport.schema).data.url,
+    new DataObject(await (await queryable.store.readHead()).readObject(transport.link), httpTransport.schema).data.url,
   );
 }
 
 async function sendNote(queryable: Queryable, mailbox: Link<DataObject<typeof mailboxSchema>>, sentNote = note) {
   const post = new Post(new Tasks(memoryQueryable(), Date.now), { transports: [httpTransport] });
-  const snapshot = await queryable.store.snapshot();
+  const snapshot = await queryable.store.readHead();
   const { root } = await Closure.readFrom(await snapshot.readObject(mailbox));
   await (await post.outbox(new DataObject(root, mailboxSchema))).send(sentNote);
 }
@@ -120,7 +120,7 @@ async function waitingCountAt(
 async function inboundCountOf(queryable: Queryable, bundle: Link<unknown>): Promise<number> {
   let count = 0;
   for (const statement of await readRootLinks(queryable)) {
-    const inbound = await objectFitting(await (await queryable.store.snapshot()).readObject(statement), inboundSchema);
+    const inbound = await objectFitting(await (await queryable.store.readHead()).readObject(statement), inboundSchema);
     if (inbound?.data.bundle.link === bundle) count += 1;
   }
   return count;
@@ -213,7 +213,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
     let isDiskFull = false;
     let refusedPutCount = 0;
     const backend = new (class extends BlobsBackend {
-      override put(...given: Parameters<BlobsBackend["put"]>): Promise<number> {
+      override put(...given: Parameters<BlobsBackend["put"]>): Promise<void> {
         if (!isDiskFull) return super.put(...given);
         refusedPutCount += 1;
         return Promise.reject(new Error("the disk is full"));
@@ -271,7 +271,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
     let isHeld = false;
     let heldPutCount = 0;
     const backend = new (class extends BlobsBackend {
-      override async put(...given: Parameters<BlobsBackend["put"]>): Promise<number> {
+      override async put(...given: Parameters<BlobsBackend["put"]>): Promise<void> {
         if (isHeld) {
           heldPutCount += 1;
           await taking.promise;

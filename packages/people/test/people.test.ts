@@ -38,7 +38,7 @@ describe("the index of the people of a store", () => {
     );
     await queryable.store.commit({ roots: [second.object, forged] });
 
-    const snapshot = new QueryableSnapshot(queryable, await queryable.store.snapshot());
+    const snapshot = new QueryableSnapshot(queryable, await queryable.store.readHead());
     const signedIdentitiesOfRows = [];
     for (const { data } of await snapshot.rowsInOrderOf(
       identityVersions.orderedBy(ascending("identifier"), ascending("at"), ascending("signedIdentity")),
@@ -250,7 +250,7 @@ describe("an identity version received from elsewhere", () => {
     const queryable = emptyQueryable();
     await tasksAt(queryable, 5).run(new ReceiveIdentityVersionTask(await bundleOf(later)));
 
-    const snapshot = new QueryableSnapshot(queryable, await queryable.store.snapshot());
+    const snapshot = new QueryableSnapshot(queryable, await queryable.store.readHead());
     for (const { link } of [later, first]) {
       const times: number[] = [];
       for (const { data } of await readRows(snapshot, earliestArrivals.rowsWhere("object", link))) times.push(data.at);

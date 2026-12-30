@@ -25,7 +25,7 @@ describe("Generate Key", () => {
         tasksOver(queryable),
         encodeObject(generateKey.requestSchema, { scheme: scheme.name }),
       );
-      const key = await keys.read(await (await queryable.store.snapshot()).readObject(result.data.key.link));
+      const key = await keys.read(await (await queryable.store.readHead()).readObject(result.data.key.link));
       expect(key.scheme).toBe(scheme);
       const signer = await signerFor(key.link, await tasksOver(queryable).reading());
       assert.exists(signer);
@@ -43,7 +43,7 @@ describe("Generate Key", () => {
     const [commit, ...others] = commits;
     assert.exists(commit);
     expect(others).toEqual([]);
-    const { data } = new DataObject(await (await queryable.store.snapshot()).readObject(commit), secretKeys.schema);
+    const { data } = new DataObject(await (await queryable.store.readHead()).readObject(commit), secretKeys.schema);
     expect(data.key.link).toBe(result.data.key.link);
   });
 

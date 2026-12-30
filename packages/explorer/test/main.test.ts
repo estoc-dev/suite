@@ -67,7 +67,7 @@ async function blobsIn(database: string): Promise<Link<unknown>[]> {
     const store = new Store(backend);
     const blobRows = await new QueryableSnapshot(
       new TableQueryable(store, nodeMemoryDatabase()),
-      await store.snapshot(),
+      await store.readHead(),
     ).rowsInOrderOf(heldBlobs.blobRows().orderedBy(ascending("blob")));
     return blobRows.map(({ data }) => data.blob.link);
   } finally {
@@ -117,7 +117,7 @@ async function openInboxAt(origin: string, database: string) {
     const { link } = (await openInbox.perform(tasks, encodeObject(openInbox.requestSchema, { offer }))).result.data
       .mailbox;
     // why: the mailbox is read of its closure, which is in hand once the store is closed.
-    const closure = await Closure.readFrom(await (await queryable.store.snapshot()).readObject(link));
+    const closure = await Closure.readFrom(await (await queryable.store.readHead()).readObject(link));
     return new DataObject(closure.root, mailboxSchema);
   } finally {
     backend.close();
@@ -246,7 +246,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const outbounds: unknown[] = [];
     for (const statement of await readRootLinks(queryable)) {
       const outbound = await objectFitting(
-        await (await queryable.store.snapshot()).readObject(statement),
+        await (await queryable.store.readHead()).readObject(statement),
         outboundSchema,
       );
       if (outbound !== undefined) outbounds.push(outbound.data);
@@ -312,7 +312,7 @@ async function summarizeSample(database: string) {
   const backend = new BlobsBackend(nodeDatabase(database));
   try {
     const store = new Store(backend);
-    const snapshot = await store.snapshot();
+    const snapshot = await store.readHead();
     const reads = new QueryableSnapshot(new TableQueryable(store, nodeMemoryDatabase()), snapshot);
     const writtenObjects = recordedWrittenObjects.blobsLinkedAt("object");
     return {

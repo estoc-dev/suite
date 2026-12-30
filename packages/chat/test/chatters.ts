@@ -38,7 +38,7 @@ export type ListedChatMessage = [from: Link<unknown>, to: Link<unknown>, text: s
 
 export async function chatMessagesIn({ queryable }: Correspondent): Promise<ListedChatMessage[]> {
   const listed: ListedChatMessage[] = [];
-  for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.snapshot()).rowsInOrderOf(
+  for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
     chatMessages.orderedBy(ascending("at"), ascending("message")),
   ))
     listed.push([data.from.link, data.to.link, data.text, data.outboundBundle !== undefined]);

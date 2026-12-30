@@ -34,8 +34,10 @@ describe("a closed selection of objects of no one schema", () => {
     SELECT column1 AS ${columnOf()} FROM ${valuesOf(members.map((member) => sql`(${member.link})`))}`;
 
   const readOfHeld = async (sqlReading: (closedSelection: ClosedSelection) => Sql) => {
-    const store = new Store(new BlobsBackend(memoryDatabase()));
-    const input = new StoreRevisions(store, { after: 0, upTo: await store.commit({ roots: [first] }) });
+    const backend = new BlobsBackend(memoryDatabase());
+    const store = new Store(backend);
+    await store.commit({ roots: [first] });
+    const input = new StoreRevisions(store, { after: 0, upTo: await backend.revision() });
     return runOn(store.connection, sqlReading(new ClosedSelection(heldObjects, input, sqlMembers, [])))
       .map((held) => [held.object, held.link])
       .toSorted();

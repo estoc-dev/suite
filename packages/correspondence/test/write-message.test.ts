@@ -13,7 +13,7 @@ import {
   writeRequestDataOf,
   writeRequestOf,
 } from "./correspondents.ts";
-import { messagesIn, revisionOf, signatures, tasksOver } from "./fixtures.ts";
+import { messagesIn, readHeadName, signatures, tasksOver } from "./fixtures.ts";
 
 async function aliceWithContactBob(correspondents = new Correspondents()) {
   const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
@@ -29,11 +29,11 @@ describe("Write Message", () => {
     const { alice, bob, body } = await aliceWithContactBob();
     const { result } = await writeFrom(alice, writeRequestOf(alice, bob, body));
     const signature = await signatures.read(
-      await (await alice.queryable.store.snapshot()).readObject(result.data.message.link),
+      await (await alice.queryable.store.readHead()).readObject(result.data.message.link),
     );
     expect(signature.signedIdentity.link).toBe(alice.signedIdentity.link);
     const message = new DataObject(
-      await (await alice.queryable.store.snapshot()).readObject(signature.signedObject),
+      await (await alice.queryable.store.readHead()).readObject(signature.signedObject),
       messageSchema,
     );
     expect(message.data.to.link).toBe(bob.signedIdentity.identity.identifier);
@@ -48,14 +48,14 @@ describe("Write Message", () => {
     expect(others).toEqual([]);
     assert.exists(writtenObjectLink);
     const writtenObject = await objectFitting(
-      await (await alice.queryable.store.snapshot()).readObject(writtenObjectLink),
+      await (await alice.queryable.store.readHead()).readObject(writtenObjectLink),
       writtenObjectSchema,
     );
     const signature = await signatures.read(
-      await (await alice.queryable.store.snapshot()).readObject(result.data.message.link),
+      await (await alice.queryable.store.readHead()).readObject(result.data.message.link),
     );
     const { at } = new DataObject(
-      await (await alice.queryable.store.snapshot()).readObject(signature.signedObject),
+      await (await alice.queryable.store.readHead()).readObject(signature.signedObject),
       messageSchema,
     ).data;
     expect(writtenObject?.data).toEqual({ object: result.data.message, at });
@@ -109,29 +109,29 @@ describe("Write Message", () => {
     const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
     await alice.queryable.store.commit({ roots: [bob.card] });
     const body = await writeNote(alice, "hi Bob");
-    const revision = await revisionOf(alice.queryable);
+    const headName = await readHeadName(alice.queryable);
     const writing = writeFrom(alice, writeRequestOf(alice, bob, body));
     await expect(writing).rejects.toThrow(bob.signedIdentity.identity.identifier);
-    expect(await revisionOf(alice.queryable)).toBe(revision);
+    expect(await readHeadName(alice.queryable)).toBe(headName);
   });
 
   it("fails for a body the store does not hold, and writes nothing", async () => {
     const { alice, bob } = await aliceWithContactBob();
     const elsewhere = await writeNote(bob, "held by Bob alone");
-    const revision = await revisionOf(alice.queryable);
+    const headName = await readHeadName(alice.queryable);
     await expect(writeFrom(alice, writeRequestOf(alice, bob, elsewhere))).rejects.toThrow(elsewhere.link);
-    expect(await revisionOf(alice.queryable)).toBe(revision);
+    expect(await readHeadName(alice.queryable)).toBe(headName);
   });
 
   it("fails for an actor of whose keys the store records no Secret Key, and writes nothing", async () => {
     const { alice, bob, body } = await aliceWithContactBob();
     await alice.queryable.store.commit({ roots: [bob.signedIdentity.object] });
-    const revision = await revisionOf(alice.queryable);
+    const headName = await readHeadName(alice.queryable);
     const request = encodeObject(writeMessage.requestSchema, {
       ...writeRequestDataOf(alice, bob, body),
       actor: bob.signedIdentity.object,
     });
     await expect(writeFrom(alice, request)).rejects.toThrow(bob.signedIdentity.link);
-    expect(await revisionOf(alice.queryable)).toBe(revision);
+    expect(await readHeadName(alice.queryable)).toBe(headName);
   });
 });

@@ -174,7 +174,7 @@ describe("an action performed in the tasks of a store", () => {
     const queryable = newQueryable();
     const { commits } = await addTwo.perform(tasksOver(queryable), encodeObject(addTwo.requestSchema, {}));
     expect(commits).toEqual([card("ace").link, card("king").link, writtenAt(card("ace"), 0).link]);
-    expect(await cardNamesIn(new QueryableSnapshot(queryable, await queryable.store.snapshot()))).toEqual([
+    expect(await cardNamesIn(new QueryableSnapshot(queryable, await queryable.store.readHead()))).toEqual([
       "ace",
       "king",
     ]);
@@ -195,7 +195,7 @@ describe("an action performed in the tasks of a store", () => {
     const queryable = newQueryable();
     const { commits } = await addAfterFailure.perform(tasksOver(queryable), requestToAdd("ace"));
     expect(commits).toEqual([card("ace").link]);
-    expect(await cardNamesIn(new QueryableSnapshot(queryable, await queryable.store.snapshot()))).toEqual(["ace"]);
+    expect(await cardNamesIn(new QueryableSnapshot(queryable, await queryable.store.readHead()))).toEqual(["ace"]);
   });
 
   it("gives the commits of tasks under way at once, in either order", async () => {
@@ -220,7 +220,7 @@ describe("an action performed in the tasks of a store", () => {
     const queryable = newQueryable();
     const { commits } = await addWithoutWaiting.perform(tasksOver(queryable), requestToAdd("ace"));
     expect(commits).toEqual([card("ace").link]);
-    expect(await cardNamesIn(new QueryableSnapshot(queryable, await queryable.store.snapshot()))).toEqual(["ace"]);
+    expect(await cardNamesIn(new QueryableSnapshot(queryable, await queryable.store.readHead()))).toEqual(["ace"]);
     await Promise.all(tasksUnderWay);
   });
 
@@ -239,7 +239,7 @@ describe("an action performed in the tasks of a store", () => {
     const { commits } = await addThenRecord.perform(tasksOver(queryable), requestToAdd("ace"));
     expect(commits).toEqual([card("ace").link]);
     expect(await Promise.all(followUps)).toEqual([new Error(noBatchAfterAnswer)]);
-    expect(await cardNamesIn(new QueryableSnapshot(queryable, await queryable.store.snapshot()))).toEqual(["ace"]);
+    expect(await cardNamesIn(new QueryableSnapshot(queryable, await queryable.store.readHead()))).toEqual(["ace"]);
     expect(await readRootLinks(queryable)).toEqual([card("ace").link]);
   });
 
@@ -256,7 +256,7 @@ describe("an action performed in the tasks of a store", () => {
     );
     expect(commits).toEqual([card("ace").link]);
     await Promise.all(tasksUnderWay);
-    expect(await cardNamesIn(new QueryableSnapshot(queryable, await queryable.store.snapshot()))).toEqual(["ace"]);
+    expect(await cardNamesIn(new QueryableSnapshot(queryable, await queryable.store.readHead()))).toEqual(["ace"]);
   });
 
   it("answers as the promise it returned is fulfilled, when the promise is of another realm", async () => {
@@ -267,7 +267,7 @@ describe("an action performed in the tasks of a store", () => {
     const { result, commits } = await addInOtherRealm.perform(tasksOver(queryable), requestToAdd("ace"));
     expect(result.data).toEqual({ card: new LinkValue(card("ace").link) });
     expect(commits).toEqual([card("ace").link]);
-    expect(await cardNamesIn(new QueryableSnapshot(queryable, await queryable.store.snapshot()))).toEqual(["ace"]);
+    expect(await cardNamesIn(new QueryableSnapshot(queryable, await queryable.store.readHead()))).toEqual(["ace"]);
   });
 
   it("fails as the promise it returned is rejected, when the promise is of another realm", async () => {
@@ -363,7 +363,7 @@ describe("an action performed in the tasks of a store", () => {
     });
     const queryable = newQueryable();
     await expect(addThenFail.perform(tasksOver(queryable), requestToAdd("ace"))).rejects.toBe(failure);
-    expect(await cardNamesIn(new QueryableSnapshot(queryable, await queryable.store.snapshot()))).toEqual(["ace"]);
+    expect(await cardNamesIn(new QueryableSnapshot(queryable, await queryable.store.readHead()))).toEqual(["ace"]);
   });
 
   it("fails once the task under way when it threw has ended, with what that task proposed in the store", async () => {
@@ -394,7 +394,7 @@ describe("an action performed in the tasks of a store", () => {
     expect(hasFailed).toBe(false);
     release();
     expect(await pendingFailure).toBe(failure);
-    expect(await cardNamesIn(new QueryableSnapshot(queryable, await queryable.store.snapshot()))).toEqual(["ace"]);
+    expect(await cardNamesIn(new QueryableSnapshot(queryable, await queryable.store.readHead()))).toEqual(["ace"]);
     await Promise.all(tasksUnderWay);
   });
 

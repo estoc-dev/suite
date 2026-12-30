@@ -50,10 +50,10 @@ const note = schema("Note", { text: string() });
 async function putAndReadTexts({ blobs }: OpenBackend, texts: readonly string[]): Promise<string[]> {
   const store = new Store(blobs);
   for (const text of texts) await store.commit({ roots: [encodeObject(note, { text })] });
-  const snapshot = await store.snapshot();
+  const snapshot = await store.readHead();
   const roots = runOn(
     store.connection,
-    sql`SELECT link FROM (${store.rootsAtRevision(snapshot.revision)}) ORDER BY revision`,
+    sql`SELECT link FROM (${store.rootsAtRevision(Number.MAX_SAFE_INTEGER)}) ORDER BY revision`,
   );
   return Promise.all(
     roots.map(async ({ link }) => new DataObject(await snapshot.readObject(readLink(link)), note).data.text),

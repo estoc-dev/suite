@@ -7,10 +7,12 @@ import { mailboxKeySchema } from "./schema.ts";
 export const receive = actionOver(
   schema("Receive", { mailboxKey: link<DataObject<typeof mailboxKeySchema>>(), ciphertext: bytes() }),
   schema("Received Bundle", { inbound: optional(link<DataObject>()) }),
-  async ({ mailboxKey, ciphertext }, tasks) => {
+  async ({ data: { mailboxKey, ciphertext } }, reading, clock) => {
     // why: an inbox is found by its key and opens what it is given, so the post needs no transport.
-    const inbox = await new Post(tasks, { transports: [] }).inbox(mailboxKey.link);
-    const delivery = await inbox.receive(ciphertext);
-    return delivery === undefined ? {} : { inbound: delivery.object };
+    const inbox = await new Post({ transports: [] }).inbox(mailboxKey.link, reading);
+    const delivery = await inbox.receive(ciphertext, reading, clock());
+    return delivery === undefined
+      ? { result: {}, roots: [] }
+      : { result: { inbound: delivery.object }, roots: [delivery.object] };
   },
 ).taking("mailboxKey", mailboxKeySchema);

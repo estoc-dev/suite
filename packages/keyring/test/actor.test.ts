@@ -1,15 +1,15 @@
-import { ed25519, isSameKey, type SignedIdentity, SoftwareSigner } from "@estoc/identity";
-import { AbsentBlob, encodeObject } from "@estoc/object";
+import { ed25519, identityKit, isSameKey, type SignedIdentity, SoftwareSigner } from "@estoc/identity";
+import { encodeObject } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { FunctionTable, type Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
-import { type Reading, Tasks } from "@estoc/task";
+import { ActionHost, type Reading } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { publish } from "../../identity/test/fixtures.ts";
-import { actorFor, GenerateKeyTask, signerFor } from "../src/index.ts";
+import { actorFor, generateKey as generateKeyAction, signerFor } from "../src/index.ts";
 
 const note = encodeObject(schema("Note", { text: string() }), { text: "hello" });
 
@@ -23,13 +23,17 @@ const newQueryable = () =>
     new FunctionTable(peopleFunctions),
   );
 
-const tasksOf = (queryable: Queryable) => new Tasks(queryable, () => 0);
+const hostOf = (queryable: Queryable) => new ActionHost(queryable, () => 0);
 
-const readingOf = (queryable: Queryable): Promise<Reading> => tasksOf(queryable).reading();
+const readingOf = (queryable: Queryable): Promise<Reading> => hostOf(queryable).reading();
 
 const hold = (queryable: Queryable, { object }: SignedIdentity) => queryable.store.commit({ roots: [object], at: 0 });
 
-const generateKey = (queryable: Queryable) => tasksOf(queryable).run(new GenerateKeyTask(ed25519));
+async function generateKey(queryable: Queryable) {
+  const request = encodeObject(generateKeyAction.requestSchema, { scheme: ed25519.name });
+  const { result } = await hostOf(queryable).perform(generateKeyAction, request);
+  return identityKit.keys.read(await result.readLinkedObject(result.data.key.link));
+}
 
 async function generateSigner(queryable: Queryable) {
   const key = await generateKey(queryable);
@@ -47,7 +51,7 @@ describe("the actor for a signed identity", () => {
     await hold(queryable, signedIdentity);
 
     const reading = await readingOf(queryable);
-    const actor = await actorFor(signedIdentity.link, reading);
+    const actor = await actorFor(signedIdentity.object, reading);
     expect(actor.identifier).toBe(signedIdentity.identity.identifier);
     const signature = await actor.sign(note, reading);
     expect(signature.signedIdentity.link).toBe(signedIdentity.link);
@@ -62,7 +66,7 @@ describe("the actor for a signed identity", () => {
     await hold(queryable, signedIdentity);
 
     const reading = await readingOf(queryable);
-    const signature = await (await actorFor(signedIdentity.link, reading)).sign(note, reading);
+    const signature = await (await actorFor(signedIdentity.object, reading)).sign(note, reading);
     expect(isSameKey(signature.key, first)).toBe(true);
   });
 
@@ -74,23 +78,30 @@ describe("the actor for a signed identity", () => {
     await hold(queryable, removal);
 
     const reading = await readingOf(queryable);
-    const signature = await (await actorFor(listing.link, reading)).sign(note, reading);
+    const signature = await (await actorFor(listing.object, reading)).sign(note, reading);
     expect(signature.signedIdentity.link).toBe(removal.link);
     expect(isSameKey(signature.key, current)).toBe(true);
   });
 
-  it("is not made for a signed identity that the snapshot of the reading does not hold, whatever a later reading has read", async () => {
+  it("is made for a signed identity that the reading does not hold, and signs as the identity version current there", async () => {
     const queryable = newQueryable();
     const root = await generateSigner(queryable);
     const first = await publish(root, { at: 1_000 });
     await hold(queryable, first);
-    const earlier = await readingOf(queryable);
+    const reading = await readingOf(queryable);
     const next = await publish(root, { prior: first, at: 2_000 });
-    await hold(queryable, next);
 
-    await expect(actorFor(next.link, earlier)).rejects.toThrow(AbsentBlob);
-    expect((await actorFor(next.link, await readingOf(queryable))).identifier).toBe(first.identity.identifier);
-    await expect(actorFor(next.link, earlier)).rejects.toThrow(AbsentBlob);
+    const actor = await actorFor(next.object, reading);
+    expect(actor.identifier).toBe(first.identity.identifier);
+    expect((await actor.sign(note, reading)).signedIdentity.link).toBe(first.link);
+  });
+
+  it("is not made for a signed identity of an identifier that the reading holds no identity version of", async () => {
+    const queryable = newQueryable();
+    const first = await publish(await generateSigner(queryable), { at: 1_000 });
+    await expect(actorFor(first.object, await readingOf(queryable))).rejects.toThrow(
+      `the reader holds no identity version of ${first.identity.identifier}`,
+    );
   });
 
   it("is not made in a reading whose snapshot records the Secret Key of no key that the current identity version lists", async () => {
@@ -100,7 +111,7 @@ describe("the actor for a signed identity", () => {
     const removal = await publish(walletRoot, { prior: listing, agents: [keyOutside], at: 2_000 });
     await hold(queryable, removal);
 
-    await expect(actorFor(listing.link, await readingOf(queryable))).rejects.toThrow(removal.link);
+    await expect(actorFor(listing.object, await readingOf(queryable))).rejects.toThrow(removal.link);
   });
 
   it("signs nothing in a later reading whose current identity version lists no key that its snapshot records", async () => {
@@ -108,7 +119,7 @@ describe("the actor for a signed identity", () => {
     const former = await generateKey(queryable);
     const listing = await publish(walletRoot, { agents: [former], at: 1_000 });
     await hold(queryable, listing);
-    const actor = await actorFor(listing.link, await readingOf(queryable));
+    const actor = await actorFor(listing.object, await readingOf(queryable));
 
     const removal = await publish(walletRoot, { prior: listing, agents: [keyOutside], at: 2_000 });
     await hold(queryable, removal);
@@ -121,7 +132,7 @@ describe("the actor for a signed identity", () => {
     const listing = await publish(walletRoot, { agents: [former], at: 1_000 });
     await hold(queryable, listing);
     const earlier = await readingOf(queryable);
-    const actor = await actorFor(listing.link, earlier);
+    const actor = await actorFor(listing.object, earlier);
     expect(isSameKey((await actor.sign(note, earlier)).key, former)).toBe(true);
 
     const current = await generateKey(queryable);

@@ -4,8 +4,9 @@ import { MailboxKey, mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { Closure, DataObject, encodeObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { Tasks } from "@estoc/task";
+import { ActionHost } from "@estoc/task";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
+import { StoredPost } from "../../../mailbox/test/stored-post.ts";
 import { takeCiphertexts } from "../../src/client/take-ciphertexts.ts";
 import type { Mailboxes } from "../../src/mailboxes.ts";
 import { memoryCarrier, memoryQueryable, startCarrier, startServer, terms } from "../fixtures.ts";
@@ -131,14 +132,12 @@ describe("a mailbox that a carrier opened", () => {
     const key = await MailboxKey.generate();
     const transport = await offer.open(key.publicKey);
     const { url } = transport.data;
-    const inbox = await new Post(new Tasks(queryable, Date.now), options).openInbox(key, transport);
+    const inbox = await new StoredPost(new ActionHost(queryable, Date.now), options).openInbox(key, transport);
     const note = encodeObject(schema("Note", { text: string() }), { text: "hello, Alice" });
     const snapshot = await queryable.store.readHead();
     const { root: mailbox } = await Closure.readFrom(await snapshot.readObject(inbox.mailbox));
-    const outbox = await new Post(new Tasks(memoryQueryable(), Date.now), options).outbox(
-      new DataObject(mailbox, mailboxSchema),
-    );
-    await outbox.send(note);
+    const outbox = await new Post(options).outbox(new DataObject(mailbox, mailboxSchema));
+    await outbox.send(note, Date.now);
     const receivedDeliveries: unknown[] = [];
     takeCiphertextsAt(url, {
       key,

@@ -5,9 +5,11 @@ import { assert, describe, expect, it } from "vitest";
 import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-anywhere.ts";
 import { readRootLinks } from "../../query/test/links-read.ts";
 import { readRows } from "../../query/test/read-rows.ts";
+import { linksOf } from "../../task/test/hosts.ts";
 import { cardSchema, makeCard } from "../src/index.ts";
 import {
   type HeldObject,
+  hostOver,
   mailboxNamed,
   publish,
   queryableHolding,
@@ -15,7 +17,6 @@ import {
   recordSecretKey,
   secretKey,
   signatures,
-  tasksOver,
 } from "./fixtures.ts";
 
 const aliceKey = secretKey(1);
@@ -33,7 +34,7 @@ async function aliceQueryable(...held: readonly HeldObject[]) {
 describe("Make Card", () => {
   it("gives a Signature by the actor over a Card of the name and the mailbox it is asked for, at the time of the reading", async () => {
     const queryable = await aliceQueryable(mailbox);
-    const { result } = await makeCard.perform(tasksOver(queryable, 2_000), request);
+    const { result } = await hostOver(queryable, 2_000).perform(makeCard, request);
     const signature = await signatures.read(await (await queryable.store.readHead()).readObject(result.data.card.link));
     expect(signature.signedIdentity.link).toBe(alice.link);
     expect(
@@ -48,7 +49,7 @@ describe("Make Card", () => {
   it("signs by the current version of the identity, asked with an earlier one", async () => {
     const laterAlice = await publish(aliceKey.signer, { prior: alice, at: 500 });
     const queryable = await aliceQueryable(laterAlice, mailbox);
-    const { result } = await makeCard.perform(tasksOver(queryable), request);
+    const { result } = await hostOver(queryable).perform(makeCard, request);
     expect(
       (await signatures.read(await (await queryable.store.readHead()).readObject(result.data.card.link))).signedIdentity
         .link,
@@ -58,8 +59,8 @@ describe("Make Card", () => {
   it("commits a Written Object of the Signature at the time of the reading, and nothing else", async () => {
     const queryable = await aliceQueryable(mailbox);
     const rootLinksBefore = await readRootLinks(queryable);
-    const { result, commits } = await makeCard.perform(tasksOver(queryable, 2_000), request);
-    const statements = commits;
+    const { result, roots } = await hostOver(queryable, 2_000).perform(makeCard, request);
+    const statements = linksOf(roots);
     expect(statements).toHaveLength(1);
     expect(await readRootLinks(queryable)).toEqual(expect.arrayContaining([...rootLinksBefore, ...statements]));
     const [statement] = statements;
@@ -71,9 +72,9 @@ describe("Make Card", () => {
     expect(writtenObject?.data).toEqual({ object: result.data.card, at: 2_000 });
   });
 
-  it("gives a Signature that arrives at the time read once the task has run", async () => {
+  it("gives a Signature that arrives at the time that the clock gives", async () => {
     const queryable = await aliceQueryable(mailbox);
-    const { result } = await makeCard.perform(tasksOver(queryable, 2_000), request);
+    const { result } = await hostOver(queryable, 2_000).perform(makeCard, request);
     const arrivalsOfCard = arrivals.rowsWhere("object", result.data.card.link);
     const snapshot = new QueryableSnapshot(queryable, await queryable.store.readHead());
     const times: number[] = [];
@@ -88,21 +89,21 @@ describe("Make Card", () => {
     const queryable = await aliceQueryable(mailbox);
     const headName = await readHeadName(queryable);
     const misfitRequest = encodeObjectLinkingAnywhere(makeCard.requestSchema, { ...requestData, ...misfit });
-    await expect(makeCard.perform(tasksOver(queryable), misfitRequest)).rejects.toThrow("the object is written to");
+    await expect(hostOver(queryable).perform(makeCard, misfitRequest)).rejects.toThrow("the object is written to");
     expect(await readHeadName(queryable)).toBe(headName);
   });
 
-  it("fails for a mailbox the store does not hold, and writes nothing", async () => {
+  it("makes a card of a mailbox that the store does not hold, which the store holds once the card is written", async () => {
     const queryable = await aliceQueryable();
-    const headName = await readHeadName(queryable);
-    await expect(makeCard.perform(tasksOver(queryable), request)).rejects.toThrow(mailbox.link);
-    expect(await readHeadName(queryable)).toBe(headName);
+    expect(await queryable.store.get(mailbox.link)).toBeUndefined();
+    await hostOver(queryable).perform(makeCard, request);
+    expect(await queryable.store.get(mailbox.link)).toMatchObject({ bytes: mailbox.bytes });
   });
 
   it("fails for an actor of whose keys the store records no Secret Key, and writes nothing", async () => {
     const queryable = await queryableHolding(alice, mailbox);
     const headName = await readHeadName(queryable);
-    await expect(makeCard.perform(tasksOver(queryable), request)).rejects.toThrow(alice.link);
+    await expect(hostOver(queryable).perform(makeCard, request)).rejects.toThrow(alice.link);
     expect(await readHeadName(queryable)).toBe(headName);
   });
 });

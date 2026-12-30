@@ -11,6 +11,7 @@ import {
   contactOf,
   contactsIn,
   type HeldObject,
+  hostOver,
   mailboxNamed,
   newQueryable,
   publish,
@@ -19,7 +20,6 @@ import {
   recordSecretKey,
   secretKey,
   signatures,
-  tasksOver,
 } from "./fixtures.ts";
 
 const [aliceKey, laptop, carolKey] = [secretKey(1), secretKey(2), secretKey(3)];
@@ -36,7 +36,7 @@ const signedBy = (card: TaggedObject, by = aliceKey, signedIdentity = alice) =>
   signatures.sign(card, by.signer, signedIdentity);
 
 const record = (card: DataObject<typeof signatureSchema>, queryable: Queryable) =>
-  recordCard.perform(tasksOver(queryable), encodeObject(recordCard.requestSchema, { card }));
+  hostOver(queryable).perform(recordCard, encodeObject(recordCard.requestSchema, { card }));
 
 describe("the contacts of a store", () => {
   const { identifier } = alice.identity;
@@ -49,7 +49,7 @@ describe("the contacts of a store", () => {
       name: "Alice",
       mailbox: home,
     });
-    const written = (await makeCard.perform(tasksOver(aliceQueryable), request)).result.data.card;
+    const written = (await hostOver(aliceQueryable).perform(makeCard, request)).result.data.card;
     const card = new DataObject(await readHeldObject(aliceQueryable, written.link), signatures.schema);
     await receive(card, bobQueryable);
     await record(card, bobQueryable);

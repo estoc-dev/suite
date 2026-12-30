@@ -2,8 +2,9 @@ import { DataObject, encodeObject } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-anywhere.ts";
 import { readRootLinks } from "../../query/test/links-read.ts";
+import { linksOf } from "../../task/test/hosts.ts";
 import { contactSchema, recordCard } from "../src/index.ts";
-import { cardOf, mailboxNamed, publish, queryableHolding, secretKey, signatures, tasksOver } from "./fixtures.ts";
+import { cardOf, hostOver, mailboxNamed, publish, queryableHolding, secretKey, signatures } from "./fixtures.ts";
 
 const { signer } = secretKey(1);
 const alice = await publish(signer, { at: 0 });
@@ -15,33 +16,34 @@ const request = encodeObject(recordCard.requestSchema, { card: signature.object 
 describe("Record Card", () => {
   it("records a Contact of the Signature of the card, and commits nothing else", async () => {
     const queryable = await queryableHolding(signature);
-    const { result, commits } = await recordCard.perform(tasksOver(queryable), request);
+    const { result, roots } = await hostOver(queryable).perform(recordCard, request);
     expect(
       new DataObject(await (await queryable.store.readHead()).readObject(result.data.contact.link), contactSchema).data,
     ).toEqual(request.data);
-    expect(commits).toEqual([result.data.contact.link]);
-    expect(await readRootLinks(queryable)).toEqual([signature.link, ...commits].sort());
+    expect(linksOf(roots)).toEqual([result.data.contact.link]);
+    expect(await readRootLinks(queryable)).toEqual([signature.link, ...linksOf(roots)].sort());
   });
 
   it("records one Contact of a card it is asked to record twice", async () => {
     const queryable = await queryableHolding(signature);
-    await recordCard.perform(tasksOver(queryable), request);
-    const { result } = await recordCard.perform(tasksOver(queryable), request);
+    await hostOver(queryable).perform(recordCard, request);
+    const { result } = await hostOver(queryable).perform(recordCard, request);
     expect(await readRootLinks(queryable)).toEqual([signature.link, result.data.contact.link].sort());
   });
 
-  it("fails for a Signature the store does not hold, and records nothing", async () => {
+  it("records a Signature that the store does not hold, which the store holds once the contact is recorded", async () => {
     const queryable = await queryableHolding(alice, card);
-    const rootLinksBefore = await readRootLinks(queryable);
-    await expect(recordCard.perform(tasksOver(queryable), request)).rejects.toThrow(signature.link);
-    expect(await readRootLinks(queryable)).toEqual(rootLinksBefore);
+    expect(await queryable.store.get(signature.link)).toBeUndefined();
+    const { result } = await hostOver(queryable).perform(recordCard, request);
+    expect(await readRootLinks(queryable)).toContain(result.data.contact.link);
+    expect(await queryable.store.get(signature.link)).toMatchObject({ bytes: signature.object.bytes });
   });
 
   it("fails for a link to an object that is not a Signature, and records nothing", async () => {
     const queryable = await queryableHolding(alice, card);
     const rootLinksBefore = await readRootLinks(queryable);
     const misfitRequest = encodeObjectLinkingAnywhere(recordCard.requestSchema, { card });
-    await expect(recordCard.perform(tasksOver(queryable), misfitRequest)).rejects.toThrow("the object is written to");
+    await expect(hostOver(queryable).perform(recordCard, misfitRequest)).rejects.toThrow("the object is written to");
     expect(await readRootLinks(queryable)).toEqual(rootLinksBefore);
   });
 });

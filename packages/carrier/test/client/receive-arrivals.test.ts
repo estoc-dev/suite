@@ -7,8 +7,9 @@ import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
-import { inboundSchema, Tasks } from "@estoc/task";
+import { ActionHost, inboundSchema } from "@estoc/task";
 import { describe, expect, it, onTestFinished } from "vitest";
+import { StoredPost } from "../../../mailbox/test/stored-post.ts";
 import { readRootLinks } from "../../../query/test/links-read.ts";
 import { fetchMailboxOffer, openInbox, receiveArrivals } from "../../src/index.ts";
 import type { Mailboxes } from "../../src/mailboxes.ts";
@@ -103,10 +104,10 @@ async function urlOf(queryable: Queryable, mailbox: Link<DataObject<typeof mailb
 }
 
 async function sendNote(queryable: Queryable, mailbox: Link<DataObject<typeof mailboxSchema>>, sentNote = note) {
-  const post = new Post(new Tasks(memoryQueryable(), Date.now), { transports: [httpTransport] });
+  const post = new Post({ transports: [httpTransport] });
   const snapshot = await queryable.store.readHead();
   const { root } = await Closure.readFrom(await snapshot.readObject(mailbox));
-  await (await post.outbox(new DataObject(root, mailboxSchema))).send(sentNote);
+  await (await post.outbox(new DataObject(root, mailboxSchema))).send(sentNote, Date.now);
 }
 
 async function waitingCountAt(
@@ -186,7 +187,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
       schema: queueSchema,
       routeTo: () => ({ deliver: async () => {} }),
     };
-    const post = new Post(new Tasks(queryable, Date.now), { transports: [queueTransport] });
+    const post = new StoredPost(new ActionHost(queryable, Date.now), { transports: [queueTransport] });
     await post.openInbox(await MailboxKey.generate(), encodeObject(queueSchema, { name: "elsewhere" }));
     const mailbox = await openInbox();
     runTriggers();

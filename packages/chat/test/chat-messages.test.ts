@@ -38,9 +38,9 @@ describe("the chat messages of a store", () => {
 
   it("list a text that the store wrote as with no Outbound until the store sends it, and then with the message as the bundle that its Outbound names", async () => {
     const { alice, bob, a, b } = await aliceAndBob();
-    const { result } = await writeTextMessage.perform(alice.tasks, textRequestOf(alice, bob, "hi Bob"));
+    const { result } = await alice.host.perform(writeTextMessage, textRequestOf(alice, bob, "hi Bob"));
     expect(await chatMessagesIn(alice)).toEqual([[a, b, "hi Bob", false]]);
-    await sendMessage.boundTo(alice.environment).perform(alice.tasks, await sendRequestOf(result));
+    await alice.host.perform(sendMessage.boundTo(alice.environment), await sendRequestOf(result));
     expect(await chatMessagesIn(alice)).toEqual([[a, b, "hi Bob", true]]);
     const rows = await readRows(
       new QueryableSnapshot(alice.queryable, await alice.queryable.store.readHead()),

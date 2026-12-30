@@ -4,6 +4,7 @@ import { writtenObjectSchema, writtenObjectsOf } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-anywhere.ts";
 import { readRootLinks } from "../../query/test/links-read.ts";
+import { linksOf } from "../../task/test/hosts.ts";
 import { messageSchema, writeMessage } from "../src/index.ts";
 import {
   type Correspondent,
@@ -13,7 +14,7 @@ import {
   writeRequestDataOf,
   writeRequestOf,
 } from "./correspondents.ts";
-import { messagesIn, readHeadName, signatures, tasksOver } from "./fixtures.ts";
+import { hostOver, messagesIn, readHeadName, signatures } from "./fixtures.ts";
 
 async function aliceWithContactBob(correspondents = new Correspondents()) {
   const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
@@ -22,7 +23,7 @@ async function aliceWithContactBob(correspondents = new Correspondents()) {
 }
 
 const writeFrom = (from: Correspondent, request: ReturnType<typeof writeRequestOf>) =>
-  writeMessage.perform(from.tasks, request);
+  from.host.perform(writeMessage, request);
 
 describe("Write Message", () => {
   it("gives a Signature by the actor over a Message of the body to the identifier it is asked for", async () => {
@@ -43,8 +44,8 @@ describe("Write Message", () => {
   it("commits a Written Object of the Signature at the time its Message says, and nothing else, and sends nothing", async () => {
     const { alice, bob, body } = await aliceWithContactBob();
     const rootLinksBefore = await readRootLinks(alice.queryable);
-    const { result, commits } = await writeFrom(alice, writeRequestOf(alice, bob, body));
-    const [writtenObjectLink, ...others] = commits;
+    const { result, roots } = await writeFrom(alice, writeRequestOf(alice, bob, body));
+    const [writtenObjectLink, ...others] = linksOf(roots);
     expect(others).toEqual([]);
     assert.exists(writtenObjectLink);
     const writtenObject = await objectFitting(
@@ -93,8 +94,8 @@ describe("Write Message", () => {
     const { alice, bob, body } = await aliceWithContactBob();
     const request = writeRequestOf(alice, bob, body);
     const [first, second] = [
-      await writeMessage.perform(tasksOver(alice.queryable), request),
-      await writeMessage.perform(tasksOver(alice.queryable), request),
+      await hostOver(alice.queryable).perform(writeMessage, request),
+      await hostOver(alice.queryable).perform(writeMessage, request),
     ];
     expect(second.result.data.message.link).toBe(first.result.data.message.link);
     expect((await messagesIn(alice.queryable)).map(({ message }) => message)).toEqual([first.result.data.message.link]);
@@ -115,12 +116,12 @@ describe("Write Message", () => {
     expect(await readHeadName(alice.queryable)).toBe(headName);
   });
 
-  it("fails for a body the store does not hold, and writes nothing", async () => {
+  it("writes a message with a body that the store does not hold, which the store holds once the message is written", async () => {
     const { alice, bob } = await aliceWithContactBob();
     const elsewhere = await writeNote(bob, "held by Bob alone");
-    const headName = await readHeadName(alice.queryable);
-    await expect(writeFrom(alice, writeRequestOf(alice, bob, elsewhere))).rejects.toThrow(elsewhere.link);
-    expect(await readHeadName(alice.queryable)).toBe(headName);
+    expect(await alice.queryable.store.get(elsewhere.link)).toBeUndefined();
+    await writeFrom(alice, writeRequestOf(alice, bob, elsewhere));
+    expect(await alice.queryable.store.get(elsewhere.link)).toMatchObject({ bytes: elsewhere.bytes });
   });
 
   it("fails for an actor of whose keys the store records no Secret Key, and writes nothing", async () => {

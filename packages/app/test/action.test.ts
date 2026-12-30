@@ -13,26 +13,23 @@ import {
   TaggedObject,
 } from "@estoc/object";
 import { heldObjectSchema } from "@estoc/query";
-import { schema } from "@estoc/schema";
-import { actionOver, Tasks } from "@estoc/task";
+import { ActionHost } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
-import { Client, listedAction, Runtime } from "../src/index.ts";
+import { listedAction, Runtime } from "../src/index.ts";
 import {
   annotate,
   annotatedSchema,
   appListing,
-  backendFailingFirstRead,
-  channelEnds,
   clientOf,
   emptyQueryable,
+  fail,
   image,
-  lateNote,
   note,
   noteSchema,
   queryableOfNote,
   readStoreObject,
   tellTime,
-  writeThenFail,
+  writeLateNote,
 } from "./fixtures.ts";
 
 const { secretKeys } = identityKit;
@@ -121,11 +118,11 @@ describe("a client of a runtime that is given actions", () => {
     expect(commits).toEqual([]);
   });
 
-  it("is told why an action failed, and reads what the action wrote before it did", async () => {
-    const client = clientOf(emptyQueryable(), appListing([], [listedAction(writeThenFail)]));
-    const request = encodeObject(writeThenFail.requestSchema, {});
-    await expect(client.performEncoded(request)).rejects.toThrow("the action failed after it wrote");
-    expect((await client.readBlob(lateNote.link)).bytes).toEqual(lateNote.bytes);
+  it("is told why an action failed, which leaves the head as it was", async () => {
+    const client = clientOf(await queryableOfNote(), appListing([], [listedAction(fail)]));
+    const { name } = await client.snapshot();
+    await expect(client.performEncoded(encodeObject(fail.requestSchema, {}))).rejects.toThrow("the action failed");
+    expect((await client.snapshot()).name).toBe(name);
   });
 
   it("is refused a request whose link is to an object of another schema than its field takes, and nothing is written", async () => {
@@ -167,30 +164,13 @@ describe("a client of a runtime that is given actions", () => {
 describe("a listed action", () => {
   it("is not performed on a request written to another schema", async () => {
     const queryable = emptyQueryable();
-    const performed = listedAction(writeThenFail).perform(new Tasks(queryable, Date.now), note);
-    await expect(performed).rejects.toThrow(`not to ${writeThenFail.requestSchema.link}`);
+    const performed = new ActionHost(queryable, Date.now).perform(listedAction(writeLateNote), note);
+    await expect(performed).rejects.toThrow(`not to ${writeLateNote.requestSchema.link}`);
     expect((await (await queryable.store.readHead()).readRoots()).size).toBe(0);
   });
 });
 
 describe("a runtime", () => {
-  it("is done with a channel on which an action failed at the read of one of two objects it committed with no read of the other left unfinished", async () => {
-    const { backend, failFirstReadAmong, unfinishedReadCount } = backendFailingFirstRead();
-    const notes = ["first", "second"].map((text) => encodeObject(noteSchema, { text }));
-    const writeNotes = actionOver(schema("Write Notes", {}), schema("Nothing", {}), async (_, tasks) => {
-      await tasks.run({ outcomeAt: async () => ({ output: undefined, batch: { roots: notes } }) });
-      failFirstReadAmong(notes.map(({ link }) => link));
-      return {};
-    });
-    const [near, far] = channelEnds();
-    const service = new Runtime(emptyQueryable(backend), appListing([], [listedAction(writeNotes)])).serve(far);
-
-    await expect(new Client(near).perform(writeNotes, {})).rejects.toThrow("the store failed to read");
-    near.close();
-    await service;
-    expect(unfinishedReadCount()).toBe(0);
-  });
-
   it("is not made with two actions that take requests of one schema", () => {
     const actions = [listedAction(annotate), listedAction(annotate)];
     expect(() => new Runtime(emptyQueryable(), appListing([], actions))).toThrow(

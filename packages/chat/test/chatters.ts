@@ -30,8 +30,8 @@ export const sendRequestOf = async (written: DataObject<typeof writeTextMessage.
   encodeObject(sendMessage.requestSchema, { message: await written.readLinkedBlob(written.data.message.link) });
 
 export async function sayText(from: Correspondent, to: Correspondent, text: string): Promise<void> {
-  const { result } = await writeTextMessage.perform(from.tasks, textRequestOf(from, to, text));
-  await sendMessage.boundTo(from.environment).perform(from.tasks, await sendRequestOf(result));
+  const { result } = await from.host.perform(writeTextMessage, textRequestOf(from, to, text));
+  await from.host.perform(sendMessage.boundTo(from.environment), await sendRequestOf(result));
 }
 
 export type ListedChatMessage = [from: Link<unknown>, to: Link<unknown>, text: string, hasOutbound: boolean];

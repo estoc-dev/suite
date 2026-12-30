@@ -1,11 +1,11 @@
 import { DataObject, type SchemaObject, type TaggedObject } from "@estoc/object";
-import type { Action, ActionOutcome, Tasks } from "@estoc/task";
+import type { Action, ActionOutcome, Clock, Reading } from "@estoc/task";
 
 export interface ListedAction<Q extends SchemaObject = SchemaObject, R extends SchemaObject = SchemaObject> {
   readonly requestSchema: Q;
   readonly resultSchema: R;
   readonly targetSchemas: { readonly [field: string]: SchemaObject | undefined };
-  readonly perform: (tasks: Tasks, request: TaggedObject) => Promise<ActionOutcome<R>>;
+  readonly perform: (request: TaggedObject, reading: Reading, clock: Clock) => Promise<ActionOutcome<R>>;
 }
 
 export function listedAction<Q extends SchemaObject, R extends SchemaObject>(action: Action<Q, R>): ListedAction<Q, R> {
@@ -13,6 +13,7 @@ export function listedAction<Q extends SchemaObject, R extends SchemaObject>(act
     requestSchema: action.requestSchema,
     resultSchema: action.resultSchema,
     targetSchemas: action.targetSchemas,
-    perform: async (tasks, request) => action.perform(tasks, new DataObject(request, action.requestSchema)),
+    perform: async (request, reading, clock) =>
+      action.perform(new DataObject(request, action.requestSchema), reading, clock),
   };
 }

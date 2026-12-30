@@ -6,6 +6,7 @@ import {
   type DataObject,
   type DataWithTargetsOf,
   decodeBlob,
+  emptyScope,
   encodeObject,
   LinkValue,
   schemaRoot,
@@ -19,8 +20,8 @@ import { describe, expect, it } from "vitest";
 import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
 import { readRootLinks } from "../../query/test/links-read.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { inboundSchema, ReceiveBundleTask } from "../src/index.ts";
-import { readingOf, receiveBundle, tasksAt } from "./tasks.ts";
+import { encodeInbound, inboundSchema } from "../src/index.ts";
+import { hostAt, readingOf, receiveBundle } from "./hosts.ts";
 
 const anything = schema("Anything", {
   text: optional(string()),
@@ -42,7 +43,7 @@ function sides() {
   );
   return {
     queryable,
-    receive: async (bundle: Bundle, at: number, via?: DataObject) => receiveBundle(tasksAt(queryable, at), bundle, via),
+    receive: async (bundle: Bundle, at: number, via?: DataObject) => receiveBundle(hostAt(queryable, at), bundle, via),
   };
 }
 
@@ -68,14 +69,13 @@ describe("inboundSchema", () => {
   });
 });
 
-describe("ReceiveBundleTask", () => {
-  it("is refused by the compiler where it is given an object, which reads its links of what it was made with", () => {
-    new ReceiveBundleTask(bundleOf(object({ text: "a note" })));
-    // @ts-expect-error: the task makes the object of a bundle over its own reading.
-    new ReceiveBundleTask(object({ text: "a note" }));
+describe("the Inbound of a bundle", () => {
+  it("is refused by the compiler where it is asked of an object, which reads its links of what it was made with", () => {
+    // @ts-expect-error: the root is read of a bundle over the scope given.
+    () => encodeInbound(object({ text: "a note" }), emptyScope, 0);
   });
 
-  it("keeps a bundle in the store, and records that it came in at the time of the task", async () => {
+  it("keeps the bundle in the store once it is committed, and says that it came in at the time given", async () => {
     const { queryable, receive } = sides();
     const image = utf8("an image");
     const note = object({ image });
@@ -157,13 +157,13 @@ describe("ReceiveBundleTask", () => {
     expect(await readRootLinks(queryable)).toEqual([]);
   });
 
-  it("gives an Inbound that reads the closure of the bundle before its batch is put, of the reading what the bundle leaves out", async () => {
+  it("reads the closure of the bundle before it is committed, of the scope what the bundle leaves out", async () => {
     const { queryable } = sides();
     const heldNote = object({ text: "held", image: utf8("an image") });
     await queryable.store.commit({ roots: [heldNote], at: 0 });
     const reply = object({ to: heldNote });
-    const reading = await readingOf(queryable, 1000);
-    const { output, batch } = await new ReceiveBundleTask(bundleOf(reply, [])).outcomeAt(reading);
+    const reading = await readingOf(queryable);
+    const output = await encodeInbound(bundleOf(reply, []), reading.scope, 1000);
     const links = [...(await Closure.readFrom(output)).blobs.keys()].sort();
     expect(links).toEqual(
       expect.arrayContaining([
@@ -171,13 +171,13 @@ describe("ReceiveBundleTask", () => {
         ...(await Closure.readFrom(await reading.readObject(heldNote.link))).blobs.keys(),
       ]),
     );
-    await queryable.store.commit({ roots: batch?.roots ?? [], at: 0 });
+    await queryable.store.commit({ roots: [output], at: 0 });
     const snapshot = await queryable.store.readHead();
     expect([...(await Closure.readFrom(await snapshot.readObject(output.link))).blobs.keys()].sort()).toEqual(links);
   });
 });
 
-describe("what ReceiveBundleTask records", () => {
+describe("the Inbounds committed", () => {
   const arrivalSchema = schema("Arrival", { bundle: link(), at: integer() });
   const cameIn = rowsOverObjects(roots, inboundSchema, arrivalSchema, async function* (inbound) {
     yield { bundle: await inbound.readLinkedBlob(inbound.data.bundle.link), at: inbound.data.at };

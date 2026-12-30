@@ -1,10 +1,10 @@
-import { writeMessage } from "@estoc/correspondence";
+import { writeMessage, writeMessageAs } from "@estoc/correspondence";
 import { signedIdentitySchema } from "@estoc/identity";
 import { actorFor } from "@estoc/keyring";
-import type { DataObject } from "@estoc/object";
+import { type DataObject, encodeObject } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { actionOver } from "@estoc/task";
-import { WriteTextMessageTask } from "./write-text-message-task.ts";
+import { textSchema } from "./text.ts";
 
 /**
  * why: the result is that of the `writeMessage` of `@estoc/correspondence`, as the message is written
@@ -17,9 +17,14 @@ export const writeTextMessage = actionOver(
     text: string(),
   }),
   writeMessage.resultSchema,
-  async ({ actor, to, text }, tasks) => {
-    const signingActor = await actorFor(actor.link, await tasks.reading());
-    const message = await tasks.run(new WriteTextMessageTask(signingActor, to.link, text));
-    return { message: message.object };
+  async (request, reading, clock) => {
+    const { actor, to, text } = request.data;
+    return writeMessageAs(
+      await actorFor(await request.readLinkedObject(actor.link), reading),
+      await request.readLinkedObject(to.link),
+      encodeObject(textSchema, { text }),
+      reading,
+      clock(),
+    );
   },
 ).taking("actor", signedIdentitySchema);

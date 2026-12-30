@@ -23,7 +23,7 @@ interface QueueState {
   turnedBackAs?: UndeliveredMessage["kind"];
 }
 
-const transportSchema = schema("Memory transport", { name: string() });
+export const transportSchema = schema("Memory transport", { name: string() });
 
 export class MemoryNetwork {
   readonly transport: Transport<typeof transportSchema>;

@@ -8,12 +8,12 @@ import { mailboxSchema } from "./schema.ts";
 export const send = unboundActionOver(
   schema("Send", { root: link(), mailbox: link<DataObject<typeof mailboxSchema>>() }),
   schema("Sent Bundle", { outbound: link<DataObject>() }),
-  async ({ root, mailbox }, tasks, environment: Options) => {
-    const reading = await tasks.reading();
-    const outbox = await new Post(tasks, environment).outbox(
-      new DataObject(await reading.readObject(mailbox.link), mailboxSchema),
+  async (request, _, clock, environment: Options) => {
+    const { root, mailbox } = request.data;
+    const outbox = await new Post(environment).outbox(
+      new DataObject(await request.readLinkedObject(mailbox.link), mailboxSchema),
     );
-    const outbound = await outbox.send(await reading.readObject(root.link));
-    return { outbound: outbound.object };
+    const outbound = await outbox.send(await request.readLinkedObject(root.link), clock);
+    return { result: { outbound: outbound.object }, roots: [outbound.object] };
   },
 ).taking("mailbox", mailboxSchema);

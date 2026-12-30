@@ -24,7 +24,7 @@ import {
   type RowQuery,
 } from "@estoc/query";
 import type { Snapshot, Store } from "@estoc/store";
-import { sendableBlobs, Tasks } from "@estoc/task";
+import { ActionHost, sendableBlobs } from "@estoc/task";
 import type { ListedAction } from "./action.ts";
 import type { App } from "./app.ts";
 import {
@@ -103,7 +103,7 @@ export class Runtime {
   readonly #answers: readonly Answer[];
   readonly #store: Store;
   readonly #storeBlobs: SharedBlobs;
-  readonly #tasks: Tasks;
+  readonly #host: ActionHost;
   readonly #triggers: readonly Trigger[];
 
   /**
@@ -137,8 +137,8 @@ export class Runtime {
       if (snapshot === undefined) throw new Error(`the store was at no collection named ${name}`);
       return new QueryableSnapshot(queryable, snapshot);
     };
-    const tasks = new Tasks(queryable, Date.now);
-    this.#tasks = tasks;
+    const host = new ActionHost(queryable, Date.now);
+    this.#host = host;
     this.#answers = [
       answerTo(blobsCall, async ({ data: { digests } }) => {
         // why: one at a time, as the store may be released once this has answered, which it has as soon as one
@@ -205,11 +205,8 @@ export class Runtime {
         const requestObject = await parameters.readLinkedObject(parameters.data.request.link);
         const action = actionsByRequestSchema.get(requestObject.type);
         if (action === undefined) throw new Error(`no action takes a request written to ${requestObject.type}`);
-        const { result, commits } = await action.perform(tasks, requestObject);
-        const held = await store.readHead();
-        // why: one at a time, so that no read goes on once one has failed and this has answered.
-        const committedBlobs = await Array.fromAsync(commits, (link) => held.readBlob(link));
-        return { result, commits: committedBlobs };
+        const { result, roots } = await host.perform(action, requestObject);
+        return { result, commits: roots };
       }),
     ];
   }
@@ -226,14 +223,14 @@ export class Runtime {
         {
           reading: async () => {
             signal.throwIfAborted();
-            return this.#tasks.reading();
+            return this.#host.reading();
           },
           waitForHeadOtherThan: async (name) => {
             await this.#store.readHeadOtherThan(name, signal);
           },
           perform: async (request) => {
             signal.throwIfAborted();
-            await trigger.action.perform(this.#tasks, encodeObject(trigger.action.requestSchema, request));
+            await this.#host.perform(trigger.action, encodeObject(trigger.action.requestSchema, request));
           },
         },
         signal,

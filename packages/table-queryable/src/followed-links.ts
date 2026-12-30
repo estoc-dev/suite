@@ -45,6 +45,7 @@ export function followLinks(
 /** why: a row that a query makes may be of the bytes of a blob held, and the query does not tell whether it is held. */
 function makesRows({ node }: Query): boolean {
   switch (node.of) {
+    case "arrivals":
     case "rowsOfFunction":
     case "linkRows":
     case "rowsTaking":
@@ -87,6 +88,8 @@ function stepsFrom({ node }: Query, path: readonly string[]): Step[] {
   };
   switch (node.of) {
     case "input":
+    // why: an arrival links to a blob that the input holds, so nothing beyond the row is followed.
+    case "arrivals":
       return [];
     case "membersOf": {
       const { collection: query, memberFunction } = node;

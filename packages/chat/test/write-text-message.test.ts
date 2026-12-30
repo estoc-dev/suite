@@ -75,7 +75,7 @@ describe("Write Text Message", () => {
   it("fails for one whose card the store holds, and neither recorded nor took in a message, and writes nothing", async () => {
     const correspondents = chatters();
     const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
-    await alice.queryable.store.commit({ roots: [bob.card] });
+    await alice.queryable.store.commit({ roots: [bob.card], at: 0 });
     const headName = await readHeadName(alice.queryable);
     const writing = writeTextMessage.perform(alice.tasks, textRequestOf(alice, bob, "hi Bob"));
     await expect(writing).rejects.toThrow(identifierOf(bob));

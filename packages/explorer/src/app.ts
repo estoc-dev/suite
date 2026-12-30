@@ -4,8 +4,7 @@ import { createIdentity, generateKey, heldKeys } from "@estoc/keyring";
 import { heldMailboxKeys, type Options, recordedOutbounds, send } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { identityVersions, peopleFunctions } from "@estoc/people";
-import { ascending } from "@estoc/query";
-import { earliestArrivals } from "@estoc/task";
+import { arrivals, ascending } from "@estoc/query";
 import { recordedIdentityVersions } from "./recorded-identity-versions.ts";
 import { recordedSignatures } from "./recorded-signatures.ts";
 
@@ -26,7 +25,7 @@ export const explorerApp: App = {
     ]),
     listOf(heldMailboxKeys, "Held Mailbox Keys", [ascending("key")]),
     listOf(recordedOutbounds, "Recorded Outbounds", [ascending("at"), ascending("bundle"), ascending("mailbox")]),
-    listOf(earliestArrivals, "Earliest Arrivals", [ascending("object")]),
+    listOf(arrivals, "Arrivals", [ascending("object")]),
     listOf(recordedIdentityVersions, "Recorded Identity Versions", [
       ascending("identifier"),
       ascending("signedIdentity"),

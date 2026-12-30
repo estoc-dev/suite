@@ -1,5 +1,6 @@
 import { type Blob, decodeBlob, encodeObject, type SchemaObject, setOf } from "@estoc/object";
 import {
+  arrivals,
   ascending,
   blobType,
   descending,
@@ -102,7 +103,7 @@ export async function commitRandomRoots(random: Random, store: SqliteStore): Pro
       blobs.push(root);
       return root;
     });
-    await store.commit({ roots: committed });
+    await store.commit({ roots: committed, at: 0 });
     headsAfterEachCommit.push(await store.readHead());
   }
   return headsAfterEachCommit;
@@ -162,6 +163,7 @@ const queryOfStore = (random: Random): Any =>
     () => heldBlobs.rowsOfFunction(placesOfObject),
     () => heldObjects.objectRows(),
     () => heldBlobs.blobRows(),
+    () => arrivals,
   ])();
 
 /** why: the members are read as each type that they fit, so one query may read them as more than one. */

@@ -1,5 +1,6 @@
 import { computeCollectionName } from "@estoc/collection";
 import { type Blob, decodeBlob, type Link } from "@estoc/object";
+import type { UnixMilliseconds } from "@estoc/schema";
 import {
   readBytes,
   readLink,
@@ -49,10 +50,12 @@ export class BlobsBackend {
           revision INTEGER NOT NULL
         )`);
       this.#run(sql`CREATE INDEX IF NOT EXISTS rootsByRevision ON roots (revision)`);
+      // why: `at` may be left out, as the collection of no roots is there before any put, at no time.
       this.#run(sql`
         CREATE TABLE IF NOT EXISTS collections (
           revision INTEGER PRIMARY KEY,
-          name TEXT NOT NULL UNIQUE
+          name TEXT NOT NULL UNIQUE,
+          at INTEGER
         )`);
       this.#run(sql`INSERT OR IGNORE INTO collections (revision, name) VALUES (0, ${computeCollectionName([])})`);
     } catch (error) {
@@ -82,6 +85,19 @@ export class BlobsBackend {
     return sql`SELECT link, revision FROM roots WHERE revision <= ${revision}`;
   }
 
+  arrivalsAtRevision(revision: number): Sql {
+    return sql`
+      SELECT blobs.link, collections.at, blobs.revision
+      FROM blobs JOIN collections ON collections.revision = blobs.revision
+      WHERE blobs.revision <= ${revision}`;
+  }
+
+  async readArrivalsAtRevision(revision: number): Promise<Map<Link<unknown>, UnixMilliseconds>> {
+    return new Map(
+      this.#run(this.arrivalsAtRevision(revision)).map(({ link, at }) => [readLink(link), readNumber(at)]),
+    );
+  }
+
   async readRootsAtRevision(revision: number): Promise<Link<unknown>[]> {
     return this.#run(this.rootsAtRevision(revision)).map(({ link }) => readLink(link));
   }
@@ -102,8 +118,8 @@ export class BlobsBackend {
    * them, and only a root that the file lacks makes a revision, so a blob put under none is held at no
    * revision.
    */
-  async put(roots: Iterable<Link<unknown>>, blobs: Iterable<Blob>): Promise<void> {
-    runInTransactionOn(this.connection, this.#sqlPutting(roots, blobs));
+  async put(roots: Iterable<Link<unknown>>, blobs: Iterable<Blob>, at: UnixMilliseconds): Promise<void> {
+    runInTransactionOn(this.connection, this.#sqlPutting(roots, blobs, at));
     const put = this.#nextPut;
     this.#nextPut = Promise.withResolvers();
     put.resolve();
@@ -122,7 +138,7 @@ export class BlobsBackend {
     this.connection.close();
   }
 
-  *#sqlPutting(roots: Iterable<Link<unknown>>, blobs: Iterable<Blob>): Iterable<Sql> {
+  *#sqlPutting(roots: Iterable<Link<unknown>>, blobs: Iterable<Blob>, at: UnixMilliseconds): Iterable<Sql> {
     // why: a transaction that starts by reading may be refused as it comes to write, and a put of no blob and no root
     // would start by reading the roots.
     yield sql`DELETE FROM collections WHERE false`;
@@ -134,7 +150,11 @@ export class BlobsBackend {
     // connection put since the commit began among them.
     const name = computeCollectionName(this.#run(sql`SELECT link FROM roots`).map(({ link }) => readLink(link)));
     // why: a name that is there already is that of the latest collection, as roots are only added.
-    yield sql`INSERT OR IGNORE INTO collections (revision, name) VALUES ((${nextRevision}), ${name})`;
+    // why: the time kept is later than that of the collection before, whatever the clock gave, so the times alone
+    // tell which of two blobs this file held first, and those put together hold one time.
+    yield sql`
+      INSERT OR IGNORE INTO collections (revision, name, at)
+      SELECT (${nextRevision}), ${name}, max(${at}, coalesce(1 + max(at), ${at})) FROM collections`;
   }
 
   #run(statement: Sql): Record<string, SqliteValue>[] {

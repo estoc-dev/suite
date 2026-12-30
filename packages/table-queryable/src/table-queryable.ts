@@ -1,6 +1,12 @@
-import { type Closed, Collection } from "@estoc/collection";
-import type { Blob } from "@estoc/object";
-import { Bound, FunctionTable, type InputReads, type Queryable, requireFunctionsHeld } from "@estoc/query";
+import { Collection } from "@estoc/collection";
+import {
+  Bound,
+  FunctionTable,
+  type InputReads,
+  type Queryable,
+  type QueryInput,
+  requireFunctionsHeld,
+} from "@estoc/query";
 import type { SqliteStore, Store } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
 import { requireReadOfTables } from "./query-node.ts";
@@ -26,7 +32,11 @@ export class TableQueryable implements Queryable {
     this.#backend = new TablesBackend(store, database, functions);
   }
 
-  readsOf(input: Closed<Collection<Blob>>): InputReads {
+  /**
+   * must: give an input named as a head of the store only where it tells the arrivals that the store tells of that
+   * head, as a snapshot of the store does. Such an input is read as that head, and its own arrivals are not asked.
+   */
+  readsOf(input: QueryInput): InputReads {
     return {
       bind: (query) => {
         requireReadOfTables(query);
@@ -38,6 +48,7 @@ export class TableQueryable implements Queryable {
             return new Collection(members.map((member) => query.memberType.parseMember(member)));
           },
           readRootCount: () => reads.readMemberCount(),
+          readArrivals: () => input.readArrivals(),
         });
       },
     };

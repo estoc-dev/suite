@@ -14,12 +14,12 @@ import { MailboxKey, mailboxSchema, outboundSchema, Post, send } from "@estoc/ma
 import { httpTransport } from "@estoc/mailbox/http";
 import { Closure, DataObject, encodeObject, type Link, LinkValue, objectFitting } from "@estoc/object";
 import { identityVersions } from "@estoc/people";
-import { ascending, FunctionTable, heldBlobSchema, heldBlobs, QueryableSnapshot } from "@estoc/query";
+import { arrivalSchema, ascending, FunctionTable, heldBlobSchema, heldBlobs, QueryableSnapshot } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase, nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
-import { earliestArrivals, recordedWrittenObjects, Tasks, writtenObjectsOf } from "@estoc/task";
+import { recordedWrittenObjects, Tasks, writtenObjectsOf } from "@estoc/task";
 import { socketChannel } from "@estoc/websocket";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket } from "ws";
@@ -93,9 +93,9 @@ async function writeSignedNote(database: string) {
   const backend = new BlobsBackend(nodeDatabase(database));
   try {
     const store = new Store(backend);
-    await store.commit({ roots: [agentKey.object] });
-    await store.commit({ roots: writtenObjectsOf([note], 2) });
-    await store.commit({ roots: writtenObjectsOf([signature.object], 3) });
+    await store.commit({ roots: [agentKey.object], at: 0 });
+    await store.commit({ roots: writtenObjectsOf([note], 2), at: 0 });
+    await store.commit({ roots: writtenObjectsOf([signature.object], 3), at: 0 });
   } finally {
     backend.close();
   }
@@ -158,7 +158,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
       ["Identity Versions", ["identifier", "at", "signedIdentity"]],
       ["Held Mailbox Keys", ["key"]],
       ["Recorded Outbounds", ["at", "bundle", "mailbox"]],
-      ["Earliest Arrivals", ["object"]],
+      ["Arrivals", ["object"]],
       ["Recorded Identity Versions", ["identifier", "signedIdentity"]],
       ["Recorded Signatures", ["object", "signature"]],
     ]);
@@ -174,8 +174,8 @@ describe("main.ts", { timeout: 20_000 }, () => {
     expect(recorded.rows.map((row) => new DataObject(row, recordedSignatures.rowSchema).data.signature.link)).toEqual([
       signature.link,
     ]);
-    const arrivals = await snapshot.page("Earliest Arrivals", 0, 100);
-    expect(arrivals.rows.map((row) => new DataObject(row, earliestArrivals.rowSchema).data.object.link)).toEqual(
+    const arrivals = await snapshot.page("Arrivals", 0, 100);
+    expect(arrivals.rows.map((row) => new DataObject(row, arrivalSchema).data.object.link)).toEqual(
       expect.arrayContaining([note.link, noteSchema.link, signature.link, signedIdentity.link]),
     );
     const versions = await snapshot.page("Identity Versions", 0, 10);
@@ -220,6 +220,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const backend = new BlobsBackend(nodeDatabase(database));
     await new Store(backend).commit({
       roots: [mailbox, note],
+      at: 0,
     });
     backend.close();
 
@@ -275,11 +276,11 @@ describe("main.ts", { timeout: 20_000 }, () => {
   it("keeps what its lists read of the store in a file beside the database, and shows the same from it when run again", async () => {
     const { database, pages } = await makePaths();
     await writeSignedNote(database);
-    async function arrivalsShown() {
+    async function versionsShown() {
       const runtime = await start([database, pages]);
       const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
       await once(socket, "open");
-      const page = await (await new Client(socketChannel(socket)).snapshot()).page("Earliest Arrivals", 0, 10);
+      const page = await (await new Client(socketChannel(socket)).snapshot()).page("Identity Versions", 0, 10);
       socket.terminate();
       expect(await runtime.stop()).toBe(0);
       return page;
@@ -292,11 +293,11 @@ describe("main.ts", { timeout: 20_000 }, () => {
         tables.close();
       }
     };
-    const first = await arrivalsShown();
+    const first = await versionsShown();
     expect(first.rowCount).toBeGreaterThan(0);
     const filled = filledTables();
     expect(filled.length).toBeGreaterThan(0);
-    expect(await arrivalsShown()).toEqual(first);
+    expect(await versionsShown()).toEqual(first);
     expect(filledTables()).toEqual(filled);
   });
 

@@ -45,7 +45,7 @@ function openUntilFinishedIn(folder: string, blobsName?: string) {
 }
 
 async function write(store: SqliteStore, ...ats: readonly number[]): Promise<Snapshot> {
-  await store.commit({ roots: ats.map(entryAt) });
+  await store.commit({ roots: ats.map(entryAt), at: 0 });
   return store.readHead();
 }
 

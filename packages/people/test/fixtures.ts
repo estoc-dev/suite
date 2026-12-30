@@ -25,7 +25,7 @@ export async function queryableHavingSeen(...versions: readonly SignedIdentity[]
     nodeMemoryDatabase(),
     new FunctionTable(peopleFunctions),
   );
-  await queryable.store.commit({ roots: versions.map(({ object }) => object) });
+  await queryable.store.commit({ roots: versions.map(({ object }) => object), at: 0 });
   return queryable;
 }
 

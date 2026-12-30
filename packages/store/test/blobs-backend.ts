@@ -29,7 +29,7 @@ async function putAndReadRevision(
   roots: Iterable<Link<unknown>>,
   blobs: Iterable<Blob>,
 ): Promise<number> {
-  await backend.put(roots, blobs);
+  await backend.put(roots, blobs, 0);
   return backend.revision();
 }
 
@@ -151,7 +151,7 @@ export function describeBlobsBackend(name: string, openNew: () => Promise<BlobsB
       const roots = pointersTo("one", "two");
       const blobs = await readBlobsOf(roots);
       const failure = new Error("cut short");
-      await expect(backend.put(linksOf(roots), cutShort(blobs, failure))).rejects.toBe(failure);
+      await expect(backend.put(linksOf(roots), cutShort(blobs, failure), 0)).rejects.toBe(failure);
       for (const { link } of blobs) expect(await backend.has(link)).toBe(false);
       expect(await backend.revision()).toBe(0);
       expect(await sortedRootsIn(backend)).toEqual([]);
@@ -162,7 +162,7 @@ export function describeBlobsBackend(name: string, openNew: () => Promise<BlobsB
       await putRoots(backend, pointersTo("zero"));
       const failure = new Error("cut short");
       const cut = pointersTo("one", "two");
-      await expect(backend.put(cutShort(linksOf(cut), failure), await readBlobsOf(cut))).rejects.toBe(failure);
+      await expect(backend.put(cutShort(linksOf(cut), failure), await readBlobsOf(cut), 0)).rejects.toBe(failure);
       expect(await putRoots(backend, pointersTo("three"))).toBe(2);
       expect(await sortedLinksIn(backend)).toEqual(await sortedClosureLinksOf(pointersTo("zero", "three")));
       expect(await sortedRootsIn(backend)).toEqual(sortedLinksOf(pointersTo("zero", "three")));

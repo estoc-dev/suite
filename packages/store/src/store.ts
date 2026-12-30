@@ -1,5 +1,6 @@
 import { type Closed, Collection, type Continuation, readClosedCollection } from "@estoc/collection";
 import { type Blob, DecodedObject, type Link, readBlob, readObject, Scope, TaggedObject } from "@estoc/object";
+import type { UnixMilliseconds } from "@estoc/schema";
 import { type Batch, readUnheldBlobs } from "./batch.ts";
 import type { BlobsBackend } from "./blobs-backend.ts";
 import type { Sql, SqliteConnection } from "./sqlite.ts";
@@ -7,6 +8,12 @@ import type { Sql, SqliteConnection } from "./sqlite.ts";
 export interface Snapshot extends Closed<Collection<TaggedObject>> {
   readBlob(link: Link<unknown>): Promise<Blob>;
   readObject(link: Link<unknown>): Promise<TaggedObject>;
+  /**
+   * must: an implementation gives for each blob of the snapshot one time, no earlier than that of the batch that
+   * first brought it into the store, gives the same for it in each later snapshot, and gives a blob that an earlier
+   * batch brought an earlier time.
+   */
+  readArrivals(): Promise<ReadonlyMap<Link<unknown>, UnixMilliseconds>>;
 }
 
 /**
@@ -50,6 +57,11 @@ export interface SqliteStore extends Store {
    * one, which the caller runs on `connection`.
    */
   rootsAtRevision(revision: number): Sql;
+  /**
+   * must: give a statement that selects, for each blob held at `revision`, its `link`, the time `at` that a snapshot
+   * gives as its arrival and the `revision` that first held it, which the caller runs on `connection`.
+   */
+  arrivalsAtRevision(revision: number): Sql;
 }
 
 /**
@@ -94,6 +106,10 @@ class StoreSnapshot implements SqliteSnapshot {
   async readBlobs(): Promise<Collection<Blob>> {
     return (await readClosedCollection(await this.readRoots())).readBlobs();
   }
+
+  readArrivals(): Promise<ReadonlyMap<Link<unknown>, UnixMilliseconds>> {
+    return this.#backend.readArrivalsAtRevision(this.revision);
+  }
 }
 
 async function waitForPutOrAbort(nextPut: Promise<void>, signal: AbortSignal): Promise<void> {
@@ -130,6 +146,7 @@ export class StoreOf implements SqliteStore {
     await this.#backend.put(
       roots.map(({ link }) => link),
       unheldBlobs,
+      batch.at,
     );
   }
 
@@ -139,6 +156,10 @@ export class StoreOf implements SqliteStore {
 
   rootsAtRevision(revision: number): Sql {
     return this.#backend.rootsAtRevision(revision);
+  }
+
+  arrivalsAtRevision(revision: number): Sql {
+    return this.#backend.arrivalsAtRevision(revision);
   }
 
   async readHead(): Promise<Snapshot> {

@@ -14,7 +14,7 @@ export const tasksAt = (queryable: Queryable, at: number) => new Tasks(queryable
 export const noteAt = (at: number): NoteObject => encodeObject(noteSchema, { at, nonce: new Uint8Array(16) });
 
 export async function record(queryable: Queryable, note: NoteObject): Promise<void> {
-  await queryable.store.commit({ roots: [note] });
+  await queryable.store.commit({ roots: [note], at: 0 });
 }
 
 export async function write(queryable: Queryable, text: string, at: number): Promise<NoteObject> {

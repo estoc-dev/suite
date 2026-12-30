@@ -10,7 +10,7 @@ import {
   TaggedObject,
 } from "@estoc/object";
 import { type Grouping, RowsGroupedBy, RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
-import { ClosureOf, Input } from "./input.ts";
+import { Arrivals, ClosureOf, Input } from "./input.ts";
 import {
   RowsJoinedAt,
   RowsJoinedAtClosureOf,
@@ -56,6 +56,7 @@ type ClassesOf<U extends { readonly of: string; readonly object: DataObject }, T
 function implementationsOfQueries(): Implementations<Query> {
   const classes: ClassesOf<QueryNode, Query> = {
     input: Input,
+    arrivals: Arrivals,
     closureOf: ClosureOf,
     membersOf: MembersOf,
     rowsOfFunction: RowsOfFunction,

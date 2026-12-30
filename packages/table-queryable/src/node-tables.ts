@@ -173,6 +173,7 @@ function isEachRowGivenOfOneBlobOrRoot(dependency: Query | Grouping): boolean {
   const { node } = dependency;
   switch (node.of) {
     case "input":
+    case "arrivals":
     case "closureOf":
     case "membersOf":
     case "rowsOfFunction":

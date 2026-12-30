@@ -66,7 +66,7 @@ async function queryableHolding(roots: readonly TaggedObject[]): Promise<Queryab
     nodeMemoryDatabase(),
     new FunctionTable(peopleFunctions),
   );
-  await queryable.store.commit({ roots });
+  await queryable.store.commit({ roots, at: 0 });
   return queryable;
 }
 
@@ -135,14 +135,14 @@ describe("the identity versions over links", () => {
     const recordedVersion = await publish(signer(ed25519, 7), { at: 1_000 });
     const unrecordedVersion = await publish(signer(ed25519, 8), { at: 1_000 });
     const queryable = await queryableHolding([recordedVersion.object, unrecordedVersion.object]);
-    await queryable.store.commit({ roots: writtenObjectsOf([recordedVersion.object], 1) });
+    await queryable.store.commit({ roots: writtenObjectsOf([recordedVersion.object], 1), at: 0 });
     expect(await readingOf(queryable, recordedVersions)).toEqual([rowOf(recordedVersion)]);
   });
 
   it("hold none of what the links give that is not a Signed Identity", async () => {
     const rootKey = keys.encode(signer(ed25519, 4).publicKey);
     const queryable = await queryableHolding([rootKey.object]);
-    await queryable.store.commit({ roots: writtenObjectsOf([rootKey.object], 1) });
+    await queryable.store.commit({ roots: writtenObjectsOf([rootKey.object], 1), at: 0 });
     expect(await readingOf(queryable, recordedVersions)).toEqual([]);
   });
 });

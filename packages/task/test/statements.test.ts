@@ -29,7 +29,7 @@ describe("a store that a batch of statements is committed to", () => {
   it("records each statement, and holds what the statements link to", async () => {
     const queryable = newQueryable();
     const writtenObjects = writtenObjectsOf([alice], 2);
-    await queryable.store.commit({ roots: [statement, ...writtenObjects] });
+    await queryable.store.commit({ roots: [statement, ...writtenObjects], at: 0 });
     expect(await queryable.store.get(alice.link)).toMatchObject({ bytes: alice.bytes });
     expect(await readRootLinks(queryable)).toEqual([statement.link, ...writtenObjects.map(({ link }) => link)].sort());
   });
@@ -42,7 +42,7 @@ describe("an index over statements", () => {
     });
     const queryable = newQueryable();
     const alice = card("Alice");
-    await queryable.store.commit({ roots: [takenCardAt(alice, 1)] });
+    await queryable.store.commit({ roots: [takenCardAt(alice, 1)], at: 0 });
     const reading = await readingOf(queryable);
     const rows = await reading.rowsInOrderOf(takenStatements.orderedBy(ascending("at")));
     const names = rows.map(
@@ -71,9 +71,10 @@ describe("an index over written objects", () => {
     const [alice, bob] = [card("Alice"), card("Bob")];
     await queryable.store.commit({
       roots: [alice, bob],
+      at: 0,
     });
-    await queryable.store.commit({ roots: [takenCardAt(bob, 1)] });
-    await queryable.store.commit({ roots: writtenObjectsOf([alice], 1) });
+    await queryable.store.commit({ roots: [takenCardAt(bob, 1)], at: 0 });
+    await queryable.store.commit({ roots: writtenObjectsOf([alice], 1), at: 0 });
     expect(await namesByName(queryable, writtenNames)).toEqual(["Alice"]);
   });
 
@@ -81,7 +82,7 @@ describe("an index over written objects", () => {
     const queryable = newQueryable();
     const alice = card("Alice");
     const image = utf8("not an object");
-    await queryable.store.commit({ roots: writtenObjectsOf([alice, image], 1) });
+    await queryable.store.commit({ roots: writtenObjectsOf([alice, image], 1), at: 0 });
     expect(await namesByName(queryable, writtenNames)).toEqual(["Alice"]);
   });
 
@@ -107,12 +108,13 @@ describe("an index over written objects", () => {
     const [alice, bob] = [card("Alice"), card("Bob")];
     await queryable.store.commit({
       roots: [alice, bob],
+      at: 0,
     });
-    await queryable.store.commit({ roots: [takenCardAt(alice, 1)] });
-    await queryable.store.commit({ roots: writtenObjectsOf([bob], 1) });
+    await queryable.store.commit({ roots: [takenCardAt(alice, 1)], at: 0 });
+    await queryable.store.commit({ roots: writtenObjectsOf([bob], 1), at: 0 });
     expect(await namesByName(queryable, index)).toEqual(["Bob"]);
-    await queryable.store.commit({ roots: [takenCardAt(bob, 2)] });
-    await queryable.store.commit({ roots: writtenObjectsOf([alice], 2) });
+    await queryable.store.commit({ roots: [takenCardAt(bob, 2)], at: 0 });
+    await queryable.store.commit({ roots: writtenObjectsOf([alice], 2), at: 0 });
     expect(await namesByName(queryable, index)).toEqual(["Alice", "Bob"]);
     expect(readNames.sort()).toEqual(["Alice", "Bob"]);
   });
@@ -126,10 +128,10 @@ describe("an index over written objects", () => {
     );
     const queryable = newQueryable();
     const alice = card("Alice");
-    await queryable.store.commit({ roots: writtenObjectsOf([alice], 1) });
-    await queryable.store.commit({ roots: writtenObjectsOf([alice], 1) });
+    await queryable.store.commit({ roots: writtenObjectsOf([alice], 1), at: 0 });
+    await queryable.store.commit({ roots: writtenObjectsOf([alice], 1), at: 0 });
     expect(await namesByName(queryable, index)).toEqual(["Alice"]);
-    await queryable.store.commit({ roots: writtenObjectsOf([alice], 2) });
+    await queryable.store.commit({ roots: writtenObjectsOf([alice], 2), at: 0 });
     expect(await namesByName(queryable, index)).toEqual(["Alice"]);
     const times: number[] = [];
     for (const statement of await readRootLinks(queryable))
@@ -149,11 +151,11 @@ describe("the Written Objects among the roots", () => {
   it("are rows with the links of the Written Objects, and none of a statement of another schema", async () => {
     const queryable = newQueryable();
     const alice = card("Alice");
-    await queryable.store.commit({ roots: [takenCardAt(alice, 1)] });
+    await queryable.store.commit({ roots: [takenCardAt(alice, 1)], at: 0 });
     const first = writtenObjectsOf([alice], 1);
     const second = writtenObjectsOf([alice], 2);
-    await queryable.store.commit({ roots: first });
-    await queryable.store.commit({ roots: second });
+    await queryable.store.commit({ roots: first, at: 0 });
+    await queryable.store.commit({ roots: second, at: 0 });
     expect((await writtenLinksIn(queryable)).sort()).toEqual([...first, ...second].map(({ link }) => link).sort());
   });
 
@@ -168,8 +170,8 @@ describe("the Written Objects among the roots", () => {
     const queryable = newQueryable();
     const alice = card("Alice");
     const image = utf8("not an object");
-    await queryable.store.commit({ roots: writtenObjectsOf([alice, image], 1) });
-    await queryable.store.commit({ roots: writtenObjectsOf([alice], 2) });
+    await queryable.store.commit({ roots: writtenObjectsOf([alice, image], 1), at: 0 });
+    await queryable.store.commit({ roots: writtenObjectsOf([alice], 2), at: 0 });
     expect(await readLinks(queryable, recordedWrittenObjects.blobsLinkedAt("object"))).toEqual(
       [alice.link, image.link].sort(),
     );

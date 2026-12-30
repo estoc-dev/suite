@@ -1,5 +1,5 @@
 import type { RowsOfEachGroup, RowsOfGroup } from "./groups.ts";
-import type { ClosureOf, Input } from "./input.ts";
+import type { Arrivals, ClosureOf, Input } from "./input.ts";
 import type {
   RowsJoinedAt,
   RowsJoinedAtClosureOf,
@@ -16,6 +16,7 @@ import type { RowsUnnestedAt } from "./unnesting.ts";
 
 export type QueryNode =
   | Input
+  | Arrivals
   | ClosureOf
   | MembersOf
   | RowsOfFunction

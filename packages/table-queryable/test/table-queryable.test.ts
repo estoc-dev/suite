@@ -33,6 +33,7 @@ import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { quoted, readText, runOn, sql } from "@estoc/store/sqlite";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
+import { inputTellingNoArrival } from "../../query/test/inputs.ts";
 import { readRows } from "../../query/test/read-rows.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { TableQueryable } from "../src/index.ts";
@@ -59,7 +60,7 @@ const cardOf = (data: Partial<DataWithTargetsOf<typeof card>>): Card =>
 const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase()));
 
 async function hold(store: SqliteStore, ...writtenObjects: readonly DataObject[]): Promise<Snapshot> {
-  await store.commit({ roots: writtenObjects });
+  await store.commit({ roots: writtenObjects, at: 0 });
   return store.readHead();
 }
 
@@ -802,7 +803,8 @@ describe("the table of the rows a function gives", () => {
 });
 
 describe("a table queryable that reads a query of a closed collection", () => {
-  const readClosedCards = (...roots: readonly Blob[]) => readClosedCollection(new Collection(roots));
+  const readClosedCards = async (...roots: readonly Blob[]) =>
+    inputTellingNoArrival(await readClosedCollection(new Collection(roots)));
 
   it("reads it of the tables where the store was at the same roots, and fills them with what it adds alone", async () => {
     const store = newStore();

@@ -36,7 +36,7 @@ export const emptyQueryable = (backend = new BlobsBackend(nodeMemoryDatabase()))
   new TableQueryable(new Store(backend), nodeMemoryDatabase());
 
 export async function queryableOfNote(store = new Store(new BlobsBackend(nodeMemoryDatabase()))): Promise<Queryable> {
-  await store.commit({ roots: [note] });
+  await store.commit({ roots: [note], at: 0 });
   return new TableQueryable(store, nodeMemoryDatabase());
 }
 
@@ -123,7 +123,7 @@ export const annotate = actionOver(
   async ({ note: annotated, text }, tasks) => {
     const annotatedNote = await (await tasks.reading()).readObject(annotated.link);
     const annotation = encodeObject(noteSchema, { text, image: annotatedNote });
-    await tasks.run(taskProposing({ roots: [annotation] }));
+    await tasks.run(taskProposing({ roots: [annotation], at: 0 }));
     return { annotation };
   },
 ).taking("note", noteSchema);
@@ -131,7 +131,7 @@ export const annotate = actionOver(
 export const lateNote = encodeObject(noteSchema, { text: "written before it failed" });
 
 export const writeThenFail = actionOver(schema("Write Then Fail", {}), schema("Nothing", {}), async (_, tasks) => {
-  await tasks.run(taskProposing({ roots: [lateNote] }));
+  await tasks.run(taskProposing({ roots: [lateNote], at: 0 }));
   throw new Error("the action failed after it wrote");
 });
 

@@ -9,6 +9,11 @@ export interface StatementInput {
    * is among them.
    */
   readonly heldBlobs: Sql;
+  /**
+   * must: select, under the columns of the fields `object` and `at` of an Arrival, the link of each blob held that the
+   * input tells an arrival of, once, and when it arrived.
+   */
+  readonly arrivals: Sql;
   sqlMembersReadAs(query: Query): Sql;
   /** must: name a relation that gives each link of each object held. It may give the links of others. */
   sqlLinksOfHeldIn(statement: Statement): Sql;

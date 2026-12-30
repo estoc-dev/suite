@@ -51,7 +51,7 @@ const taskWritingNote = (text: string): Task<ReturnType<typeof note>> => ({
 
 async function record(queryable: Queryable, text: string, at: number): Promise<void> {
   const writtenNote = note(text);
-  await queryable.store.commit({ roots: writtenObjectsOf([writtenNote], at) });
+  await queryable.store.commit({ roots: writtenObjectsOf([writtenNote], at), at: 0 });
 }
 
 describe("a reading", () => {
@@ -74,9 +74,9 @@ describe("a reading", () => {
   it("gives by link the blobs the store held when it began, and none that the store came to hold since", async () => {
     const queryable = newQueryable();
     const [soup, salad] = [note("soup"), note("salad")];
-    await queryable.store.commit({ roots: [soup] });
+    await queryable.store.commit({ roots: [soup], at: 0 });
     const reading = await new Tasks(queryable, tickingClock(1000)).reading();
-    await queryable.store.commit({ roots: [salad] });
+    await queryable.store.commit({ roots: [salad], at: 0 });
     expect(await reading.get(soup.link)).toMatchObject({ bytes: soup.bytes });
     expect(await reading.get(salad.link)).toBeUndefined();
     expect(await queryable.store.get(salad.link)).toMatchObject({ bytes: salad.bytes });
@@ -85,9 +85,9 @@ describe("a reading", () => {
   it("reads an object the store held when it began, which reads what it links to of the reading, and none that the store came to hold since", async () => {
     const queryable = newQueryable();
     const [soup, salad] = [note("soup"), note("salad")];
-    await queryable.store.commit({ roots: [soup] });
+    await queryable.store.commit({ roots: [soup], at: 0 });
     const reading = await new Tasks(queryable, tickingClock(1000)).reading();
-    await queryable.store.commit({ roots: [salad] });
+    await queryable.store.commit({ roots: [salad], at: 0 });
     const readSoup = await reading.readObject(soup.link);
     expect(readSoup).toMatchObject({ bytes: soup.bytes });
     expect(await readSoup.readLinkedBlob(noteSchema.link)).toMatchObject({ bytes: noteSchema.bytes });

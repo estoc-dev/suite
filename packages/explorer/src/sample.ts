@@ -32,7 +32,7 @@ async function writePost(store: Store, day: number, text: string): Promise<DataO
     publishedOn: new Date(at).toISOString().slice(0, 10),
     body,
   });
-  await store.commit({ roots: writtenObjectsOf([post], at) });
+  await store.commit({ roots: writtenObjectsOf([post], at), at });
   return post;
 }
 
@@ -49,17 +49,19 @@ async function writeSample(store: Store): Promise<void> {
     ),
   );
   const photo = encodeObject(photoSchema, { caption: "A circle", image });
-  await store.commit({ roots: writtenObjectsOf([photo], firstDay + 121 * DAY) });
+  const photoDay = firstDay + 121 * DAY;
+  await store.commit({ roots: writtenObjectsOf([photo], photoDay), at: photoDay });
 
   const { identities, secretKeys, signatures, signedIdentities } = identityKit;
   const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
   // why: recorded as the Generate Key action records a key, from a secret fixed here since the action
   // draws another each run.
   const agentKey = secretKeys.encode(ed25519, new Uint8Array(32).fill(2));
-  await store.commit({ roots: [agentKey.object] });
+  const signatureDay = firstDay + 122 * DAY;
+  await store.commit({ roots: [agentKey.object], at: signatureDay });
   const agent = agentKey.signer;
   const identity = identities.encode(root.publicKey, { agents: [agent.publicKey], at: firstDay });
   const signedIdentity = await signedIdentities.sign(identity, root);
   const signature = await signatures.sign(longPost, agent, signedIdentity);
-  await store.commit({ roots: writtenObjectsOf([signature.object], firstDay + 122 * DAY) });
+  await store.commit({ roots: writtenObjectsOf([signature.object], signatureDay), at: signatureDay });
 }

@@ -49,7 +49,7 @@ const note = schema("Note", { text: string() });
 
 async function putAndReadTexts({ blobs }: OpenBackend, texts: readonly string[]): Promise<string[]> {
   const store = new Store(blobs);
-  for (const text of texts) await store.commit({ roots: [encodeObject(note, { text })] });
+  for (const text of texts) await store.commit({ roots: [encodeObject(note, { text })], at: 0 });
   const snapshot = await store.readHead();
   const roots = runOn(
     store.connection,

@@ -19,7 +19,7 @@ const outer = pointerTo(inner);
 
 async function storeGiven(...given: readonly TaggedObject[]): Promise<SqliteStore> {
   const store = new Store(new BlobsBackend(memoryDatabase()));
-  await store.commit({ roots: given });
+  await store.commit({ roots: given, at: 0 });
   return store;
 }
 

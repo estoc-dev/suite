@@ -1,12 +1,21 @@
 import { ed25519, eip191, type signatureSchema, type signedIdentitySchema } from "@estoc/identity";
 import { type DataObject, encodeObject, LinkValue, TaggedObject } from "@estoc/object";
-import { ascending, FunctionTable, heldBlobs, type Queryable, QueryableSnapshot, type RowQuery } from "@estoc/query";
+import {
+  ascending,
+  FunctionTable,
+  heldBlobs,
+  type Queryable,
+  QueryableSnapshot,
+  type QueryInput,
+  type RowQuery,
+} from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
-import { writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
+import { inputTellingNoArrival } from "../../query/test/inputs.ts";
+import { readRows } from "../../query/test/read-rows.ts";
 import {
   honoredSignaturesAmong,
   peopleFunctions,
@@ -60,16 +69,13 @@ const emptyQueryable = () =>
     new FunctionTable(peopleFunctions),
   );
 
-async function write(queryable: Queryable, ...held: readonly HeldObject[]): Promise<void> {
-  await queryable.store.commit({ roots: held.map(objectOf) });
+async function write(queryable: Queryable, at: number, ...held: readonly HeldObject[]): Promise<void> {
+  await queryable.store.commit({ roots: held.map(objectOf), at });
 }
 
-async function queryableHolding(...arrivals: readonly (readonly [HeldObject, number])[]): Promise<Queryable> {
+async function queryableHolding(...batches: readonly (readonly [HeldObject, number])[]): Promise<Queryable> {
   const queryable = emptyQueryable();
-  for (const [held, at] of arrivals) {
-    await write(queryable, held);
-    await queryable.store.commit({ roots: writtenObjectsOf([objectOf(held)], at) });
-  }
+  for (const [held, at] of batches) await write(queryable, at, held);
   return queryable;
 }
 
@@ -124,17 +130,46 @@ describe("the signatures honored as of when each came, among verified ones", () 
     expect(await signaturesIn(await queryableHolding([first, 1], [second, 5], [signature, 9]))).toEqual([]);
   });
 
-  it("hold none of a signature that came at the same time as that identity version", async () => {
+  it("hold none of a signature that came in one batch with that identity version", async () => {
     const { first, second, signature } = await chain();
-    expect(await signaturesIn(await queryableHolding([first, 1], [second, 5], [signature, 5]))).toEqual([]);
+    const queryable = await queryableHolding([first, 1]);
+    await write(queryable, 5, second, signature);
+    expect(await signaturesIn(queryable)).toEqual([]);
   });
 
-  it("lose the row of a signature when that identity version comes and nothing says when", async () => {
+  it("hold none of a signature that came after that identity version, where the version came in the closure of a root that is no statement", async () => {
     const { first, second, signature } = await chain();
-    const queryable = await queryableHolding([first, 1], [signature, 5]);
-    expect(await signaturesIn(queryable)).toEqual([signature.link]);
-    await write(queryable, second);
-    expect(await signaturesIn(queryable)).toEqual([]);
+    const enclosing = encodeObject(envelopeSchema, { enclosed: second.object });
+    expect(await signaturesIn(await queryableHolding([first, 1], [enclosing, 5], [signature, 9]))).toEqual([]);
+  });
+
+  it("hold none of a signature that came after that identity version, whichever of the two a later batch brings again", async () => {
+    const { first, second, signature } = await chain();
+    const queryable = await queryableHolding([first, 1], [second, 5], [signature, 9]);
+    for (const [again, at] of [
+      [second, 12],
+      [signature, 15],
+    ] as const) {
+      await write(queryable, at, encodeObject(envelopeSchema, { enclosed: again.object }), again);
+      expect(await signaturesIn(queryable)).toEqual([]);
+    }
+  });
+
+  it("keep the row of a signature that came before that identity version, whichever of the two a later batch brings again", async () => {
+    const { first, second, signature } = await chain();
+    const queryable = await queryableHolding([first, 1], [signature, 5], [second, 9]);
+    for (const [again, at] of [
+      [signature, 12],
+      [second, 15],
+    ] as const) {
+      await write(queryable, at, encodeObject(envelopeSchema, { enclosed: again.object }), again);
+      expect(await signaturesIn(queryable)).toEqual([signature.link]);
+    }
+  });
+
+  it("hold none of a signature that came after that identity version, though the clock gave its batch an earlier time", async () => {
+    const { first, second, signature } = await chain();
+    expect(await signaturesIn(await queryableHolding([first, 1], [second, 9], [signature, 5]))).toEqual([]);
   });
 
   it("hold, of two signatures by one key, the one that came before an identity version that takes the key out, and not the one that came after", async () => {
@@ -170,12 +205,22 @@ describe("the signatures honored as of when each came, among verified ones", () 
     expect(await signaturesIn(queryable)).toEqual([byGreater.link]);
   });
 
-  it("hold a signature as one that comes in now when nothing says when it came", async () => {
+  it("hold, of two signatures that came in one batch after that identity version, the one by a key that it lists", async () => {
     const { first, second, signature } = await chain();
     const byPhone = await signatures.sign(hello, phone, first);
     const queryable = await queryableHolding([first, 1], [second, 9]);
-    await write(queryable, signature, byPhone);
+    await write(queryable, 12, signature, byPhone);
     expect(await signaturesIn(queryable)).toEqual([byPhone.link]);
+  });
+
+  it("hold none of an input that tells no arrival", async () => {
+    const { first, signature } = await chain();
+    const queryable = await queryableHolding([first, 1], [signature, 5]);
+    const snapshot = await queryable.store.readHead();
+    const signaturesReadByAnotherStore = async (input: QueryInput) =>
+      (await readRows(emptyQueryable().readsOf(input), signaturesHonoredAsOfArrival)).map(({ link }) => link);
+    expect(await signaturesReadByAnotherStore(snapshot)).toHaveLength(1);
+    expect(await signaturesReadByAnotherStore(inputTellingNoArrival(snapshot))).toEqual([]);
   });
 
   it("keep the row of a signature when a later identity version that lists no agents comes after it", async () => {
@@ -183,8 +228,7 @@ describe("the signatures honored as of when each came, among verified ones", () 
     const third = await publish(wallet, { prior: second, at: 3_000 });
     const queryable = await queryableHolding([first, 1], [signature, 5], [second, 9]);
     expect(await signaturesIn(queryable)).toEqual([signature.link]);
-    await write(queryable, third);
-    await queryable.store.commit({ roots: writtenObjectsOf([third.object], 12) });
+    await write(queryable, 12, third);
     expect(await signaturesIn(queryable)).toEqual([signature.link]);
   });
 

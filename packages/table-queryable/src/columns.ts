@@ -55,13 +55,14 @@ export function columnsBesideLinkAt(rows: QueryNode, field: string): Sql[] {
   return fieldNamesOfMembers(collectionLinked).map((fieldName) => columnOf(field, fieldName));
 }
 
+export const fieldColumnsLinkedAt = (linkName: string, query: Query, row: Sql): Sql[] =>
+  fieldNamesOfMembers(query).map((fieldName) => sql`${row}.${columnOf(fieldName)} AS ${columnOf(linkName, fieldName)}`);
+
 /**
  * why: the fields of a row linked to go beside its link, so what takes a field of it, or reads the rows
  * linked to, reads them of the same statement.
  */
 export const columnsLinkedAt = (linkName: string, query: Query, row: Sql): Sql[] => [
   sql`${row}.${columnOf()} AS ${columnOf(linkName)}`,
-  ...fieldNamesOfMembers(query).map(
-    (fieldName) => sql`${row}.${columnOf(fieldName)} AS ${columnOf(linkName, fieldName)}`,
-  ),
+  ...fieldColumnsLinkedAt(linkName, query, row),
 ];

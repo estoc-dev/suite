@@ -43,7 +43,7 @@ export function sqlRowsJoined(node: JoinedRows, statement: Statement): Sql {
   return sql`
     SELECT ${joined(columns, ", ")}
     FROM ${statement.nameRows(left)} leftRow
-    JOIN ${statement.nameRows(right)} rightRow ON ${joinCondition}`;
+    JOIN ${statement.nameRowsStored(right)} rightRow ON ${joinCondition}`;
 }
 
 export function sqlRowsReached(node: ReachedRows, statement: Statement): Sql {
@@ -79,6 +79,6 @@ export function sqlRowsJoinedBySame(node: RowsJoinedBySame, statement: Statement
   return sql`
     SELECT ${joined(columns, ", ")}
     FROM ${statement.nameRows(left)} leftRow
-    ${verbatim(node.of === "rowsLeftJoinedWhere" ? "LEFT JOIN" : "JOIN")} ${statement.nameRows(right)} rightRow
+    ${verbatim(node.of === "rowsLeftJoinedWhere" ? "LEFT JOIN" : "JOIN")} ${statement.nameRowsStored(right)} rightRow
       ON ${joined([...holdingSame, ...keys.conditions], " AND ")}`;
 }

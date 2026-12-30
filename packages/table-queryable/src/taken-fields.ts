@@ -39,14 +39,20 @@ export function sqlRowsTaken(node: RowsTaken, statement: Statement): Sql {
   return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameRows(node.rows)} read`;
 }
 
+const columnsOfLinkedAt = (field: string, query: Query): Sql[] => [
+  sql`read.${columnOf(field)} AS ${columnOf()}`,
+  ...fieldNamesOfMembers(query).map((fieldName) => sql`read.${columnOf(field, fieldName)} AS ${columnOf(fieldName)}`),
+];
+
 type MembersLinkedAt = Extract<QueryNode, { readonly of: "membersLinkedAt" }>;
 
 export function sqlMembersLinkedAt(node: MembersLinkedAt, query: Query, statement: Statement): Sql {
   const { field } = node;
-  const columns = [
-    sql`read.${columnOf(field)} AS ${columnOf()}`,
-    ...fieldNamesOfMembers(query).map((fieldName) => sql`read.${columnOf(field, fieldName)} AS ${columnOf(fieldName)}`),
-    ...statement.keysOf(node.groupsRead, verbatim("read")),
-  ];
+  const columns = [...columnsOfLinkedAt(field, query), ...statement.keysOf(node.groupsRead, verbatim("read"))];
   return sql`SELECT DISTINCT ${joined(columns, ", ")} FROM ${statement.nameRows(node.rows)} read`;
 }
+
+/** must: `rows` selects the fields of what `rowsLinked` gives beside the link of each under `field`. */
+export const sqlRowsLinkedAt = (field: string, rowsLinked: Query, rows: Sql): Sql => sql`
+  SELECT DISTINCT ${joined(columnsOfLinkedAt(field, rowsLinked), ", ")} FROM (${rows}) read
+  WHERE read.${columnOf(field)} IS NOT NULL`;

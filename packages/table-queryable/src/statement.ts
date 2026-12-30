@@ -4,7 +4,7 @@ import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { ClosedSelection } from "./closed-selection.ts";
 import { sqlClosureOf } from "./closures.ts";
 import type { FilledTable } from "./filled-tables.ts";
-import { followLinks } from "./followed-links.ts";
+import { followLinks, type RowsBesideLink } from "./followed-links.ts";
 import { sqlRowsOfGroup, sqlRowsPutTogether } from "./groups.ts";
 import { sqlRowsJoined, sqlRowsJoinedBySame, sqlRowsReached } from "./joins.ts";
 import { sqlRowsKept } from "./kept-rows.ts";
@@ -12,7 +12,7 @@ import { sqlBlobsOf, sqlLinked } from "./object-functions.ts";
 import { sqlRowsOrdered } from "./ordering.ts";
 import { sqlLinkRows, sqlMembersOf, sqlRowsOfFunction } from "./rows-of-collection.ts";
 import type { StatementInput } from "./statement-input.ts";
-import { sqlMembersLinkedAt, sqlRowsTaken } from "./taken-fields.ts";
+import { sqlMembersLinkedAt, sqlRowsLinkedAt, sqlRowsTaken } from "./taken-fields.ts";
 import { sqlRowsUnnested } from "./unnesting.ts";
 
 export interface ClosedSelectionPutAside<C extends Query> {
@@ -47,6 +47,7 @@ export class Statement {
   readonly #tables = new Map<Link<unknown>, FilledTable>();
   readonly #tablesFilledOfMembers = new Map<string, TableFilledOfMembers>();
   readonly #namedRows = new Map<Link<unknown>, NamedRows>();
+  readonly #rowsToStore = new Set<Link<unknown>>();
   readonly #keyColumns = new Map<Link<unknown>, Sql>();
 
   constructor(
@@ -125,6 +126,16 @@ export class Statement {
     return this.#namedRowsOf(rows).name;
   }
 
+  /**
+   * why: SQLite finds the rows that a join looks up by an index of a column that it has stored. A link worked out where
+   * it is read has none, so it would be worked out again for each pair of rows compared.
+   */
+  nameRowsStored(rows: Query): Sql {
+    const { name, closedSelectionKept } = this.#namedRowsOf(rows);
+    if (closedSelectionKept === undefined) this.#rowsToStore.add(rows.node.object.link);
+    return name;
+  }
+
   closedSelectionOf(rows: Query): ClosedSelection {
     const sqlRowsNamed = (query: Query): Sql => sql`SELECT * FROM ${this.nameRows(query)}`;
     return this.#closedSelectionOf(rows, sqlRowsNamed(rows), sqlRowsNamed);
@@ -146,7 +157,10 @@ export class Statement {
   }
 
   #sqlDefiningRows(): Sql {
-    const definitions = [...this.#namedRows.values()].map(({ name, definition }) => sql`${name} AS (${definition})`);
+    const definitions = [...this.#namedRows].map(
+      ([link, { name, definition }]) =>
+        sql`${name} AS ${verbatim(this.#rowsToStore.has(link) ? "MATERIALIZED" : "")} (${definition})`,
+    );
     return joined(definitions, ", ");
   }
 
@@ -156,11 +170,17 @@ export class Statement {
     sqlRowsGivenBy: (query: Query) => Sql,
   ): ClosedSelection<C> {
     const closedSelectionKeptOf = (query: Query) => this.#namedRowsOf(query).closedSelectionKept;
-    const { rowsReached, blobsKept } = followLinks(rows, closedSelectionKeptOf);
-    const blobsReached = rowsReached.map((each) =>
-      sqlBlobsOf(each.rowSchema, closedSelectionKeptOf(each)?.rows ?? sqlRowsGivenBy(each)),
-    );
-    return new ClosedSelection(rows, this.input, sqlRows, [...blobsReached, ...blobsKept]);
+    const { besideLinksOfStart, rowsReached, blobsKept } = followLinks(rows, closedSelectionKeptOf);
+    const sqlBlobsBeside = (sqlRowsLinking: Sql, besideLinks: readonly RowsBesideLink[]): Sql[] =>
+      besideLinks.map((beside) =>
+        sqlBlobsOf(beside.rows.rowSchema, sqlRowsLinkedAt(beside.field, beside.rows, sqlRowsLinking)),
+      );
+    const blobsReached = rowsReached.flatMap((reached) => {
+      const sqlRowsRead = closedSelectionKeptOf(reached.rows)?.rows ?? sqlRowsGivenBy(reached.rows);
+      return [sqlBlobsOf(reached.rows.rowSchema, sqlRowsRead), ...sqlBlobsBeside(sqlRowsRead, reached.besideLinks)];
+    });
+    const blobs = [...sqlBlobsBeside(sqlRows, besideLinksOfStart), ...blobsReached, ...blobsKept];
+    return new ClosedSelection(rows, this.input, sqlRows, blobs);
   }
 
   /** why: named of the grouping alone and not of where it is read, so rows are written once wherever they are read. */

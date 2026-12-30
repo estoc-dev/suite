@@ -32,8 +32,8 @@ export function defineObjectFunctionsOn(connection: SqliteConnection): void {
   connection.defineFunctionNamed(linksOfBytes, ([bytes]) => JSON.stringify(new DecodedObject(readBytes(bytes)).links));
 }
 
-function sqlOfRow(functionName: string, rowSchema: SchemaObject, row: Sql): Sql {
-  const fieldValues = fieldNamesOf(rowSchema).map((fieldName) => sql`, ${row}.${columnOf(fieldName)}`);
+function sqlOfRow(functionName: string, rowSchema: SchemaObject, row: Sql, ...linkNames: readonly string[]): Sql {
+  const fieldValues = fieldNamesOf(rowSchema).map((fieldName) => sql`, ${row}.${columnOf(...linkNames, fieldName)}`);
   const fieldsText = JSON.stringify(rowSchema.fields);
   return sql`${verbatim(functionName)}(${rowSchema.link}, ${fieldsText} ${joined(fieldValues, "")})`;
 }
@@ -42,10 +42,10 @@ function sqlOfRow(functionName: string, rowSchema: SchemaObject, row: Sql): Sql 
  * why: worked out in the statement, so what compares, joins at or takes the link of a row given of
  * others reads it there, as it does that of an object.
  */
-export function sqlLinked(query: Query, rows: Sql): Sql {
+export function sqlLinked(query: Query, rows: Sql, ...linkNames: readonly string[]): Sql {
   requireRowQuery(query);
   return sql`
-    SELECT ${sqlOfRow(linkOfObject, query.rowSchema, verbatim("derived"))} AS ${columnOf()}, derived.*
+    SELECT ${sqlOfRow(linkOfObject, query.rowSchema, verbatim("derived"), ...linkNames)} AS ${columnOf(...linkNames)}, derived.*
     FROM (${rows}) derived`;
 }
 

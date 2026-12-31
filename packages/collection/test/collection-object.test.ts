@@ -119,6 +119,10 @@ describe("the closed collection read of a collection object that is held with it
     const root = (await collection.readRoots()).get(outer.link);
     assert.instanceOf(root, TaggedObject);
     expect((await Closure.readFrom(root)).blobs.size).toBe(5);
+    for (const reachedObject of [await collection.get(inner.link), (await collection.readBlobs()).get(inner.link)]) {
+      assert.instanceOf(reachedObject, TaggedObject);
+      expect((await reachedObject.readLinkedBlob(text.link)).bytes).toEqual(text.bytes);
+    }
   });
 
   it("has a collection object among its roots as a root, and not the roots of that one", async () => {

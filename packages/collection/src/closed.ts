@@ -42,7 +42,7 @@ async function readBlobsReachedFrom(root: Blob): Promise<Blob[]> {
 
 /**
  * must: the caller keeps the scope of each root that is an object readable for as long as links are followed from
- * the objects given or the collection is split.
+ * any object that the collection gives or the collection is split.
  */
 export async function readClosedCollection<C extends Collection<Blob>>(roots: C): Promise<Closed<C>> {
   const reachedBlobs = await Array.fromAsync(roots, (root) => readBlobsReachedFrom(root));
@@ -50,8 +50,8 @@ export async function readClosedCollection<C extends Collection<Blob>>(roots: C)
 }
 
 /**
- * must: the caller keeps the scope of the object readable for as long as links are followed from the roots given or
- * the collection is split.
+ * must: the caller keeps the scope of the object readable for as long as links are followed from any object that the
+ * collection gives or the collection is split.
  */
 export async function readClosedCollectionOf(object: CollectionObject): Promise<Closed<Collection<Blob>>> {
   const roots = await Array.fromAsync(object.data.roots, ({ link }) => object.readLinkedBlob(link));

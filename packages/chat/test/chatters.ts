@@ -17,8 +17,6 @@ const emptyQueryable = (): Queryable =>
 
 export const chatters = (): Correspondents => new Correspondents({}, emptyQueryable);
 
-export const identityOf = ({ identity }: Correspondent): Link<unknown> => identity.link;
-
 export const textRequestOf = (from: Correspondent, to: Correspondent, text: string) =>
   encodeObject(writeTextMessage.requestSchema, {
     actor: from.identity.object,

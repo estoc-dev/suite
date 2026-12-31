@@ -25,11 +25,11 @@ import { signatureRenderer } from "../src/signature-renderer.tsx";
 import { inspectorPage, objectWithBlobs } from "./fixtures.ts";
 
 const { signatures } = loadIdentity([ed25519]);
-const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
+const signer = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
 const body = encodeMarkdownBody("a *word*");
-const signature = await signatures.sign(body, root);
+const signature = await signatures.sign(body, signer);
 const note = encodeObject(schema("Note", { text: string() }), { text: "a note" });
-const noteSignature = await signatures.sign(note, root);
+const noteSignature = await signatures.sign(note, signer);
 
 async function readReading(blob: Blob): Promise<Reading> {
   const { reading } = await readRendering(blob);

@@ -27,7 +27,7 @@ const [homeCard, workCard, carolCard] = [
   cardOf("Carol", carolHome),
 ];
 
-const signedBy = (object: TaggedObject, by = alice) => signatures.sign(object, by.secretKey.signer);
+const signedBy = (object: TaggedObject, author = alice) => signatures.sign(object, author.secretKey.signer);
 
 const record = (card: DataObject<typeof signatureSchema>, queryable: Queryable, at?: number) =>
   hostOver(queryable, at).perform(recordCard, encodeObject(recordCard.requestSchema, { card }));

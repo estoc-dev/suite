@@ -169,21 +169,21 @@ async function cardsOfOneIdentity(pagesOrigin: string, names: readonly [earlier:
     new FunctionTable(chatApp.functions),
   );
   const { port1, port2 } = new MessageChannel();
-  const served = new Runtime(queryable, chatApp).serve(portChannel(port1));
+  const service = new Runtime(queryable, chatApp).serve(portChannel(port1));
   const channel = portChannel(port2);
   onTestFinished(async () => {
     channel.close();
-    await served;
+    await service;
   });
   const client = new Client(channel);
   await makeCardAtCarrier(client, carrierOrigin, names[0]);
   const [earlier] = (await (await client.snapshot()).pageOf(writtenCardsList, 0)).rows;
   assert.exists(earlier);
   const actor = await earlier.readLinkedBlob(earlier.data.identity.link);
-  const fetched = (await client.perform(fetchMailboxOffer, { origin: carrierOrigin })).result;
-  const offer = await fetched.readLinkedBlob(fetched.data.mailboxOffer.link);
-  const opened = (await client.perform(openInbox, { offer })).result;
-  const mailbox = await opened.readLinkedBlob(opened.data.mailbox.link);
+  const fetchedOffer = (await client.perform(fetchMailboxOffer, { origin: carrierOrigin })).result;
+  const offer = await fetchedOffer.readLinkedBlob(fetchedOffer.data.mailboxOffer.link);
+  const openedInbox = (await client.perform(openInbox, { offer })).result;
+  const mailbox = await openedInbox.readLinkedBlob(openedInbox.data.mailbox.link);
   const later = (await client.perform(makeCard, { actor, name: names[1], mailbox })).result.data;
   const cardAt = async (card: Link<unknown>, mailbox: Link<DataObject<typeof mailboxSchema>>) => {
     const { transport } = new DataObject(await (await queryable.store.readHead()).readObject(mailbox), mailboxSchema)
@@ -266,16 +266,16 @@ describe("the page of a chat in a window of 600 by 360", () => {
       alice.getByRole("textbox", { name: "Message" }),
       alice.getByRole("button", { name: "Send", exact: true }),
     ];
-    const reached: boolean[] = [];
+    const arePartsReached: boolean[] = [];
     for (const part of parts) {
       await part.scrollIntoViewIfNeeded();
-      reached.push(
+      arePartsReached.push(
         await part.evaluate((element) => {
           const box = element.getBoundingClientRect();
           return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
         }),
       );
     }
-    expect(reached).toEqual([true, true, true, true]);
+    expect(arePartsReached).toEqual([true, true, true, true]);
   });
 });

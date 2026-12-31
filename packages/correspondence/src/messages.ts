@@ -35,7 +35,8 @@ const messagesOfSigners = verifiedSignaturesOf(messageSchema, heldBlobs)
 
 /**
  * why: a Message that another store made may link to anything under `to`, so the messages are those that
- * are joined to an Identity there, which leaves out a Message that links to something else.
+ * are joined to an object of the Identity schema there. The key of that Identity is not read, as a row
+ * only names whom the message is to, whose key may be in a scheme that this program does not read.
  */
 const messagesToIdentities = messagesOfSigners
   .rowsJoinedAt("to", heldBlobs.rowsOf(identitySchema))

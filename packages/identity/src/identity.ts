@@ -7,7 +7,8 @@ import type { Key, Keys } from "./key/keys.ts";
  * - why: the key is the one field, as the link of an Identity is what everyone else names someone by. What
  *   changes, such as a name or a device, would give the same someone another link, so it is said in an
  *   object of its own that links to the Identity.
- * - why: no key signs it, as it says nothing of who holds the key. Whoever signs as the identity shows that.
+ * - why: it is made without a signature, as it says nothing of who holds the key. A signature made as the
+ *   identity shows that its signer does.
  */
 export const identitySchema = schema("Identity", { key: link() });
 

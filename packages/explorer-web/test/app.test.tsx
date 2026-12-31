@@ -138,15 +138,15 @@ function closing(
       if (isClosed) throw new Error("the channel is closed");
       return call(...given);
     };
-  const acting = sourceWithActions({ ...source, readBlob: whileOpen(source.readBlob) }, ...actions);
+  const sourceOfActions = sourceWithActions({ ...source, readBlob: whileOpen(source.readBlob) }, ...actions);
   return {
     source: sourceWithSnapshots(
       {
-        ...acting,
-        lists: whileOpen(acting.lists),
-        snapshot: whileOpen(acting.snapshot),
-        actions: whileOpen(acting.actions),
-        performEncoded: whileOpen(acting.performEncoded),
+        ...sourceOfActions,
+        lists: whileOpen(sourceOfActions.lists),
+        snapshot: whileOpen(sourceOfActions.snapshot),
+        actions: whileOpen(sourceOfActions.actions),
+        performEncoded: whileOpen(sourceOfActions.performEncoded),
       },
       (snapshot) => ({
         ...snapshot,
@@ -324,11 +324,11 @@ describe("the page", () => {
       },
     });
     await vi.waitFor(() => expect(textsOf(root, "h1")).toEqual(["Entries"]));
-    const opened = open(`#${entry.link}`);
+    const navigation = open(`#${entry.link}`);
     await vi.waitFor(() => expect(textsOf(root, "[role=status]")).toEqual(["Reading the store."]));
     expect(textsOf(root, "h1")).toEqual(["Entries"]);
     reading.open();
-    await opened;
+    await navigation;
     expect(textsOf(root, "h1")).toEqual(["Blob"]);
     expect(root.querySelector("[role=status]")).toBeNull();
   });
@@ -401,23 +401,23 @@ describe("the page", () => {
         throw new Error("the channel is closed");
       },
     });
-    const opened = open("#list=Entries");
+    const navigation = open("#list=Entries");
     reading.open();
-    await opened;
+    await navigation;
     expect(textsOf(root, "main [role=alert]")).toEqual(["the channel is closed"]);
   });
 
   it("shows the place of a navigation made as soon as the page says that it reads the store", async () => {
     location.hash = "#list=Others";
     const root = document.createElement("div");
-    let opened: Promise<void> | undefined;
+    let navigation: Promise<void> | undefined;
     new MutationObserver((_, observer) => {
       observer.disconnect();
-      opened = open("#list=Entries");
+      navigation = open("#list=Entries");
     }).observe(root, { childList: true });
     show(sourceOf(listOf("Entries", entriesOf(3)), listOf("Others", [])), root);
-    await vi.waitFor(() => expect(opened).toBeDefined());
-    await opened;
+    await vi.waitFor(() => expect(navigation).toBeDefined());
+    await navigation;
     expect(textsOf(root, "h1")).toEqual(["Entries"]);
     expect(cellsOf(root)).toHaveLength(3);
   });
@@ -683,7 +683,7 @@ describe("the page of an action", () => {
         return { ...(await greet.perform(request)), commits: [other] };
       },
     });
-    const performed = vi.spyOn(source, "performEncoded");
+    const performEncoded = vi.spyOn(source, "performEncoded");
     const root = show(source);
     await vi.waitFor(() => expect(textsOf(root, "h1")).toEqual(["Greet"]));
     type(root, "words", "good day");
@@ -693,8 +693,8 @@ describe("the page of an action", () => {
     expect(textsOf(root, "section .head .title")).toEqual(["Greeting"]);
     expect(hrefsOf(root, ".commits a")).toEqual([[other, `#${other}`]]);
     expect(textsOf(root, "[role=alert]")).toEqual([]);
-    expect(performed).toHaveBeenCalledTimes(1);
-    const [settled] = performed.mock.settledResults;
+    expect(performEncoded).toHaveBeenCalledTimes(1);
+    const [settled] = performEncoded.mock.settledResults;
     assert(settled?.type === "fulfilled");
     await expect(settled.value.result.readLinkedBlob(entry.link)).rejects.toThrow("the channel is closed");
   });
@@ -714,15 +714,15 @@ describe("the page of an action", () => {
     location.hash = placeOf(sign);
     const reading = gate();
     let isPerformed = false;
-    const held = await sourceHoldingEntries(
+    const sourceOfEntry = await sourceHoldingEntries(
       await sourceHolding(sourceOf(), ...(await readClosureBlobs(signature.identity.object))),
       entry,
     );
     const source = {
-      ...held,
+      ...sourceOfEntry,
       async readBlob(asked: Link<unknown>) {
         if (isPerformed) await reading.permissionToRead;
-        return held.readBlob(asked);
+        return sourceOfEntry.readBlob(asked);
       },
     };
     const root = show(
@@ -775,11 +775,11 @@ describe("the page of an action", () => {
   it("says that the runtime is performing the action until it replies, and takes no other request till then", async () => {
     location.hash = placeOf(tick);
     const performing = gate();
-    const performed = vi.fn(async () => {
+    const performTick = vi.fn(async () => {
       await performing.permissionToRead;
       return { result: {}, commits: [] };
     });
-    const root = show(sourceWithActions(sourceOf(), { ...tick, perform: performed }));
+    const root = show(sourceWithActions(sourceOf(), { ...tick, perform: performTick }));
     await vi.waitFor(() => expect(textsOf(root, "h1")).toEqual(["Tick"]));
     perform(root);
     await vi.waitFor(() => expect(textsOf(root, ".perform")).toEqual(["PerformThe runtime is performing it."]));
@@ -788,7 +788,7 @@ describe("the page of an action", () => {
     await vi.waitFor(() => expect(textsOf(root, "h2")).toEqual(["Result", "Commits"]));
     expect(textsOf(root, ".perform")).toEqual(["Perform"]);
     expect(root.querySelector("button")?.disabled).toBe(false);
-    expect(performed).toHaveBeenCalledTimes(1);
+    expect(performTick).toHaveBeenCalledTimes(1);
   });
 
   it("keeps what was typed and the result of an action while another place is shown", async () => {
@@ -1232,13 +1232,13 @@ describe("the page of a set of links", async () => {
   const targetBlob = decodeBlob(Uint8Array.of(1));
   const target = targetBlob.link;
   const schema = heldSchema.link;
-  const held = Array.from({ length: 120 }, (_, at) => decodeBlob(Uint8Array.of(2, at)).link);
+  const heldLinks = Array.from({ length: 120 }, (_, at) => decodeBlob(Uint8Array.of(2, at)).link);
   const other = decodeBlob(Uint8Array.of(0)).link;
   const source = sourceWithLinks(
     await sourceHolding(sourceOf(listOf("Entries", entriesOf(1))), targetBlob, heldSchema, schemaRoot),
     {
-      objects: [[other, target], ...held.map((object) => [schema, object] as const)],
-      links: [[other, target], ...held.map((source) => [target, source] as const)],
+      objects: [[other, target], ...heldLinks.map((object) => [schema, object] as const)],
+      links: [[other, target], ...heldLinks.map((source) => [target, source] as const)],
     },
   );
   const sourcesPlace = `#sources=${encodeURIComponent(target)}`;
@@ -1247,7 +1247,7 @@ describe("the page of a set of links", async () => {
     location.hash = sourcesPlace;
     const root = show(source);
     await vi.waitFor(() => expect(textsOf(root, ".sources a")).toHaveLength(50));
-    expect(hrefsOf(root, ".sources a")).toEqual(held.slice(0, 50).map((link) => [link, `#${link}`]));
+    expect(hrefsOf(root, ".sources a")).toEqual(heldLinks.slice(0, 50).map((link) => [link, `#${link}`]));
     expect(textsOf(root, "h1")).toEqual(["Linked from"]);
     expect(textsOf(root, "main > .note")).toEqual([
       `The objects the store holds that link to ${target}. Read from every blob the store holds, so one may be an object that a stranger sent.`,
@@ -1259,7 +1259,7 @@ describe("the page of a set of links", async () => {
   it("shows the objects that fit a schema, and says which schema", async () => {
     location.hash = `#objects=${encodeURIComponent(schema)}`;
     const root = show(source);
-    await vi.waitFor(() => expect(textsOf(root, ".sources a")).toEqual(held.slice(0, 50)));
+    await vi.waitFor(() => expect(textsOf(root, ".sources a")).toEqual(heldLinks.slice(0, 50)));
     expect(textsOf(root, "h1")).toEqual(["Objects"]);
     expect(textsOf(root, "main > .note")).toEqual([
       `The objects the store holds that fit ${schema}. Read from every blob the store holds, so one may be an object that a stranger sent.`,
@@ -1286,7 +1286,7 @@ describe("the page of a set of links", async () => {
       ["Next", `${sourcesPlace}&from=100&${snapshotParameterOf(121)}`],
     ]);
     await open(`${sourcesPlace}&from=100&${snapshotParameterOf(121)}`);
-    expect(textsOf(root, ".sources a")).toEqual(held.slice(100));
+    expect(textsOf(root, ".sources a")).toEqual(heldLinks.slice(100));
     expect(textsOf(root, ".turns")).toEqual(["PreviousObjects 101 to 120 of 120"]);
   });
 

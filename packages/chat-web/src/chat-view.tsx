@@ -511,8 +511,8 @@ export function ChatView({ source, carrierOrigin }: { source: ChatSource; carrie
 
   async function addCardIn(fragment: string): Promise<RecordedContactData> {
     const file = cardFileIn(fragment);
-    const received = (await source.perform(receiveBundleFile, { file })).result;
-    const root = await received.readLinkedBlob(received.data.root.link);
+    const receivedBundle = (await source.perform(receiveBundleFile, { file })).result;
+    const root = await receivedBundle.readLinkedBlob(receivedBundle.data.root.link);
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: `recordCard` reads the root as a card of `signatureSchema`, and refuses one of another schema.
     await source.perform(recordCard, { card: root as BlobAt<DataObject<typeof signatureSchema>> });
     return readListedRow(

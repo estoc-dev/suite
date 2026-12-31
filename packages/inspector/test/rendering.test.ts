@@ -139,12 +139,12 @@ describe("the reading of a blob", () => {
 
   it("is that the signature does not verify, for one whose bytes are altered", async () => {
     const bytes = signature.signature.map((byte, index) => (index === 1 ? byte ^ 1 : byte));
-    const altered = encodeObject(signatureSchema, {
+    const alteredSignature = encodeObject(signatureSchema, {
       identity: signature.identity.object,
       object: body,
       signature: bytes,
     });
-    expect(await readingOf(altered, ...(await readClosureBlobs(signature.object)))).toEqual({
+    expect(await readingOf(alteredSignature, ...(await readClosureBlobs(signature.object)))).toEqual({
       kind: "unread",
       renderer: signatureRenderer,
       error: new Error(`the signature does not verify for ${body.link}`),

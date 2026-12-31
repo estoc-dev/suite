@@ -38,11 +38,11 @@ describe("a mailbox", () => {
     const mailbox = await mailboxTo(queue);
     const pointer = schema("Pointer", { file: link() });
     await mailbox.send(await Closure.readFrom(encodeObject(pointer, { file: decodeBlob(new Uint8Array(4096)) })));
-    const repeating = queue.takeOne();
+    const repeatingCiphertext = queue.takeOne();
     const randomBytes = crypto.getRandomValues(new Uint8Array(4096));
     await mailbox.send(await Closure.readFrom(encodeObject(pointer, { file: decodeBlob(randomBytes) })));
-    const random = queue.takeOne();
-    expect(repeating.length).toBe(random.length);
+    const randomCiphertext = queue.takeOne();
+    expect(repeatingCiphertext.length).toBe(randomCiphertext.length);
   });
 
   it("refuses to send an object whose closure holds a Secret, and sends nothing", async () => {

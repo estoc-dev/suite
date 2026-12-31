@@ -7,7 +7,7 @@ import { recordCardOf } from "../../correspondence/test/correspondents.ts";
 import { readHeadName, signatures } from "../../correspondence/test/fixtures.ts";
 import { linksOf } from "../../task/test/hosts.ts";
 import { textSchema, writeTextMessage } from "../src/index.ts";
-import { chatters, identityOf, sendRequestOf, textRequestOf } from "./chatters.ts";
+import { chatters, sendRequestOf, textRequestOf } from "./chatters.ts";
 
 async function aliceWithContactBob() {
   const correspondents = chatters();
@@ -23,12 +23,12 @@ describe("Write Text Message", () => {
     const signature = await signatures.read(
       await (await alice.queryable.store.readHead()).readObject(result.data.message.link),
     );
-    expect(signature.identity.link).toBe(identityOf(alice));
+    expect(signature.identity.link).toBe(alice.identity.link);
     const message = new DataObject(
       await (await alice.queryable.store.readHead()).readObject(signature.signedObject),
       messageSchema,
     );
-    expect(message.data.to.link).toBe(identityOf(bob));
+    expect(message.data.to.link).toBe(bob.identity.link);
     expect(
       new DataObject(await (await alice.queryable.store.readHead()).readObject(message.data.body.link), textSchema)
         .data,
@@ -79,7 +79,7 @@ describe("Write Text Message", () => {
     await alice.queryable.store.commit({ roots: [bob.card], at: 0 });
     const headName = await readHeadName(alice.queryable);
     const writing = alice.host.perform(writeTextMessage, textRequestOf(alice, bob, "hi Bob"));
-    await expect(writing).rejects.toThrow(identityOf(bob));
+    await expect(writing).rejects.toThrow(bob.identity.link);
     expect(await readHeadName(alice.queryable)).toBe(headName);
   });
 });

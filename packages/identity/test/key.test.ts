@@ -18,9 +18,9 @@ const secp256k1Signer = SoftwareSigner.fromSecretKey(eip191, new Uint8Array(32).
 
 describe("a key whose public key is not in its scheme's form", () => {
   it("verifies nothing with an uncompressed secp256k1 key", async () => {
-    const compressed = secp256k1Signer.publicKey.bytes;
-    const uncompressed = secp256k1.Point.fromBytes(compressed).toBytes(false);
-    const key: PublicKey = { scheme: eip191, bytes: uncompressed };
+    const compressedBytes = secp256k1Signer.publicKey.bytes;
+    const uncompressedBytes = secp256k1.Point.fromBytes(compressedBytes).toBytes(false);
+    const key: PublicKey = { scheme: eip191, bytes: uncompressedBytes };
     expect(verify(key, text, await secp256k1Signer.sign(text))).toBe(false);
   });
 

@@ -107,9 +107,10 @@ async function openInboxAt(origin: string, database: string) {
       new FunctionTable(explorerApp.functions),
     );
     const host = new ActionHost(queryable, Date.now);
-    const fetched = (await host.perform(fetchMailboxOffer, encodeObject(fetchMailboxOffer.requestSchema, { origin })))
-      .result;
-    const offer = await fetched.readLinkedBlob(fetched.data.mailboxOffer.link);
+    const fetchedOffer = (
+      await host.perform(fetchMailboxOffer, encodeObject(fetchMailboxOffer.requestSchema, { origin }))
+    ).result;
+    const offer = await fetchedOffer.readLinkedBlob(fetchedOffer.data.mailboxOffer.link);
     const { link } = (await host.perform(openInbox, encodeObject(openInbox.requestSchema, { offer }))).result.data
       .mailbox;
     // why: the mailbox is read of its closure, which is in hand once the store is closed.
@@ -165,10 +166,10 @@ describe("main.ts", { timeout: 20_000 }, () => {
     expect(await snapshot.page("Held Mailbox Keys", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     expect(await snapshot.page("Recorded Outbounds", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     expect(await snapshot.page("Recorded Identities", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
-    const recorded = await snapshot.page("Recorded Signatures", 0, 10);
-    expect(recorded.rows.map((row) => new DataObject(row, recordedSignatures.rowSchema).data.signature.link)).toEqual([
-      signature.link,
-    ]);
+    const signaturesPage = await snapshot.page("Recorded Signatures", 0, 10);
+    expect(
+      signaturesPage.rows.map((row) => new DataObject(row, recordedSignatures.rowSchema).data.signature.link),
+    ).toEqual([signature.link]);
     const arrivals = await snapshot.page("Arrivals", 0, 100);
     expect(arrivals.rows.map((row) => new DataObject(row, arrivalSchema).data.object.link)).toEqual(
       expect.arrayContaining([note.link, noteSchema.link, signature.link, signature.identity.link]),
@@ -232,9 +233,9 @@ describe("main.ts", { timeout: 20_000 }, () => {
     expect(await exitCode).toBe(0);
     await reply;
 
-    const reopened = new BlobsBackend(nodeDatabase(database));
-    onTestFinished(() => reopened.close());
-    const queryable = new TableQueryable(new Store(reopened), nodeMemoryDatabase());
+    const reopenedBackend = new BlobsBackend(nodeDatabase(database));
+    onTestFinished(() => reopenedBackend.close());
+    const queryable = new TableQueryable(new Store(reopenedBackend), nodeMemoryDatabase());
     const outbounds: unknown[] = [];
     for (const statement of await readRootLinks(queryable)) {
       const outbound = await objectFitting(
@@ -250,15 +251,15 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const { database, pages } = await makePaths();
     const mailbox = await openInboxAt((await startCarrier()).origin, database);
     const runtime = await start([database, pages]);
-    const posted = encodeObject(noteSchema, { text: "posted to the mailbox" });
+    const postedNote = encodeObject(noteSchema, { text: "posted to the mailbox" });
     const outbox = await new Post({ transports: [httpTransport] }).outbox(mailbox);
-    await outbox.send(posted, Date.now);
+    await outbox.send(postedNote, Date.now);
 
     const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
     await once(socket, "open");
     const client = new Client(socketChannel(socket));
-    const postedBytes = async () => (await client.readBlob(posted.link).catch(() => undefined))?.bytes;
-    await expect.poll(postedBytes, { timeout: 10_000 }).toEqual(posted.bytes);
+    const postedBytes = async () => (await client.readBlob(postedNote.link).catch(() => undefined))?.bytes;
+    await expect.poll(postedBytes, { timeout: 10_000 }).toEqual(postedNote.bytes);
     socket.terminate();
     expect(await runtime.stop()).toBe(0);
   });
@@ -285,10 +286,10 @@ describe("main.ts", { timeout: 20_000 }, () => {
     };
     const first = await signaturesShown();
     expect(first.rowCount).toBeGreaterThan(0);
-    const filled = filledTables();
-    expect(filled.length).toBeGreaterThan(0);
+    const tablesBefore = filledTables();
+    expect(tablesBefore.length).toBeGreaterThan(0);
     expect(await signaturesShown()).toEqual(first);
-    expect(filledTables()).toEqual(filled);
+    expect(filledTables()).toEqual(tablesBefore);
   });
 
   it("says how it is run when it is given no folder of pages", async () => {

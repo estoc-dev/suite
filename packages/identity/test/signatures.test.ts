@@ -59,10 +59,10 @@ const readSignatureScope = async (identity: Identity) =>
 
 describe("a signature", () => {
   it.each(schemes)("by a $name key reads back with its identity and object", async (scheme) => {
-    const by = signer(scheme);
-    const signature = await signatures.sign(hello, by);
+    const author = signer(scheme);
+    const signature = await signatures.sign(hello, author);
     const read = await verifySignature(signature.object, readSignatureScope(signature.identity));
-    expect(read.identity).toEqual(identities.encode(by.publicKey));
+    expect(read.identity).toEqual(identities.encode(author.publicKey));
     expect(read.signedObject).toBe(hello.link);
     expect(read.signature).toEqual(signature.signature);
     expect(read.link).toBe(signature.link);
@@ -70,13 +70,13 @@ describe("a signature", () => {
 
   it("is refused when its signature is changed", async () => {
     const signature = await signatures.sign(hello, signer(ed25519));
-    const changed = signature.signature.map((byte, at, bytes) => (at === bytes.length - 1 ? byte ^ 1 : byte));
+    const changedBytes = signature.signature.map((byte, at, bytes) => (at === bytes.length - 1 ? byte ^ 1 : byte));
     await expect(
-      verifySignature(rewriteSignature(signature, { signature: changed }), readSignatureScope(signature.identity)),
+      verifySignature(rewriteSignature(signature, { signature: changedBytes }), readSignatureScope(signature.identity)),
     ).rejects.toThrow(/does not verify/);
   });
 
-  it("is refused when it names another identity, even one whose key has the same bytes in another scheme", async () => {
+  it("by an ed25519 key is refused when it names the identity of another, or that of the same bytes as a solana-offchain key", async () => {
     const signature = await signatures.sign(hello, signer(ed25519));
     for (const other of [signer(ed25519, 2), signer(solanaOffchain)].map(({ publicKey }) =>
       identities.encode(publicKey),
@@ -121,8 +121,8 @@ describe("a signature", () => {
   it("verified of an object that came with blobs that read nothing themselves reads its closure of that object", async () => {
     const signature = await signatures.sign(hello, signer(ed25519));
     const blobs = (await readClosureBlobs(signature.object)).map(({ bytes }) => decodeBlob(bytes));
-    const verified = await verifySignature(signature.object, await emptyScope.readExtended(blobs));
-    expect(sortedLinksOf(await readClosureBlobs(verified.object))).toEqual(sortedLinksOf(blobs));
+    const verifiedSignature = await verifySignature(signature.object, await emptyScope.readExtended(blobs));
+    expect(sortedLinksOf(await readClosureBlobs(verifiedSignature.object))).toEqual(sortedLinksOf(blobs));
   });
 
   it("is verified with its identity read of the scope its object is given with", async () => {
@@ -185,12 +185,12 @@ describe("a signature", () => {
 
   it("reads as an object written to the signature schema, which does not verify it", async () => {
     const signature = await signatures.sign(hello, signer(ed25519));
-    const unverified = rewriteSignature(signature, { object: new LinkValue(goodbye.link) });
+    const unverifiedSignature = rewriteSignature(signature, { object: new LinkValue(goodbye.link) });
     const scope = await readSignatureScope(signature.identity);
-    expect(new DataObject(new TaggedObject(unverified, scope), signatureSchema).data).toMatchObject({
+    expect(new DataObject(new TaggedObject(unverifiedSignature, scope), signatureSchema).data).toMatchObject({
       object: new LinkValue(goodbye.link),
     });
-    await expect(verifySignature(unverified, scope)).rejects.toThrow(/does not verify/);
+    await expect(verifySignature(unverifiedSignature, scope)).rejects.toThrow(/does not verify/);
   });
 });
 
@@ -206,31 +206,31 @@ describe("the implementation of the signature schema", () => {
 
   it("refuses a signature that does not verify", async () => {
     const signature = await signatures.sign(hello, signer(ed25519));
-    const unverified = rewriteSignature(signature, { object: new LinkValue(goodbye.link) });
-    await expect(read(unverified, readSignatureScope(signature.identity))).rejects.toThrow(/does not verify/);
+    const unverifiedSignature = rewriteSignature(signature, { object: new LinkValue(goodbye.link) });
+    await expect(read(unverifiedSignature, readSignatureScope(signature.identity))).rejects.toThrow(/does not verify/);
   });
 });
 
 describe("a signer", () => {
-  const by = signer(ed25519);
+  const author = signer(ed25519);
 
   it("gives no signature that does not verify for its key", async () => {
-    const wrong: Signer = { publicKey: signer(ed25519, 2).publicKey, sign: (text) => by.sign(text) };
+    const wrong: Signer = { publicKey: signer(ed25519, 2).publicKey, sign: (text) => author.sign(text) };
     await expect(signatures.sign(hello, wrong)).rejects.toThrow(/does not verify/);
   });
 
   it("is not asked to sign an object given as bytes with nothing that reads what it links to", async () => {
-    const sign = vi.fn((text: SigningText) => by.sign(text));
-    await expect(signatures.sign(decodeBlob(hello.bytes), { publicKey: by.publicKey, sign })).rejects.toThrow(
+    const sign = vi.fn((text: SigningText) => author.sign(text));
+    await expect(signatures.sign(decodeBlob(hello.bytes), { publicKey: author.publicKey, sign })).rejects.toThrow(
       `${hello.link} is an object, and is given as bytes`,
     );
     expect(sign).not.toHaveBeenCalled();
   });
 
   it("is not asked to sign where its key is in a scheme that is not written here", async () => {
-    const sign = vi.fn((text: SigningText) => by.sign(text));
+    const sign = vi.fn((text: SigningText) => author.sign(text));
     const { signatures: eip191Signatures } = loadIdentity([eip191]);
-    await expect(eip191Signatures.sign(hello, { publicKey: by.publicKey, sign })).rejects.toThrow(
+    await expect(eip191Signatures.sign(hello, { publicKey: author.publicKey, sign })).rejects.toThrow(
       "the ed25519 scheme is not one written here",
     );
     expect(sign).not.toHaveBeenCalled();

@@ -52,11 +52,11 @@ const withDerSNegated = (signature: Uint8Array) => {
 };
 
 test.each([
-  { scheme: ed25519, reencoded: withOrderAddedToS },
-  { scheme: eip191, reencoded: withSNegated },
-  { scheme: solanaOffchain, reencoded: withOrderAddedToS },
-])("$scheme.name keeps the rules for a scheme", async ({ scheme, reencoded }) => {
-  expect(await checkScheme(scheme, SoftwareSigner.fromSecretKey(scheme, secretKey), reencoded)).toEqual([]);
+  { scheme: ed25519, reencodeSignature: withOrderAddedToS },
+  { scheme: eip191, reencodeSignature: withSNegated },
+  { scheme: solanaOffchain, reencodeSignature: withOrderAddedToS },
+])("$scheme.name keeps the rules for a scheme", async ({ scheme, reencodeSignature }) => {
+  expect(await checkScheme(scheme, SoftwareSigner.fromSecretKey(scheme, secretKey), reencodeSignature)).toEqual([]);
 });
 
 test.each([
@@ -94,12 +94,12 @@ describe("a scheme", () => {
   });
 
   it("that does not verify the text breaks every rule of what it verifies", async () => {
-    const accepting: Scheme = { name: "accepting", publicKeyLength: 32, verify: () => true };
+    const acceptingScheme: Scheme = { name: "accepting", publicKeyLength: 32, verify: () => true };
     const signer: Signer = {
-      publicKey: { scheme: accepting, bytes: new Uint8Array(32) },
+      publicKey: { scheme: acceptingScheme, bytes: new Uint8Array(32) },
       sign: async () => new Uint8Array(64),
     };
-    expect(await checkScheme(accepting, signer, (signature) => signature.map((byte) => byte ^ 1))).toEqual([
+    expect(await checkScheme(acceptingScheme, signer, (signature) => signature.map((byte) => byte ^ 1))).toEqual([
       "a signature over an object verifies for another",
       "another encoding of a signature verifies",
     ]);

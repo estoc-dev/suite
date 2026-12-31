@@ -1,4 +1,4 @@
-import type { Identity } from "@estoc/identity";
+import { curveScheme, ed25519, ed25519Curve, type Identity, loadIdentity } from "@estoc/identity";
 import { outboundSchema, send, UndeliveredMessage } from "@estoc/mailbox";
 import { type Blob, DataObject, encodeObject, LinkValue, type TaggedObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
@@ -33,7 +33,7 @@ const noteOf = (text: string) => encodeObject(noteSchema, { text });
 const messageOf = (to: Identity, body: TaggedObject, at: number) =>
   encodeObject(messageSchema, { to: to.object, body, at });
 
-const signedBy = (object: TaggedObject, by = alice) => signatures.sign(object, by.secretKey.signer);
+const signedBy = (object: TaggedObject, author = alice) => signatures.sign(object, author.secretKey.signer);
 
 const hello = noteOf("hello");
 const toBob = messageOf(bob.identity, hello, 7);
@@ -84,6 +84,17 @@ describe("the messages of a store", () => {
     const [misfitMessage, message] = [await signedBy(misfit), await signedBy(toBob)];
     const queryable = await queryableHolding(misfitMessage, message);
     expect((await messagesIn(queryable)).map(({ message }) => message)).toEqual([message.link]);
+  });
+
+  it("list a Message to an Identity whose key is in a scheme that is not read here", async () => {
+    const otherScheme = curveScheme("other-scheme", ed25519Curve, ed25519.message);
+    const { identities, secretKeys } = loadIdentity([otherScheme]);
+    const carol = identities.encode(secretKeys.encode(otherScheme, new Uint8Array(32).fill(3)).key);
+    const signedMessage = await signedBy(messageOf(carol, hello, 7));
+    const queryable = await queryableHolding(signedMessage);
+    expect((await messagesIn(queryable)).map(({ message, to }) => [message, to])).toEqual([
+      [signedMessage.link, carol.link],
+    ]);
   });
 });
 

@@ -44,9 +44,9 @@ async function loggedInIdentity(
   nonce: string,
   signature: TaggedObject,
 ): Promise<Identity | undefined> {
-  const expected = encodeObject(login, { audience, nonce });
+  const expectedLogin = encodeObject(login, { audience, nonce });
   const read = await signatures.read(signature);
-  return read.signedObject === expected.link ? read.identity : undefined;
+  return read.signedObject === expectedLogin.link ? read.identity : undefined;
 }
 
 describe("a login", () => {
@@ -116,7 +116,7 @@ const receive = (givenSignatures: readonly Signature[]): ReceivedSignatures => (
   signatures: givenSignatures.map(({ object }) => object),
 });
 const signedBy = (...pairs: [Blob, SoftwareSigner][]) =>
-  Promise.all(pairs.map(([object, by]) => signatures.sign(object, by)));
+  Promise.all(pairs.map(([object, author]) => signatures.sign(object, author)));
 
 describe("a sale", () => {
   it("is in force only once its buyer and its seller have both signed it", async () => {
@@ -126,8 +126,8 @@ describe("a sale", () => {
   });
 
   it("takes a signature from someone it does not name, without counting it as a party's", async () => {
-    const witnessed = await signatures.sign(terms, witness);
-    const receivedSignatures = receive([...(await signedBy([terms, buyer])), witnessed]);
+    const witnessSignature = await signatures.sign(terms, witness);
+    const receivedSignatures = receive([...(await signedBy([terms, buyer])), witnessSignature]);
     expect(await signersOf(terms.link, receivedSignatures)).toContainEqual(identities.encode(witness.publicKey));
     expect(await saleInForce(terms.link, receivedSignatures)).toBeUndefined();
   });

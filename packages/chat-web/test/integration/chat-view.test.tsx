@@ -135,8 +135,8 @@ async function writtenCardAt({ client }: Page) {
 
 async function recordCardOf(other: Page, { client }: Page) {
   const { file } = await writtenCardAt(other);
-  const received = (await client.perform(receiveBundleFile, { file })).result;
-  const root = await received.readLinkedBlob(received.data.root.link);
+  const receivedBundle = (await client.perform(receiveBundleFile, { file })).result;
+  const root = await receivedBundle.readLinkedBlob(receivedBundle.data.root.link);
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: `recordCard` reads the root as a card of `signatureSchema`, and refuses one of another schema.
   await client.perform(recordCard, { card: root as BlobAt<DataObject<typeof signatureSchema>> });
   return root;
@@ -145,8 +145,8 @@ async function recordCardOf(other: Page, { client }: Page) {
 async function writeOwnCard(page: Page, to: Page) {
   const { identity, card } = await writtenCardAt(page);
   const request = { actor: identity, to: (await writtenCardAt(to)).identity, body: card };
-  const written = (await page.client.perform(writeMessage, request)).result;
-  return written.readLinkedBlob(written.data.message.link);
+  const writtenMessage = (await page.client.perform(writeMessage, request)).result;
+  return writtenMessage.readLinkedBlob(writtenMessage.data.message.link);
 }
 
 async function addContact(other: Page, page: Page): Promise<void> {
@@ -163,14 +163,16 @@ async function giveLaterCard(page: Page, to: Page, name: string): Promise<void> 
       ),
     )
     .toBe(true);
-  const made = (await page.client.perform(makeCard, { actor: identity, name, mailbox })).result;
+  const madeCard = (await page.client.perform(makeCard, { actor: identity, name, mailbox })).result;
   const request = {
     actor: identity,
     to: recipient.identity,
-    body: await made.readLinkedBlob(made.data.card.link),
+    body: await madeCard.readLinkedBlob(madeCard.data.card.link),
   };
-  const written = (await page.client.perform(writeMessage, request)).result;
-  await page.client.perform(sendMessage, { message: await written.readLinkedBlob(written.data.message.link) });
+  const writtenMessage = (await page.client.perform(writeMessage, request)).result;
+  await page.client.perform(sendMessage, {
+    message: await writtenMessage.readLinkedBlob(writtenMessage.data.message.link),
+  });
 }
 
 const givenCardNamesIn = async ({ client }: Page) =>
@@ -180,8 +182,10 @@ async function sayText(page: Page, to: Page, text: string): Promise<void> {
   const { identity } = await writtenCardAt(page);
   await recordCardOf(to, page);
   const request = { actor: identity, to: (await writtenCardAt(to)).identity, text };
-  const written = (await page.client.perform(writeTextMessage, request)).result;
-  await page.client.perform(sendMessage, { message: await written.readLinkedBlob(written.data.message.link) });
+  const writtenMessage = (await page.client.perform(writeTextMessage, request)).result;
+  await page.client.perform(sendMessage, {
+    message: await writtenMessage.readLinkedBlob(writtenMessage.data.message.link),
+  });
 }
 
 const textsAt = async ({ client }: Page) =>
@@ -425,9 +429,9 @@ describe("the page of a chat that is opened at the link of a card", () => {
       snapshot: () => (areListsRead ? alice.client.snapshot() : Promise.reject(new Error("the list is not read"))),
       readHeadOtherThan: (name) => alice.client.readHeadOtherThan(name),
       perform: async (action, request) => {
-        const performed = await alice.client.perform(action, request);
+        const answer = await alice.client.perform(action, request);
         if (isSameAction(action, writeMessage)) areListsRead = false;
-        return performed;
+        return answer;
       },
       bundleFileOf: (card) => alice.client.bundleFileOf(card),
       readBlob: (link) => alice.client.readBlob(link),
@@ -456,20 +460,20 @@ describe("the page of a chat that is opened at the link of a card", () => {
       snapshot: async () => {
         if (isHoldingReading) snapshotCountWhileHolding += 1;
         const snapshot = await alice.client.snapshot();
-        const held = heldReading;
-        if (held === undefined) return snapshot;
+        const currentReading = heldReading;
+        if (currentReading === undefined) return snapshot;
         heldReading = undefined;
         isHoldingReading = true;
-        held.start.resolve();
-        await held.end;
+        currentReading.start.resolve();
+        await currentReading.end;
         isHoldingReading = false;
         return snapshot;
       },
       readHeadOtherThan: (name) => alice.client.readHeadOtherThan(name),
       perform: async (action, request) => {
-        const performed = await alice.client.perform(action, request);
+        const answer = await alice.client.perform(action, request);
         if (isSameAction(action, recordCard)) recordOfBob.resolve();
-        return performed;
+        return answer;
       },
       bundleFileOf: (card) => alice.client.bundleFileOf(card),
       readBlob: (link) => alice.client.readBlob(link),

@@ -18,8 +18,8 @@ const { identities, signatures } = identityKit;
 
 const signer = (scheme: CurveScheme, fill: number) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
-const sendSigned = async (mailbox: Mailbox, object: DataObject, by: SoftwareSigner) => {
-  const signature = await signatures.sign(object, by);
+const sendSigned = async (mailbox: Mailbox, object: DataObject, author: SoftwareSigner) => {
+  const signature = await signatures.sign(object, author);
   await mailbox.send(await Closure.readFrom(signature.object));
   return signature;
 };
@@ -109,14 +109,14 @@ describe("a one-time invitation", () => {
     };
     let isUsed = false;
     const letIn = async () => {
-      const admitted: Identity[] = [];
+      const admittedIdentities: Identity[] = [];
       for (const bundle of await inviter.take()) {
         const { signature, object } = await readSigned(bundle, join);
         if (isUsed || object.data.invitation.link !== link) continue;
         isUsed = true;
-        admitted.push(signature.identity);
+        admittedIdentities.push(signature.identity);
       }
-      return admitted;
+      return admittedIdentities;
     };
     return { answer, letIn };
   };

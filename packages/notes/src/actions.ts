@@ -1,4 +1,4 @@
-import { DataObject, encodeObject } from "@estoc/object";
+import { encodeObject } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { actionOver } from "@estoc/task";
 import { type NoteObject, type NoteVersionObject, noteSchema, noteVersionOf } from "./schema.ts";
@@ -18,8 +18,7 @@ export const reviseNote = actionOver(
   schema("Revised Note", { version: link<NoteVersionObject>() }),
   async (request, _, clock) => {
     const { note, text } = request.data;
-    const revisedNote = new DataObject(await request.readLinkedObject(note.link), noteSchema);
-    const version = noteVersionOf(revisedNote, text, clock());
+    const version = noteVersionOf(await request.readLinkedBlob(note.link), text, clock());
     return { result: { version }, roots: [version] };
   },
 ).taking("note", noteSchema);

@@ -1,5 +1,5 @@
 import { type App, type Client, listedAction, receiveCollectionFile, writeCollection } from "@estoc/app";
-import { collectionSchema } from "@estoc/collection";
+import { collectionSchema, computeCollectionName } from "@estoc/collection";
 import { identitySchema } from "@estoc/identity";
 import { type Blob, DataObject, decodeBlob, encodeObject, setOf, type TaggedObject } from "@estoc/object";
 import type { Query, Queryable } from "@estoc/query";
@@ -30,7 +30,7 @@ async function writeCollectionOf(roots: Iterable<Blob>, page: Client): Promise<T
   return result.readLinkedObject(result.data.collection.link);
 }
 
-const readFileOfCollectionOf = async (roots: Iterable<Blob>, page: Client) =>
+const writeCollectionAndReadFile = async (roots: Iterable<Blob>, page: Client) =>
   page.bundleFileOf(await writeCollectionOf(roots, page));
 
 async function readTextsOver(queryable: Queryable, roots: Query): Promise<string[]> {
@@ -42,10 +42,6 @@ async function readTextsOver(queryable: Queryable, roots: Query): Promise<string
 const readTextsReceivedFromAlice = (queryable: Queryable) =>
   readTextsOver(queryable, blobsReceivedFrom(alice.link).objects());
 
-/**
- * why: Alice writes a note and revises one after she wrote the Collection and before she reads its file, so the
- * file is read of a store that lists other notes than the Collection holds.
- */
 async function handNotesOfAliceToBob() {
   vi.useFakeTimers({ now: 1_000, toFake: ["Date"] });
   onTestFinished(() => void vi.useRealTimers());
@@ -105,12 +101,16 @@ describe("the notes that Alice chose of one reading and handed to Bob as the fil
     const takeFromAlice = (file: Uint8Array) => bobStore.page.perform(receiveCollectionFile, { file, from: alice });
 
     await takeFromAlice(await aliceStore.page.bundleFileOf(collection));
-    await takeFromAlice(await readFileOfCollectionOf(chosenVersions.toReversed(), aliceStore.page));
+    await takeFromAlice(await writeCollectionAndReadFile(chosenVersions.toReversed(), aliceStore.page));
     expect(await readLinks(bobStore.queryable, collectionsReceivedFrom(alice.link))).toEqual([collection.link]);
     expect(await readTextsReceivedFromAlice(bobStore.queryable)).toEqual(["eggs", "milk"]);
 
-    for (const version of chosenVersions) await takeFromAlice(await readFileOfCollectionOf([version], aliceStore.page));
-    expect(await readLinks(bobStore.queryable, collectionsReceivedFrom(alice.link))).toHaveLength(3);
+    for (const version of chosenVersions) {
+      await takeFromAlice(await writeCollectionAndReadFile([version], aliceStore.page));
+    }
+    expect(await readLinks(bobStore.queryable, collectionsReceivedFrom(alice.link))).toEqual(
+      [collection.link, ...chosenVersions.map(({ link }) => computeCollectionName([link]))].sort(),
+    );
     expect(await readTextsReceivedFromAlice(bobStore.queryable)).toEqual(["eggs", "milk"]);
   });
 });

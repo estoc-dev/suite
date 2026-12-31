@@ -6,7 +6,7 @@ export const writeCollection = actionOver(
   schema("Write Collection", { roots: set(link()) }),
   schema("Written Collection", { collection: link<CollectionObject>() }),
   async (request, _, clock) => {
-    const roots = await Promise.all(request.data.roots.map(({ link }) => request.readLinkedBlob(link)));
+    const roots = await Array.fromAsync(request.data.roots, ({ link }) => request.readLinkedBlob(link));
     const collection = encodeCollection(new Collection(roots));
     return { result: { collection }, roots: writtenObjectsOf([collection], clock()) };
   },

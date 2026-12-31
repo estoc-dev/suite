@@ -1,11 +1,21 @@
 import { type CollectionObject, collectionSchema, computeCollectionName } from "@estoc/collection";
 import { DataObject, decodeBlob, encodeObject, type LinkValue, setOf } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
+import { Store } from "@estoc/store";
 import { ActionHost, writtenObjectSchema } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { readRootLinks } from "../../query/test/links-read.ts";
-import { writeCollection } from "../src/index.ts";
-import { emptyQueryable, image, note, noteSchema, queryableOfNote } from "./fixtures.ts";
+import { Client, type ListedAction, listedAction, Runtime, writeCollection } from "../src/index.ts";
+import {
+  appListing,
+  backendFailingFirstRead,
+  channelEnds,
+  emptyQueryable,
+  image,
+  note,
+  noteSchema,
+  queryableOfNote,
+} from "./fixtures.ts";
 
 const plainNote = encodeObject(noteSchema, { text: "with no image" });
 
@@ -30,7 +40,7 @@ describe("Write Collection", () => {
     expect(await readRootLinks(queryable)).toEqual([note.link, writtenObject.link].sort());
   });
 
-  it("takes as a root what the store does not hold, bytes that are no object among them, and no blob that a root links to", async () => {
+  it("takes as roots a note that the store does not hold and bytes that are no object, and not the image that the note links to", async () => {
     const queryable = emptyQueryable();
     const scan = decodeBlob(new TextEncoder().encode("a scan"));
     const { result } = await new ActionHost(queryable, () => 7_000).perform(
@@ -53,5 +63,29 @@ describe("Write Collection", () => {
     expect(second.result.data.collection.link).toBe(first.result.data.collection.link);
     expect(await readRootLinks(queryable)).toEqual([...first.roots, ...second.roots].map(({ link }) => link).sort());
     expect(second.roots[0]?.link).not.toBe(first.roots[0]?.link);
+  });
+
+  it("fails at the read of one root with no read of another left unfinished once the runtime is done with the channel", async () => {
+    const { backend, failFirstReadAmong, unfinishedReadCount } = backendFailingFirstRead();
+    const queryable = await queryableOfNote(new Store(backend));
+    const listed = listedAction(writeCollection);
+    // why: the runtime reads the roots of the request once before it performs the action, and those reads are to
+    // succeed.
+    const writeCollectionOverFailingStore: ListedAction = {
+      ...listed,
+      perform: async (request, reading, clock) => {
+        failFirstReadAmong([note.link, image.link]);
+        return listed.perform(request, reading, clock);
+      },
+    };
+    const [near, far] = channelEnds();
+    const service = new Runtime(queryable, appListing([], [writeCollectionOverFailingStore])).serve(far);
+    const client = new Client(near);
+    const roots = [await client.readBlob(note.link), await client.readBlob(image.link)];
+
+    await expect(client.perform(writeCollection, { roots: setOf(roots) })).rejects.toThrow("the store failed to read");
+    near.close();
+    await service;
+    expect(unfinishedReadCount()).toBe(0);
   });
 });

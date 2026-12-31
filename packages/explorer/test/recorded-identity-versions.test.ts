@@ -47,7 +47,7 @@ describe("the recorded identity versions", () => {
         objectFormat.encode(
           new ObjectValue(signedIdentities.schema.link, {
             identity: new LinkValue(identity.object.link),
-            signature: await signer(65).sign(SigningText.fromIdentity(identity.link)),
+            signature: await signer(65).sign(new SigningText(identity.link)),
           }),
         ),
       ),

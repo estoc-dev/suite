@@ -21,7 +21,7 @@ export class SignedIdentity extends Model<typeof signedIdentitySchema> {
     if (data.identity.link !== identity.link) {
       throw new Error(`${object.link} does not link to ${identity.link} as its identity`);
     }
-    if (!verify(identity.root, SigningText.fromIdentity(identity.link), data.signature)) {
+    if (!verify(identity.root, new SigningText(identity.link), data.signature)) {
       throw new Error(`the root of ${identity.link} did not sign ${object.link}`);
     }
     this.identity = identity;
@@ -61,7 +61,7 @@ export class SignedIdentities {
     if (!isSameKey(identity.root, root.publicKey)) {
       throw new Error(`the signer's key is not the root of ${identity.link}`);
     }
-    const signature = await root.sign(SigningText.fromIdentity(identity.link));
+    const signature = await root.sign(new SigningText(identity.link));
     const data = { identity: identity.object, signature };
     return new SignedIdentity(encodeObject(this.schema, data), identity);
   }

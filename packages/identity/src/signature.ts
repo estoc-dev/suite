@@ -2,7 +2,6 @@ import {
   type Blob,
   DataObject,
   type DataOf,
-  digestOf,
   encodeObject,
   type Implementation,
   type Link,
@@ -11,19 +10,14 @@ import {
   type TaggedObject,
 } from "@estoc/object";
 import { bytes, link, schema } from "@estoc/schema";
-import { equalBytes } from "@noble/curves/utils.js";
-import { concatBytes } from "@noble/hashes/utils.js";
 import { isSameKey, verify } from "./key/interface.ts";
-import type { Key } from "./key/keys.ts";
 import type { SignedIdentities, SignedIdentity } from "./signed-identity.ts";
 import type { Signer } from "./signer.ts";
 import { SigningText } from "./signing-text.ts";
 
 /**
- * - why: `signature` is bytes rather than the fields of one scheme's signature, so this schema does
- *   not change for a scheme added later.
- * - why: the schema has no link to the signing key. The fields say which identity signs which object;
- *   which of its keys signed is part of how the bytes verify.
+ * why: `signature` is bytes rather than the fields of one scheme's signature, so this schema does
+ * not change for a scheme added later.
  */
 export const signatureSchema = schema("Signature", {
   signedIdentity: link(),
@@ -33,12 +27,9 @@ export const signatureSchema = schema("Signature", {
 
 export type SignatureData = DataOf<typeof signatureSchema>;
 
-const keyDigestLength = 32;
-
 /** must: who has to sign, in what role and by when are for the application that reads the object to check. */
 export class Signature extends Model<typeof signatureSchema> {
   readonly signedIdentity: SignedIdentity;
-  readonly key: Key;
 
   constructor(object: DataObject<typeof signatureSchema>, signedIdentity: SignedIdentity) {
     super(object);
@@ -46,15 +37,10 @@ export class Signature extends Model<typeof signatureSchema> {
     if (data.signedIdentity.link !== signedIdentity.link) {
       throw new Error(`${object.link} does not link to ${signedIdentity.link} as its signed identity`);
     }
-    const keyDigest = data.signature.subarray(0, keyDigestLength);
-    const key = signedIdentity.identity.signers.find(({ link }) => equalBytes(digestOf(link), keyDigest));
-    const schemeSignature = data.signature.subarray(keyDigestLength);
-    const text = SigningText.fromObject(data.object.link, signedIdentity.link);
-    if (key === undefined || !verify(key, text, schemeSignature)) {
+    if (!verify(signedIdentity.identity.root, new SigningText(data.object.link), data.signature)) {
       throw new Error(`the signature does not verify for ${data.object.link}`);
     }
     this.signedIdentity = signedIdentity;
-    this.key = key;
   }
 
   get signedObject(): Link<unknown> {
@@ -67,7 +53,7 @@ export class Signature extends Model<typeof signatureSchema> {
 }
 
 /**
- * must: whether the signature is still honored depends on the identity versions a reader has seen,
+ * must: whether the signature is honored depends on the identity versions a reader has seen,
  * which the caller checks apart from this.
  */
 export class Signatures {
@@ -92,16 +78,13 @@ export class Signatures {
   }
 
   async sign(object: Blob, signer: Signer, signedIdentity: SignedIdentity): Promise<Signature> {
-    const key = signedIdentity.identity.signers.find((listed) => isSameKey(listed, signer.publicKey));
-    if (key === undefined) throw new Error(`the signer's key does not sign for ${signedIdentity.identity.link}`);
+    if (!isSameKey(signedIdentity.identity.root, signer.publicKey)) {
+      throw new Error(`the signer's key is not the root of ${signedIdentity.identity.link}`);
+    }
     // why: refused before the signer is asked, as what a wallet has signed is not taken back.
     refuseObjectBytes(object);
-    const schemeSignature = await signer.sign(SigningText.fromObject(object.link, signedIdentity.link));
-    const data = {
-      signedIdentity: signedIdentity.object,
-      object,
-      signature: concatBytes(digestOf(key.link), schemeSignature),
-    };
+    const signature = await signer.sign(new SigningText(object.link));
+    const data = { signedIdentity: signedIdentity.object, object, signature };
     return new Signature(encodeObject(this.schema, data), signedIdentity);
   }
 }

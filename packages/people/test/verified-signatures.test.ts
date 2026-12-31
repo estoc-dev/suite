@@ -47,12 +47,11 @@ async function signatureBy(fill: number, object: Blob): Promise<Signature> {
   return signatures.sign(object, by, await publish(by, { at: 1_000 }));
 }
 
-const rowOf = ({ object, signedIdentity, key }: Signature, signedObject: Blob): VerifiedSignatureData => ({
+const rowOf = ({ object, signedIdentity }: Signature, signedObject: Blob): VerifiedSignatureData => ({
   identifier: new LinkValue(signedIdentity.identity.root.link),
   signedIdentity: new LinkValue(signedIdentity.link),
   signature: new LinkValue(object.link),
   object: new LinkValue(signedObject.link),
-  key: new LinkValue(key.link),
 });
 
 async function queryableHolding(roots: readonly TaggedObject[]): Promise<Queryable> {

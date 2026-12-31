@@ -100,10 +100,12 @@ describe("Make Card", () => {
     expect(await queryable.store.get(mailbox.link)).toMatchObject({ bytes: mailbox.bytes });
   });
 
-  it("fails for an actor of whose keys the store records no Secret Key, and writes nothing", async () => {
+  it("fails for an actor of whose root the store records no Secret Key, and writes nothing", async () => {
     const queryable = await queryableHolding(alice, mailbox);
     const headName = await readHeadName(queryable);
-    await expect(hostOver(queryable).perform(makeCard, request)).rejects.toThrow(alice.link);
+    await expect(hostOver(queryable).perform(makeCard, request)).rejects.toThrow(
+      `the store records no Secret Key of ${alice.identity.identifier}`,
+    );
     expect(await readHeadName(queryable)).toBe(headName);
   });
 });

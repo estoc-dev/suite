@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { Client, type OrderingFieldData } from "@estoc/app";
 import { postSchema } from "@estoc/blog";
 import { fetchMailboxOffer, openInbox } from "@estoc/carrier";
-import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
+import { ed25519, identityKit } from "@estoc/identity";
 import { createIdentity, generateKey, heldKeys } from "@estoc/keyring";
 import { MailboxKey, mailboxSchema, outboundSchema, Post, send } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
@@ -85,21 +85,20 @@ async function makePaths() {
 
 async function writeSignedNote(database: string) {
   const { identities, secretKeys, signatures, signedIdentities } = identityKit;
-  const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
-  const agentKey = secretKeys.encode(ed25519, new Uint8Array(32).fill(2));
-  const identity = identities.encode(root.publicKey, { agents: [agentKey.key], at: 1 });
-  const signedIdentity = await signedIdentities.sign(identity, root);
-  const signature = await signatures.sign(note, agentKey.signer, signedIdentity);
+  const rootKey = secretKeys.encode(ed25519, new Uint8Array(32).fill(1));
+  const identity = identities.encode(rootKey.key, { at: 1 });
+  const signedIdentity = await signedIdentities.sign(identity, rootKey.signer);
+  const signature = await signatures.sign(note, rootKey.signer, signedIdentity);
   const backend = new BlobsBackend(nodeDatabase(database));
   try {
     const store = new Store(backend);
-    await store.commit({ roots: [agentKey.object], at: 0 });
+    await store.commit({ roots: [rootKey.object], at: 0 });
     await store.commit({ roots: writtenObjectsOf([note], 2), at: 0 });
     await store.commit({ roots: writtenObjectsOf([signature.object], 3), at: 0 });
   } finally {
     backend.close();
   }
-  return { agentKey, signedIdentity, signature };
+  return { rootKey, signedIdentity, signature };
 }
 
 async function openInboxAt(origin: string, database: string) {
@@ -142,7 +141,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
 
   it("shows the indexes of the suite, each under its name and in its order, with the rows of what the store holds", async () => {
     const { database, pages } = await makePaths();
-    const { agentKey, signedIdentity, signature } = await writeSignedNote(database);
+    const { rootKey, signedIdentity, signature } = await writeSignedNote(database);
     const runtime = await start([database, pages]);
     const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
     onTestFinished(() => socket.terminate());
@@ -165,7 +164,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const snapshot = await client.snapshot();
     const { rows } = await snapshot.page("Held Keys", 0, 10);
     expect(rows.map((row) => new DataObject(row, heldKeys.rowSchema).data)).toEqual([
-      { key: new LinkValue(agentKey.key.object.link), secretKey: new LinkValue(agentKey.object.link) },
+      { key: new LinkValue(rootKey.key.object.link), secretKey: new LinkValue(rootKey.object.link) },
     ]);
     expect(await snapshot.page("Held Mailbox Keys", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     expect(await snapshot.page("Recorded Outbounds", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });

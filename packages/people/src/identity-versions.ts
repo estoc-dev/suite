@@ -82,9 +82,6 @@ export function peopleIn(reading: Reading): People {
       if (person === undefined) throw new Error(`the reader holds no identity version of ${identifier}`);
       return person.current();
     },
-    honors: async ({ key, signedIdentity }) => {
-      const person = await personIdentifiedBy(signedIdentity.identity.identifier);
-      return person !== undefined && (await person.current()).identity.hasSigner(key);
-    },
+    honors: async ({ signedIdentity }) => (await personIdentifiedBy(signedIdentity.identity.identifier)) !== undefined,
   };
 }

@@ -24,8 +24,8 @@ import {
   signatures,
 } from "./fixtures.ts";
 
-const [aliceKey, laptop, bobKey] = [secretKey(1), secretKey(2), secretKey(3)];
-const alice = await publish(aliceKey.signer, { agents: [laptop.signer.publicKey], at: 0 });
+const [aliceKey, bobKey] = [secretKey(1), secretKey(3)];
+const alice = await publish(aliceKey.signer, { at: 0 });
 const bob = await publish(bobKey.signer, { at: 0 });
 const [aliceIdentifier, bobIdentifier] = [alice.identity.identifier, bob.identity.identifier];
 
@@ -52,11 +52,12 @@ describe("the messages of a store", () => {
     expect(await contactsIn(queryable)).toEqual([]);
   });
 
-  it("list a row of each Signature where two keys of one identity signed the same Message", async () => {
-    const [byRoot, byLaptop] = [await signedBy(toBob), await signedBy(toBob, laptop)];
-    const queryable = await queryableHolding(byRoot, byLaptop);
+  it("list a row of each Signature where one identity signed the same Message by two versions of it", async () => {
+    const laterAlice = await publish(aliceKey.signer, { prior: alice, at: 500 });
+    const [byFirst, byLater] = [await signedBy(toBob), await signedBy(toBob, aliceKey, laterAlice)];
+    const queryable = await queryableHolding(byFirst, byLater);
     expect((await messagesIn(queryable)).map(({ message }) => message).sort()).toEqual(
-      [byRoot.link, byLaptop.link].sort(),
+      [byFirst.link, byLater.link].sort(),
     );
   });
 
@@ -81,7 +82,7 @@ describe("the messages of a store", () => {
   });
 
   it("list no Signature over a Message that does not verify, beside one that does", async () => {
-    const [overHello, signed] = [await signatures.sign(hello, aliceKey.signer, alice), await signedBy(toBob, laptop)];
+    const [overHello, signed] = [await signatures.sign(hello, aliceKey.signer, alice), await signedBy(toBob)];
     const retargeted = encodeObject(signatures.schema, {
       signedIdentity: alice.object,
       object: toBob,
@@ -89,25 +90,6 @@ describe("the messages of a store", () => {
     });
     const queryable = await queryableHolding(retargeted, signed);
     expect((await messagesIn(queryable)).map(({ message }) => message)).toEqual([signed.link]);
-  });
-
-  describe("of an identity that takes out the key that signed a message", () => {
-    const withoutLaptop = publish(aliceKey.signer, { prior: alice, at: 500 });
-
-    it("list the message that came before that identity version", async () => {
-      const [queryable, signed] = [newQueryable(), await signedBy(toBob, laptop)];
-      await receive(signed, queryable, 1_000);
-      await receive(await withoutLaptop, queryable, 2_000);
-      expect((await messagesIn(queryable)).map(({ message }) => message)).toEqual([signed.link]);
-    });
-
-    it("list no message that came after that identity version, and list the one another key signed", async () => {
-      const [queryable, byLaptop, byRoot] = [newQueryable(), await signedBy(toBob, laptop), await signedBy(toBob)];
-      await receive(await withoutLaptop, queryable, 1_000);
-      await receive(byLaptop, queryable, 2_000);
-      await receive(byRoot, queryable, 2_000);
-      expect((await messagesIn(queryable)).map(({ message }) => message)).toEqual([byRoot.link]);
-    });
   });
 });
 

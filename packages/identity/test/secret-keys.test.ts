@@ -35,7 +35,7 @@ import { objectReading, readClosureBlobs, readFromClosureOf, schemes, sortedLink
 
 const { keys, secretKeys } = identityKit;
 const secret = new Uint8Array(32).fill(1);
-const text = SigningText.fromIdentity(linkOf(new Uint8Array(32).fill(7)));
+const text = new SigningText(linkOf(new Uint8Array(32).fill(7)));
 const encodeBlob = (schema: Link<unknown>, data: ValueMap) =>
   new DecodedObject(objectFormat.encode(new ObjectValue(schema, data)));
 const heldSecret = encodeObject(secretSchema, { bytes: secret });

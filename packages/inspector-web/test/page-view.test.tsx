@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { encodeBundle } from "@estoc/bundle";
-import { ed25519, loadIdentity, SoftwareSigner } from "@estoc/identity";
 import { Closure, decodeBlob, encodeObject, schemaRoot } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { assert, describe, expect, it } from "vitest";
@@ -154,19 +153,5 @@ describe("the view of a page", () => {
     view.querySelector(`main a[href="#${photo.link}"]`)?.dispatchEvent(click);
     expect(followedLinks).toEqual([[load, photo.link]]);
     expect(click.defaultPrevented).toBe(true);
-  });
-
-  it("says of a signature that the page looks for no later identity version in the same file", async () => {
-    const { identities, signatures, signedIdentities } = loadIdentity([ed25519]);
-    const signer = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
-    const signedIdentity = await signedIdentities.sign(identities.encode(signer.publicKey, { at: 0 }), signer);
-    const signature = await signatures.sign(album, signer, signedIdentity);
-    const blobs = (await Closure.readFrom(signature.object)).blobs.values();
-    const file = new File([encodeBundle(signature.link, blobs)], "signature.eof");
-    const view = viewOf(await readPage(loads.readFile(file)));
-    expect(textsOf(view, ".card > .reading > .band")).toEqual(["Read by this page as a signature"]);
-    expect(textsOf(view, ".card > .reading > .note")).toEqual([
-      expect.stringContaining("a later one in the same file"),
-    ]);
   });
 });

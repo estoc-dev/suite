@@ -8,7 +8,7 @@ import { TableQueryable } from "@estoc/table-queryable";
 import { describe, expect, it } from "vitest";
 import { readLinks } from "../../query/test/links-read.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { receiptSchema, receiptsReceivedFrom, writtenObjectsOf } from "../src/index.ts";
+import { blobsReceivedFrom, receiptSchema, receiptsReceivedFrom, writtenObjectsOf } from "../src/index.ts";
 import { hostAt, receiveBundle, receiveCollectionBundle } from "./hosts.ts";
 
 const utf8 = (text: string) => decodeBlob(new TextEncoder().encode(text));
@@ -39,7 +39,7 @@ describe("the Receipts received from an identity", () => {
     );
   });
 
-  it("are none that another or no one known handed over, and none that was written here", async () => {
+  it("are not a Receipt that only another identity or no one known handed over, or that was only written here", async () => {
     const queryable = emptyQueryable();
     await receiveBundle(hostAt(queryable), await bundleOf(receipt), { from: alice });
     await receiveBundle(hostAt(queryable), await bundleOf(receipt));
@@ -56,5 +56,17 @@ describe("the Receipts received from an identity", () => {
 
     expect(await queryable.store.get(receipt.link)).toMatchObject({ bytes: receipt.bytes });
     expect(await readLinks(queryable, receiptsReceivedFrom(bob.link))).toEqual([]);
+  });
+
+  it("are not a Receipt whose `collection` links to what is not a Collection", async () => {
+    const queryable = emptyQueryable();
+    const receiptOfNote = encodeObject(schema("Receipt", { collection: link() }), {
+      collection: encodeObject(noteSchema, { text: "bread" }),
+    });
+    await receiveBundle(hostAt(queryable), await bundleOf(receipt), { from: bob });
+    await receiveBundle(hostAt(queryable), await bundleOf(receiptOfNote), { from: bob });
+
+    expect(await readLinks(queryable, blobsReceivedFrom(bob.link))).toEqual([receipt.link, receiptOfNote.link].sort());
+    expect(await readLinks(queryable, receiptsReceivedFrom(bob.link))).toEqual([receipt.link]);
   });
 });

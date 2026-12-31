@@ -23,7 +23,7 @@ describe("Write Receipt", () => {
     expect((await queryable.store.get(image.link))?.bytes).toEqual(image.bytes);
   });
 
-  it("is told that `collection` takes a Collection, and is refused a request whose collection is a Note, of which nothing is recorded", async () => {
+  it("lists Collection as its target and rejects a Note without recording anything", async () => {
     const queryable = emptyQueryable();
     const client = clientOf(queryable, appListing([], [listedAction(writeReceipt)]));
     const [action] = await client.actions();

@@ -19,6 +19,8 @@
   },
   "devDependencies": {
     "@estoc/channel": "workspace:*",
+    "@estoc/collection": "workspace:*",
+    "@estoc/identity": "workspace:*",
     "@estoc/store": "workspace:*",
     "@estoc/table-queryable": "workspace:*",
     "@types/node": "^26.6.2",

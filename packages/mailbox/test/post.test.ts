@@ -1,4 +1,5 @@
 import { type Bundle, encodeBundle } from "@estoc/bundle";
+import { computeCollectionName } from "@estoc/collection";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import {
   AbsentLinkedBlob,
@@ -90,11 +91,10 @@ describe("an outbox that an action host commits for", () => {
 
     const outbox = await post.outbox(mailbox);
     expect(outbox.mailbox).toBe(mailbox.link);
-    const delivery = await outbox.send(signature.object);
-    expect(delivery).toMatchObject({ direction: "outbound", bundle: signature.link, mailbox: mailbox.link, at: 1000 });
-    expect(await recordedIn(queryable)).toEqual([delivery.link]);
+    const outbound = await outbox.send(signature.object);
+    expect(await recordedIn(queryable)).toEqual([outbound.link]);
     expect(
-      new DataObject(await (await queryable.store.readHead()).readObject(delivery.link), outboundSchema).data,
+      new DataObject(await (await queryable.store.readHead()).readObject(outbound.link), outboundSchema).data,
     ).toEqual({
       bundle: new LinkValue(signature.link),
       mailbox: new LinkValue(mailbox.link),
@@ -143,13 +143,13 @@ describe("an outbox that an action host commits for", () => {
     await source.commit({ roots: [signature.object], at: 0 });
 
     const root = await (await source.readHead()).readObject(signature.link);
-    const delivery = await (await post.outbox(mailbox)).send(root);
+    const outbound = await (await post.outbox(mailbox)).send(root);
     expect((await signatures.read(closureRootOf(await bob.open(queue.takeOne())))).signedObject).toBe(hello.link);
-    expect(await recordedIn(queryable)).toEqual([delivery.link]);
+    expect(await recordedIn(queryable)).toEqual([outbound.link]);
     const snapshot = await queryable.store.readHead();
-    expect(new Set((await Closure.readFrom(await snapshot.readObject(delivery.bundle))).blobs.keys())).toEqual(
-      new Set(signatureBlobs.map(({ link }) => link)),
-    );
+    expect(
+      new Set((await Closure.readFrom(await snapshot.readObject(outbound.data.bundle.link))).blobs.keys()),
+    ).toEqual(new Set(signatureBlobs.map(({ link }) => link)));
   });
 
   it("records the mailbox it was made for, though the store that the mailbox was read of is closed since", async () => {
@@ -162,9 +162,9 @@ describe("an outbox that an action host commits for", () => {
 
     const outbox = await post.outbox(heldMailbox);
     sourceBackend.close();
-    const delivery = await outbox.send(signature.object);
+    const outbound = await outbox.send(signature.object);
     expect((await bob.open(queue.takeOne())).root.link).toBe(signature.link);
-    expect(await recordedIn(queryable)).toEqual([delivery.link]);
+    expect(await recordedIn(queryable)).toEqual([outbound.link]);
     const snapshot = await queryable.store.readHead();
     expect(new Set((await Closure.readFrom(await snapshot.readObject(mailbox.link))).blobs.keys())).toEqual(
       new Set((await Closure.readFrom(mailbox)).blobs.keys()),
@@ -297,27 +297,26 @@ describe("an inbox that an action host commits for", () => {
 
     const again = await (await postAt(network, queryable)).post.inbox(inbox.key);
     await sendTo(network, queryable, again.mailbox);
-    expect(await again.receive(queue.takeOne())).toMatchObject({ bundle: signature.link, mailbox: inbox.mailbox });
+    expect((await again.receive(queue.takeOne()))?.data).toEqual({
+      collection: new LinkValue(computeCollectionName([signature.link])),
+      via: new LinkValue(inbox.mailbox),
+    });
   });
 
-  it("keeps a bundle each time it arrives, with a record of each time it came in", async () => {
+  it("keeps a bundle that arrives twice, with one record that it came in", async () => {
     const network = new MemoryNetwork({ deliversTwice: true });
     const { queryable, queue, inbox } = await openReceiver(network);
     await sendTo(network, queryable, inbox.mailbox);
 
-    const deliveries = [];
+    const inbounds = [];
     for (const ciphertext of queue.take()) {
-      const delivery = await inbox.receive(ciphertext);
-      assert.exists(delivery);
-      deliveries.push(delivery);
+      const inbound = await inbox.receive(ciphertext);
+      assert.exists(inbound);
+      inbounds.push(inbound.link);
     }
-    expect(deliveries).toMatchObject([
-      { direction: "inbound", bundle: signature.link, mailbox: inbox.mailbox, at: 1002 },
-      { direction: "inbound", bundle: signature.link, mailbox: inbox.mailbox, at: 1004 },
-    ]);
-    expect(await recordedIn(queryable)).toEqual(
-      [inbox.key, inbox.mailbox, ...deliveries.map(({ link }) => link)].sort(),
-    );
+    expect(inbounds).toHaveLength(2);
+    expect(inbounds[1]).toBe(inbounds[0]);
+    expect(await recordedIn(queryable)).toEqual([inbox.key, inbox.mailbox, inbounds[0]].sort());
     expect(
       (await signatures.read(await (await queryable.store.readHead()).readObject(signature.link))).signedObject,
     ).toBe(hello.link);
@@ -328,13 +327,12 @@ describe("an inbox that an action host commits for", () => {
     const { queryable, queue, inbox } = await openReceiver(network);
     await sendTo(network, queryable, inbox.mailbox);
 
-    const delivery = await inbox.receive(queue.takeOne());
-    assert.exists(delivery);
+    const inbound = await inbox.receive(queue.takeOne());
+    assert.exists(inbound);
     expect(
-      new DataObject(await (await queryable.store.readHead()).readObject(delivery.link), inboundSchema).data,
+      new DataObject(await (await queryable.store.readHead()).readObject(inbound.link), inboundSchema).data,
     ).toEqual({
-      bundle: new LinkValue(signature.link),
-      at: 1002,
+      collection: new LinkValue(computeCollectionName([signature.link])),
       via: new LinkValue(inbox.mailbox),
     });
   });
@@ -354,7 +352,7 @@ describe("an inbox that an action host commits for", () => {
     isDiskFull = true;
     await expect(inbox.receive(ciphertext)).rejects.toThrow("the disk is full");
     isDiskFull = false;
-    expect(await inbox.receive(ciphertext)).toMatchObject({ bundle: signature.link });
+    expect((await inbox.receive(ciphertext))?.data.collection.link).toBe(computeCollectionName([signature.link]));
   });
 
   it("keeps nothing of a bundle that leaves out a blob in its root's closure that the store does not hold", async () => {
@@ -369,7 +367,7 @@ describe("an inbox that an action host commits for", () => {
     expect(await queryable.store.get(signature.link)).toBeUndefined();
   });
 
-  it("keeps a bundle that leaves out a blob that the store holds, and gives a delivery that reads the closure of the bundle", async () => {
+  it("keeps a bundle that leaves out a blob that the store holds, and gives an Inbound that reads the closure of the bundle", async () => {
     const network = new MemoryNetwork();
     const { queryable, inbox } = await openReceiver(network);
     await queryable.store.commit({ roots: [hello], at: 0 });
@@ -377,9 +375,10 @@ describe("an inbox that an action host commits for", () => {
       .data;
     const sentBlobs = signatureBlobs.filter(({ link }) => link !== hello.link);
 
-    const delivery = await inbox.receive(await sealBytes(key, encodeBundle(signature.link, sentBlobs)));
-    assert.exists(delivery);
-    const bundle = await delivery.object.readLinkedObject(delivery.object.data.bundle.link);
+    const inbound = await inbox.receive(await sealBytes(key, encodeBundle(signature.link, sentBlobs)));
+    assert.exists(inbound);
+    const collection = await inbound.readLinkedObject(inbound.data.collection.link);
+    const bundle = await collection.readLinkedObject(signature.link);
     expect(new Set((await Closure.readFrom(bundle)).blobs.keys())).toEqual(
       new Set(signatureBlobs.map(({ link }) => link)),
     );
@@ -421,9 +420,9 @@ describe("an inbox that an action host commits for", () => {
     const inbox = await new StoredPost(hostAt(queryable), { transports: [httpTransport] }).openInbox(key, transport);
     elsewhereBackend.close();
 
-    const delivery = await inbox.receive(await sealBytes(key.publicKey, encodeBundle(signature.link, signatureBlobs)));
-    assert.exists(delivery);
-    const inbound = await (await queryable.store.readHead()).readObject(delivery.object.link);
+    const received = await inbox.receive(await sealBytes(key.publicKey, encodeBundle(signature.link, signatureBlobs)));
+    assert.exists(received);
+    const inbound = await (await queryable.store.readHead()).readObject(received.link);
     expect([...(await Closure.readFrom(inbound)).blobs.keys()]).toEqual(
       expect.arrayContaining([signature.link, hello.link, inbox.mailbox, writtenTransport.link]),
     );

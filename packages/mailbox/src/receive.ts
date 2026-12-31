@@ -7,11 +7,9 @@ import { mailboxKeySchema } from "./schema.ts";
 export const receive = actionOver(
   schema("Receive", { mailboxKey: link<DataObject<typeof mailboxKeySchema>>(), ciphertext: bytes() }),
   schema("Received Bundle", { inbound: optional(link<DataObject>()) }),
-  async ({ data: { mailboxKey, ciphertext } }, reading, clock) => {
+  async ({ data: { mailboxKey, ciphertext } }, reading) => {
     const inbox = await readInbox(mailboxKey.link, reading);
-    const delivery = await inbox.receive(ciphertext, reading, clock());
-    return delivery === undefined
-      ? { result: {}, roots: [] }
-      : { result: { inbound: delivery.object }, roots: [delivery.object] };
+    const inbound = await inbox.receive(ciphertext, reading);
+    return inbound === undefined ? { result: {}, roots: [] } : { result: { inbound }, roots: [inbound] };
   },
 ).taking("mailboxKey", mailboxKeySchema);

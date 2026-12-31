@@ -21,6 +21,7 @@
     "@scure/base": "^2.4.0"
   },
   "devDependencies": {
+    "@estoc/collection": "workspace:*",
     "@estoc/identity": "workspace:*",
     "@estoc/store": "workspace:*",
     "@estoc/table-queryable": "workspace:*",

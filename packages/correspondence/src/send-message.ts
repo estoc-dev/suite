@@ -22,7 +22,7 @@ export const sendMessage = unboundActionOver(
         new DataObject(await reading.readObject(mailbox.link), mailboxSchema),
       );
       const outbound = await outbox.send(await row.readLinkedObject(row.data.message.link), clock);
-      return { result: { outbound: outbound.object }, roots: [outbound.object] };
+      return { result: { outbound }, roots: [outbound] };
     }
     throw new Error(`${message.link} is not a message that the store lists`);
   },

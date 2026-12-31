@@ -1,8 +1,7 @@
 import type { Bundle } from "@estoc/bundle";
 import { AbsentLinkedBlob, Closure, DataObject, encodeObject, type Link, type TaggedObject } from "@estoc/object";
 import type { UnixMilliseconds } from "@estoc/schema";
-import { type Clock, encodeInbound, type Reading, writtenObjectsOf } from "@estoc/task";
-import { Delivery } from "./delivery.ts";
+import { type Clock, encodeInbound, type InboundObject, type Reading, writtenObjectsOf } from "@estoc/task";
 import { readMailboxKey } from "./held-mailbox-keys.ts";
 import type { MailboxKey } from "./key.ts";
 import { decodeTransport, type Mailbox, type Options, readMailbox, type Transport } from "./mailbox.ts";
@@ -65,14 +64,13 @@ export class Outbox {
   }
 
   /**
-   * - must: commit the object of the delivery given, as the outbox records nothing itself.
+   * - must: commit the Outbound given, as the outbox records nothing itself.
    * - why: the clock is given and not a time, as it is read once the mailbox has taken the bundle.
    */
-  async send(object: TaggedObject, clock: Clock): Promise<Delivery> {
+  async send(object: TaggedObject, clock: Clock): Promise<DataObject<typeof outboundSchema>> {
     const closure = await Closure.readFrom(object);
     await this.#mailbox.send(closure);
-    const mailbox = this.#mailbox.object;
-    return new Delivery(encodeObject(outboundSchema, { bundle: closure.root, mailbox, at: clock() }), mailbox.link);
+    return encodeObject(outboundSchema, { bundle: closure.root, mailbox: this.#mailbox.object, at: clock() });
   }
 }
 
@@ -88,12 +86,11 @@ export class Inbox {
   }
 
   /**
-   * - must: commit the object of the delivery given to the store that `reading` is of, as the inbox records
-   *   nothing itself.
+   * - must: commit the Inbound given to the store that `reading` is of, as the inbox records nothing itself.
    * - why: the mailbox that the Inbound links to is read of `reading` and not taken of the inbox, so the closure of
    *   the Inbound is read of the store it is committed to alone.
    */
-  async receive(ciphertext: Uint8Array, reading: Reading, at: UnixMilliseconds): Promise<Delivery | undefined> {
+  async receive(ciphertext: Uint8Array, reading: Reading): Promise<InboundObject | undefined> {
     let bundle: Bundle;
     try {
       bundle = await this.#opener.open(ciphertext);
@@ -102,7 +99,7 @@ export class Inbox {
     }
     try {
       const mailbox = new DataObject(await reading.readObject(this.mailbox.link), mailboxSchema);
-      return new Delivery(await encodeInbound(bundle, reading.scope, at, mailbox), mailbox.link);
+      return await encodeInbound(bundle, reading.scope, { via: mailbox });
     } catch (error) {
       if (error instanceof AbsentLinkedBlob) return undefined;
       throw error;

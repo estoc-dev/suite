@@ -1,7 +1,17 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
+import { collectionSchema } from "@estoc/collection";
 import { Closure, DataObject, type DataOf, encodeObject, type Link, objectFitting } from "@estoc/object";
-import { ascending, FunctionTable, NamedFunction, type Queryable, QueryableSnapshot, roots } from "@estoc/query";
-import { integer, link, schema, string } from "@estoc/schema";
+import {
+  arrivals,
+  ascending,
+  FunctionTable,
+  NamedFunction,
+  type Queryable,
+  QueryableSnapshot,
+  type RowQuery,
+  roots,
+} from "@estoc/query";
+import { link, schema, string, unixMilliseconds } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
@@ -15,52 +25,55 @@ const line = schema("Line", { text: string() });
 
 type Direction = "inbound" | "outbound";
 type Mailbox = Link<DataObject<typeof mailboxSchema>>;
-const delivery = schema("Delivery", {
-  direction: string(),
-  mailbox: link<DataObject>(),
-  at: integer(),
-  bundle: link(),
-});
-type Delivery = DataOf<typeof delivery>;
+const delivery = schema("Delivery", { mailbox: link<DataObject>(), at: unixMilliseconds(), bundle: link() });
+type Delivery = DataOf<typeof delivery> & { readonly direction: Direction };
 
-const deliveriesOfStatement = new NamedFunction(crypto.randomUUID(), "deliveries", delivery, async function* (object) {
-  const inbound = objectFitting(object, inboundSchema);
-  // why: what was handed over out of band came in at no mailbox, and gives no row.
-  if (inbound?.data.via !== undefined) {
-    const { via, at, bundle } = inbound.data;
-    yield {
-      direction: "inbound",
-      mailbox: await inbound.readLinkedBlob(via.link),
-      at,
-      bundle: await inbound.readLinkedBlob(bundle.link),
-    };
-  }
-  const outbound = objectFitting(object, outboundSchema);
-  if (outbound !== undefined) {
-    const { mailbox, at, bundle } = outbound.data;
-    yield {
-      direction: "outbound",
-      mailbox: await outbound.readLinkedBlob(mailbox.link),
-      at,
-      bundle: await outbound.readLinkedBlob(bundle.link),
-    };
-  }
-});
-const deliveries = roots.rowsOfFunction(deliveriesOfStatement);
+const membersOfInbound = new NamedFunction(
+  crypto.randomUUID(),
+  "members of inbound",
+  schema("Member Of Inbound", { inbound: link(), mailbox: link<DataObject>(), bundle: link() }),
+  async function* (object) {
+    const inbound = objectFitting(object, inboundSchema);
+    // why: what was handed over out of band came in at no mailbox, and gives no row.
+    if (inbound?.data.via === undefined) return;
+    const mailbox = await inbound.readLinkedBlob(inbound.data.via.link);
+    const collection = new DataObject(await inbound.readLinkedObject(inbound.data.collection.link), collectionSchema);
+    for (const root of collection.data.roots)
+      yield { inbound, mailbox, bundle: await collection.readLinkedBlob(root.link) };
+  },
+);
+// why: an Inbound holds no time, so when it came in is the arrival that the store tells of it.
+const deliveries: Record<Direction, RowQuery<typeof delivery>> = {
+  inbound: roots
+    .rowsOfFunction(membersOfInbound)
+    .rowsJoinedWhere(arrivals, (sides) => [sides.same("inbound", "object")])
+    .rowsTaking(delivery, (taking) => [
+      taking.fieldAt("mailbox", "left", "mailbox"),
+      taking.fieldAt("at", "right", "at"),
+      taking.fieldAt("bundle", "left", "bundle"),
+    ]),
+  outbound: roots
+    .rowsOf(outboundSchema)
+    .rowsTaking(delivery, (taking) => [
+      taking.field("mailbox", "mailbox"),
+      taking.field("at", "at"),
+      taking.field("bundle", "bundle"),
+    ]),
+};
 
 const newQueryable = () =>
   new TableQueryable(
     new Store(new BlobsBackend(nodeMemoryDatabase())),
     nodeMemoryDatabase(),
-    new FunctionTable([deliveriesOfStatement]),
+    new FunctionTable([membersOfInbound]),
   );
 
 async function conversation(reading: Reading, mine: Mailbox, theirs: Mailbox): Promise<Delivery[]> {
   const first = async (direction: Direction, mailbox: Mailbox) => {
     const seenBundles = new Set<Link<unknown>>();
-    const selectedRows = deliveries.rowsWhere("direction", direction).rowsWhere("mailbox", mailbox);
+    const selectedRows = deliveries[direction].rowsWhere("mailbox", mailbox);
     return (await reading.rowsInOrderOf(selectedRows.orderedBy(ascending("at"), ascending("bundle"))))
-      .map(({ data }) => data)
+      .map(({ data }) => ({ ...data, direction }))
       .filter(({ bundle }) => {
         const isFirst = !seenBundles.has(bundle.link);
         seenBundles.add(bundle.link);
@@ -128,9 +141,7 @@ async function chat(faults: Faults = {}) {
     );
   const recorded = async ({ queryable }: Person, direction: Direction) =>
     new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
-      deliveries
-        .rowsWhere("direction", direction)
-        .orderedBy(ascending("mailbox"), ascending("at"), ascending("bundle")),
+      deliveries[direction].orderedBy(ascending("mailbox"), ascending("at"), ascending("bundle")),
     );
 
   return {
@@ -178,13 +189,13 @@ describe("a conversation", () => {
     ]);
   });
 
-  it("shows a line that arrived twice once, though each arrival is recorded", async () => {
+  it("shows a line that arrived twice once, and records once that it came in", async () => {
     const { alice, bob } = await chat({ deliversTwice: true });
     await alice.say("hi Bob");
     await alice.say("lunch at noon?");
     await bob.receiveWhatWaits();
 
-    expect(await bob.recorded("inbound")).toHaveLength(4);
+    expect(await bob.recorded("inbound")).toHaveLength(2);
     expect(await bob.show()).toEqual([
       ["inbound", "hi Bob"],
       ["inbound", "lunch at noon?"],
@@ -228,20 +239,25 @@ describe("a conversation", () => {
     expect(await alice.show(earlier)).toEqual([["inbound", "hi Alice"]]);
   });
 
-  it("reads the same when the statements are recorded in an order and in its reverse, each more than once", async () => {
+  it("shows the same lines when the statements are recorded in another store in an order and in its reverse, each more than once", async () => {
     const { alice, bob } = await chat({ deliversTwice: true, isLatestFirst: true });
     await alice.say("hi Bob");
     await bob.receiveWhatWaits();
     await bob.say("hi Alice");
     await alice.receiveWhatWaits();
 
+    // why: the times are left out, as a line that came in is shown at the time that the store reading it took it.
+    const linesOf = (shownDeliveries: readonly Delivery[]) =>
+      shownDeliveries.map(({ direction, bundle }) => `${direction} ${bundle.link}`).sort();
     const recorded = Array.from(await (await alice.queryable.store.readHead()).readRoots());
     for (const rootsInOrder of [recorded, recorded.toReversed()]) {
       const copy = newQueryable();
       for (const root of [...rootsInOrder, ...rootsInOrder])
         await copy.store.commit({ roots: [(await Closure.readFrom(root)).root], at: 0 });
       const copied = await new ActionHost(copy, () => 0).reading();
-      expect(await alice.conversation(copied)).toEqual(await alice.conversation(await alice.reading()));
+      expect(linesOf(await alice.conversation(copied))).toEqual(
+        linesOf(await alice.conversation(await alice.reading())),
+      );
     }
   });
 });

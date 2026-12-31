@@ -1,8 +1,16 @@
 import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
-import { type DataObject, encodeObject, readReachedBlobs, type TaggedObject } from "@estoc/object";
+import { collectionSchema } from "@estoc/collection";
+import { DataObject, encodeObject, type Link, readReachedBlobs, type TaggedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { schema } from "@estoc/schema";
-import { ActionHost, type Clock, encodeInbound, type InboundObject, type Reading } from "../src/index.ts";
+import {
+  ActionHost,
+  type Clock,
+  encodeInbound,
+  type InboundObject,
+  type InboundSource,
+  type Reading,
+} from "../src/index.ts";
 
 export const hostAt = (queryable: Queryable, at = 0): ActionHost => new ActionHost(queryable, () => at);
 
@@ -28,13 +36,18 @@ export async function recordAt<O>(
   return written.promise;
 }
 
-export const receiveBundle = (host: ActionHost, bundle: Bundle, via?: DataObject): Promise<InboundObject> =>
-  recordAt(host, async (reading, clock) => {
-    const inbound = await encodeInbound(bundle, reading.scope, clock(), via);
+export const receiveBundle = (host: ActionHost, bundle: Bundle, source?: InboundSource): Promise<InboundObject> =>
+  recordAt(host, async (reading) => {
+    const inbound = await encodeInbound(bundle, reading.scope, source);
     return { output: inbound, roots: [inbound] };
   });
 
-export const receiveObject = async (host: ActionHost, object: TaggedObject, via?: DataObject): Promise<InboundObject> =>
-  receiveBundle(host, decodeBundle(encodeBundle(object.link, await readReachedBlobs(object))), via);
+export const receiveObject = async (host: ActionHost, object: TaggedObject): Promise<InboundObject> =>
+  receiveBundle(host, decodeBundle(encodeBundle(object.link, await readReachedBlobs(object))));
+
+export async function readCollectionRootsOf(inbound: InboundObject): Promise<Link<unknown>[]> {
+  const collection = new DataObject(await inbound.readLinkedObject(inbound.data.collection.link), collectionSchema);
+  return Array.from(collection.data.roots, ({ link }) => link);
+}
 
 export const linksOf = (objects: readonly TaggedObject[]) => objects.map(({ link }) => link);

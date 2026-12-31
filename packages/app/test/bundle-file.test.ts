@@ -4,6 +4,7 @@ import {
   Collection,
   type CollectionObject,
   collectionSchema,
+  computeCollectionName,
   encodeCollection,
   readClosedCollectionOf,
 } from "@estoc/collection";
@@ -142,7 +143,7 @@ describe("the bundle file that a client reads of a collection object", () => {
 });
 
 describe("Receive Bundle File", () => {
-  it("keeps the root of the file with its closure, and records an Inbound of it at the time that the clock gives, which names nothing it came by", async () => {
+  it("keeps the root of the file with its closure, and records an Inbound of it, which names no one it was taken from and nothing it came by", async () => {
     const queryable = emptyQueryable();
     const file = encodeBundle(note.link, noteBlobs);
 
@@ -155,7 +156,7 @@ describe("Receive Bundle File", () => {
       await (await queryable.store.readHead()).readObject(result.data.inbound.link),
       inboundSchema,
     );
-    expect(inbound.data).toEqual({ bundle: new LinkValue(note.link), at: 7_000 });
+    expect(inbound.data).toEqual({ collection: new LinkValue(computeCollectionName([note.link])) });
     expect(roots.map(({ link }) => link)).toEqual([inbound.link]);
     expect(await readRootLinks(queryable)).toEqual([inbound.link]);
     expect(

@@ -14,6 +14,6 @@ export const send = unboundActionOver(
       new DataObject(await request.readLinkedObject(mailbox.link), mailboxSchema),
     );
     const outbound = await outbox.send(await request.readLinkedObject(root.link), clock);
-    return { result: { outbound: outbound.object }, roots: [outbound.object] };
+    return { result: { outbound }, roots: [outbound] };
   },
 ).taking("mailbox", mailboxSchema);

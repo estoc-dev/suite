@@ -45,7 +45,7 @@ export const receiveBundle = (host: ActionHost, bundle: Bundle, source?: Inbound
 export const receiveObject = async (host: ActionHost, object: TaggedObject): Promise<InboundObject> =>
   receiveBundle(host, decodeBundle(encodeBundle(object.link, await readReachedBlobs(object))));
 
-export async function readCollectionRootsOf(inbound: InboundObject): Promise<Link<unknown>[]> {
+export async function readCollectionRootLinks(inbound: InboundObject): Promise<Link<unknown>[]> {
   const collection = new DataObject(await inbound.readLinkedObject(inbound.data.collection.link), collectionSchema);
   return Array.from(collection.data.roots, ({ link }) => link);
 }

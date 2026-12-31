@@ -37,8 +37,8 @@ const utf8 = (text: string) => decodeBlob(new TextEncoder().encode(text));
 const object = (data: DataWithTargetsOf<typeof anything>) => encodeObject(anything, data);
 const bundleOf = (root: DataObject, blobs: Iterable<Blob> = [anything, schemaRoot]) =>
   decodeBundle(encodeBundle(root.link, [root, ...blobs]));
-const collectionOf = (root: Blob) => encodeCollection(new Collection([root]));
-const collectionLinkOf = (root: Blob) => computeCollectionName([root.link]);
+const encodeSingleRootCollection = (root: Blob) => encodeCollection(new Collection([root]));
+const computeSingleRootCollectionName = (root: Blob) => computeCollectionName([root.link]);
 const mailbox = encodeObject(schema("Channel", { name: string() }), { name: "a mailbox" });
 const alice = encodeObject(identitySchema, { key: utf8("the key of Alice") });
 
@@ -89,7 +89,7 @@ describe("the Inbound of a bundle", () => {
     const image = utf8("an image");
     const note = object({ image });
     const inbound = await receive(bundleOf(note, [image, anything, schemaRoot]));
-    const collection = collectionOf(note);
+    const collection = encodeSingleRootCollection(note);
     expect(inbound.data).toEqual({ collection: new LinkValue(collection.link) });
     expect(await queryable.store.get(collection.link)).toMatchObject({ bytes: collection.bytes });
     expect(await queryable.store.get(note.link)).toMatchObject({ bytes: note.bytes });
@@ -112,7 +112,7 @@ describe("the Inbound of a bundle", () => {
     const note = object({ text: "hello" });
     const inbound = await receive(bundleOf(note), { via: mailbox });
     expect(inbound.data).toEqual({
-      collection: new LinkValue(collectionOf(note).link),
+      collection: new LinkValue(encodeSingleRootCollection(note).link),
       via: new LinkValue(mailbox.link),
     });
     expect(await readRootLinks(queryable)).toEqual([inbound.link]);
@@ -126,7 +126,7 @@ describe("the Inbound of a bundle", () => {
     const inbound = await receive(bundleOf(note), { from: alice });
     expect(inbound.data).toEqual({
       from: new LinkValue(alice.link),
-      collection: new LinkValue(collectionOf(note).link),
+      collection: new LinkValue(encodeSingleRootCollection(note).link),
     });
     expect(await readRootLinks(queryable)).toEqual([inbound.link]);
     expect(await queryable.store.get(alice.link)).toMatchObject({ bytes: alice.bytes });
@@ -141,7 +141,9 @@ describe("the Inbound of a bundle", () => {
       await receive(bundle, { via: mailbox }),
     ];
     expect(await readRootLinks(queryable)).toEqual(inbounds.map(({ link }) => link).sort());
-    expect(new Set(inbounds.map(({ data }) => data.collection.link))).toEqual(new Set([collectionLinkOf(bundle.root)]));
+    expect(new Set(inbounds.map(({ data }) => data.collection.link))).toEqual(
+      new Set([computeSingleRootCollectionName(bundle.root)]),
+    );
   });
 
   it("records a bundle once when it comes in again from the same one by the same channel, whenever that is", async () => {
@@ -162,7 +164,7 @@ describe("the Inbound of a bundle", () => {
     expect(await queryable.store.get(reply.link)).toMatchObject({ bytes: reply.bytes });
   });
 
-  it("refuses a bundle that leaves out a blob of its root's closure that neither the store nor the rest of the batch holds", async () => {
+  it("refuses a bundle that leaves out an image that its root links to and the store does not hold", async () => {
     const { queryable, receive } = sides();
     const missing = utf8("not in the bundle");
     const note = object({ image: missing });
@@ -171,7 +173,7 @@ describe("the Inbound of a bundle", () => {
     expect(await queryable.store.get(note.link)).toBeUndefined();
   });
 
-  it("refuses a bundle that leaves out a blob of its root's closure, though the Inbound recorded with it reads that blob", async () => {
+  it("refuses a bundle that leaves out the schema root, though an Inbound encoded here would bring that blob with it", async () => {
     const { queryable, receive } = sides();
     const note = object({ text: "hello" });
     await expect(receive(bundleOf(note, [anything]))).rejects.toThrow(
@@ -218,7 +220,7 @@ describe("the Inbounds committed", () => {
     const second = await receive(bundle, { via: mailbox }, 1001);
     const rows = await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
       recordedInbounds
-        .rowsWhere("collection", collectionLinkOf(bundle.root))
+        .rowsWhere("collection", computeSingleRootCollectionName(bundle.root))
         .rowsJoinedWhere(arrivals, (sides) => [sides.same("inbound", "object")])
         .rowsTaking(schema("Inbound Arrival", { inbound: link(), at: unixMilliseconds() }), (taking) => [
           taking.fieldAt("inbound", "left", "inbound"),
@@ -234,14 +236,16 @@ describe("the Inbounds committed", () => {
 
   it("are the only Inbound an index reads: one that someone sends is a blob of the store", async () => {
     const { queryable, receive } = sides();
-    const sentInbound = encodeObject(inboundSchema, { collection: collectionOf(object({ text: "hello" })) });
+    const sentInbound = encodeObject(inboundSchema, {
+      collection: encodeSingleRootCollection(object({ text: "hello" })),
+    });
     const inbound = await receive(bundleOf(sentInbound, await readReachedBlobs(sentInbound)));
     expect(await queryable.store.get(sentInbound.link)).toMatchObject({ bytes: sentInbound.bytes });
     const rows = await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
       recordedInbounds.orderedBy(ascending("inbound")),
     );
     expect(rows.map(({ data }) => data)).toEqual([
-      { inbound: new LinkValue(inbound.link), collection: new LinkValue(collectionOf(sentInbound).link) },
+      { inbound: new LinkValue(inbound.link), collection: new LinkValue(encodeSingleRootCollection(sentInbound).link) },
     ]);
   });
 });

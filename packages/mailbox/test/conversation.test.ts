@@ -42,7 +42,6 @@ const membersOfInbound = new NamedFunction(
       yield { inbound, mailbox, bundle: await collection.readLinkedBlob(root.link) };
   },
 );
-// why: an Inbound holds no time, so when it came in is the arrival that the store tells of it.
 const deliveries: Record<Direction, RowQuery<typeof delivery>> = {
   inbound: roots
     .rowsOfFunction(membersOfInbound)
@@ -168,7 +167,7 @@ async function chat(faults: Faults = {}) {
 }
 
 describe("a conversation", () => {
-  it("reads at each side in the order things happened there, from the records of what came in and went out", async () => {
+  it("is ordered at each side by when the store there first held each Inbound and by the time on each Outbound", async () => {
     const { alice, bob } = await chat();
     await alice.say("hi Bob");
     await bob.receiveWhatWaits();

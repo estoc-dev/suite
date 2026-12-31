@@ -3,7 +3,7 @@ import { type Options, outboundSchema, UndeliveredMessage } from "@estoc/mailbox
 import { DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { assert, describe, expect, it } from "vitest";
 import { readRootLinks } from "../../query/test/links-read.ts";
-import { readCollectionRootsOf, receiveObject } from "../../task/test/hosts.ts";
+import { readCollectionRootLinks, receiveObject } from "../../task/test/hosts.ts";
 import { sendMessage } from "../src/index.ts";
 import {
   type Correspondent,
@@ -42,7 +42,7 @@ describe("Send Message", () => {
     await send(alice, message);
     const inbound = await bob.inbox.receive(bob.queue.takeOne());
     assert.exists(inbound);
-    expect(await readCollectionRootsOf(inbound)).toEqual([message.link]);
+    expect(await readCollectionRootLinks(inbound)).toEqual([message.link]);
     const [listedMessage] = await messagesIn(bob.queryable);
     assert.exists(listedMessage);
     expect(
@@ -88,7 +88,7 @@ describe("Send Message", () => {
     await send(alice, message);
     const inbound = await bob.inbox.receive(bob.queue.takeOne());
     assert.exists(inbound);
-    expect(await readCollectionRootsOf(inbound)).toEqual([message.link]);
+    expect(await readCollectionRootLinks(inbound)).toEqual([message.link]);
     expect(await messagesIn(alice.queryable)).toEqual(writtenMessages);
     expect(writtenMessages).toHaveLength(1);
   });

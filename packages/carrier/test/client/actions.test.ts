@@ -6,7 +6,7 @@ import type { Queryable } from "@estoc/query";
 import { ActionHost, inboundSchema, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { readHeldLinks, readRootLinks } from "../../../query/test/links-read.ts";
-import { linksOf, readCollectionRootsOf } from "../../../task/test/hosts.ts";
+import { linksOf, readCollectionRootLinks } from "../../../task/test/hosts.ts";
 import { fetchMailboxOffer, mailboxOfferSchema, openInbox, originSchema } from "../../src/index.ts";
 import type { Mailboxes } from "../../src/mailboxes.ts";
 import { memoryCarrier, memoryQueryable, offerAt, startCarrier, startServer, terms } from "../fixtures.ts";
@@ -77,7 +77,7 @@ describe("Fetch Mailbox Offer", () => {
     expect(linksOf(roots)).toHaveLength(1);
     const [inbound] = linksOf(roots);
     const received = await inboundAt(queryable, inbound);
-    expect(await readCollectionRootsOf(received)).toEqual([result.data.mailboxOffer.link]);
+    expect(await readCollectionRootLinks(received)).toEqual([result.data.mailboxOffer.link]);
     const { via, from } = received.data;
     expect(from).toBeUndefined();
     assert.exists(via);

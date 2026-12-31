@@ -5,8 +5,8 @@ import { type DataObject, type DataOf, type DataWithTargetsOf, encodeObject, typ
 import { link, optional, schema } from "@estoc/schema";
 
 /**
- * - must: give as `from` the one that the receiver itself took the collection from, and leave it out where the
- *   receiver does not know who that is, as nothing that came in says it.
+ * - must: give as `from` the identity that handed the collection to the receiver, and leave it out where the
+ *   receiver does not know who that is, even where a member of the collection bears a signature that verifies.
  * - must: leave `via` out only for what was handed over out of band.
  * - why: it holds no time, as when a blob came in is told by the store that took it.
  */

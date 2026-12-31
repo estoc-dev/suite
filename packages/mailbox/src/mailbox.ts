@@ -26,7 +26,8 @@ export interface Transport<F extends SchemaObject = SchemaObject> {
 
 export interface Route {
   /**
-   * - must: an implementation rejects with `UndeliveredMessage` when the ciphertext cannot be handed on.
+   * - must: an implementation rejects with `UndeliveredMessage` when the ciphertext cannot be handed on, and as
+   *   one to send `later` when no answer came within a time that it sets.
    * - must: a caller takes resolving only as the ciphertext handed on, not as a sign that the message
    *   arrived.
    */

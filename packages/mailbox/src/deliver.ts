@@ -2,48 +2,48 @@ import { listedAction, runAtEachHead, Trigger } from "@estoc/app";
 import { DataObject, type Link } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { unboundActionOver } from "@estoc/task";
-import { type Options, UndeliveredMessage } from "./mailbox.ts";
+import type { Options } from "./mailbox.ts";
 import { Post } from "./post.ts";
-import { undeliveredDispatches } from "./recorded-dispatches.ts";
-import { dispatchSchema, type outboundSchema } from "./schema.ts";
+import { pendingDispatches } from "./recorded-dispatches.ts";
+import { dispatchSchema, type outboundSchema, type undeliveredDispatchSchema } from "./schema.ts";
 
 export const deliver = unboundActionOver(
   schema("Deliver", { dispatch: link<DataObject<typeof dispatchSchema>>() }),
-  schema("Delivered Dispatch", { outbound: link<DataObject<typeof outboundSchema>>() }),
+  schema("Sent Dispatch", {
+    outcome: link<DataObject<typeof outboundSchema> | DataObject<typeof undeliveredDispatchSchema>>(),
+  }),
   async (request, _reading, _clock, environment: Options) => {
     const dispatch = new DataObject(await request.readLinkedObject(request.data.dispatch.link), dispatchSchema);
-    const outbound = await new Post(environment).deliver(dispatch);
-    return { result: { outbound }, roots: [outbound] };
+    const outcome = await new Post(environment).deliver(dispatch);
+    return { result: { outcome }, roots: [outcome] };
   },
 ).taking("dispatch", dispatchSchema);
 
 /**
- * - must: list the trigger in the app of each program that records a Dispatch, as nothing else delivers one.
- * - why: a Dispatch that its mailbox turns back as gone or as refused is not delivered again while this runs,
- *   as the transport says that the same sent again is turned back again. Nothing in the store says so, and the
- *   Dispatch is delivered again the next time this runs.
+ * - must: list the trigger in the app of each program whose Dispatches are to be sent with nothing else asking
+ *   for each.
+ * - why: each pending Dispatch is sent once while this runs and apart from the others, so one whose mailbox
+ *   gives no answer keeps no other waiting. One whose `deliver` fails leaves no record and stays pending, and is
+ *   sent the next time this runs.
  * - must: what receives at a mailbox takes a bundle that comes twice for one, as two programs that run this over
- *   one store may each deliver a Dispatch, of which the store then records the one Outbound.
+ *   one store may each send a Dispatch.
  */
 export const dispatchDelivery = (environment: Options) =>
   new Trigger(listedAction(deliver.boundTo(environment)), async (host, signal) => {
-    const turnedBackDispatches = new Set<Link<unknown>>();
+    const deliveries = new Map<Link<unknown>, Promise<void>>();
     await runAtEachHead(host, signal, async (reading) => {
-      const rows = Array.from(await reading.bind(undeliveredDispatches).readRoots());
-      const deliveries = await Promise.allSettled(
-        rows
-          .filter(({ data }) => !turnedBackDispatches.has(data.dispatch.link))
-          .map(async (row) => {
-            const { link } = row.data.dispatch;
-            try {
-              await host.perform({ dispatch: await row.readLinkedBlob(link) });
-            } catch (error) {
-              if (!(error instanceof UndeliveredMessage) || error.kind === "later") throw error;
-              turnedBackDispatches.add(link);
-            }
-          }),
-      );
-      const failure = deliveries.find((delivery) => delivery.status === "rejected");
-      if (failure !== undefined) throw failure.reason;
+      for (const row of await reading.bind(pendingDispatches).readRoots()) {
+        const { link } = row.data.dispatch;
+        if (deliveries.has(link)) continue;
+        const dispatch = await row.readLinkedBlob(link);
+        deliveries.set(
+          link,
+          host.perform({ dispatch }).then(
+            () => undefined,
+            () => undefined,
+          ),
+        );
+      }
     });
+    await Promise.all(deliveries.values());
   });

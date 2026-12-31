@@ -4,10 +4,7 @@ import { actionOver } from "@estoc/task";
 import { encodeDispatch } from "./dispatch.ts";
 import { type dispatchSchema, mailboxSchema } from "./schema.ts";
 
-/**
- * why: the bundle is not sent here. The action records that it is to be sent, and `deliver` sends it, so the
- * store says that the bundle is on its way from when it was asked for, whatever becomes of what asked.
- */
+/** why: the bundle is not sent here, so that the store says that it is to be sent whatever becomes of what asked. */
 export const send = actionOver(
   schema("Send", { root: link(), mailbox: link<DataObject<typeof mailboxSchema>>() }),
   schema("Dispatched Bundle", { dispatch: link<DataObject<typeof dispatchSchema>>() }),

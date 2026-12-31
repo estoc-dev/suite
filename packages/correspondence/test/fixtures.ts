@@ -121,17 +121,6 @@ export async function messagesIn(queryable: Queryable, rows: typeof messages = m
   return listed;
 }
 
-export async function messagesWithUndeliveredIn(
-  queryable: Queryable,
-): Promise<[message: Link<unknown>, undeliveredBundle: Link<unknown> | undefined][]> {
-  const listed: [message: Link<unknown>, undeliveredBundle: Link<unknown> | undefined][] = [];
-  for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
-    messages.orderedBy(ascending("at"), ascending("message")),
-  ))
-    listed.push([data.message.link, data.undeliveredBundle?.link]);
-  return listed;
-}
-
 export interface ListedGivenCard {
   readonly from: Link<unknown>;
   readonly to: Link<unknown>;
@@ -140,7 +129,6 @@ export interface ListedGivenCard {
   readonly name: string;
   readonly mailbox: Link<unknown>;
   readonly at: number;
-  readonly undeliveredBundle: Link<unknown> | undefined;
 }
 
 export async function givenCardsIn(
@@ -159,7 +147,6 @@ export async function givenCardsIn(
       name: data.name,
       mailbox: data.mailbox.link,
       at: data.at,
-      undeliveredBundle: data.undeliveredBundle?.link,
     });
   return listed;
 }

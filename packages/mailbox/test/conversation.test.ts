@@ -192,7 +192,7 @@ describe("a conversation", () => {
     ]);
   });
 
-  it("shows a line that was lost and sent again once, when it first went out and when it came in", async () => {
+  it("shows a line that was lost and sent again once, by when it was first to be sent and by when it came in", async () => {
     const { alice, bob } = await chat({ isLost: (n) => n === 0 });
     const lostLine = await alice.say("hi Bob");
     await alice.say("lunch at noon?");

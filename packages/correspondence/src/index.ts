@@ -7,5 +7,6 @@ export { makeCard } from "./make-card.ts";
 export { type MessageData, messageSchema } from "./message.ts";
 export { messages } from "./messages.ts";
 export { recordCard } from "./record-card.ts";
+export { sendMessage } from "./send-message.ts";
 export { writeMessage, writeMessageAs } from "./write-message.ts";
 export { type WrittenCardData, writtenCards } from "./written-cards.ts";

@@ -31,7 +31,7 @@ import {
   type Post,
   readMailbox,
   type Transport,
-  UndeliveredMessage,
+  undeliveredDispatchSchema,
 } from "../src/index.ts";
 import { MemoryNetwork } from "./memory-network.ts";
 import { recordedIn } from "./recorded.ts";
@@ -171,26 +171,30 @@ describe("a post that an action host commits for", () => {
     expect(await recordedIn(queryable)).toEqual([]);
   });
 
-  it("records no Outbound when the transport cannot hand on what it sends, and rejects as the transport does", async () => {
+  it("records a Dispatch that the transport cannot hand on as undelivered of the kind that the transport gives, and no Outbound", async () => {
     const network = new MemoryNetwork();
     const { queryable, post, queue, mailbox } = await prepareSender(network);
     queue.turnBack("gone");
     const dispatch = await post.dispatch(signature.object, mailbox);
 
-    const delivering = post.deliver(dispatch);
-    await expect(delivering).rejects.toThrow(UndeliveredMessage);
-    await expect(delivering).rejects.toMatchObject({ kind: "gone" });
-    expect(await recordedIn(queryable)).toEqual([dispatch.link]);
+    const undelivered = await post.deliver(dispatch);
+    expect(
+      new DataObject(await (await queryable.store.readHead()).readObject(undelivered.link), undeliveredDispatchSchema)
+        .data,
+    ).toEqual({ dispatch: new LinkValue(dispatch.link), kind: "gone" });
+    expect(await recordedIn(queryable)).toEqual([dispatch.link, undelivered.link].sort());
   });
 
-  it("delivers no Dispatch to a mailbox that the transport has no route to, and rejects as the transport does", async () => {
+  it("records a Dispatch to a mailbox that the transport has no route to as undelivered, gone", async () => {
     const network = new MemoryNetwork();
-    const { post } = await prepareSender(network);
+    const { queryable, post } = await prepareSender(network);
     const dispatch = await post.dispatch(signature.object, new MemoryNetwork().queue().mailbox(bob.publicKey));
 
-    const delivering = post.deliver(dispatch);
-    await expect(delivering).rejects.toThrow(UndeliveredMessage);
-    await expect(delivering).rejects.toMatchObject({ kind: "gone" });
+    const undelivered = await post.deliver(dispatch);
+    expect(
+      new DataObject(await (await queryable.store.readHead()).readObject(undelivered.link), undeliveredDispatchSchema)
+        .data,
+    ).toMatchObject({ kind: "gone" });
   });
 });
 

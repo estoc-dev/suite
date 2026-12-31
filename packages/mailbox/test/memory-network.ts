@@ -17,12 +17,17 @@ export interface Queue {
   takeOne(): Uint8Array;
   turnBack(kind: UndeliveredMessage["kind"]): void;
   takeAgain(): void;
+  failOnce(error: Error): void;
+  holdAnswers(): void;
+  giveAnswers(): void;
   attemptCount(): number;
 }
 
 interface QueueState {
   readonly waiting: Uint8Array[];
   turnedBackAs?: UndeliveredMessage["kind"];
+  failure?: Error;
+  heldAnswers?: { readonly given: Promise<void>; give(): void };
   attemptCount: number;
 }
 
@@ -69,6 +74,17 @@ export class MemoryNetwork {
       takeAgain: () => {
         delete state.turnedBackAs;
       },
+      failOnce: (error) => {
+        state.failure = error;
+      },
+      holdAnswers: () => {
+        const { promise, resolve } = Promise.withResolvers<void>();
+        state.heldAnswers = { given: promise, give: resolve };
+      },
+      giveAnswers: () => {
+        state.heldAnswers?.give();
+        delete state.heldAnswers;
+      },
       attemptCount: () => state.attemptCount,
     };
   }
@@ -76,15 +92,20 @@ export class MemoryNetwork {
   #routeTo(name: string): Route {
     const state = this.#queues.get(name);
     if (state === undefined) throw new UndeliveredMessage("gone", `no queue is named ${name}`);
-    return { deliver: async (ciphertext) => this.#deliver(state, ciphertext) };
+    return { deliver: (ciphertext) => this.#deliver(state, ciphertext) };
   }
 
-  #deliver(state: QueueState, ciphertext: Uint8Array): void {
-    const { waiting, turnedBackAs } = state;
+  async #deliver(state: QueueState, ciphertext: Uint8Array): Promise<void> {
+    const { waiting, turnedBackAs, failure } = state;
     state.attemptCount += 1;
+    if (failure !== undefined) {
+      delete state.failure;
+      throw failure;
+    }
     if (turnedBackAs !== undefined) throw new UndeliveredMessage(turnedBackAs, "the queue turns it back");
     if (this.#faults.isLost?.(this.#deliveries++)) return;
     waiting.push(ciphertext);
     if (this.#faults.deliversTwice) waiting.push(ciphertext);
+    await state.heldAnswers?.given;
   }
 }

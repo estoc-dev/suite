@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import { buffer } from "node:stream/consumers";
-import { Closure, encodeObject } from "@estoc/object";
+import { Closure, DataObject, encodeObject, LinkValue } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
@@ -8,7 +8,14 @@ import { TableQueryable } from "@estoc/table-queryable";
 import { ActionHost } from "@estoc/task";
 import { afterAll, afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { httpTransport as http } from "../src/http.ts";
-import { MailboxKey, mailboxSchema, readMailbox, UndeliveredMessage } from "../src/index.ts";
+import {
+  MailboxKey,
+  mailboxSchema,
+  outboundSchema,
+  readMailbox,
+  UndeliveredMessage,
+  undeliveredDispatchSchema,
+} from "../src/index.ts";
 import { recordedIn } from "./recorded.ts";
 import { StoredPost } from "./stored-post.ts";
 
@@ -29,6 +36,7 @@ const server = createServer(async (request, response) => {
     type: request.headers["content-type"],
     body: new Uint8Array(await buffer(request)),
   });
+  if (path === "/silent") return;
   const isTimedOut = path === "/late-once" && requests.filter((each) => each.path === path).length === 1;
   const status = isTimedOut
     ? 408
@@ -113,6 +121,15 @@ describe("an HTTP mailbox", () => {
     expect(take().map(({ path }) => path)).toEqual(["/moved"]);
   });
 
+  it("rejects a send as one to send later when the server gives no answer within the time that the transport sets", async () => {
+    const timeoutOf = AbortSignal.timeout.bind(AbortSignal);
+    const setDeadline = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => timeoutOf(50));
+    const mailbox = await mailboxTo(`http://127.0.0.1:${port}/silent`);
+    expect(await rejectedAs(mailbox.send(await Closure.readFrom(hello)))).toBe("later");
+    expect(setDeadline).toHaveBeenCalledWith(30_000);
+    expect(take().map(({ path }) => path)).toEqual(["/silent"]);
+  });
+
   it("rejects a send as one to send later when nothing listens at its url", async () => {
     const gone = createServer();
     const closedPort = await listen(gone);
@@ -124,16 +141,21 @@ describe("an HTTP mailbox", () => {
 });
 
 describe("a post that an action host commits for, over an HTTP transport", () => {
-  it("records no Outbound of a Dispatch that the server timed out on, and records one once the Dispatch is delivered again", async () => {
+  it("records a Dispatch that the server timed out on as undelivered, to send later, and its Outbound once the Dispatch is delivered again", async () => {
     const backend = new BlobsBackend(nodeMemoryDatabase());
     const queryable = new TableQueryable(new Store(backend), nodeMemoryDatabase());
     const post = new StoredPost(new ActionHost(queryable, Date.now), options);
     const dispatch = await post.dispatch(hello, mailboxWithUrl(`http://127.0.0.1:${port}/late-once`));
-    expect(await rejectedAs(post.deliver(dispatch))).toBe("later");
-    expect(await recordedIn(queryable)).toEqual([dispatch.link]);
+    const undelivered = await post.deliver(dispatch);
+    expect(
+      new DataObject(await (await queryable.store.readHead()).readObject(undelivered.link), undeliveredDispatchSchema)
+        .data,
+    ).toEqual({ dispatch: new LinkValue(dispatch.link), kind: "later" });
+    expect(await recordedIn(queryable)).toEqual([dispatch.link, undelivered.link].sort());
 
     const outbound = await post.deliver(dispatch);
-    expect(await recordedIn(queryable)).toEqual([dispatch.link, outbound.link].sort());
+    expect(outbound.type).toBe(outboundSchema.link);
+    expect(await recordedIn(queryable)).toEqual([dispatch.link, undelivered.link, outbound.link].sort());
     const sentRequests = take();
     expect(sentRequests.map(({ path }) => path)).toEqual(["/late-once", "/late-once"]);
     const through = sentRequests.at(-1);

@@ -4,8 +4,14 @@ import type { UnixMilliseconds } from "@estoc/schema";
 import { encodeInbound, type InboundObject, type Reading, writtenObjectsOf } from "@estoc/task";
 import { readMailboxKey } from "./held-mailbox-keys.ts";
 import type { MailboxKey } from "./key.ts";
-import { decodeTransport, type Options, readMailbox, type Transport } from "./mailbox.ts";
-import { type dispatchSchema, mailboxKeySchema, mailboxSchema, outboundSchema } from "./schema.ts";
+import { decodeTransport, type Options, readMailbox, type Transport, UndeliveredMessage } from "./mailbox.ts";
+import {
+  type dispatchSchema,
+  mailboxKeySchema,
+  mailboxSchema,
+  outboundSchema,
+  undeliveredDispatchSchema,
+} from "./schema.ts";
 
 export class Post {
   readonly #transports: readonly Transport[];
@@ -14,14 +20,23 @@ export class Post {
     this.#transports = transports;
   }
 
-  /** must: commit the Outbound given, as the post records nothing itself. */
-  async deliver(dispatch: DataObject<typeof dispatchSchema>): Promise<DataObject<typeof outboundSchema>> {
+  /**
+   * - must: commit the object given, as the post records nothing itself.
+   * - why: an `UndeliveredMessage` is given as an Undelivered Dispatch and not thrown, as it ends the Dispatch as
+   *   much as an Outbound does.
+   */
+  async deliver(
+    dispatch: DataObject<typeof dispatchSchema>,
+  ): Promise<DataObject<typeof outboundSchema> | DataObject<typeof undeliveredDispatchSchema>> {
     const { bundle, mailbox } = dispatch.data;
-    const destination = await readMailbox(
-      new DataObject(await dispatch.readLinkedObject(mailbox.link), mailboxSchema),
-      { transports: this.#transports },
-    );
-    await destination.send(await Closure.readFrom(await dispatch.readLinkedObject(bundle.link)));
+    const closure = await Closure.readFrom(await dispatch.readLinkedObject(bundle.link));
+    const destination = new DataObject(await dispatch.readLinkedObject(mailbox.link), mailboxSchema);
+    try {
+      await (await readMailbox(destination, { transports: this.#transports })).send(closure);
+    } catch (error) {
+      if (!(error instanceof UndeliveredMessage)) throw error;
+      return encodeObject(undeliveredDispatchSchema, { dispatch, kind: error.kind });
+    }
     return encodeObject(outboundSchema, { dispatch });
   }
 

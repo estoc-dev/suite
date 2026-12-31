@@ -203,7 +203,7 @@ async function cardsOfOneIdentity(pagesOrigin: string, names: readonly [earlier:
 }
 
 describe("the page of a chat that added two cards of one identity, each of a mailbox of its own", () => {
-  it("lists the identity once by the name on the later card, has a text delivered to the mailbox of the later card, again while that mailbox is not reached, before and after it is loaded again, and shows the text once", async () => {
+  it("lists the identity once by the name on the later card, sends a text to the mailbox of the later card once while that mailbox is not reached, shows it as not taken before and after it is loaded again, and has it delivered once asked to send it again, shown once", async () => {
     const origin = await servePages();
     const [home, work] = await cardsOfOneIdentity(origin, ["Bob at home", "Bob at work"]);
     const alice = await openPage(origin);
@@ -224,22 +224,23 @@ describe("the page of a chat that added two cards of one identity, each of a mai
     await expect.poll(() => contactNamesIn(alice)).toEqual(["Bob at work"]);
     await expect.poll(() => posts).toEqual([home.mailboxAddress, work.mailboxAddress]);
     const sendNotesOfText = () => alice.locator(".message", { hasText: "hi Bob" }).locator(".note").allTextContents();
+    const notTaken = "This message was sent, and its mailbox did not take it or did not answer.";
 
     isTurningPostsBack = true;
     await say(alice, "hi Bob");
-    await expect.poll(() => posts.length).toBeGreaterThanOrEqual(4);
-    expect(await sendNotesOfText()).toEqual(["Sending."]);
+    await expect.poll(sendNotesOfText).toEqual([notTaken]);
 
     await alice.reload();
     await alice.getByRole("navigation", { name: "Contacts" }).getByText("Bob at work").click();
-    await expect.poll(sendNotesOfText).toEqual(["Sending."]);
-    const turnedBackPostCount = posts.length;
+    await expect.poll(sendNotesOfText).toEqual([notTaken]);
+    expect(posts).toEqual([home.mailboxAddress, work.mailboxAddress, work.mailboxAddress]);
+
     isTurningPostsBack = false;
+    await alice.getByRole("button", { name: "Send again" }).click();
     await expect
       .poll(async () => [await messagesOf(alice), await sendNotesOfText()])
       .toEqual([[["mine", "hi Bob"]], []]);
-    expect(posts.length).toBeGreaterThan(turnedBackPostCount);
-    expect(new Set(posts.slice(2))).toEqual(new Set([work.mailboxAddress]));
+    expect(posts).toEqual([home.mailboxAddress, work.mailboxAddress, work.mailboxAddress, work.mailboxAddress]);
     expect(await alice.locator(".message button").count()).toBe(0);
     expect(await alice.locator("[role=alert]").count()).toBe(0);
   });

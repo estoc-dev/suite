@@ -9,6 +9,8 @@ const allowedUrl = /^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:[0-9
 
 const transportSchema = schema("HTTP transport", { url: string() });
 
+const ANSWER_DEADLINE_MILLISECONDS = 30_000;
+
 const post: RequestInit = {
   method: "POST",
   headers: { "content-type": "application/octet-stream" },
@@ -49,7 +51,11 @@ function fetchAccepts(url: string): boolean {
 async function deliverTo(url: string, ciphertext: Uint8Array<ArrayBuffer>): Promise<void> {
   let response: Response;
   try {
-    response = await fetch(url, { ...post, body: ciphertext });
+    response = await fetch(url, {
+      ...post,
+      body: ciphertext,
+      signal: AbortSignal.timeout(ANSWER_DEADLINE_MILLISECONDS),
+    });
   } catch (error) {
     throw new UndeliveredMessage("later", "the mailbox's server did not answer", { cause: error });
   }

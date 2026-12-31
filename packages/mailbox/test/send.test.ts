@@ -13,10 +13,10 @@ import {
   MailboxKey,
   mailboxSchema,
   outboundSchema,
+  pendingDispatches,
   recordedDispatches,
   send,
-  UndeliveredMessage,
-  undeliveredDispatches,
+  undeliveredDispatchSchema,
 } from "../src/index.ts";
 import { MemoryNetwork } from "./memory-network.ts";
 import { recordedIn } from "./recorded.ts";
@@ -41,7 +41,7 @@ async function prepareSender() {
   };
   const deliverDispatch = async (dispatch: Awaited<ReturnType<typeof sendHello>>) => {
     const { result } = await host.perform(boundDeliver, encodeObject(deliver.requestSchema, { dispatch }));
-    return result.readLinkedBlob(result.data.outbound.link);
+    return result.readLinkedBlob(result.data.outcome.link);
   };
   return { queryable, host, queue, mailbox, boundDeliver, sendHello, deliverDispatch };
 }
@@ -117,7 +117,7 @@ describe("Deliver", () => {
     const recordedBefore = await recordedIn(queryable);
 
     const { result, roots } = await host.perform(boundDeliver, encodeObject(deliver.requestSchema, { dispatch }));
-    expect(linksOf(roots)).toEqual([result.data.outbound.link]);
+    expect(linksOf(roots)).toEqual([result.data.outcome.link]);
     expect(await recordedIn(queryable)).toEqual([...recordedBefore, ...linksOf(roots)].sort());
   });
 
@@ -132,15 +132,31 @@ describe("Deliver", () => {
     expect(await recordedIn(queryable)).toEqual(recordedOnce);
   });
 
-  it("fails as the transport does when the mailbox turns back what it sends, and records nothing", async () => {
+  it.each(["later", "gone", "refused"] as const)(
+    "gives an Undelivered Dispatch of the Dispatch and of the kind %s that its mailbox turns back what it sends as, and commits that alone",
+    async (kind) => {
+      const { queryable, queue, sendHello, deliverDispatch } = await prepareSender();
+      const dispatch = await sendHello();
+      queue.turnBack(kind);
+      const recordedBefore = await recordedIn(queryable);
+
+      const undelivered = await deliverDispatch(dispatch);
+      expect(
+        new DataObject(await (await queryable.store.readHead()).readObject(undelivered.link), undeliveredDispatchSchema)
+          .data,
+      ).toEqual({ dispatch: new LinkValue(dispatch.link), kind });
+      expect(queue.attemptCount()).toBe(1);
+      expect(await recordedIn(queryable)).toEqual([...recordedBefore, undelivered.link].sort());
+    },
+  );
+
+  it("fails as its transport does where that fails with no undelivered message, and records nothing", async () => {
     const { queryable, queue, sendHello, deliverDispatch } = await prepareSender();
     const dispatch = await sendHello();
-    queue.turnBack("gone");
+    queue.failOnce(new Error("the queue broke"));
     const recordedBefore = await recordedIn(queryable);
 
-    const delivering = deliverDispatch(dispatch);
-    await expect(delivering).rejects.toThrow(UndeliveredMessage);
-    await expect(delivering).rejects.toMatchObject({ kind: "gone" });
+    await expect(deliverDispatch(dispatch)).rejects.toThrow("the queue broke");
     expect(await recordedIn(queryable)).toEqual(recordedBefore);
   });
 
@@ -150,50 +166,64 @@ describe("Deliver", () => {
 });
 
 describe("the recorded Dispatches of a store", () => {
-  type ListedDispatch = [bundle: unknown, mailbox: unknown, at: number, outbound: unknown];
+  type ListedDispatch = [bundle: unknown, mailbox: unknown, at: number, outbound: unknown, undeliveredKind: unknown];
 
-  async function dispatchesIn(queryable: Queryable, rows = recordedDispatches): Promise<ListedDispatch[]> {
+  async function readDispatches(queryable: Queryable, rows = recordedDispatches): Promise<ListedDispatch[]> {
     const listed: ListedDispatch[] = [];
     for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
       rows.orderedBy(ascending("at")),
     ))
-      listed.push([data.bundle.link, data.mailbox.link, data.at, data.outbound?.link]);
+      listed.push([data.bundle.link, data.mailbox.link, data.at, data.outbound?.link, data.undeliveredKind]);
     return listed;
   }
 
   it("list the bundle, the mailbox and the time of each Dispatch that the store recorded, with its Outbound once the store records that", async () => {
     const { queryable, mailbox, sendHello, deliverDispatch } = await prepareSender();
-    expect(await dispatchesIn(queryable)).toEqual([]);
+    expect(await readDispatches(queryable)).toEqual([]);
 
     const dispatch = await sendHello();
-    expect(await dispatchesIn(queryable)).toEqual([[hello.link, mailbox.link, 1000, undefined]]);
+    expect(await readDispatches(queryable)).toEqual([[hello.link, mailbox.link, 1000, undefined, undefined]]);
 
     const outbound = await deliverDispatch(dispatch);
     await sendHello(new ActionHost(queryable, () => 2000));
-    expect(await dispatchesIn(queryable)).toEqual([
-      [hello.link, mailbox.link, 1000, outbound.link],
-      [hello.link, mailbox.link, 2000, undefined],
+    expect(await readDispatches(queryable)).toEqual([
+      [hello.link, mailbox.link, 1000, outbound.link, undefined],
+      [hello.link, mailbox.link, 2000, undefined, undefined],
     ]);
   });
 
-  it("list as undelivered those that the store records no Outbound of", async () => {
-    const { queryable, mailbox, sendHello, deliverDispatch } = await prepareSender();
+  it("list a Dispatch that its mailbox turned back with the kind that it was turned back as, and with no Outbound", async () => {
+    const { queryable, queue, mailbox, sendHello, deliverDispatch } = await prepareSender();
     const dispatch = await sendHello();
-    await sendHello(new ActionHost(queryable, () => 2000));
-    expect(await dispatchesIn(queryable, undeliveredDispatches)).toEqual([
-      [hello.link, mailbox.link, 1000, undefined],
-      [hello.link, mailbox.link, 2000, undefined],
+    queue.turnBack("refused");
+    await deliverDispatch(dispatch);
+    expect(await readDispatches(queryable)).toEqual([[hello.link, mailbox.link, 1000, undefined, "refused"]]);
+  });
+
+  it("list as pending those that the store records neither an Outbound nor an Undelivered Dispatch of", async () => {
+    const { queryable, queue, mailbox, sendHello, deliverDispatch } = await prepareSender();
+    const delivered = await sendHello();
+    const turnedBack = await sendHello(new ActionHost(queryable, () => 2000));
+    await sendHello(new ActionHost(queryable, () => 3000));
+    expect(await readDispatches(queryable, pendingDispatches)).toEqual([
+      [hello.link, mailbox.link, 1000, undefined, undefined],
+      [hello.link, mailbox.link, 2000, undefined, undefined],
+      [hello.link, mailbox.link, 3000, undefined, undefined],
     ]);
 
-    await deliverDispatch(dispatch);
-    expect(await dispatchesIn(queryable, undeliveredDispatches)).toEqual([[hello.link, mailbox.link, 2000, undefined]]);
+    await deliverDispatch(delivered);
+    queue.turnBack("later");
+    await deliverDispatch(turnedBack);
+    expect(await readDispatches(queryable, pendingDispatches)).toEqual([
+      [hello.link, mailbox.link, 3000, undefined, undefined],
+    ]);
   });
 
   it("list one Dispatch of a root that was sent to a mailbox twice at the same time", async () => {
     const { queryable, mailbox, sendHello } = await prepareSender();
     await sendHello();
     await sendHello();
-    expect(await dispatchesIn(queryable)).toEqual([[hello.link, mailbox.link, 1000, undefined]]);
+    expect(await readDispatches(queryable)).toEqual([[hello.link, mailbox.link, 1000, undefined, undefined]]);
   });
 
   it("list nothing of a Dispatch and its Outbound that another store recorded and then sent", async () => {
@@ -206,14 +236,6 @@ describe("the recorded Dispatches of a store", () => {
     const receiver = new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
     await receiveBundle(hostAt(receiver), await bob.open(queue.takeOne()));
     expect(await receiver.store.get(outbound.link)).toBeDefined();
-    expect(await dispatchesIn(receiver)).toEqual([]);
-  });
-
-  it("list a Dispatch that the mailbox turned back as with no Outbound", async () => {
-    const { queryable, queue, mailbox, sendHello, deliverDispatch } = await prepareSender();
-    const dispatch = await sendHello();
-    queue.turnBack("gone");
-    await expect(deliverDispatch(dispatch)).rejects.toThrow(UndeliveredMessage);
-    expect(await dispatchesIn(queryable)).toEqual([[hello.link, mailbox.link, 1000, undefined]]);
+    expect(await readDispatches(receiver)).toEqual([]);
   });
 });

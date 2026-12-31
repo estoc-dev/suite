@@ -9,7 +9,7 @@ import {
   type mailboxKeySchema,
   type mailboxSchema,
   type Options,
-  type outboundSchema,
+  outboundSchema,
   Post,
   readInbox,
   send,
@@ -44,15 +44,16 @@ export class StoredPost {
     return new DataObject(await (await this.#host.reading()).readObject(result.data.dispatch.link), dispatchSchema);
   }
 
-  deliver(dispatch: DataObject<typeof dispatchSchema>): Promise<DataObject<typeof outboundSchema>> {
+  deliver(dispatch: DataObject<typeof dispatchSchema>): ReturnType<Post["deliver"]> {
     return recordAt(this.#host, async () => {
-      const outbound = await this.#post.deliver(dispatch);
-      return { output: outbound, roots: [outbound] };
+      const outcome = await this.#post.deliver(dispatch);
+      return { output: outcome, roots: [outcome] };
     });
   }
 
   async send(object: TaggedObject, mailbox: DataObject<typeof mailboxSchema>): Promise<void> {
-    await this.deliver(await this.dispatch(object, mailbox));
+    const outcome = await this.deliver(await this.dispatch(object, mailbox));
+    if (outcome.type !== outboundSchema.link) throw new Error(`${object.link} was not delivered to ${mailbox.link}`);
   }
 
   openInbox(key: MailboxKey, transport: TaggedObject): Promise<StoredInbox> {

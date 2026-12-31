@@ -1,13 +1,15 @@
-import { type Client, receiveBundleFile } from "@estoc/app";
-import { writeTextMessage } from "@estoc/chat";
-import { type RecordedContactData, recordCard, writeMessage } from "@estoc/correspondence";
+import { type Client, delayRetryUnlessAborted, receiveBundleFile } from "@estoc/app";
+import { type ChatMessageData, writeTextMessage } from "@estoc/chat";
+import { type RecordedContactData, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
 import type { signatureSchema } from "@estoc/identity";
+import type { RecordedDispatchData } from "@estoc/mailbox";
 import type { BlobAt, DataObject, Link, LinkValue } from "@estoc/object";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cardFileIn, cardFragmentOf } from "./card-link.ts";
 import { type ChatReading, readChat, type WrittenCard } from "./chat-reading.ts";
 import { type Conversation, conversationsOf } from "./conversations.ts";
 import { MessageTime } from "./message-time.tsx";
+import { sendingOf } from "./sending.ts";
 import { makeCardAtCarrier } from "./start.ts";
 
 type ChatSource = Pick<Client, "snapshot" | "readHeadOtherThan" | "perform" | "bundleFileOf" | "readBlob">;
@@ -159,7 +161,10 @@ function MessageForm({ isShown, onWrite }: { isShown: boolean; onWrite: (text: s
   );
 }
 
-/** why: a reading taken after an action tells whether the store lists what it wrote, which its result does not. */
+/**
+ * why: a card is read as listed before a card is written to the one it is of, as it is a contact only where the
+ * store lists it. Nothing is read after a message is written, as it is to be sent whether or not it is listed.
+ */
 async function readListedRow<Row>(
   read: () => Promise<ChatReading>,
   findRow: (reading: ChatReading) => Row | undefined,
@@ -170,13 +175,37 @@ async function readListedRow<Row>(
   return row;
 }
 
+function undeliveredNoteOf(what: string, kind: string): string {
+  if (kind === "later") return `${what} was sent, and its mailbox did not take it or did not answer.`;
+  if (kind === "gone") return `${what} was sent to a mailbox that takes nothing more.`;
+  if (kind === "refused") return `${what} was sent, and its mailbox refused it.`;
+  return `${what} was sent, and was turned back as ${kind}.`;
+}
+
+function UndeliveredSend({ what, kind, onSend }: { what: string; kind: string; onSend: () => Promise<void> }) {
+  const submission = useSubmission(onSend);
+  return (
+    <>
+      <p className="note">{undeliveredNoteOf(what, kind)}</p>
+      <button type="button" className="quiet" disabled={submission.isRunning} onClick={() => void submission.submit()}>
+        Send again
+      </button>
+      {submission.failure !== undefined && failureView(submission.failure)}
+    </>
+  );
+}
+
 function ConversationView({
   self,
   conversation,
+  dispatches,
+  onSend,
   children,
 }: {
   self: Link<unknown>;
   conversation: Conversation;
+  dispatches: readonly RecordedDispatchData[];
+  onSend: (message: ChatMessageData["message"]) => Promise<void>;
   children: ReactNode;
 }) {
   const list = useRef<HTMLOListElement>(null);
@@ -185,8 +214,13 @@ function ConversationView({
   useLayoutEffect(() => {
     if (list.current !== null) list.current.scrollTop = list.current.scrollHeight;
   }, [conversation.other.link, conversation.messages.length]);
-  const ownUndeliveredCards = conversation.ownGivenCards.filter(
-    ({ undeliveredBundle }) => undeliveredBundle !== undefined,
+  const ownCardSendings = conversation.ownGivenCards.map(({ message }) => ({
+    message,
+    sending: sendingOf(message.link, dispatches),
+  }));
+  const hasPendingCard = ownCardSendings.some(({ sending }) => sending === "pending");
+  const undeliveredCards = ownCardSendings.flatMap(({ message, sending }) =>
+    typeof sending === "object" ? [{ message, kind: sending.undeliveredKind }] : [],
   );
   return (
     <section className="conversation">
@@ -197,16 +231,35 @@ function ConversationView({
         )}
       </header>
       <ol ref={list} className="messages">
-        {conversation.messages.map((message) => (
-          <li key={message.message.link} className={message.from.link === self ? "message mine" : "message"}>
-            <p className="text">{message.text}</p>
-            <MessageTime at={message.at} />
-            {message.from.link === self && message.undeliveredBundle !== undefined && <p className="note">Sending.</p>}
-          </li>
-        ))}
+        {conversation.messages.map(({ message, from, text, at }) => {
+          const sending = from.link === self ? sendingOf(message.link, dispatches) : undefined;
+          return (
+            <li key={message.link} className={from.link === self ? "message mine" : "message"}>
+              <p className="text">{text}</p>
+              <MessageTime at={at} />
+              {sending === "pending" && <p className="note">To be sent.</p>}
+              {typeof sending === "object" && (
+                <UndeliveredSend what="This message" kind={sending.undeliveredKind} onSend={() => onSend(message)} />
+              )}
+            </li>
+          );
+        })}
       </ol>
       {conversation.messages.length === 0 && <p className="note">No messages yet.</p>}
-      {ownUndeliveredCards.length > 0 && <p className="note given-cards">Sending your card.</p>}
+      {(hasPendingCard || undeliveredCards.length > 0) && (
+        <ul className="given-cards">
+          {hasPendingCard && (
+            <li>
+              <p className="note">Your card is to be sent.</p>
+            </li>
+          )}
+          {undeliveredCards.map(({ message, kind }) => (
+            <li key={message.link}>
+              <UndeliveredSend what="Your card" kind={kind} onSend={() => onSend(message)} />
+            </li>
+          ))}
+        </ul>
+      )}
       {children}
     </section>
   );
@@ -260,7 +313,6 @@ function StartedChat({
   reading,
   writtenCard,
   offeredFragment,
-  onRead,
   onAddCardIn,
   onDismissOfferedCardIn,
 }: {
@@ -268,7 +320,6 @@ function StartedChat({
   reading: ChatReading;
   writtenCard: WrittenCard;
   offeredFragment: string | undefined;
-  onRead: () => Promise<ChatReading>;
   onAddCardIn: (fragment: string) => Promise<RecordedContactData>;
   onDismissOfferedCardIn: (fragment: string) => boolean;
 }) {
@@ -284,12 +335,7 @@ function StartedChat({
       to: await source.readBlob(to.link),
       body: await source.readBlob(writtenCard.card.link),
     };
-    const { message } = (await source.perform(writeMessage, request)).result.data;
-    await readListedRow(
-      onRead,
-      ({ givenCards }) => givenCards.find((card) => card.message.link === message.link),
-      "The message that carries your card was written, and this store does not list it among the cards that you gave.",
-    );
+    await source.perform(writeMessage, request);
   }
 
   async function write(to: LinkValue, text: string): Promise<void> {
@@ -298,12 +344,11 @@ function StartedChat({
       to: await source.readBlob(to.link),
       text,
     };
-    const { message } = (await source.perform(writeTextMessage, request)).result.data;
-    await readListedRow(
-      onRead,
-      ({ messages }) => messages.find((row) => row.message.link === message.link),
-      "Your message was written, and this store does not list it among your messages.",
-    );
+    await source.perform(writeTextMessage, request);
+  }
+
+  async function send(message: ChatMessageData["message"]): Promise<void> {
+    await source.perform(sendMessage, { message: await source.readBlob(message.link) });
   }
 
   return (
@@ -342,7 +387,7 @@ function StartedChat({
         )}
       </aside>
       {shownConversation !== undefined ? (
-        <ConversationView self={self} conversation={shownConversation}>
+        <ConversationView self={self} conversation={shownConversation} dispatches={reading.dispatches} onSend={send}>
           {/* why: a form for each conversation for as long as it is listed, and not one for the conversation
               that is shown, so what is typed in one and what came of writing it are kept while another is shown. */}
           {listedConversations
@@ -389,19 +434,23 @@ function useChatReading(source: ChatSource) {
   }, [source]);
 
   useEffect(() => {
-    let isShown = true;
+    const hidden = new AbortController();
+    // why: a reading that fails is taken again after a delay and the page goes on from the head of then, as it
+    // comes to know by the heads alone what became of what it had written.
     const readEachHead = async (): Promise<void> => {
-      while (isShown) {
-        const { snapshot } = await read();
-        await source.readHeadOtherThan(snapshot);
+      while (!hidden.signal.aborted) {
+        try {
+          const { snapshot } = await read();
+          if (!hidden.signal.aborted) setFailure(undefined);
+          await source.readHeadOtherThan(snapshot);
+        } catch (error) {
+          if (!hidden.signal.aborted) setFailure({ error });
+          await delayRetryUnlessAborted(hidden.signal);
+        }
       }
     };
-    readEachHead().catch((error: unknown) => {
-      if (isShown) setFailure({ error });
-    });
-    return () => {
-      isShown = false;
-    };
+    void readEachHead();
+    return () => hidden.abort();
   }, [read, source]);
 
   return { reading, failure, read };
@@ -468,7 +517,6 @@ export function ChatView({ source, carrierOrigin }: { source: ChatSource; carrie
           reading={reading}
           writtenCard={reading.writtenCard}
           offeredFragment={offeredFragment}
-          onRead={read}
           onAddCardIn={addCardIn}
           onDismissOfferedCardIn={dismissOfferedCardIn}
         />

@@ -30,13 +30,13 @@ export async function sayText(from: Correspondent, to: Correspondent, text: stri
   await deliverDispatchesOf(from);
 }
 
-export type ListedChatMessage = [from: Link<unknown>, to: Link<unknown>, text: string, isUndelivered: boolean];
+export type ListedChatMessage = [from: Link<unknown>, to: Link<unknown>, text: string];
 
 export async function chatMessagesIn({ queryable }: Correspondent): Promise<ListedChatMessage[]> {
   const listed: ListedChatMessage[] = [];
   for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
     chatMessages.orderedBy(ascending("at"), ascending("message")),
   ))
-    listed.push([data.from.link, data.to.link, data.text, data.undeliveredBundle !== undefined]);
+    listed.push([data.from.link, data.to.link, data.text]);
   return listed;
 }

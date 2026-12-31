@@ -1,5 +1,5 @@
 import { type SignedIdentity, signatureSchema } from "@estoc/identity";
-import { deliver, MailboxKey, mailboxSchema, type Options, undeliveredDispatches } from "@estoc/mailbox";
+import { deliver, MailboxKey, mailboxSchema, type Options, pendingDispatches } from "@estoc/mailbox";
 import { DataObject, encodeObject, type Link, objectFitting, type TaggedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
@@ -94,10 +94,9 @@ export async function writeMessageFrom(from: Correspondent, to: Correspondent, b
   return { message: await result.readLinkedBlob(result.data.message.link) };
 }
 
-/** why: one after another, as what delivers the Dispatches of a store does for each that waits. */
 export async function deliverDispatchesOf({ host, environment }: Correspondent): Promise<void> {
-  const waiting = await (await host.reading()).bind(undeliveredDispatches).readRoots();
-  for (const row of waiting) {
+  const pendingRows = await (await host.reading()).bind(pendingDispatches).readRoots();
+  for (const row of pendingRows) {
     const request = { dispatch: await row.readLinkedBlob(row.data.dispatch.link) };
     await host.perform(deliver.boundTo(environment), encodeObject(deliver.requestSchema, request));
   }

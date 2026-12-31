@@ -61,10 +61,8 @@ export async function runAtEachHead<Q extends SchemaObject>(
       const reading = await host.reading();
       await run(reading);
       await host.waitForHeadOtherThan(await reading.readName());
-      continue;
     } catch {
-      // why: caught and not thrown on, so that `run` is called again once the delay below ends.
+      await delayRetryUnlessAborted(signal);
     }
-    await delayRetryUnlessAborted(signal);
   }
 }

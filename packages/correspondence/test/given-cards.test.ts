@@ -3,7 +3,6 @@ import { givenCards } from "../src/index.ts";
 import {
   type Correspondent,
   Correspondents,
-  deliverDispatchesOf,
   giveCardOf,
   receiveWhatWaits,
   recordCardOf,
@@ -40,18 +39,8 @@ describe("the given cards of a store", () => {
       mailbox: bob.inbox.mailbox,
       at,
     };
-    expect(await givenCardsIn(bob.queryable)).toEqual([{ ...row, undeliveredBundle: undefined }]);
-    expect(await givenCardsIn(alice.queryable)).toEqual([{ ...row, undeliveredBundle: undefined }]);
-  });
-
-  it("list a card that the store wrote a message of as undelivered until the Dispatch of that message is delivered", async () => {
-    const { alice, bob } = await aliceAndBob();
-    const written = await writeMessageFrom(bob, alice, bob.card);
-    expect((await givenCardsIn(bob.queryable)).map(({ undeliveredBundle }) => undeliveredBundle)).toEqual([
-      written.message.link,
-    ]);
-    await deliverDispatchesOf(bob);
-    expect((await givenCardsIn(bob.queryable)).map(({ undeliveredBundle }) => undeliveredBundle)).toEqual([undefined]);
+    expect(await givenCardsIn(bob.queryable)).toEqual([row]);
+    expect(await givenCardsIn(alice.queryable)).toEqual([row]);
   });
 
   it("list no message whose body is no card", async () => {
@@ -72,26 +61,20 @@ describe("the given cards of a store", () => {
     expect(await givenCardsIn(alice.queryable)).toEqual([]);
   });
 
-  it("list a row of each message that gives one card, with the bundle that a Dispatch of that message names where the store records no Outbound of it", async () => {
+  it("list a row of each message that gives one card", async () => {
     const { correspondents, alice, bob, a } = await aliceAndBob();
     const carol = await correspondents.join("Carol");
     await recordCardOf(carol, bob);
     const write = (to: Correspondent) => writeMessageFrom(bob, to, bob.card);
     const toAlice = await write(alice);
-    await deliverDispatchesOf(bob);
     const toCarol = await write(carol);
     const c = carol.signedIdentity.identity.identifier;
-    const rows = (await givenCardsIn(bob.queryable)).map(({ to, message, card, undeliveredBundle }) => [
-      to,
-      message,
-      card,
-      undeliveredBundle,
-    ]);
+    const rows = (await givenCardsIn(bob.queryable)).map(({ to, message, card }) => [to, message, card]);
     expect(rows).toHaveLength(2);
     expect(rows).toEqual(
       expect.arrayContaining([
-        [a, toAlice.message.link, bob.card.link, undefined],
-        [c, toCarol.message.link, bob.card.link, toCarol.message.link],
+        [a, toAlice.message.link, bob.card.link],
+        [c, toCarol.message.link, bob.card.link],
       ]),
     );
   });

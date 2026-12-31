@@ -1,7 +1,7 @@
-import type { DataObject, TaggedObject } from "@estoc/object";
+import type { DataObject, DataOf, TaggedObject } from "@estoc/object";
 import { type RowQuery, roots } from "@estoc/query";
-import { link, optional, schema, unixMilliseconds } from "@estoc/schema";
-import { dispatchSchema, type mailboxSchema, outboundSchema } from "./schema.ts";
+import { link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
+import { dispatchSchema, type mailboxSchema, outboundSchema, undeliveredDispatchSchema } from "./schema.ts";
 
 const dispatchFields = {
   dispatch: link<DataObject<typeof dispatchSchema>>(),
@@ -12,10 +12,18 @@ const dispatchFields = {
 
 const dispatchOfRootsSchema = schema("Dispatch Of Roots", dispatchFields);
 
-const recordedDispatchSchema = schema("Recorded Dispatch", {
+const dispatchWithOutboundSchema = schema("Dispatch With Outbound", {
   ...dispatchFields,
   outbound: optional(link<DataObject<typeof outboundSchema>>()),
 });
+
+const recordedDispatchSchema = schema("Recorded Dispatch", {
+  ...dispatchFields,
+  outbound: optional(link<DataObject<typeof outboundSchema>>()),
+  undeliveredKind: optional(string()),
+});
+
+export type RecordedDispatchData = DataOf<typeof recordedDispatchSchema>;
 
 const dispatchesOfRoots = roots
   .rowsOf(dispatchSchema)
@@ -26,13 +34,9 @@ const dispatchesOfRoots = roots
     taking.field("at", "at"),
   ]);
 
-/**
- * must: an Outbound is recorded in a store by what delivers its Dispatches alone. A row with no `outbound` says
- * only that the store records none, so it says that the Dispatch was not delivered where nothing else delivers it.
- */
-export const recordedDispatches: RowQuery<typeof recordedDispatchSchema> = dispatchesOfRoots
+const dispatchesWithOutbounds = dispatchesOfRoots
   .rowsLeftJoinedWhere(roots.rowsOf(outboundSchema), (sides) => [sides.same("dispatch", "dispatch")])
-  .rowsTaking(recordedDispatchSchema, (taking) => [
+  .rowsTaking(dispatchWithOutboundSchema, (taking) => [
     taking.fieldAt("dispatch", "left", "dispatch"),
     taking.fieldAt("bundle", "left", "bundle"),
     taking.fieldAt("mailbox", "left", "mailbox"),
@@ -40,5 +44,22 @@ export const recordedDispatches: RowQuery<typeof recordedDispatchSchema> = dispa
     taking.field("outbound", "right"),
   ]);
 
-export const undeliveredDispatches: RowQuery<typeof recordedDispatchSchema> =
-  recordedDispatches.rowsLacking("outbound");
+/**
+ * must: a row says what the store records of a Dispatch and not what its mailbox holds. One with an `outbound`
+ * was taken there. One with neither an `outbound` nor an `undeliveredKind` has no end that the store records,
+ * which is so before it is sent, while it is sent, and where the store did not come to record how that ended.
+ */
+export const recordedDispatches: RowQuery<typeof recordedDispatchSchema> = dispatchesWithOutbounds
+  .rowsLeftJoinedWhere(roots.rowsOf(undeliveredDispatchSchema), (sides) => [sides.same("dispatch", "dispatch")])
+  .rowsTaking(recordedDispatchSchema, (taking) => [
+    taking.fieldAt("dispatch", "left", "dispatch"),
+    taking.fieldAt("bundle", "left", "bundle"),
+    taking.fieldAt("mailbox", "left", "mailbox"),
+    taking.fieldAt("at", "left", "at"),
+    taking.fieldAt("outbound", "left", "outbound"),
+    taking.fieldAt("undeliveredKind", "right", "kind"),
+  ]);
+
+export const pendingDispatches: RowQuery<typeof recordedDispatchSchema> = recordedDispatches
+  .rowsLacking("outbound")
+  .rowsLacking("undeliveredKind");

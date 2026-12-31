@@ -4,7 +4,7 @@ import { Worker as Thread, MessageChannel as ThreadMessageChannel } from "node:w
 import { Client, receiveBundleFile } from "@estoc/app";
 import { portChannel } from "@estoc/channel";
 import { writeTextMessage } from "@estoc/chat";
-import { chatMessagesList, givenCardsList, writtenCardsList } from "@estoc/chat/app";
+import { chatMessagesList, dispatchesList, givenCardsList, writtenCardsList } from "@estoc/chat/app";
 import { makeCard, recordCard, writeMessage } from "@estoc/correspondence";
 import type { signatureSchema } from "@estoc/identity";
 import type { BlobAt, DataObject } from "@estoc/object";
@@ -99,9 +99,11 @@ const sendOfShownFormIn = (root: HTMLElement) =>
   messageFieldOf(root)?.closest("form")?.querySelector<HTMLButtonElement>("button[type=submit]");
 const readShownFormAlert = (root: HTMLElement) =>
   messageFieldOf(root)?.closest("form")?.querySelector("[role=alert]")?.textContent;
-const readOfferAlert = (root: HTMLElement) => root.querySelector(".offer [role=alert]")?.textContent;
 const sendNotesIn = (root: HTMLElement) => textsOf(root, ".message .note");
-const cardSendNotesIn = (root: HTMLElement) => textsOf(root, ".given-cards");
+const cardSendNotesIn = (root: HTMLElement) => textsOf(root, ".given-cards .note");
+
+// why: a reading that failed is taken again a second later.
+const pastReadingAgain = { timeout: 5000 };
 
 async function start(root: HTMLElement, name: string): Promise<void> {
   await expect.poll(() => buttonNamed(root, "Start")).toBeDefined();
@@ -179,6 +181,11 @@ async function sayText(page: Page, to: Page, text: string): Promise<void> {
   const request = { actor: signedIdentity, to: (await writtenCardAt(to)).identifier, text };
   await page.client.perform(writeTextMessage, request);
 }
+
+const undeliveredKindsAt = async ({ client }: Page) =>
+  (await (await client.snapshot()).pageOf(dispatchesList, 0)).rows.flatMap(({ data }) =>
+    data.undeliveredKind === undefined ? [] : [data.undeliveredKind],
+  );
 
 const textsAt = async ({ client }: Page) =>
   (await (await client.snapshot()).pageOf(chatMessagesList, 0)).rows.map(({ data }) => data.text);
@@ -409,13 +416,12 @@ describe("the page of a chat that is opened at the link of a card", () => {
     await expect.poll(() => buttonNamed(root, "Add to contacts")).toBeDefined();
   });
 
-  it("keeps asking about a card and says why when the lists are not read after its own card is written, which is sent all the same", async () => {
+  it("takes the card out of the address once its own card is written while the lists are not read, says so over the page, and shows the conversation once they are read, with its card written once", async () => {
     const { origin } = await startTestCarrier();
     const [alice, bob] = [startChatPage(), startChatPage()];
     await makeCardAtCarrier(bob.client, origin, "Bob");
     await makeCardAtCarrier(alice.client, origin, "Alice");
-    const fragment = cardFragmentOf((await writtenCardAt(bob)).file);
-    location.hash = fragment;
+    location.hash = cardFragmentOf((await writtenCardAt(bob)).file);
     let areListsRead = true;
     const root = show(alice, origin, {
       snapshot: () => (areListsRead ? alice.client.snapshot() : Promise.reject(new Error("the list is not read"))),
@@ -431,10 +437,16 @@ describe("the page of a chat that is opened at the link of a card", () => {
     await expect.poll(() => buttonNamed(root, "Add to contacts")).toBeDefined();
 
     buttonNamed(root, "Add to contacts")?.click();
-    await expect.poll(() => readOfferAlert(root)).toBe("the list is not read");
-    expect(buttonNamed(root, "Add to contacts")).toBeDefined();
-    expect(location.hash).toBe(fragment);
+    await expect.poll(() => alertsOf(root)).toEqual(["the list is not read"]);
+    expect(buttonNamed(root, "Add to contacts")).toBeUndefined();
+    expect(location.hash).toBe("");
     await expect.poll(() => givenCardNamesIn(bob)).toEqual(["Alice"]);
+
+    areListsRead = true;
+    await expect
+      .poll(() => [alertsOf(root), conversationHeadOf(root)[0], cardSendNotesIn(root)], pastReadingAgain)
+      .toEqual([[], "Bob", []]);
+    expect(await givenCardNamesIn(bob)).toEqual(["Alice"]);
   });
 
   it("reads for the card it adds once a reading asked for before it has ended, and then shows a later text with what is typed kept", async () => {
@@ -548,7 +560,7 @@ describe("the page of a chat with a contact", () => {
     expect(alertsOf(root)).toEqual([]);
   });
 
-  it("shows a text that is written as one that is being sent while the mailbox of the contact is not reached", async () => {
+  it("shows a text whose mailbox is not reached as sent and not taken, and sends it again once asked, with no other text written", async () => {
     const { origin, stop } = await startTestCarrier();
     const [alice, bob] = [startChatPage(), startChatPage()];
     await makeCardAtCarrier(bob.client, origin, "Bob");
@@ -558,16 +570,23 @@ describe("the page of a chat with a contact", () => {
     await pickContact(root, "Bob");
     await expect.poll(() => givenCardNamesIn(bob)).toEqual(["Alice"]);
     await stop();
+    const notTaken = "This message was sent, and its mailbox did not take it or did not answer.";
 
     await say(root, "hi Bob");
     await expect
       .poll(() => [messagesOf(root), sendNotesIn(root), messageFieldOf(root)?.value])
-      .toEqual([[["mine", "hi Bob"]], ["Sending."], ""]);
+      .toEqual([[["mine", "hi Bob"]], [notTaken], ""]);
     expect(alertsOf(root)).toEqual([]);
-    expect(root.querySelectorAll(".message button")).toHaveLength(0);
+    expect(await undeliveredKindsAt(alice)).toEqual(["later"]);
+
+    buttonNamed(root, "Send again")?.click();
+    await expect.poll(() => undeliveredKindsAt(alice)).toEqual(["later", "later"]);
+    expect([messagesOf(root), sendNotesIn(root)]).toEqual([[["mine", "hi Bob"]], [notTaken]]);
+    expect(await textsAt(alice)).toEqual(["hi Bob"]);
+    expect(alertsOf(root)).toEqual([]);
   });
 
-  it("keeps a text in its field until the lists show it and empties the field then, while the text is sent meanwhile", async () => {
+  it("empties the field once a text is written while the lists are not read yet, and shows the text once they are", async () => {
     const { origin } = await startTestCarrier();
     const [alice, bob] = [startChatPage(), startChatPage()];
     await makeCardAtCarrier(bob.client, origin, "Bob");
@@ -589,18 +608,18 @@ describe("the page of a chat with a contact", () => {
     heldReadings = release.promise;
 
     await say(root, "hi Bob");
-    await expect.poll(() => textsAt(alice)).toEqual(["hi Bob"]);
-    expect(messageFieldOf(root)?.value).toBe("hi Bob");
-    expect(messageFieldOf(root)?.closest("fieldset")?.disabled).toBe(true);
+    await expect
+      .poll(() => [messageFieldOf(root)?.value, messageFieldOf(root)?.closest("fieldset")?.disabled])
+      .toEqual(["", false]);
     await expect.poll(() => textsAt(bob)).toEqual(["hi Bob"]);
-    expect(messageFieldOf(root)?.value).toBe("hi Bob");
+    expect(messagesOf(root)).toEqual([]);
 
     release.resolve();
-    await expect.poll(() => [messagesOf(root), messageFieldOf(root)?.value]).toEqual([[["mine", "hi Bob"]], ""]);
+    await expect.poll(() => messagesOf(root)).toEqual([["mine", "hi Bob"]]);
     expect(alertsOf(root)).toEqual([]);
   });
 
-  it("keeps a text and says why when the lists are not read after it is written, which is sent all the same", async () => {
+  it("empties the field of a text that is written while the lists are not read, says so over the page and not at the form, and shows the text once they are read, written once", async () => {
     const { origin } = await startTestCarrier();
     const [alice, bob] = [startChatPage(), startChatPage()];
     await makeCardAtCarrier(bob.client, origin, "Bob");
@@ -618,9 +637,54 @@ describe("the page of a chat with a contact", () => {
     areListsRead = false;
 
     await say(root, "hi Bob");
-    await expect.poll(() => readShownFormAlert(root)).toBe("the list is not read");
-    expect(messageFieldOf(root)?.value).toBe("hi Bob");
+    await expect.poll(() => [messageFieldOf(root)?.value, alertsOf(root)]).toEqual(["", ["the list is not read"]]);
+    expect(readShownFormAlert(root)).toBeUndefined();
     await expect.poll(() => textsAt(bob)).toEqual(["hi Bob"]);
+
+    areListsRead = true;
+    await expect
+      .poll(() => [messagesOf(root), sendNotesIn(root), alertsOf(root)], pastReadingAgain)
+      .toEqual([[["mine", "hi Bob"]], [], []]);
+    expect(await textsAt(alice)).toEqual(["hi Bob"]);
+    expect(await textsAt(bob)).toEqual(["hi Bob"]);
+  });
+
+  it("goes on showing what the store comes to hold after a reading failed, with nothing done on the page", async () => {
+    const { origin } = await startTestCarrier();
+    const [alice, bob] = [startChatPage(), startChatPage()];
+    await makeCardAtCarrier(bob.client, origin, "Bob");
+    await makeCardAtCarrier(alice.client, origin, "Alice");
+    await addContact(bob, alice);
+    await addContact(alice, bob);
+    let isNextReadingFailing = false;
+    const root = show(alice, origin, {
+      snapshot: () => {
+        if (!isNextReadingFailing) return alice.client.snapshot();
+        isNextReadingFailing = false;
+        return Promise.reject(new Error("the list is not read"));
+      },
+      readHeadOtherThan: (name) => alice.client.readHeadOtherThan(name),
+      perform: (action, request) => alice.client.perform(action, request),
+      bundleFileOf: (card) => alice.client.bundleFileOf(card),
+      readBlob: (link) => alice.client.readBlob(link),
+    });
+    await pickContact(root, "Bob");
+    await expect.poll(() => cardSendNotesIn(root)).toEqual([]);
+
+    isNextReadingFailing = true;
+    await sayText(bob, alice, "hi Alice");
+    await expect.poll(() => alertsOf(root)).toEqual(["the list is not read"]);
+    await expect
+      .poll(() => [messagesOf(root), alertsOf(root)], pastReadingAgain)
+      .toEqual([[["theirs", "hi Alice"]], []]);
+
+    await sayText(bob, alice, "still there?");
+    await expect
+      .poll(() => messagesOf(root))
+      .toEqual([
+        ["theirs", "hi Alice"],
+        ["theirs", "still there?"],
+      ]);
   });
 });
 

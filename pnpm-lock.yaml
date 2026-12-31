@@ -32,6 +32,9 @@ importers:
       '@estoc/channel':
         specifier: workspace:*
         version: link:../channel
+      '@estoc/identity':
+        specifier: workspace:*
+        version: link:../identity
       '@estoc/object':
         specifier: workspace:*
         version: link:../object
@@ -54,9 +57,6 @@ importers:
       '@estoc/collection':
         specifier: workspace:*
         version: link:../collection
-      '@estoc/identity':
-        specifier: workspace:*
-        version: link:../identity
       '@estoc/keyring':
         specifier: workspace:*
         version: link:../keyring

@@ -157,7 +157,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
       ["Held Keys", ["key"]],
       ["Identity Versions", ["identifier", "at", "signedIdentity"]],
       ["Held Mailbox Keys", ["key"]],
-      ["Recorded Dispatches", ["at", "dispatch"]],
+      ["Recorded Dispatches", ["dispatch"]],
       ["Arrivals", ["object"]],
       ["Recorded Identity Versions", ["identifier", "signedIdentity"]],
       ["Recorded Signatures", ["object", "signature"]],

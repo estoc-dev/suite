@@ -42,7 +42,7 @@ describe("Write Message", () => {
     expect(message.data.body.link).toBe(body.link);
   });
 
-  it("commits a Written Object of the Signature at the time its Message says and a Dispatch of the Signature to the mailbox of the latest card, of that time, and nothing else, and sends nothing", async () => {
+  it("commits a Written Object of the Signature at the time its Message says and a Dispatch of the Signature to the mailbox of the latest card, which follows none, and nothing else, and sends nothing", async () => {
     const { alice, bob, body } = await aliceWithContactBob();
     const rootLinksBefore = await readRootLinks(alice.queryable);
     const { result, roots } = await writeFrom(alice, writeRequestOf(alice, bob, body));
@@ -64,7 +64,7 @@ describe("Write Message", () => {
     expect(writtenObject?.data).toEqual({ object: result.data.message, at });
     expect(
       new DataObject(await (await alice.queryable.store.readHead()).readObject(dispatchLink), dispatchSchema).data,
-    ).toEqual({ bundle: new LinkValue(result.data.message.link), mailbox: new LinkValue(bob.mailbox.link), at });
+    ).toEqual({ bundle: new LinkValue(result.data.message.link), mailbox: new LinkValue(bob.mailbox.link) });
     expect(await readRootLinks(alice.queryable)).toEqual([...rootLinksBefore, writtenObjectLink, dispatchLink].sort());
     expect(bob.queue.take()).toEqual([]);
   });

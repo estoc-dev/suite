@@ -91,7 +91,6 @@ describe("a post that an action host commits for", () => {
     expect(dispatch.data).toEqual({
       bundle: new LinkValue(signature.link),
       mailbox: new LinkValue(mailbox.link),
-      at: 1000,
     });
     expect(queue.take()).toEqual([]);
 

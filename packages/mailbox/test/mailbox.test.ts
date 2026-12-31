@@ -1,12 +1,23 @@
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { Closure, type DataObject, decodeBlob, encodeObject } from "@estoc/object";
+import {
+  Closure,
+  DataObject,
+  DecodedObject,
+  decodeBlob,
+  emptyScope,
+  encodeObject,
+  ObjectValue,
+  objectFormat,
+  schemaRoot,
+  TaggedObject,
+} from "@estoc/object";
 import { link, schema, secretSchema, string } from "@estoc/schema";
-import { DeserializeError } from "@hpke/core";
 import { describe, expect, it } from "vitest";
 import { publish } from "../../identity/test/fixtures.ts";
+import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-anywhere.ts";
 import { MailboxKey, MailboxPublicKey, mailboxSchema, readMailbox, UndeliveredMessage } from "../src/index.ts";
 import { decodeTransport, Mailbox } from "../src/mailbox.ts";
-import { MemoryNetwork, type Queue } from "./memory-network.ts";
+import { MemoryNetwork, type Queue, transportSchema } from "./memory-network.ts";
 
 const { identities, signatures } = identityKit;
 
@@ -17,6 +28,10 @@ const alice = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
 const note = schema("Note", { text: string() });
 const otherTransportSchema = schema("Other transport", { place: string() });
 const otherTransport = encodeObject(otherTransportSchema, { place: "elsewhere" });
+const misfitTransport = new TaggedObject(
+  new DecodedObject(objectFormat.encode(new ObjectValue(transportSchema.link, { place: "elsewhere" }))),
+  await emptyScope.readExtended([transportSchema, schemaRoot]),
+);
 const hello = encodeObject(note, { text: "hello, Bob" });
 const signature = await signatures.sign(hello, alice, await publish(alice, { at: 0 }));
 const mailboxWith = (transport: DataObject, key = bob.publicKey) => encodeObject(mailboxSchema, { key, transport });
@@ -87,15 +102,19 @@ describe("a mailbox read of an object", () => {
     expect((await readMailbox(object, options)).object).toBe(object);
   });
 
-  it.each([31, 33])("is refused when its key is %i bytes", async (length) => {
-    await expect(readMailbox(mailboxWith(transport, new Uint8Array(length)), options)).rejects.toThrow(
-      DeserializeError,
-    );
-  });
-
   it.each<[string, () => DataObject<typeof mailboxSchema>]>([
     ["no transport given takes its transport object", () => mailboxWith(otherTransport)],
     ["its transport has no route to it", () => new MemoryNetwork().queue().mailbox(bob.publicKey)],
+    ["its key is a byte short", () => mailboxWith(transport, new Uint8Array(31))],
+    ["its key is a byte long", () => mailboxWith(transport, new Uint8Array(33))],
+    [
+      "its transport object does not fit the schema it is written to",
+      () =>
+        new DataObject(
+          encodeObjectLinkingAnywhere(mailboxSchema, { key: bob.publicKey, transport: misfitTransport }),
+          mailboxSchema,
+        ),
+    ],
   ])("is refused as undelivered to a mailbox that is gone when %s", async (_, mailbox) => {
     const making = readMailbox(mailbox(), options);
     await expect(making).rejects.toThrow(UndeliveredMessage);

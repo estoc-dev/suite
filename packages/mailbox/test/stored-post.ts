@@ -39,8 +39,10 @@ export class StoredPost {
   async dispatch(
     object: TaggedObject,
     mailbox: DataObject<typeof mailboxSchema>,
+    after?: DataObject<typeof dispatchSchema>,
   ): Promise<DataObject<typeof dispatchSchema>> {
-    const { result } = await this.#host.perform(send, encodeObject(send.requestSchema, { root: object, mailbox }));
+    const request = { root: object, mailbox, ...(after === undefined ? {} : { after }) };
+    const { result } = await this.#host.perform(send, encodeObject(send.requestSchema, request));
     return new DataObject(await (await this.#host.reading()).readObject(result.data.dispatch.link), dispatchSchema);
   }
 
@@ -51,9 +53,15 @@ export class StoredPost {
     });
   }
 
-  async send(object: TaggedObject, mailbox: DataObject<typeof mailboxSchema>): Promise<void> {
-    const outcome = await this.deliver(await this.dispatch(object, mailbox));
+  async send(
+    object: TaggedObject,
+    mailbox: DataObject<typeof mailboxSchema>,
+    after?: DataObject<typeof dispatchSchema>,
+  ): Promise<DataObject<typeof dispatchSchema>> {
+    const dispatch = await this.dispatch(object, mailbox, after);
+    const outcome = await this.deliver(dispatch);
     if (outcome.type !== outboundSchema.link) throw new Error(`${object.link} was not delivered to ${mailbox.link}`);
+    return dispatch;
   }
 
   openInbox(key: MailboxKey, transport: TaggedObject): Promise<StoredInbox> {

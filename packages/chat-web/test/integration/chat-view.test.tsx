@@ -5,7 +5,7 @@ import { Client, receiveBundleFile } from "@estoc/app";
 import { portChannel } from "@estoc/channel";
 import { writeTextMessage } from "@estoc/chat";
 import { chatMessagesList, dispatchesList, givenCardsList, writtenCardsList } from "@estoc/chat/app";
-import { makeCard, recordCard, writeMessage } from "@estoc/correspondence";
+import { makeCard, recordCard, sendMessageAgain, writeMessage } from "@estoc/correspondence";
 import type { signatureSchema } from "@estoc/identity";
 import type { BlobAt, DataObject } from "@estoc/object";
 import { flushSync } from "react-dom";
@@ -102,8 +102,7 @@ const readShownFormAlert = (root: HTMLElement) =>
 const sendNotesIn = (root: HTMLElement) => textsOf(root, ".message .note");
 const cardSendNotesIn = (root: HTMLElement) => textsOf(root, ".given-cards .note");
 
-// why: a reading that failed is taken again a second later.
-const pastReadingAgain = { timeout: 5000 };
+const readingRetryWaitOptions = { timeout: 5000 };
 
 async function start(root: HTMLElement, name: string): Promise<void> {
   await expect.poll(() => buttonNamed(root, "Start")).toBeDefined();
@@ -181,6 +180,11 @@ async function sayText(page: Page, to: Page, text: string): Promise<void> {
   const request = { actor: signedIdentity, to: (await writtenCardAt(to)).identifier, text };
   await page.client.perform(writeTextMessage, request);
 }
+
+const unconfirmedNote = "The mailbox did not take this message, or did not answer.";
+
+const dispatchCountAt = async ({ client }: Page) =>
+  (await (await client.snapshot()).pageOf(dispatchesList, 0)).rows.length;
 
 const undeliveredKindsAt = async ({ client }: Page) =>
   (await (await client.snapshot()).pageOf(dispatchesList, 0)).rows.flatMap(({ data }) =>
@@ -444,7 +448,7 @@ describe("the page of a chat that is opened at the link of a card", () => {
 
     areListsRead = true;
     await expect
-      .poll(() => [alertsOf(root), conversationHeadOf(root)[0], cardSendNotesIn(root)], pastReadingAgain)
+      .poll(() => [alertsOf(root), conversationHeadOf(root)[0], cardSendNotesIn(root)], readingRetryWaitOptions)
       .toEqual([[], "Bob", []]);
     expect(await givenCardNamesIn(bob)).toEqual(["Alice"]);
   });
@@ -560,7 +564,7 @@ describe("the page of a chat with a contact", () => {
     expect(alertsOf(root)).toEqual([]);
   });
 
-  it("shows a text whose mailbox is not reached as sent and not taken, and sends it again once asked, with no other text written", async () => {
+  it("shows a text whose mailbox is not reached as not taken or not answered, and has a Dispatch that follows the first made once asked to send it again, with no other text written", async () => {
     const { origin, stop } = await startTestCarrier();
     const [alice, bob] = [startChatPage(), startChatPage()];
     await makeCardAtCarrier(bob.client, origin, "Bob");
@@ -570,19 +574,61 @@ describe("the page of a chat with a contact", () => {
     await pickContact(root, "Bob");
     await expect.poll(() => givenCardNamesIn(bob)).toEqual(["Alice"]);
     await stop();
-    const notTaken = "This message was sent, and its mailbox did not take it or did not answer.";
 
     await say(root, "hi Bob");
     await expect
       .poll(() => [messagesOf(root), sendNotesIn(root), messageFieldOf(root)?.value])
-      .toEqual([[["mine", "hi Bob"]], [notTaken], ""]);
+      .toEqual([[["mine", "hi Bob"]], [unconfirmedNote], ""]);
     expect(alertsOf(root)).toEqual([]);
     expect(await undeliveredKindsAt(alice)).toEqual(["later"]);
 
     buttonNamed(root, "Send again")?.click();
     await expect.poll(() => undeliveredKindsAt(alice)).toEqual(["later", "later"]);
-    expect([messagesOf(root), sendNotesIn(root)]).toEqual([[["mine", "hi Bob"]], [notTaken]]);
+    await expect.poll(() => [messagesOf(root), sendNotesIn(root)]).toEqual([[["mine", "hi Bob"]], [unconfirmedNote]]);
     expect(await textsAt(alice)).toEqual(["hi Bob"]);
+    expect(alertsOf(root)).toEqual([]);
+  });
+
+  it("has one Dispatch made of a text that it is asked twice to send again before the lists are read anew", async () => {
+    const { origin, stop } = await startTestCarrier();
+    const [alice, bob] = [startChatPage(), startChatPage()];
+    await makeCardAtCarrier(bob.client, origin, "Bob");
+    await makeCardAtCarrier(alice.client, origin, "Alice");
+    await addContact(bob, alice);
+    let heldReadings: Promise<void> | undefined;
+    let requestCountToSendAgain = 0;
+    const root = show(alice, origin, {
+      snapshot: async () => {
+        await heldReadings;
+        return alice.client.snapshot();
+      },
+      readHeadOtherThan: (name) => alice.client.readHeadOtherThan(name),
+      perform: async (action, request) => {
+        const performed = await alice.client.perform(action, request);
+        if (isSameAction(action, sendMessageAgain)) requestCountToSendAgain += 1;
+        return performed;
+      },
+      bundleFileOf: (card) => alice.client.bundleFileOf(card),
+      readBlob: (link) => alice.client.readBlob(link),
+    });
+    await pickContact(root, "Bob");
+    await expect.poll(() => givenCardNamesIn(bob)).toEqual(["Alice"]);
+    await stop();
+    await say(root, "hi Bob");
+    await expect.poll(() => sendNotesIn(root)).toEqual([unconfirmedNote]);
+    const release = Promise.withResolvers<void>();
+    heldReadings = release.promise;
+    const dispatchCountBefore = await dispatchCountAt(alice);
+
+    buttonNamed(root, "Send again")?.click();
+    await expect.poll(() => [requestCountToSendAgain, buttonNamed(root, "Send again")?.disabled]).toEqual([1, false]);
+    buttonNamed(root, "Send again")?.click();
+    await expect.poll(() => requestCountToSendAgain).toBe(2);
+    await expect.poll(() => undeliveredKindsAt(alice)).toEqual(["later", "later"]);
+    expect(await dispatchCountAt(alice)).toBe(dispatchCountBefore + 1);
+
+    release.resolve();
+    await expect.poll(() => sendNotesIn(root)).toEqual([unconfirmedNote]);
     expect(alertsOf(root)).toEqual([]);
   });
 
@@ -643,7 +689,7 @@ describe("the page of a chat with a contact", () => {
 
     areListsRead = true;
     await expect
-      .poll(() => [messagesOf(root), sendNotesIn(root), alertsOf(root)], pastReadingAgain)
+      .poll(() => [messagesOf(root), sendNotesIn(root), alertsOf(root)], readingRetryWaitOptions)
       .toEqual([[["mine", "hi Bob"]], [], []]);
     expect(await textsAt(alice)).toEqual(["hi Bob"]);
     expect(await textsAt(bob)).toEqual(["hi Bob"]);
@@ -675,7 +721,7 @@ describe("the page of a chat with a contact", () => {
     await sayText(bob, alice, "hi Alice");
     await expect.poll(() => alertsOf(root)).toEqual(["the list is not read"]);
     await expect
-      .poll(() => [messagesOf(root), alertsOf(root)], pastReadingAgain)
+      .poll(() => [messagesOf(root), alertsOf(root)], readingRetryWaitOptions)
       .toEqual([[["theirs", "hi Alice"]], []]);
 
     await sayText(bob, alice, "still there?");

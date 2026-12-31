@@ -17,7 +17,7 @@ export async function writeMessageAs(
   at: UnixMilliseconds,
 ): Promise<ActionAnswer<typeof writtenMessageSchema>> {
   const signature = await actor.sign(encodeObject(messageSchema, { to, body, at }), reading);
-  const dispatch = await encodeMessageDispatch(signature.object, to.link, actor.identifier, reading, at);
+  const dispatch = await encodeMessageDispatch(signature.object, to.link, actor.identifier, reading);
   return { result: { message: signature.object }, roots: [...writtenObjectsOf([signature.object], at), dispatch] };
 }
 

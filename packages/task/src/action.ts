@@ -52,17 +52,40 @@ export class Action<Q extends SchemaObject, R extends SchemaObject> {
   readonly requestSchema: Q;
   readonly resultSchema: R;
   readonly targetSchemas: TargetSchemas<Q>;
+  readonly isPerformedOnce: boolean;
   readonly #run: Run<Q, R>;
 
-  constructor(requestSchema: Q, resultSchema: R, run: Run<Q, R>, targetSchemas: TargetSchemas<Q> = {}) {
+  constructor(
+    requestSchema: Q,
+    resultSchema: R,
+    run: Run<Q, R>,
+    targetSchemas: TargetSchemas<Q> = {},
+    isPerformedOnce = false,
+  ) {
     this.requestSchema = requestSchema;
     this.resultSchema = resultSchema;
     this.#run = run;
     this.targetSchemas = targetSchemas;
+    this.isPerformedOnce = isPerformedOnce;
   }
 
   taking<K extends keyof DataOf<Q>>(field: K, schema: NonNullable<TargetSchemas<Q>[K]>): Action<Q, R> {
-    return new Action(this.requestSchema, this.resultSchema, this.#run, { ...this.targetSchemas, [field]: schema });
+    return new Action(
+      this.requestSchema,
+      this.resultSchema,
+      this.#run,
+      { ...this.targetSchemas, [field]: schema },
+      this.isPerformedOnce,
+    );
+  }
+
+  /**
+   * why: what an action does outside the store is not undone where the commit of its roots fails, nor where the
+   * program ends before it. So a host records the request of such an action before it runs it, and runs it once
+   * for that request.
+   */
+  performedOnce(): Action<Q, R> {
+    return new Action(this.requestSchema, this.resultSchema, this.#run, this.targetSchemas, true);
   }
 
   /**
@@ -86,20 +109,35 @@ export class UnboundAction<Q extends SchemaObject, R extends SchemaObject, E ext
   readonly requestSchema: Q;
   readonly resultSchema: R;
   readonly targetSchemas: TargetSchemas<Q>;
+  readonly isPerformedOnce: boolean;
   readonly #run: RunInEnvironment<Q, R, E>;
 
-  constructor(requestSchema: Q, resultSchema: R, run: RunInEnvironment<Q, R, E>, targetSchemas: TargetSchemas<Q> = {}) {
+  constructor(
+    requestSchema: Q,
+    resultSchema: R,
+    run: RunInEnvironment<Q, R, E>,
+    targetSchemas: TargetSchemas<Q> = {},
+    isPerformedOnce = false,
+  ) {
     this.requestSchema = requestSchema;
     this.resultSchema = resultSchema;
     this.#run = run;
     this.targetSchemas = targetSchemas;
+    this.isPerformedOnce = isPerformedOnce;
   }
 
   taking<K extends keyof DataOf<Q>>(field: K, schema: NonNullable<TargetSchemas<Q>[K]>): UnboundAction<Q, R, E> {
-    return new UnboundAction(this.requestSchema, this.resultSchema, this.#run, {
-      ...this.targetSchemas,
-      [field]: schema,
-    });
+    return new UnboundAction(
+      this.requestSchema,
+      this.resultSchema,
+      this.#run,
+      { ...this.targetSchemas, [field]: schema },
+      this.isPerformedOnce,
+    );
+  }
+
+  performedOnce(): UnboundAction<Q, R, E> {
+    return new UnboundAction(this.requestSchema, this.resultSchema, this.#run, this.targetSchemas, true);
   }
 
   boundTo(environment: E): Action<Q, R> {
@@ -108,6 +146,7 @@ export class UnboundAction<Q extends SchemaObject, R extends SchemaObject, E ext
       this.resultSchema,
       (request, reading, clock) => this.#run(request, reading, clock, environment),
       this.targetSchemas,
+      this.isPerformedOnce,
     );
   }
 }

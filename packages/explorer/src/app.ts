@@ -12,8 +12,8 @@ const environment: Options = { transports: [httpTransport] };
 
 /**
  * must: serve this app only to pages that are trusted, as a page has any of these actions performed on any
- * request: a closure that the store holds or that the page gives to `send` is sent to a mailbox that the
- * store holds or that the page gives.
+ * request: a page can request that a closure that the store holds or that it gives to `send` goes to a mailbox
+ * that the store holds or that it gives.
  */
 export const explorerApp: App = {
   lists: [
@@ -25,7 +25,7 @@ export const explorerApp: App = {
       ascending("signedIdentity"),
     ]),
     listOf(heldMailboxKeys, "Held Mailbox Keys", [ascending("key")]),
-    listOf(recordedDispatches, "Recorded Dispatches", [ascending("at"), ascending("dispatch")]),
+    listOf(recordedDispatches, "Recorded Dispatches", [ascending("dispatch")]),
     listOf(arrivals, "Arrivals", [ascending("object")]),
     listOf(recordedIdentityVersions, "Recorded Identity Versions", [
       ascending("identifier"),

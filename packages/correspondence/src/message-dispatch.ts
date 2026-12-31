@@ -1,6 +1,5 @@
 import { type dispatchSchema, encodeDispatch, mailboxSchema } from "@estoc/mailbox";
 import { DataObject, type Link, type TaggedObject } from "@estoc/object";
-import type { UnixMilliseconds } from "@estoc/schema";
 import type { Reading } from "@estoc/task";
 import { readLatestCardGivenBy } from "./latest-card.ts";
 
@@ -14,8 +13,8 @@ export async function encodeMessageDispatch(
   to: Link<unknown>,
   from: Link<unknown>,
   reading: Reading,
-  at: UnixMilliseconds,
+  after?: DataObject<typeof dispatchSchema>,
 ): Promise<DataObject<typeof dispatchSchema>> {
   const { mailbox } = await readLatestCardGivenBy(to, from, reading);
-  return encodeDispatch(message, new DataObject(await reading.readObject(mailbox.link), mailboxSchema), at);
+  return encodeDispatch(message, new DataObject(await reading.readObject(mailbox.link), mailboxSchema), after);
 }

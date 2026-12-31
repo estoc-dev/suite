@@ -5,7 +5,7 @@ import {
   givenCards,
   makeCard,
   recordCard,
-  sendMessage,
+  sendMessageAgain,
   writeMessage,
   writtenCards,
 } from "@estoc/correspondence";
@@ -35,16 +35,13 @@ export const givenCardsList = listOf(givenCards, "Given Cards", [ascending("at")
 
 export const chatMessagesList = listOf(chatMessages, "Chat Messages", [ascending("at"), ascending("message")]);
 
-export const dispatchesList = listOf(recordedDispatches, "Recorded Dispatches", [
-  ascending("at"),
-  ascending("dispatch"),
-]);
+export const dispatchesList = listOf(recordedDispatches, "Recorded Dispatches", [ascending("dispatch")]);
 
 /**
  * must: serve this app only to pages that are trusted, as a page has any of these actions performed on any
  * request: the actions that take an `actor` sign as a Signed Identity that the store holds, where the store
- * records a Secret Key of the root or of an agent of its current version, and the closure of a message that
- * the store lists is sent to the mailbox of the latest card of the one it is to, as often as a page asks.
+ * records a Secret Key of the root or of an agent of its current version, and a page can request that the
+ * closure of a message that the store lists goes again to the mailbox of the latest card of the one it is to.
  */
 export const chatApp: App = {
   lists: [contactsList, writtenCardsList, givenCardsList, chatMessagesList, dispatchesList],
@@ -57,7 +54,7 @@ export const chatApp: App = {
     listedAction(recordCard),
     listedAction(writeMessage),
     listedAction(writeTextMessage),
-    listedAction(sendMessage),
+    listedAction(sendMessageAgain),
   ],
   triggers: [receiveArrivals, dispatchDelivery(environment)],
   functions: peopleFunctions,

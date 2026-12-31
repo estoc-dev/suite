@@ -1,7 +1,7 @@
 import { Client, Runtime, receiveBundleFile } from "@estoc/app";
 import { fetchMailboxOffer, type MailboxTerms, openInbox } from "@estoc/carrier";
 import { portChannel } from "@estoc/channel";
-import { makeCard, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
+import { makeCard, recordCard, sendMessageAgain, writeMessage } from "@estoc/correspondence";
 import { ed25519, signatureSchema, type signedIdentitySchema } from "@estoc/identity";
 import { createIdentity } from "@estoc/keyring";
 import { type BlobAt, DataObject, type Link } from "@estoc/object";
@@ -129,7 +129,7 @@ describe("a client of the chat app", () => {
         recordCard,
         writeMessage,
         writeTextMessage,
-        sendMessage,
+        sendMessageAgain,
       ].map(({ requestSchema }) => requestSchema.link),
     );
   });

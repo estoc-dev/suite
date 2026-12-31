@@ -1,5 +1,4 @@
 import { Closure, type DataObject, encodeObject, type TaggedObject } from "@estoc/object";
-import type { UnixMilliseconds } from "@estoc/schema";
 import { sendableBlobs } from "@estoc/task";
 import { dispatchSchema, type mailboxSchema } from "./schema.ts";
 
@@ -10,9 +9,9 @@ import { dispatchSchema, type mailboxSchema } from "./schema.ts";
 export async function encodeDispatch(
   bundle: TaggedObject,
   mailbox: DataObject<typeof mailboxSchema>,
-  at: UnixMilliseconds,
+  after?: DataObject<typeof dispatchSchema>,
 ): Promise<DataObject<typeof dispatchSchema>> {
   const { root, blobs } = await Closure.readFrom(bundle);
   Array.from(sendableBlobs(blobs.values()));
-  return encodeObject(dispatchSchema, { bundle: root, mailbox, at });
+  return encodeObject(dispatchSchema, { bundle: root, mailbox, ...(after === undefined ? {} : { after }) });
 }

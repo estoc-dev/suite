@@ -17,6 +17,7 @@ export async function recordAt<O>(
   const written = Promise.withResolvers<O>();
   await host.perform(
     {
+      isPerformedOnce: false,
       perform: async (_, reading, clock) => {
         const { output, roots } = await write(reading, clock);
         written.resolve(output);

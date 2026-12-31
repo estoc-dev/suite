@@ -141,11 +141,12 @@ describe("an HTTP mailbox", () => {
 });
 
 describe("a post that an action host commits for, over an HTTP transport", () => {
-  it("records a Dispatch that the server timed out on as undelivered, to send later, and its Outbound once the Dispatch is delivered again", async () => {
+  it("records a Dispatch that the server timed out on as undelivered, to send later, and the Outbound of a Dispatch that follows it", async () => {
     const backend = new BlobsBackend(nodeMemoryDatabase());
     const queryable = new TableQueryable(new Store(backend), nodeMemoryDatabase());
     const post = new StoredPost(new ActionHost(queryable, Date.now), options);
-    const dispatch = await post.dispatch(hello, mailboxWithUrl(`http://127.0.0.1:${port}/late-once`));
+    const mailbox = mailboxWithUrl(`http://127.0.0.1:${port}/late-once`);
+    const dispatch = await post.dispatch(hello, mailbox);
     const undelivered = await post.deliver(dispatch);
     expect(
       new DataObject(await (await queryable.store.readHead()).readObject(undelivered.link), undeliveredDispatchSchema)
@@ -153,9 +154,12 @@ describe("a post that an action host commits for, over an HTTP transport", () =>
     ).toEqual({ dispatch: new LinkValue(dispatch.link), kind: "later" });
     expect(await recordedIn(queryable)).toEqual([dispatch.link, undelivered.link].sort());
 
-    const outbound = await post.deliver(dispatch);
-    expect(outbound.type).toBe(outboundSchema.link);
-    expect(await recordedIn(queryable)).toEqual([dispatch.link, undelivered.link, outbound.link].sort());
+    const nextDispatch = await post.dispatch(hello, mailbox, dispatch);
+    const outbound = await post.deliver(nextDispatch);
+    expect(new DataObject(outbound, outboundSchema).data).toEqual({ dispatch: new LinkValue(nextDispatch.link) });
+    expect(await recordedIn(queryable)).toEqual(
+      [dispatch.link, undelivered.link, nextDispatch.link, outbound.link].sort(),
+    );
     const sentRequests = take();
     expect(sentRequests.map(({ path }) => path)).toEqual(["/late-once", "/late-once"]);
     const through = sentRequests.at(-1);

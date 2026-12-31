@@ -219,6 +219,91 @@ describe("an action performed at the host of a store", () => {
   });
 });
 
+describe("an action that is performed once, at the host of a store", () => {
+  function dealerOver(queryable: Queryable) {
+    const runs: { readonly name: string; readonly rootLinks: readonly unknown[] }[] = [];
+    const held = Promise.withResolvers<void>();
+    const dealOnce = unboundActionOver(
+      addCard.requestSchema,
+      addCard.resultSchema,
+      async ({ data: { name } }, _, __, { wait }: { readonly wait: Promise<void> }) => {
+        runs.push({ name, rootLinks: await readRootLinks(queryable) });
+        await wait;
+        if (name === "joker") throw new Error("no joker is dealt");
+        return { result: { card: card(name) }, roots: [card(name)] };
+      },
+    ).performedOnce();
+    return {
+      runs,
+      deal: dealOnce.boundTo({ wait: Promise.resolve() }),
+      dealOnceReleased: dealOnce.boundTo({ wait: held.promise }),
+      release: held.resolve,
+    };
+  }
+
+  it("is run once the store holds its request as a root, and has its roots committed after that", async () => {
+    const queryable = newQueryable();
+    const { runs, deal } = dealerOver(queryable);
+    const request = requestToAdd("ace");
+
+    await hostOver(queryable).perform(deal, request);
+    expect(runs).toEqual([{ name: "ace", rootLinks: [request.link] }]);
+    expect(await readRootLinks(queryable)).toEqual([request.link, card("ace").link].sort());
+  });
+
+  it("is refused a second time for a request, and is run for another", async () => {
+    const queryable = newQueryable();
+    const host = hostOver(queryable);
+    const { runs, deal } = dealerOver(queryable);
+    await host.perform(deal, requestToAdd("ace"));
+
+    await expect(host.perform(deal, requestToAdd("ace"))).rejects.toThrow(
+      `${requestToAdd("ace").link} was performed already`,
+    );
+    await host.perform(deal, requestToAdd("king"));
+    expect(runs.map(({ name }) => name)).toEqual(["ace", "king"]);
+  });
+
+  it("is refused for a request that it is being performed for, before the store holds that request", async () => {
+    const queryable = newQueryable();
+    const host = hostOver(queryable);
+    const { runs, dealOnceReleased, release } = dealerOver(queryable);
+
+    const first = host.perform(dealOnceReleased, requestToAdd("ace"));
+    await expect(host.perform(dealOnceReleased, requestToAdd("ace"))).rejects.toThrow("is performed already");
+    release();
+    await first;
+    expect(runs.map(({ name }) => name)).toEqual(["ace"]);
+  });
+
+  it("is refused at a host that comes to the store after another was given the request", async () => {
+    const queryable = newQueryable();
+    const { runs, deal } = dealerOver(queryable);
+    await hostOver(queryable).perform(deal, requestToAdd("ace"));
+
+    await expect(hostOver(queryable).perform(deal, requestToAdd("ace"))).rejects.toThrow("was performed already");
+    expect(runs).toHaveLength(1);
+  });
+
+  it("leaves its request as a root where it throws, and is refused for that request after", async () => {
+    const queryable = newQueryable();
+    const host = hostOver(queryable);
+    const { runs, deal } = dealerOver(queryable);
+    const request = requestToAdd("joker");
+
+    await expect(host.perform(deal, request)).rejects.toThrow("no joker is dealt");
+    expect(await readRootLinks(queryable)).toEqual([request.link]);
+    await expect(host.perform(deal, request)).rejects.toThrow("was performed already");
+    expect(runs).toHaveLength(1);
+  });
+
+  it("stays one where it is bound and where it is made to take a field, and an action is one only where it is made so", () => {
+    expect(dealOfAnything.performedOnce().taking("top", cardSchema).isPerformedOnce).toBe(true);
+    expect(dealAt.performedOnce().taking("rest", cardSchema).boundTo({ at: 0 }).isPerformedOnce).toBe(true);
+    expect([dealOfAnything.isPerformedOnce, dealAt.boundTo({ at: 0 }).isPerformedOnce]).toEqual([false, false]);
+  });
+});
+
 type Card = DataObject<typeof cardSchema>;
 
 const dealOfAnything = actionOver(

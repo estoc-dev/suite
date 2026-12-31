@@ -11,7 +11,7 @@ import { dispatchSchema, MailboxKey, mailboxSchema, outboundSchema } from "../sr
 import { type Faults, MemoryNetwork, type Queue } from "./memory-network.ts";
 import { receiveBundle, type StoredInbox, StoredPost } from "./stored-post.ts";
 
-const line = schema("Line", { text: string() });
+const line = schema("Line", { text: string(), at: integer() });
 
 type Direction = "inbound" | "outbound";
 type Mailbox = Link<DataObject<typeof mailboxSchema>>;
@@ -38,13 +38,17 @@ const deliveriesOfStatement = new NamedFunction(crypto.randomUUID(), "deliveries
   const outbound = objectFitting(object, outboundSchema);
   if (outbound !== undefined) {
     const dispatch = new DataObject(await outbound.readLinkedObject(outbound.data.dispatch.link), dispatchSchema);
-    const { mailbox, at, bundle } = dispatch.data;
-    yield {
-      direction: "outbound",
-      mailbox: await dispatch.readLinkedBlob(mailbox.link),
-      at,
-      bundle: await dispatch.readLinkedBlob(bundle.link),
-    };
+    const { mailbox, bundle } = dispatch.data;
+    // why: a Dispatch holds no time, so what went out is told by when it was said. What is no line was handed
+    // over to be sent on, and gives no row.
+    const said = objectFitting(await dispatch.readLinkedObject(bundle.link), line);
+    if (said !== undefined)
+      yield {
+        direction: "outbound",
+        mailbox: await dispatch.readLinkedBlob(mailbox.link),
+        at: said.data.at,
+        bundle: said,
+      };
   }
 });
 const deliveries = roots.rowsOfFunction(deliveriesOfStatement);
@@ -109,13 +113,14 @@ async function chat(faults: Faults = {}) {
   const atAlice = await mailboxFor(alice, bob);
   const atBob = await mailboxFor(bob, alice);
 
-  const send = async ({ queryable, post }: Person, to: Mailbox, object: Parameters<StoredPost["send"]>[0]) =>
-    post.send(object, new DataObject(await (await queryable.store.readHead()).readObject(to), mailboxSchema));
-  const say = async (person: Person, to: Mailbox, text: string) => {
-    const object = encodeObject(line, { text });
-    await send(person, to, object);
-    return object;
-  };
+  const send = async (
+    { queryable, post }: Person,
+    to: Mailbox,
+    object: Parameters<StoredPost["send"]>[0],
+    after?: Parameters<StoredPost["send"]>[2],
+  ) => post.send(object, new DataObject(await (await queryable.store.readHead()).readObject(to), mailboxSchema), after);
+  const say = async (person: Person, to: Mailbox, text: string) =>
+    send(person, to, encodeObject(line, { text, at: clock() }));
   const receiveWhatWaits = async ({ inbox, queue }: { inbox: StoredInbox; queue: Queue }) => {
     for (const ciphertext of queue.take()) await inbox.receive(ciphertext);
   };
@@ -141,9 +146,9 @@ async function chat(faults: Faults = {}) {
       reading: () => alice.host.reading(),
       show: async (reading?: Reading) => show(atAlice.mailbox, atBob.mailbox, reading ?? (await alice.host.reading())),
       recorded: (direction: Direction) => recorded(alice, direction),
-      resend: async (root: Link<unknown>) => {
-        const snapshot = await alice.queryable.store.readHead();
-        await send(alice, atBob.mailbox, await snapshot.readObject(root));
+      sendAgainAfter: async (dispatch: Awaited<ReturnType<typeof say>>) => {
+        const bundle = await dispatch.readLinkedObject(dispatch.data.bundle.link);
+        await send(alice, atBob.mailbox, bundle, dispatch);
       },
       queryable: alice.queryable,
       conversation: (reading: Reading) => conversation(reading, atAlice.mailbox, atBob.mailbox),
@@ -192,16 +197,16 @@ describe("a conversation", () => {
     ]);
   });
 
-  it("shows a line that was lost and sent again once, by when it was first to be sent and by when it came in", async () => {
+  it("shows a line that was lost and sent again once, by when it was said and by when it came in", async () => {
     const { alice, bob } = await chat({ isLost: (n) => n === 0 });
-    const lostLine = await alice.say("hi Bob");
+    const lostDispatch = await alice.say("hi Bob");
     await alice.say("lunch at noon?");
     await bob.receiveWhatWaits();
     expect(await bob.show()).toEqual([["inbound", "lunch at noon?"]]);
 
-    await alice.resend(lostLine.link);
+    await alice.sendAgainAfter(lostDispatch);
     await bob.receiveWhatWaits();
-    expect(await alice.recorded("outbound")).toHaveLength(3);
+    expect(await alice.recorded("outbound")).toHaveLength(2);
     expect(await alice.show()).toEqual([
       ["outbound", "hi Bob"],
       ["outbound", "lunch at noon?"],

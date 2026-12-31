@@ -3,10 +3,12 @@ import {
   DataObject,
   type DataOf,
   type Link,
+  MisfitObject,
   Model,
   type SchemaObject,
   type TaggedObject,
 } from "@estoc/object";
+import { DeserializeError } from "@hpke/core";
 import { equalBytes } from "@noble/curves/utils.js";
 import { MailboxPublicKey } from "./key.ts";
 import type { mailboxSchema } from "./schema.ts";
@@ -36,9 +38,9 @@ export interface Route {
 
 /**
  * must: a transport picks the kind by what a sender can do next: `later` when the same can be sent
- * again later, as when the network is down or the mailbox is full; `gone` when the mailbox takes
- * nothing more and another is needed; `refused` when the mailbox takes others but not this one, as
- * when it is too large.
+ * again later, as when the network is down or the mailbox is full; `gone` when the sender has no use
+ * of the mailbox and another is needed, as when it takes nothing more or names a place that no route
+ * reaches; `refused` when the mailbox takes others but not this one, as when it is too large.
  */
 export class UndeliveredMessage extends Error {
   override readonly name = "UndeliveredMessage";
@@ -78,19 +80,27 @@ export class Mailbox extends Model<typeof mailboxSchema> {
 }
 
 /**
- * why: a mailbox whose transport is not given is out of reach as much as one that its transport has
- * no route to, so it too is turned back as gone.
+ * why: a Mailbox is written elsewhere, and one that this sender has no use of is turned back as gone however
+ * that shows: its transport is not given, its transport object or its key does not read, or its transport has
+ * no route to it.
  */
 export async function readMailbox(object: DataObject<typeof mailboxSchema>, { transports }: Options): Promise<Mailbox> {
-  const decodedTransport = decodeTransport(await object.readLinkedObject(object.data.transport.link), transports);
-  if (decodedTransport.transport === undefined)
-    throw new UndeliveredMessage("gone", `no transport given takes ${decodedTransport.type}`);
-  return new Mailbox(
-    object,
-    await MailboxPublicKey.decode(object.data.key),
-    decodedTransport.object,
-    decodedTransport.transport,
-  );
+  const transportObject = await object.readLinkedObject(object.data.transport.link);
+  const transport = transports.find((each) => each.schema.link === transportObject.type);
+  if (transport === undefined) throw new UndeliveredMessage("gone", `no transport given takes ${transportObject.type}`);
+  const checkedTransport = transport.schema.checkObject(transportObject);
+  if (checkedTransport instanceof MisfitObject)
+    throw new UndeliveredMessage("gone", `${transportObject.link} is no transport object: ${checkedTransport.reason}`);
+  return new Mailbox(object, await decodePublicKey(object), checkedTransport, transport);
+}
+
+async function decodePublicKey(object: DataObject<typeof mailboxSchema>): Promise<MailboxPublicKey> {
+  try {
+    return await MailboxPublicKey.decode(object.data.key);
+  } catch (error) {
+    if (!(error instanceof DeserializeError)) throw error;
+    throw new UndeliveredMessage("gone", `${object.link} holds no key to seal a message to`, { cause: error });
+  }
 }
 
 type DecodedTransport =

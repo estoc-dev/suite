@@ -1,5 +1,6 @@
-export { deliver, dispatchDelivery } from "./deliver.ts";
+export { deliver } from "./deliver.ts";
 export { encodeDispatch } from "./dispatch.ts";
+export { dispatchDelivery } from "./dispatch-delivery.ts";
 export { heldMailboxKeys, readMailboxKey } from "./held-mailbox-keys.ts";
 export { MailboxKey, MailboxPublicKey } from "./key.ts";
 export { type Mailbox, type Options, type Route, readMailbox, type Transport, UndeliveredMessage } from "./mailbox.ts";

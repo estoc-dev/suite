@@ -232,7 +232,7 @@ describe("the view of a rendering", () => {
   it("says above its fields why the page could not read the object", async () => {
     const view = await viewOfObject(
       signatureSchema,
-      { signedIdentity: new LinkValue(photo.link), object: new LinkValue(photo.link), signature: new Uint8Array(64) },
+      { key: new LinkValue(photo.link), object: new LinkValue(photo.link), signature: new Uint8Array(64) },
       photo,
     );
     expect(textsOf(view, ".reading p")).toEqual([
@@ -243,22 +243,14 @@ describe("the view of a rendering", () => {
     expect(partsOf(view)).toEqual(["head", "reading", "fields"]);
   });
 
-  it("names who signed, the key that signed and the object of a signature, each as a link to follow", async () => {
-    const { identities, keys, signatures, signedIdentities } = loadIdentity([ed25519]);
-    const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
-    const agent = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2));
-    const identity = identities.encode(root.publicKey, { agents: [agent.publicKey], at: 1763078400000 });
-    const signedIdentity = await signedIdentities.sign(identity, root);
+  it("names the key that signed and the object of a signature, each as a link to follow", async () => {
+    const { signatures } = loadIdentity([ed25519]);
+    const signer = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
     const signed = encodeObject(noteSchema, { text: "signed", tags: [] });
-    const signature = await signatures.sign(signed, agent, signedIdentity);
+    const signature = await signatures.sign(signed, signer);
     const view = await viewOf((await Closure.readFrom(signature.object)).root);
     expect(textsOf(view, ":scope > .reading > .band")).toEqual(["Read by this page as a signature"]);
-    expect(textsOf(view, ".reading dt")).toEqual(["Identifier", "Key", "Object"]);
-    expect(hrefsOf(view, ".reading dd a")).toEqual(
-      [keys.encode(root.publicKey).link, keys.encode(agent.publicKey).link, signed.link].map((link) => `#${link}`),
-    );
-    expect(textsOf(view, ":scope > .reading > .note")).toEqual([
-      "Honored by the identity version it carries and those that version follows alone. The page looks at no others to verify it, a later one in the store among them.",
-    ]);
+    expect(textsOf(view, ".reading dt")).toEqual(["Key", "Object"]);
+    expect(hrefsOf(view, ".reading dd a")).toEqual([signature.key.link, signed.link].map((link) => `#${link}`));
   });
 });

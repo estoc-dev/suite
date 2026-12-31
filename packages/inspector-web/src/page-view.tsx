@@ -165,7 +165,6 @@ const composeInspectorPage = (
   followLink: PageActions["followLink"],
 ): InspectorPage => ({
   frameScript,
-  blobSourceName: "the same file",
   addressOf: (link) => fragmentOf({ bundleUrl: load.bundleUrl, link }),
   followLink: (link) => followLink(load, link),
 });

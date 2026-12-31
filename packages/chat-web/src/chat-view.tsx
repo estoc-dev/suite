@@ -351,7 +351,7 @@ function StartedChat({
 
   async function giveOwnCardTo(to: RecordedContactData["identifier"]) {
     const request = {
-      actor: await source.readBlob(writtenCard.signedIdentity.link),
+      actor: await source.readBlob(writtenCard.identifier.link),
       to: await source.readBlob(to.link),
       body: await source.readBlob(writtenCard.card.link),
     };
@@ -366,7 +366,7 @@ function StartedChat({
 
   async function write(to: LinkValue, text: string): Promise<void> {
     const request = {
-      actor: await source.readBlob(writtenCard.signedIdentity.link),
+      actor: await source.readBlob(writtenCard.identifier.link),
       to: await source.readBlob(to.link),
       text,
     };

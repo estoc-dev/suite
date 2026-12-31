@@ -20,8 +20,8 @@ async function aliceAndBob(correspondents = new Correspondents()) {
     correspondents,
     alice,
     bob,
-    a: alice.signedIdentity.identity.identifier,
-    b: bob.signedIdentity.identity.identifier,
+    a: alice.key.link,
+    b: bob.key.link,
   };
 }
 
@@ -62,7 +62,7 @@ describe("the given cards of a store", () => {
     expect(await givenCardsIn(alice.queryable)).toEqual([]);
   });
 
-  it("list no message whose body is a card that another identity signed", async () => {
+  it("list no message whose body is a card that another key signed", async () => {
     const { correspondents, alice, bob } = await aliceAndBob();
     const carol = await correspondents.join("Carol");
     await recordCardOf(carol, bob);
@@ -79,7 +79,7 @@ describe("the given cards of a store", () => {
     const write = (to: Correspondent) => writeMessageFrom(bob, to, bob.card);
     const [toAlice, toCarol] = [await write(alice), await write(carol)];
     await bob.host.perform(sendMessage.boundTo(bob.environment), encodeObject(sendMessage.requestSchema, toAlice));
-    const c = carol.signedIdentity.identity.identifier;
+    const c = carol.key.link;
     const rows = (await givenCardsIn(bob.queryable)).map(({ to, message, card, outboundBundle }) => [
       to,
       message,

@@ -2,9 +2,9 @@ import { Client, Runtime, receiveBundleFile } from "@estoc/app";
 import { fetchMailboxOffer, type MailboxTerms, openInbox } from "@estoc/carrier";
 import { portChannel } from "@estoc/channel";
 import { makeCard, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
-import { ed25519, signatureSchema, type signedIdentitySchema } from "@estoc/identity";
-import { createIdentity } from "@estoc/keyring";
-import { type BlobAt, DataObject, type Link } from "@estoc/object";
+import { ed25519, signatureSchema } from "@estoc/identity";
+import { generateKey } from "@estoc/keyring";
+import { type Blob, type BlobAt, DataObject, type Link } from "@estoc/object";
 import { FunctionTable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
@@ -14,8 +14,7 @@ import { startCarrier, terms } from "../../carrier/test/fixtures.ts";
 import { chatApp, chatMessagesList, contactsList, givenCardsList, writtenCardsList } from "../src/app.ts";
 import { writeTextMessage } from "../src/index.ts";
 
-// why: the terms that a carrier of the fixtures offers take no message as long as a signed text with the
-// identity version it carries.
+// why: the terms that a carrier of the fixtures offers take no message as long as a signed text.
 const offeredTerms: MailboxTerms = { ...terms, quotaBytes: 1 << 20, messageLimitBytes: 1 << 16 };
 
 function pageOfChat(): Client {
@@ -38,30 +37,28 @@ function pageOfChat(): Client {
   return new Client(channel);
 }
 
-type Actor = BlobAt<DataObject<typeof signedIdentitySchema>>;
 type Card = BlobAt<DataObject<typeof signatureSchema>>;
 
 async function makeCardAt(origin: string, page: Client, name: string): Promise<void> {
-  const created = (await page.perform(createIdentity, { scheme: ed25519.name })).result;
+  const generated = (await page.perform(generateKey, { scheme: ed25519.name })).result;
   const fetched = (await page.perform(fetchMailboxOffer, { origin })).result;
   const offer = await fetched.readLinkedBlob(fetched.data.mailboxOffer.link);
   const opened = (await page.perform(openInbox, { offer })).result;
   await page.perform(makeCard, {
-    actor: await created.readLinkedBlob(created.data.signedIdentity.link),
+    actor: await generated.readLinkedBlob(generated.data.key.link),
     name,
     mailbox: await opened.readLinkedBlob(opened.data.mailbox.link),
   });
 }
 
-async function writtenCardAt(page: Client): Promise<{ actor: Actor; identifier: Link<unknown>; card: Card }> {
+async function writtenCardAt(page: Client): Promise<{ identifier: Blob; card: Card }> {
   const { rows } = await (await page.snapshot()).pageOf(writtenCardsList, 0);
   const [writtenCard, ...others] = rows;
   assert.exists(writtenCard);
   expect(others).toEqual([]);
-  const { signedIdentity, identifier, card } = writtenCard.data;
+  const { identifier, card } = writtenCard.data;
   return {
-    actor: await writtenCard.readLinkedBlob(signedIdentity.link),
-    identifier: identifier.link,
+    identifier: await writtenCard.readLinkedBlob(identifier.link),
     card: await writtenCard.readLinkedBlob(card.link),
   };
 }
@@ -77,7 +74,7 @@ async function recordCardInFile(file: Uint8Array, page: Client) {
   return contact.data;
 }
 
-async function sayText(page: Client, actor: Actor, to: Link<unknown>, text: string): Promise<void> {
+async function sayText(page: Client, actor: Blob, to: Link<unknown>, text: string): Promise<void> {
   const { result } = await page.perform(writeTextMessage, { actor, to: await page.readBlob(to), text });
   await page.perform(sendMessage, { message: await result.readLinkedBlob(result.data.message.link) });
 }
@@ -110,7 +107,7 @@ describe("a client of the chat app", () => {
     ]);
     expect((await page.actions()).map(({ requestSchema }) => requestSchema.link)).toEqual(
       [
-        createIdentity,
+        generateKey,
         fetchMailboxOffer,
         openInbox,
         makeCard,
@@ -140,12 +137,12 @@ describe("two pages of the chat app that each opened a mailbox at one carrier an
       alicePage,
     );
     expect([aliceAtBob.name, bobAtAlice.name]).toEqual(["Alice", "Bob"]);
-    const [a, b] = [alice.identifier, bob.identifier];
+    const [a, b] = [alice.identifier.link, bob.identifier.link];
     expect([aliceAtBob.identifier.link, bobAtAlice.identifier.link]).toEqual([a, b]);
 
-    await sayText(alicePage, alice.actor, bobAtAlice.identifier.link, "hi Bob");
+    await sayText(alicePage, alice.identifier, bobAtAlice.identifier.link, "hi Bob");
     await expect.poll(() => chatMessagesAt(bobPage)).toEqual([[a, b, "hi Bob", false]]);
-    await sayText(bobPage, bob.actor, aliceAtBob.identifier.link, "hi Alice");
+    await sayText(bobPage, bob.identifier, aliceAtBob.identifier.link, "hi Alice");
     await expect
       .poll(() => chatMessagesAt(alicePage))
       .toEqual([
@@ -170,10 +167,10 @@ describe("two pages of the chat app that each opened a mailbox at one carrier, o
       await alicePage.bundleFileOf(await alicePage.readObject(alice.card.link)),
       bobPage,
     );
-    const [a, b] = [alice.identifier, bob.identifier];
+    const [a, b] = [alice.identifier.link, bob.identifier.link];
 
     const given = await bobPage.perform(writeMessage, {
-      actor: bob.actor,
+      actor: bob.identifier,
       to: await bobPage.readBlob(aliceAtBob.identifier.link),
       body: bob.card,
     });
@@ -185,9 +182,9 @@ describe("two pages of the chat app that each opened a mailbox at one carrier, o
     await expect.poll(() => givenCardsAt(alicePage)).toEqual([[b, a, bob.card.link, "Bob", false]]);
     expect((await (await alicePage.snapshot()).pageOf(contactsList, 0)).rows).toEqual([]);
 
-    await sayText(alicePage, alice.actor, b, "hi Bob");
+    await sayText(alicePage, alice.identifier, b, "hi Bob");
     await expect.poll(() => chatMessagesAt(bobPage)).toEqual([[a, b, "hi Bob", false]]);
-    await sayText(bobPage, bob.actor, aliceAtBob.identifier.link, "hi Alice");
+    await sayText(bobPage, bob.identifier, aliceAtBob.identifier.link, "hi Alice");
     await expect
       .poll(() => chatMessagesAt(alicePage))
       .toEqual([

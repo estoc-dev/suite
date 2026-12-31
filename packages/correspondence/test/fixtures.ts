@@ -11,7 +11,6 @@ import { ActionHost } from "@estoc/task";
 import { receiveObject } from "../../task/test/hosts.ts";
 import { cardSchema, contactSchema, contacts, givenCards, messages, writtenCards } from "../src/index.ts";
 
-export { publish } from "../../identity/test/fixtures.ts";
 export const { signatures } = identityKit;
 
 export const secretKey = (fill: number) => identityKit.secretKeys.encode(ed25519, new Uint8Array(32).fill(fill));
@@ -78,17 +77,12 @@ export async function contactsIn(queryable: Queryable, rows: typeof contacts = c
   return listed;
 }
 
-export interface ListedWrittenCard extends ListedContact {
-  readonly signedIdentity: Link<unknown>;
-}
-
 export async function writtenCardsIn(queryable: Queryable, rows: typeof writtenCards = writtenCards) {
-  const listed: ListedWrittenCard[] = [];
+  const listed: ListedContact[] = [];
   for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
     rows.orderedBy(ascending("identifier"), ascending("name"), ascending("mailbox"), ascending("card")),
   ))
     listed.push({
-      signedIdentity: data.signedIdentity.link,
       identifier: data.identifier.link,
       card: data.card.link,
       name: data.name,

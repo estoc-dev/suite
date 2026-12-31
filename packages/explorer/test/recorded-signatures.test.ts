@@ -19,9 +19,9 @@ import { dataIn, memoryQueryable } from "./fixtures.ts";
 
 const noteSchema = schema("Note", { text: string() });
 const note = encodeObject(noteSchema, { text: "signed" });
-const signer = encodeObject(noteSchema, { text: "signer" });
+const key = encodeObject(noteSchema, { text: "key" });
 const signature = encodeObject(signatureSchema, {
-  signedIdentity: signer,
+  key,
   object: note,
   signature: new Uint8Array(64),
 });

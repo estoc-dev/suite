@@ -13,72 +13,54 @@ import {
   type CurveScheme,
   ed25519,
   eip191,
-  type Identity,
   identityKit,
+  type Key,
   type Signature,
   type Signer,
   SoftwareSigner,
   solanaOffchain,
 } from "../src/index.ts";
-import { publish } from "./fixtures.ts";
 
-const { keys, identities, signatures } = identityKit;
+const { keys, signatures } = identityKit;
 
 const signer = (scheme: CurveScheme, fill: number) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
-const sign = async (object: Blob, by: Signer) => signatures.sign(object, by, await publish(by, { at: 0 }));
+const sign = (object: Blob, by: Signer) => signatures.sign(object, by);
 
 interface ReceivedSignatures {
   readonly objects: ReadonlyMap<Link<unknown>, TaggedObject>;
   readonly signatures: readonly TaggedObject[];
 }
 
-async function signersOf(link: Link<unknown>, receivedSignatures: ReceivedSignatures): Promise<Identity[]> {
+async function signersOf(link: Link<unknown>, receivedSignatures: ReceivedSignatures): Promise<Key[]> {
   return (await Promise.all(receivedSignatures.signatures.map((signature) => signatures.read(signature))))
     .filter((signature) => signature.signedObject === link)
-    .map((signature) => signature.signedIdentity.identity);
+    .map(({ key }) => key);
 }
 
 const login = schema("Login", { audience: string(), nonce: string() });
 
 // why: the server knows its audience and the nonce it handed out, so it builds the object itself.
-async function loggedInIdentity(
-  audience: string,
-  nonce: string,
-  signature: TaggedObject,
-): Promise<Identity | undefined> {
+async function loggedInKey(audience: string, nonce: string, signature: TaggedObject): Promise<Key | undefined> {
   const expected = encodeObject(login, { audience, nonce });
   const read = await signatures.read(signature);
-  return read.signedObject === expected.link ? read.signedIdentity.identity : undefined;
+  return read.signedObject === expected.link ? read.key : undefined;
 }
 
 describe("a login", () => {
   const user = signer(eip191, 1);
   const loginSignature = sign(encodeObject(login, { audience: "https://app.estoc.dev", nonce: "6f1c0a9e" }), user);
   const logIn = async (audience: string, nonce: string) => {
-    return loggedInIdentity(audience, nonce, (await loginSignature).object);
+    return loggedInKey(audience, nonce, (await loginSignature).object);
   };
 
   it("logs in whoever signed it, though the object names no one", async () => {
-    expect(await logIn("https://app.estoc.dev", "6f1c0a9e")).toEqual(identities.encode(user.publicKey, { at: 0 }));
+    expect(await logIn("https://app.estoc.dev", "6f1c0a9e")).toEqual(keys.encode(user.publicKey));
   });
 
   it("for another nonce or audience logs no one in", async () => {
     expect(await logIn("https://app.estoc.dev", "0b5e7d21")).toBeUndefined();
     expect(await logIn("https://other.example", "6f1c0a9e")).toBeUndefined();
-  });
-
-  it("signed by a browser key that a later identity version of the user lists logs the user in", async () => {
-    const browser = signer(ed25519, 5);
-    const prior = (await loginSignature).signedIdentity;
-    const { object } = await signatures.sign(
-      encodeObject(login, { audience: "https://app.estoc.dev", nonce: "6f1c0a9e" }),
-      browser,
-      await publish(user, { prior, agents: [browser.publicKey], at: 1 }),
-    );
-    const identity = await loggedInIdentity("https://app.estoc.dev", "6f1c0a9e", object);
-    expect(identity?.link).not.toBe(identities.encode(user.publicKey, { at: 0 }).link);
-    expect(identity?.identifier).toBe((await logIn("https://app.estoc.dev", "6f1c0a9e"))?.identifier);
   });
 });
 
@@ -100,7 +82,7 @@ async function saleInForce(
   if (object === undefined) return undefined;
   const terms = new DataObject(object, sale).data;
   const signers = await signersOf(link, receivedSignatures);
-  const hasSigned = (party: LinkValue) => signers.some((identity) => identity.identifier === party.link);
+  const hasSigned = (party: LinkValue) => signers.some((key) => key.link === party.link);
   return hasSigned(terms.buyer) && hasSigned(terms.seller) ? terms : undefined;
 }
 
@@ -109,8 +91,7 @@ async function isDeliveryConfirmed(link: Link<unknown>, receivedSignatures: Rece
   if (object === undefined) return false;
   const terms = await saleInForce(new DataObject(object, delivery).data.sale.link, receivedSignatures);
   return (
-    terms !== undefined &&
-    (await signersOf(link, receivedSignatures)).some((identity) => identity.identifier === terms.buyer.link)
+    terms !== undefined && (await signersOf(link, receivedSignatures)).some((key) => key.link === terms.buyer.link)
   );
 }
 
@@ -140,9 +121,7 @@ describe("a sale", () => {
   it("takes a signature from someone it does not name, without counting it as a party's", async () => {
     const witnessed = await sign(terms, witness);
     const receivedSignatures = receive([...(await signedBy([terms, buyer])), witnessed]);
-    expect(await signersOf(terms.link, receivedSignatures)).toContainEqual(
-      identities.encode(witness.publicKey, { at: 0 }),
-    );
+    expect(await signersOf(terms.link, receivedSignatures)).toContainEqual(keys.encode(witness.publicKey));
     expect(await saleInForce(terms.link, receivedSignatures)).toBeUndefined();
   });
 });

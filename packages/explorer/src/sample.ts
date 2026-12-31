@@ -1,5 +1,5 @@
 import { encodeMarkdownBody, postSchema } from "@estoc/blog";
-import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
+import { ed25519, identityKit } from "@estoc/identity";
 import { type DataObject, decodeBlob, encodeObject } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
@@ -52,16 +52,12 @@ async function writeSample(store: Store): Promise<void> {
   const photoDay = firstDay + 121 * DAY;
   await store.commit({ roots: writtenObjectsOf([photo], photoDay), at: photoDay });
 
-  const { identities, secretKeys, signatures, signedIdentities } = identityKit;
-  const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
+  const { secretKeys, signatures } = identityKit;
   // why: recorded as the Generate Key action records a key, from a secret fixed here since the action
   // draws another each run.
-  const agentKey = secretKeys.encode(ed25519, new Uint8Array(32).fill(2));
+  const secretKey = secretKeys.encode(ed25519, new Uint8Array(32).fill(1));
   const signatureDay = firstDay + 122 * DAY;
-  await store.commit({ roots: [agentKey.object], at: signatureDay });
-  const agent = agentKey.signer;
-  const identity = identities.encode(root.publicKey, { agents: [agent.publicKey], at: firstDay });
-  const signedIdentity = await signedIdentities.sign(identity, root);
-  const signature = await signatures.sign(longPost, agent, signedIdentity);
+  await store.commit({ roots: [secretKey.object], at: signatureDay });
+  const signature = await signatures.sign(longPost, secretKey.signer);
   await store.commit({ roots: writtenObjectsOf([signature.object], signatureDay), at: signatureDay });
 }

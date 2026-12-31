@@ -1,4 +1,4 @@
-import type { SignedIdentity } from "@estoc/identity";
+import type { Key } from "@estoc/identity";
 import { outboundSchema, send, UndeliveredMessage } from "@estoc/mailbox";
 import { type Blob, DataObject, encodeObject, LinkValue, type TaggedObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
@@ -13,63 +13,51 @@ import {
   writeNote,
 } from "./correspondents.ts";
 import {
+  cardOf,
   contactsIn,
+  mailboxNamed,
   messagesIn,
   messagesWithOutboundIn,
   newQueryable,
-  publish,
   queryableHolding,
   receive,
   secretKey,
   signatures,
 } from "./fixtures.ts";
 
-const [aliceKey, laptop, bobKey] = [secretKey(1), secretKey(2), secretKey(3)];
-const alice = await publish(aliceKey.signer, { agents: [laptop.signer.publicKey], at: 0 });
-const bob = await publish(bobKey.signer, { at: 0 });
-const [aliceIdentifier, bobIdentifier] = [alice.identity.identifier, bob.identity.identifier];
+const [alice, bob] = [secretKey(1), secretKey(2)];
 
 const noteSchema = schema("Note", { text: string() });
 
 const noteOf = (text: string) => encodeObject(noteSchema, { text });
 
-const messageOf = (to: SignedIdentity, body: TaggedObject, at: number) =>
-  encodeObject(messageSchema, { to: to.identity.root.object, body, at });
+const messageOf = (to: Key, body: TaggedObject, at: number) => encodeObject(messageSchema, { to: to.object, body, at });
 
-const signedBy = (object: TaggedObject, by = aliceKey, signedIdentity = alice) =>
-  signatures.sign(object, by.signer, signedIdentity);
+const signedBy = (object: TaggedObject, by = alice) => signatures.sign(object, by.signer);
 
 const hello = noteOf("hello");
-const toBob = messageOf(bob, hello, 7);
+const toBob = messageOf(bob.key, hello, 7);
 
 describe("the messages of a store", () => {
   it("list who signed, the Signature, and the to, body and at of a Message that came in a bundle, of a signer that is no contact", async () => {
     const [queryable, signed] = [newQueryable(), await signedBy(toBob)];
     await receive(signed, queryable);
     expect(await messagesIn(queryable)).toEqual([
-      { from: aliceIdentifier, message: signed.link, to: bobIdentifier, body: hello.link, at: 7 },
+      { from: alice.key.link, message: signed.link, to: bob.key.link, body: hello.link, at: 7 },
     ]);
     expect(await contactsIn(queryable)).toEqual([]);
-  });
-
-  it("list a row of each Signature where two keys of one identity signed the same Message", async () => {
-    const [byRoot, byLaptop] = [await signedBy(toBob), await signedBy(toBob, laptop)];
-    const queryable = await queryableHolding(byRoot, byLaptop);
-    expect((await messagesIn(queryable)).map(({ message }) => message).sort()).toEqual(
-      [byRoot.link, byLaptop.link].sort(),
-    );
   });
 
   it("give the messages to an identifier and those from one, asked by each", async () => {
     const [fromAlice, fromBob] = [
       await signedBy(toBob),
-      await signedBy(messageOf(alice, noteOf("hello to you"), 9), bobKey, bob),
+      await signedBy(messageOf(alice.key, noteOf("hello to you"), 9), bob),
     ];
     const queryable = await queryableHolding(fromAlice, fromBob);
     const linksIn = async (rows: typeof messages) => (await messagesIn(queryable, rows)).map(({ message }) => message);
     expect(await linksIn(messages)).toEqual([fromAlice.link, fromBob.link]);
-    expect(await linksIn(messages.rowsWhere("to", aliceIdentifier))).toEqual([fromBob.link]);
-    expect(await linksIn(messages.rowsWhere("from", aliceIdentifier))).toEqual([fromAlice.link]);
+    expect(await linksIn(messages.rowsWhere("to", alice.key.link))).toEqual([fromBob.link]);
+    expect(await linksIn(messages.rowsWhere("from", alice.key.link))).toEqual([fromAlice.link]);
   });
 
   it("list no Message that no Signature the store holds signs", async () => {
@@ -81,33 +69,34 @@ describe("the messages of a store", () => {
   });
 
   it("list no Signature over a Message that does not verify, beside one that does", async () => {
-    const [overHello, signed] = [await signatures.sign(hello, aliceKey.signer, alice), await signedBy(toBob, laptop)];
+    const [overHello, signed] = [await signedBy(hello), await signedBy(toBob)];
     const retargeted = encodeObject(signatures.schema, {
-      signedIdentity: alice.object,
+      key: alice.key.object,
       object: toBob,
       signature: overHello.signature,
     });
     const queryable = await queryableHolding(retargeted, signed);
     expect((await messagesIn(queryable)).map(({ message }) => message)).toEqual([signed.link]);
   });
+});
 
-  describe("of an identity that takes out the key that signed a message", () => {
-    const withoutLaptop = publish(aliceKey.signer, { prior: alice, at: 500 });
+describe("a message at two stores, of which one took in the card of its signer first and the other took in no card", () => {
+  it("is listed at each as from the one key, before and after the signer gives another card", async () => {
+    const [bobQueryable, carolQueryable] = [newQueryable(), newQueryable()];
+    const message = await signedBy(toBob);
+    await receive(await signedBy(cardOf("Alice", mailboxNamed("home"))), carolQueryable, 1_000);
+    await receive(message, carolQueryable, 2_000);
+    await receive(message, bobQueryable, 1_000);
 
-    it("list the message that came before that identity version", async () => {
-      const [queryable, signed] = [newQueryable(), await signedBy(toBob, laptop)];
-      await receive(signed, queryable, 1_000);
-      await receive(await withoutLaptop, queryable, 2_000);
-      expect((await messagesIn(queryable)).map(({ message }) => message)).toEqual([signed.link]);
-    });
+    const listed = [{ from: alice.key.link, message: message.link, to: bob.key.link, body: hello.link, at: 7 }];
+    expect(await messagesIn(bobQueryable)).toEqual(listed);
+    expect(await messagesIn(carolQueryable)).toEqual(listed);
 
-    it("list no message that came after that identity version, and list the one another key signed", async () => {
-      const [queryable, byLaptop, byRoot] = [newQueryable(), await signedBy(toBob, laptop), await signedBy(toBob)];
-      await receive(await withoutLaptop, queryable, 1_000);
-      await receive(byLaptop, queryable, 2_000);
-      await receive(byRoot, queryable, 2_000);
-      expect((await messagesIn(queryable)).map(({ message }) => message)).toEqual([byRoot.link]);
-    });
+    const laterCard = await signedBy(cardOf("Alice at work", mailboxNamed("work"), 1));
+    for (const queryable of [bobQueryable, carolQueryable]) {
+      await receive(laterCard, queryable, 3_000);
+      expect(await messagesIn(queryable)).toEqual(listed);
+    }
   });
 });
 

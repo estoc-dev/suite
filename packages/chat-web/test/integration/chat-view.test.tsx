@@ -124,9 +124,8 @@ async function showStarted(page: Page, carrierOrigin: string, name: string): Pro
 async function writtenCardAt({ client }: Page) {
   const [writtenCard] = (await (await client.snapshot()).pageOf(writtenCardsList, 0)).rows;
   assert.exists(writtenCard);
-  const { signedIdentity, identifier, card, mailbox } = writtenCard.data;
+  const { identifier, card, mailbox } = writtenCard.data;
   return {
-    signedIdentity: await writtenCard.readLinkedBlob(signedIdentity.link),
     identifier: await writtenCard.readLinkedBlob(identifier.link),
     card: await writtenCard.readLinkedBlob(card.link),
     mailbox: await writtenCard.readLinkedBlob(mailbox.link),
@@ -144,8 +143,8 @@ async function recordCardOf(other: Page, { client }: Page) {
 }
 
 async function writeOwnCard(page: Page, to: Page) {
-  const { signedIdentity, card } = await writtenCardAt(page);
-  const request = { actor: signedIdentity, to: (await writtenCardAt(to)).identifier, body: card };
+  const { identifier, card } = await writtenCardAt(page);
+  const request = { actor: identifier, to: (await writtenCardAt(to)).identifier, body: card };
   const written = (await page.client.perform(writeMessage, request)).result;
   return written.readLinkedBlob(written.data.message.link);
 }
@@ -156,7 +155,7 @@ async function addContact(other: Page, page: Page): Promise<void> {
 }
 
 async function giveLaterCard(page: Page, to: Page, name: string): Promise<void> {
-  const [{ signedIdentity, mailbox, identifier }, recipient] = [await writtenCardAt(page), await writtenCardAt(to)];
+  const [{ mailbox, identifier }, recipient] = [await writtenCardAt(page), await writtenCardAt(to)];
   await expect
     .poll(async () =>
       (await (await page.client.snapshot()).pageOf(givenCardsList, 0)).rows.some(
@@ -164,9 +163,9 @@ async function giveLaterCard(page: Page, to: Page, name: string): Promise<void> 
       ),
     )
     .toBe(true);
-  const made = (await page.client.perform(makeCard, { actor: signedIdentity, name, mailbox })).result;
+  const made = (await page.client.perform(makeCard, { actor: identifier, name, mailbox })).result;
   const request = {
-    actor: signedIdentity,
+    actor: identifier,
     to: recipient.identifier,
     body: await made.readLinkedBlob(made.data.card.link),
   };
@@ -178,9 +177,9 @@ const givenCardNamesIn = async ({ client }: Page) =>
   (await (await client.snapshot()).pageOf(givenCardsList, 0)).rows.map(({ data }) => data.name).sort();
 
 async function sayText(page: Page, to: Page, text: string): Promise<void> {
-  const { signedIdentity } = await writtenCardAt(page);
+  const { identifier } = await writtenCardAt(page);
   await recordCardOf(to, page);
-  const request = { actor: signedIdentity, to: (await writtenCardAt(to)).identifier, text };
+  const request = { actor: identifier, to: (await writtenCardAt(to)).identifier, text };
   const written = (await page.client.perform(writeTextMessage, request)).result;
   await page.client.perform(sendMessage, { message: await written.readLinkedBlob(written.data.message.link) });
 }
@@ -542,7 +541,7 @@ describe("the page of a chat with a contact", () => {
     await makeCardAtCarrier(alice.client, origin, "Alice");
     await addContact(bob, alice);
     const request = {
-      actor: (await writtenCardAt(alice)).signedIdentity,
+      actor: (await writtenCardAt(alice)).identifier,
       to: (await writtenCardAt(bob)).identifier,
     };
     await alice.client.perform(writeTextMessage, { ...request, text: "hi Bob" });
@@ -565,7 +564,7 @@ describe("the page of a chat with a contact", () => {
     await makeCardAtCarrier(alice.client, origin, "Alice");
     await addContact(bob, alice);
     const request = {
-      actor: (await writtenCardAt(alice)).signedIdentity,
+      actor: (await writtenCardAt(alice)).identifier,
       to: (await writtenCardAt(bob)).identifier,
     };
     await alice.client.perform(writeTextMessage, { ...request, text: "hi Bob" });

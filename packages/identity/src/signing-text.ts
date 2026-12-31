@@ -9,19 +9,7 @@ import type { Link } from "@estoc/object";
 export class SigningText {
   readonly text: string;
 
-  private constructor(text: string) {
-    this.text = text;
-  }
-
-  static fromIdentity(identity: Link<unknown>): SigningText {
-    return new SigningText(`Estoc Object (${identity})`);
-  }
-
-  /**
-   * why: a root lists an agent without the agent's leave, so without `by` a signature the agent made
-   * for one identity would verify for another that lists it.
-   */
-  static fromObject(object: Link<unknown>, signedIdentity: Link<unknown>): SigningText {
-    return new SigningText(`Estoc Object (${object}) by (${signedIdentity})`);
+  constructor(object: Link<unknown>) {
+    this.text = `Estoc Object (${object})`;
   }
 }

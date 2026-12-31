@@ -1,5 +1,4 @@
 import { messageSchema, sendMessage } from "@estoc/correspondence";
-import { signedIdentitySchema } from "@estoc/identity";
 import { DataObject } from "@estoc/object";
 import { writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
@@ -23,7 +22,7 @@ describe("Write Text Message", () => {
     const signature = await signatures.read(
       await (await alice.queryable.store.readHead()).readObject(result.data.message.link),
     );
-    expect(signature.signedIdentity.link).toBe(alice.signedIdentity.link);
+    expect(signature.key.link).toBe(identifierOf(alice));
     const message = new DataObject(
       await (await alice.queryable.store.readHead()).readObject(signature.signedObject),
       messageSchema,
@@ -67,10 +66,6 @@ describe("Write Text Message", () => {
     expect(
       new DataObject(await (await bob.queryable.store.readHead()).readObject(body.link), textSchema).data.text,
     ).toBe("hi Bob");
-  });
-
-  it("says that its actor takes a Signed Identity, and says no schema for whom it is to", () => {
-    expect(writeTextMessage.targetSchemas).toEqual({ actor: signedIdentitySchema });
   });
 
   it("fails for one whose card the store holds, and neither recorded nor took in a message, and writes nothing", async () => {

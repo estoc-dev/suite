@@ -17,13 +17,13 @@ import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase, nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
 import { ActionHost } from "@estoc/task";
-import { assert, describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { holdUnderRoot } from "../../store/test/hold-under-root.ts";
 import { generateKey, signerFor } from "../src/index.ts";
 
 const schemes = [ed25519, eip191, solanaOffchain];
 const { keys, secretKeys } = identityKit;
-const text = SigningText.fromIdentity(linkOf(new Uint8Array(32).fill(7)));
+const text = new SigningText(linkOf(new Uint8Array(32).fill(7)));
 
 const newQueryable = () => new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
 
@@ -46,16 +46,15 @@ describe("the signer for a key", () => {
     const storedKeys = keysOver();
     const key = await storedKeys.generate(scheme);
     const signer = await storedKeys.signerFor(key.link);
-    assert.exists(signer);
     expect(isSameKey(signer.publicKey, key)).toBe(true);
     expect(verify(key, text, await signer.sign(text))).toBe(true);
   });
 
-  it("is undefined where the store records the Secret Key of another key and not of it", async () => {
+  it("is refused where the store records the Secret Key of another key and not of it", async () => {
     const storedKeys = keysOver();
     await storedKeys.generate(ed25519);
     const other = keys.encode(SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1)).publicKey);
-    expect(await storedKeys.signerFor(other.link)).toBeUndefined();
+    await expect(storedKeys.signerFor(other.link)).rejects.toThrow(`the store records no Secret Key of ${other.link}`);
   });
 
   it("is given for each key that the store records the Secret Key of, by a store opened again on its file", async () => {
@@ -71,15 +70,16 @@ describe("the signer for a key", () => {
     const keysOpenedAgain = keysOver(new TableQueryable(new Store(again), nodeMemoryDatabase()));
     for (const key of generatedKeys) {
       const signer = await keysOpenedAgain.signerFor(key.link);
-      assert.exists(signer);
       expect(verify(key, text, await signer.sign(text))).toBe(true);
     }
   });
 
-  it("is undefined where the Secret Key only came to the store, with its Secret", async () => {
+  it("is refused where the Secret Key only came to the store, with its Secret", async () => {
     const queryable = newQueryable();
     const { object, key } = secretKeys.encode(ed25519, new Uint8Array(32).fill(1));
     await holdUnderRoot(queryable.store, object);
-    expect(await keysOver(queryable).signerFor(key.link)).toBeUndefined();
+    await expect(keysOver(queryable).signerFor(key.link)).rejects.toThrow(
+      `the store records no Secret Key of ${key.link}`,
+    );
   });
 });

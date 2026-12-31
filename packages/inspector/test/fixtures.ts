@@ -7,6 +7,5 @@ export function objectWithBlobs(object: DecodedObject, ...blobs: readonly Blob[]
 
 export const inspectorPage: InspectorPage = {
   frameScript: "",
-  blobSourceName: "the store",
   addressOf: (link) => `#${link}`,
 };

@@ -1,10 +1,3 @@
-export {
-  type Identities,
-  type Identity,
-  type IdentityContent,
-  type IdentityData,
-  identitySchema,
-} from "./identity.ts";
 export { type Curve, type CurveScheme, curveScheme, ed25519Curve, secp256k1Curve } from "./key/curves.ts";
 export { ed25519 } from "./key/ed25519.ts";
 export { eip191 } from "./key/eip191.ts";
@@ -19,12 +12,6 @@ export {
   type Signatures,
   signatureSchema,
 } from "./signature.ts";
-export {
-  type SignedIdentities,
-  type SignedIdentity,
-  type SignedIdentityData,
-  signedIdentitySchema,
-} from "./signed-identity.ts";
 export { type Signer, SoftwareSigner } from "./signer.ts";
 export { SigningText } from "./signing-text.ts";
 export { type WalletKey, type WalletKeys, walletKeySchema } from "./wallet-key.ts";

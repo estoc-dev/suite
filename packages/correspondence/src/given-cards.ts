@@ -3,8 +3,8 @@ import type { mailboxSchema } from "@estoc/mailbox";
 import type { DataObject, DataOf } from "@estoc/object";
 import type { RowQuery } from "@estoc/query";
 import { link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
-import { honoredCardsAmong } from "./honored-cards.ts";
 import { messages } from "./messages.ts";
+import { signedCardsAmong } from "./signed-cards.ts";
 
 const givenCardSchema = schema("Given Card", {
   from: link(),
@@ -19,7 +19,7 @@ const givenCardSchema = schema("Given Card", {
 
 export type GivenCardData = DataOf<typeof givenCardSchema>;
 
-const honoredCards = honoredCardsAmong(messages.blobsLinkedAt("body"));
+const signedCards = signedCardsAmong(messages.blobsLinkedAt("body"));
 
 /**
  * - why: joined where the signer of the message is the identity of the card as well as where the body
@@ -33,7 +33,7 @@ const honoredCards = honoredCardsAmong(messages.blobsLinkedAt("body"));
  *   of `@estoc/people`.
  */
 export const givenCards: RowQuery<typeof givenCardSchema> = messages
-  .rowsJoinedWhere(honoredCards, (sides) => [sides.same("body", "signature"), sides.same("from", "identifier")])
+  .rowsJoinedWhere(signedCards, (sides) => [sides.same("body", "signature"), sides.same("from", "identifier")])
   .rowsTaking(givenCardSchema, (taking) => [
     taking.fieldAt("from", "left", "from"),
     taking.fieldAt("to", "left", "to"),

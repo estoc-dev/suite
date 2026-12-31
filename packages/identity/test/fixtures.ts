@@ -1,19 +1,7 @@
 import { type Blob, Closure, type DecodedObject, emptyScope, TaggedObject } from "@estoc/object";
-import {
-  type CurveScheme,
-  ed25519,
-  eip191,
-  type IdentityContent,
-  identityKit,
-  type Signer,
-  solanaOffchain,
-} from "../src/index.ts";
-
-const { identities, signedIdentities } = identityKit;
+import { type CurveScheme, ed25519, eip191, solanaOffchain } from "../src/index.ts";
 
 export const schemes: readonly CurveScheme[] = [ed25519, eip191, solanaOffchain];
-export const publish = (root: Signer, content: IdentityContent) =>
-  signedIdentities.sign(identities.encode(root.publicKey, content), root);
 export const objectReading = async (blob: DecodedObject, ...blobs: Blob[]) =>
   new TaggedObject(blob, await emptyScope.readExtended(blobs));
 export const sortedLinksOf = (blobs: Iterable<Blob>) => Array.from(blobs, (blob) => blob.link).sort();

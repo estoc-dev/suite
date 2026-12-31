@@ -1,4 +1,3 @@
-import { signedIdentitySchema } from "@estoc/identity";
 import { DataObject, decodeBlob, encodeObject, objectFitting } from "@estoc/object";
 import { writtenObjectSchema, writtenObjectsOf } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
@@ -32,12 +31,12 @@ describe("Write Message", () => {
     const signature = await signatures.read(
       await (await alice.queryable.store.readHead()).readObject(result.data.message.link),
     );
-    expect(signature.signedIdentity.link).toBe(alice.signedIdentity.link);
+    expect(signature.key.link).toBe(alice.key.link);
     const message = new DataObject(
       await (await alice.queryable.store.readHead()).readObject(signature.signedObject),
       messageSchema,
     );
-    expect(message.data.to.link).toBe(bob.signedIdentity.identity.identifier);
+    expect(message.data.to.link).toBe(bob.key.link);
     expect(message.data.body.link).toBe(body.link);
   });
 
@@ -69,9 +68,9 @@ describe("Write Message", () => {
     const { result } = await writeFrom(alice, writeRequestOf(alice, bob, body));
     expect(await messagesIn(alice.queryable)).toEqual([
       {
-        from: alice.signedIdentity.identity.identifier,
+        from: alice.key.link,
         message: result.data.message.link,
-        to: bob.signedIdentity.identity.identifier,
+        to: bob.key.link,
         body: body.link,
         at: expect.any(Number),
       },
@@ -101,10 +100,6 @@ describe("Write Message", () => {
     expect((await messagesIn(alice.queryable)).map(({ message }) => message)).toEqual([first.result.data.message.link]);
   });
 
-  it("says that its actor takes a Signed Identity, and says no schema for whom it is to nor for its body", () => {
-    expect(writeMessage.targetSchemas).toEqual({ actor: signedIdentitySchema });
-  });
-
   it("fails for one whose card the store holds, and neither recorded nor took in a message, and writes nothing", async () => {
     const correspondents = new Correspondents();
     const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
@@ -112,7 +107,7 @@ describe("Write Message", () => {
     const body = await writeNote(alice, "hi Bob");
     const headName = await readHeadName(alice.queryable);
     const writing = writeFrom(alice, writeRequestOf(alice, bob, body));
-    await expect(writing).rejects.toThrow(bob.signedIdentity.identity.identifier);
+    await expect(writing).rejects.toThrow(bob.key.link);
     expect(await readHeadName(alice.queryable)).toBe(headName);
   });
 
@@ -124,15 +119,14 @@ describe("Write Message", () => {
     expect(await alice.queryable.store.get(elsewhere.link)).toMatchObject({ bytes: elsewhere.bytes });
   });
 
-  it("fails for an actor of whose keys the store records no Secret Key, and writes nothing", async () => {
+  it("fails for an actor that the store records no Secret Key of, and writes nothing", async () => {
     const { alice, bob, body } = await aliceWithContactBob();
-    await alice.queryable.store.commit({ roots: [bob.signedIdentity.object], at: 0 });
     const headName = await readHeadName(alice.queryable);
     const request = encodeObject(writeMessage.requestSchema, {
       ...writeRequestDataOf(alice, bob, body),
-      actor: bob.signedIdentity.object,
+      actor: bob.key.object,
     });
-    await expect(writeFrom(alice, request)).rejects.toThrow(bob.signedIdentity.link);
+    await expect(writeFrom(alice, request)).rejects.toThrow(`no Secret Key of ${bob.key.link}`);
     expect(await readHeadName(alice.queryable)).toBe(headName);
   });
 });

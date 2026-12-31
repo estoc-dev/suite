@@ -1,6 +1,5 @@
 import { identityKit, type Signature } from "@estoc/identity";
 import { EmbeddingView } from "./embedding-view.tsx";
-import { useInspectorPage } from "./inspector-page.ts";
 import { LinkView } from "./link-view.tsx";
 import type { Embedding, Renderer } from "./renderer.ts";
 
@@ -11,15 +10,10 @@ interface SignatureReading {
   readonly object: Embedding;
 }
 
-function SignatureView({ signature: { signedIdentity, key }, object }: SignatureReading) {
-  const { blobSourceName } = useInspectorPage();
+function SignatureView({ signature: { key }, object }: SignatureReading) {
   return (
     <>
       <dl className="head">
-        <dt>Identifier</dt>
-        <dd>
-          <LinkView link={signedIdentity.identity.identifier} />
-        </dd>
         <dt>Key</dt>
         <dd>
           <LinkView link={key.link} />
@@ -29,10 +23,6 @@ function SignatureView({ signature: { signedIdentity, key }, object }: Signature
           <LinkView link={object.link} />
         </dd>
       </dl>
-      <p className="note">
-        Honored by the identity version it carries and those that version follows alone. The page looks at no others to
-        verify it, a later one in {blobSourceName} among them.
-      </p>
       <EmbeddingView embedding={object} />
     </>
   );

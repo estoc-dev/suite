@@ -11,7 +11,6 @@ export interface InspectorPage {
    * `inspectorFrameScript` among its plugins.
    */
   readonly frameScript: string;
-  readonly blobSourceName: string;
   addressOf(link: Link<unknown>): string;
   /**
    * why: an address does not tell in which reading of a file a link was drawn, where two files are read from one

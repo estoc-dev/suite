@@ -8,12 +8,11 @@ import { fileURLToPath } from "node:url";
 import { Client, type OrderingFieldData } from "@estoc/app";
 import { postSchema } from "@estoc/blog";
 import { fetchMailboxOffer, openInbox } from "@estoc/carrier";
-import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
-import { createIdentity, generateKey, heldKeys } from "@estoc/keyring";
+import { ed25519, identityKit } from "@estoc/identity";
+import { generateKey, heldKeys } from "@estoc/keyring";
 import { MailboxKey, mailboxSchema, outboundSchema, Post, send } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { Closure, DataObject, encodeObject, type Link, LinkValue, objectFitting } from "@estoc/object";
-import { identityVersions } from "@estoc/people";
 import { arrivalSchema, ascending, FunctionTable, heldBlobSchema, heldBlobs, QueryableSnapshot } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
@@ -84,22 +83,19 @@ async function makePaths() {
 }
 
 async function writeSignedNote(database: string) {
-  const { identities, secretKeys, signatures, signedIdentities } = identityKit;
-  const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
-  const agentKey = secretKeys.encode(ed25519, new Uint8Array(32).fill(2));
-  const identity = identities.encode(root.publicKey, { agents: [agentKey.key], at: 1 });
-  const signedIdentity = await signedIdentities.sign(identity, root);
-  const signature = await signatures.sign(note, agentKey.signer, signedIdentity);
+  const { secretKeys, signatures } = identityKit;
+  const secretKey = secretKeys.encode(ed25519, new Uint8Array(32).fill(1));
+  const signature = await signatures.sign(note, secretKey.signer);
   const backend = new BlobsBackend(nodeDatabase(database));
   try {
     const store = new Store(backend);
-    await store.commit({ roots: [agentKey.object], at: 0 });
+    await store.commit({ roots: [secretKey.object], at: 0 });
     await store.commit({ roots: writtenObjectsOf([note], 2), at: 0 });
     await store.commit({ roots: writtenObjectsOf([signature.object], 3), at: 0 });
   } finally {
     backend.close();
   }
-  return { agentKey, signedIdentity, signature };
+  return { secretKey, signature };
 }
 
 async function openInboxAt(origin: string, database: string) {
@@ -142,7 +138,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
 
   it("shows the indexes of the suite, each under its name and in its order, with the rows of what the store holds", async () => {
     const { database, pages } = await makePaths();
-    const { agentKey, signedIdentity, signature } = await writeSignedNote(database);
+    const { secretKey, signature } = await writeSignedNote(database);
     const runtime = await start([database, pages]);
     const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
     onTestFinished(() => socket.terminate());
@@ -155,33 +151,26 @@ describe("main.ts", { timeout: 20_000 }, () => {
       });
     expect((await client.lists()).slice(4).map(({ name, order }) => [name, fieldsAscending(order)])).toEqual([
       ["Held Keys", ["key"]],
-      ["Identity Versions", ["identifier", "at", "signedIdentity"]],
       ["Held Mailbox Keys", ["key"]],
       ["Recorded Outbounds", ["at", "bundle", "mailbox"]],
       ["Arrivals", ["object"]],
-      ["Recorded Identity Versions", ["identifier", "signedIdentity"]],
       ["Recorded Signatures", ["object", "signature"]],
     ]);
     const snapshot = await client.snapshot();
     const { rows } = await snapshot.page("Held Keys", 0, 10);
     expect(rows.map((row) => new DataObject(row, heldKeys.rowSchema).data)).toEqual([
-      { key: new LinkValue(agentKey.key.object.link), secretKey: new LinkValue(agentKey.object.link) },
+      { key: new LinkValue(secretKey.key.link), secretKey: new LinkValue(secretKey.link) },
     ]);
     expect(await snapshot.page("Held Mailbox Keys", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     expect(await snapshot.page("Recorded Outbounds", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
-    expect(await snapshot.page("Recorded Identity Versions", 0, 10)).toMatchObject({ rowCount: 0, rows: [] });
     const recorded = await snapshot.page("Recorded Signatures", 0, 10);
     expect(recorded.rows.map((row) => new DataObject(row, recordedSignatures.rowSchema).data.signature.link)).toEqual([
       signature.link,
     ]);
     const arrivals = await snapshot.page("Arrivals", 0, 100);
     expect(arrivals.rows.map((row) => new DataObject(row, arrivalSchema).data.object.link)).toEqual(
-      expect.arrayContaining([note.link, noteSchema.link, signature.link, signedIdentity.link]),
+      expect.arrayContaining([note.link, noteSchema.link, signature.link, signature.key.link]),
     );
-    const versions = await snapshot.page("Identity Versions", 0, 10);
-    expect(
-      versions.rows.map((row) => new DataObject(row, identityVersions.rowSchema).data.signedIdentity.link),
-    ).toEqual([signedIdentity.link]);
   });
 
   it("makes a store at a database path that has none, and performs the actions of the suite on it", async () => {
@@ -192,7 +181,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     await once(socket, "open");
     const client = new Client(socketChannel(socket));
     expect((await client.actions()).map(({ requestSchema }) => requestSchema.link)).toEqual(
-      [generateKey, createIdentity, send, fetchMailboxOffer, openInbox].map(({ requestSchema }) => requestSchema.link),
+      [generateKey, send, fetchMailboxOffer, openInbox].map(({ requestSchema }) => requestSchema.link),
     );
 
     const { result, commits } = await client.perform(generateKey, { scheme: ed25519.name });
@@ -275,11 +264,11 @@ describe("main.ts", { timeout: 20_000 }, () => {
   it("keeps what its lists read of the store in a file beside the database, and shows the same from it when run again", async () => {
     const { database, pages } = await makePaths();
     await writeSignedNote(database);
-    async function versionsShown() {
+    async function signaturesShown() {
       const runtime = await start([database, pages]);
       const socket = new WebSocket(runtime.origin.replace("http", "ws"), { origin: runtime.origin });
       await once(socket, "open");
-      const page = await (await new Client(socketChannel(socket)).snapshot()).page("Identity Versions", 0, 10);
+      const page = await (await new Client(socketChannel(socket)).snapshot()).page("Recorded Signatures", 0, 10);
       socket.terminate();
       expect(await runtime.stop()).toBe(0);
       return page;
@@ -292,11 +281,11 @@ describe("main.ts", { timeout: 20_000 }, () => {
         tables.close();
       }
     };
-    const first = await versionsShown();
+    const first = await signaturesShown();
     expect(first.rowCount).toBeGreaterThan(0);
     const filled = filledTables();
     expect(filled.length).toBeGreaterThan(0);
-    expect(await versionsShown()).toEqual(first);
+    expect(await signaturesShown()).toEqual(first);
     expect(filledTables()).toEqual(filled);
   });
 

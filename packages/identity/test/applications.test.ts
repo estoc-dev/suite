@@ -13,15 +13,15 @@ import {
   type CurveScheme,
   ed25519,
   eip191,
+  type Identity,
   identityKit,
-  type Key,
   type Signature,
   type Signer,
   SoftwareSigner,
   solanaOffchain,
 } from "../src/index.ts";
 
-const { keys, signatures } = identityKit;
+const { identities, signatures } = identityKit;
 
 const signer = (scheme: CurveScheme, fill: number) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
@@ -32,30 +32,34 @@ interface ReceivedSignatures {
   readonly signatures: readonly TaggedObject[];
 }
 
-async function signersOf(link: Link<unknown>, receivedSignatures: ReceivedSignatures): Promise<Key[]> {
+async function signersOf(link: Link<unknown>, receivedSignatures: ReceivedSignatures): Promise<Identity[]> {
   return (await Promise.all(receivedSignatures.signatures.map((signature) => signatures.read(signature))))
     .filter((signature) => signature.signedObject === link)
-    .map(({ key }) => key);
+    .map(({ identity }) => identity);
 }
 
 const login = schema("Login", { audience: string(), nonce: string() });
 
 // why: the server knows its audience and the nonce it handed out, so it builds the object itself.
-async function loggedInKey(audience: string, nonce: string, signature: TaggedObject): Promise<Key | undefined> {
+async function loggedInIdentity(
+  audience: string,
+  nonce: string,
+  signature: TaggedObject,
+): Promise<Identity | undefined> {
   const expected = encodeObject(login, { audience, nonce });
   const read = await signatures.read(signature);
-  return read.signedObject === expected.link ? read.key : undefined;
+  return read.signedObject === expected.link ? read.identity : undefined;
 }
 
 describe("a login", () => {
   const user = signer(eip191, 1);
   const loginSignature = sign(encodeObject(login, { audience: "https://app.estoc.dev", nonce: "6f1c0a9e" }), user);
   const logIn = async (audience: string, nonce: string) => {
-    return loggedInKey(audience, nonce, (await loginSignature).object);
+    return loggedInIdentity(audience, nonce, (await loginSignature).object);
   };
 
   it("logs in whoever signed it, though the object names no one", async () => {
-    expect(await logIn("https://app.estoc.dev", "6f1c0a9e")).toEqual(keys.encode(user.publicKey));
+    expect(await logIn("https://app.estoc.dev", "6f1c0a9e")).toEqual(identities.encode(user.publicKey));
   });
 
   it("for another nonce or audience logs no one in", async () => {
@@ -82,7 +86,7 @@ async function saleInForce(
   if (object === undefined) return undefined;
   const terms = new DataObject(object, sale).data;
   const signers = await signersOf(link, receivedSignatures);
-  const hasSigned = (party: LinkValue) => signers.some((key) => key.link === party.link);
+  const hasSigned = (party: LinkValue) => signers.some((identity) => identity.link === party.link);
   return hasSigned(terms.buyer) && hasSigned(terms.seller) ? terms : undefined;
 }
 
@@ -91,7 +95,8 @@ async function isDeliveryConfirmed(link: Link<unknown>, receivedSignatures: Rece
   if (object === undefined) return false;
   const terms = await saleInForce(new DataObject(object, delivery).data.sale.link, receivedSignatures);
   return (
-    terms !== undefined && (await signersOf(link, receivedSignatures)).some((key) => key.link === terms.buyer.link)
+    terms !== undefined &&
+    (await signersOf(link, receivedSignatures)).some((identity) => identity.link === terms.buyer.link)
   );
 }
 
@@ -99,8 +104,8 @@ const buyer = signer(eip191, 1);
 const seller = signer(ed25519, 2);
 const witness = signer(solanaOffchain, 3);
 const terms = encodeObject(sale, {
-  buyer: keys.encode(buyer.publicKey).object,
-  seller: keys.encode(seller.publicKey).object,
+  buyer: identities.encode(buyer.publicKey).object,
+  seller: identities.encode(seller.publicKey).object,
   goods: "one bicycle",
   price: "120.00 CAD",
 });
@@ -121,7 +126,7 @@ describe("a sale", () => {
   it("takes a signature from someone it does not name, without counting it as a party's", async () => {
     const witnessed = await sign(terms, witness);
     const receivedSignatures = receive([...(await signedBy([terms, buyer])), witnessed]);
-    expect(await signersOf(terms.link, receivedSignatures)).toContainEqual(keys.encode(witness.publicKey));
+    expect(await signersOf(terms.link, receivedSignatures)).toContainEqual(identities.encode(witness.publicKey));
     expect(await saleInForce(terms.link, receivedSignatures)).toBeUndefined();
   });
 });

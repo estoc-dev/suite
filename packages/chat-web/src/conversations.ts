@@ -5,10 +5,10 @@ import {
   type GivenCardData,
   latestCardGivenBy,
 } from "@estoc/correspondence";
-import type { Link, LinkValue } from "@estoc/object";
+import type { Link } from "@estoc/object";
 
 export interface Conversation {
-  readonly other: LinkValue;
+  readonly other: ChatMessageData["from"];
   readonly cardOfOther: CardOfCorrespondent | undefined;
   readonly ownGivenCards: readonly GivenCardData[];
   readonly messages: readonly ChatMessageData[];
@@ -26,19 +26,19 @@ export interface Correspondence extends CardsOfStore {
 const order = (one: string, other: string): number => Number(one > other) - Number(one < other);
 
 /**
- * why: a message or a given card that is neither from the identifier nor to it is in no conversation, as
+ * why: a message or a given card that is neither from the identity nor to it is in no conversation, as
  * the lists hold every one that the store took, whoever it is to.
  */
 export function conversationsOf(
   self: Link<unknown>,
   { contacts, givenCards, messages }: Correspondence,
 ): Conversations {
-  const otherOf = ({ from, to }: Pick<ChatMessageData, "from" | "to">): LinkValue | undefined => {
+  const otherOf = ({ from, to }: Pick<ChatMessageData, "from" | "to">): Conversation["other"] | undefined => {
     if (from.link === self) return to;
     return to.link === self ? from : undefined;
   };
-  const others = new Map<Link<unknown>, LinkValue>();
-  for (const { identifier } of contacts) others.set(identifier.link, identifier);
+  const others = new Map<Link<unknown>, Conversation["other"]>();
+  for (const { identity } of contacts) others.set(identity.link, identity);
   for (const row of [...givenCards, ...messages]) {
     const other = otherOf(row);
     if (other !== undefined && !others.has(other.link)) others.set(other.link, other);

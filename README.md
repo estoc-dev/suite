@@ -104,11 +104,11 @@ Schemas are specified in [docs/schema.md](docs/schema.md).
 Semantics carry meaning. Estoc writes them, and they do nothing that a
 semantics written elsewhere could not.
 
-- `@estoc/identity`: keys in their schemes, and the signatures made by
-  them. An identity is a key: whoever signs is named by the link of the
-  object of their public key.
-- `@estoc/people`: which key signed what, among the signatures of a store
-  that verify.
+- `@estoc/identity`: keys in their schemes, an identity written as an
+  object that names its key and nothing else, whose link is what everyone
+  names someone by, and the signatures made as it.
+- `@estoc/people`: which identity signed what, among the signatures of a
+  store that verify.
 - `@estoc/lineage`: versions strung into a series by anyone, as a chain
   of nodes that each carry the link of one version and name the node
   before, with no authority over what comes next. The schemas of a

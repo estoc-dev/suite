@@ -1,4 +1,4 @@
-import type { signatureSchema } from "@estoc/identity";
+import type { identitySchema, signatureSchema } from "@estoc/identity";
 import { mailboxSchema } from "@estoc/mailbox";
 import type { DataObject } from "@estoc/object";
 import { verifiedSignaturesOf } from "@estoc/people";
@@ -7,7 +7,7 @@ import { link, schema, string, unixMilliseconds } from "@estoc/schema";
 import { cardSchema } from "./card.ts";
 
 const signedCardSchema = schema("Signed Card", {
-  identifier: link(),
+  identity: link<DataObject<typeof identitySchema>>(),
   signature: link<DataObject<typeof signatureSchema>>(),
   name: string(),
   mailbox: link<DataObject<typeof mailboxSchema>>(),
@@ -22,7 +22,7 @@ export function signedCardsAmong(blobs: Query): RowQuery<typeof signedCardSchema
   const signedCards = verifiedSignaturesOf(cardSchema, blobs)
     .rowsJoinedAt("object", heldBlobs.rowsOf(cardSchema))
     .rowsTaking(signedCardSchema, (taking) => [
-      taking.fieldAt("identifier", "left", "key"),
+      taking.fieldAt("identity", "left", "identity"),
       taking.fieldAt("signature", "left", "signature"),
       taking.fieldAt("name", "right", "name"),
       taking.fieldAt("mailbox", "right", "mailbox"),

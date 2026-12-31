@@ -12,14 +12,14 @@ import {
   hostOver,
   mailboxNamed,
   newQueryable,
+  ownIdentity,
   queryableHolding,
   receive,
   recordSecretKey,
-  secretKey,
   signatures,
 } from "./fixtures.ts";
 
-const [alice, carol] = [secretKey(1), secretKey(2)];
+const [alice, carol] = [ownIdentity(1), ownIdentity(2)];
 const [home, work, carolHome] = [mailboxNamed("home"), mailboxNamed("work"), mailboxNamed("carol")];
 const [homeCard, workCard, carolCard] = [
   cardOf("Alice", home),
@@ -33,13 +33,13 @@ const record = (card: DataObject<typeof signatureSchema>, queryable: Queryable, 
   hostOver(queryable, at).perform(recordCard, encodeObject(recordCard.requestSchema, { card }));
 
 describe("the contacts of a store", () => {
-  const identifier = alice.key.link;
+  const identity = alice.identity.link;
 
   it("list the signer, the name and the mailbox of a card that another store made and this one recorded", async () => {
     const [aliceQueryable, bobQueryable] = [await queryableHolding(home), newQueryable()];
     await recordSecretKey(aliceQueryable.store, alice);
     const request = encodeObject(makeCard.requestSchema, {
-      actor: alice.key.object,
+      actor: alice.identity.object,
       name: "Alice",
       mailbox: home,
     });
@@ -48,7 +48,7 @@ describe("the contacts of a store", () => {
     await receive(card, bobQueryable);
     await record(card, bobQueryable);
     expect(await contactsIn(bobQueryable)).toEqual([
-      { identifier, card: card.link, name: "Alice", mailbox: home.link, at: 1_000 },
+      { identity, card: card.link, name: "Alice", mailbox: home.link, at: 1_000 },
     ]);
   });
 
@@ -56,25 +56,25 @@ describe("the contacts of a store", () => {
     expect(await contactsIn(await queryableHolding(await signedBy(homeCard)))).toEqual([]);
   });
 
-  it("list a row of each card recorded of one identifier", async () => {
+  it("list a row of each card recorded of one identity", async () => {
     const [atHome, atWork] = [await signedBy(homeCard), await signedBy(workCard)];
     const queryable = await queryableHolding(atHome, atWork);
     await record(atHome.object, queryable);
     await record(atWork.object, queryable);
     expect(await contactsIn(queryable)).toEqual([
-      { identifier, card: atHome.link, name: "Alice", mailbox: home.link, at: 0 },
-      { identifier, card: atWork.link, name: "Alice at work", mailbox: work.link, at: 0 },
+      { identity, card: atHome.link, name: "Alice", mailbox: home.link, at: 0 },
+      { identity, card: atWork.link, name: "Alice at work", mailbox: work.link, at: 0 },
     ]);
   });
 
-  it("give the contacts recorded of an identifier, asked by it", async () => {
+  it("give the contacts recorded of an identity, asked by it", async () => {
     const [ofAlice, ofCarol] = [await signedBy(homeCard), await signedBy(carolCard, carol)];
     const queryable = await queryableHolding(ofAlice, ofCarol);
     await record(ofAlice.object, queryable);
     await record(ofCarol.object, queryable);
-    const rows = contacts.rowsWhere("identifier", carol.key.link);
+    const rows = contacts.rowsWhere("identity", carol.identity.link);
     expect(await contactsIn(queryable, rows)).toEqual([
-      { identifier: carol.key.link, card: ofCarol.link, name: "Carol", mailbox: carolHome.link, at: 0 },
+      { identity: carol.identity.link, card: ofCarol.link, name: "Carol", mailbox: carolHome.link, at: 0 },
     ]);
   });
 
@@ -89,7 +89,7 @@ describe("the contacts of a store", () => {
   it("list no recorded Signature over a Card that does not verify", async () => {
     const overWorkCard = await signedBy(workCard);
     const retargeted = encodeObject(signatures.schema, {
-      key: alice.key.object,
+      identity: alice.identity.object,
       object: homeCard,
       signature: overWorkCard.signature,
     });
@@ -99,7 +99,7 @@ describe("the contacts of a store", () => {
   });
 
   it("list no card whose Card links under mailbox to what is not a Mailbox, beside one that links to a Mailbox", async () => {
-    const misfit = encodeObjectLinkingAnywhere(cardSchema, { name: "Alice", mailbox: alice.key.object, at: 0 });
+    const misfit = encodeObjectLinkingAnywhere(cardSchema, { name: "Alice", mailbox: alice.identity.object, at: 0 });
     const [misfitCard, card] = [await signedBy(misfit), await signedBy(homeCard)];
     const queryable = newQueryable();
     await receive(misfitCard, queryable);
@@ -107,7 +107,7 @@ describe("the contacts of a store", () => {
     await record(misfitCard.object, queryable);
     await record(card.object, queryable);
     expect(await contactsIn(queryable)).toEqual([
-      { identifier, card: card.link, name: "Alice", mailbox: home.link, at: 0 },
+      { identity, card: card.link, name: "Alice", mailbox: home.link, at: 0 },
     ]);
   });
 });

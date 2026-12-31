@@ -32,7 +32,7 @@ describe("two stores whose pages each take in the bundle file of the card of the
 
     expect(await contactsIn(bob.queryable)).toEqual([
       {
-        identifier: alice.key.link,
+        identity: alice.identity.link,
         card: alice.card.link,
         name: "Alice",
         mailbox: alice.inbox.mailbox,
@@ -41,7 +41,7 @@ describe("two stores whose pages each take in the bundle file of the card of the
     ]);
     expect(await contactsIn(alice.queryable)).toEqual([
       {
-        identifier: bob.key.link,
+        identity: bob.identity.link,
         card: bob.card.link,
         name: "Bob",
         mailbox: bob.inbox.mailbox,

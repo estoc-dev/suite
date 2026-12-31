@@ -2,7 +2,7 @@ import { type Client, receiveBundleFile } from "@estoc/app";
 import { type ChatMessageData, writeTextMessage } from "@estoc/chat";
 import { type RecordedContactData, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
 import type { signatureSchema } from "@estoc/identity";
-import type { BlobAt, DataObject, Link, LinkValue } from "@estoc/object";
+import type { BlobAt, DataObject, Link } from "@estoc/object";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cardFileIn, cardFragmentOf } from "./card-link.ts";
 import { type ChatReading, readChat, type WrittenCard } from "./chat-reading.ts";
@@ -22,7 +22,7 @@ const failureView = (failure: Failure): ReactNode => (
   </p>
 );
 
-const shortNameOf = (identifier: Link<unknown>): string => `${identifier.slice(0, 15)}…`;
+const shortNameOf = (identity: Link<unknown>): string => `${identity.slice(0, 15)}…`;
 
 function useSubmission<A extends readonly unknown[]>(run: (...parameters: A) => Promise<void>) {
   const [isRunning, setIsRunning] = useState(false);
@@ -342,16 +342,16 @@ function StartedChat({
   onAddCardIn: (fragment: string) => Promise<RecordedContactData>;
   onDismissOfferedCardIn: (fragment: string) => boolean;
 }) {
-  const self = writtenCard.identifier.link;
+  const self = writtenCard.identity.link;
   const conversations = conversationsOf(self, reading);
   const listedConversations = [...conversations.contacts, ...conversations.others];
   const [pickedOther, setPickedOther] = useState<Link<unknown>>();
   const shownConversation = listedConversations.find(({ other }) => other.link === pickedOther);
   const sends = useSends(async ({ link }) => source.perform(sendMessage, { message: await source.readBlob(link) }));
 
-  async function giveOwnCardTo(to: RecordedContactData["identifier"]) {
+  async function giveOwnCardTo(to: RecordedContactData["identity"]) {
     const request = {
-      actor: await source.readBlob(writtenCard.identifier.link),
+      actor: await source.readBlob(writtenCard.identity.link),
       to: await source.readBlob(to.link),
       body: await source.readBlob(writtenCard.card.link),
     };
@@ -364,9 +364,9 @@ function StartedChat({
     return givenCard.message;
   }
 
-  async function write(to: LinkValue, text: string): Promise<void> {
+  async function write(to: RecordedContactData["identity"], text: string): Promise<void> {
     const request = {
-      actor: await source.readBlob(writtenCard.identifier.link),
+      actor: await source.readBlob(writtenCard.identity.link),
       to: await source.readBlob(to.link),
       text,
     };
@@ -388,9 +388,9 @@ function StartedChat({
             key={offeredFragment}
             onAdd={async () => {
               if (!isOfferedAtAddress(offeredFragment)) return;
-              const { identifier } = await onAddCardIn(offeredFragment);
-              void sends.start(await giveOwnCardTo(identifier));
-              if (onDismissOfferedCardIn(offeredFragment)) setPickedOther(identifier.link);
+              const { identity } = await onAddCardIn(offeredFragment);
+              void sends.start(await giveOwnCardTo(identity));
+              if (onDismissOfferedCardIn(offeredFragment)) setPickedOther(identity.link);
             }}
             onDismiss={() => onDismissOfferedCardIn(offeredFragment)}
           />

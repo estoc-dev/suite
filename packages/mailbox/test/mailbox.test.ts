@@ -7,7 +7,7 @@ import { MailboxKey, MailboxPublicKey, mailboxSchema, readMailbox, UndeliveredMe
 import { decodeTransport, Mailbox } from "../src/mailbox.ts";
 import { MemoryNetwork, type Queue } from "./memory-network.ts";
 
-const { keys, signatures } = identityKit;
+const { identities, signatures } = identityKit;
 
 const network = new MemoryNetwork();
 const options = { transports: [network.transport] };
@@ -28,8 +28,8 @@ describe("a mailbox", () => {
     const bundle = await bob.open(queue.takeOne());
     expect(bundle.root.link).toBe(signature.link);
     expect(bundle.blobs.find(({ link }) => link === hello.link)).toMatchObject({ bytes: hello.bytes });
-    expect((await signatures.read(new Closure(bundle.root, bundle.blobs).root)).key).toEqual(
-      keys.encode(alice.publicKey),
+    expect((await signatures.read(new Closure(bundle.root, bundle.blobs).root)).identity).toEqual(
+      identities.encode(alice.publicKey),
     );
   });
 

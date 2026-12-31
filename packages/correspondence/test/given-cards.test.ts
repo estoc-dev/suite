@@ -20,8 +20,8 @@ async function aliceAndBob(correspondents = new Correspondents()) {
     correspondents,
     alice,
     bob,
-    a: alice.key.link,
-    b: bob.key.link,
+    a: alice.identity.link,
+    b: bob.identity.link,
   };
 }
 
@@ -79,7 +79,7 @@ describe("the given cards of a store", () => {
     const write = (to: Correspondent) => writeMessageFrom(bob, to, bob.card);
     const [toAlice, toCarol] = [await write(alice), await write(carol)];
     await bob.host.perform(sendMessage.boundTo(bob.environment), encodeObject(sendMessage.requestSchema, toAlice));
-    const c = carol.key.link;
+    const c = carol.identity.link;
     const rows = (await givenCardsIn(bob.queryable)).map(({ to, message, card, outboundBundle }) => [
       to,
       message,
@@ -95,7 +95,7 @@ describe("the given cards of a store", () => {
     );
   });
 
-  it("give the cards that an identifier gave and those given to one, asked by each", async () => {
+  it("give the cards that an identity gave and those given to one, asked by each", async () => {
     const { alice, bob, a, b } = await aliceAndBob();
     const fromBob = await giveCardOf(bob, alice);
     await receiveWhatWaits(alice);

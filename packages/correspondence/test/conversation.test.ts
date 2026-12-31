@@ -10,8 +10,8 @@ async function aliceAndBob(correspondents = new Correspondents()) {
   return {
     alice,
     bob,
-    a: alice.key.link,
-    b: bob.key.link,
+    a: alice.identity.link,
+    b: bob.identity.link,
   };
 }
 
@@ -66,9 +66,9 @@ describe("a conversation of two stores that each recorded the card of the other"
     await recordCardOf(bob, carol);
     await say(carol, bob, "hi Bob, Carol here");
     await receiveWhatWaits(bob);
-    const c = carol.key.link;
+    const c = carol.identity.link;
     expect(await linesIn(bob)).toEqual([[c, b, "hi Bob, Carol here"]]);
-    expect(await contactsIn(bob.queryable, contacts.rowsWhere("identifier", c))).toEqual([]);
+    expect(await contactsIn(bob.queryable, contacts.rowsWhere("identity", c))).toEqual([]);
     expect(await contactsIn(bob.queryable)).toHaveLength(1);
     expect(await linesIn(alice)).toEqual([]);
   });
@@ -84,8 +84,8 @@ describe("a conversation of two stores, one of which recorded the card of the ot
       correspondents,
       alice,
       bob,
-      a: alice.key.link,
-      b: bob.key.link,
+      a: alice.identity.link,
+      b: bob.identity.link,
     };
   }
 

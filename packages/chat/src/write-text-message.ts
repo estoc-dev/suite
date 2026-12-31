@@ -1,5 +1,6 @@
 import { writeMessage, writeMessageAs } from "@estoc/correspondence";
-import { encodeObject } from "@estoc/object";
+import { identityKit, identitySchema } from "@estoc/identity";
+import { DataObject, encodeObject } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { actionOver } from "@estoc/task";
 import { textSchema } from "./text.ts";
@@ -10,19 +11,21 @@ import { textSchema } from "./text.ts";
  */
 export const writeTextMessage = actionOver(
   schema("Write Text Message", {
-    actor: link(),
-    to: link(),
+    actor: link<DataObject<typeof identitySchema>>(),
+    to: link<DataObject<typeof identitySchema>>(),
     text: string(),
   }),
   writeMessage.resultSchema,
   async (request, reading, clock) => {
     const { actor, to, text } = request.data;
     return writeMessageAs(
-      actor.link,
-      await request.readLinkedObject(to.link),
+      await identityKit.identities.read(await request.readLinkedObject(actor.link)),
+      new DataObject(await request.readLinkedObject(to.link), identitySchema),
       encodeObject(textSchema, { text }),
       reading,
       clock(),
     );
   },
-);
+)
+  .taking("actor", identitySchema)
+  .taking("to", identitySchema);

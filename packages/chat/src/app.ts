@@ -9,7 +9,7 @@ import {
   writeMessage,
   writtenCards,
 } from "@estoc/correspondence";
-import { generateKey } from "@estoc/keyring";
+import { createIdentity } from "@estoc/keyring";
 import type { Options } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { peopleFunctions } from "@estoc/people";
@@ -19,15 +19,11 @@ import { writeTextMessage } from "./write-text-message.ts";
 
 const environment: Options = { transports: [httpTransport] };
 
-export const contactsList = listOf(contacts, "Contacts", [
-  ascending("name"),
-  ascending("identifier"),
-  ascending("card"),
-]);
+export const contactsList = listOf(contacts, "Contacts", [ascending("name"), ascending("identity"), ascending("card")]);
 
 export const writtenCardsList = listOf(writtenCards, "Written Cards", [
   ascending("name"),
-  ascending("identifier"),
+  ascending("identity"),
   ascending("card"),
 ]);
 
@@ -38,12 +34,12 @@ export const chatMessagesList = listOf(chatMessages, "Chat Messages", [ascending
 /**
  * must: serve this app only to pages that are trusted, as a page has any of these actions performed on any
  * request: `sendMessage` delivers the closure of a message that the store lists to a mailbox of the one it
- * is to, and the actions that take an `actor` sign by any key that the store records a Secret Key of.
+ * is to, and the actions that take an `actor` sign as any Identity whose key the store records a Secret Key of.
  */
 export const chatApp: App = {
   lists: [contactsList, writtenCardsList, givenCardsList, chatMessagesList],
   actions: [
-    listedAction(generateKey),
+    listedAction(createIdentity),
     listedAction(fetchMailboxOffer),
     listedAction(openInbox),
     listedAction(makeCard),

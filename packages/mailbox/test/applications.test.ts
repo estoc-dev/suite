@@ -3,8 +3,8 @@ import {
   type CurveScheme,
   ed25519,
   eip191,
+  type Identity,
   identityKit,
-  type Key,
   SoftwareSigner,
   solanaOffchain,
 } from "@estoc/identity";
@@ -14,7 +14,7 @@ import { assert, describe, expect, it } from "vitest";
 import { type Mailbox, MailboxKey, readMailbox } from "../src/index.ts";
 import { type Faults, MemoryNetwork } from "./memory-network.ts";
 
-const { keys, signatures } = identityKit;
+const { identities, signatures } = identityKit;
 
 const signer = (scheme: CurveScheme, fill: number) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
@@ -43,10 +43,10 @@ async function receiver(network: MemoryNetwork, fill: number) {
 
 const chat = schema("Chat", { to: optional(link()), text: string() });
 
-async function readChat(bundle: Bundle, reader: Key) {
+async function readChat(bundle: Bundle, reader: Identity) {
   const { signature, object } = await readSigned(bundle, chat);
   const { text, to } = object.data;
-  return { author: signature.key, text, forReader: to === undefined ? undefined : to.link === reader.link };
+  return { author: signature.identity, text, forReader: to === undefined ? undefined : to.link === reader.link };
 }
 
 describe("a chat line", () => {
@@ -75,8 +75,8 @@ describe("a chat line", () => {
   it("that Bob passes on reads at Carol's as Alice's, and nothing in it shows that Bob sent it", async () => {
     const { sentSignature, passedBundle } = await passOn(encodeObject(chat, { text: "lunch at noon?" }));
     expect(passedBundle.root.link).toBe(sentSignature.link);
-    expect(await readChat(passedBundle, keys.encode(carol.publicKey))).toEqual({
-      author: keys.encode(alice.publicKey),
+    expect(await readChat(passedBundle, identities.encode(carol.publicKey))).toEqual({
+      author: identities.encode(alice.publicKey),
       text: "lunch at noon?",
       forReader: undefined,
     });
@@ -84,12 +84,12 @@ describe("a chat line", () => {
 
   it("written to Bob shows at Carol's that it is not for her", async () => {
     const line = encodeObject(chat, {
-      to: keys.encode(bob.publicKey).object,
+      to: identities.encode(bob.publicKey).object,
       text: "lunch at noon?",
     });
     const { receivedBundle, passedBundle } = await passOn(line);
-    expect((await readChat(receivedBundle, keys.encode(bob.publicKey))).forReader).toBe(true);
-    expect((await readChat(passedBundle, keys.encode(carol.publicKey))).forReader).toBe(false);
+    expect((await readChat(receivedBundle, identities.encode(bob.publicKey))).forReader).toBe(true);
+    expect((await readChat(passedBundle, identities.encode(carol.publicKey))).forReader).toBe(false);
   });
 });
 
@@ -109,12 +109,12 @@ describe("a one-time invitation", () => {
     };
     let isUsed = false;
     const letIn = async () => {
-      const admitted: Key[] = [];
+      const admitted: Identity[] = [];
       for (const bundle of await inviter.take()) {
         const { signature, object } = await readSigned(bundle, join);
         if (isUsed || object.data.invitation.link !== link) continue;
         isUsed = true;
-        admitted.push(signature.key);
+        admitted.push(signature.identity);
       }
       return admitted;
     };
@@ -125,7 +125,7 @@ describe("a one-time invitation", () => {
     const { answer, letIn } = await invite();
     await answer(dave);
     await answer(erin);
-    expect(await letIn()).toEqual([keys.encode(dave.publicKey)]);
+    expect(await letIn()).toEqual([identities.encode(dave.publicKey)]);
     await answer(erin);
     expect(await letIn()).toEqual([]);
   });
@@ -146,16 +146,17 @@ const sale = schema("Sale", {
 });
 
 async function salesInForce(receivedBundles: readonly Bundle[]): Promise<Sale[]> {
-  const signers = new Map<string, { terms: Sale; keys: Key[] }>();
+  const records = new Map<string, { terms: Sale; signers: Identity[] }>();
   for (const bundle of receivedBundles) {
     const { signature, object } = await readSigned(bundle, sale);
-    const record = signers.get(object.link) ?? { terms: object.data, keys: [] };
-    record.keys.push(signature.key);
-    signers.set(object.link, record);
+    const record = records.get(object.link) ?? { terms: object.data, signers: [] };
+    record.signers.push(signature.identity);
+    records.set(object.link, record);
   }
-  const signedBy = (keys: Key[]) => (party: LinkValue<unknown>) => keys.some((key) => key.link === party.link);
-  return [...signers.values()]
-    .filter(({ terms, keys }) => [terms.buyer, terms.seller].every(signedBy(keys)))
+  const signedBy = (signers: Identity[]) => (party: LinkValue<unknown>) =>
+    signers.some((identity) => identity.link === party.link);
+  return [...records.values()]
+    .filter(({ terms, signers }) => [terms.buyer, terms.seller].every(signedBy(signers)))
     .map(({ terms }) => terms);
 }
 
@@ -163,8 +164,8 @@ describe("a sale sent to a registry", () => {
   const buyer = signer(eip191, 6);
   const seller = signer(solanaOffchain, 7);
   const terms = encodeObject(sale, {
-    buyer: keys.encode(buyer.publicKey).object,
-    seller: keys.encode(seller.publicKey).object,
+    buyer: identities.encode(buyer.publicKey).object,
+    seller: identities.encode(seller.publicKey).object,
     goods: "one bicycle",
     price: "120.00 CAD",
   });

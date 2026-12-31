@@ -48,7 +48,7 @@ async function expectFramedBody(object: TaggedObject): Promise<void> {
 }
 
 const schemes = [ed25519, eip191, solanaOffchain];
-const { keys, signatures } = loadIdentity(schemes);
+const { identities, signatures } = loadIdentity(schemes);
 const signature = await signatures.sign(body, SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1)));
 
 describe("the rendering of a blob", () => {
@@ -100,7 +100,7 @@ describe("the reading of a blob", () => {
   });
 
   it.each(schemes)(
-    "is the signature with the key that signed, and the object read in place, where a $name key signed it",
+    "is the signature with the identity that signed, and the object read in place, where a $name key signed it",
     async (scheme) => {
       const signer = SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(1));
       const signature = await signatures.sign(body, signer);
@@ -110,7 +110,7 @@ describe("the reading of a blob", () => {
         value: {
           signature: {
             link: signature.link,
-            key: { link: keys.encode(signer.publicKey).link },
+            identity: { link: identities.encode(signer.publicKey).link },
           },
           object: {
             link: body.link,
@@ -140,7 +140,7 @@ describe("the reading of a blob", () => {
   it("is that the signature does not verify, for one whose bytes are altered", async () => {
     const bytes = signature.signature.map((byte, index) => (index === 1 ? byte ^ 1 : byte));
     const altered = encodeObject(signatureSchema, {
-      key: signature.key.object,
+      identity: signature.identity.object,
       object: body,
       signature: bytes,
     });

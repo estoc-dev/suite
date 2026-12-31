@@ -11,16 +11,16 @@ import {
   type HeldObject,
   hostOver,
   mailboxNamed,
+  ownIdentity,
   queryableHolding,
   readHeadName,
   recordSecretKey,
-  secretKey,
   signatures,
 } from "./fixtures.ts";
 
-const alice = secretKey(1);
+const alice = ownIdentity(1);
 const mailbox = mailboxNamed("alice");
-const requestData = { actor: alice.key.object, name: "Alice", mailbox };
+const requestData = { actor: alice.identity.object, name: "Alice", mailbox };
 const request = encodeObject(makeCard.requestSchema, requestData);
 
 async function aliceQueryable(...held: readonly HeldObject[]) {
@@ -34,7 +34,7 @@ describe("Make Card", () => {
     const queryable = await aliceQueryable(mailbox);
     const { result } = await hostOver(queryable, 2_000).perform(makeCard, request);
     const signature = await signatures.read(await (await queryable.store.readHead()).readObject(result.data.card.link));
-    expect(signature.key.link).toBe(alice.key.link);
+    expect(signature.identity.link).toBe(alice.identity.link);
     expect(
       new DataObject(await (await queryable.store.readHead()).readObject(signature.signedObject), cardSchema).data,
     ).toEqual({
@@ -75,7 +75,7 @@ describe("Make Card", () => {
     const headName = await readHeadName(queryable);
     const misfitRequest = encodeObjectLinkingAnywhere(makeCard.requestSchema, {
       ...requestData,
-      mailbox: alice.key.object,
+      mailbox: alice.identity.object,
     });
     await expect(hostOver(queryable).perform(makeCard, misfitRequest)).rejects.toThrow("the object is written to");
     expect(await readHeadName(queryable)).toBe(headName);
@@ -92,7 +92,7 @@ describe("Make Card", () => {
     const queryable = await queryableHolding(mailbox);
     const headName = await readHeadName(queryable);
     await expect(hostOver(queryable).perform(makeCard, request)).rejects.toThrow(
-      `the store records no Secret Key of ${alice.key.link}`,
+      `the store records no Secret Key of ${alice.identity.key.link}`,
     );
     expect(await readHeadName(queryable)).toBe(headName);
   });

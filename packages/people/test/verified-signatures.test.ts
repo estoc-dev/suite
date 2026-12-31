@@ -44,8 +44,8 @@ const misfitSignature = new TaggedObject(
 
 const signatureBy = (fill: number, object: Blob): Promise<Signature> => signatures.sign(object, signer(ed25519, fill));
 
-const rowOf = ({ object, key }: Signature, signedObject: Blob): VerifiedSignatureData => ({
-  key: new LinkValue(key.link),
+const rowOf = ({ object, identity }: Signature, signedObject: Blob): VerifiedSignatureData => ({
+  identity: new LinkValue(identity.link),
   signature: new LinkValue(object.link),
   object: new LinkValue(signedObject.link),
 });
@@ -60,8 +60,8 @@ async function queryableHolding(roots: readonly TaggedObject[]): Promise<Queryab
   return queryable;
 }
 
-const retargeted = ({ key, signature }: Signature, object: Blob) =>
-  encodeObject(signatures.schema, { key: key.object, object, signature });
+const retargeted = ({ identity, signature }: Signature, object: Blob) =>
+  encodeObject(signatures.schema, { identity: identity.object, object, signature });
 
 async function readingOf(queryable: Queryable, rows: RowQuery<typeof verifiedSignatureSchema>) {
   const snapshot = new QueryableSnapshot(queryable, await queryable.store.readHead());

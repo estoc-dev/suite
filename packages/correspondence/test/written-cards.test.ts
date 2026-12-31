@@ -7,13 +7,13 @@ import {
   contactsIn,
   hostOver,
   mailboxNamed,
+  ownIdentity,
   queryableHolding,
   recordSecretKey,
-  secretKey,
   writtenCardsIn,
 } from "./fixtures.ts";
 
-const alice = secretKey(1);
+const alice = ownIdentity(1);
 const [home, work] = [mailboxNamed("home"), mailboxNamed("work")];
 
 async function aliceQueryable(): Promise<Queryable> {
@@ -27,7 +27,7 @@ const makeCardIn = async (queryable: Queryable, name: string, mailbox = home, at
     await hostOver(queryable, at).perform(
       makeCard,
       encodeObject(makeCard.requestSchema, {
-        actor: alice.key.object,
+        actor: alice.identity.object,
         name,
         mailbox,
       }),
@@ -35,14 +35,12 @@ const makeCardIn = async (queryable: Queryable, name: string, mailbox = home, at
   ).result.data.card.link;
 
 describe("the written cards of a store", () => {
-  const identifier = alice.key.link;
+  const identity = alice.identity.link;
 
-  it("list the identifier of a card that the store made, with the name and the mailbox of the card", async () => {
+  it("list the identity of a card that the store made, with the name and the mailbox of the card", async () => {
     const queryable = await aliceQueryable();
     const card = await makeCardIn(queryable, "Alice");
-    expect(await writtenCardsIn(queryable)).toEqual([
-      { identifier, card, name: "Alice", mailbox: home.link, at: 1_000 },
-    ]);
+    expect(await writtenCardsIn(queryable)).toEqual([{ identity, card, name: "Alice", mailbox: home.link, at: 1_000 }]);
   });
 
   it("list a row of each card that the store made, each found by its link", async () => {
@@ -50,10 +48,10 @@ describe("the written cards of a store", () => {
     const [atHome, atWork] = [await makeCardIn(queryable, "Alice"), await makeCardIn(queryable, "Alice at work", work)];
     expect(await writtenCardsIn(queryable)).toHaveLength(2);
     expect(await writtenCardsIn(queryable, writtenCards.rowsWhere("card", atWork))).toEqual([
-      { identifier, card: atWork, name: "Alice at work", mailbox: work.link, at: 1_000 },
+      { identity, card: atWork, name: "Alice at work", mailbox: work.link, at: 1_000 },
     ]);
     expect(await writtenCardsIn(queryable, writtenCards.rowsWhere("card", atHome))).toEqual([
-      { identifier, card: atHome, name: "Alice", mailbox: home.link, at: 1_000 },
+      { identity, card: atHome, name: "Alice", mailbox: home.link, at: 1_000 },
     ]);
   });
 });

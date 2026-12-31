@@ -715,7 +715,7 @@ describe("the page of an action", () => {
     const reading = gate();
     let isPerformed = false;
     const held = await sourceHoldingEntries(
-      await sourceHolding(sourceOf(), ...(await readClosureBlobs(signature.key.object))),
+      await sourceHolding(sourceOf(), ...(await readClosureBlobs(signature.identity.object))),
       entry,
     );
     const source = {

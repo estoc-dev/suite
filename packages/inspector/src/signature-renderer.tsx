@@ -10,13 +10,13 @@ interface SignatureReading {
   readonly object: Embedding;
 }
 
-function SignatureView({ signature: { key }, object }: SignatureReading) {
+function SignatureView({ signature: { identity }, object }: SignatureReading) {
   return (
     <>
       <dl className="head">
-        <dt>Key</dt>
+        <dt>Identity</dt>
         <dd>
-          <LinkView link={key.link} />
+          <LinkView link={identity.link} />
         </dd>
         <dt>Object</dt>
         <dd>

@@ -4,9 +4,9 @@ import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-a
 import { readRootLinks } from "../../query/test/links-read.ts";
 import { linksOf } from "../../task/test/hosts.ts";
 import { contactSchema, recordCard } from "../src/index.ts";
-import { cardOf, hostOver, mailboxNamed, queryableHolding, secretKey, signatures } from "./fixtures.ts";
+import { cardOf, hostOver, mailboxNamed, ownIdentity, queryableHolding, signatures } from "./fixtures.ts";
 
-const { signer } = secretKey(1);
+const { signer } = ownIdentity(1);
 const mailbox = mailboxNamed("alice");
 const card = cardOf("Alice", mailbox);
 const signature = await signatures.sign(card, signer);

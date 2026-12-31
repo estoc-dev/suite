@@ -8,16 +8,20 @@ const linkNamed = <T>(name: string): LinkValue<T> =>
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: the conversations are told from the links alone, and what they name is not read.
   new LinkValue(computeLink(new TextEncoder().encode(name)) as Link<T>);
 
+type IdentityLink = ChatMessageData["from"];
+
+const identityNamed = (name: string): IdentityLink => linkNamed(name);
+
 const [self, friend, stranger, third] = [
-  linkNamed("self"),
-  linkNamed("friend"),
-  linkNamed("stranger"),
-  linkNamed("third"),
+  identityNamed("self"),
+  identityNamed("friend"),
+  identityNamed("stranger"),
+  identityNamed("third"),
 ];
 
 let messageCount = 0;
 
-function text(from: LinkValue, to: LinkValue): ChatMessageData {
+function text(from: IdentityLink, to: IdentityLink): ChatMessageData {
   messageCount += 1;
   return {
     from,
@@ -28,18 +32,18 @@ function text(from: LinkValue, to: LinkValue): ChatMessageData {
   };
 }
 
-const cardOf = (identifier: LinkValue, name: string, at = 1): RecordedContactData => ({
-  identifier,
+const cardOf = (identity: IdentityLink, name: string, at = 1): RecordedContactData => ({
+  identity,
   card: linkNamed(`card ${name} ${at}`),
   name,
   mailbox: linkNamed(`mailbox ${name} ${at}`),
   at,
 });
 
-function givenCard({ identifier, ...card }: RecordedContactData, to: LinkValue): GivenCardData {
+function givenCard({ identity, ...card }: RecordedContactData, to: IdentityLink): GivenCardData {
   messageCount += 1;
   return {
-    from: identifier,
+    from: identity,
     to,
     message: linkNamed(`message ${messageCount}`),
     ...card,
@@ -51,7 +55,7 @@ const none = { contacts: [], givenCards: [], messages: [] };
 
 const othersOf = (conversations: readonly { readonly other: LinkValue }[]) => conversations.map(({ other }) => other);
 
-describe("the conversations of an identifier", () => {
+describe("the conversations of an identity", () => {
   it("hold the messages from it by whom each is to and the messages to it by whom each is from, in the order given", () => {
     const messages = [text(self, friend), text(friend, self), text(self, stranger), text(self, friend)];
     const { contacts } = conversationsOf(self.link, { ...none, messages });
@@ -79,7 +83,7 @@ describe("the conversations of an identifier", () => {
   });
 
   it("list as contacts those it gave a card or wrote a text to, with the rows of the cards it gave, and as others those it wrote nothing to", () => {
-    const [toFriend, replier] = [givenCard(ownCard, friend), linkNamed("replier")];
+    const [toFriend, replier] = [givenCard(ownCard, friend), identityNamed("replier")];
     const { contacts, others } = conversationsOf(self.link, {
       contacts: [cardOf(third, "Third")],
       givenCards: [

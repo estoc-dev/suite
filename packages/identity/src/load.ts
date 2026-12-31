@@ -1,3 +1,4 @@
+import { Identities } from "./identity.ts";
 import { ed25519 } from "./key/ed25519.ts";
 import { eip191 } from "./key/eip191.ts";
 import type { Scheme } from "./key/interface.ts";
@@ -9,6 +10,7 @@ import { WalletKeys } from "./wallet-key.ts";
 
 export interface IdentityKit {
   readonly keys: Keys;
+  readonly identities: Identities;
   readonly signatures: Signatures;
   readonly secretKeys: SecretKeys;
   readonly walletKeys: WalletKeys;
@@ -16,9 +18,11 @@ export interface IdentityKit {
 
 export function loadIdentity(schemes: readonly Scheme[]): IdentityKit {
   const keys = new Keys(schemes);
+  const identities = new Identities(keys);
   return {
     keys,
-    signatures: new Signatures(keys),
+    identities,
+    signatures: new Signatures(identities),
     secretKeys: new SecretKeys(keys),
     walletKeys: new WalletKeys(keys),
   };

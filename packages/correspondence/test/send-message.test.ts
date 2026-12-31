@@ -112,7 +112,7 @@ describe("Send Message", () => {
     await recordCardOf(carol, bob);
     const written = await write(bob, carol);
     await take(written.message.link, bob, alice);
-    await expect(send(alice, written)).rejects.toThrow(carol.key.link);
+    await expect(send(alice, written)).rejects.toThrow(carol.identity.link);
     expect(carol.queue.take()).toEqual([]);
   });
 

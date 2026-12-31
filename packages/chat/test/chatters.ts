@@ -17,12 +17,12 @@ const emptyQueryable = (): Queryable =>
 
 export const chatters = (): Correspondents => new Correspondents({}, emptyQueryable);
 
-export const identifierOf = ({ key }: Correspondent): Link<unknown> => key.link;
+export const identityOf = ({ identity }: Correspondent): Link<unknown> => identity.link;
 
 export const textRequestOf = (from: Correspondent, to: Correspondent, text: string) =>
   encodeObject(writeTextMessage.requestSchema, {
-    actor: from.key.object,
-    to: to.key.object,
+    actor: from.identity.object,
+    to: to.identity.object,
     text,
   });
 

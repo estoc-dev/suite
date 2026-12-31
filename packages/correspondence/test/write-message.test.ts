@@ -25,18 +25,18 @@ const writeFrom = (from: Correspondent, request: ReturnType<typeof writeRequestO
   from.host.perform(writeMessage, request);
 
 describe("Write Message", () => {
-  it("gives a Signature by the actor over a Message of the body to the identifier it is asked for", async () => {
+  it("gives a Signature by the actor over a Message of the body to the identity it is asked for", async () => {
     const { alice, bob, body } = await aliceWithContactBob();
     const { result } = await writeFrom(alice, writeRequestOf(alice, bob, body));
     const signature = await signatures.read(
       await (await alice.queryable.store.readHead()).readObject(result.data.message.link),
     );
-    expect(signature.key.link).toBe(alice.key.link);
+    expect(signature.identity.link).toBe(alice.identity.link);
     const message = new DataObject(
       await (await alice.queryable.store.readHead()).readObject(signature.signedObject),
       messageSchema,
     );
-    expect(message.data.to.link).toBe(bob.key.link);
+    expect(message.data.to.link).toBe(bob.identity.link);
     expect(message.data.body.link).toBe(body.link);
   });
 
@@ -68,9 +68,9 @@ describe("Write Message", () => {
     const { result } = await writeFrom(alice, writeRequestOf(alice, bob, body));
     expect(await messagesIn(alice.queryable)).toEqual([
       {
-        from: alice.key.link,
+        from: alice.identity.link,
         message: result.data.message.link,
-        to: bob.key.link,
+        to: bob.identity.link,
         body: body.link,
         at: expect.any(Number),
       },
@@ -89,7 +89,7 @@ describe("Write Message", () => {
     expect(await messagesIn(alice.queryable)).toEqual([]);
   });
 
-  it("gives one message when it is performed twice at one time for one body to one identifier", async () => {
+  it("gives one message when it is performed twice at one time for one body to one identity", async () => {
     const { alice, bob, body } = await aliceWithContactBob();
     const request = writeRequestOf(alice, bob, body);
     const [first, second] = [
@@ -107,7 +107,7 @@ describe("Write Message", () => {
     const body = await writeNote(alice, "hi Bob");
     const headName = await readHeadName(alice.queryable);
     const writing = writeFrom(alice, writeRequestOf(alice, bob, body));
-    await expect(writing).rejects.toThrow(bob.key.link);
+    await expect(writing).rejects.toThrow(bob.identity.link);
     expect(await readHeadName(alice.queryable)).toBe(headName);
   });
 
@@ -119,14 +119,25 @@ describe("Write Message", () => {
     expect(await alice.queryable.store.get(elsewhere.link)).toMatchObject({ bytes: elsewhere.bytes });
   });
 
+  it.each(["actor", "to"])("fails for a Key in place of the Identity under %s, and writes nothing", async (field) => {
+    const { alice, bob, body } = await aliceWithContactBob();
+    const headName = await readHeadName(alice.queryable);
+    const misfitRequest = encodeObjectLinkingAnywhere(writeMessage.requestSchema, {
+      ...writeRequestDataOf(alice, bob, body),
+      [field]: alice.identity.key.object,
+    });
+    await expect(writeFrom(alice, misfitRequest)).rejects.toThrow("the object is written to");
+    expect(await readHeadName(alice.queryable)).toBe(headName);
+  });
+
   it("fails for an actor that the store records no Secret Key of, and writes nothing", async () => {
     const { alice, bob, body } = await aliceWithContactBob();
     const headName = await readHeadName(alice.queryable);
     const request = encodeObject(writeMessage.requestSchema, {
       ...writeRequestDataOf(alice, bob, body),
-      actor: bob.key.object,
+      actor: bob.identity.object,
     });
-    await expect(writeFrom(alice, request)).rejects.toThrow(`no Secret Key of ${bob.key.link}`);
+    await expect(writeFrom(alice, request)).rejects.toThrow(`no Secret Key of ${bob.identity.key.link}`);
     expect(await readHeadName(alice.queryable)).toBe(headName);
   });
 });

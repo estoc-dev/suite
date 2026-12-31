@@ -9,7 +9,7 @@ import { Client, type OrderingFieldData } from "@estoc/app";
 import { postSchema } from "@estoc/blog";
 import { fetchMailboxOffer, openInbox } from "@estoc/carrier";
 import { ed25519, identityKit } from "@estoc/identity";
-import { generateKey, heldKeys } from "@estoc/keyring";
+import { createIdentity, generateKey, heldKeys } from "@estoc/keyring";
 import { MailboxKey, mailboxSchema, outboundSchema, Post, send } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { Closure, DataObject, encodeObject, type Link, LinkValue, objectFitting } from "@estoc/object";
@@ -154,6 +154,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
       ["Held Mailbox Keys", ["key"]],
       ["Recorded Outbounds", ["at", "bundle", "mailbox"]],
       ["Arrivals", ["object"]],
+      ["Recorded Identities", ["identity"]],
       ["Recorded Signatures", ["object", "signature"]],
     ]);
     const snapshot = await client.snapshot();
@@ -169,7 +170,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     ]);
     const arrivals = await snapshot.page("Arrivals", 0, 100);
     expect(arrivals.rows.map((row) => new DataObject(row, arrivalSchema).data.object.link)).toEqual(
-      expect.arrayContaining([note.link, noteSchema.link, signature.link, signature.key.link]),
+      expect.arrayContaining([note.link, noteSchema.link, signature.link, signature.identity.link]),
     );
   });
 
@@ -181,7 +182,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     await once(socket, "open");
     const client = new Client(socketChannel(socket));
     expect((await client.actions()).map(({ requestSchema }) => requestSchema.link)).toEqual(
-      [generateKey, send, fetchMailboxOffer, openInbox].map(({ requestSchema }) => requestSchema.link),
+      [createIdentity, generateKey, send, fetchMailboxOffer, openInbox].map(({ requestSchema }) => requestSchema.link),
     );
 
     const { result, commits } = await client.perform(generateKey, { scheme: ed25519.name });

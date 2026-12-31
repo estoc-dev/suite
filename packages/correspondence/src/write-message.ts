@@ -1,6 +1,6 @@
-import { identityKit, type signatureSchema } from "@estoc/identity";
+import { type Identity, identityKit, identitySchema, type signatureSchema } from "@estoc/identity";
 import { signerFor } from "@estoc/keyring";
-import { type DataObject, encodeObject, type Link, type TaggedObject } from "@estoc/object";
+import { DataObject, encodeObject, type TaggedObject } from "@estoc/object";
 import { link, schema, type UnixMilliseconds } from "@estoc/schema";
 import { type ActionAnswer, actionOver, type Reading, writtenObjectsOf } from "@estoc/task";
 import { readLatestCardGivenBy } from "./latest-card.ts";
@@ -9,16 +9,16 @@ import { messageSchema } from "./message.ts";
 const writtenMessageSchema = schema("Written Message", { message: link<DataObject<typeof signatureSchema>>() });
 
 export async function writeMessageAs(
-  actor: Link<unknown>,
-  to: TaggedObject,
+  actor: Identity,
+  to: DataObject<typeof identitySchema>,
   body: TaggedObject,
   reading: Reading,
   at: UnixMilliseconds,
 ): Promise<ActionAnswer<typeof writtenMessageSchema>> {
-  const signer = await signerFor(actor, reading);
+  const signer = await signerFor(actor.key.link, reading);
   // why: a message is written only to one it can be sent to, though the card that says where is read
   // again each time the message is sent.
-  await readLatestCardGivenBy(to.link, actor, reading);
+  await readLatestCardGivenBy(to.link, actor.link, reading);
   const signature = await identityKit.signatures.sign(encodeObject(messageSchema, { to, body, at }), signer);
   return { result: { message: signature.object }, roots: writtenObjectsOf([signature.object], at) };
 }
@@ -30,19 +30,21 @@ export async function writeMessageAs(
  */
 export const writeMessage = actionOver(
   schema("Write Message", {
-    actor: link(),
-    to: link(),
+    actor: link<DataObject<typeof identitySchema>>(),
+    to: link<DataObject<typeof identitySchema>>(),
     body: link<TaggedObject>(),
   }),
   writtenMessageSchema,
   async (request, reading, clock) => {
     const { actor, to, body } = request.data;
     return writeMessageAs(
-      actor.link,
-      await request.readLinkedObject(to.link),
+      await identityKit.identities.read(await request.readLinkedObject(actor.link)),
+      new DataObject(await request.readLinkedObject(to.link), identitySchema),
       await request.readLinkedObject(body.link),
       reading,
       clock(),
     );
   },
-);
+)
+  .taking("actor", identitySchema)
+  .taking("to", identitySchema);

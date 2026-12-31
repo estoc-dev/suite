@@ -10,8 +10,8 @@ import {
   type TaggedObject,
 } from "@estoc/object";
 import { bytes, link, schema } from "@estoc/schema";
+import type { Identities, Identity, identitySchema } from "./identity.ts";
 import { verify } from "./key/interface.ts";
-import type { Key, Keys } from "./key/keys.ts";
 import type { Signer } from "./signer.ts";
 import { SigningText } from "./signing-text.ts";
 
@@ -20,7 +20,7 @@ import { SigningText } from "./signing-text.ts";
  * not change for a scheme added later.
  */
 export const signatureSchema = schema("Signature", {
-  key: link(),
+  identity: link<DataObject<typeof identitySchema>>(),
   object: link(),
   signature: bytes(),
 });
@@ -29,16 +29,18 @@ export type SignatureData = DataOf<typeof signatureSchema>;
 
 /** must: who has to sign, in what role and by when are for the application that reads the object to check. */
 export class Signature extends Model<typeof signatureSchema> {
-  readonly key: Key;
+  readonly identity: Identity;
 
-  constructor(object: DataObject<typeof signatureSchema>, key: Key) {
+  constructor(object: DataObject<typeof signatureSchema>, identity: Identity) {
     super(object);
     const { data } = object;
-    if (data.key.link !== key.link) throw new Error(`${object.link} does not link to ${key.link} as its key`);
-    if (!verify(key, new SigningText(data.object.link), data.signature)) {
+    if (data.identity.link !== identity.link) {
+      throw new Error(`${object.link} does not link to ${identity.link} as its identity`);
+    }
+    if (!verify(identity.key, new SigningText(data.object.link), data.signature)) {
       throw new Error(`the signature does not verify for ${data.object.link}`);
     }
-    this.key = key;
+    this.identity = identity;
   }
 
   get signedObject(): Link<unknown> {
@@ -56,14 +58,15 @@ export class Signatures {
     schema: signatureSchema,
     read: (signature: DataObject<typeof signatureSchema>) => this.verify(signature),
   } satisfies Implementation<Signature, typeof signatureSchema>;
-  readonly #keys: Keys;
+  readonly #identities: Identities;
 
-  constructor(keys: Keys) {
-    this.#keys = keys;
+  constructor(identities: Identities) {
+    this.#identities = identities;
   }
 
   async verify(signature: DataObject<typeof signatureSchema>): Promise<Signature> {
-    return new Signature(signature, await this.#keys.read(await signature.readLinkedObject(signature.data.key.link)));
+    const identity = await signature.readLinkedObject(signature.data.identity.link);
+    return new Signature(signature, await this.#identities.read(identity));
   }
 
   read(object: TaggedObject): Promise<Signature> {
@@ -71,10 +74,10 @@ export class Signatures {
   }
 
   async sign(object: Blob, signer: Signer): Promise<Signature> {
-    const key = this.#keys.encode(signer.publicKey);
+    const identity = this.#identities.encode(signer.publicKey);
     // why: refused before the signer is asked, as what a wallet has signed is not taken back.
     refuseObjectBytes(object);
     const signature = await signer.sign(new SigningText(object.link));
-    return new Signature(encodeObject(this.schema, { key: key.object, object, signature }), key);
+    return new Signature(encodeObject(this.schema, { identity: identity.object, object, signature }), identity);
   }
 }

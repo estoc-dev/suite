@@ -179,7 +179,7 @@ async function cardsOfOneIdentity(pagesOrigin: string, names: readonly [earlier:
   await makeCardAtCarrier(client, carrierOrigin, names[0]);
   const [earlier] = (await (await client.snapshot()).pageOf(writtenCardsList, 0)).rows;
   assert.exists(earlier);
-  const actor = await earlier.readLinkedBlob(earlier.data.identifier.link);
+  const actor = await earlier.readLinkedBlob(earlier.data.identity.link);
   const fetched = (await client.perform(fetchMailboxOffer, { origin: carrierOrigin })).result;
   const offer = await fetched.readLinkedBlob(fetched.data.mailboxOffer.link);
   const opened = (await client.perform(openInbox, { offer })).result;

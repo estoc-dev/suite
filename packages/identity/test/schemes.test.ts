@@ -116,7 +116,7 @@ describe("a scheme given as a Scheme alone", () => {
     const hello = encodeObject(schema("Note", { text: string() }), { text: "hello" });
     const signature = await signatures.sign(hello, p256Signer);
     const read = await signatures.read(await readFromClosureOf(signature.object));
-    expect(isSameKey(read.key, p256Signer.publicKey)).toBe(true);
+    expect(isSameKey(read.identity.key, p256Signer.publicKey)).toBe(true);
     const der = await p256Signer.sign(new SigningText(hello.link));
     expect(der.length).not.toBe(64);
     expect(read.signature).toEqual(der);

@@ -1,6 +1,6 @@
 import { type Blob, type Closure, checkObject, type Link, readReachedBlobs, Scope, TaggedObject } from "@estoc/object";
 import { Collection } from "./collection.ts";
-import { computeCollectionName } from "./collection-name.ts";
+import { type CollectionObject, computeCollectionName } from "./collection-object.ts";
 
 /**
  * must: an implementation gives as its blobs the roots and every blob that links lead to from them, gives for a
@@ -47,6 +47,15 @@ async function readBlobsReachedFrom(root: Blob): Promise<Blob[]> {
 export async function readClosedCollection<C extends Collection<Blob>>(roots: C): Promise<Closed<C>> {
   const reachedBlobs = await Array.fromAsync(roots, (root) => readBlobsReachedFrom(root));
   return closedCollectionHolding(roots, new Collection(reachedBlobs.flat()));
+}
+
+/**
+ * must: the caller keeps the scope of the object readable for as long as links are followed from the roots given or
+ * the collection is split.
+ */
+export async function readClosedCollectionOf(object: CollectionObject): Promise<Closed<Collection<Blob>>> {
+  const roots = await Array.fromAsync(object.data.roots, ({ link }) => object.readLinkedBlob(link));
+  return readClosedCollection(new Collection(roots));
 }
 
 export const closedCollectionOf = (closure: Closure): Closed<Collection<TaggedObject>> =>

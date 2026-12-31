@@ -51,6 +51,9 @@ importers:
         specifier: workspace:*
         version: link:../task
     devDependencies:
+      '@estoc/collection':
+        specifier: workspace:*
+        version: link:../collection
       '@estoc/identity':
         specifier: workspace:*
         version: link:../identity

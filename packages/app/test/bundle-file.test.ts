@@ -1,9 +1,27 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { AbsentLinkedBlob, type Blob, Closure, DataObject, encodeObject, LinkValue, schemaRoot } from "@estoc/object";
+import {
+  type Closed,
+  Collection,
+  type CollectionObject,
+  collectionSchema,
+  encodeCollection,
+  readClosedCollectionOf,
+} from "@estoc/collection";
+import {
+  AbsentLinkedBlob,
+  type Blob,
+  Closure,
+  DataObject,
+  emptyScope,
+  encodeObject,
+  LinkValue,
+  objectFitting,
+  schemaRoot,
+} from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { ActionHost, inboundSchema } from "@estoc/task";
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { readRootLinks } from "../../query/test/links-read.ts";
 import { listedAction, receiveBundleFile } from "../src/index.ts";
 import {
@@ -72,6 +90,54 @@ describe("a client of a runtime", () => {
       `${secret.link} is a Secret, which is not sent`,
     );
     expect((await client.readBlob(secret.link)).bytes).toEqual(secret.bytes);
+  });
+});
+
+const coverSchema = schema("Cover", { of: link() });
+const cover = encodeObject(coverSchema, { of: note });
+
+async function readCollectionFile(file: Uint8Array): Promise<Closed<Collection<Blob>>> {
+  const object = objectFitting(await decodeBundle(file).readRootOver(emptyScope), collectionSchema);
+  assert.exists(object);
+  return readClosedCollectionOf(object);
+}
+
+describe("the bundle file that a client reads of a collection object", () => {
+  it("is read with no other blob held as the roots under the name written, which reach a linked object whether or not it is a root too", async () => {
+    const queryable = emptyQueryable();
+    await queryable.store.commit({ roots: [cover], at: 0 });
+    const client = clientOf(queryable);
+    const [storeCover, storeNote] = [await client.readObject(cover.link), await client.readObject(note.link)];
+
+    const writtenObjects: CollectionObject[] = [];
+    for (const roots of [[storeCover], [storeCover, storeNote]]) {
+      const object = encodeCollection(new Collection(roots));
+      const collection = await readCollectionFile(await client.bundleFileOf(object));
+      expect(sortedLinksOf(await collection.readRoots())).toEqual(sortedLinksOf(roots));
+      expect(await collection.readName()).toBe(object.link);
+      expect((await collection.get(note.link))?.bytes).toEqual(note.bytes);
+      expect(sortedLinksOf(await collection.readBlobs())).toEqual(sortedLinksOf([cover, coverSchema, ...noteBlobs]));
+      writtenObjects.push(object);
+    }
+    expect(writtenObjects[1]?.link).not.toBe(writtenObjects[0]?.link);
+  });
+
+  it("holds once a blob that two of the roots link to", async () => {
+    const otherNote = encodeObject(noteSchema, { text: "with the same image", image });
+    const object = encodeCollection(new Collection([note, otherNote]));
+    const bundle = decodeBundle(await clientOf(emptyQueryable()).bundleFileOf(object));
+    expect(bundle.root.link).toBe(object.link);
+    expect(sortedLinksOf(bundle.blobs)).toEqual(sortedLinksOf([object, collectionSchema, otherNote, ...noteBlobs]));
+  });
+
+  it("is refused where any of the roots reaches a Secret", async () => {
+    const secret = encodeObject(secretSchema, { bytes: new Uint8Array(32).fill(1) });
+    const keeper = encodeObject(coverSchema, {
+      of: encodeObject(noteSchema, { text: "links to a secret", image: secret }),
+    });
+    await expect(
+      clientOf(emptyQueryable()).bundleFileOf(encodeCollection(new Collection([note, keeper]))),
+    ).rejects.toThrow(`${secret.link} is a Secret, which is not sent`);
   });
 });
 

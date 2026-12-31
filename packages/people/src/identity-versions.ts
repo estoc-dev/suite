@@ -17,7 +17,7 @@ export const identityVersionSchema = schema("Identity Version", {
 export type IdentityVersionData = DataOf<typeof identityVersionSchema>;
 
 export const identityVersionsOfObject = new NamedFunction(
-  "ab3c3343-0af9-404f-86f9-e4f5b33e46df",
+  "4b64b56f-f941-4bc1-9735-025dd965922f",
   "identity versions",
   identityVersionSchema,
   async function* (object) {
@@ -82,9 +82,6 @@ export function peopleIn(reading: Reading): People {
       if (person === undefined) throw new Error(`the reader holds no identity version of ${identifier}`);
       return person.current();
     },
-    honors: async ({ key, signedIdentity }) => {
-      const person = await personIdentifiedBy(signedIdentity.identity.identifier);
-      return person !== undefined && (await person.current()).identity.hasSigner(key);
-    },
+    honors: async ({ signedIdentity }) => (await personIdentifiedBy(signedIdentity.identity.identifier)) !== undefined,
   };
 }

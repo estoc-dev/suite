@@ -19,7 +19,7 @@ import { listBlobs } from "../src/blob-list.ts";
 import { BlobListView } from "../src/blob-list-view.tsx";
 import { render } from "./fixtures.ts";
 
-const inspectorPage: InspectorPage = { frameScript: "", blobSourceName: "the same file", addressOf: (link) => link };
+const inspectorPage: InspectorPage = { frameScript: "", addressOf: (link) => link };
 const photo = decodeBlob(Uint8Array.of(0, 10, 255));
 const albumSchema = schema("Album", { cover: link(), pages: array(link()) });
 const misfit = new TaggedObject(

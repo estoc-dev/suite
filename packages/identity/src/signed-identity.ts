@@ -22,7 +22,7 @@ export class SignedIdentity extends Model<typeof signedIdentitySchema> {
       throw new Error(`${object.link} does not link to ${identity.link} as its identity`);
     }
     if (!verify(identity.root, SigningText.fromIdentity(identity.link), data.signature)) {
-      throw new Error(`the root of ${identity.link} did not sign ${object.link}`);
+      throw new Error(`the signature of ${object.link} does not verify for ${identity.link}`);
     }
     this.identity = identity;
   }

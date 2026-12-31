@@ -1,10 +1,10 @@
-import { digestOf, encodeObject } from "@estoc/object";
+import { encodeObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { ed25519 as edwards } from "@noble/curves/ed25519.js";
 import { p256 } from "@noble/curves/nist.js";
 import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { bytesToNumberBE, bytesToNumberLE, numberToBytesBE, numberToBytesLE } from "@noble/curves/utils.js";
-import { concatBytes, utf8ToBytes } from "@noble/hashes/utils.js";
+import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, it, test } from "vitest";
 import { checkScheme } from "../src/conformance.ts";
 import {
@@ -126,10 +126,10 @@ describe("a scheme given as a Scheme alone", () => {
     const signedIdentity = await signedIdentities.sign(identity, p256Signer);
     const signature = await signatures.sign(hello, p256Signer, signedIdentity);
     const read = await signatures.read(await readFromClosureOf(signature.object));
-    expect(isSameKey(read.key, p256Signer.publicKey)).toBe(true);
+    expect(isSameKey(read.signedIdentity.identity.root, p256Signer.publicKey)).toBe(true);
     const der = await p256Signer.sign(SigningText.fromObject(hello.link, signedIdentity.link));
     expect(der.length).not.toBe(64);
-    expect(read.signature).toEqual(concatBytes(digestOf(read.key.link), der));
+    expect(read.signature).toEqual(der);
   });
 });
 

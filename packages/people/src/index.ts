@@ -53,8 +53,6 @@ export function actorSigningWith(signer: Signer, identifier: Link<unknown>): Act
 
 export async function checkHonors(seenIdentityVersions: SeenIdentityVersions, signature: Signature): Promise<void> {
   if (await seenIdentityVersions.honors(signature)) return;
-  const { key, signedIdentity } = signature;
-  throw new Error(
-    `the signature by ${key.link} is not honored by the identity versions of ${signedIdentity.identity.identifier}`,
-  );
+  const { identifier } = signature.signedIdentity.identity;
+  throw new Error(`the signature ${signature.link} is not honored by the identity versions of ${identifier}`);
 }

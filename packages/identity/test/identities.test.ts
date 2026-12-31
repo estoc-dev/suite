@@ -14,9 +14,9 @@ import {
   TaggedObject,
   type ValueMap,
 } from "@estoc/object";
-import { array, bytes, link, optional, schema, unixMilliseconds } from "@estoc/schema";
+import { bytes, link, optional, schema, unixMilliseconds } from "@estoc/schema";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { assert, describe, expect, expectTypeOf, it, vi } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { Identity } from "../src/identity.ts";
 import {
   type CurveScheme,
@@ -68,11 +68,10 @@ const signedFrom = async (root: SoftwareSigner, data: ValueMap) => {
 };
 
 describe("an identity", () => {
-  it("names its root by the link of the root's object, and holds its agents and its at", () => {
+  it("names its root by the link of the root's object, and holds its at", () => {
     const identity = identities.encode(key(ed25519), { at: 1_000 });
     expect(identity.object.data).toEqual({
       root: new LinkValue(keys.encode(key(ed25519)).link),
-      agents: [],
       at: 1_000,
     });
     expect(identity.at).toBe(1_000);
@@ -91,14 +90,6 @@ describe("an identity", () => {
     expect(plain.link).not.toBe(solana.link);
   });
 
-  it("has its root and its agents sign for it, and no other key, as it is read", async () => {
-    const signedIdentity = await publish(signer(ed25519), { agents: [key(ed25519, 2)], at: 0 });
-    const { identity } = await signedIdentities.read(await readFromClosureOf(signedIdentity.object));
-    expect(identity.hasSigner(identity.root)).toBe(true);
-    expect(identity.hasSigner(keys.encode(key(ed25519, 2)))).toBe(true);
-    expect(identity.hasSigner(keys.encode(key(ed25519, 3)))).toBe(false);
-  });
-
   it("reads as its closure its object, its root's, and the closures of their schemas", async () => {
     const identity = identities.encode(key(eip191), { at: 0 });
     expect(sortedLinksOf(await readClosureBlobs(identity.object))).toEqual(
@@ -110,21 +101,19 @@ describe("an identity", () => {
     const other = identities.encode(key(ed25519), { at: 0 });
     await expect(
       readFrom(
-        encodeIdentityBlob({ root: new LinkValue(other.link), agents: [], at: 0 }),
+        encodeIdentityBlob({ root: new LinkValue(other.link), at: 0 }),
         ...(await readClosureBlobs(other.object)),
       ),
     ).rejects.toThrow(`${identitySchema.link} is not a schema read here`);
   });
 
   it.each<[string, (root: LinkValue) => ValueMap]>([
-    ["a field besides prior, root, agents and at", (root) => ({ root, agents: [], at: 0, name: "alice" })],
-    ["its root as a bare string", (root) => ({ root: root.link, agents: [], at: 0 })],
-    ["no root", () => ({ agents: [], at: 0 })],
-    ["no agents", (root) => ({ root, at: 0 })],
-    ["no at", (root) => ({ root, agents: [] })],
-    ["an at that is a string", (root) => ({ root, agents: [], at: "0" })],
-    ["a crisis", (root) => ({ root, agents: [], crisis: true, at: 0 })],
-    ["its prior as a bare string", (root) => ({ prior: root.link, root, agents: [], at: 0 })],
+    ["a field besides prior, root and at", (root) => ({ root, at: 0, name: "alice" })],
+    ["its root as a bare string", (root) => ({ root: root.link, at: 0 })],
+    ["no root", () => ({ at: 0 })],
+    ["no at", (root) => ({ root })],
+    ["an at that is a string", (root) => ({ root, at: "0" })],
+    ["its prior as a bare string", (root) => ({ prior: root.link, root, at: 0 })],
   ])("is refused with %s", async (_, data) => {
     const root = keys.encode(key(ed25519));
     await expect(
@@ -135,10 +124,9 @@ describe("an identity", () => {
   it("is refused when its object does not link to the root it is given", () => {
     const object = encodeObject(identitySchema, {
       root: keys.encode(key(ed25519)).object,
-      agents: [],
       at: 0,
     });
-    expect(() => new Identity(object, undefined, keys.encode(key(ed25519, 2)), [])).toThrow(
+    expect(() => new Identity(object, undefined, keys.encode(key(ed25519, 2)))).toThrow(
       /does not link to .* as its root/,
     );
   });
@@ -154,7 +142,6 @@ describe("an identity", () => {
     const draftSchema = schema("Draft", {
       prior: optional(link()),
       root: link(),
-      agents: array(link()),
       at: unixMilliseconds(),
     });
     expectTypeOf<DataObject<typeof draftSchema>>().not.toExtend<Parameters<typeof identities.read>[0]>();
@@ -218,16 +205,16 @@ describe("a signed identity", () => {
   });
 
   it("holds the identity its root is given to sign", async () => {
-    const identity = identities.encode(key(ed25519), { agents: [key(ed25519, 2)], at: 1_000 });
+    const identity = identities.encode(key(ed25519), { at: 1_000 });
     const signedIdentity = await signedIdentities.sign(identity, signer(ed25519));
     expect(signedIdentity.identity).toBe(identity);
   });
 
   it.each<[string, SoftwareSigner]>([
-    ["an agent of the identity", signer(ed25519, 2)],
+    ["another key", signer(ed25519, 2)],
     ["the bytes of the root in another scheme", signer(solanaOffchain)],
   ])("is not asked of a signer whose key is %s", async (_, by) => {
-    const identity = identities.encode(key(ed25519), { agents: [key(ed25519, 2)], at: 0 });
+    const identity = identities.encode(key(ed25519), { at: 0 });
     const sign = vi.fn((text: SigningText) => by.sign(text));
     await expect(signedIdentities.sign(identity, { publicKey: by.publicKey, sign })).rejects.toThrow(
       `the signer's key is not the root of ${identity.link}`,
@@ -238,7 +225,7 @@ describe("a signed identity", () => {
   it("is refused when another key signed it", async () => {
     const identity = identities.encode(key(ed25519), { at: 0 });
     const blob = encodeSignedIdentityBlob(await signedBy(signer(ed25519, 2), identity));
-    await expect(readSignedFrom(blob, ...(await readClosureBlobs(identity.object)))).rejects.toThrow(/did not sign/);
+    await expect(readSignedFrom(blob, ...(await readClosureBlobs(identity.object)))).rejects.toThrow(/does not verify/);
   });
 
   it("is refused when it names another identity than its root signed", async () => {
@@ -246,7 +233,7 @@ describe("a signed identity", () => {
     const data = { ...(await signedBy(signer(ed25519))), identity: new LinkValue(other.link) };
     await expect(
       readSignedFrom(encodeSignedIdentityBlob(data), ...(await readClosureBlobs(other.object))),
-    ).rejects.toThrow(/did not sign/);
+    ).rejects.toThrow(/does not verify/);
   });
 
   it("is refused when its object does not link to the identity it is given", async () => {
@@ -271,112 +258,12 @@ describe("a signed identity", () => {
   });
 });
 
-describe("the agents of an identity", () => {
-  it("read back from its closure in the order its root lists them", async () => {
-    const agents = [key(ed25519, 3), key(solanaOffchain, 2), key(eip191, 4)];
-    const signedIdentity = await publish(signer(eip191), { agents, at: 0 });
-    const read = await signedIdentities.read(await readFromClosureOf(signedIdentity.object));
-    expect(read.identity).toEqual(signedIdentity.identity);
-    expect(isSameKey(read.identity.root, key(eip191))).toBe(true);
-    expect(read.identity.agents.map(({ link }) => link)).toEqual(agents.map((agent) => keys.encode(agent).link));
-  });
-
-  it("are named by the links of their objects", async () => {
-    const { identity } = await publish(signer(ed25519), { agents: [key(ed25519, 2)], at: 1_000 });
-    expect(identity.object.data).toEqual({
-      root: new LinkValue(keys.encode(key(ed25519)).link),
-      agents: [new LinkValue(keys.encode(key(ed25519, 2)).link)],
-      at: 1_000,
-    });
-  });
-
-  it("make another identity of the same root, and of the same someone", async () => {
-    const { identity } = await publish(signer(ed25519), { agents: [key(ed25519, 2)], at: 0 });
-    const own = identities.encode(key(ed25519), { at: 0 });
-    expect(identity.link).not.toBe(own.link);
-    expect(identity.root.link).toBe(own.root.link);
-    expect(identity.identifier).toBe(own.identifier);
-  });
-
-  it("are read in the closure of the identity with the root and the closures of their schemas", async () => {
-    const { identity } = await publish(signer(eip191), { agents: [key(ed25519, 2), key(ed25519, 3)], at: 0 });
-    const [first, second] = identity.agents;
-    assert.exists(first);
-    assert.exists(second);
-    expect(sortedLinksOf(await readClosureBlobs(identity.object))).toEqual(
-      [
-        identity.link,
-        identitySchema.link,
-        schemaRoot.link,
-        identity.root.link,
-        identity.root.object.type,
-        first.link,
-        first.object.type,
-        second.link,
-      ].sort(),
-    );
-  });
-
-  it("are refused when one is not a key", async () => {
-    const root = keys.encode(key(ed25519));
-    const other = identities.encode(key(ed25519, 2), { at: 0 });
-    const blob = encodeIdentityBlob({
-      root: new LinkValue(root.link),
-      agents: [new LinkValue(other.link)],
-      at: 0,
-    });
-    const closureBlobs = [...(await readClosureBlobs(root.object)), ...(await readClosureBlobs(other.object))];
-    await expect(readFrom(blob, ...closureBlobs)).rejects.toThrow(`${identitySchema.link} is not a schema read here`);
-  });
-
-  it.each<[string, number[]]>([
-    ["another agent", [2, 4]],
-    ["one agent fewer", [2]],
-    ["the same agents in another order", [3, 2]],
-  ])("are refused when the identity is given %s than its object links to", (_, fills) => {
-    const root = keys.encode(key(ed25519));
-    const object = encodeObject(identitySchema, {
-      root: root.object,
-      agents: [2, 3].map((fill) => keys.encode(key(ed25519, fill)).object),
-      at: 0,
-    });
-    const agents = fills.map((fill) => keys.encode(key(ed25519, fill)));
-    expect(() => new Identity(object, undefined, root, agents)).toThrow(/links to other agents than it is given/);
-  });
-
-  it("are read with none of them left unfinished once the reading of one has failed", async () => {
-    const signedIdentity = await publish(signer(ed25519), { agents: [key(ed25519, 2), key(ed25519, 3)], at: 0 });
-    const closure = await emptyScope.readExtended(await readClosureBlobs(signedIdentity.object));
-    const agentLinks = new Set<Link<unknown>>(signedIdentity.identity.agents.map(({ link }) => link));
-    let hasFailed = false;
-    let unfinishedReadCount = 0;
-    const scope = new Scope(async (link) => {
-      if (!agentLinks.has(link)) return closure.get(link);
-      if (!hasFailed) {
-        hasFailed = true;
-        throw new Error("the store failed to read");
-      }
-      unfinishedReadCount += 1;
-      return new Promise<never>(() => {});
-    });
-    const object = new TaggedObject(new DecodedObject(signedIdentity.object.bytes), scope);
-    await expect(signedIdentities.read(object)).rejects.toThrow("the store failed to read");
-    expect(unfinishedReadCount).toBe(0);
-  });
-
-  it("can be none", async () => {
-    const signedIdentity = await publish(signer(ed25519), { agents: [], at: 0 });
-    const read = await signedIdentities.read(await readFromClosureOf(signedIdentity.object));
-    expect(read.identity.agents).toEqual([]);
-  });
-});
-
 describe("an identity that follows another", () => {
   const root = signer(eip191);
 
   it("names the signed identity it follows, and reads back from its closure with it", async () => {
     const first = await publish(root, { at: 1_000 });
-    const second = await publish(root, { prior: first, agents: [key(ed25519, 2)], at: 2_000 });
+    const second = await publish(root, { prior: first, at: 2_000 });
     expect(second.identity.object.data.prior).toEqual(new LinkValue(first.link));
     const read = await signedIdentities.read(await readFromClosureOf(second.object));
     expect(read.identity.prior?.link).toBe(first.link);
@@ -385,16 +272,15 @@ describe("an identity that follows another", () => {
 
   it("is verified with the versions it follows read of the scope its object is given with", async () => {
     const first = await publish(root, { at: 1_000 });
-    const second = await publish(root, { prior: first, agents: [key(ed25519, 2)], at: 2_000 });
+    const second = await publish(root, { prior: first, at: 2_000 });
     const scope = await emptyScope.readExtended(await readClosureBlobs(second.object));
     const read = await signedIdentities.read(new TaggedObject(new DecodedObject(second.object.bytes), scope));
     expect(read.identity.prior?.identity).toEqual(first.identity);
-    expect(read.identity.agents.map(({ link }) => link)).toEqual(second.identity.agents.map(({ link }) => link));
   });
 
   it("reads in its closure the closure of every identity version it follows", async () => {
-    const first = await publish(root, { agents: [key(ed25519, 2)], at: 1_000 });
-    const second = await publish(root, { prior: first, agents: [key(ed25519, 3)], at: 2_000 });
+    const first = await publish(root, { at: 1_000 });
+    const second = await publish(root, { prior: first, at: 2_000 });
     const third = await publish(root, { prior: second, at: 3_000 });
     expect(sortedLinksOf(await readClosureBlobs(third.identity.object))).toEqual(
       expect.arrayContaining([second.link, ...sortedLinksOf(await readClosureBlobs(first.object))]),
@@ -418,7 +304,6 @@ describe("an identity that follows another", () => {
     const signedIdentity = await signedFrom(by, {
       prior: new LinkValue(prior.link),
       root: new LinkValue(rootKey.link),
-      agents: [],
       at,
     });
     const object = await objectReading(
@@ -439,10 +324,9 @@ describe("an identity that follows another", () => {
     const object = encodeObject(identitySchema, {
       prior: first.object,
       root: rootKey.object,
-      agents: [],
       at: 2_000,
     });
-    expect(() => new Identity(object, given(other), rootKey, [])).toThrow(/does not follow/);
+    expect(() => new Identity(object, given(other), rootKey)).toThrow(/does not follow/);
   });
 
   it("is refused when its root did not sign the identity version it follows", async () => {
@@ -455,12 +339,11 @@ describe("an identity that follows another", () => {
     const second = await signedFrom(root, {
       prior: new LinkValue(forged.link),
       root: new LinkValue(rootKey.link),
-      agents: [],
       at: 2_000,
     });
     await expect(
       signedIdentities.read(await objectReading(...second.blobs, forged, ...(await readClosureBlobs(first.object)))),
-    ).rejects.toThrow(/did not sign/);
+    ).rejects.toThrow(/does not verify/);
   });
 });
 
@@ -484,6 +367,6 @@ describe("the implementation of the signed identity schema", () => {
       identity: new LinkValue(identity.link),
       signature: await signer(ed25519, 9).sign(SigningText.fromIdentity(identity.link)),
     });
-    await expect(read(forgedBlob, blobs)).rejects.toThrow(/did not sign/);
+    await expect(read(forgedBlob, blobs)).rejects.toThrow(/does not verify/);
   });
 });

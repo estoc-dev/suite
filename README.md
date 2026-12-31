@@ -105,8 +105,8 @@ Semantics carry meaning. Estoc writes them, and they do nothing that a
 semantics written elsewhere could not.
 
 - `@estoc/identity`: keys in their schemes, an identity written as an
-  object that names its root key and signed by that key, which signs for
-  it itself or through the agents it lists, and the signatures made for it.
+  object that names its root key and signed by that key, and the
+  signatures that key makes for it.
 - `@estoc/people`: the people of the identity versions a store holds, who
   say which version of an identity is current and whether a signature made
   for it is honored.

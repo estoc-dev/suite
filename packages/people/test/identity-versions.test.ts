@@ -24,7 +24,7 @@ import {
   identityVersionsOver,
 } from "../src/identity-versions.ts";
 import { type People, peopleFunctions } from "../src/index.ts";
-import { key, keys, objectLinkingTo, peopleHavingSeen, publish, signedIdentities, signer } from "./fixtures.ts";
+import { keys, objectLinkingTo, peopleHavingSeen, publish, signedIdentities, signer } from "./fixtures.ts";
 
 const writtenSigned = (data: ValueMap) =>
   new DecodedObject(objectFormat.encode(new ObjectValue(signedIdentities.schema.link, data)));
@@ -36,21 +36,15 @@ const rowOf = (signedIdentity: SignedIdentity): IdentityVersionData =>
 describe("the identity version of a signed identity", () => {
   const root = signer(ed25519);
 
-  it.each([
-    ["with no agents", () => publish(root, { at: 1_000 })],
-    ["with agents", () => publish(root, { agents: [key(ed25519, 2)], at: 1_000 })],
-  ])(
-    "is the root and the at of an identity %s, with the objects of it and of its signed identity",
-    async (_, signIdentity) => {
-      const signedIdentity = await signIdentity();
-      expect(identityVersionOf(signedIdentity)).toEqual({
-        identifier: signedIdentity.identity.root.object,
-        at: 1_000,
-        signedIdentity: signedIdentity.object,
-        identity: signedIdentity.identity.object,
-      });
-    },
-  );
+  it("is the root and the at of its identity, with the objects of it and of its signed identity", async () => {
+    const signedIdentity = await publish(root, { at: 1_000 });
+    expect(identityVersionOf(signedIdentity)).toEqual({
+      identifier: signedIdentity.identity.root.object,
+      at: 1_000,
+      signedIdentity: signedIdentity.object,
+      identity: signedIdentity.identity.object,
+    });
+  });
 });
 
 async function readingOf(queryable: Queryable, rows: RowQuery<typeof identityVersionSchema>) {
@@ -82,15 +76,6 @@ describe("the index of identity versions", () => {
     const data = await readingOf(queryable, identityVersions);
     expect(data).toHaveLength(3);
     expect(data).toEqual(expect.arrayContaining([rowOf(first), rowOf(second), rowOf(ofAnother)]));
-  });
-
-  it.each([
-    ["with no agents", () => publish(root, { at: 1_000 })],
-    ["with agents", () => publish(root, { agents: [key(ed25519, 2)], at: 1_000 })],
-  ])("gives the row of an identity version %s", async (_, signIdentity) => {
-    const signedIdentity = await signIdentity();
-    const queryable = await queryableHolding([signedIdentity.object]);
-    expect(await readingOf(queryable, identityVersions)).toEqual([rowOf(signedIdentity)]);
   });
 
   it("gives no row of a Signed Identity that another key signed", async () => {
@@ -153,16 +138,16 @@ describe("the identity versions a reader has seen", () => {
     (await people.currentIdentityVersionOf(identity.identifier)).link;
 
   it("give as current the identity version of a root with the greatest at", async () => {
-    const earlier = await publish(wallet, { agents: [key(ed25519, 3)], at: 1_000 });
-    const later = await publish(wallet, { prior: earlier, agents: [key(ed25519, 2)], at: 2_000 });
+    const earlier = await publish(wallet, { at: 1_000 });
+    const later = await publish(wallet, { prior: earlier, at: 2_000 });
     expect(await currentIn(await peopleHavingSeen(later, earlier), earlier)).toBe(later.link);
   });
 
   it("give as current of two identity versions at the same at that whose signed identity has the greater link", async () => {
     const first = await publish(wallet, { at: 500 });
     const [one, other] = await Promise.all([
-      publish(wallet, { prior: first, agents: [key(ed25519, 2)], at: 1_000 }),
-      publish(wallet, { prior: first, agents: [key(ed25519, 3)], at: 1_000 }),
+      publish(wallet, { prior: first, at: 1_000 }),
+      publish(wallet, { at: 1_000 }),
     ]);
     const greater = one.link > other.link ? one : other;
     const lesser = greater === one ? other : one;
@@ -170,25 +155,17 @@ describe("the identity versions a reader has seen", () => {
   });
 
   it("give no current identity version of a root when none of them is of it", async () => {
-    const signedIdentity = await publish(wallet, { agents: [key(ed25519, 2)], at: 1_000 });
-    const other = await publish(signer(ed25519, 4), { agents: [key(ed25519, 2)], at: 2_000 });
+    const signedIdentity = await publish(wallet, { at: 1_000 });
+    const other = await publish(signer(ed25519, 4), { at: 2_000 });
     await expect(currentIn(await peopleHavingSeen(other), signedIdentity)).rejects.toThrow(
       `the reader holds no identity version of ${signedIdentity.identity.identifier}`,
     );
   });
 
-  it("give as current the latest identity version, whether it lists agents or not", async () => {
-    const published = await publish(wallet, { at: 1_000 });
-    const delegated = await publish(wallet, { prior: published, agents: [key(ed25519, 2)], at: 2_000 });
-    const republished = await publish(wallet, { prior: delegated, at: 3_000 });
-    expect(await currentIn(await peopleHavingSeen(delegated), published)).toBe(delegated.link);
-    expect(await currentIn(await peopleHavingSeen(published, republished), delegated)).toBe(republished.link);
-  });
-
   it("give as current the latest identity version, whichever it follows", async () => {
     const first = await publish(wallet, { at: 1_000 });
     const second = await publish(wallet, { prior: first, at: 2_000 });
-    const branch = await publish(wallet, { prior: first, agents: [key(ed25519, 2)], at: 3_000 });
+    const branch = await publish(wallet, { prior: first, at: 3_000 });
     const followingSecond = await publish(wallet, { prior: second, at: 4_000 });
     expect(await currentIn(await peopleHavingSeen(second, branch), first)).toBe(branch.link);
     expect(await currentIn(await peopleHavingSeen(followingSecond, branch), first)).toBe(followingSecond.link);

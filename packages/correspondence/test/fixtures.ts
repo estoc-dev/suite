@@ -1,4 +1,4 @@
-import { ed25519, identityKit, type SecretKey, type Signature, type signatureSchema } from "@estoc/identity";
+import { ed25519, identityKit, type SecretKey, type signatureSchema } from "@estoc/identity";
 import { mailboxSchema } from "@estoc/mailbox";
 import { type DataObject, encodeObject, type Link, TaggedObject } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
@@ -9,7 +9,7 @@ import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
 import { ActionHost } from "@estoc/task";
 import { receiveObject } from "../../task/test/hosts.ts";
-import { cardSchema, contactSchema, contacts, givenCards, messages, writtenCards } from "../src/index.ts";
+import { cardSchema, contacts, givenCards, messages, writtenCards } from "../src/index.ts";
 
 export { publish } from "../../identity/test/fixtures.ts";
 export const { signatures } = identityKit;
@@ -38,8 +38,6 @@ export const cardOf = (name: string, mailbox: DataObject<typeof mailboxSchema>, 
 export type HeldObject = TaggedObject | { readonly object: TaggedObject };
 
 const objectOf = (held: HeldObject): TaggedObject => (held instanceof TaggedObject ? held : held.object);
-
-export const contactOf = (card: Signature) => encodeObject(contactSchema, { card: card.object });
 
 export async function queryableHolding(...held: readonly HeldObject[]): Promise<Queryable> {
   const queryable = newQueryable();

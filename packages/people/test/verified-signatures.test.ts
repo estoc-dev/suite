@@ -47,12 +47,11 @@ async function signatureBy(fill: number, object: Blob): Promise<Signature> {
   return signatures.sign(object, by, await publish(by, { at: 1_000 }));
 }
 
-const rowOf = ({ object, signedIdentity, key }: Signature, signedObject: Blob): VerifiedSignatureData => ({
+const rowOf = ({ object, signedIdentity }: Signature, signedObject: Blob): VerifiedSignatureData => ({
   identifier: new LinkValue(signedIdentity.identity.root.link),
   signedIdentity: new LinkValue(signedIdentity.link),
   signature: new LinkValue(object.link),
   object: new LinkValue(signedObject.link),
-  key: new LinkValue(key.link),
 });
 
 async function queryableHolding(roots: readonly TaggedObject[]): Promise<Queryable> {
@@ -78,7 +77,7 @@ async function readingOf(queryable: Queryable, rows: RowQuery<typeof verifiedSig
 describe("the verified signatures over links", () => {
   const recordedSignatures = verifiedSignaturesOver(recordedWrittenObjects.blobsLinkedAt("object"));
 
-  it("hold the identifier that signed, the Signed Identity that signed it, the Signature and what it signs, of each Signature given, whatever it signs", async () => {
+  it("hold the identifier that signed, the Signature, the Signed Identity it carries and what it signs, of each Signature given, whatever it signs", async () => {
     const noteSignature = await signatureBy(31, note);
     const imageSignature = await signatureBy(32, image);
     const queryable = await queryableHolding([noteSignature.object, imageSignature.object]);

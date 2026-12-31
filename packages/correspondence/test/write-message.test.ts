@@ -124,7 +124,7 @@ describe("Write Message", () => {
     expect(await alice.queryable.store.get(elsewhere.link)).toMatchObject({ bytes: elsewhere.bytes });
   });
 
-  it("fails for an actor of whose keys the store records no Secret Key, and writes nothing", async () => {
+  it("fails for an actor of whose root the store records no Secret Key, and writes nothing", async () => {
     const { alice, bob, body } = await aliceWithContactBob();
     await alice.queryable.store.commit({ roots: [bob.signedIdentity.object], at: 0 });
     const headName = await readHeadName(alice.queryable);
@@ -132,7 +132,9 @@ describe("Write Message", () => {
       ...writeRequestDataOf(alice, bob, body),
       actor: bob.signedIdentity.object,
     });
-    await expect(writeFrom(alice, request)).rejects.toThrow(bob.signedIdentity.link);
+    await expect(writeFrom(alice, request)).rejects.toThrow(
+      `the store records no Secret Key of ${bob.signedIdentity.identity.identifier}`,
+    );
     expect(await readHeadName(alice.queryable)).toBe(headName);
   });
 });

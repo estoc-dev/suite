@@ -39,7 +39,6 @@ describe("Create Identity", () => {
       );
       expect(identity.root.scheme).toBe(scheme);
       expect(identity.prior).toBeUndefined();
-      expect(identity.agents).toEqual([]);
       expect(identity.at).toBe(NOW);
     },
   );
@@ -59,7 +58,6 @@ describe("Create Identity", () => {
     expect(actor.identifier).toBe(identity.identifier);
     const signature = await actor.sign(note, reading);
     expect(signature.signedIdentity.link).toBe(link);
-    expect(signature.key.link).toBe(identity.root.link);
   });
 
   it("gives a Signed Identity that arrives at the time that the clock gives", async () => {

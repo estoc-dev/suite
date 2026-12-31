@@ -5,15 +5,12 @@ import { link, schema } from "@estoc/schema";
 
 const { signatures } = identityKit;
 
-export const verifiedSignatureFields = {
+export const verifiedSignatureSchema = schema("Verified Signature", {
   identifier: link(),
   signedIdentity: link<DataObject<typeof signedIdentitySchema>>(),
   signature: link<DataObject<typeof signatureSchema>>(),
   object: link(),
-  key: link(),
-};
-
-export const verifiedSignatureSchema = schema("Verified Signature", verifiedSignatureFields);
+});
 
 export type VerifiedSignatureData = DataOf<typeof verifiedSignatureSchema>;
 
@@ -36,7 +33,6 @@ export const verifiedSignaturesOfObject = new NamedFunction(
       signedIdentity: signature.signedIdentity.object,
       signature: signature.object,
       object: await signature.object.readLinkedBlob(signature.object.data.object.link),
-      key: signature.key.object,
     };
   },
 );

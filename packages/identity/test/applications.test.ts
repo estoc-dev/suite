@@ -67,19 +67,6 @@ describe("a login", () => {
     expect(await logIn("https://app.estoc.dev", "0b5e7d21")).toBeUndefined();
     expect(await logIn("https://other.example", "6f1c0a9e")).toBeUndefined();
   });
-
-  it("signed by a browser key that a later identity version of the user lists logs the user in", async () => {
-    const browser = signer(ed25519, 5);
-    const prior = (await loginSignature).signedIdentity;
-    const { object } = await signatures.sign(
-      encodeObject(login, { audience: "https://app.estoc.dev", nonce: "6f1c0a9e" }),
-      browser,
-      await publish(user, { prior, agents: [browser.publicKey], at: 1 }),
-    );
-    const identity = await loggedInIdentity("https://app.estoc.dev", "6f1c0a9e", object);
-    expect(identity?.link).not.toBe(identities.encode(user.publicKey, { at: 0 }).link);
-    expect(identity?.identifier).toBe((await logIn("https://app.estoc.dev", "6f1c0a9e"))?.identifier);
-  });
 });
 
 const sale = schema("Sale", {

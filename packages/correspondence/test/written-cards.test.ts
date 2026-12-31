@@ -66,34 +66,6 @@ describe("the written cards of a store", () => {
     ]);
   });
 
-  it("keep a card that an agent key signed after a version of its identity comes that takes the key out, and the store records no other key of the identity", async () => {
-    const [rootKey, deviceKey] = [secretKey(11), secretKey(12)];
-    const withDevice = await publish(rootKey.signer, { agents: [deviceKey.signer.publicKey], at: 0 });
-    const queryable = await queryableHolding(withDevice, home);
-    await recordSecretKey(queryable.store, deviceKey);
-    const { card } = (
-      await hostOver(queryable).perform(
-        makeCard,
-        encodeObject(makeCard.requestSchema, {
-          actor: withDevice.object,
-          name: "Alice",
-          mailbox: home,
-        }),
-      )
-    ).result.data;
-    await receive(await publish(rootKey.signer, { prior: withDevice, at: 1_500 }), queryable, 2_000);
-    expect(await writtenCardsIn(queryable)).toEqual([
-      {
-        signedIdentity: withDevice.link,
-        identifier: withDevice.identity.identifier,
-        card: card.link,
-        name: "Alice",
-        mailbox: home.link,
-        at: 1_000,
-      },
-    ]);
-  });
-
   it("list a row of each card that the store made, each found by its link", async () => {
     const queryable = await aliceQueryable();
     const [atHome, atWork] = [await makeCardIn(queryable, "Alice"), await makeCardIn(queryable, "Alice at work", work)];

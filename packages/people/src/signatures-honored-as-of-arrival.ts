@@ -1,14 +1,12 @@
 import { arrivals, type RowQuery } from "@estoc/query";
 import { link, schema, unixMilliseconds } from "@estoc/schema";
 import { currentVersionFirst, identityVersions } from "./identity-versions.ts";
-import { signaturesBySignersAmong } from "./signers.ts";
-import type { SchemaWithVerifiedSignature, verifiedSignatureSchema } from "./verified-signatures.ts";
+import { type SchemaWithVerifiedSignature, verifiedSignatureSchema } from "./verified-signatures.ts";
 
 const identityVersionWithArrivalSchema = schema("Identity Version With Arrival", {
   identifier: link(),
   at: unixMilliseconds(),
   signedIdentity: link(),
-  identity: link(),
   arrivedAt: unixMilliseconds(),
 });
 
@@ -18,7 +16,6 @@ const identityVersionsWithArrival = identityVersions
     taking.fieldAt("identifier", "left", "identifier"),
     taking.fieldAt("at", "left", "at"),
     taking.fieldAt("signedIdentity", "left", "signedIdentity"),
-    taking.fieldAt("identity", "left", "identity"),
     taking.fieldAt("arrivedAt", "right", "at"),
   ]);
 
@@ -33,13 +30,12 @@ const signatureWithIdentityVersionSchema = schema("Signature With Identity Versi
   signatureArrivedAt: unixMilliseconds(),
   at: unixMilliseconds(),
   signedIdentity: link(),
-  identity: link(),
   versionArrivedAt: unixMilliseconds(),
 });
 
 /**
  * must: in each row of `verifiedSignatures`, the fields that a Verified Signature holds are those of one
- * row that the verified signatures give, as its identifier and key are not verified again.
+ * row that the verified signatures give, as its identifier is not verified again.
  */
 export function signaturesHonoredAsOfArrivalAmong(
   verifiedSignatures: RowQuery<SchemaWithVerifiedSignature>,
@@ -57,7 +53,6 @@ export function signaturesHonoredAsOfArrivalAmong(
       taking.fieldAt("signatureArrivedAt", "left", "arrivedAt"),
       taking.fieldAt("at", "right", "at"),
       taking.fieldAt("signedIdentity", "right", "signedIdentity"),
-      taking.fieldAt("identity", "right", "identity"),
       taking.fieldAt("versionArrivedAt", "right", "arrivedAt"),
     ]);
   const versionsHeldThen = pairs.rowsAtMost("versionArrivedAt", "signatureArrivedAt");
@@ -67,7 +62,12 @@ export function signaturesHonoredAsOfArrivalAmong(
       .rowsWithin("index", 0, 1)
       .collectionLinkedAt("row", versions.memberType),
   );
-  return signaturesBySignersAmong(
-    verifiedSignatures.rowsJoinedWhere(currentVersionsThen, (sides) => [sides.same("signature", "signature")]),
-  );
+  return verifiedSignatures
+    .rowsJoinedWhere(currentVersionsThen, (sides) => [sides.same("signature", "signature")])
+    .rowsTaking(verifiedSignatureSchema, (taking) => [
+      taking.fieldAt("identifier", "left", "identifier"),
+      taking.fieldAt("signedIdentity", "left", "signedIdentity"),
+      taking.fieldAt("signature", "left", "signature"),
+      taking.fieldAt("object", "left", "object"),
+    ]);
 }

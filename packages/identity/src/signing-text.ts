@@ -18,8 +18,8 @@ export class SigningText {
   }
 
   /**
-   * why: a root lists an agent without the agent's leave, so without `by` a signature the agent made
-   * for one identity would verify for another that lists it.
+   * why: a Signature links to the identity version it was made by. Without `by`, anyone who holds one could
+   * put its bytes with another version of the same root, which gives one signing act a second link.
    */
   static fromObject(object: Link<unknown>, signedIdentity: Link<unknown>): SigningText {
     return new SigningText(`Estoc Object (${object}) by (${signedIdentity})`);

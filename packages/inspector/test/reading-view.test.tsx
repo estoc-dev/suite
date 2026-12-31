@@ -93,7 +93,7 @@ describe("the view of a reading", () => {
   it("says what the page reads the object as, above what it reads", async () => {
     const view = viewOf(await readReading(noteSignature.object));
     expect(textsOf(view, ":scope > .reading > .band")).toEqual(["Read by this page as a signature"]);
-    expect(textsOf(view, "dt")).toEqual(["Identifier", "Key", "Object"]);
+    expect(textsOf(view, "dt")).toEqual(["Identifier", "Object"]);
   });
 
   it("puts a body in a frame, and not its markup in the page, and says it is being read till the frame answers", async () => {

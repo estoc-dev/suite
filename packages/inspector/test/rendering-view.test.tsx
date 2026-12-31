@@ -243,22 +243,18 @@ describe("the view of a rendering", () => {
     expect(partsOf(view)).toEqual(["head", "reading", "fields"]);
   });
 
-  it("names who signed, the key that signed and the object of a signature, each as a link to follow", async () => {
+  it("names who signed and the object of a signature, each as a link to follow", async () => {
     const { identities, keys, signatures, signedIdentities } = loadIdentity([ed25519]);
     const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
-    const agent = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(2));
-    const identity = identities.encode(root.publicKey, { agents: [agent.publicKey], at: 1763078400000 });
+    const identity = identities.encode(root.publicKey, { at: 1763078400000 });
     const signedIdentity = await signedIdentities.sign(identity, root);
     const signed = encodeObject(noteSchema, { text: "signed", tags: [] });
-    const signature = await signatures.sign(signed, agent, signedIdentity);
+    const signature = await signatures.sign(signed, root, signedIdentity);
     const view = await viewOf((await Closure.readFrom(signature.object)).root);
     expect(textsOf(view, ":scope > .reading > .band")).toEqual(["Read by this page as a signature"]);
-    expect(textsOf(view, ".reading dt")).toEqual(["Identifier", "Key", "Object"]);
+    expect(textsOf(view, ".reading dt")).toEqual(["Identifier", "Object"]);
     expect(hrefsOf(view, ".reading dd a")).toEqual(
-      [keys.encode(root.publicKey).link, keys.encode(agent.publicKey).link, signed.link].map((link) => `#${link}`),
+      [keys.encode(root.publicKey).link, signed.link].map((link) => `#${link}`),
     );
-    expect(textsOf(view, ":scope > .reading > .note")).toEqual([
-      "Honored by the identity version it carries and those that version follows alone. The page looks at no others to verify it, a later one in the store among them.",
-    ]);
   });
 });

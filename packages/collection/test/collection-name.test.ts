@@ -21,8 +21,8 @@ describe("the name of a closed collection", () => {
     ["one root", [outer]],
     ["several roots, a plain blob among them", [outer, inner, text]],
   ] as const)("is the link of the object that has its roots as a set, where it has %s", ([, roots]) => {
-    const closedCollection = schema("Closed Collection", { roots: set(link()) });
-    expect(nameOf(...roots)).toBe(encodeObject(closedCollection, { roots: setOf<Blob>(roots) }).link);
+    const collection = schema("Collection", { roots: set(link()) });
+    expect(nameOf(...roots)).toBe(encodeObject(collection, { roots: setOf<Blob>(roots) }).link);
   });
 
   it("is the same in whichever order its roots are given, and however often each is", () => {

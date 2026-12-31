@@ -34,7 +34,8 @@ export const listsCall = {
 
 /**
  * why: a snapshot is told by the digest of its name and not by a link, here and in the calls that take one, as
- * what links to the name would be sent with the object of that link, which neither end holds.
+ * what links to the name would be sent with the collection object of that link, and a store computes the name
+ * without writing that object.
  */
 export const snapshotCall = {
   parameters: schema("Snapshot Parameters", {}),

@@ -21,6 +21,7 @@
     "@estoc/task": "workspace:*"
   },
   "devDependencies": {
+    "@estoc/collection": "workspace:*",
     "@estoc/identity": "workspace:*",
     "@estoc/keyring": "workspace:*",
     "@types/node": "^26.6.2",

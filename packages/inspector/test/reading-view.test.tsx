@@ -24,13 +24,12 @@ import { readRendering } from "../src/rendering.ts";
 import { signatureRenderer } from "../src/signature-renderer.tsx";
 import { inspectorPage, objectWithBlobs } from "./fixtures.ts";
 
-const { identities, signatures, signedIdentities } = loadIdentity([ed25519]);
+const { signatures } = loadIdentity([ed25519]);
 const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
-const signedIdentity = await signedIdentities.sign(identities.encode(root.publicKey, { at: 0 }), root);
 const body = encodeMarkdownBody("a *word*");
-const signature = await signatures.sign(body, root, signedIdentity);
+const signature = await signatures.sign(body, root);
 const note = encodeObject(schema("Note", { text: string() }), { text: "a note" });
-const noteSignature = await signatures.sign(note, root, signedIdentity);
+const noteSignature = await signatures.sign(note, root);
 
 async function readReading(blob: Blob): Promise<Reading> {
   const { reading } = await readRendering(blob);
@@ -93,7 +92,7 @@ describe("the view of a reading", () => {
   it("says what the page reads the object as, above what it reads", async () => {
     const view = viewOf(await readReading(noteSignature.object));
     expect(textsOf(view, ":scope > .reading > .band")).toEqual(["Read by this page as a signature"]);
-    expect(textsOf(view, "dt")).toEqual(["Identifier", "Object"]);
+    expect(textsOf(view, "dt")).toEqual(["Identity", "Object"]);
   });
 
   it("puts a body in a frame, and not its markup in the page, and says it is being read till the frame answers", async () => {

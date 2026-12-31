@@ -18,6 +18,6 @@ export async function makeCardAtCarrier(
   const opened = (await source.perform(openInbox, { offer })).result;
   const mailbox = await opened.readLinkedBlob(opened.data.mailbox.link);
   const created = (await source.perform(createIdentity, { scheme: ed25519.name })).result;
-  const actor = await created.readLinkedBlob(created.data.signedIdentity.link);
+  const actor = await created.readLinkedBlob(created.data.identity.link);
   await source.perform(makeCard, { actor, name, mailbox });
 }

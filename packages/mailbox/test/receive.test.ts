@@ -7,7 +7,7 @@ import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
 import { ActionHost, inboundSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
-import { publish, readClosureBlobs } from "../../identity/test/fixtures.ts";
+import { readClosureBlobs } from "../../identity/test/fixtures.ts";
 import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-anywhere.ts";
 import { MailboxKey, mailboxKeySchema, mailboxSchema, readMailbox, receive } from "../src/index.ts";
 import { MemoryNetwork } from "./memory-network.ts";
@@ -19,7 +19,7 @@ const { signatures } = identityKit;
 const note = schema("Note", { text: string() });
 const alice = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
 const hello = encodeObject(note, { text: "hello, Bob" });
-const signature = await signatures.sign(hello, alice, await publish(alice, { at: 0 }));
+const signature = await signatures.sign(hello, alice);
 const signatureBlobs = await readClosureBlobs(signature.object);
 
 async function openReceiver(network = new MemoryNetwork()) {

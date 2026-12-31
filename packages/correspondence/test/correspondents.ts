@@ -1,4 +1,4 @@
-import { type SignedIdentity, signatureSchema } from "@estoc/identity";
+import { type Identity, signatureSchema } from "@estoc/identity";
 import { MailboxKey, mailboxSchema, type Options } from "@estoc/mailbox";
 import { DataObject, encodeObject, type Link, objectFitting, type TaggedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
@@ -8,7 +8,7 @@ import { type Faults, MemoryNetwork, type Queue } from "../../mailbox/test/memor
 import { type StoredInbox, StoredPost } from "../../mailbox/test/stored-post.ts";
 import { receiveObject } from "../../task/test/hosts.ts";
 import { makeCard, recordCard, sendMessage, writeMessage } from "../src/index.ts";
-import { messagesIn, newQueryable, publish, recordSecretKey, secretKey } from "./fixtures.ts";
+import { messagesIn, newQueryable, ownIdentity, recordSecretKey } from "./fixtures.ts";
 
 export const noteSchema = schema("Note", { text: string() });
 
@@ -19,7 +19,7 @@ export async function readHeldObject({ store }: Queryable, link: Link<unknown>):
 export interface Correspondent {
   readonly queryable: Queryable;
   readonly host: ActionHost;
-  readonly signedIdentity: SignedIdentity;
+  readonly identity: Identity;
   readonly inbox: StoredInbox;
   readonly queue: Queue;
   readonly mailbox: DataObject<typeof mailboxSchema>;
@@ -41,31 +41,29 @@ export class Correspondents {
   async join(name: string): Promise<Correspondent> {
     const queryable = this.#emptyQueryable();
     const host = new ActionHost(queryable, () => ++this.#now);
-    const key = secretKey(++this.#keyFill);
-    const signedIdentity = await publish(key.signer, { at: 0 });
-    await queryable.store.commit({ roots: [signedIdentity.object], at: 0 });
-    await recordSecretKey(queryable.store, key);
+    const own = ownIdentity(++this.#keyFill);
+    await recordSecretKey(queryable.store, own);
     return this.makeCardFor(
-      { queryable, host, signedIdentity, environment: { transports: [this.network.transport] } },
+      { queryable, host, identity: own.identity, environment: { transports: [this.network.transport] } },
       name,
     );
   }
 
   async makeCardFor(
-    { queryable, host, signedIdentity, environment }: Omit<Correspondent, "inbox" | "queue" | "mailbox" | "card">,
+    { queryable, host, identity, environment }: Omit<Correspondent, "inbox" | "queue" | "mailbox" | "card">,
     name: string,
   ): Promise<Correspondent> {
     const queue = this.network.queue();
     const inbox = await new StoredPost(host, environment).openInbox(await MailboxKey.generate(), queue.transport);
     const mailbox = new DataObject(await readHeldObject(queryable, inbox.mailbox), mailboxSchema);
     const request = encodeObject(makeCard.requestSchema, {
-      actor: signedIdentity.object,
+      actor: identity.object,
       name,
       mailbox,
     });
     const { result } = await host.perform(makeCard, request);
     const card = new DataObject(await readHeldObject(queryable, result.data.card.link), signatureSchema);
-    return { queryable, host, signedIdentity, inbox, queue, mailbox, card, environment };
+    return { queryable, host, identity, inbox, queue, mailbox, card, environment };
   }
 }
 
@@ -81,8 +79,8 @@ export async function writeNote({ queryable }: Correspondent, text: string) {
 }
 
 export const writeRequestDataOf = (from: Correspondent, to: Correspondent, body: TaggedObject) => ({
-  actor: from.signedIdentity.object,
-  to: to.signedIdentity.identity.root.object,
+  actor: from.identity.object,
+  to: to.identity.object,
   body,
 });
 

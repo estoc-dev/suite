@@ -1,48 +1,26 @@
-import { type DataObject, type DataOf, type DataWithTargetsOf, encodeObject, type Link, Model } from "@estoc/object";
-import { link, optional, schema, type UnixMilliseconds, unixMilliseconds } from "@estoc/schema";
+import { DataObject, type DataOf, encodeObject, Model, type TaggedObject } from "@estoc/object";
+import { link, schema } from "@estoc/schema";
 import type { PublicKey } from "./key/interface.ts";
 import type { Key, Keys } from "./key/keys.ts";
-import type { SignedIdentity } from "./signed-identity.ts";
 
-export const identitySchema = schema("Identity", {
-  prior: optional(link()),
-  root: link(),
-  at: unixMilliseconds(),
-});
+/**
+ * - why: the key is the one field, as the link of an Identity is what everyone else names someone by. What
+ *   changes, such as a name or a device, would give the same someone another link, so it is said in an
+ *   object of its own that links to the Identity.
+ * - why: no key signs it, as it says nothing of who holds the key. Whoever signs as the identity shows that.
+ */
+export const identitySchema = schema("Identity", { key: link() });
 
 export type IdentityData = DataOf<typeof identitySchema>;
 
 export class Identity extends Model<typeof identitySchema> {
-  readonly prior: SignedIdentity | undefined;
-  readonly root: Key;
+  readonly key: Key;
 
-  constructor(object: DataObject<typeof identitySchema>, prior: SignedIdentity | undefined, root: Key) {
+  constructor(object: DataObject<typeof identitySchema>, key: Key) {
     super(object);
-    const { data } = object;
-    if (data.prior?.link !== prior?.link) throw new Error(`${object.link} does not follow ${prior?.link}`);
-    if (data.root.link !== root.link) throw new Error(`${object.link} does not link to ${root.link} as its root`);
-    if (prior !== undefined && prior.identity.root.link !== root.link) {
-      throw new Error(`${object.link} has another root than ${prior.link}, which it follows`);
-    }
-    if (prior !== undefined && data.at <= prior.identity.at) {
-      throw new Error(`${object.link} is not later than ${prior.link}, which it follows`);
-    }
-    this.prior = prior;
-    this.root = root;
+    if (object.data.key.link !== key.link) throw new Error(`${object.link} does not link to ${key.link} as its key`);
+    this.key = key;
   }
-
-  get identifier(): Link<unknown> {
-    return this.root.link;
-  }
-
-  get at(): UnixMilliseconds {
-    return this.object.data.at;
-  }
-}
-
-export interface IdentityContent {
-  readonly prior?: SignedIdentity;
-  readonly at: UnixMilliseconds;
 }
 
 export class Identities {
@@ -53,17 +31,13 @@ export class Identities {
     this.#keys = keys;
   }
 
-  encode(root: PublicKey, { prior, at }: IdentityContent): Identity {
-    const rootKey = this.#keys.encode(root);
-    const data: DataWithTargetsOf<typeof identitySchema> = {
-      ...(prior === undefined ? {} : { prior: prior.object }),
-      root: rootKey.object,
-      at,
-    };
-    return new Identity(encodeObject(this.schema, data), prior, rootKey);
+  encode(publicKey: PublicKey): Identity {
+    const key = this.#keys.encode(publicKey);
+    return new Identity(encodeObject(this.schema, { key: key.object }), key);
   }
 
-  async read(object: DataObject<typeof identitySchema>, prior: SignedIdentity | undefined): Promise<Identity> {
-    return new Identity(object, prior, await this.#keys.read(await object.readLinkedObject(object.data.root.link)));
+  async read(object: TaggedObject): Promise<Identity> {
+    const identity = new DataObject(object, this.schema);
+    return new Identity(identity, await this.#keys.read(await identity.readLinkedObject(identity.data.key.link)));
   }
 }

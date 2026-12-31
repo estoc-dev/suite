@@ -5,13 +5,13 @@ import { readHeldObject, receiveWhatWaits, recordCardOf, say } from "../../corre
 import { messagesIn, receive } from "../../correspondence/test/fixtures.ts";
 import { readRows } from "../../query/test/read-rows.ts";
 import { chatMessages, writeTextMessage } from "../src/index.ts";
-import { chatMessagesIn, chatters, identifierOf, sayText, sendRequestOf, textRequestOf } from "./chatters.ts";
+import { chatMessagesIn, chatters, identityOf, sayText, sendRequestOf, textRequestOf } from "./chatters.ts";
 
 async function aliceAndBob(correspondents = chatters()) {
   const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
   await recordCardOf(bob, alice);
   await recordCardOf(alice, bob);
-  return { alice, bob, a: identifierOf(alice), b: identifierOf(bob) };
+  return { alice, bob, a: identityOf(alice), b: identityOf(bob) };
 }
 
 describe("the chat messages of a store", () => {
@@ -55,7 +55,7 @@ describe("the chat messages of a store", () => {
     await recordCardOf(bob, carol);
     await sayText(carol, bob, "hi Bob, Carol here");
     await receiveWhatWaits(bob);
-    expect(await chatMessagesIn(bob)).toEqual([[identifierOf(carol), identifierOf(bob), "hi Bob, Carol here", false]]);
+    expect(await chatMessagesIn(bob)).toEqual([[identityOf(carol), identityOf(bob), "hi Bob, Carol here", false]]);
   });
 
   it("leave out a message whose body is not a Text", async () => {

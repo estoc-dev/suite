@@ -6,13 +6,11 @@ import { Keys } from "./key/keys.ts";
 import { solanaOffchain } from "./key/solana-offchain.ts";
 import { SecretKeys } from "./secret-key.ts";
 import { Signatures } from "./signature.ts";
-import { SignedIdentities } from "./signed-identity.ts";
 import { WalletKeys } from "./wallet-key.ts";
 
 export interface IdentityKit {
   readonly keys: Keys;
   readonly identities: Identities;
-  readonly signedIdentities: SignedIdentities;
   readonly signatures: Signatures;
   readonly secretKeys: SecretKeys;
   readonly walletKeys: WalletKeys;
@@ -21,12 +19,10 @@ export interface IdentityKit {
 export function loadIdentity(schemes: readonly Scheme[]): IdentityKit {
   const keys = new Keys(schemes);
   const identities = new Identities(keys);
-  const signedIdentities = new SignedIdentities(identities);
   return {
     keys,
     identities,
-    signedIdentities,
-    signatures: new Signatures(signedIdentities),
+    signatures: new Signatures(identities),
     secretKeys: new SecretKeys(keys),
     walletKeys: new WalletKeys(keys),
   };

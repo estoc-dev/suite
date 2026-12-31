@@ -70,7 +70,7 @@ const alertsOf = (root: HTMLElement) =>
 const textsOf = (root: HTMLElement, selector: string) =>
   Array.from(root.querySelectorAll(selector), (element) => element.textContent);
 const contactNamesIn = (root: HTMLElement) => textsOf(root, "nav[aria-label='Contacts'] .name");
-const contactIdentifiersIn = (root: HTMLElement) => textsOf(root, "nav[aria-label='Contacts'] .muted");
+const contactIdentitiesIn = (root: HTMLElement) => textsOf(root, "nav[aria-label='Contacts'] .muted");
 const othersIn = (root: HTMLElement) =>
   Array.from(
     root.querySelectorAll("nav[aria-label='Others'] button"),
@@ -90,7 +90,7 @@ const messagesOf = (root: HTMLElement) =>
     message.classList.contains("mine") ? "mine" : "theirs",
     message.querySelector(".text")?.textContent,
   ]);
-const shortNameOf = (identifier: string) => `${identifier.slice(0, 15)}…`;
+const shortNameOf = (identity: string) => `${identity.slice(0, 15)}…`;
 const cardLinkOf = (root: HTMLElement) =>
   root.querySelector<HTMLInputElement>("[aria-label='Link of your card']")?.value;
 const messageFieldOf = (root: HTMLElement) =>
@@ -124,10 +124,9 @@ async function showStarted(page: Page, carrierOrigin: string, name: string): Pro
 async function writtenCardAt({ client }: Page) {
   const [writtenCard] = (await (await client.snapshot()).pageOf(writtenCardsList, 0)).rows;
   assert.exists(writtenCard);
-  const { signedIdentity, identifier, card, mailbox } = writtenCard.data;
+  const { identity, card, mailbox } = writtenCard.data;
   return {
-    signedIdentity: await writtenCard.readLinkedBlob(signedIdentity.link),
-    identifier: await writtenCard.readLinkedBlob(identifier.link),
+    identity: await writtenCard.readLinkedBlob(identity.link),
     card: await writtenCard.readLinkedBlob(card.link),
     mailbox: await writtenCard.readLinkedBlob(mailbox.link),
     file: await client.bundleFileOf(await writtenCard.readLinkedObject(card.link)),
@@ -144,8 +143,8 @@ async function recordCardOf(other: Page, { client }: Page) {
 }
 
 async function writeOwnCard(page: Page, to: Page) {
-  const { signedIdentity, card } = await writtenCardAt(page);
-  const request = { actor: signedIdentity, to: (await writtenCardAt(to)).identifier, body: card };
+  const { identity, card } = await writtenCardAt(page);
+  const request = { actor: identity, to: (await writtenCardAt(to)).identity, body: card };
   const written = (await page.client.perform(writeMessage, request)).result;
   return written.readLinkedBlob(written.data.message.link);
 }
@@ -156,18 +155,18 @@ async function addContact(other: Page, page: Page): Promise<void> {
 }
 
 async function giveLaterCard(page: Page, to: Page, name: string): Promise<void> {
-  const [{ signedIdentity, mailbox, identifier }, recipient] = [await writtenCardAt(page), await writtenCardAt(to)];
+  const [{ mailbox, identity }, recipient] = [await writtenCardAt(page), await writtenCardAt(to)];
   await expect
     .poll(async () =>
       (await (await page.client.snapshot()).pageOf(givenCardsList, 0)).rows.some(
-        ({ data }) => data.from.link === recipient.identifier.link && data.to.link === identifier.link,
+        ({ data }) => data.from.link === recipient.identity.link && data.to.link === identity.link,
       ),
     )
     .toBe(true);
-  const made = (await page.client.perform(makeCard, { actor: signedIdentity, name, mailbox })).result;
+  const made = (await page.client.perform(makeCard, { actor: identity, name, mailbox })).result;
   const request = {
-    actor: signedIdentity,
-    to: recipient.identifier,
+    actor: identity,
+    to: recipient.identity,
     body: await made.readLinkedBlob(made.data.card.link),
   };
   const written = (await page.client.perform(writeMessage, request)).result;
@@ -178,9 +177,9 @@ const givenCardNamesIn = async ({ client }: Page) =>
   (await (await client.snapshot()).pageOf(givenCardsList, 0)).rows.map(({ data }) => data.name).sort();
 
 async function sayText(page: Page, to: Page, text: string): Promise<void> {
-  const { signedIdentity } = await writtenCardAt(page);
+  const { identity } = await writtenCardAt(page);
   await recordCardOf(to, page);
-  const request = { actor: signedIdentity, to: (await writtenCardAt(to)).identifier, text };
+  const request = { actor: identity, to: (await writtenCardAt(to)).identity, text };
   const written = (await page.client.perform(writeTextMessage, request)).result;
   await page.client.perform(sendMessage, { message: await written.readLinkedBlob(written.data.message.link) });
 }
@@ -542,8 +541,8 @@ describe("the page of a chat with a contact", () => {
     await makeCardAtCarrier(alice.client, origin, "Alice");
     await addContact(bob, alice);
     const request = {
-      actor: (await writtenCardAt(alice)).signedIdentity,
-      to: (await writtenCardAt(bob)).identifier,
+      actor: (await writtenCardAt(alice)).identity,
+      to: (await writtenCardAt(bob)).identity,
     };
     await alice.client.perform(writeTextMessage, { ...request, text: "hi Bob" });
     const root = show(alice, origin);
@@ -565,8 +564,8 @@ describe("the page of a chat with a contact", () => {
     await makeCardAtCarrier(alice.client, origin, "Alice");
     await addContact(bob, alice);
     const request = {
-      actor: (await writtenCardAt(alice)).signedIdentity,
-      to: (await writtenCardAt(bob)).identifier,
+      actor: (await writtenCardAt(alice)).identity,
+      to: (await writtenCardAt(bob)).identity,
     };
     await alice.client.perform(writeTextMessage, { ...request, text: "hi Bob" });
     let areListsRead = true;
@@ -810,14 +809,14 @@ describe("the page of a chat with two contacts", () => {
     await expect.poll(() => [alertsOf(root), sendNotesIn(root), sendsOfferedIn(root)]).toEqual([[], [], []]);
   });
 
-  it("shows the identifier of each of two that have one name, beside the name and over the conversation", async () => {
+  it("shows the identity of each of two that have one name, beside the name and over the conversation", async () => {
     const { origin } = await startTestCarrier();
     const { root, first, second } = await showWithContacts(origin, ["Sam", "Sam"]);
-    const identifiers = [first, second].map(async (page) => shortNameOf((await writtenCardAt(page)).identifier.link));
-    const [firstIdentifier, secondIdentifier] = await Promise.all(identifiers);
-    expect(firstIdentifier).not.toBe(secondIdentifier);
+    const identities = [first, second].map(async (page) => shortNameOf((await writtenCardAt(page)).identity.link));
+    const [firstIdentity, secondIdentity] = await Promise.all(identities);
+    expect(firstIdentity).not.toBe(secondIdentity);
     expect(contactNamesIn(root)).toEqual(["Sam", "Sam"]);
-    expect(contactIdentifiersIn(root).sort()).toEqual([firstIdentifier, secondIdentifier].sort());
+    expect(contactIdentitiesIn(root).sort()).toEqual([firstIdentity, secondIdentity].sort());
 
     const heads: (string | null)[][] = [];
     for (const button of contactButtonsIn(root)) {
@@ -825,7 +824,7 @@ describe("the page of a chat with two contacts", () => {
       await expect.poll(() => button.getAttribute("aria-current")).toBe("true");
       heads.push(conversationHeadOf(root));
     }
-    expect(heads).toEqual(contactIdentifiersIn(root).map((identifier) => ["Sam", identifier]));
+    expect(heads).toEqual(contactIdentitiesIn(root).map((identity) => ["Sam", identity]));
   });
 });
 
@@ -874,7 +873,7 @@ describe("the page of a chat that gave no card to one whose card its store holds
 });
 
 describe("the page of a chat that one who gave it no card wrote to", () => {
-  it("lists the one who wrote under Others by their identifier, and shows there what they wrote with no field to write back", async () => {
+  it("lists the one who wrote under Others by their identity, and shows there what they wrote with no field to write back", async () => {
     const { origin } = await startTestCarrier();
     const [alice, bob] = [startChatPage(), startChatPage()];
     await makeCardAtCarrier(bob.client, origin, "Bob");
@@ -882,8 +881,8 @@ describe("the page of a chat that one who gave it no card wrote to", () => {
     const root = show(alice, origin);
     await sayText(bob, alice, "hi Alice");
 
-    const { identifier } = await writtenCardAt(bob);
-    const shortName = shortNameOf(identifier.link);
+    const { identity } = await writtenCardAt(bob);
+    const shortName = shortNameOf(identity.link);
     await expect.poll(() => othersIn(root)).toEqual([shortName]);
     expect(contactNamesIn(root)).toEqual([]);
     expect(messagesOf(root)).toEqual([]);

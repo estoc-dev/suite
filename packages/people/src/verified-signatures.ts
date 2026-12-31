@@ -1,4 +1,4 @@
-import { identityKit, type signatureSchema, type signedIdentitySchema } from "@estoc/identity";
+import { identityKit, type identitySchema, type signatureSchema } from "@estoc/identity";
 import { type DataObject, type DataOf, objectFitting, type SchemaObject } from "@estoc/object";
 import { NamedFunction, type Query, type RowQuery } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
@@ -6,8 +6,7 @@ import { link, schema } from "@estoc/schema";
 const { signatures } = identityKit;
 
 export const verifiedSignatureSchema = schema("Verified Signature", {
-  identifier: link(),
-  signedIdentity: link<DataObject<typeof signedIdentitySchema>>(),
+  identity: link<DataObject<typeof identitySchema>>(),
   signature: link<DataObject<typeof signatureSchema>>(),
   object: link(),
 });
@@ -23,10 +22,9 @@ export const verifiedSignaturesOfObject = new NamedFunction(
     if (signatureObject === undefined) return;
     const signature = await signatures.verify(signatureObject);
     yield {
-      identifier: signature.signedIdentity.identity.root.object,
-      signedIdentity: signature.signedIdentity.object,
+      identity: signature.identity.object,
       signature: signature.object,
-      object: await signature.object.readLinkedBlob(signature.object.data.object.link),
+      object: await signature.object.readLinkedBlob(signature.signedObject),
     };
   },
 );

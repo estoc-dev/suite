@@ -10,8 +10,8 @@ import {
   type TaggedObject,
 } from "@estoc/object";
 import { bytes, link, schema } from "@estoc/schema";
-import { isSameKey, verify } from "./key/interface.ts";
-import type { SignedIdentities, SignedIdentity } from "./signed-identity.ts";
+import type { Identities, Identity, identitySchema } from "./identity.ts";
+import { verify } from "./key/interface.ts";
 import type { Signer } from "./signer.ts";
 import { SigningText } from "./signing-text.ts";
 
@@ -20,7 +20,7 @@ import { SigningText } from "./signing-text.ts";
  * not change for a scheme added later.
  */
 export const signatureSchema = schema("Signature", {
-  signedIdentity: link(),
+  identity: link<DataObject<typeof identitySchema>>(),
   object: link(),
   signature: bytes(),
 });
@@ -29,19 +29,18 @@ export type SignatureData = DataOf<typeof signatureSchema>;
 
 /** must: who has to sign, in what role and by when are for the application that reads the object to check. */
 export class Signature extends Model<typeof signatureSchema> {
-  readonly signedIdentity: SignedIdentity;
+  readonly identity: Identity;
 
-  constructor(object: DataObject<typeof signatureSchema>, signedIdentity: SignedIdentity) {
+  constructor(object: DataObject<typeof signatureSchema>, identity: Identity) {
     super(object);
     const { data } = object;
-    if (data.signedIdentity.link !== signedIdentity.link) {
-      throw new Error(`${object.link} does not link to ${signedIdentity.link} as its signed identity`);
+    if (data.identity.link !== identity.link) {
+      throw new Error(`${object.link} does not link to ${identity.link} as its identity`);
     }
-    const text = SigningText.fromObject(data.object.link, signedIdentity.link);
-    if (!verify(signedIdentity.identity.root, text, data.signature)) {
+    if (!verify(identity.key, new SigningText(data.object.link), data.signature)) {
       throw new Error(`the signature does not verify for ${data.object.link}`);
     }
-    this.signedIdentity = signedIdentity;
+    this.identity = identity;
   }
 
   get signedObject(): Link<unknown> {
@@ -59,29 +58,27 @@ export class Signatures {
     schema: signatureSchema,
     read: (signature: DataObject<typeof signatureSchema>) => this.verify(signature),
   } satisfies Implementation<Signature, typeof signatureSchema>;
-  readonly #signedIdentities: SignedIdentities;
+  readonly #identities: Identities;
 
-  constructor(signedIdentities: SignedIdentities) {
-    this.#signedIdentities = signedIdentities;
+  constructor(identities: Identities) {
+    this.#identities = identities;
   }
 
   async verify(signature: DataObject<typeof signatureSchema>): Promise<Signature> {
-    const signedIdentity = await signature.readLinkedObject(signature.data.signedIdentity.link);
-    return new Signature(signature, await this.#signedIdentities.read(signedIdentity));
+    const identity = await signature.readLinkedObject(signature.data.identity.link);
+    return new Signature(signature, await this.#identities.read(identity));
   }
 
   read(object: TaggedObject): Promise<Signature> {
     return this.verify(new DataObject(object, this.schema));
   }
 
-  async sign(object: Blob, signer: Signer, signedIdentity: SignedIdentity): Promise<Signature> {
-    if (!isSameKey(signedIdentity.identity.root, signer.publicKey)) {
-      throw new Error(`the signer's key is not the root of ${signedIdentity.identity.link}`);
-    }
-    // why: refused before the signer is asked, as what a wallet has signed is not taken back.
+  async sign(object: Blob, signer: Signer): Promise<Signature> {
+    // why: an object or a key that no Signature can be written with is refused before the signer is asked, as
+    // what a wallet has signed is not taken back.
     refuseObjectBytes(object);
-    const signature = await signer.sign(SigningText.fromObject(object.link, signedIdentity.link));
-    const data = { signedIdentity: signedIdentity.object, object, signature };
-    return new Signature(encodeObject(this.schema, data), signedIdentity);
+    const identity = this.#identities.encode(signer.publicKey);
+    const signature = await signer.sign(new SigningText(object.link));
+    return new Signature(encodeObject(this.schema, { identity: identity.object, object, signature }), identity);
   }
 }

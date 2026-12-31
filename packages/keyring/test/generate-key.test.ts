@@ -11,7 +11,7 @@ import { generateKey, signerFor } from "../src/index.ts";
 
 const schemes = [ed25519, eip191, solanaOffchain];
 const { keys, secretKeys } = identityKit;
-const text = SigningText.fromIdentity(linkOf(new Uint8Array(32).fill(7)));
+const text = new SigningText(linkOf(new Uint8Array(32).fill(7)));
 
 const newQueryable = () => new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
 const hostOver = (queryable: Queryable) => new ActionHost(queryable, () => 0);

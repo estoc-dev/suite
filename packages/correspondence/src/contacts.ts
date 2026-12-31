@@ -18,10 +18,6 @@ export type RecordedContactData = DataOf<typeof recordedContactSchema>;
 
 const signedCards = signedCardsAmong(roots.rowsOf(contactSchema).blobsLinkedAt("card"));
 
-/**
- * must: the function table of a queryable that reads these rows holds the `peopleFunctions` of
- * `@estoc/people`.
- */
 export const contacts = signedCards.rowsTaking(recordedContactSchema, (taking) => [
   taking.field("identifier", "identifier"),
   taking.field("card", "signature"),

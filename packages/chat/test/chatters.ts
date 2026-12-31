@@ -26,8 +26,10 @@ export const textRequestOf = (from: Correspondent, to: Correspondent, text: stri
     text,
   });
 
-export const sendRequestOf = async (written: DataObject<typeof writeTextMessage.resultSchema>) =>
-  encodeObject(sendMessage.requestSchema, { message: await written.readLinkedBlob(written.data.message.link) });
+export const sendRequestOf = async (writtenMessage: DataObject<typeof writeTextMessage.resultSchema>) =>
+  encodeObject(sendMessage.requestSchema, {
+    message: await writtenMessage.readLinkedBlob(writtenMessage.data.message.link),
+  });
 
 export async function sayText(from: Correspondent, to: Correspondent, text: string): Promise<void> {
   const { result } = await from.host.perform(writeTextMessage, textRequestOf(from, to, text));
@@ -37,10 +39,10 @@ export async function sayText(from: Correspondent, to: Correspondent, text: stri
 export type ListedChatMessage = [from: Link<unknown>, to: Link<unknown>, text: string, hasOutbound: boolean];
 
 export async function chatMessagesIn({ queryable }: Correspondent): Promise<ListedChatMessage[]> {
-  const listed: ListedChatMessage[] = [];
+  const listedMessages: ListedChatMessage[] = [];
   for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
     chatMessages.orderedBy(ascending("at"), ascending("message")),
   ))
-    listed.push([data.from.link, data.to.link, data.text, data.outboundBundle !== undefined]);
-  return listed;
+    listedMessages.push([data.from.link, data.to.link, data.text, data.outboundBundle !== undefined]);
+  return listedMessages;
 }

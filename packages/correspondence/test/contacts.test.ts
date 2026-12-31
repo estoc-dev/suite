@@ -47,8 +47,8 @@ describe("the contacts of a store", () => {
       name: "Alice",
       mailbox: home,
     });
-    const written = (await hostOver(aliceQueryable).perform(makeCard, request)).result.data.card;
-    const card = new DataObject(await readHeldObject(aliceQueryable, written.link), signatures.schema);
+    const { result } = await hostOver(aliceQueryable).perform(makeCard, request);
+    const card = new DataObject(await readHeldObject(aliceQueryable, result.data.card.link), signatures.schema);
     await receive(card, bobQueryable);
     await record(card, bobQueryable);
     expect(await contactsIn(bobQueryable)).toEqual([
@@ -105,13 +105,13 @@ describe("the contacts of a store", () => {
 
   it("list no recorded Signature over a Card that does not verify", async () => {
     const overWorkCard = await signatures.sign(workCard, aliceKey.signer, alice);
-    const retargeted = encodeObject(signatures.schema, {
+    const retargetedSignature = encodeObject(signatures.schema, {
       signedIdentity: alice.object,
       object: homeCard,
       signature: overWorkCard.signature,
     });
-    const queryable = await queryableHolding(retargeted);
-    await record(retargeted, queryable);
+    const queryable = await queryableHolding(retargetedSignature);
+    await record(retargetedSignature, queryable);
     expect(await contactsIn(queryable)).toEqual([]);
   });
 

@@ -16,7 +16,6 @@ export {
   verifiedSignaturesOver,
 } from "./verified-signatures.ts";
 
-/** must: the function table of a queryable that reads the rows declared here holds each of these. */
 export const peopleFunctions: readonly NamedFunction<SchemaObject>[] = [
   identityVersionsOfObject,
   verifiedSignaturesOfObject,

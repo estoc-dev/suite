@@ -25,8 +25,8 @@ const mailbox = mailboxNamed("alice");
 const requestData = { actor: alice.object, name: "Alice", mailbox };
 const request = encodeObject(makeCard.requestSchema, requestData);
 
-async function aliceQueryable(...held: readonly HeldObject[]) {
-  const queryable = await queryableHolding(alice, ...held);
+async function aliceQueryable(...heldObjects: readonly HeldObject[]) {
+  const queryable = await queryableHolding(alice, ...heldObjects);
   await recordSecretKey(queryable.store, aliceKey);
   return queryable;
 }

@@ -34,11 +34,9 @@ const messagesOfSigners = verifiedSignaturesOf(messageSchema, heldBlobs)
   ]);
 
 /**
- * - must: a row says who signed a message and not that the signer is a contact, nor that the message
- *   is to an identity of this store, nor which mailbox an Outbound of it names; what reads the rows
- *   checks each where it matters.
- * - must: the function table of a queryable that reads these rows holds the `peopleFunctions`
- *   of `@estoc/people`.
+ * must: a row says who signed a message and not that the signer is a contact, nor that the message is
+ * to an identity of this store, nor which mailbox an Outbound of it names; what reads the rows checks
+ * each where it matters.
  */
 export const messages: RowQuery<typeof signedMessageSchema> = messagesOfSigners
   .rowsLeftJoinedWhere(recordedOutbounds, (sides) => [sides.same("message", "bundle")])

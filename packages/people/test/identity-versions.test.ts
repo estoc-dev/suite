@@ -2,7 +2,6 @@ import { ed25519, type SignedIdentity, SigningText } from "@estoc/identity";
 import {
   DecodedObject,
   encodeObject,
-  type Link,
   LinkValue,
   ObjectValue,
   objectFormat,
@@ -26,10 +25,8 @@ import {
 import { peopleFunctions } from "../src/index.ts";
 import { keys, objectLinkingTo, publish, signedIdentities, signer } from "./fixtures.ts";
 
-const writtenSigned = (data: ValueMap) =>
+const encodeSignedIdentityBlob = (data: ValueMap) =>
   new DecodedObject(objectFormat.encode(new ObjectValue(signedIdentities.schema.link, data)));
-const unsignedOf = (identity: Link<unknown>) =>
-  writtenSigned({ identity: new LinkValue(identity), signature: new Uint8Array() });
 const rowOf = (signedIdentity: SignedIdentity): IdentityVersionData =>
   encodeObject(identityVersionSchema, identityVersionOf(signedIdentity)).data;
 
@@ -80,7 +77,7 @@ describe("the index of identity versions", () => {
 
   it("gives no row of a Signed Identity that another key signed", async () => {
     const { identity } = await publish(root, { at: 1_000 });
-    const forgedBlob = writtenSigned({
+    const forgedBlob = encodeSignedIdentityBlob({
       identity: new LinkValue(identity.link),
       signature: await signer(ed25519, 9).sign(SigningText.fromIdentity(identity.link)),
     });
@@ -92,7 +89,10 @@ describe("the index of identity versions", () => {
 
   it("gives no row of a Signed Identity that names what is not an identity", async () => {
     const rootKey = keys.encode(root.publicKey);
-    const signedIdentityBlob = unsignedOf(rootKey.link);
+    const signedIdentityBlob = encodeSignedIdentityBlob({
+      identity: new LinkValue(rootKey.link),
+      signature: new Uint8Array(),
+    });
     const queryable = await queryableHolding([
       await objectLinkingTo(signedIdentityBlob, signedIdentities.schema, rootKey.object),
     ]);
@@ -101,7 +101,7 @@ describe("the index of identity versions", () => {
 
   it("gives no row of an object that names the schema of a Signed Identity and does not fit it", async () => {
     const { identity } = await publish(root, { at: 1_000 });
-    const misfit = writtenSigned({ identity: new LinkValue(identity.link) });
+    const misfit = encodeSignedIdentityBlob({ identity: new LinkValue(identity.link) });
     const queryable = await queryableHolding([await objectLinkingTo(misfit, signedIdentities.schema, identity.object)]);
     expect(await readingOf(queryable, identityVersions)).toEqual([]);
   });

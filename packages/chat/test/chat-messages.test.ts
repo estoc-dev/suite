@@ -72,9 +72,9 @@ describe("the chat messages of a store", () => {
     const { alice, bob, a, b } = await aliceAndBob(correspondents);
     const carol = await correspondents.join("Carol");
     await sayText(alice, bob, "hi Bob");
-    const [written] = await messagesIn(alice.queryable);
-    assert.exists(written);
-    await receive(await readHeldObject(alice.queryable, written.message), carol.queryable);
+    const [writtenMessage] = await messagesIn(alice.queryable);
+    assert.exists(writtenMessage);
+    await receive(await readHeldObject(alice.queryable, writtenMessage.message), carol.queryable);
     expect(await chatMessagesIn(carol)).toEqual([[a, b, "hi Bob", false]]);
   });
 });

@@ -1,6 +1,6 @@
 import { identityKit, type signatureSchema, type signedIdentitySchema } from "@estoc/identity";
 import { type DataObject, type DataOf, objectFitting, type SchemaObject } from "@estoc/object";
-import { heldBlobs, NamedFunction, type Query, type RowQuery } from "@estoc/query";
+import { NamedFunction, type Query, type RowQuery } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
 
 const { signatures } = identityKit;
@@ -36,7 +36,7 @@ export function verifiedSignaturesOver(blobs: Query): RowQuery<typeof verifiedSi
 }
 
 export function verifiedSignaturesOf(schema: SchemaObject, blobs: Query): RowQuery<typeof verifiedSignatureSchema> {
-  return verifiedSignaturesOver(
-    blobs.rowsOf(signatures.schema).rowsJoinedAt("object", heldBlobs.rowsOf(schema)).blobsLinkedAt("left"),
-  );
+  const candidates = blobs.rowsOf(signatures.schema);
+  const signedObjects = candidates.blobsLinkedAt("object").rowsOf(schema);
+  return verifiedSignaturesOver(candidates.rowsJoinedAt("object", signedObjects).blobsLinkedAt("left"));
 }

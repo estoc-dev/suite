@@ -26,14 +26,14 @@ function pageOfChat(): Client {
   );
   const { port1, port2 } = new MessageChannel();
   const runtime = new Runtime(queryable, chatApp);
-  const served = runtime.serve(portChannel(port2));
+  const servingRun = runtime.serve(portChannel(port2));
   const channel = portChannel(port1);
   const controller = new AbortController();
   const triggerRun = runtime.runTriggers(controller.signal);
   onTestFinished(async () => {
     channel.close();
     controller.abort();
-    await Promise.all([served, triggerRun]);
+    await Promise.all([servingRun, triggerRun]);
   });
   return new Client(channel);
 }
@@ -42,14 +42,14 @@ type Actor = BlobAt<DataObject<typeof signedIdentitySchema>>;
 type Card = BlobAt<DataObject<typeof signatureSchema>>;
 
 async function makeCardAt(origin: string, page: Client, name: string): Promise<void> {
-  const created = (await page.perform(createIdentity, { scheme: ed25519.name })).result;
-  const fetched = (await page.perform(fetchMailboxOffer, { origin })).result;
-  const offer = await fetched.readLinkedBlob(fetched.data.mailboxOffer.link);
-  const opened = (await page.perform(openInbox, { offer })).result;
+  const createdIdentity = (await page.perform(createIdentity, { scheme: ed25519.name })).result;
+  const fetchedOffer = (await page.perform(fetchMailboxOffer, { origin })).result;
+  const offer = await fetchedOffer.readLinkedBlob(fetchedOffer.data.mailboxOffer.link);
+  const openedInbox = (await page.perform(openInbox, { offer })).result;
   await page.perform(makeCard, {
-    actor: await created.readLinkedBlob(created.data.signedIdentity.link),
+    actor: await createdIdentity.readLinkedBlob(createdIdentity.data.signedIdentity.link),
     name,
-    mailbox: await opened.readLinkedBlob(opened.data.mailbox.link),
+    mailbox: await openedInbox.readLinkedBlob(openedInbox.data.mailbox.link),
   });
 }
 
@@ -172,14 +172,14 @@ describe("two pages of the chat app that each opened a mailbox at one carrier, o
     );
     const [a, b] = [alice.identifier, bob.identifier];
 
-    const given = await bobPage.perform(writeMessage, {
+    const { result } = await bobPage.perform(writeMessage, {
       actor: bob.actor,
       to: await bobPage.readBlob(aliceAtBob.identifier.link),
       body: bob.card,
     });
     expect(await givenCardsAt(bobPage)).toEqual([[b, a, bob.card.link, "Bob", false]]);
     await bobPage.perform(sendMessage, {
-      message: await given.result.readLinkedBlob(given.result.data.message.link),
+      message: await result.readLinkedBlob(result.data.message.link),
     });
     expect(await givenCardsAt(bobPage)).toEqual([[b, a, bob.card.link, "Bob", true]]);
     await expect.poll(() => givenCardsAt(alicePage)).toEqual([[b, a, bob.card.link, "Bob", false]]);

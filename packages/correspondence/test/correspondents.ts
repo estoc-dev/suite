@@ -63,8 +63,8 @@ export class Correspondents {
       name,
       mailbox,
     });
-    const written = (await host.perform(makeCard, request)).result.data.card;
-    const card = new DataObject(await readHeldObject(queryable, written.link), signatureSchema);
+    const { result } = await host.perform(makeCard, request);
+    const card = new DataObject(await readHeldObject(queryable, result.data.card.link), signatureSchema);
     return { queryable, host, signedIdentity, inbox, queue, mailbox, card, environment };
   }
 }
@@ -95,9 +95,9 @@ export async function writeMessageFrom(from: Correspondent, to: Correspondent, b
 }
 
 export async function writeAndSend(from: Correspondent, to: Correspondent, body: TaggedObject) {
-  const written = await writeMessageFrom(from, to, body);
-  await from.host.perform(sendMessage.boundTo(from.environment), encodeObject(sendMessage.requestSchema, written));
-  return written;
+  const { message } = await writeMessageFrom(from, to, body);
+  await from.host.perform(sendMessage.boundTo(from.environment), encodeObject(sendMessage.requestSchema, { message }));
+  return { message };
 }
 
 export async function say(from: Correspondent, to: Correspondent, text: string): Promise<void> {

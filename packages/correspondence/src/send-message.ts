@@ -7,10 +7,9 @@ import { readLatestCardGivenBy } from "./latest-card.ts";
 import { messages } from "./messages.ts";
 
 /**
- * - why: the mailbox is read each time the message is sent and is not kept from when it was written. A
- *   Message names no mailbox, and a card that the one it is to gave since says where to write from
- *   then on, so a message that is sent again goes where the next one written would.
- * - must: the function table of the queryable holds the `peopleFunctions` of `@estoc/people`.
+ * why: the mailbox is read each time the message is sent and is not kept from when it was written. A
+ * Message names no mailbox, and a card that the one it is to gave since says where to write from then
+ * on, so a message that is sent again goes where the next one written would.
  */
 export const sendMessage = unboundActionOver(
   schema("Send Message", { message: link<DataObject<typeof signatureSchema>>() }),

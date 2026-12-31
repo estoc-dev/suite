@@ -19,10 +19,8 @@ export type WrittenCardData = DataOf<typeof writtenCardSchema>;
 const signedCards = signedCardsAmong(recordedWrittenObjects.blobsLinkedAt("object"));
 
 /**
- * - why: not only the cards of an identity that the store records a Secret Key of, as `signerFor`
- *   of `@estoc/keyring` tells whether the store signs for an identity when an action is performed.
- * - must: the function table of a queryable that reads these rows holds the `peopleFunctions` of
- *   `@estoc/people`.
+ * why: not only the cards of an identity that the store records a Secret Key of, as `signerFor` of
+ * `@estoc/keyring` tells whether the store signs for an identity when an action is performed.
  */
 export const writtenCards = signedCards.rowsTaking(writtenCardSchema, (taking) => [
   taking.field("signedIdentity", "signedIdentity"),

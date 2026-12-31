@@ -19,10 +19,8 @@ export type ChatMessageData = DataOf<typeof chatMessageSchema>;
 const messagesOfTexts = messages.rowsJoinedAt("body", heldBlobs.rowsOf(textSchema));
 
 /**
- * - must: what shows the rows as the conversations of an identity checks `from` and `to` against that
- *   identity.
- * - must: the function table of a queryable that reads these rows holds the `peopleFunctions` of
- *   `@estoc/people`.
+ * must: what shows the rows as the conversations of an identity checks `from` and `to` against that
+ * identity.
  */
 export const chatMessages: RowQuery<typeof chatMessageSchema> = messagesOfTexts.rowsTaking(
   chatMessageSchema,

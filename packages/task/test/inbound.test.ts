@@ -281,7 +281,7 @@ describe("the Inbound of a bundle that was handed over as a collection", () => {
 });
 
 describe("the Inbounds committed", () => {
-  const recordedInbounds = rowsOverObjects(
+  const inboundsWithCollection = rowsOverObjects(
     roots,
     inboundSchema,
     schema("Recorded Inbound", { inbound: link(), collection: link() }),
@@ -296,7 +296,7 @@ describe("the Inbounds committed", () => {
     const first = await receive(bundle, {}, 1000);
     const second = await receive(bundle, { via: mailbox }, 1001);
     const rows = await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
-      recordedInbounds
+      inboundsWithCollection
         .rowsWhere("collection", computeSingleRootCollectionName(bundle.root))
         .rowsJoinedWhere(arrivals, (sides) => [sides.same("inbound", "object")])
         .rowsTaking(schema("Inbound Arrival", { inbound: link(), at: unixMilliseconds() }), (taking) => [
@@ -319,7 +319,7 @@ describe("the Inbounds committed", () => {
     const inbound = await receive(bundleOf(sentInbound, await readReachedBlobs(sentInbound)));
     expect(await queryable.store.get(sentInbound.link)).toMatchObject({ bytes: sentInbound.bytes });
     const rows = await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
-      recordedInbounds.orderedBy(ascending("inbound")),
+      inboundsWithCollection.orderedBy(ascending("inbound")),
     );
     expect(rows.map(({ data }) => data)).toEqual([
       { inbound: new LinkValue(inbound.link), collection: new LinkValue(encodeSingleRootCollection(sentInbound).link) },

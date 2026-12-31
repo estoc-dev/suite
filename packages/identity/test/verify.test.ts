@@ -54,7 +54,7 @@ describe("a signing text", () => {
     );
   });
 
-  it("made from an object names it and the signed identity it is signed by, by their links", () => {
+  it("made from an object names both the object and the signed identity by link", () => {
     expect(SigningText.fromObject(object, signedIdentity).text).toBe(
       "Estoc Object (sha256:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f) " +
         "by (sha256:fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0)",

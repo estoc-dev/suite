@@ -12,7 +12,7 @@ import {
   verify,
 } from "../src/index.ts";
 
-const text = new SigningText(linkOf(Uint8Array.from({ length: 32 }, (_, i) => i)));
+const text = SigningText.fromIdentity(linkOf(Uint8Array.from({ length: 32 }, (_, i) => i)));
 const ed25519Signer = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
 const secp256k1Signer = SoftwareSigner.fromSecretKey(eip191, new Uint8Array(32).fill(1));
 

@@ -37,7 +37,8 @@ export class Signature extends Model<typeof signatureSchema> {
     if (data.signedIdentity.link !== signedIdentity.link) {
       throw new Error(`${object.link} does not link to ${signedIdentity.link} as its signed identity`);
     }
-    if (!verify(signedIdentity.identity.root, new SigningText(data.object.link), data.signature)) {
+    const text = SigningText.fromObject(data.object.link, signedIdentity.link);
+    if (!verify(signedIdentity.identity.root, text, data.signature)) {
       throw new Error(`the signature does not verify for ${data.object.link}`);
     }
     this.signedIdentity = signedIdentity;
@@ -83,7 +84,7 @@ export class Signatures {
     }
     // why: refused before the signer is asked, as what a wallet has signed is not taken back.
     refuseObjectBytes(object);
-    const signature = await signer.sign(new SigningText(object.link));
+    const signature = await signer.sign(SigningText.fromObject(object.link, signedIdentity.link));
     const data = { signedIdentity: signedIdentity.object, object, signature };
     return new Signature(encodeObject(this.schema, data), signedIdentity);
   }

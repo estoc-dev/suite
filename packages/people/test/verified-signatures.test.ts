@@ -77,7 +77,7 @@ async function readingOf(queryable: Queryable, rows: RowQuery<typeof verifiedSig
 describe("the verified signatures over links", () => {
   const recordedSignatures = verifiedSignaturesOver(recordedWrittenObjects.blobsLinkedAt("object"));
 
-  it("hold the identifier that signed, the Signed Identity that signed it, the Signature and what it signs, of each Signature given, whatever it signs", async () => {
+  it("hold the identifier that signed, the Signature, the Signed Identity it carries and what it signs, of each Signature given, whatever it signs", async () => {
     const noteSignature = await signatureBy(31, note);
     const imageSignature = await signatureBy(32, image);
     const queryable = await queryableHolding([noteSignature.object, imageSignature.object]);

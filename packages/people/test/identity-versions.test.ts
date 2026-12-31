@@ -82,7 +82,7 @@ describe("the index of identity versions", () => {
     const { identity } = await publish(root, { at: 1_000 });
     const forgedBlob = writtenSigned({
       identity: new LinkValue(identity.link),
-      signature: await signer(ed25519, 9).sign(new SigningText(identity.link)),
+      signature: await signer(ed25519, 9).sign(SigningText.fromIdentity(identity.link)),
     });
     const queryable = await queryableHolding([
       await objectLinkingTo(forgedBlob, signedIdentities.schema, identity.object),

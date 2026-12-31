@@ -86,11 +86,16 @@ describe("a scheme", () => {
     ]);
   });
 
-  it("that gives a curve that signs a hash the text itself breaks the rule of what it verifies", async () => {
+  it("that gives a curve that signs a hash the text itself breaks the rules of what it verifies", async () => {
     const unhashedScheme = curveScheme("secp256k1-text", secp256k1Curve, (text) => utf8ToBytes(text));
     expect(
       await checkScheme(unhashedScheme, SoftwareSigner.fromSecretKey(unhashedScheme, secretKey), withSNegated),
-    ).toEqual(["a signature over an object verifies for another"]);
+    ).toEqual([
+      "a signature over an identity verifies for another",
+      "a signature over an object verifies by another signed identity",
+      "a signature over an object verifies for it as an identity",
+      "a signature over an identity verifies for it as an object",
+    ]);
   });
 
   it("that does not verify the text breaks every rule of what it verifies", async () => {
@@ -100,7 +105,10 @@ describe("a scheme", () => {
       sign: async () => new Uint8Array(64),
     };
     expect(await checkScheme(accepting, signer, (signature) => signature.map((byte) => byte ^ 1))).toEqual([
-      "a signature over an object verifies for another",
+      "a signature over an identity verifies for another",
+      "a signature over an object verifies by another signed identity",
+      "a signature over an object verifies for it as an identity",
+      "a signature over an identity verifies for it as an object",
       "another encoding of a signature verifies",
     ]);
   });
@@ -119,7 +127,7 @@ describe("a scheme given as a Scheme alone", () => {
     const signature = await signatures.sign(hello, p256Signer, signedIdentity);
     const read = await signatures.read(await readFromClosureOf(signature.object));
     expect(isSameKey(read.signedIdentity.identity.root, p256Signer.publicKey)).toBe(true);
-    const der = await p256Signer.sign(new SigningText(hello.link));
+    const der = await p256Signer.sign(SigningText.fromObject(hello.link, signedIdentity.link));
     expect(der.length).not.toBe(64);
     expect(read.signature).toEqual(der);
   });

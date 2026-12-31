@@ -5,7 +5,8 @@ import { ed25519, eip191, type PublicKey, SigningText, SoftwareSigner, solanaOff
 
 const digest = Uint8Array.from({ length: 32 }, (_, i) => i);
 const object = linkOf(digest);
-const text = new SigningText(object);
+const signedIdentity = linkOf(digest.map((byte) => byte ^ 0xff));
+const text = SigningText.fromIdentity(object);
 
 // why: the Hardhat and Anvil development account #0, so the vector can be reproduced with any
 // Ethereum tooling.
@@ -46,8 +47,19 @@ test("one Ed25519 key signs differently as ed25519 and as solana-offchain", asyn
   expect(verify(plain.publicKey, text, await solana.sign(text))).toBe(false);
 });
 
-test("a signing text names the object by its link", () => {
-  expect(text.text).toBe("Estoc Object (sha256:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f)");
+describe("a signing text", () => {
+  it("made from an identity names it by its link", () => {
+    expect(SigningText.fromIdentity(object).text).toBe(
+      "Estoc Object (sha256:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f)",
+    );
+  });
+
+  it("made from an object names it and the signed identity it is signed by, by their links", () => {
+    expect(SigningText.fromObject(object, signedIdentity).text).toBe(
+      "Estoc Object (sha256:000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f) " +
+        "by (sha256:fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0)",
+    );
+  });
 });
 
 describe("signatures made by Python's cryptography, viem and @solana/offchain-messages", () => {

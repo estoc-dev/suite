@@ -142,7 +142,7 @@ describe("the reading of a blob", () => {
     });
   });
 
-  it("is the signature where the scope gives a later identity version that does not list its key", async () => {
+  it("is the signature with the identity version it carries, where the scope gives a later one", async () => {
     const laterIdentity = identities.encode(root.publicKey, { prior: signedIdentity, at: 1763164800000 });
     const later = await signedIdentities.sign(laterIdentity, root);
     const blobs = [...(await readClosureBlobs(signature.object)), ...(await readClosureBlobs(later.object))];
@@ -151,7 +151,7 @@ describe("the reading of a blob", () => {
     expect(reading).toMatchObject({
       kind: "read",
       renderer: signatureRenderer,
-      value: { signature: { link: signature.link } },
+      value: { signature: { link: signature.link, signedIdentity: { link: signedIdentity.link } } },
     });
   });
 

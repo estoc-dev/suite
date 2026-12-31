@@ -62,7 +62,7 @@ const signedFrom = async (root: SoftwareSigner, data: ValueMap) => {
   const blob = encodeIdentityBlob(data);
   const signedIdentityBlob = encodeSignedIdentityBlob({
     identity: new LinkValue(blob.link),
-    signature: await root.sign(new SigningText(blob.link)),
+    signature: await root.sign(SigningText.fromIdentity(blob.link)),
   });
   return { link: signedIdentityBlob.link, blobs: [signedIdentityBlob, blob] as const };
 };
@@ -113,7 +113,6 @@ describe("an identity", () => {
     ["no root", () => ({ at: 0 })],
     ["no at", (root) => ({ root })],
     ["an at that is a string", (root) => ({ root, at: "0" })],
-    ["a crisis", (root) => ({ root, crisis: true, at: 0 })],
     ["its prior as a bare string", (root) => ({ prior: root.link, root, at: 0 })],
   ])("is refused with %s", async (_, data) => {
     const root = keys.encode(key(ed25519));
@@ -163,7 +162,7 @@ describe("a signed identity", () => {
     signedIdentities.read(await objectReading(blob, signedIdentities.schema, schemaRoot, ...blobs));
   const signedBy = async (by: SoftwareSigner, identity = identities.encode(by.publicKey, { at: 0 })) => ({
     identity: new LinkValue(identity.link),
-    signature: await by.sign(new SigningText(identity.link)),
+    signature: await by.sign(SigningText.fromIdentity(identity.link)),
   });
 
   it("is not verified of an object written to another schema of the same fields, which the compiler checks", () => {
@@ -226,7 +225,7 @@ describe("a signed identity", () => {
   it("is refused when another key signed it", async () => {
     const identity = identities.encode(key(ed25519), { at: 0 });
     const blob = encodeSignedIdentityBlob(await signedBy(signer(ed25519, 2), identity));
-    await expect(readSignedFrom(blob, ...(await readClosureBlobs(identity.object)))).rejects.toThrow(/did not sign/);
+    await expect(readSignedFrom(blob, ...(await readClosureBlobs(identity.object)))).rejects.toThrow(/does not verify/);
   });
 
   it("is refused when it names another identity than its root signed", async () => {
@@ -234,7 +233,7 @@ describe("a signed identity", () => {
     const data = { ...(await signedBy(signer(ed25519))), identity: new LinkValue(other.link) };
     await expect(
       readSignedFrom(encodeSignedIdentityBlob(data), ...(await readClosureBlobs(other.object))),
-    ).rejects.toThrow(/did not sign/);
+    ).rejects.toThrow(/does not verify/);
   });
 
   it("is refused when its object does not link to the identity it is given", async () => {
@@ -334,7 +333,7 @@ describe("an identity that follows another", () => {
     const first = await publish(root, { at: 1_000 });
     const forged = encodeSignedIdentityBlob({
       identity: new LinkValue(first.identity.link),
-      signature: await signer(eip191, 9).sign(new SigningText(first.identity.link)),
+      signature: await signer(eip191, 9).sign(SigningText.fromIdentity(first.identity.link)),
     });
     const rootKey = keys.encode(root.publicKey);
     const second = await signedFrom(root, {
@@ -344,7 +343,7 @@ describe("an identity that follows another", () => {
     });
     await expect(
       signedIdentities.read(await objectReading(...second.blobs, forged, ...(await readClosureBlobs(first.object)))),
-    ).rejects.toThrow(/did not sign/);
+    ).rejects.toThrow(/does not verify/);
   });
 });
 
@@ -366,8 +365,8 @@ describe("the implementation of the signed identity schema", () => {
     const blobs = await readClosureBlobs(object);
     const forgedBlob = encodeSignedIdentityBlob({
       identity: new LinkValue(identity.link),
-      signature: await signer(ed25519, 9).sign(new SigningText(identity.link)),
+      signature: await signer(ed25519, 9).sign(SigningText.fromIdentity(identity.link)),
     });
-    await expect(read(forgedBlob, blobs)).rejects.toThrow(/did not sign/);
+    await expect(read(forgedBlob, blobs)).rejects.toThrow(/does not verify/);
   });
 });

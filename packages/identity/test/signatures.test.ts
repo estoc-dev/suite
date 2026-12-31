@@ -88,7 +88,8 @@ describe("a signature", () => {
     ["no bytes", async () => new Uint8Array()],
   ])("is refused with %s in place of its root's signature", async (_, signatureOver) => {
     const signature = await sign(hello, signer(ed25519));
-    const blob = rewriteSignature(signature, { signature: await signatureOver(new SigningText(hello.link)) });
+    const text = SigningText.fromObject(hello.link, signature.signedIdentity.link);
+    const blob = rewriteSignature(signature, { signature: await signatureOver(text) });
     await expect(verifySignature(blob, readSignatureScope(signature.signedIdentity))).rejects.toThrow(
       /does not verify/,
     );
@@ -228,12 +229,35 @@ describe("a signature", () => {
 });
 
 describe("what a signature signs", () => {
-  it("is the object alone, so its bytes verify by another identity version of the same root", async () => {
+  it("is the signed identity it names, not only its root", async () => {
     const root = signer(ed25519);
     const signature = await sign(hello, root);
     const later = await publish(root, { prior: signature.signedIdentity, at: 1 });
-    const byLater = rewriteSignature(signature, { signedIdentity: new LinkValue(later.link) });
-    expect((await verifySignature(byLater, readSignatureScope(later))).signedIdentity).toEqual(later);
+    await expect(
+      verifySignature(
+        rewriteSignature(signature, { signedIdentity: new LinkValue(later.link) }),
+        readSignatureScope(later),
+      ),
+    ).rejects.toThrow(/does not verify/);
+  });
+
+  it("is not the object alone, as a root signs an identity", async () => {
+    const root = signer(ed25519);
+    const signature = await sign(hello, root);
+    const bare = await root.sign(SigningText.fromIdentity(hello.link));
+    await expect(
+      verifySignature(rewriteSignature(signature, { signature: bare }), readSignatureScope(signature.signedIdentity)),
+    ).rejects.toThrow(/does not verify/);
+  });
+
+  it("is not met by the root's signature over its identity", async () => {
+    const { signedIdentity, object } = await sign(hello, signer(ed25519));
+    const recast = encodeSignature({
+      ...object.data,
+      object: new LinkValue(signedIdentity.identity.link),
+      signature: signedIdentity.signature,
+    });
+    await expect(verifySignature(recast, readSignatureScope(signedIdentity))).rejects.toThrow(/does not verify/);
   });
 });
 

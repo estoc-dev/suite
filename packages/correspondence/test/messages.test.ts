@@ -61,6 +61,18 @@ describe("the messages of a store", () => {
     );
   });
 
+  it("list one row of a Message signed once, though its signature came again with another version of the identity", async () => {
+    const laterAlice = await publish(aliceKey.signer, { prior: alice, at: 500 });
+    const signed = await signedBy(toBob, aliceKey, laterAlice);
+    const byEarlier = encodeObject(signatures.schema, {
+      signedIdentity: alice.object,
+      object: toBob,
+      signature: signed.signature,
+    });
+    const queryable = await queryableHolding(signed, byEarlier);
+    expect((await messagesIn(queryable)).map(({ message }) => message)).toEqual([signed.link]);
+  });
+
   it("give the messages to an identifier and those from one, asked by each", async () => {
     const [fromAlice, fromBob] = [
       await signedBy(toBob),

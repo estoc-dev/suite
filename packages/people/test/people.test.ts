@@ -227,7 +227,7 @@ describe("an identity version received from elsewhere", () => {
     const queryable = emptyQueryable();
     const blobs = [...(await Closure.readFrom(forged)).blobs.values()];
     await expect(receiveIdentityVersion(queryable, 5, decodeBundle(encodeBundle(forged.link, blobs)))).rejects.toThrow(
-      `the root of ${first.identity.link} did not sign ${forged.link}`,
+      `the signature of ${forged.link} does not verify for ${first.identity.link}`,
     );
     expect(await queryable.store.get(forged.link)).toBeUndefined();
   });

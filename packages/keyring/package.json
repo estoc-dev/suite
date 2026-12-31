@@ -12,7 +12,6 @@
   "dependencies": {
     "@estoc/identity": "workspace:*",
     "@estoc/object": "workspace:*",
-    "@estoc/people": "workspace:*",
     "@estoc/query": "workspace:*",
     "@estoc/schema": "workspace:*",
     "@estoc/task": "workspace:*"

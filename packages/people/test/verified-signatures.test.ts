@@ -11,7 +11,15 @@ import {
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
-import { FunctionTable, heldBlobs, type Queryable, QueryableSnapshot, type RowQuery } from "@estoc/query";
+import {
+  blobType,
+  FunctionTable,
+  heldBlobs,
+  inputOf,
+  type Queryable,
+  QueryableSnapshot,
+  type RowQuery,
+} from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
@@ -64,7 +72,7 @@ async function queryableHolding(roots: readonly TaggedObject[]): Promise<Queryab
   return queryable;
 }
 
-const retargeted = ({ signedIdentity, signature }: Signature, object: Blob) =>
+const retargetSignature = ({ signedIdentity, signature }: Signature, object: Blob) =>
   encodeObject(signatures.schema, { signedIdentity: signedIdentity.object, object, signature });
 
 async function readingOf(queryable: Queryable, rows: RowQuery<typeof verifiedSignatureSchema>) {
@@ -104,7 +112,7 @@ describe("the verified signatures over links", () => {
 
   it("hold none of a Signature that the identity version it carries does not verify", async () => {
     const imageSignature = await signatureBy(33, image);
-    const retargetedSignature = retargeted(imageSignature, note);
+    const retargetedSignature = retargetSignature(imageSignature, note);
     const queryable = await queryableHolding([retargetedSignature]);
     await queryable.store.commit({ roots: writtenObjectsOf([retargetedSignature], 1), at: 0 });
     expect(await readingOf(queryable, recordedSignatures)).toEqual([]);
@@ -128,6 +136,21 @@ describe("the verified signatures of a schema", () => {
     expect(await readingOf(queryable, noteSignatures)).toEqual([rowOf(noteSignature, note)]);
   });
 
+  it("hold the row of a Signature that is read of its closure, in which not every blob is an object, in one step or in two", async () => {
+    const noteSignature = await signatureBy(43, note);
+    const queryable = await queryableHolding([noteSignature.object]);
+    const signatureClosure = heldBlobs.rowsOf(signatures.schema).closure();
+    const inOneStep = await readingOf(queryable, verifiedSignaturesOf(noteSchema, signatureClosure));
+    expect(inOneStep).toEqual([rowOf(noteSignature, note)]);
+
+    const snapshot = new QueryableSnapshot(queryable, await queryable.store.readHead());
+    const rowsInTwoSteps = await readRows(
+      queryable.readsOf(snapshot.bind(signatureClosure)),
+      verifiedSignaturesOf(noteSchema, inputOf(blobType)),
+    );
+    expect(rowsInTwoSteps.map(({ data }) => data)).toEqual(inOneStep);
+  });
+
   it("hold none of a Signature over such an object that is held and that the links do not give", async () => {
     const recordedSignature = await signatureBy(40, note);
     const unrecordedSignature = await signatureBy(41, note);
@@ -139,7 +162,7 @@ describe("the verified signatures of a schema", () => {
 
   it("hold none of a Signature over such an object that does not verify", async () => {
     const cardSignature = await signatureBy(38, card);
-    const retargetedSignature = retargeted(cardSignature, note);
+    const retargetedSignature = retargetSignature(cardSignature, note);
     const queryable = await queryableHolding([retargetedSignature]);
     expect(await readingOf(queryable, noteSignatures)).toEqual([]);
   });
@@ -150,7 +173,7 @@ describe("the verified signatures of a schema", () => {
     ["what is not an object", image],
   ])("hold none of a Signature over %s, which would not verify", async (_, object) => {
     const noteSignature = await signatureBy(39, note);
-    const retargetedSignature = retargeted(noteSignature, object);
+    const retargetedSignature = retargetSignature(noteSignature, object);
     const queryable = await queryableHolding([retargetedSignature]);
     expect(await readingOf(queryable, noteSignatures)).toEqual([]);
   });

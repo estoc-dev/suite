@@ -1,7 +1,7 @@
 import type { signatureSchema } from "@estoc/identity";
 import { recordedOutbounds } from "@estoc/mailbox";
 import type { DataObject } from "@estoc/object";
-import { signaturesHonoredAsOfArrivalAmong, verifiedSignaturesOf } from "@estoc/people";
+import { verifiedSignaturesOf } from "@estoc/people";
 import { heldBlobs, type RowQuery } from "@estoc/query";
 import { link, optional, schema, unixMilliseconds } from "@estoc/schema";
 import { messageSchema } from "./message.ts";
@@ -23,25 +23,20 @@ const messageOfSignerSchema = schema("Message Of Signer", messageOfSignerFields)
  */
 const signedMessageSchema = schema("Signed Message", { ...messageOfSignerFields, outboundBundle: optional(link()) });
 
-const honoredMessages = signaturesHonoredAsOfArrivalAmong(verifiedSignaturesOf(messageSchema, heldBlobs)).rowsJoinedAt(
-  "object",
-  heldBlobs.rowsOf(messageSchema),
-);
-
-const messagesOfSigners = honoredMessages.rowsTaking(messageOfSignerSchema, (taking) => [
-  taking.fieldAt("from", "left", "identifier"),
-  taking.fieldAt("message", "left", "signature"),
-  taking.fieldAt("to", "right", "to"),
-  taking.fieldAt("body", "right", "body"),
-  taking.fieldAt("at", "right", "at"),
-]);
+const messagesOfSigners = verifiedSignaturesOf(messageSchema, heldBlobs)
+  .rowsJoinedAt("object", heldBlobs.rowsOf(messageSchema))
+  .rowsTaking(messageOfSignerSchema, (taking) => [
+    taking.fieldAt("from", "left", "identifier"),
+    taking.fieldAt("message", "left", "signature"),
+    taking.fieldAt("to", "right", "to"),
+    taking.fieldAt("body", "right", "body"),
+    taking.fieldAt("at", "right", "at"),
+  ]);
 
 /**
- * - must: a row says who signed a message and not that the signer is a contact, nor that the message
- *   is to an identity of this store, nor which mailbox an Outbound of it names; what reads the rows
- *   checks each where it matters.
- * - must: the function table of a queryable that reads these rows holds the `peopleFunctions`
- *   of `@estoc/people`.
+ * must: a row says who signed a message and not that the signer is a contact, nor that the message is
+ * to an identity of this store, nor which mailbox an Outbound of it names; what reads the rows checks
+ * each where it matters.
  */
 export const messages: RowQuery<typeof signedMessageSchema> = messagesOfSigners
   .rowsLeftJoinedWhere(recordedOutbounds, (sides) => [sides.same("message", "bundle")])

@@ -1,8 +1,7 @@
-import { ed25519, eip191, type SignedIdentity, SigningText } from "@estoc/identity";
+import { ed25519, type SignedIdentity, SigningText } from "@estoc/identity";
 import {
   DecodedObject,
   encodeObject,
-  type Link,
   LinkValue,
   ObjectValue,
   objectFormat,
@@ -23,13 +22,11 @@ import {
   identityVersions,
   identityVersionsOver,
 } from "../src/identity-versions.ts";
-import { type People, peopleFunctions } from "../src/index.ts";
-import { keys, objectLinkingTo, peopleHavingSeen, publish, signedIdentities, signer } from "./fixtures.ts";
+import { peopleFunctions } from "../src/index.ts";
+import { keys, objectLinkingTo, publish, signedIdentities, signer } from "./fixtures.ts";
 
-const writtenSigned = (data: ValueMap) =>
+const encodeSignedIdentityBlob = (data: ValueMap) =>
   new DecodedObject(objectFormat.encode(new ObjectValue(signedIdentities.schema.link, data)));
-const unsignedOf = (identity: Link<unknown>) =>
-  writtenSigned({ identity: new LinkValue(identity), signature: new Uint8Array() });
 const rowOf = (signedIdentity: SignedIdentity): IdentityVersionData =>
   encodeObject(identityVersionSchema, identityVersionOf(signedIdentity)).data;
 
@@ -80,7 +77,7 @@ describe("the index of identity versions", () => {
 
   it("gives no row of a Signed Identity that another key signed", async () => {
     const { identity } = await publish(root, { at: 1_000 });
-    const forgedBlob = writtenSigned({
+    const forgedBlob = encodeSignedIdentityBlob({
       identity: new LinkValue(identity.link),
       signature: await signer(ed25519, 9).sign(SigningText.fromIdentity(identity.link)),
     });
@@ -92,7 +89,10 @@ describe("the index of identity versions", () => {
 
   it("gives no row of a Signed Identity that names what is not an identity", async () => {
     const rootKey = keys.encode(root.publicKey);
-    const signedIdentityBlob = unsignedOf(rootKey.link);
+    const signedIdentityBlob = encodeSignedIdentityBlob({
+      identity: new LinkValue(rootKey.link),
+      signature: new Uint8Array(),
+    });
     const queryable = await queryableHolding([
       await objectLinkingTo(signedIdentityBlob, signedIdentities.schema, rootKey.object),
     ]);
@@ -101,7 +101,7 @@ describe("the index of identity versions", () => {
 
   it("gives no row of an object that names the schema of a Signed Identity and does not fit it", async () => {
     const { identity } = await publish(root, { at: 1_000 });
-    const misfit = writtenSigned({ identity: new LinkValue(identity.link) });
+    const misfit = encodeSignedIdentityBlob({ identity: new LinkValue(identity.link) });
     const queryable = await queryableHolding([await objectLinkingTo(misfit, signedIdentities.schema, identity.object)]);
     expect(await readingOf(queryable, identityVersions)).toEqual([]);
   });
@@ -129,45 +129,5 @@ describe("the identity versions over links", () => {
     const queryable = await queryableHolding([rootKey.object]);
     await queryable.store.commit({ roots: writtenObjectsOf([rootKey.object], 1), at: 0 });
     expect(await readingOf(queryable, recordedVersions)).toEqual([]);
-  });
-});
-
-describe("the identity versions a reader has seen", () => {
-  const wallet = signer(eip191);
-  const currentIn = async (people: People, { identity }: SignedIdentity) =>
-    (await people.currentIdentityVersionOf(identity.identifier)).link;
-
-  it("give as current the identity version of a root with the greatest at", async () => {
-    const earlier = await publish(wallet, { at: 1_000 });
-    const later = await publish(wallet, { prior: earlier, at: 2_000 });
-    expect(await currentIn(await peopleHavingSeen(later, earlier), earlier)).toBe(later.link);
-  });
-
-  it("give as current of two identity versions at the same at that whose signed identity has the greater link", async () => {
-    const first = await publish(wallet, { at: 500 });
-    const [one, other] = await Promise.all([
-      publish(wallet, { prior: first, at: 1_000 }),
-      publish(wallet, { at: 1_000 }),
-    ]);
-    const greater = one.link > other.link ? one : other;
-    const lesser = greater === one ? other : one;
-    expect(await currentIn(await peopleHavingSeen(lesser, greater), lesser)).toBe(greater.link);
-  });
-
-  it("give no current identity version of a root when none of them is of it", async () => {
-    const signedIdentity = await publish(wallet, { at: 1_000 });
-    const other = await publish(signer(ed25519, 4), { at: 2_000 });
-    await expect(currentIn(await peopleHavingSeen(other), signedIdentity)).rejects.toThrow(
-      `the reader holds no identity version of ${signedIdentity.identity.identifier}`,
-    );
-  });
-
-  it("give as current the latest identity version, whichever it follows", async () => {
-    const first = await publish(wallet, { at: 1_000 });
-    const second = await publish(wallet, { prior: first, at: 2_000 });
-    const branch = await publish(wallet, { prior: first, at: 3_000 });
-    const followingSecond = await publish(wallet, { prior: second, at: 4_000 });
-    expect(await currentIn(await peopleHavingSeen(second, branch), first)).toBe(branch.link);
-    expect(await currentIn(await peopleHavingSeen(followingSecond, branch), first)).toBe(followingSecond.link);
   });
 });

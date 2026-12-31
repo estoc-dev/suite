@@ -53,10 +53,6 @@ export class Signature extends Model<typeof signatureSchema> {
   }
 }
 
-/**
- * must: whether the signature is honored depends on the identity versions a reader has seen,
- * which the caller checks apart from this.
- */
 export class Signatures {
   readonly schema = signatureSchema;
   readonly implementation = {

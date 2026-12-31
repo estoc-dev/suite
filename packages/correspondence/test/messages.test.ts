@@ -44,10 +44,10 @@ const toBob = messageOf(bob, hello, 7);
 
 describe("the messages of a store", () => {
   it("list who signed, the Signature, and the to, body and at of a Message that came in a bundle, of a signer that is no contact", async () => {
-    const [queryable, signed] = [newQueryable(), await signedBy(toBob)];
-    await receive(signed, queryable);
+    const [queryable, signedMessage] = [newQueryable(), await signedBy(toBob)];
+    await receive(signedMessage, queryable);
     expect(await messagesIn(queryable)).toEqual([
-      { from: aliceIdentifier, message: signed.link, to: bobIdentifier, body: hello.link, at: 7 },
+      { from: aliceIdentifier, message: signedMessage.link, to: bobIdentifier, body: hello.link, at: 7 },
     ]);
     expect(await contactsIn(queryable)).toEqual([]);
   });
@@ -63,14 +63,14 @@ describe("the messages of a store", () => {
 
   it("list one row of a Message signed once, though its signature came again with another version of the identity", async () => {
     const laterAlice = await publish(aliceKey.signer, { prior: alice, at: 500 });
-    const signed = await signedBy(toBob, aliceKey, laterAlice);
+    const signedMessage = await signedBy(toBob, aliceKey, laterAlice);
     const byEarlier = encodeObject(signatures.schema, {
       signedIdentity: alice.object,
       object: toBob,
-      signature: signed.signature,
+      signature: signedMessage.signature,
     });
-    const queryable = await queryableHolding(signed, byEarlier);
-    expect((await messagesIn(queryable)).map(({ message }) => message)).toEqual([signed.link]);
+    const queryable = await queryableHolding(signedMessage, byEarlier);
+    expect((await messagesIn(queryable)).map(({ message }) => message)).toEqual([signedMessage.link]);
   });
 
   it("give the messages to an identifier and those from one, asked by each", async () => {
@@ -94,14 +94,14 @@ describe("the messages of a store", () => {
   });
 
   it("list no Signature over a Message that does not verify, beside one that does", async () => {
-    const [overHello, signed] = [await signatures.sign(hello, aliceKey.signer, alice), await signedBy(toBob)];
-    const retargeted = encodeObject(signatures.schema, {
+    const [overHello, signedMessage] = [await signatures.sign(hello, aliceKey.signer, alice), await signedBy(toBob)];
+    const retargetedSignature = encodeObject(signatures.schema, {
       signedIdentity: alice.object,
       object: toBob,
       signature: overHello.signature,
     });
-    const queryable = await queryableHolding(retargeted, signed);
-    expect((await messagesIn(queryable)).map(({ message }) => message)).toEqual([signed.link]);
+    const queryable = await queryableHolding(retargetedSignature, signedMessage);
+    expect((await messagesIn(queryable)).map(({ message }) => message)).toEqual([signedMessage.link]);
   });
 });
 
@@ -173,13 +173,13 @@ describe("the messages of a store, as to whether it records an Outbound of each"
 
   it("list once a message that the store sent twice, next to one that it wrote and did not send", async () => {
     const { alice, bob } = await aliceWithContactBob();
-    const sent = await write(alice, bob, "hi Bob");
-    await alice.host.perform(send.boundTo(alice.environment), sendRequestOf(sent, bob));
-    await alice.host.perform(send.boundTo(alice.environment), sendRequestOf(sent, bob));
-    const unsent = await write(alice, bob, "lunch at noon?");
+    const sentMessage = await write(alice, bob, "hi Bob");
+    await alice.host.perform(send.boundTo(alice.environment), sendRequestOf(sentMessage, bob));
+    await alice.host.perform(send.boundTo(alice.environment), sendRequestOf(sentMessage, bob));
+    const unsentMessage = await write(alice, bob, "lunch at noon?");
     expect(await messagesWithOutboundIn(alice.queryable)).toEqual([
-      [sent.link, sent.link],
-      [unsent.link, undefined],
+      [sentMessage.link, sentMessage.link],
+      [unsentMessage.link, undefined],
     ]);
   });
 });

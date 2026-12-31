@@ -3,8 +3,8 @@ import type { mailboxSchema } from "@estoc/mailbox";
 import type { DataObject, DataOf } from "@estoc/object";
 import type { RowQuery } from "@estoc/query";
 import { link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
-import { honoredCardsAmong } from "./honored-cards.ts";
 import { messages } from "./messages.ts";
+import { signedCardsAmong } from "./signed-cards.ts";
 
 const givenCardSchema = schema("Given Card", {
   from: link(),
@@ -19,7 +19,7 @@ const givenCardSchema = schema("Given Card", {
 
 export type GivenCardData = DataOf<typeof givenCardSchema>;
 
-const honoredCards = honoredCardsAmong(messages.blobsLinkedAt("body"));
+const signedCards = signedCardsAmong(messages.blobsLinkedAt("body"));
 
 /**
  * - why: joined where the signer of the message is the identity of the card as well as where the body
@@ -29,11 +29,9 @@ const honoredCards = honoredCardsAmong(messages.blobsLinkedAt("body"));
  *   apart by when each says it was made, however each came.
  * - must: a row says who gave a card to whom and not that either is an identity of this store; what
  *   reads the rows checks `from` and `to` where it matters.
- * - must: the function table of a queryable that reads these rows holds the `peopleFunctions`
- *   of `@estoc/people`.
  */
 export const givenCards: RowQuery<typeof givenCardSchema> = messages
-  .rowsJoinedWhere(honoredCards, (sides) => [sides.same("body", "signature"), sides.same("from", "identifier")])
+  .rowsJoinedWhere(signedCards, (sides) => [sides.same("body", "signature"), sides.same("from", "identifier")])
   .rowsTaking(givenCardSchema, (taking) => [
     taking.fieldAt("from", "left", "from"),
     taking.fieldAt("to", "left", "to"),

@@ -107,9 +107,8 @@ semantics written elsewhere could not.
 - `@estoc/identity`: keys in their schemes, an identity written as an
   object that names its root key and signed by that key, and the
   signatures that key makes for it.
-- `@estoc/people`: the people of the identity versions a store holds, who
-  say which version of an identity is current and whether a signature made
-  for it is honored.
+- `@estoc/people`: the identity versions and the signatures that verify
+  among the blobs of a store, which say who signed what.
 - `@estoc/lineage`: versions strung into a series by anyone, as a chain
   of nodes that each carry the link of one version and name the node
   before, with no authority over what comes next. The schemas of a

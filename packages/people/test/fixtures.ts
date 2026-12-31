@@ -1,51 +1,17 @@
-import { type CurveScheme, identityKit, type SignedIdentity, SoftwareSigner } from "@estoc/identity";
-import { Closure, type DecodedObject, emptyScope, type Link, TaggedObject } from "@estoc/object";
-import { FunctionTable, type Queryable, QueryableSnapshot } from "@estoc/query";
-import { BlobsBackend, Store } from "@estoc/store";
-import { nodeMemoryDatabase } from "@estoc/store/node";
-import { TableQueryable } from "@estoc/table-queryable";
-import { ActionHost, type Reading } from "@estoc/task";
-import { readRows } from "../../query/test/read-rows.ts";
-import { identityVersions, type People, peopleFunctions, peopleIn } from "../src/index.ts";
+import { type CurveScheme, identityKit, SoftwareSigner } from "@estoc/identity";
+import { Closure, type DecodedObject, emptyScope, TaggedObject } from "@estoc/object";
 
 export { publish } from "../../identity/test/fixtures.ts";
 export const { keys, signatures, signedIdentities } = identityKit;
 
 export const signer = (scheme: CurveScheme, fill = 1) =>
   SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(fill));
-export const key = (scheme: CurveScheme, fill = 1) => signer(scheme, fill).publicKey;
 
-export const readingOf = (queryable: Queryable): Promise<Reading> => new ActionHost(queryable, () => 0).reading();
-
-export async function queryableHavingSeen(...versions: readonly SignedIdentity[]): Promise<Queryable> {
-  const queryable = new TableQueryable(
-    new Store(new BlobsBackend(nodeMemoryDatabase())),
-    nodeMemoryDatabase(),
-    new FunctionTable(peopleFunctions),
-  );
-  await queryable.store.commit({ roots: versions.map(({ object }) => object), at: 0 });
-  return queryable;
-}
-
-export const peopleHavingSeen = async (...versions: readonly SignedIdentity[]): Promise<People> =>
-  peopleIn(await readingOf(await queryableHavingSeen(...versions)));
-
-/** why: the rows come in no order that says anything, so the links are sorted. */
-export async function versionsHeldIn(queryable: Queryable, { identity }: SignedIdentity): Promise<Link<unknown>[]> {
-  const ofIdentifier = identityVersions.rowsWhere("identifier", identity.identifier);
-  const held: Link<unknown>[] = [];
-  for (const { data } of await readRows(
-    new QueryableSnapshot(queryable, await queryable.store.readHead()),
-    ofIdentifier,
-  ))
-    held.push(data.signedIdentity.link);
-  return held.sort();
-}
-
-export async function objectLinkingTo(blob: DecodedObject, ...linked: readonly TaggedObject[]): Promise<TaggedObject> {
-  const closures = await Promise.all(linked.map((object) => Closure.readFrom(object)));
+export async function objectLinkingTo(
+  blob: DecodedObject,
+  ...linkedObjects: readonly TaggedObject[]
+): Promise<TaggedObject> {
+  const closures = await Promise.all(linkedObjects.map((object) => Closure.readFrom(object)));
   const closureBlobs = closures.flatMap((closure) => [...closure.blobs.values()]);
   return new TaggedObject(blob, await emptyScope.readExtended(closureBlobs));
 }
-
-export const sortedLinksOf = (held: readonly { readonly link: Link<unknown> }[]) => held.map(({ link }) => link).sort();

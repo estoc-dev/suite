@@ -46,12 +46,10 @@ describe("the given cards of a store", () => {
 
   it("list a card that the store wrote a message of as with no Outbound until the store sends that message", async () => {
     const { alice, bob } = await aliceAndBob();
-    const written = await writeMessageFrom(bob, alice, bob.card);
+    const { message } = await writeMessageFrom(bob, alice, bob.card);
     expect((await givenCardsIn(bob.queryable)).map(({ outboundBundle }) => outboundBundle)).toEqual([undefined]);
-    await bob.host.perform(sendMessage.boundTo(bob.environment), encodeObject(sendMessage.requestSchema, written));
-    expect((await givenCardsIn(bob.queryable)).map(({ outboundBundle }) => outboundBundle)).toEqual([
-      written.message.link,
-    ]);
+    await bob.host.perform(sendMessage.boundTo(bob.environment), encodeObject(sendMessage.requestSchema, { message }));
+    expect((await givenCardsIn(bob.queryable)).map(({ outboundBundle }) => outboundBundle)).toEqual([message.link]);
   });
 
   it("list no message whose body is no card", async () => {

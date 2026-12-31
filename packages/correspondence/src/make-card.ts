@@ -1,5 +1,5 @@
-import { type signatureSchema, signedIdentitySchema } from "@estoc/identity";
-import { actorFor } from "@estoc/keyring";
+import { identityKit, type signatureSchema, signedIdentitySchema } from "@estoc/identity";
+import { signerFor } from "@estoc/keyring";
 import { mailboxSchema } from "@estoc/mailbox";
 import { DataObject, encodeObject } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
@@ -15,14 +15,15 @@ export const makeCard = actionOver(
   schema("Made Card", { card: link<DataObject<typeof signatureSchema>>() }),
   async (request, reading, clock) => {
     const { actor, name, mailbox } = request.data;
-    const signingActor = await actorFor(await request.readLinkedObject(actor.link), reading);
+    const signedIdentity = await identityKit.signedIdentities.read(await request.readLinkedObject(actor.link));
+    const signer = await signerFor(signedIdentity.identity.root.link, reading);
     const at = clock();
     const card = encodeObject(cardSchema, {
       name,
       mailbox: new DataObject(await request.readLinkedObject(mailbox.link), mailboxSchema),
       at,
     });
-    const signature = await signingActor.sign(card, reading);
+    const signature = await identityKit.signatures.sign(card, signer, signedIdentity);
     return { result: { card: signature.object }, roots: writtenObjectsOf([signature.object], at) };
   },
 )

@@ -37,18 +37,19 @@ export const cardOf = (name: string, mailbox: DataObject<typeof mailboxSchema>, 
 
 export type HeldObject = TaggedObject | { readonly object: TaggedObject };
 
-const objectOf = (held: HeldObject): TaggedObject => (held instanceof TaggedObject ? held : held.object);
+const objectOf = (heldObject: HeldObject): TaggedObject =>
+  heldObject instanceof TaggedObject ? heldObject : heldObject.object;
 
-export async function queryableHolding(...held: readonly HeldObject[]): Promise<Queryable> {
+export async function queryableHolding(...heldObjects: readonly HeldObject[]): Promise<Queryable> {
   const queryable = newQueryable();
-  await queryable.store.commit({ roots: held.map(objectOf), at: 0 });
+  await queryable.store.commit({ roots: heldObjects.map(objectOf), at: 0 });
   return queryable;
 }
 
 export const recordSecretKey = (store: Store, { object }: SecretKey) => store.commit({ roots: [object], at: 0 });
 
-export async function receive(held: HeldObject, queryable: Queryable, at?: number) {
-  return receiveObject(hostOver(queryable, at), objectOf(held));
+export async function receive(heldObject: HeldObject, queryable: Queryable, at?: number) {
+  return receiveObject(hostOver(queryable, at), objectOf(heldObject));
 }
 
 export const readHeadName = async ({ store }: Queryable): Promise<Link<unknown>> => (await store.readHead()).readName();
@@ -62,18 +63,18 @@ export interface ListedContact {
 }
 
 export async function contactsIn(queryable: Queryable, rows: typeof contacts = contacts) {
-  const listed: ListedContact[] = [];
+  const listedContacts: ListedContact[] = [];
   for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
     rows.orderedBy(ascending("identifier"), ascending("name"), ascending("mailbox"), ascending("card")),
   ))
-    listed.push({
+    listedContacts.push({
       identifier: data.identifier.link,
       card: data.card.link,
       name: data.name,
       mailbox: data.mailbox.link,
       at: data.at,
     });
-  return listed;
+  return listedContacts;
 }
 
 export interface ListedWrittenCard extends ListedContact {
@@ -81,11 +82,11 @@ export interface ListedWrittenCard extends ListedContact {
 }
 
 export async function writtenCardsIn(queryable: Queryable, rows: typeof writtenCards = writtenCards) {
-  const listed: ListedWrittenCard[] = [];
+  const listedCards: ListedWrittenCard[] = [];
   for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
     rows.orderedBy(ascending("identifier"), ascending("name"), ascending("mailbox"), ascending("card")),
   ))
-    listed.push({
+    listedCards.push({
       signedIdentity: data.signedIdentity.link,
       identifier: data.identifier.link,
       card: data.card.link,
@@ -93,7 +94,7 @@ export async function writtenCardsIn(queryable: Queryable, rows: typeof writtenC
       mailbox: data.mailbox.link,
       at: data.at,
     });
-  return listed;
+  return listedCards;
 }
 
 export interface ListedMessage {
@@ -105,29 +106,29 @@ export interface ListedMessage {
 }
 
 export async function messagesIn(queryable: Queryable, rows: typeof messages = messages): Promise<ListedMessage[]> {
-  const listed: ListedMessage[] = [];
+  const listedMessages: ListedMessage[] = [];
   for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
     rows.orderedBy(ascending("at"), ascending("message")),
   ))
-    listed.push({
+    listedMessages.push({
       from: data.from.link,
       message: data.message.link,
       to: data.to.link,
       body: data.body.link,
       at: data.at,
     });
-  return listed;
+  return listedMessages;
 }
 
 export async function messagesWithOutboundIn(
   queryable: Queryable,
 ): Promise<[message: Link<unknown>, outboundBundle: Link<unknown> | undefined][]> {
-  const listed: [message: Link<unknown>, outboundBundle: Link<unknown> | undefined][] = [];
+  const listedMessages: [message: Link<unknown>, outboundBundle: Link<unknown> | undefined][] = [];
   for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
     messages.orderedBy(ascending("at"), ascending("message")),
   ))
-    listed.push([data.message.link, data.outboundBundle?.link]);
-  return listed;
+    listedMessages.push([data.message.link, data.outboundBundle?.link]);
+  return listedMessages;
 }
 
 export interface ListedGivenCard {
@@ -145,11 +146,11 @@ export async function givenCardsIn(
   queryable: Queryable,
   rows: typeof givenCards = givenCards,
 ): Promise<ListedGivenCard[]> {
-  const listed: ListedGivenCard[] = [];
+  const listedCards: ListedGivenCard[] = [];
   for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
     rows.orderedBy(ascending("at"), ascending("message")),
   ))
-    listed.push({
+    listedCards.push({
       from: data.from.link,
       to: data.to.link,
       message: data.message.link,
@@ -159,5 +160,5 @@ export async function givenCardsIn(
       at: data.at,
       outboundBundle: data.outboundBundle?.link,
     });
-  return listed;
+  return listedCards;
 }

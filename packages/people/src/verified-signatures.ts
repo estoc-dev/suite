@@ -1,6 +1,6 @@
 import { identityKit, type signatureSchema, type signedIdentitySchema } from "@estoc/identity";
 import { type DataObject, type DataOf, objectFitting, type SchemaObject } from "@estoc/object";
-import { heldBlobs, NamedFunction, type Query, type RowQuery } from "@estoc/query";
+import { NamedFunction, type Query, type RowQuery } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
 
 const { signatures } = identityKit;
@@ -13,12 +13,6 @@ export const verifiedSignatureSchema = schema("Verified Signature", {
 });
 
 export type VerifiedSignatureData = DataOf<typeof verifiedSignatureSchema>;
-
-/** why: of any title, so that rows that hold what each signature signs besides are taken as well. */
-export type SchemaWithVerifiedSignature = SchemaObject<{
-  readonly title: string;
-  readonly fields: (typeof verifiedSignatureSchema)["fields"];
-}>;
 
 export const verifiedSignaturesOfObject = new NamedFunction(
   "a5f9b0eb-087f-49f4-80c1-861b9c69a100",
@@ -37,16 +31,12 @@ export const verifiedSignaturesOfObject = new NamedFunction(
   },
 );
 
-/**
- * must: a row says nothing of whether the signature is honored, which depends on the identity
- * versions a reader has seen; the reader checks that apart.
- */
 export function verifiedSignaturesOver(blobs: Query): RowQuery<typeof verifiedSignatureSchema> {
   return blobs.rowsOfFunction(verifiedSignaturesOfObject);
 }
 
 export function verifiedSignaturesOf(schema: SchemaObject, blobs: Query): RowQuery<typeof verifiedSignatureSchema> {
-  return verifiedSignaturesOver(
-    blobs.rowsOf(signatures.schema).rowsJoinedAt("object", heldBlobs.rowsOf(schema)).blobsLinkedAt("left"),
-  );
+  const candidates = blobs.rowsOf(signatures.schema);
+  const signedObjects = candidates.blobsLinkedAt("object").rowsOf(schema);
+  return verifiedSignaturesOver(candidates.rowsJoinedAt("object", signedObjects).blobsLinkedAt("left"));
 }

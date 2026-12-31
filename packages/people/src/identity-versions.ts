@@ -1,9 +1,7 @@
 import { identityKit, type SignedIdentity } from "@estoc/identity";
-import { type DataOf, type DataWithTargetsOf, type Link, objectFitting } from "@estoc/object";
-import { descending, heldBlobs, NamedFunction, type Query, type RowQuery } from "@estoc/query";
+import { type DataOf, type DataWithTargetsOf, objectFitting } from "@estoc/object";
+import { heldBlobs, NamedFunction, type Query, type RowQuery } from "@estoc/query";
 import { link, schema, unixMilliseconds } from "@estoc/schema";
-import type { Reading } from "@estoc/task";
-import type { People, Person } from "./person.ts";
 
 const { signedIdentities } = identityKit;
 
@@ -30,28 +28,8 @@ export function identityVersionsOver(blobs: Query): RowQuery<typeof identityVers
   return blobs.rowsOfFunction(identityVersionsOfObject);
 }
 
-/**
- * why: over every blob held, as a store takes in identity versions from anyone it corresponds with;
- * one that its root signed gives a row whether or not a signature that carries it is honored.
- */
+/** why: over every blob held, as a store takes in identity versions from anyone it corresponds with. */
 export const identityVersions = identityVersionsOver(heldBlobs);
-
-/**
- * - why: by the link of the signed identity after `at`, as a root that signs one identity twice with a
- *   signer that signs with randomness makes two identity versions at one `at`, and the links break the tie.
- * - must: a queryable that orders rows by this orders `at` in the order of the numbers, and the signed
- *   identity in the order of the string of its link.
- */
-export const currentVersionFirst = [descending("at"), descending("signedIdentity")] as const;
-
-export const currentIdentityVersions: RowQuery<typeof identityVersionSchema> = identityVersions
-  .groupedBy("identifier")
-  .rowsOfEachGroup((versions) =>
-    versions
-      .orderedBy(...currentVersionFirst)
-      .rowsWithin("index", 0, 1)
-      .collectionLinkedAt("row", versions.memberType),
-  );
 
 export function identityVersionOf({
   identity,
@@ -62,26 +40,5 @@ export function identityVersionOf({
     at: identity.at,
     signedIdentity: object,
     identity: identity.object,
-  };
-}
-
-export function peopleIn(reading: Reading): People {
-  const personIdentifiedBy = async (identifier: Link<unknown>): Promise<Person | undefined> => {
-    const [current] = await reading.bind(currentIdentityVersions.rowsWhere("identifier", identifier)).readRoots();
-    if (current === undefined) return undefined;
-    return {
-      identifier,
-      current: async () => signedIdentities.read(await current.readLinkedObject(current.data.signedIdentity.link)),
-      hasSigned: (signature) => signature.signedIdentity.identity.identifier === identifier,
-    };
-  };
-  return {
-    personIdentifiedBy,
-    currentIdentityVersionOf: async (identifier) => {
-      const person = await personIdentifiedBy(identifier);
-      if (person === undefined) throw new Error(`the reader holds no identity version of ${identifier}`);
-      return person.current();
-    },
-    honors: async ({ signedIdentity }) => (await personIdentifiedBy(signedIdentity.identity.identifier)) !== undefined,
   };
 }

@@ -1,5 +1,5 @@
 import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
-import { Collection, computeCollectionName, encodeCollection } from "@estoc/collection";
+import { Collection, collectionSchema, computeCollectionName, encodeCollection } from "@estoc/collection";
 import { identitySchema } from "@estoc/identity";
 import {
   AbsentLinkedBlob,
@@ -24,7 +24,7 @@ import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
 import { readRootLinks } from "../../query/test/links-read.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { encodeInbound, type InboundSource, inboundSchema } from "../src/index.ts";
-import { hostAt, readingOf, receiveBundle } from "./hosts.ts";
+import { hostAt, readingOf, receiveBundle, receiveCollectionBundle } from "./hosts.ts";
 
 const anything = schema("Anything", {
   text: optional(string()),
@@ -41,6 +41,7 @@ const encodeSingleRootCollection = (root: Blob) => encodeCollection(new Collecti
 const computeSingleRootCollectionName = (root: Blob) => computeCollectionName([root.link]);
 const mailbox = encodeObject(schema("Channel", { name: string() }), { name: "a mailbox" });
 const alice = encodeObject(identitySchema, { key: utf8("the key of Alice") });
+const bob = encodeObject(identitySchema, { key: utf8("the key of Bob") });
 
 function sides() {
   const queryable = new TableQueryable(
@@ -52,6 +53,8 @@ function sides() {
     queryable,
     receive: async (bundle: Bundle, source?: InboundSource, at = 0) =>
       receiveBundle(hostAt(queryable, at), bundle, source),
+    receiveCollection: async (bundle: Bundle, source?: InboundSource) =>
+      receiveCollectionBundle(hostAt(queryable), bundle, source),
   };
 }
 
@@ -96,6 +99,15 @@ describe("the Inbound of a bundle", () => {
     expect(await queryable.store.get(image.link)).toEqual(image);
     expect(await readRootLinks(queryable)).toEqual([inbound.link]);
     expect(await queryable.store.get(inbound.link)).toMatchObject({ bytes: inbound.bytes });
+  });
+
+  it("links to a Collection of its root alone where that root is itself a Collection, whose roots the store keeps", async () => {
+    const { queryable, receive } = sides();
+    const letter = object({ text: "a letter" });
+    const collection = encodeCollection(new Collection([letter]));
+    const inbound = await receive(bundleOf(collection, [collectionSchema, letter, anything, schemaRoot]));
+    expect(inbound.data).toEqual({ collection: new LinkValue(computeSingleRootCollectionName(collection)) });
+    expect(await queryable.store.get(letter.link)).toMatchObject({ bytes: letter.bytes });
   });
 
   it("drops the blobs of a bundle outside its root's closure, whatever they link to", async () => {
@@ -200,6 +212,55 @@ describe("the Inbound of a bundle", () => {
     await queryable.store.commit({ roots: [output], at: 0 });
     const snapshot = await queryable.store.readHead();
     expect([...(await Closure.readFrom(await snapshot.readObject(output.link))).blobs.keys()].sort()).toEqual(links);
+  });
+});
+
+describe("the Inbound of a bundle that was handed over as a collection", () => {
+  const image = utf8("an image");
+  const [letter, receipt] = [object({ text: "a letter", image }), object({ text: "a receipt" })];
+  const collection = encodeCollection(new Collection([letter, receipt]));
+  const collectionBundle = bundleOf(collection, [collectionSchema, letter, receipt, image, anything, schemaRoot]);
+
+  it("links to the Collection at the root of the bundle, and keeps each of its roots in the store with its closure", async () => {
+    const { queryable, receiveCollection } = sides();
+    const inbound = await receiveCollection(collectionBundle);
+    expect(inbound.data).toEqual({ collection: new LinkValue(collection.link) });
+    expect(await readRootLinks(queryable)).toEqual([inbound.link]);
+    expect(await queryable.store.get(collection.link)).toMatchObject({ bytes: collection.bytes });
+    expect(await queryable.store.get(letter.link)).toMatchObject({ bytes: letter.bytes });
+    expect(await queryable.store.get(receipt.link)).toMatchObject({ bytes: receipt.bytes });
+    expect(await queryable.store.get(image.link)).toEqual(image);
+  });
+
+  it("is recorded once for each one that hands the same Collection over, each of them a root that links to it, and the name of the head changes with each", async () => {
+    const { queryable, receiveCollection } = sides();
+    const readHeadName = async () => (await queryable.store.readHead()).readName();
+    const fromAlice = await receiveCollection(collectionBundle, { from: alice });
+    const nameWithOne = await readHeadName();
+    const fromBob = await receiveCollection(collectionBundle, { from: bob });
+    expect(await readRootLinks(queryable)).toEqual([fromAlice.link, fromBob.link].sort());
+    expect([fromAlice.data.from?.link, fromBob.data.from?.link]).toEqual([alice.link, bob.link]);
+    expect([fromAlice.data.collection.link, fromBob.data.collection.link]).toEqual([collection.link, collection.link]);
+    expect(await readHeadName()).not.toBe(nameWithOne);
+  });
+
+  it("is refused of a bundle whose root is not a Collection, of which nothing is kept", async () => {
+    const { queryable, receiveCollection } = sides();
+    const note = object({ text: "hello" });
+    await expect(receiveCollection(bundleOf(note))).rejects.toThrow();
+    expect(await readRootLinks(queryable)).toEqual([]);
+    expect(await queryable.store.get(note.link)).toBeUndefined();
+  });
+
+  it("is refused of a bundle that leaves out what one of the roots links to, and the store keeps none of the other roots", async () => {
+    const { queryable, receiveCollection } = sides();
+    const bundle = bundleOf(collection, [collectionSchema, letter, receipt, anything, schemaRoot]);
+    await expect(receiveCollection(bundle, { from: alice })).rejects.toThrow(
+      new AbsentLinkedBlob(letter.link, image.link),
+    );
+    expect(await readRootLinks(queryable)).toEqual([]);
+    expect(await queryable.store.get(receipt.link)).toBeUndefined();
+    expect(await queryable.store.get(alice.link)).toBeUndefined();
   });
 });
 

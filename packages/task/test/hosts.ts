@@ -6,6 +6,7 @@ import { schema } from "@estoc/schema";
 import {
   ActionHost,
   type Clock,
+  encodeCollectionInbound,
   encodeInbound,
   type InboundObject,
   type InboundSource,
@@ -36,11 +37,23 @@ export async function recordAt<O>(
   return written.promise;
 }
 
-export const receiveBundle = (host: ActionHost, bundle: Bundle, source?: InboundSource): Promise<InboundObject> =>
+const recordInbound = (
+  host: ActionHost,
+  encode: (reading: Reading) => Promise<InboundObject>,
+): Promise<InboundObject> =>
   recordAt(host, async (reading) => {
-    const inbound = await encodeInbound(bundle, reading.scope, source);
+    const inbound = await encode(reading);
     return { output: inbound, roots: [inbound] };
   });
+
+export const receiveBundle = (host: ActionHost, bundle: Bundle, source?: InboundSource): Promise<InboundObject> =>
+  recordInbound(host, (reading) => encodeInbound(bundle, reading.scope, source));
+
+export const receiveCollectionBundle = (
+  host: ActionHost,
+  bundle: Bundle,
+  source?: InboundSource,
+): Promise<InboundObject> => recordInbound(host, (reading) => encodeCollectionInbound(bundle, reading.scope, source));
 
 export const receiveObject = async (host: ActionHost, object: TaggedObject): Promise<InboundObject> =>
   receiveBundle(host, decodeBundle(encodeBundle(object.link, await readReachedBlobs(object))));

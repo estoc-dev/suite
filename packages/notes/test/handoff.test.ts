@@ -1,9 +1,25 @@
-import { type App, type Client, listedAction, receiveCollectionFile, writeCollection } from "@estoc/app";
+import {
+  type App,
+  type Client,
+  listedAction,
+  listOf,
+  receiveBundleFile,
+  receiveCollectionFile,
+  writeCollection,
+  writeReceipt,
+} from "@estoc/app";
 import { collectionSchema, computeCollectionName } from "@estoc/collection";
 import { identitySchema } from "@estoc/identity";
 import { type Blob, DataObject, decodeBlob, encodeObject, setOf, type TaggedObject } from "@estoc/object";
 import type { Query, Queryable } from "@estoc/query";
-import { blobsReceivedFrom, collectionsReceivedFrom, recordedWrittenObjects } from "@estoc/task";
+import {
+  blobsReceivedFrom,
+  collectionsReceivedFrom,
+  type ReceiptObject,
+  receiptSchema,
+  receiptsReceivedFrom,
+  recordedWrittenObjects,
+} from "@estoc/task";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { clientOf, emptyQueryable } from "../../app/test/fixtures.ts";
 import { readLinks } from "../../query/test/links-read.ts";
@@ -11,12 +27,23 @@ import { readRows } from "../../query/test/read-rows.ts";
 import { notesApp, notesList } from "../src/app.ts";
 import { currentNoteVersions, reviseNote, writeNote } from "../src/index.ts";
 
+const encodeIdentity = (key: string) =>
+  encodeObject(identitySchema, { key: decodeBlob(new TextEncoder().encode(key)) });
+const [alice, bob] = [encodeIdentity("the key of Alice"), encodeIdentity("the key of Bob")];
+
+const collectionsFromAliceList = listOf(collectionsReceivedFrom(alice.link), "Collections from Alice", []);
+
 const handoffApp: App = {
   ...notesApp,
-  actions: [...notesApp.actions, listedAction(writeCollection), listedAction(receiveCollectionFile)],
+  lists: [...notesApp.lists, collectionsFromAliceList],
+  actions: [
+    ...notesApp.actions,
+    listedAction(writeCollection),
+    listedAction(receiveCollectionFile),
+    listedAction(writeReceipt),
+    listedAction(receiveBundleFile),
+  ],
 };
-
-const alice = encodeObject(identitySchema, { key: decodeBlob(new TextEncoder().encode("the key of Alice")) });
 
 function storeWithPage() {
   const queryable = emptyQueryable();
@@ -41,6 +68,17 @@ async function readTextsOver(queryable: Queryable, roots: Query): Promise<string
 
 const readTextsReceivedFromAlice = (queryable: Queryable) =>
   readTextsOver(queryable, blobsReceivedFrom(alice.link).objects());
+
+async function writeReceiptOfCollectionFromAlice(page: Client): Promise<ReceiptObject> {
+  const { rows } = await (await page.snapshot()).pageOf(collectionsFromAliceList, 0);
+  const [collection] = rows;
+  if (collection === undefined || rows.length > 1) throw new Error("Alice handed over no one Collection");
+  const { result } = await page.perform(writeReceipt, { collection });
+  return new DataObject(await result.readLinkedObject(result.data.receipt.link), receiptSchema);
+}
+
+const readCollectionsWithReceiptFromBob = (queryable: Queryable) =>
+  readLinks(queryable, receiptsReceivedFrom(bob.link).blobsLinkedAt("collection"));
 
 async function handNotesOfAliceToBob() {
   vi.useFakeTimers({ now: 1_000, toFake: ["Date"] });
@@ -112,5 +150,49 @@ describe("the notes that Alice chose of one reading and handed to Bob as the fil
       [collection.link, ...chosenVersions.map(({ link }) => computeCollectionName([link]))].sort(),
     );
     expect(await readTextsReceivedFromAlice(bobStore.queryable)).toEqual(["eggs", "milk"]);
+  });
+});
+
+describe("the Receipt that Bob wrote of the Collection that he lists as received from Alice", () => {
+  async function handNotesAndWriteReceipt() {
+    const stores = await handNotesOfAliceToBob();
+    vi.setSystemTime(6_000);
+    const receipt = await writeReceiptOfCollectionFromAlice(stores.bobStore.page);
+    vi.setSystemTime(7_000);
+    return { ...stores, receipt, file: await stores.bobStore.page.bundleFileOf(receipt) };
+  }
+
+  it("is of the Collection that she wrote, and his store records it as written and not as received from anyone", async () => {
+    const { bobStore, collection, receipt } = await handNotesAndWriteReceipt();
+
+    expect(receipt.data.collection.link).toBe(collection.link);
+    expect(await readLinks(bobStore.queryable, recordedWrittenObjects.blobsLinkedAt("object"))).toEqual([receipt.link]);
+    expect(await readLinks(bobStore.queryable, receiptsReceivedFrom(bob.link))).toEqual([]);
+    expect(await readLinks(bobStore.queryable, receiptsReceivedFrom(alice.link))).toEqual([]);
+  });
+
+  it("is read by Alice among what she received from Bob only once she takes its file from him, and is then of the one Collection that her store records as written", async () => {
+    const { aliceStore, collection, receipt, file } = await handNotesAndWriteReceipt();
+    expect(await readCollectionsWithReceiptFromBob(aliceStore.queryable)).toEqual([]);
+
+    await aliceStore.page.perform(receiveBundleFile, { file, from: bob });
+    expect(await readLinks(aliceStore.queryable, receiptsReceivedFrom(bob.link))).toEqual([receipt.link]);
+    expect(await readCollectionsWithReceiptFromBob(aliceStore.queryable)).toEqual([collection.link]);
+    expect(await readLinks(aliceStore.queryable, recordedWrittenObjects.blobsLinkedAt("object"))).toEqual([
+      collection.link,
+    ]);
+    expect((await readCurrentNoteVersions(aliceStore.page)).map(({ data }) => data.text).sort()).toEqual([
+      "bread",
+      "eggs",
+      "milk, oats",
+    ]);
+  });
+
+  it("is not read by Alice among what she received from Bob where she takes its file and names no one that handed it over", async () => {
+    const { aliceStore, receipt, file } = await handNotesAndWriteReceipt();
+
+    await aliceStore.page.perform(receiveBundleFile, { file });
+    expect(await aliceStore.queryable.store.get(receipt.link)).toMatchObject({ bytes: receipt.bytes });
+    expect(await readCollectionsWithReceiptFromBob(aliceStore.queryable)).toEqual([]);
   });
 });

@@ -19,6 +19,7 @@ export {
   recordedInbounds,
 } from "./inbound.ts";
 export type { Clock, Reading } from "./reading.ts";
+export { type ReceiptObject, receiptSchema, receiptsReceivedFrom } from "./receipt.ts";
 export { sendableBlobs } from "./sendable-blobs.ts";
 export {
   recordedWrittenObjects,

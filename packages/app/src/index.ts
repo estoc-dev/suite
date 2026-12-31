@@ -9,3 +9,4 @@ export { Runtime } from "./runtime.ts";
 export { heldLinkSchema, storeLists } from "./store-lists.ts";
 export { Trigger, type TriggerHost } from "./trigger.ts";
 export { callsChannel } from "./worker-channels.ts";
+export { writeCollection } from "./write-collection.ts";

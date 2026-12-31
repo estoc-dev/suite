@@ -1,4 +1,3 @@
-export type { Delivery } from "./delivery.ts";
 export { heldMailboxKeys, readMailboxKey } from "./held-mailbox-keys.ts";
 export { MailboxKey, MailboxPublicKey } from "./key.ts";
 export { type Mailbox, type Options, type Route, readMailbox, type Transport, UndeliveredMessage } from "./mailbox.ts";

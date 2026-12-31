@@ -132,8 +132,8 @@ describe("an HTTP outbox that an action host commits for", () => {
     expect(await rejectedAs(outbox.send(hello))).toBe("later");
     expect(await recordedIn(queryable)).toEqual([]);
 
-    const delivery = await outbox.send(hello);
-    expect(await recordedIn(queryable)).toEqual([delivery.link]);
+    const outbound = await outbox.send(hello);
+    expect(await recordedIn(queryable)).toEqual([outbound.link]);
     const sentRequests = take();
     expect(sentRequests.map(({ path }) => path)).toEqual(["/late-once", "/late-once"]);
     const through = sentRequests.at(-1);

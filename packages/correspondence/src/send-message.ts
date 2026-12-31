@@ -1,5 +1,5 @@
 import { signatureSchema } from "@estoc/identity";
-import { mailboxSchema, type Options, Post } from "@estoc/mailbox";
+import { mailboxSchema, type Options, type outboundSchema, Post } from "@estoc/mailbox";
 import { DataObject } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
 import { unboundActionOver } from "@estoc/task";
@@ -13,7 +13,7 @@ import { messages } from "./messages.ts";
  */
 export const sendMessage = unboundActionOver(
   schema("Send Message", { message: link<DataObject<typeof signatureSchema>>() }),
-  schema("Sent Message", { outbound: link<DataObject>() }),
+  schema("Sent Message", { outbound: link<DataObject<typeof outboundSchema>>() }),
   async ({ data: { message } }, reading, clock, environment: Options) => {
     const rows = await reading.bind(messages.rowsWhere("message", message.link)).readRoots();
     for (const row of rows) {
@@ -22,7 +22,7 @@ export const sendMessage = unboundActionOver(
         new DataObject(await reading.readObject(mailbox.link), mailboxSchema),
       );
       const outbound = await outbox.send(await row.readLinkedObject(row.data.message.link), clock);
-      return { result: { outbound: outbound.object }, roots: [outbound.object] };
+      return { result: { outbound }, roots: [outbound] };
     }
     throw new Error(`${message.link} is not a message that the store lists`);
   },

@@ -10,11 +10,9 @@ import { actionOver, encodeInbound, type InboundObject } from "@estoc/task";
 export const receiveBundleFile = actionOver(
   schema("Receive Bundle File", { file: bytes() }),
   schema("Received Bundle File", { root: link<TaggedObject>(), inbound: link<InboundObject>() }),
-  async ({ data: { file } }, reading, clock) => {
-    const inbound = await encodeInbound(decodeBundle(file), reading.scope, clock());
-    return {
-      result: { root: await inbound.readLinkedObject(inbound.data.bundle.link), inbound },
-      roots: [inbound],
-    };
+  async ({ data: { file } }, reading) => {
+    const bundle = decodeBundle(file);
+    const inbound = await encodeInbound(bundle, reading.scope);
+    return { result: { root: await bundle.readRootOver(reading.scope), inbound }, roots: [inbound] };
   },
 );

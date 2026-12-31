@@ -4,9 +4,10 @@ import { MailboxKey, mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { Closure, DataObject, encodeObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { ActionHost } from "@estoc/task";
+import { ActionHost, type InboundObject } from "@estoc/task";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
 import { StoredPost } from "../../../mailbox/test/stored-post.ts";
+import { readCollectionRootLinks } from "../../../task/test/hosts.ts";
 import { takeCiphertexts } from "../../src/client/take-ciphertexts.ts";
 import type { Mailboxes } from "../../src/mailboxes.ts";
 import { memoryCarrier, memoryQueryable, startCarrier, startServer, terms } from "../fixtures.ts";
@@ -25,7 +26,6 @@ async function carrierWithMailbox() {
   return { run, url: await openMailboxAt(run.origin) };
 }
 
-/** why: the signal aborts once the test finished, so no channel that a test leaves open outlives it. */
 function takeCiphertextsAt(
   url: string,
   {
@@ -138,14 +138,16 @@ describe("a mailbox that a carrier opened", () => {
     const { root: mailbox } = await Closure.readFrom(await snapshot.readObject(inbox.mailbox));
     const outbox = await new Post(options).outbox(new DataObject(mailbox, mailboxSchema));
     await outbox.send(note, Date.now);
-    const receivedDeliveries: unknown[] = [];
+    const receivedInbounds: (InboundObject | undefined)[] = [];
     takeCiphertextsAt(url, {
       key,
-      take: async (ciphertext) => void receivedDeliveries.push(await inbox.receive(ciphertext)),
+      take: async (ciphertext) => void receivedInbounds.push(await inbox.receive(ciphertext)),
     });
-    await expect
-      .poll(() => receivedDeliveries)
-      .toMatchObject([{ direction: "inbound", bundle: note.link, mailbox: inbox.mailbox }]);
+    await expect.poll(() => receivedInbounds).toHaveLength(1);
+    const [inbound] = receivedInbounds;
+    assert.exists(inbound);
+    expect(inbound.data.via?.link).toBe(inbox.mailbox);
+    expect(await readCollectionRootLinks(inbound)).toEqual([note.link]);
     expect(await queryable.store.get(note.link)).toMatchObject({ bytes: note.bytes });
     await expect.poll(() => waitingAt(run.mailboxes, url)).toEqual([]);
   });

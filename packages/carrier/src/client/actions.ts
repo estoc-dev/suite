@@ -10,13 +10,13 @@ import { decodeMailboxOffer, fetchMailboxOfferAnswerAt, MailboxOffer } from "./m
 export const fetchMailboxOffer = actionOver(
   schema("Fetch Mailbox Offer", { origin: string() }),
   schema("Fetched Mailbox Offer", { mailboxOffer: link<DataObject<typeof mailboxOfferSchema>>() }),
-  async ({ data: { origin } }, reading, clock) => {
+  async ({ data: { origin } }, reading) => {
     const carrierOrigin = new CarrierOrigin(origin);
     const answer = await fetchMailboxOfferAnswerAt(carrierOrigin);
     const offer = decodeMailboxOffer(answer, carrierOrigin);
     return {
       result: { mailboxOffer: offer.object },
-      roots: [await encodeInbound(answer, reading.scope, clock(), carrierOrigin.object)],
+      roots: [await encodeInbound(answer, reading.scope, { via: carrierOrigin.object })],
     };
   },
 );

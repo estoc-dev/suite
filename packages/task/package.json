@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@estoc/bundle": "workspace:*",
+    "@estoc/collection": "workspace:*",
+    "@estoc/identity": "workspace:*",
     "@estoc/object": "workspace:*",
     "@estoc/query": "workspace:*",
     "@estoc/schema": "workspace:*",

@@ -65,7 +65,7 @@ Schemas are specified in [docs/schema.md](docs/schema.md).
 - `@estoc/task`: what an action reads of a store at one time, the result
   and the roots that it gives of a request and that reading, and the host
   that commits those roots; with what tells that a bundle came from
-  elsewhere and when.
+  elsewhere.
 - `@estoc/inspector`: what a link reads as by what the blob says of
   itself, with no schema in hand: its fields, the schema it names and the
   links in its data; with the views in React that show it on a page.

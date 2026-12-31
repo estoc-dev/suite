@@ -1,4 +1,5 @@
 import { encodeBundle } from "@estoc/bundle";
+import { computeCollectionName } from "@estoc/collection";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { Closure, DataObject, encodeObject, LinkValue } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
@@ -49,7 +50,7 @@ async function openReceiver(network = new MemoryNetwork()) {
 }
 
 describe("Receive", () => {
-  it("keeps the bundle that the ciphertext opens to with the Mailbox Key, and gives the Inbound of it at the time that the clock gives", async () => {
+  it("keeps the bundle that the ciphertext opens to with the Mailbox Key, and gives the Inbound of it", async () => {
     const { queryable, host, inbox, mailboxKey, sendToIt } = await openReceiver();
     const ciphertext = await sendToIt();
 
@@ -58,8 +59,7 @@ describe("Receive", () => {
     expect(
       new DataObject(await (await queryable.store.readHead()).readObject(result.data.inbound.link), inboundSchema).data,
     ).toEqual({
-      bundle: new LinkValue(signature.link),
-      at: 1003,
+      collection: new LinkValue(computeCollectionName([signature.link])),
       via: new LinkValue(inbox.mailbox),
     });
     expect(await queryable.store.get(hello.link)).toMatchObject({ bytes: hello.bytes });

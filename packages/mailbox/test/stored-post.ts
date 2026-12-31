@@ -1,14 +1,14 @@
 import type { DataObject, Link, TaggedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
-import { ActionHost } from "@estoc/task";
+import { ActionHost, type InboundObject } from "@estoc/task";
 import { recordAt } from "../../task/test/hosts.ts";
 import {
-  type Delivery,
   type Inbox,
   type MailboxKey,
   type mailboxKeySchema,
   type mailboxSchema,
   type Options,
+  type outboundSchema,
   Post,
   readInbox,
 } from "../src/index.ts";
@@ -19,13 +19,13 @@ export const hostAt = (queryable: Queryable, at = 0): ActionHost => new ActionHo
 
 export interface StoredOutbox {
   readonly mailbox: Link<DataObject<typeof mailboxSchema>>;
-  send(object: TaggedObject): Promise<Delivery>;
+  send(object: TaggedObject): Promise<DataObject<typeof outboundSchema>>;
 }
 
 export interface StoredInbox {
   readonly mailbox: Link<DataObject<typeof mailboxSchema>>;
   readonly key: Link<DataObject<typeof mailboxKeySchema>>;
-  receive(ciphertext: Uint8Array): Promise<Delivery | undefined>;
+  receive(ciphertext: Uint8Array): Promise<InboundObject | undefined>;
 }
 
 /** why: a post records nothing itself, so a test that reads what a store came to hold has a host commit for it. */
@@ -44,8 +44,8 @@ export class StoredPost {
       mailbox: outbox.mailbox,
       send: (object) =>
         recordAt(this.#host, async (_, clock) => {
-          const delivery = await outbox.send(object, clock);
-          return { output: delivery, roots: [delivery.object] };
+          const outbound = await outbox.send(object, clock);
+          return { output: outbound, roots: [outbound] };
         }),
     };
   }
@@ -66,9 +66,9 @@ export class StoredPost {
       mailbox: inbox.mailbox.link,
       key: inbox.key.link,
       receive: (ciphertext) =>
-        recordAt(this.#host, async (reading, clock) => {
-          const delivery = await inbox.receive(ciphertext, reading, clock());
-          return { output: delivery, roots: delivery === undefined ? [] : [delivery.object] };
+        recordAt(this.#host, async (reading) => {
+          const inbound = await inbox.receive(ciphertext, reading);
+          return { output: inbound, roots: inbound === undefined ? [] : [inbound] };
         }),
     };
   }

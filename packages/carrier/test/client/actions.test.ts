@@ -6,7 +6,7 @@ import type { Queryable } from "@estoc/query";
 import { ActionHost, inboundSchema, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { readHeldLinks, readRootLinks } from "../../../query/test/links-read.ts";
-import { linksOf } from "../../../task/test/hosts.ts";
+import { linksOf, readCollectionRootLinks } from "../../../task/test/hosts.ts";
 import { fetchMailboxOffer, mailboxOfferSchema, openInbox, originSchema } from "../../src/index.ts";
 import type { Mailboxes } from "../../src/mailboxes.ts";
 import { memoryCarrier, memoryQueryable, offerAt, startCarrier, startServer, terms } from "../fixtures.ts";
@@ -54,7 +54,7 @@ function schemasAt(queryable: Queryable, links: readonly Link<unknown>[]) {
 
 async function inboundAt(queryable: Queryable, link: Link<unknown> | undefined) {
   assert.exists(link);
-  return new DataObject(await (await queryable.store.readHead()).readObject(link), inboundSchema).data;
+  return new DataObject(await (await queryable.store.readHead()).readObject(link), inboundSchema);
 }
 
 describe("Fetch Mailbox Offer", () => {
@@ -65,7 +65,7 @@ describe("Fetch Mailbox Offer", () => {
     ).toEqual({ origin, ...terms });
   });
 
-  it("commits the Inbound of the offer it took from that origin at the time that the clock gives, and nothing else", async () => {
+  it("commits the Inbound of the offer it took from that origin, and nothing else", async () => {
     const { origin } = await startCarrier();
     const queryable = memoryQueryable();
     const rootLinksBefore = await readRootLinks(queryable);
@@ -76,8 +76,10 @@ describe("Fetch Mailbox Offer", () => {
     );
     expect(linksOf(roots)).toHaveLength(1);
     const [inbound] = linksOf(roots);
-    const { via, ...received } = await inboundAt(queryable, inbound);
-    expect(received).toEqual({ bundle: result.data.mailboxOffer, at: 9_000 });
+    const received = await inboundAt(queryable, inbound);
+    expect(await readCollectionRootLinks(received)).toEqual([result.data.mailboxOffer.link]);
+    const { via, from } = received.data;
+    expect(from).toBeUndefined();
     assert.exists(via);
     expect(new DataObject(await (await queryable.store.readHead()).readObject(via.link), originSchema).data).toEqual({
       origin,

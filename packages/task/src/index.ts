@@ -11,6 +11,7 @@ export {
   encodeInbound,
   type InboundData,
   type InboundObject,
+  type InboundSource,
   inboundSchema,
 } from "./inbound.ts";
 export type { Clock, Reading } from "./reading.ts";

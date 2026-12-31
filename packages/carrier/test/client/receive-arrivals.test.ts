@@ -11,6 +11,7 @@ import { ActionHost, inboundSchema } from "@estoc/task";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { StoredPost } from "../../../mailbox/test/stored-post.ts";
 import { readRootLinks } from "../../../query/test/links-read.ts";
+import { readCollectionRootLinks } from "../../../task/test/hosts.ts";
 import { fetchMailboxOffer, openInbox, receiveArrivals } from "../../src/index.ts";
 import type { Mailboxes } from "../../src/mailboxes.ts";
 import { memoryCarrier, memoryQueryable, startServer } from "../fixtures.ts";
@@ -118,11 +119,11 @@ async function waitingCountAt(
   return (await mailboxes.waitingCiphertexts((await urlOf(queryable, mailbox)).pathname.slice(1), 0)).length;
 }
 
-async function inboundCountOf(queryable: Queryable, bundle: Link<unknown>): Promise<number> {
+async function inboundCountOf(queryable: Queryable, root: Link<unknown>): Promise<number> {
   let count = 0;
   for (const statement of await readRootLinks(queryable)) {
     const inbound = await objectFitting(await (await queryable.store.readHead()).readObject(statement), inboundSchema);
-    if (inbound?.data.bundle.link === bundle) count += 1;
+    if (inbound !== undefined && (await readCollectionRootLinks(inbound)).includes(root)) count += 1;
   }
   return count;
 }
@@ -294,7 +295,8 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
     taking.resolve();
     await expect.poll(channelCount, pastReopening).toBe(2);
     await expect.poll(() => waitingCountAt(mailboxes, queryable, mailbox)).toBe(0);
-    expect(await inboundCountOf(queryable, note.link)).toBe(2);
+    expect(heldPutCount).toBe(2);
+    expect(await inboundCountOf(queryable, note.link)).toBe(1);
   });
 
   it("opens the channel of a mailbox again once it closed, and has what waits received", async () => {

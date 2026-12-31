@@ -2,10 +2,12 @@ import { type App, type Client, listedAction, receiveBundleFile } from "@estoc/a
 import { type Identity, signatureSchema } from "@estoc/identity";
 import { DataObject } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
-import { type InboundData, inboundSchema } from "@estoc/task";
+import { QueryableSnapshot } from "@estoc/query";
+import { blobsReceivedFrom, type InboundData, inboundSchema } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { clientOf } from "../../app/test/fixtures.ts";
 import { recordCard } from "../src/index.ts";
+import { signedCardsAmong } from "../src/signed-cards.ts";
 import { Correspondents } from "./correspondents.ts";
 import { contactsIn } from "./fixtures.ts";
 
@@ -57,7 +59,7 @@ describe("two stores whose pages each take in the bundle file of the card of the
 });
 
 describe("a store whose page takes in from Bob the bundle file of the card that Alice signed and records its root", () => {
-  it("records Bob as the one the file came from, and lists Alice among its contacts by the signature of the card", async () => {
+  async function takeCardFromBob() {
     const correspondents = new Correspondents();
     const [alice, bob, carol] = [
       await correspondents.join("Alice"),
@@ -74,6 +76,11 @@ describe("a store whose page takes in from Bob the bundle file of the card that 
     await recordCardInFile(fileOfAlice, bobPage, alice.identity);
     const fileOfBob = await bobPage.bundleFileOf(await bobPage.readObject(alice.card.link));
     const inbound = await recordCardInFile(fileOfBob, carolPage, bob.identity);
+    return { alice, bob, carol, inbound };
+  }
+
+  it("records Bob as the one the file came from, and lists Alice among its contacts by the signature of the card", async () => {
+    const { alice, bob, carol, inbound } = await takeCardFromBob();
 
     expect(inbound.from?.link).toBe(bob.identity.link);
     expect(await contactsIn(carol.queryable)).toEqual([
@@ -85,5 +92,21 @@ describe("a store whose page takes in from Bob the bundle file of the card that 
         at: expect.any(Number),
       },
     ]);
+  });
+
+  it("reads the card among the blobs received from Bob, as one that Alice signed, and no card among those received from Alice", async () => {
+    const { alice, bob, carol } = await takeCardFromBob();
+    const reads = new QueryableSnapshot(carol.queryable, await carol.queryable.store.readHead());
+    const readCardsReceivedFrom = async ({ link }: Identity) =>
+      Array.from(await reads.bind(signedCardsAmong(blobsReceivedFrom(link))).readRoots(), ({ data }) => ({
+        identity: data.identity.link,
+        signature: data.signature.link,
+        name: data.name,
+      }));
+
+    expect(await readCardsReceivedFrom(bob.identity)).toEqual([
+      { identity: alice.identity.link, signature: alice.card.link, name: "Alice" },
+    ]);
+    expect(await readCardsReceivedFrom(alice.identity)).toEqual([]);
   });
 });

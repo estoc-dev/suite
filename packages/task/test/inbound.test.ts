@@ -1,5 +1,11 @@
 import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
-import { Collection, collectionSchema, computeCollectionName, encodeCollection } from "@estoc/collection";
+import {
+  Collection,
+  type CollectionObject,
+  collectionSchema,
+  computeCollectionName,
+  encodeCollection,
+} from "@estoc/collection";
 import { identitySchema } from "@estoc/identity";
 import {
   AbsentLinkedBlob,
@@ -15,15 +21,24 @@ import {
   schemaRoot,
   type ValueMap,
 } from "@estoc/object";
-import { arrivals, ascending, QueryableSnapshot, roots } from "@estoc/query";
+import { arrivals, ascending, heldBlobs, type InputReads, type Query, QueryableSnapshot, roots } from "@estoc/query";
 import { link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table-queryable";
 import { describe, expect, it } from "vitest";
-import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
 import { readRootLinks } from "../../query/test/links-read.ts";
+import { readRows } from "../../query/test/read-rows.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { encodeInbound, type InboundSource, inboundSchema } from "../src/index.ts";
+import {
+  blobsReceivedFrom,
+  collectionsReceivedFrom,
+  encodeInbound,
+  type InboundSource,
+  inboundSchema,
+  recordedInbounds,
+  recordedWrittenObjects,
+  writtenObjectSchema,
+} from "../src/index.ts";
 import { hostAt, readingOf, receiveBundle, receiveCollectionBundle } from "./hosts.ts";
 
 const anything = schema("Anything", {
@@ -44,11 +59,7 @@ const alice = encodeObject(identitySchema, { key: utf8("the key of Alice") });
 const bob = encodeObject(identitySchema, { key: utf8("the key of Bob") });
 
 function sides() {
-  const queryable = new TableQueryable(
-    new Store(new BlobsBackend(memoryDatabase())),
-    memoryDatabase(),
-    functionsMade(),
-  );
+  const queryable = new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), memoryDatabase());
   return {
     queryable,
     receive: async (bundle: Bundle, source?: InboundSource, at = 0) =>
@@ -57,6 +68,11 @@ function sides() {
       receiveCollectionBundle(hostAt(queryable), bundle, source),
   };
 }
+
+const readLinksOver = async (reads: InputReads, blobs: Query) =>
+  (await readRows(reads, blobs.linkRows())).map(({ data }) => data.link.link).sort();
+const readsOfHead = async ({ queryable }: ReturnType<typeof sides>) =>
+  queryable.readsOf(await queryable.store.readHead());
 
 describe("inboundSchema", () => {
   const blob = new LinkValue(utf8("a blob").link);
@@ -265,22 +281,18 @@ describe("the Inbound of a bundle that was handed over as a collection", () => {
 });
 
 describe("the Inbounds committed", () => {
-  const recordedInbounds = rowsOverObjects(
-    roots,
-    inboundSchema,
+  const inboundsWithCollection = recordedInbounds.rowsTaking(
     schema("Recorded Inbound", { inbound: link(), collection: link() }),
-    async function* (inbound) {
-      yield { inbound, collection: await inbound.readLinkedBlob(inbound.data.collection.link) };
-    },
+    (taking) => [taking.link("inbound"), taking.field("collection", "collection")],
   );
 
-  it("give an index when each came in, the earliest first, by the arrivals that the store tells", async () => {
+  it("give an index when the store first held each, the earliest first", async () => {
     const { queryable, receive } = sides();
     const bundle = bundleOf(object({ text: "hello" }));
     const first = await receive(bundle, {}, 1000);
     const second = await receive(bundle, { via: mailbox }, 1001);
     const rows = await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
-      recordedInbounds
+      inboundsWithCollection
         .rowsWhere("collection", computeSingleRootCollectionName(bundle.root))
         .rowsJoinedWhere(arrivals, (sides) => [sides.same("inbound", "object")])
         .rowsTaking(schema("Inbound Arrival", { inbound: link(), at: unixMilliseconds() }), (taking) => [
@@ -296,17 +308,114 @@ describe("the Inbounds committed", () => {
   });
 
   it("are the only Inbound an index reads: one that someone sends is a blob of the store", async () => {
-    const { queryable, receive } = sides();
+    const store = sides();
+    const { queryable, receive } = store;
     const sentInbound = encodeObject(inboundSchema, {
+      from: alice,
       collection: encodeSingleRootCollection(object({ text: "hello" })),
     });
-    const inbound = await receive(bundleOf(sentInbound, await readReachedBlobs(sentInbound)));
+    const inbound = await receive(bundleOf(sentInbound, await readReachedBlobs(sentInbound)), { from: bob });
     expect(await queryable.store.get(sentInbound.link)).toMatchObject({ bytes: sentInbound.bytes });
     const rows = await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
-      recordedInbounds.orderedBy(ascending("inbound")),
+      inboundsWithCollection.orderedBy(ascending("inbound")),
     );
     expect(rows.map(({ data }) => data)).toEqual([
       { inbound: new LinkValue(inbound.link), collection: new LinkValue(encodeSingleRootCollection(sentInbound).link) },
     ]);
+    const reads = await readsOfHead(store);
+    expect(await readLinksOver(reads, blobsReceivedFrom(alice.link))).toEqual([]);
+    expect(await readLinksOver(reads, blobsReceivedFrom(bob.link))).toEqual([sentInbound.link]);
+  });
+});
+
+describe("the Collections and the blobs received from an identity", () => {
+  const image = utf8("an image");
+  const [letter, receipt] = [object({ text: "a letter", image }), object({ text: "a receipt" })];
+  const collectionOf = (...members: readonly Blob[]) => encodeCollection(new Collection(members));
+  const bundleOfCollection = async (collection: CollectionObject) =>
+    bundleOf(collection, await readReachedBlobs(collection));
+
+  it("are a Collection that was handed over whole and each of its roots, and none of what another or no one known handed over", async () => {
+    const store = sides();
+    const collection = collectionOf(letter, receipt);
+    await store.receiveCollection(await bundleOfCollection(collection), { from: alice });
+    await store.receive(bundleOf(object({ text: "a note" })));
+    const reads = await readsOfHead(store);
+    expect(await readLinksOver(reads, collectionsReceivedFrom(alice.link))).toEqual([collection.link]);
+    expect(await readLinksOver(reads, blobsReceivedFrom(alice.link))).toEqual([letter.link, receipt.link].sort());
+    expect(await readLinksOver(reads, collectionsReceivedFrom(bob.link))).toEqual([]);
+    expect(await readLinksOver(reads, blobsReceivedFrom(bob.link))).toEqual([]);
+  });
+
+  it("are a Collection of each object that was handed over alone, and those objects", async () => {
+    const store = sides();
+    await store.receive(bundleOf(letter, [image, anything, schemaRoot]), { from: alice });
+    await store.receive(bundleOf(receipt), { from: alice });
+    const reads = await readsOfHead(store);
+    expect(await readLinksOver(reads, collectionsReceivedFrom(alice.link))).toEqual(
+      [computeSingleRootCollectionName(letter), computeSingleRootCollectionName(receipt)].sort(),
+    );
+    expect(await readLinksOver(reads, blobsReceivedFrom(alice.link))).toEqual([letter.link, receipt.link].sort());
+  });
+
+  it("are a Collection of a Collection alone, and that Collection, where it was handed over as one object", async () => {
+    const store = sides();
+    const collection = collectionOf(letter, receipt);
+    await store.receive(await bundleOfCollection(collection), { from: alice });
+    const reads = await readsOfHead(store);
+    expect(await readLinksOver(reads, collectionsReceivedFrom(alice.link))).toEqual([
+      computeSingleRootCollectionName(collection),
+    ]);
+    expect(await readLinksOver(reads, blobsReceivedFrom(alice.link))).toEqual([collection.link]);
+  });
+
+  it("hold a Collection and a blob once, however many Inbounds from the identity lead to them", async () => {
+    const store = sides();
+    const [both, receiptAlone] = [collectionOf(letter, receipt), collectionOf(receipt)];
+    await store.receiveCollection(await bundleOfCollection(both), { from: alice });
+    await store.receiveCollection(await bundleOfCollection(both), { from: alice, via: mailbox });
+    await store.receiveCollection(await bundleOfCollection(receiptAlone), { from: alice });
+    const reads = await readsOfHead(store);
+    expect(await readRows(reads, recordedInbounds.rowsWhere("from", alice.link))).toHaveLength(3);
+    expect(await readLinksOver(reads, collectionsReceivedFrom(alice.link))).toEqual(
+      [both.link, receiptAlone.link].sort(),
+    );
+    expect(await readLinksOver(reads, blobsReceivedFrom(alice.link))).toEqual([letter.link, receipt.link].sort());
+  });
+
+  it("hold blobs that are not objects, and give the objects among them to a query in turn as its roots", async () => {
+    const store = sides();
+    const scan = utf8("a scan");
+    const collection = collectionOf(letter, scan);
+    await store.receiveCollection(await bundleOfCollection(collection), { from: alice });
+    const reads = await readsOfHead(store);
+    expect(await readLinksOver(reads, blobsReceivedFrom(alice.link))).toEqual([letter.link, scan.link].sort());
+    const readsOfObjects = store.queryable.readsOf(reads.bind(blobsReceivedFrom(alice.link).objects()));
+    expect(await readLinksOver(readsOfObjects, roots.rowsOf(anything))).toEqual([letter.link]);
+    expect(await readLinksOver(readsOfObjects, heldBlobs)).toContain(image.link);
+    expect(await readLinksOver(reads, blobsReceivedFrom(alice.link).rowsOf(anything))).toEqual([letter.link]);
+  });
+
+  it("are none of a view that leaves the Inbounds from the identity out, which reads the closure of each root it keeps", async () => {
+    const store = sides();
+    const writtenLetter = encodeObject(writtenObjectSchema, { object: letter, at: 0 });
+    await store.queryable.store.commit({ roots: [writtenLetter], at: 0 });
+    await store.receiveCollection(await bundleOfCollection(collectionOf(letter, receipt)), { from: alice });
+    const inboundFromBob = await store.receiveCollection(await bundleOfCollection(collectionOf(receipt)), {
+      from: bob,
+    });
+    const reads = await readsOfHead(store);
+    const rootsKept = recordedWrittenObjects.objects().union(recordedInbounds.rowsWhere("from", bob.link).objects());
+    const readsOfKept = store.queryable.readsOf(reads.bind(rootsKept));
+    const readClosureLinks = async (root: DataObject) => [...(await Closure.readFrom(root)).blobs.keys()];
+
+    expect(await readLinksOver(readsOfKept, collectionsReceivedFrom(alice.link))).toEqual([]);
+    expect(await readLinksOver(readsOfKept, blobsReceivedFrom(alice.link))).toEqual([]);
+    expect(await readLinksOver(readsOfKept, blobsReceivedFrom(bob.link))).toEqual([receipt.link]);
+    expect(await readLinksOver(readsOfKept, recordedWrittenObjects.blobsLinkedAt("object"))).toEqual([letter.link]);
+    expect(await readLinksOver(readsOfKept, heldBlobs)).toEqual(
+      [...new Set([...(await readClosureLinks(writtenLetter)), ...(await readClosureLinks(inboundFromBob))])].sort(),
+    );
+    expect(await readLinksOver(reads, blobsReceivedFrom(alice.link))).toEqual([letter.link, receipt.link].sort());
   });
 });

@@ -1,6 +1,6 @@
 import { decodeBundle } from "@estoc/bundle";
 import { identitySchema } from "@estoc/identity";
-import { DataObject, type LinkValue, type TaggedObject } from "@estoc/object";
+import type { DataObject, LinkValue, TaggedObject } from "@estoc/object";
 import { bytes, link, optional, schema } from "@estoc/schema";
 import {
   actionOver,
@@ -15,7 +15,7 @@ type IdentityObject = DataObject<typeof identitySchema>;
 const handedFileFields = { file: bytes(), from: optional(link<IdentityObject>()) };
 
 const readInboundSource = async (request: TaggedObject, from?: LinkValue<IdentityObject>): Promise<InboundSource> =>
-  from === undefined ? {} : { from: new DataObject(await request.readLinkedObject(from.link), identitySchema) };
+  from === undefined ? {} : { from: await request.readLinkedBlob(from.link) };
 
 /**
  * - must: perform this on a file that was handed over out of band, as the Inbound it records names
@@ -34,8 +34,9 @@ export const receiveBundleFile = actionOver(
 ).taking("from", identitySchema);
 
 /**
- * must: perform this as `receiveBundleFile` is performed, and only on a file that was handed over as a collection,
- * as `encodeCollectionInbound` asks.
+ * - must: perform this on a file that was handed over out of band as a collection, where the roots of its
+ *   Collection are what was handed over, as the Inbound it records names nothing that the file came by.
+ * - must: give as `from` the one that the user says handed the file over, as nothing in the file is read for it.
  */
 export const receiveCollectionFile = actionOver(
   schema("Receive Collection File", handedFileFields),

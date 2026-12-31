@@ -19,12 +19,11 @@ import {
   encodeObject,
   LinkValue,
   objectFitting,
-  type SchemaObject,
   schemaRoot,
 } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
-import { bytes, link, optional, schema, secretSchema, string } from "@estoc/schema";
-import { type Action, ActionHost, type InboundObject, inboundSchema } from "@estoc/task";
+import { link, schema, secretSchema, string } from "@estoc/schema";
+import { ActionHost, type InboundObject, inboundSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { readRootLinks } from "../../query/test/links-read.ts";
 import { listedAction, receiveBundleFile, receiveCollectionFile } from "../src/index.ts";
@@ -302,6 +301,7 @@ describe("Receive Collection File", () => {
     const { result } = await taker.perform(receiveCollectionFile, { file: await readFile(), from: alice });
     const inbound = new DataObject(await result.readLinkedObject(result.data.inbound.link), inboundSchema);
     expect(inbound.data.from?.link).toBe(alice.link);
+    expect((await taker.readBlob(cover.link)).bytes).toEqual(cover.bytes);
     expect((await taker.readBlob(plainNote.link)).bytes).toEqual(plainNote.bytes);
     expect(await taker.readBlob(image.link)).toEqual(image);
   });
@@ -336,24 +336,29 @@ describe("Receive Collection File", () => {
   });
 });
 
-describe("an action that receives a file", () => {
-  // why: the compiler holds `from` to an Identity, and a request comes from anyone, so one that links to
-  // anything is written to the same schema with its link typed to nothing.
-  async function performNamingNote<Q extends SchemaObject, R extends SchemaObject>(
-    action: Action<Q, R>,
-    queryable: Queryable,
-  ): Promise<unknown> {
-    const requestSchema = schema(action.requestSchema.title, { file: bytes(), from: optional(link()) });
-    const request = encodeObject(requestSchema, { file: encodeBundle(note.link, noteBlobs), from: note });
-    return new ActionHost(queryable, () => 7_000).perform(action, new DataObject(request, action.requestSchema));
-  }
-
-  it.each([
-    ["Receive Bundle File", (queryable: Queryable) => performNamingNote(receiveBundleFile, queryable)],
-    ["Receive Collection File", (queryable: Queryable) => performNamingNote(receiveCollectionFile, queryable)],
-  ])("refuses as %s a request whose `from` is not an Identity, and writes nothing", async (_, perform) => {
+describe("a client of a runtime that is given the actions that receive a file", () => {
+  it("is told that `from` takes an Identity, and is refused by each a request whose `from` is a Note, of which nothing is recorded, though each takes the same file with no `from`", async () => {
     const queryable = emptyQueryable();
-    await expect(perform(queryable)).rejects.toThrow();
-    expect(await readRootCount(queryable)).toBe(0);
+    const client = clientOf(
+      queryable,
+      appListing([], [listedAction(receiveBundleFile), listedAction(receiveCollectionFile)]),
+    );
+    const file = await client.bundleFileOf(encodeCollection(new Collection([note])));
+    const actions = await client.actions();
+    expect(actions.map(({ requestSchema }) => requestSchema.link)).toEqual([
+      receiveBundleFile.requestSchema.link,
+      receiveCollectionFile.requestSchema.link,
+    ]);
+
+    for (const { requestSchema, targets } of actions) {
+      expect(targets.map(({ field, schema }) => [field, schema.link])).toEqual([["from", identitySchema.link]]);
+      const rootLinks = await readRootLinks(queryable);
+      await expect(client.performEncoded(encodeObject(requestSchema, { file, from: note }))).rejects.toThrow(
+        `not to ${identitySchema.link}`,
+      );
+      expect(await readRootLinks(queryable)).toEqual(rootLinks);
+      const { commits } = await client.performEncoded(encodeObject(requestSchema, { file }));
+      expect(await readRootLinks(queryable)).toEqual([...rootLinks, ...commits].sort());
+    }
   });
 });

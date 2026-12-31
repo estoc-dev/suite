@@ -101,6 +101,15 @@ describe("the Inbound of a bundle", () => {
     expect(await queryable.store.get(inbound.link)).toMatchObject({ bytes: inbound.bytes });
   });
 
+  it("links to a Collection of its root alone where that root is itself a Collection, whose roots the store keeps", async () => {
+    const { queryable, receive } = sides();
+    const letter = object({ text: "a letter" });
+    const collection = encodeCollection(new Collection([letter]));
+    const inbound = await receive(bundleOf(collection, [collectionSchema, letter, anything, schemaRoot]));
+    expect(inbound.data).toEqual({ collection: new LinkValue(computeSingleRootCollectionName(collection)) });
+    expect(await queryable.store.get(letter.link)).toMatchObject({ bytes: letter.bytes });
+  });
+
   it("drops the blobs of a bundle outside its root's closure, whatever they link to", async () => {
     const { queryable, receive } = sides();
     const stray = object({ image: utf8("not in the bundle") });
@@ -233,13 +242,6 @@ describe("the Inbound of a bundle that was handed over as a collection", () => {
     expect([fromAlice.data.from?.link, fromBob.data.from?.link]).toEqual([alice.link, bob.link]);
     expect([fromAlice.data.collection.link, fromBob.data.collection.link]).toEqual([collection.link, collection.link]);
     expect(await readHeadName()).not.toBe(nameWithOne);
-  });
-
-  it("is of another Collection, of that one alone, where the same bundle is given as one object that came in", async () => {
-    const { queryable, receive } = sides();
-    const inbound = await receive(collectionBundle);
-    expect(inbound.data).toEqual({ collection: new LinkValue(computeSingleRootCollectionName(collection)) });
-    expect(await queryable.store.get(letter.link)).toMatchObject({ bytes: letter.bytes });
   });
 
   it("is refused of a bundle whose root is not a Collection, of which nothing is kept", async () => {

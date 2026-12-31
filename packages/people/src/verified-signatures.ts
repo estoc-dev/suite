@@ -14,12 +14,6 @@ export const verifiedSignatureSchema = schema("Verified Signature", {
 
 export type VerifiedSignatureData = DataOf<typeof verifiedSignatureSchema>;
 
-/** why: of any title, so that rows that hold what each signature signs besides are taken as well. */
-export type SchemaWithVerifiedSignature = SchemaObject<{
-  readonly title: string;
-  readonly fields: (typeof verifiedSignatureSchema)["fields"];
-}>;
-
 export const verifiedSignaturesOfObject = new NamedFunction(
   "a5f9b0eb-087f-49f4-80c1-861b9c69a100",
   "verified signatures",
@@ -37,10 +31,6 @@ export const verifiedSignaturesOfObject = new NamedFunction(
   },
 );
 
-/**
- * must: a row says nothing of whether the signature is honored, which depends on the identity
- * versions a reader has seen; the reader checks that apart.
- */
 export function verifiedSignaturesOver(blobs: Query): RowQuery<typeof verifiedSignatureSchema> {
   return blobs.rowsOfFunction(verifiedSignaturesOfObject);
 }

@@ -28,7 +28,6 @@ describe("Generate Key", () => {
       const key = await keys.read(await (await queryable.store.readHead()).readObject(result.data.key.link));
       expect(key.scheme).toBe(scheme);
       const signer = await signerFor(key.link, await hostOver(queryable).reading());
-      assert.exists(signer);
       expect(verify(key, text, await signer.sign(text))).toBe(true);
     },
   );

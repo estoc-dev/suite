@@ -38,8 +38,8 @@ export const chatMessagesList = listOf(chatMessages, "Chat Messages", [ascending
 /**
  * must: serve this app only to pages that are trusted, as a page has any of these actions performed on any
  * request: `sendMessage` delivers the closure of a message that the store lists to a mailbox of the one it
- * is to, and the actions that take an `actor` sign as a Signed Identity that the store holds, where the
- * store records a Secret Key of its root.
+ * is to, and the actions that take an `actor` sign as any Signed Identity whose root the store records a
+ * Secret Key of.
  */
 export const chatApp: App = {
   lists: [contactsList, writtenCardsList, givenCardsList, chatMessagesList],

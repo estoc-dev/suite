@@ -1,6 +1,5 @@
 import { writeMessage, writeMessageAs } from "@estoc/correspondence";
-import { signedIdentitySchema } from "@estoc/identity";
-import { actorFor } from "@estoc/keyring";
+import { identityKit, signedIdentitySchema } from "@estoc/identity";
 import { type DataObject, encodeObject } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { actionOver } from "@estoc/task";
@@ -20,7 +19,7 @@ export const writeTextMessage = actionOver(
   async (request, reading, clock) => {
     const { actor, to, text } = request.data;
     return writeMessageAs(
-      await actorFor(await request.readLinkedObject(actor.link), reading),
+      await identityKit.signedIdentities.read(await request.readLinkedObject(actor.link)),
       await request.readLinkedObject(to.link),
       encodeObject(textSchema, { text }),
       reading,

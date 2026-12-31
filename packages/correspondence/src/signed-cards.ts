@@ -1,12 +1,12 @@
 import type { signatureSchema, signedIdentitySchema } from "@estoc/identity";
 import { mailboxSchema } from "@estoc/mailbox";
 import type { DataObject } from "@estoc/object";
-import { signaturesHonoredAsOfArrivalAmong, verifiedSignaturesOf } from "@estoc/people";
+import { verifiedSignaturesOf } from "@estoc/people";
 import { heldBlobs, type Query, type RowQuery } from "@estoc/query";
 import { link, schema, string, unixMilliseconds } from "@estoc/schema";
 import { cardSchema } from "./card.ts";
 
-const honoredCardSchema = schema("Honored Card", {
+const signedCardSchema = schema("Signed Card", {
   identifier: link(),
   signedIdentity: link<DataObject<typeof signedIdentitySchema>>(),
   signature: link<DataObject<typeof signatureSchema>>(),
@@ -19,10 +19,10 @@ const honoredCardSchema = schema("Honored Card", {
  * why: a Card that another store made may link to anything under `mailbox`, so the cards are those
  * that are joined to a Mailbox there, which leaves out a Card that links to something else.
  */
-export function honoredCardsAmong(blobs: Query): RowQuery<typeof honoredCardSchema> {
-  const honoredCards = signaturesHonoredAsOfArrivalAmong(verifiedSignaturesOf(cardSchema, blobs))
+export function signedCardsAmong(blobs: Query): RowQuery<typeof signedCardSchema> {
+  const signedCards = verifiedSignaturesOf(cardSchema, blobs)
     .rowsJoinedAt("object", heldBlobs.rowsOf(cardSchema))
-    .rowsTaking(honoredCardSchema, (taking) => [
+    .rowsTaking(signedCardSchema, (taking) => [
       taking.fieldAt("identifier", "left", "identifier"),
       taking.fieldAt("signedIdentity", "left", "signedIdentity"),
       taking.fieldAt("signature", "left", "signature"),
@@ -30,7 +30,7 @@ export function honoredCardsAmong(blobs: Query): RowQuery<typeof honoredCardSche
       taking.fieldAt("mailbox", "right", "mailbox"),
       taking.fieldAt("at", "right", "at"),
     ]);
-  return honoredCards
+  return signedCards
     .rowsJoinedAt("mailbox", heldBlobs.rowsOf(mailboxSchema))
-    .collectionLinkedAt("left", honoredCards.memberType);
+    .collectionLinkedAt("left", signedCards.memberType);
 }

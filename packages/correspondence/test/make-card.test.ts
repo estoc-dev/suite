@@ -46,14 +46,28 @@ describe("Make Card", () => {
     });
   });
 
-  it("signs by the current version of the identity, asked with an earlier one", async () => {
+  it("signs by the version of the identity it is asked with, where the store holds a later one", async () => {
     const laterAlice = await publish(aliceKey.signer, { prior: alice, at: 500 });
     const queryable = await aliceQueryable(laterAlice, mailbox);
     const { result } = await hostOver(queryable).perform(makeCard, request);
     expect(
       (await signatures.read(await (await queryable.store.readHead()).readObject(result.data.card.link))).signedIdentity
         .link,
-    ).toBe(laterAlice.link);
+    ).toBe(alice.link);
+  });
+
+  it("signs by a version of the identity that the store does not hold, which the store holds once the card is written", async () => {
+    const laterAlice = await publish(aliceKey.signer, { prior: alice, at: 500 });
+    const queryable = await aliceQueryable(mailbox);
+    const { result } = await hostOver(queryable).perform(
+      makeCard,
+      encodeObject(makeCard.requestSchema, { ...requestData, actor: laterAlice.object }),
+    );
+    const snapshot = await queryable.store.readHead();
+    expect((await signatures.read(await snapshot.readObject(result.data.card.link))).signedIdentity.link).toBe(
+      laterAlice.link,
+    );
+    expect(await queryable.store.get(laterAlice.link)).toMatchObject({ bytes: laterAlice.object.bytes });
   });
 
   it("commits a Written Object of the Signature at the time that the clock gives, and nothing else", async () => {

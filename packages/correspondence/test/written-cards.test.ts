@@ -19,8 +19,8 @@ const aliceKey = secretKey(1);
 const alice = await publish(aliceKey.signer, { at: 0 });
 const [home, work] = [mailboxNamed("home"), mailboxNamed("work")];
 
-async function aliceQueryable(signedIdentity = alice): Promise<Queryable> {
-  const queryable = await queryableHolding(alice, signedIdentity, home, work);
+async function aliceQueryable(): Promise<Queryable> {
+  const queryable = await queryableHolding(alice, home, work);
   await recordSecretKey(queryable.store, aliceKey);
   return queryable;
 }
@@ -45,15 +45,6 @@ describe("the written cards of a store", () => {
     const card = await makeCardIn(queryable, "Alice");
     expect(await writtenCardsIn(queryable)).toEqual([
       { signedIdentity: alice.link, identifier, card, name: "Alice", mailbox: home.link, at: 1_000 },
-    ]);
-  });
-
-  it("list the identity version that signed a card, which the store was asked to make with an earlier one", async () => {
-    const laterAlice = await publish(aliceKey.signer, { prior: alice, at: 500 });
-    const queryable = await aliceQueryable(laterAlice);
-    const card = await makeCardIn(queryable, "Alice");
-    expect(await writtenCardsIn(queryable)).toEqual([
-      { signedIdentity: laterAlice.link, identifier, card, name: "Alice", mailbox: home.link, at: 1_000 },
     ]);
   });
 

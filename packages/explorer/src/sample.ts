@@ -52,15 +52,16 @@ async function writeSample(store: Store): Promise<void> {
   const photoDay = firstDay + 121 * DAY;
   await store.commit({ roots: writtenObjectsOf([photo], photoDay), at: photoDay });
 
-  const { identities, secretKeys, signatures, signedIdentities } = identityKit;
-  // why: recorded as the Generate Key action records a key, from a secret fixed here since the action
-  // draws another each run.
-  const rootKey = secretKeys.encode(ed25519, new Uint8Array(32).fill(1));
+  const { identities, secretKeys, signatures } = identityKit;
+  // why: recorded as the Create Identity action records an identity, from a secret fixed here since the
+  // action draws another each run.
+  const secretKey = secretKeys.encode(ed25519, new Uint8Array(32).fill(1));
   const signatureDay = firstDay + 122 * DAY;
-  await store.commit({ roots: [rootKey.object], at: signatureDay });
-  const root = rootKey.signer;
-  const identity = identities.encode(root.publicKey, { at: firstDay });
-  const signedIdentity = await signedIdentities.sign(identity, root);
-  const signature = await signatures.sign(longPost, root, signedIdentity);
+  const identity = identities.encode(secretKey.key);
+  await store.commit({
+    roots: [secretKey.object, ...writtenObjectsOf([identity.object], signatureDay)],
+    at: signatureDay,
+  });
+  const signature = await signatures.sign(longPost, secretKey.signer);
   await store.commit({ roots: writtenObjectsOf([signature.object], signatureDay), at: signatureDay });
 }

@@ -105,10 +105,10 @@ Semantics carry meaning. Estoc writes them, and they do nothing that a
 semantics written elsewhere could not.
 
 - `@estoc/identity`: keys in their schemes, an identity written as an
-  object that names its root key and signed by that key, and the
-  signatures that key makes for it.
-- `@estoc/people`: the identity versions and the signatures that verify
-  among the blobs of a store, which say who signed what.
+  object that names one key, whose link is what others name someone by,
+  and the signatures made as that identity.
+- `@estoc/people`: which identity signed what, among the signatures of a
+  store that verify.
 - `@estoc/lineage`: versions strung into a series by anyone, as a chain
   of nodes that each carry the link of one version and name the node
   before, with no authority over what comes next. The schemas of a

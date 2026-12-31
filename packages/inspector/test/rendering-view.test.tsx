@@ -150,8 +150,13 @@ describe("the view of a rendering", () => {
   });
 
   it("marks a problem at its own value, where the name of a field reads as the place of another", async () => {
-    const named = schema("Named", { a: array(string()), "a/0": string(), label: string(), "label: detail": string() });
-    const view = await viewOfObject(named, {
+    const namedSchema = schema("Named", {
+      a: array(string()),
+      "a/0": string(),
+      label: string(),
+      "label: detail": string(),
+    });
+    const view = await viewOfObject(namedSchema, {
       a: ["valid nested text"],
       "a/0": 7,
       label: "valid field text",
@@ -169,9 +174,9 @@ describe("the view of a rendering", () => {
   it("shows no type where what the object names as its schema is not one", async () => {
     const note = encodeObject(noteSchema, { text: "a note", tags: [] });
     const toNote = new DecodedObject(objectFormat.encode(new ObjectValue(note.link, { text: "a note" })));
-    const refused = await viewOf(objectWithBlobs(toNote, note, noteSchema, schemaRoot));
-    expect(textsOf(refused, ".head .problem")).toEqual([expect.stringMatching(/^Not a schema of Estoc Schema: /)]);
-    expect(textsOf(refused, ":scope > .note")).toEqual(["The data is not read as fields."]);
+    const refusedView = await viewOf(objectWithBlobs(toNote, note, noteSchema, schemaRoot));
+    expect(textsOf(refusedView, ".head .problem")).toEqual([expect.stringMatching(/^Not a schema of Estoc Schema: /)]);
+    expect(textsOf(refusedView, ":scope > .note")).toEqual(["The data is not read as fields."]);
   });
 
   describe("of an object whose data is not read as fields", () => {
@@ -232,7 +237,7 @@ describe("the view of a rendering", () => {
   it("says above its fields why the page could not read the object", async () => {
     const view = await viewOfObject(
       signatureSchema,
-      { signedIdentity: new LinkValue(photo.link), object: new LinkValue(photo.link), signature: new Uint8Array(64) },
+      { identity: new LinkValue(photo.link), object: new LinkValue(photo.link), signature: new Uint8Array(64) },
       photo,
     );
     expect(textsOf(view, ".reading p")).toEqual([
@@ -243,18 +248,16 @@ describe("the view of a rendering", () => {
     expect(partsOf(view)).toEqual(["head", "reading", "fields"]);
   });
 
-  it("names who signed and the object of a signature, each as a link to follow", async () => {
-    const { identities, keys, signatures, signedIdentities } = loadIdentity([ed25519]);
-    const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
-    const identity = identities.encode(root.publicKey, { at: 1763078400000 });
-    const signedIdentity = await signedIdentities.sign(identity, root);
-    const signed = encodeObject(noteSchema, { text: "signed", tags: [] });
-    const signature = await signatures.sign(signed, root, signedIdentity);
+  it("names the identity that signed and the object of a signature, each as a link to follow", async () => {
+    const { signatures } = loadIdentity([ed25519]);
+    const signer = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
+    const signedNote = encodeObject(noteSchema, { text: "signed", tags: [] });
+    const signature = await signatures.sign(signedNote, signer);
     const view = await viewOf((await Closure.readFrom(signature.object)).root);
     expect(textsOf(view, ":scope > .reading > .band")).toEqual(["Read by this page as a signature"]);
-    expect(textsOf(view, ".reading dt")).toEqual(["Identifier", "Object"]);
+    expect(textsOf(view, ".reading dt")).toEqual(["Identity", "Object"]);
     expect(hrefsOf(view, ".reading dd a")).toEqual(
-      [keys.encode(root.publicKey).link, signed.link].map((link) => `#${link}`),
+      [signature.identity.link, signedNote.link].map((link) => `#${link}`),
     );
   });
 });

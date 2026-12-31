@@ -416,9 +416,6 @@ importers:
       '@estoc/object':
         specifier: workspace:*
         version: link:../object
-      '@estoc/people':
-        specifier: workspace:*
-        version: link:../people
       '@estoc/query':
         specifier: workspace:*
         version: link:../query

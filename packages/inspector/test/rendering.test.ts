@@ -48,11 +48,8 @@ async function expectFramedBody(object: TaggedObject): Promise<void> {
 }
 
 const schemes = [ed25519, eip191, solanaOffchain];
-const { identities, keys, signatures, signedIdentities } = loadIdentity(schemes);
-const root = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
-const identity = identities.encode(root.publicKey, { at: 1763078400000 });
-const signedIdentity = await signedIdentities.sign(identity, root);
-const signature = await signatures.sign(body, root, signedIdentity);
+const { identities, signatures } = loadIdentity(schemes);
+const signature = await signatures.sign(body, SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1)));
 
 describe("the rendering of a blob", () => {
   it("holds the blob, read as an object where it is one", async () => {
@@ -103,19 +100,17 @@ describe("the reading of a blob", () => {
   });
 
   it.each(schemes)(
-    "is the signature with who signed and the object read in place, where a $name key signed it",
+    "is the signature with the identity that signed, and the object read in place, where a $name key signed it",
     async (scheme) => {
-      const root = SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(1));
-      const identity = identities.encode(root.publicKey, { at: 1763078400000 });
-      const signedIdentity = await signedIdentities.sign(identity, root);
-      const signature = await signatures.sign(body, root, signedIdentity);
+      const signer = SoftwareSigner.fromSecretKey(scheme, new Uint8Array(32).fill(1));
+      const signature = await signatures.sign(body, signer);
       expect(await readingOf(signature.object, ...(await readClosureBlobs(signature.object)))).toMatchObject({
         kind: "read",
         renderer: signatureRenderer,
         value: {
           signature: {
             link: signature.link,
-            signedIdentity: { identity: { identifier: keys.encode(root.publicKey).link } },
+            identity: { link: identities.encode(signer.publicKey).link },
           },
           object: {
             link: body.link,
@@ -142,27 +137,14 @@ describe("the reading of a blob", () => {
     });
   });
 
-  it("is the signature with the identity version it carries, where the scope gives a later one", async () => {
-    const laterIdentity = identities.encode(root.publicKey, { prior: signedIdentity, at: 1763164800000 });
-    const later = await signedIdentities.sign(laterIdentity, root);
-    const blobs = [...(await readClosureBlobs(signature.object)), ...(await readClosureBlobs(later.object))];
-    const scope = await emptyScope.readExtended(blobs);
-    const { reading } = await readRendering(new TaggedObject(signature.object, scope));
-    expect(reading).toMatchObject({
-      kind: "read",
-      renderer: signatureRenderer,
-      value: { signature: { link: signature.link, signedIdentity: { link: signedIdentity.link } } },
-    });
-  });
-
   it("is that the signature does not verify, for one whose bytes are altered", async () => {
     const bytes = signature.signature.map((byte, index) => (index === 1 ? byte ^ 1 : byte));
-    const altered = encodeObject(signatureSchema, {
-      signedIdentity: signedIdentity.object,
+    const alteredSignature = encodeObject(signatureSchema, {
+      identity: signature.identity.object,
       object: body,
       signature: bytes,
     });
-    expect(await readingOf(altered, ...(await readClosureBlobs(signature.object)))).toEqual({
+    expect(await readingOf(alteredSignature, ...(await readClosureBlobs(signature.object)))).toEqual({
       kind: "unread",
       renderer: signatureRenderer,
       error: new Error(`the signature does not verify for ${body.link}`),

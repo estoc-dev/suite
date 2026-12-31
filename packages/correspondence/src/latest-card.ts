@@ -21,7 +21,7 @@ export function latestCardGivenBy(
   cards: CardsOfStore,
 ): CardOfCorrespondent | undefined {
   return [
-    ...cards.contacts.filter(({ identifier }) => identifier.link === correspondent),
+    ...cards.contacts.filter(({ identity }) => identity.link === correspondent),
     ...cards.givenCards.filter(({ from, to }) => from.link === correspondent && to.link === recipient),
   ]
     .sort(

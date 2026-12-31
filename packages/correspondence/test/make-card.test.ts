@@ -11,23 +11,21 @@ import {
   type HeldObject,
   hostOver,
   mailboxNamed,
-  publish,
+  ownIdentity,
   queryableHolding,
   readHeadName,
   recordSecretKey,
-  secretKey,
   signatures,
 } from "./fixtures.ts";
 
-const aliceKey = secretKey(1);
-const alice = await publish(aliceKey.signer, { at: 0 });
+const alice = ownIdentity(1);
 const mailbox = mailboxNamed("alice");
-const requestData = { actor: alice.object, name: "Alice", mailbox };
+const requestData = { actor: alice.identity.object, name: "Alice", mailbox };
 const request = encodeObject(makeCard.requestSchema, requestData);
 
 async function aliceQueryable(...heldObjects: readonly HeldObject[]) {
-  const queryable = await queryableHolding(alice, ...heldObjects);
-  await recordSecretKey(queryable.store, aliceKey);
+  const queryable = await queryableHolding(...heldObjects);
+  await recordSecretKey(queryable.store, alice);
   return queryable;
 }
 
@@ -36,7 +34,7 @@ describe("Make Card", () => {
     const queryable = await aliceQueryable(mailbox);
     const { result } = await hostOver(queryable, 2_000).perform(makeCard, request);
     const signature = await signatures.read(await (await queryable.store.readHead()).readObject(result.data.card.link));
-    expect(signature.signedIdentity.link).toBe(alice.link);
+    expect(signature.identity.link).toBe(alice.identity.link);
     expect(
       new DataObject(await (await queryable.store.readHead()).readObject(signature.signedObject), cardSchema).data,
     ).toEqual({
@@ -44,30 +42,6 @@ describe("Make Card", () => {
       mailbox: request.data.mailbox,
       at: 2_000,
     });
-  });
-
-  it("signs by the version of the identity it is asked with, where the store holds a later one", async () => {
-    const laterAlice = await publish(aliceKey.signer, { prior: alice, at: 500 });
-    const queryable = await aliceQueryable(laterAlice, mailbox);
-    const { result } = await hostOver(queryable).perform(makeCard, request);
-    expect(
-      (await signatures.read(await (await queryable.store.readHead()).readObject(result.data.card.link))).signedIdentity
-        .link,
-    ).toBe(alice.link);
-  });
-
-  it("signs by a version of the identity that the store does not hold, which the store holds once the card is written", async () => {
-    const laterAlice = await publish(aliceKey.signer, { prior: alice, at: 500 });
-    const queryable = await aliceQueryable(mailbox);
-    const { result } = await hostOver(queryable).perform(
-      makeCard,
-      encodeObject(makeCard.requestSchema, { ...requestData, actor: laterAlice.object }),
-    );
-    const snapshot = await queryable.store.readHead();
-    expect((await signatures.read(await snapshot.readObject(result.data.card.link))).signedIdentity.link).toBe(
-      laterAlice.link,
-    );
-    expect(await queryable.store.get(laterAlice.link)).toMatchObject({ bytes: laterAlice.object.bytes });
   });
 
   it("commits a Written Object of the Signature at the time that the clock gives, and nothing else", async () => {
@@ -98,7 +72,7 @@ describe("Make Card", () => {
 
   it.each([
     ["actor", { actor: mailbox }],
-    ["mailbox", { mailbox: alice.object }],
+    ["mailbox", { mailbox: alice.identity.object }],
   ])("fails for a link under %s to an object of another schema, and writes nothing", async (_, misfit) => {
     const queryable = await aliceQueryable(mailbox);
     const headName = await readHeadName(queryable);
@@ -114,11 +88,11 @@ describe("Make Card", () => {
     expect(await queryable.store.get(mailbox.link)).toMatchObject({ bytes: mailbox.bytes });
   });
 
-  it("fails for an actor of whose root the store records no Secret Key, and writes nothing", async () => {
-    const queryable = await queryableHolding(alice, mailbox);
+  it("fails for an actor of whose key the store records no Secret Key, and writes nothing", async () => {
+    const queryable = await queryableHolding(mailbox);
     const headName = await readHeadName(queryable);
     await expect(hostOver(queryable).perform(makeCard, request)).rejects.toThrow(
-      `the store records no Secret Key of ${alice.identity.identifier}`,
+      `the store records no Secret Key of ${alice.identity.key.link}`,
     );
     expect(await readHeadName(queryable)).toBe(headName);
   });

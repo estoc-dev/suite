@@ -19,7 +19,7 @@ import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
 import { ActionHost, inboundSchema } from "@estoc/task";
 import { assert, describe, expect, expectTypeOf, it } from "vitest";
-import { publish, readClosureBlobs } from "../../identity/test/fixtures.ts";
+import { readClosureBlobs } from "../../identity/test/fixtures.ts";
 import { readRows } from "../../query/test/read-rows.ts";
 import { holdUnderRoot } from "../../store/test/hold-under-root.ts";
 import { httpTransport } from "../src/http.ts";
@@ -42,7 +42,7 @@ const { signatures } = identityKit;
 const note = schema("Note", { text: string() });
 const alice = SoftwareSigner.fromSecretKey(ed25519, new Uint8Array(32).fill(1));
 const hello = encodeObject(note, { text: "hello, Bob" });
-const signature = await signatures.sign(hello, alice, await publish(alice, { at: 0 }));
+const signature = await signatures.sign(hello, alice);
 const signatureBlobs = await readClosureBlobs(signature.object);
 const bob = await MailboxKey.fromSecretKey(new Uint8Array(32).fill(2));
 
@@ -112,10 +112,12 @@ describe("an outbox that an action host commits for", () => {
     expect(await queryable.store.get(signature.link)).toBeUndefined();
 
     await (await post.outbox(mailbox)).send(signature.object);
-    for (const sent of [signature.object, mailbox])
+    for (const sentObject of [signature.object, mailbox])
       expect(
-        new Set((await Closure.readFrom(await (await queryable.store.readHead()).readObject(sent.link))).blobs.keys()),
-      ).toEqual(new Set((await Closure.readFrom(sent)).blobs.keys()));
+        new Set(
+          (await Closure.readFrom(await (await queryable.store.readHead()).readObject(sentObject.link))).blobs.keys(),
+        ),
+      ).toEqual(new Set((await Closure.readFrom(sentObject)).blobs.keys()));
   });
 
   it("sends a bundle that came in at another mailbox as it came, though someone else wrote it", async () => {
@@ -395,9 +397,9 @@ describe("an inbox that an action host commits for", () => {
 
   it("is opened at a transport object read of another store, in a store that holds nothing of it, and is made again from its key", async () => {
     const elsewhere = new Store(new BlobsBackend(nodeMemoryDatabase()));
-    const written = encodeObject(httpTransport.schema, { url: "https://mail.example/inbox" });
-    await elsewhere.commit({ roots: [written], at: 0 });
-    const transport = await (await elsewhere.readHead()).readObject(written.link);
+    const writtenTransport = encodeObject(httpTransport.schema, { url: "https://mail.example/inbox" });
+    await elsewhere.commit({ roots: [writtenTransport], at: 0 });
+    const transport = await (await elsewhere.readHead()).readObject(writtenTransport.link);
     const queryable = new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
     const post = new StoredPost(hostAt(queryable), { transports: [httpTransport] });
 
@@ -405,15 +407,15 @@ describe("an inbox that an action host commits for", () => {
     expect((await post.inbox(inbox.key)).mailbox).toBe(inbox.mailbox);
     expect([
       ...(await Closure.readFrom(await (await queryable.store.readHead()).readObject(inbox.mailbox))).blobs.keys(),
-    ]).toEqual(expect.arrayContaining([written.link, httpTransport.schema.link, schemaRoot.link]));
+    ]).toEqual(expect.arrayContaining([writtenTransport.link, httpTransport.schema.link, schemaRoot.link]));
   });
 
   it("receives once the store that its transport object was read of has closed, and keeps an Inbound whose closure its own store reads", async () => {
     const elsewhereBackend = new BlobsBackend(nodeMemoryDatabase());
     const elsewhere = new Store(elsewhereBackend);
-    const written = encodeObject(httpTransport.schema, { url: "https://mail.example/inbox" });
-    await elsewhere.commit({ roots: [written], at: 0 });
-    const transport = await (await elsewhere.readHead()).readObject(written.link);
+    const writtenTransport = encodeObject(httpTransport.schema, { url: "https://mail.example/inbox" });
+    await elsewhere.commit({ roots: [writtenTransport], at: 0 });
+    const transport = await (await elsewhere.readHead()).readObject(writtenTransport.link);
     const queryable = new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
     const key = await MailboxKey.generate();
     const inbox = await new StoredPost(hostAt(queryable), { transports: [httpTransport] }).openInbox(key, transport);
@@ -423,7 +425,7 @@ describe("an inbox that an action host commits for", () => {
     assert.exists(delivery);
     const inbound = await (await queryable.store.readHead()).readObject(delivery.object.link);
     expect([...(await Closure.readFrom(inbound)).blobs.keys()]).toEqual(
-      expect.arrayContaining([signature.link, hello.link, inbox.mailbox, written.link]),
+      expect.arrayContaining([signature.link, hello.link, inbox.mailbox, writtenTransport.link]),
     );
   });
 

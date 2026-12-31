@@ -6,6 +6,9 @@ import type { SigningText } from "../signing-text.ts";
  *   chain's off-chain message framing, and a verifier does not accept a framing its holder did not choose.
  * - must: a scheme accepts one valid encoding of one signing act. Signatures are stored and hashed as
  *   bytes, and a second encoding would give the same act a second link.
+ * - must: an application picks no two schemes that verify one signature for the same bytes of a public key.
+ *   The text does not name the scheme, so anyone could put that signature with the Identity of those bytes
+ *   in the other scheme.
  * - must: a scheme frames the text as it is, not rewritten, so a key that signs it signs what it says.
  * - must: a plugin takes this package as a peer dependency, so a program holds one copy of it; a
  *   key's scheme is compared as a value.

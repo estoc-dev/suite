@@ -4,13 +4,12 @@ import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-a
 import { readRootLinks } from "../../query/test/links-read.ts";
 import { linksOf } from "../../task/test/hosts.ts";
 import { contactSchema, recordCard } from "../src/index.ts";
-import { cardOf, hostOver, mailboxNamed, publish, queryableHolding, secretKey, signatures } from "./fixtures.ts";
+import { cardOf, hostOver, mailboxNamed, ownIdentity, queryableHolding, signatures } from "./fixtures.ts";
 
-const { signer } = secretKey(1);
-const alice = await publish(signer, { at: 0 });
+const { secretKey } = ownIdentity(1);
 const mailbox = mailboxNamed("alice");
 const card = cardOf("Alice", mailbox);
-const signature = await signatures.sign(card, signer, alice);
+const signature = await signatures.sign(card, secretKey.signer);
 const request = encodeObject(recordCard.requestSchema, { card: signature.object });
 
 describe("Record Card", () => {
@@ -32,7 +31,7 @@ describe("Record Card", () => {
   });
 
   it("records a Signature that the store does not hold, which the store holds once the contact is recorded", async () => {
-    const queryable = await queryableHolding(alice, card);
+    const queryable = await queryableHolding(card);
     expect(await queryable.store.get(signature.link)).toBeUndefined();
     const { result } = await hostOver(queryable).perform(recordCard, request);
     expect(await readRootLinks(queryable)).toContain(result.data.contact.link);
@@ -40,7 +39,7 @@ describe("Record Card", () => {
   });
 
   it("fails for a link to an object that is not a Signature, and records nothing", async () => {
-    const queryable = await queryableHolding(alice, card);
+    const queryable = await queryableHolding(card);
     const rootLinksBefore = await readRootLinks(queryable);
     const misfitRequest = encodeObjectLinkingAnywhere(recordCard.requestSchema, { card });
     await expect(hostOver(queryable).perform(recordCard, misfitRequest)).rejects.toThrow("the object is written to");

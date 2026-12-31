@@ -1,8 +1,9 @@
-import type { SignedIdentity } from "@estoc/identity";
+import { curveScheme, ed25519, ed25519Curve, type Identity, loadIdentity } from "@estoc/identity";
 import { outboundSchema, send, UndeliveredMessage } from "@estoc/mailbox";
 import { type Blob, DataObject, encodeObject, LinkValue, type TaggedObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
+import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-anywhere.ts";
 import { messageSchema, messages } from "../src/index.ts";
 import {
   type Correspondent,
@@ -17,72 +18,46 @@ import {
   messagesIn,
   messagesWithOutboundIn,
   newQueryable,
-  publish,
+  ownIdentity,
   queryableHolding,
   receive,
-  secretKey,
   signatures,
 } from "./fixtures.ts";
 
-const [aliceKey, bobKey] = [secretKey(1), secretKey(3)];
-const alice = await publish(aliceKey.signer, { at: 0 });
-const bob = await publish(bobKey.signer, { at: 0 });
-const [aliceIdentifier, bobIdentifier] = [alice.identity.identifier, bob.identity.identifier];
+const [alice, bob] = [ownIdentity(1), ownIdentity(2)];
 
 const noteSchema = schema("Note", { text: string() });
 
 const noteOf = (text: string) => encodeObject(noteSchema, { text });
 
-const messageOf = (to: SignedIdentity, body: TaggedObject, at: number) =>
-  encodeObject(messageSchema, { to: to.identity.root.object, body, at });
+const messageOf = (to: Identity, body: TaggedObject, at: number) =>
+  encodeObject(messageSchema, { to: to.object, body, at });
 
-const signedBy = (object: TaggedObject, by = aliceKey, signedIdentity = alice) =>
-  signatures.sign(object, by.signer, signedIdentity);
+const signedBy = (object: TaggedObject, author = alice) => signatures.sign(object, author.secretKey.signer);
 
 const hello = noteOf("hello");
-const toBob = messageOf(bob, hello, 7);
+const toBob = messageOf(bob.identity, hello, 7);
 
 describe("the messages of a store", () => {
   it("list who signed, the Signature, and the to, body and at of a Message that came in a bundle, of a signer that is no contact", async () => {
     const [queryable, signedMessage] = [newQueryable(), await signedBy(toBob)];
     await receive(signedMessage, queryable);
     expect(await messagesIn(queryable)).toEqual([
-      { from: aliceIdentifier, message: signedMessage.link, to: bobIdentifier, body: hello.link, at: 7 },
+      { from: alice.identity.link, message: signedMessage.link, to: bob.identity.link, body: hello.link, at: 7 },
     ]);
     expect(await contactsIn(queryable)).toEqual([]);
   });
 
-  it("list a row of each Signature where one identity signed the same Message by two versions of it", async () => {
-    const laterAlice = await publish(aliceKey.signer, { prior: alice, at: 500 });
-    const [byFirst, byLater] = [await signedBy(toBob), await signedBy(toBob, aliceKey, laterAlice)];
-    const queryable = await queryableHolding(byFirst, byLater);
-    expect((await messagesIn(queryable)).map(({ message }) => message).sort()).toEqual(
-      [byFirst.link, byLater.link].sort(),
-    );
-  });
-
-  it("list one row of a Message signed once, though its signature came again with another version of the identity", async () => {
-    const laterAlice = await publish(aliceKey.signer, { prior: alice, at: 500 });
-    const signedMessage = await signedBy(toBob, aliceKey, laterAlice);
-    const byEarlier = encodeObject(signatures.schema, {
-      signedIdentity: alice.object,
-      object: toBob,
-      signature: signedMessage.signature,
-    });
-    const queryable = await queryableHolding(signedMessage, byEarlier);
-    expect((await messagesIn(queryable)).map(({ message }) => message)).toEqual([signedMessage.link]);
-  });
-
-  it("give the messages to an identifier and those from one, asked by each", async () => {
+  it("give the messages to an identity and those from one, asked by each", async () => {
     const [fromAlice, fromBob] = [
       await signedBy(toBob),
-      await signedBy(messageOf(alice, noteOf("hello to you"), 9), bobKey, bob),
+      await signedBy(messageOf(alice.identity, noteOf("hello to you"), 9), bob),
     ];
     const queryable = await queryableHolding(fromAlice, fromBob);
     const linksIn = async (rows: typeof messages) => (await messagesIn(queryable, rows)).map(({ message }) => message);
     expect(await linksIn(messages)).toEqual([fromAlice.link, fromBob.link]);
-    expect(await linksIn(messages.rowsWhere("to", aliceIdentifier))).toEqual([fromBob.link]);
-    expect(await linksIn(messages.rowsWhere("from", aliceIdentifier))).toEqual([fromAlice.link]);
+    expect(await linksIn(messages.rowsWhere("to", alice.identity.link))).toEqual([fromBob.link]);
+    expect(await linksIn(messages.rowsWhere("from", alice.identity.link))).toEqual([fromAlice.link]);
   });
 
   it("list no Message that no Signature the store holds signs", async () => {
@@ -94,14 +69,32 @@ describe("the messages of a store", () => {
   });
 
   it("list no Signature over a Message that does not verify, beside one that does", async () => {
-    const [overHello, signedMessage] = [await signatures.sign(hello, aliceKey.signer, alice), await signedBy(toBob)];
+    const [overHello, signedMessage] = [await signedBy(hello), await signedBy(toBob)];
     const retargetedSignature = encodeObject(signatures.schema, {
-      signedIdentity: alice.object,
+      identity: alice.identity.object,
       object: toBob,
       signature: overHello.signature,
     });
     const queryable = await queryableHolding(retargetedSignature, signedMessage);
     expect((await messagesIn(queryable)).map(({ message }) => message)).toEqual([signedMessage.link]);
+  });
+
+  it("list no Message whose to is not an Identity, beside one whose to is", async () => {
+    const misfit = encodeObjectLinkingAnywhere(messageSchema, { to: bob.identity.key.object, body: hello, at: 7 });
+    const [misfitMessage, message] = [await signedBy(misfit), await signedBy(toBob)];
+    const queryable = await queryableHolding(misfitMessage, message);
+    expect((await messagesIn(queryable)).map(({ message }) => message)).toEqual([message.link]);
+  });
+
+  it("list a Message to an Identity whose key is in a scheme that is not read here", async () => {
+    const otherScheme = curveScheme("other-scheme", ed25519Curve, ed25519.message);
+    const { identities, secretKeys } = loadIdentity([otherScheme]);
+    const carol = identities.encode(secretKeys.encode(otherScheme, new Uint8Array(32).fill(3)).key);
+    const signedMessage = await signedBy(messageOf(carol, hello, 7));
+    const queryable = await queryableHolding(signedMessage);
+    expect((await messagesIn(queryable)).map(({ message, to }) => [message, to])).toEqual([
+      [signedMessage.link, carol.link],
+    ]);
   });
 });
 

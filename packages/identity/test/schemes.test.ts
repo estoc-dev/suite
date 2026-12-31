@@ -52,11 +52,11 @@ const withDerSNegated = (signature: Uint8Array) => {
 };
 
 test.each([
-  { scheme: ed25519, reencoded: withOrderAddedToS },
-  { scheme: eip191, reencoded: withSNegated },
-  { scheme: solanaOffchain, reencoded: withOrderAddedToS },
-])("$scheme.name keeps the rules for a scheme", async ({ scheme, reencoded }) => {
-  expect(await checkScheme(scheme, SoftwareSigner.fromSecretKey(scheme, secretKey), reencoded)).toEqual([]);
+  { scheme: ed25519, reencodeSignature: withOrderAddedToS },
+  { scheme: eip191, reencodeSignature: withSNegated },
+  { scheme: solanaOffchain, reencodeSignature: withOrderAddedToS },
+])("$scheme.name keeps the rules for a scheme", async ({ scheme, reencodeSignature }) => {
+  expect(await checkScheme(scheme, SoftwareSigner.fromSecretKey(scheme, secretKey), reencodeSignature)).toEqual([]);
 });
 
 test.each([
@@ -86,29 +86,21 @@ describe("a scheme", () => {
     ]);
   });
 
-  it("that gives a curve that signs a hash the text itself breaks the rules of what it verifies", async () => {
+  it("that gives a curve that signs a hash the text itself breaks the rule of what it verifies", async () => {
     const unhashedScheme = curveScheme("secp256k1-text", secp256k1Curve, (text) => utf8ToBytes(text));
     expect(
       await checkScheme(unhashedScheme, SoftwareSigner.fromSecretKey(unhashedScheme, secretKey), withSNegated),
-    ).toEqual([
-      "a signature over an identity verifies for another",
-      "a signature over an object verifies by another signed identity",
-      "a signature over an object verifies for it as an identity",
-      "a signature over an identity verifies for it as an object",
-    ]);
+    ).toEqual(["a signature over an object verifies for another"]);
   });
 
   it("that does not verify the text breaks every rule of what it verifies", async () => {
-    const accepting: Scheme = { name: "accepting", publicKeyLength: 32, verify: () => true };
+    const acceptingScheme: Scheme = { name: "accepting", publicKeyLength: 32, verify: () => true };
     const signer: Signer = {
-      publicKey: { scheme: accepting, bytes: new Uint8Array(32) },
+      publicKey: { scheme: acceptingScheme, bytes: new Uint8Array(32) },
       sign: async () => new Uint8Array(64),
     };
-    expect(await checkScheme(accepting, signer, (signature) => signature.map((byte) => byte ^ 1))).toEqual([
-      "a signature over an identity verifies for another",
-      "a signature over an object verifies by another signed identity",
-      "a signature over an object verifies for it as an identity",
-      "a signature over an identity verifies for it as an object",
+    expect(await checkScheme(acceptingScheme, signer, (signature) => signature.map((byte) => byte ^ 1))).toEqual([
+      "a signature over an object verifies for another",
       "another encoding of a signature verifies",
     ]);
   });
@@ -119,15 +111,13 @@ describe("a scheme given as a Scheme alone", () => {
     expect(await checkScheme(p256Der, p256Signer, withDerSNegated)).toEqual([]);
   });
 
-  it("signs for an identity, with signatures of its own length", async () => {
-    const { identities, signatures, signedIdentities } = loadIdentity([ed25519, p256Der]);
+  it("signs an object, with signatures of its own length", async () => {
+    const { signatures } = loadIdentity([ed25519, p256Der]);
     const hello = encodeObject(schema("Note", { text: string() }), { text: "hello" });
-    const identity = identities.encode(p256Signer.publicKey, { at: 0 });
-    const signedIdentity = await signedIdentities.sign(identity, p256Signer);
-    const signature = await signatures.sign(hello, p256Signer, signedIdentity);
+    const signature = await signatures.sign(hello, p256Signer);
     const read = await signatures.read(await readFromClosureOf(signature.object));
-    expect(isSameKey(read.signedIdentity.identity.root, p256Signer.publicKey)).toBe(true);
-    const der = await p256Signer.sign(SigningText.fromObject(hello.link, signedIdentity.link));
+    expect(isSameKey(read.identity.key, p256Signer.publicKey)).toBe(true);
+    const der = await p256Signer.sign(new SigningText(hello.link));
     expect(der.length).not.toBe(64);
     expect(read.signature).toEqual(der);
   });

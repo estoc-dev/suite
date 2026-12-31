@@ -1,4 +1,4 @@
-import { ed25519, identityKit, type SecretKey, type signatureSchema } from "@estoc/identity";
+import { ed25519, type Identity, identityKit, type SecretKey, type signatureSchema } from "@estoc/identity";
 import { mailboxSchema } from "@estoc/mailbox";
 import { type DataObject, encodeObject, type Link, TaggedObject } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
@@ -11,10 +11,17 @@ import { ActionHost } from "@estoc/task";
 import { receiveObject } from "../../task/test/hosts.ts";
 import { cardSchema, contacts, givenCards, messages, writtenCards } from "../src/index.ts";
 
-export { publish } from "../../identity/test/fixtures.ts";
 export const { signatures } = identityKit;
 
-export const secretKey = (fill: number) => identityKit.secretKeys.encode(ed25519, new Uint8Array(32).fill(fill));
+export interface OwnIdentity {
+  readonly identity: Identity;
+  readonly secretKey: SecretKey;
+}
+
+export function ownIdentity(fill: number): OwnIdentity {
+  const secretKey = identityKit.secretKeys.encode(ed25519, new Uint8Array(32).fill(fill));
+  return { identity: identityKit.identities.encode(secretKey.key), secretKey };
+}
 
 export const newQueryable = (): Queryable =>
   new TableQueryable(
@@ -46,7 +53,8 @@ export async function queryableHolding(...heldObjects: readonly HeldObject[]): P
   return queryable;
 }
 
-export const recordSecretKey = (store: Store, { object }: SecretKey) => store.commit({ roots: [object], at: 0 });
+export const recordSecretKey = (store: Store, { secretKey }: OwnIdentity) =>
+  store.commit({ roots: [secretKey.object], at: 0 });
 
 export async function receive(heldObject: HeldObject, queryable: Queryable, at?: number) {
   return receiveObject(hostOver(queryable, at), objectOf(heldObject));
@@ -55,7 +63,7 @@ export async function receive(heldObject: HeldObject, queryable: Queryable, at?:
 export const readHeadName = async ({ store }: Queryable): Promise<Link<unknown>> => (await store.readHead()).readName();
 
 export interface ListedContact {
-  readonly identifier: Link<unknown>;
+  readonly identity: Link<unknown>;
   readonly card: Link<unknown>;
   readonly name: string;
   readonly mailbox: Link<unknown>;
@@ -65,10 +73,10 @@ export interface ListedContact {
 export async function contactsIn(queryable: Queryable, rows: typeof contacts = contacts) {
   const listedContacts: ListedContact[] = [];
   for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
-    rows.orderedBy(ascending("identifier"), ascending("name"), ascending("mailbox"), ascending("card")),
+    rows.orderedBy(ascending("identity"), ascending("name"), ascending("mailbox"), ascending("card")),
   ))
     listedContacts.push({
-      identifier: data.identifier.link,
+      identity: data.identity.link,
       card: data.card.link,
       name: data.name,
       mailbox: data.mailbox.link,
@@ -77,18 +85,13 @@ export async function contactsIn(queryable: Queryable, rows: typeof contacts = c
   return listedContacts;
 }
 
-export interface ListedWrittenCard extends ListedContact {
-  readonly signedIdentity: Link<unknown>;
-}
-
 export async function writtenCardsIn(queryable: Queryable, rows: typeof writtenCards = writtenCards) {
-  const listedCards: ListedWrittenCard[] = [];
+  const listedCards: ListedContact[] = [];
   for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
-    rows.orderedBy(ascending("identifier"), ascending("name"), ascending("mailbox"), ascending("card")),
+    rows.orderedBy(ascending("identity"), ascending("name"), ascending("mailbox"), ascending("card")),
   ))
     listedCards.push({
-      signedIdentity: data.signedIdentity.link,
-      identifier: data.identifier.link,
+      identity: data.identity.link,
       card: data.card.link,
       name: data.name,
       mailbox: data.mailbox.link,

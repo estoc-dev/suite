@@ -34,7 +34,7 @@ import {
   verifiedSignaturesOf,
   verifiedSignaturesOver,
 } from "../src/index.ts";
-import { publish, signatures, signer } from "./fixtures.ts";
+import { signatures, signer } from "./fixtures.ts";
 
 const noteSchema = schema("Note", { text: string() });
 const note = encodeObject(noteSchema, { text: "signed" });
@@ -50,14 +50,10 @@ const misfitSignature = new TaggedObject(
   await emptyScope.readExtended([signatures.schema, schemaRoot]),
 );
 
-async function signatureBy(fill: number, object: Blob): Promise<Signature> {
-  const by = signer(ed25519, fill);
-  return signatures.sign(object, by, await publish(by, { at: 1_000 }));
-}
+const signatureBy = (fill: number, object: Blob): Promise<Signature> => signatures.sign(object, signer(ed25519, fill));
 
-const rowOf = ({ object, signedIdentity }: Signature, signedObject: Blob): VerifiedSignatureData => ({
-  identifier: new LinkValue(signedIdentity.identity.root.link),
-  signedIdentity: new LinkValue(signedIdentity.link),
+const rowOf = ({ object, identity }: Signature, signedObject: Blob): VerifiedSignatureData => ({
+  identity: new LinkValue(identity.link),
   signature: new LinkValue(object.link),
   object: new LinkValue(signedObject.link),
 });
@@ -72,8 +68,8 @@ async function queryableHolding(roots: readonly TaggedObject[]): Promise<Queryab
   return queryable;
 }
 
-const retargetSignature = ({ signedIdentity, signature }: Signature, object: Blob) =>
-  encodeObject(signatures.schema, { signedIdentity: signedIdentity.object, object, signature });
+const retargetSignature = ({ identity, signature }: Signature, object: Blob) =>
+  encodeObject(signatures.schema, { identity: identity.object, object, signature });
 
 async function readingOf(queryable: Queryable, rows: RowQuery<typeof verifiedSignatureSchema>) {
   const snapshot = new QueryableSnapshot(queryable, await queryable.store.readHead());
@@ -85,7 +81,7 @@ async function readingOf(queryable: Queryable, rows: RowQuery<typeof verifiedSig
 describe("the verified signatures over links", () => {
   const recordedSignatures = verifiedSignaturesOver(recordedWrittenObjects.blobsLinkedAt("object"));
 
-  it("hold the identifier that signed, the Signature, the Signed Identity it carries and what it signs, of each Signature given, whatever it signs", async () => {
+  it("hold the identity that signed, the Signature and what it signs, of each Signature given, whatever it signs", async () => {
     const noteSignature = await signatureBy(31, note);
     const imageSignature = await signatureBy(32, image);
     const queryable = await queryableHolding([noteSignature.object, imageSignature.object]);
@@ -110,7 +106,7 @@ describe("the verified signatures over links", () => {
     expect(await readingOf(queryable, recordedSignatures)).toEqual([rowOf(recordedSignature, note)]);
   });
 
-  it("hold none of a Signature that the identity version it carries does not verify", async () => {
+  it("hold none of a Signature that the identity it names does not verify", async () => {
     const imageSignature = await signatureBy(33, image);
     const retargetedSignature = retargetSignature(imageSignature, note);
     const queryable = await queryableHolding([retargetedSignature]);

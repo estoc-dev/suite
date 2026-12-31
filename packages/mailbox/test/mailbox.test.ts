@@ -3,7 +3,6 @@ import { Closure, type DataObject, decodeBlob, encodeObject } from "@estoc/objec
 import { link, schema, secretSchema, string } from "@estoc/schema";
 import { DeserializeError } from "@hpke/core";
 import { describe, expect, it } from "vitest";
-import { publish } from "../../identity/test/fixtures.ts";
 import { MailboxKey, MailboxPublicKey, mailboxSchema, readMailbox, UndeliveredMessage } from "../src/index.ts";
 import { decodeTransport, Mailbox } from "../src/mailbox.ts";
 import { MemoryNetwork, type Queue } from "./memory-network.ts";
@@ -18,7 +17,7 @@ const note = schema("Note", { text: string() });
 const otherTransportSchema = schema("Other transport", { place: string() });
 const otherTransport = encodeObject(otherTransportSchema, { place: "elsewhere" });
 const hello = encodeObject(note, { text: "hello, Bob" });
-const signature = await signatures.sign(hello, alice, await publish(alice, { at: 0 }));
+const signature = await signatures.sign(hello, alice);
 const mailboxWith = (transport: DataObject, key = bob.publicKey) => encodeObject(mailboxSchema, { key, transport });
 const mailboxTo = (queue: Queue) => readMailbox(queue.mailbox(bob.publicKey), options);
 
@@ -29,8 +28,8 @@ describe("a mailbox", () => {
     const bundle = await bob.open(queue.takeOne());
     expect(bundle.root.link).toBe(signature.link);
     expect(bundle.blobs.find(({ link }) => link === hello.link)).toMatchObject({ bytes: hello.bytes });
-    expect((await signatures.read(new Closure(bundle.root, bundle.blobs).root)).signedIdentity.identity).toEqual(
-      identities.encode(alice.publicKey, { at: 0 }),
+    expect((await signatures.read(new Closure(bundle.root, bundle.blobs).root)).identity).toEqual(
+      identities.encode(alice.publicKey),
     );
   });
 
@@ -39,11 +38,11 @@ describe("a mailbox", () => {
     const mailbox = await mailboxTo(queue);
     const pointer = schema("Pointer", { file: link() });
     await mailbox.send(await Closure.readFrom(encodeObject(pointer, { file: decodeBlob(new Uint8Array(4096)) })));
-    const repeating = queue.takeOne();
+    const repeatingCiphertext = queue.takeOne();
     const randomBytes = crypto.getRandomValues(new Uint8Array(4096));
     await mailbox.send(await Closure.readFrom(encodeObject(pointer, { file: decodeBlob(randomBytes) })));
-    const random = queue.takeOne();
-    expect(repeating.length).toBe(random.length);
+    const randomCiphertext = queue.takeOne();
+    expect(repeatingCiphertext.length).toBe(randomCiphertext.length);
   });
 
   it("refuses to send an object whose closure holds a Secret, and sends nothing", async () => {

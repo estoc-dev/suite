@@ -35,7 +35,7 @@ import { objectReading, readClosureBlobs, readFromClosureOf, schemes, sortedLink
 
 const { keys, secretKeys } = identityKit;
 const secret = new Uint8Array(32).fill(1);
-const text = SigningText.fromIdentity(linkOf(new Uint8Array(32).fill(7)));
+const text = new SigningText(linkOf(new Uint8Array(32).fill(7)));
 const encodeBlob = (schema: Link<unknown>, data: ValueMap) =>
   new DecodedObject(objectFormat.encode(new ObjectValue(schema, data)));
 const heldSecret = encodeObject(secretSchema, { bytes: secret });
@@ -107,13 +107,13 @@ describe("a Secret Key", () => {
   );
 
   it.each(schemes)("generated in $name is that of the secret key the curve of the scheme draws", (scheme) => {
-    const drawing = curveScheme(
+    const drawingScheme = curveScheme(
       scheme.name,
       { ...scheme.curve, randomSecretKey: () => secret.slice() },
       scheme.message,
     );
-    const kit = loadIdentity([drawing]);
-    expect(kit.secretKeys.generate(drawing).link).toBe(kit.secretKeys.encode(drawing, secret).link);
+    const kit = loadIdentity([drawingScheme]);
+    expect(kit.secretKeys.generate(drawingScheme).link).toBe(kit.secretKeys.encode(drawingScheme, secret).link);
   });
 
   it("is refused when its secret is not that of its key", async () => {

@@ -9,19 +9,7 @@ import type { Link } from "@estoc/object";
 export class SigningText {
   readonly text: string;
 
-  private constructor(text: string) {
-    this.text = text;
-  }
-
-  static fromIdentity(identity: Link<unknown>): SigningText {
-    return new SigningText(`Estoc Object (${identity})`);
-  }
-
-  /**
-   * why: a Signature links to the identity version it was made by. Without `by`, anyone who holds one could
-   * put its bytes with another version of the same root, which gives one signing act a second link.
-   */
-  static fromObject(object: Link<unknown>, signedIdentity: Link<unknown>): SigningText {
-    return new SigningText(`Estoc Object (${object}) by (${signedIdentity})`);
+  constructor(object: Link<unknown>) {
+    this.text = `Estoc Object (${object})`;
   }
 }

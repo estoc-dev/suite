@@ -54,5 +54,5 @@ export const recordedInbounds: RowQuery<typeof inboundSchema> = roots.rowsOf(inb
 export const collectionsReceivedFrom = (identity: Link<unknown>): RowQuery<typeof collectionSchema> =>
   recordedInbounds.rowsWhere("from", identity).blobsLinkedAt("collection").rowsOf(collectionSchema);
 
-export const blobsReceivedFrom = (identity: Link<unknown>): Query =>
+export const rootsReceivedFrom = (identity: Link<unknown>): Query =>
   collectionsReceivedFrom(identity).rowsUnnestedAt("roots").blobsLinkedAt("item");

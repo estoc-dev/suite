@@ -8,7 +8,7 @@ import { TableQueryable } from "@estoc/table-queryable";
 import { describe, expect, it } from "vitest";
 import { readLinks } from "../../query/test/links-read.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { blobsReceivedFrom, receiptSchema, receiptsReceivedFrom, writtenObjectsOf } from "../src/index.ts";
+import { receiptSchema, receiptsReceivedFrom, rootsReceivedFrom, writtenObjectsOf } from "../src/index.ts";
 import { hostAt, receiveBundle, receiveCollectionBundle } from "./hosts.ts";
 
 const utf8 = (text: string) => decodeBlob(new TextEncoder().encode(text));
@@ -66,7 +66,7 @@ describe("the Receipts received from an identity", () => {
     await receiveBundle(hostAt(queryable), await bundleOf(receipt), { from: bob });
     await receiveBundle(hostAt(queryable), await bundleOf(receiptOfNote), { from: bob });
 
-    expect(await readLinks(queryable, blobsReceivedFrom(bob.link))).toEqual([receipt.link, receiptOfNote.link].sort());
+    expect(await readLinks(queryable, rootsReceivedFrom(bob.link))).toEqual([receipt.link, receiptOfNote.link].sort());
     expect(await readLinks(queryable, receiptsReceivedFrom(bob.link))).toEqual([receipt.link]);
   });
 });

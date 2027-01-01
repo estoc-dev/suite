@@ -3,7 +3,7 @@ import { type Identity, signatureSchema } from "@estoc/identity";
 import { DataObject } from "@estoc/object";
 import { peopleFunctions } from "@estoc/people";
 import { QueryableSnapshot } from "@estoc/query";
-import { blobsReceivedFrom, type InboundData, inboundSchema } from "@estoc/task";
+import { type InboundData, inboundSchema, rootsReceivedFrom } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { clientOf } from "../../app/test/fixtures.ts";
 import { recordCard } from "../src/index.ts";
@@ -94,11 +94,11 @@ describe("a store whose page takes in from Bob the bundle file of the card that 
     ]);
   });
 
-  it("reads the card among the blobs received from Bob, as one that Alice signed, and no card among those received from Alice", async () => {
+  it("reads the card among the roots received from Bob, as one that Alice signed, and no card among those received from Alice", async () => {
     const { alice, bob, carol } = await takeCardFromBob();
     const reads = new QueryableSnapshot(carol.queryable, await carol.queryable.store.readHead());
     const readCardsReceivedFrom = async ({ link }: Identity) =>
-      Array.from(await reads.bind(signedCardsAmong(blobsReceivedFrom(link))).readRoots(), ({ data }) => ({
+      Array.from(await reads.bind(signedCardsAmong(rootsReceivedFrom(link))).readRoots(), ({ data }) => ({
         identity: data.identity.link,
         signature: data.signature.link,
         name: data.name,

@@ -13,12 +13,12 @@ import { identitySchema } from "@estoc/identity";
 import { type Blob, DataObject, decodeBlob, encodeObject, setOf, type TaggedObject } from "@estoc/object";
 import type { Query, Queryable } from "@estoc/query";
 import {
-  blobsReceivedFrom,
   collectionsReceivedFrom,
   type ReceiptObject,
   receiptSchema,
   receiptsReceivedFrom,
   recordedWrittenObjects,
+  rootsReceivedFrom,
 } from "@estoc/task";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { clientOf, emptyQueryable } from "../../app/test/fixtures.ts";
@@ -67,7 +67,7 @@ async function readTextsOver(queryable: Queryable, roots: Query): Promise<string
 }
 
 const readTextsReceivedFromAlice = (queryable: Queryable) =>
-  readTextsOver(queryable, blobsReceivedFrom(alice.link).objects());
+  readTextsOver(queryable, rootsReceivedFrom(alice.link).objects());
 
 async function writeReceiptOfCollectionFromAlice(page: Client): Promise<ReceiptObject> {
   const { rows } = await (await page.snapshot()).pageOf(collectionsFromAliceList, 0);

@@ -30,13 +30,13 @@ import { readRootLinks } from "../../query/test/links-read.ts";
 import { readRows } from "../../query/test/read-rows.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
-  blobsReceivedFrom,
   collectionsReceivedFrom,
   encodeInbound,
   type InboundSource,
   inboundSchema,
   recordedInbounds,
   recordedWrittenObjects,
+  rootsReceivedFrom,
   writtenObjectSchema,
 } from "../src/index.ts";
 import { hostAt, readingOf, receiveBundle, receiveCollectionBundle } from "./hosts.ts";
@@ -323,12 +323,12 @@ describe("the Inbounds committed", () => {
       { inbound: new LinkValue(inbound.link), collection: new LinkValue(encodeSingleRootCollection(sentInbound).link) },
     ]);
     const reads = await readsOfHead(store);
-    expect(await readLinksOver(reads, blobsReceivedFrom(alice.link))).toEqual([]);
-    expect(await readLinksOver(reads, blobsReceivedFrom(bob.link))).toEqual([sentInbound.link]);
+    expect(await readLinksOver(reads, rootsReceivedFrom(alice.link))).toEqual([]);
+    expect(await readLinksOver(reads, rootsReceivedFrom(bob.link))).toEqual([sentInbound.link]);
   });
 });
 
-describe("the Collections and the blobs received from an identity", () => {
+describe("the Collections and the roots received from an identity", () => {
   const image = utf8("an image");
   const [letter, receipt] = [object({ text: "a letter", image }), object({ text: "a receipt" })];
   const collectionOf = (...members: readonly Blob[]) => encodeCollection(new Collection(members));
@@ -342,9 +342,9 @@ describe("the Collections and the blobs received from an identity", () => {
     await store.receive(bundleOf(object({ text: "a note" })));
     const reads = await readsOfHead(store);
     expect(await readLinksOver(reads, collectionsReceivedFrom(alice.link))).toEqual([collection.link]);
-    expect(await readLinksOver(reads, blobsReceivedFrom(alice.link))).toEqual([letter.link, receipt.link].sort());
+    expect(await readLinksOver(reads, rootsReceivedFrom(alice.link))).toEqual([letter.link, receipt.link].sort());
     expect(await readLinksOver(reads, collectionsReceivedFrom(bob.link))).toEqual([]);
-    expect(await readLinksOver(reads, blobsReceivedFrom(bob.link))).toEqual([]);
+    expect(await readLinksOver(reads, rootsReceivedFrom(bob.link))).toEqual([]);
   });
 
   it("are a Collection of each object that was handed over alone, and those objects", async () => {
@@ -355,7 +355,7 @@ describe("the Collections and the blobs received from an identity", () => {
     expect(await readLinksOver(reads, collectionsReceivedFrom(alice.link))).toEqual(
       [computeSingleRootCollectionName(letter), computeSingleRootCollectionName(receipt)].sort(),
     );
-    expect(await readLinksOver(reads, blobsReceivedFrom(alice.link))).toEqual([letter.link, receipt.link].sort());
+    expect(await readLinksOver(reads, rootsReceivedFrom(alice.link))).toEqual([letter.link, receipt.link].sort());
   });
 
   it("are a Collection of a Collection alone, and that Collection, where it was handed over as one object", async () => {
@@ -366,10 +366,10 @@ describe("the Collections and the blobs received from an identity", () => {
     expect(await readLinksOver(reads, collectionsReceivedFrom(alice.link))).toEqual([
       computeSingleRootCollectionName(collection),
     ]);
-    expect(await readLinksOver(reads, blobsReceivedFrom(alice.link))).toEqual([collection.link]);
+    expect(await readLinksOver(reads, rootsReceivedFrom(alice.link))).toEqual([collection.link]);
   });
 
-  it("hold a Collection and a blob once, however many Inbounds from the identity lead to them", async () => {
+  it("hold a Collection and a root once, however many Inbounds from the identity lead to them", async () => {
     const store = sides();
     const [both, receiptAlone] = [collectionOf(letter, receipt), collectionOf(receipt)];
     await store.receiveCollection(await bundleOfCollection(both), { from: alice });
@@ -380,7 +380,7 @@ describe("the Collections and the blobs received from an identity", () => {
     expect(await readLinksOver(reads, collectionsReceivedFrom(alice.link))).toEqual(
       [both.link, receiptAlone.link].sort(),
     );
-    expect(await readLinksOver(reads, blobsReceivedFrom(alice.link))).toEqual([letter.link, receipt.link].sort());
+    expect(await readLinksOver(reads, rootsReceivedFrom(alice.link))).toEqual([letter.link, receipt.link].sort());
   });
 
   it("hold blobs that are not objects, and give the objects among them to a query in turn as its roots", async () => {
@@ -389,11 +389,11 @@ describe("the Collections and the blobs received from an identity", () => {
     const collection = collectionOf(letter, scan);
     await store.receiveCollection(await bundleOfCollection(collection), { from: alice });
     const reads = await readsOfHead(store);
-    expect(await readLinksOver(reads, blobsReceivedFrom(alice.link))).toEqual([letter.link, scan.link].sort());
-    const readsOfObjects = store.queryable.readsOf(reads.bind(blobsReceivedFrom(alice.link).objects()));
+    expect(await readLinksOver(reads, rootsReceivedFrom(alice.link))).toEqual([letter.link, scan.link].sort());
+    const readsOfObjects = store.queryable.readsOf(reads.bind(rootsReceivedFrom(alice.link).objects()));
     expect(await readLinksOver(readsOfObjects, roots.rowsOf(anything))).toEqual([letter.link]);
     expect(await readLinksOver(readsOfObjects, heldBlobs)).toContain(image.link);
-    expect(await readLinksOver(reads, blobsReceivedFrom(alice.link).rowsOf(anything))).toEqual([letter.link]);
+    expect(await readLinksOver(reads, rootsReceivedFrom(alice.link).rowsOf(anything))).toEqual([letter.link]);
   });
 
   it("are none of a view that leaves the Inbounds from the identity out, which reads the closure of each root it keeps", async () => {
@@ -410,12 +410,12 @@ describe("the Collections and the blobs received from an identity", () => {
     const readClosureLinks = async (root: DataObject) => [...(await Closure.readFrom(root)).blobs.keys()];
 
     expect(await readLinksOver(readsOfKept, collectionsReceivedFrom(alice.link))).toEqual([]);
-    expect(await readLinksOver(readsOfKept, blobsReceivedFrom(alice.link))).toEqual([]);
-    expect(await readLinksOver(readsOfKept, blobsReceivedFrom(bob.link))).toEqual([receipt.link]);
+    expect(await readLinksOver(readsOfKept, rootsReceivedFrom(alice.link))).toEqual([]);
+    expect(await readLinksOver(readsOfKept, rootsReceivedFrom(bob.link))).toEqual([receipt.link]);
     expect(await readLinksOver(readsOfKept, recordedWrittenObjects.blobsLinkedAt("object"))).toEqual([letter.link]);
     expect(await readLinksOver(readsOfKept, heldBlobs)).toEqual(
       [...new Set([...(await readClosureLinks(writtenLetter)), ...(await readClosureLinks(inboundFromBob))])].sort(),
     );
-    expect(await readLinksOver(reads, blobsReceivedFrom(alice.link))).toEqual([letter.link, receipt.link].sort());
+    expect(await readLinksOver(reads, rootsReceivedFrom(alice.link))).toEqual([letter.link, receipt.link].sort());
   });
 });

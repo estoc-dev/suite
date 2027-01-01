@@ -2,6 +2,8 @@ import { ed25519, eip191, identitySchema, type signatureSchema } from "@estoc/id
 import { type DataObject, encodeObject, type Link } from "@estoc/object";
 import { heldBlobs, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { bytes, schema, string } from "@estoc/schema";
+import { BlobsBackend } from "@estoc/store";
+import { nodeMemoryDatabase } from "@estoc/store/node";
 import { describe, expect, it } from "vitest";
 import { readRows } from "../../query/test/read-rows.ts";
 import { receiveObject, recordAt } from "../../task/test/hosts.ts";
@@ -135,6 +137,35 @@ describe("a store that holds Signatures with no answer", () => {
       ]),
     );
     expect(unanswered).toEqual([]);
+  });
+
+  it("fails the host that answers where it fails to read a key, and records the answer once it reads the key", async () => {
+    const readError = new Error("the disk is gone");
+    let isFailing = false;
+    const keyLink = signature.identity.key.link;
+    const backend = new (class extends BlobsBackend {
+      override async get(link: Link<unknown>) {
+        if (isFailing && link === keyLink) throw readError;
+        return super.get(link);
+      }
+    })(nodeMemoryDatabase());
+    const queryable = await queryableHoldingUnanswered([signature.object], backend);
+    const headName = await readHeadName(queryable);
+    // why: the first reading fills the tables from what the Signatures lead to, and it is the reading for the answer that
+    // is to fail.
+    expect((await readSignatures(queryable)).unanswered).toEqual([signature.object.link]);
+
+    isFailing = true;
+    await expect(hostOver(queryable).answerHeldRequests()).rejects.toBe(readError);
+    expect(await readHeadName(queryable)).toBe(headName);
+
+    isFailing = false;
+    await hostOver(queryable).answerHeldRequests();
+    expect(await readSignatures(queryable)).toEqual({
+      verified: [signature.object.link],
+      answers: [[signature.object.link, true]],
+      unanswered: [],
+    });
   });
 
   it("is left as it is where each Signature it holds has an answer or has a key that is not read", async () => {

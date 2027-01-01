@@ -34,7 +34,8 @@ export class ActionHost {
    * - must: tell what the store makes of what an action gave from a reading taken afterwards and not from its
    *   result. Other actions may commit after the action was given its reading, and its roots may bring in
    *   objects of its request along with them.
-   * - why: the answers are committed with the roots, so no head holds a request that came with them without its answer.
+   * - why: the answers are committed with the roots, so the first head that holds a request that came with them holds what a
+   *   service answered to it.
    * - why: the request takes no part in inferring `T`, so it is checked against the request that `action` takes.
    */
   async perform<T extends TaggedObject, R extends SchemaObject>(

@@ -13,8 +13,10 @@ export const verifiedSignatureSchema = schema("Verified Signature", {
 export type VerifiedSignatureData = DataOf<typeof verifiedSignatureSchema>;
 
 /**
- * must: give `peopleServices` to the host of the store, as a Signature whose verification the store did not record has
- * no row.
+ * - must: give `peopleServices` to the host of the store, as a Signature whose verification the store did not record
+ *   has no row.
+ * - must: take a row for what its identity signed only where this is read of a snapshot of that store. The
+ *   verifications are read of the `roots`, which in another input may be what a stranger sent, whatever `blobs` are.
  */
 export function verifiedSignaturesOver(blobs: Query): RowQuery<typeof verifiedSignatureSchema> {
   return recordedSignatureVerifications
@@ -27,6 +29,7 @@ export function verifiedSignaturesOver(blobs: Query): RowQuery<typeof verifiedSi
     ]);
 }
 
+/** must: read this of what `verifiedSignaturesOver` is to be read of, and give the host the same services. */
 export function verifiedSignaturesOf(schema: SchemaObject, blobs: Query): RowQuery<typeof verifiedSignatureSchema> {
   const candidates = blobs.rowsOf(signatureSchema);
   const signedObjects = candidates.blobsLinkedAt("object").rowsOf(schema);

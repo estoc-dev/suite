@@ -20,7 +20,6 @@ const unmeasuredWords = wordLinks
   .collectionLinkedAt("left", wordLinks.memberType)
   .collectionLinkedAt("link", rowType(wordSchema));
 
-/** why: it notes each word it is asked of, so that a test tells one answered again from one not asked again. */
 function measuringService() {
   const askedTexts: string[] = [];
   const service = serviceOver(unmeasuredWords, async (word) => {

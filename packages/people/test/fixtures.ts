@@ -14,8 +14,11 @@ export const signer = (scheme: CurveScheme, fill = 1) =>
 
 export const hostOver = (queryable: Queryable) => new ActionHost(queryable, () => 0, peopleServices);
 
-export async function queryableHoldingUnanswered(roots: readonly TaggedObject[]): Promise<Queryable> {
-  const queryable = new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
+export async function queryableHoldingUnanswered(
+  roots: readonly TaggedObject[],
+  backend = new BlobsBackend(nodeMemoryDatabase()),
+): Promise<Queryable> {
+  const queryable = new TableQueryable(new Store(backend), nodeMemoryDatabase());
   await queryable.store.commit({ roots, at: 0 });
   return queryable;
 }

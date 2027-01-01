@@ -1,14 +1,18 @@
-import type { DataObject, SchemaObject, TaggedObject } from "@estoc/object";
+import { Closure, DataObject, type SchemaObject, type TaggedObject } from "@estoc/object";
 import type { InputReads, RowQuery } from "@estoc/query";
 
 export interface Service {
+  /**
+   * must: give as an answer a statement that the program composed itself, and put an object that came from elsewhere
+   * inside one, as each answer is committed as a root.
+   */
   readonly answersOver: (reads: InputReads) => Promise<readonly TaggedObject[]>;
 }
 
 /**
- * - must: `answer` tells of what its request leads to alone, gives the same object of it each time and waits for
- *   nothing outside, as a commit waits for the answers to the requests that come with it, and a request that comes
- *   again is answered again.
+ * - must: `answer` gives what a `Service` may give, the same object of a request each time, and waits for nothing
+ *   outside, as a commit waits for the answers to the requests that come with it, and a request that comes again is
+ *   answered again.
  * - must: `unansweredRequests` leaves out a request whose answer is among the `roots`, and tells a request by what the
  *   request holds, as it is read of what comes with a commit apart from what the store holds.
  */
@@ -18,7 +22,11 @@ export const serviceOver = <Q extends SchemaObject>(
 ): Service => ({
   async answersOver(reads) {
     const answers: TaggedObject[] = [];
-    for (const request of await reads.bind(unansweredRequests).readRoots()) {
+    for (const unansweredRequest of await reads.bind(unansweredRequests).readRoots()) {
+      // why: read whole before it is answered, so what is caught below is thrown of what the request holds, and a store
+      // that fails to be read fails the caller.
+      const { root } = await Closure.readFrom(unansweredRequest);
+      const request = new DataObject(root, unansweredRequest.schema);
       try {
         answers.push(await answer(request));
       } catch {

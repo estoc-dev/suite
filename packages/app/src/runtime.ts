@@ -209,6 +209,8 @@ export class Runtime {
    * - must: `queryable` was made with a table of the functions of `app`.
    * - must: each root of the store of `queryable`, those from before included, is one that `app` is to take for a
    *   statement recorded here, since its lists and actions do so and nothing checks whose it is.
+   * - must: once this is called, have whatever else writes to that store write at a host of the services of `app`, as
+   *   a request committed apart from one has no answer until the store is next opened.
    */
   static async open(queryable: Queryable, app: App): Promise<Runtime> {
     const host = new ActionHost(queryable, Date.now, app.services);

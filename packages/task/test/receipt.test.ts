@@ -6,6 +6,7 @@ import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table-queryable";
 import { describe, expect, it } from "vitest";
+import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-anywhere.ts";
 import { readLinks } from "../../query/test/links-read.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { objectsReceivedFrom, receiptSchema, receiptsReceivedFrom, writtenObjectsOf } from "../src/index.ts";
@@ -62,7 +63,7 @@ describe("the Receipts received from an identity", () => {
 
   it("are not a Receipt whose `collection` links to what is not a Collection", async () => {
     const queryable = emptyQueryable();
-    const receiptOfNote = encodeObject(schema("Receipt", { collection: link() }), {
+    const receiptOfNote = encodeObjectLinkingAnywhere(receiptSchema, {
       collection: encodeObject(noteSchema, { text: "bread" }),
     });
     await receiveBundle(hostAt(queryable), await bundleOf(receipt), { from: bob });

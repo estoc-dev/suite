@@ -19,6 +19,7 @@ import { link, optional, schema, string, unixMilliseconds } from "@estoc/schema"
 import { BlobsBackend, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table-queryable";
 import { describe, expect, it } from "vitest";
+import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-anywhere.ts";
 import { readRootLinks } from "../../query/test/links-read.ts";
 import { readRows } from "../../query/test/read-rows.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
@@ -44,7 +45,6 @@ const bundleOf = (root: DataObject, blobs: Iterable<Blob> = [anything, schemaRoo
   decodeBundle(encodeBundle(root.link, [root, ...blobs]));
 const readBundleOf = async (root: DataObject) => bundleOf(root, await readReachedBlobs(root));
 const collectionOf = (...roots: readonly Blob[]) => encodeCollection(new Collection(roots));
-const mailbox = encodeObject(schema("Channel", { name: string() }), { name: "a mailbox" });
 const alice = encodeObject(identitySchema, { key: utf8("the key of Alice") });
 const bob = encodeObject(identitySchema, { key: utf8("the key of Bob") });
 
@@ -68,17 +68,14 @@ describe("inboundSchema", () => {
   it.each<[string, ValueMap]>([
     ["with an object alone", { object: blob }],
     ["with from", { from: blob, object: blob }],
-    ["with via", { object: blob, via: blob }],
-    ["with from and via", { from: blob, object: blob, via: blob }],
   ])("takes an object %s", (_, data) => {
     expect(() => inboundSchema.validate(data)).not.toThrow();
   });
 
   it.each<[string, ValueMap]>([
-    ["without an object", { via: blob }],
+    ["without an object", { from: blob }],
     ["whose object is not a link", { object: "a blob" }],
     ["whose from is not a link", { from: "Alice", object: blob }],
-    ["whose via is not a link", { object: blob, via: "a mailbox" }],
     ["with a field it does not name", { object: blob, at: 0 }],
   ])("refuses an object %s", (_, data) => {
     expect(() => inboundSchema.validate(data)).toThrow();
@@ -120,19 +117,6 @@ describe("the Inbound of a bundle", () => {
     expect(await queryable.store.get(stray.link)).toBeUndefined();
   });
 
-  it("keeps the channel a bundle came in by with the record, and gives it as via", async () => {
-    const { queryable, receive } = sides();
-    const note = object({ text: "hello" });
-    const inbound = await receive(bundleOf(note), { via: mailbox });
-    expect(inbound.data).toEqual({
-      object: new LinkValue(note.link),
-      via: new LinkValue(mailbox.link),
-    });
-    expect(await readRootLinks(queryable)).toEqual([inbound.link]);
-    expect(await queryable.store.get(mailbox.link)).toMatchObject({ bytes: mailbox.bytes });
-    expect(await queryable.store.get(mailbox.schema.link)).toMatchObject({ bytes: mailbox.schema.bytes });
-  });
-
   it("keeps the one a bundle was taken from with the record, and gives it as from", async () => {
     const { queryable, receive } = sides();
     const note = object({ text: "hello" });
@@ -142,23 +126,23 @@ describe("the Inbound of a bundle", () => {
     expect(await queryable.store.get(alice.link)).toMatchObject({ bytes: alice.bytes });
   });
 
-  it("records a bundle once for each one it was taken from and each channel it came in by, each of the same root", async () => {
+  it("records a bundle once for each one it was taken from, and once where that is not known, each of the same root", async () => {
     const { queryable, receive } = sides();
     const bundle = bundleOf(object({ text: "hello" }));
     const inbounds = [
       await receive(bundle),
       await receive(bundle, { from: alice }),
-      await receive(bundle, { via: mailbox }),
+      await receive(bundle, { from: bob }),
     ];
     expect(await readRootLinks(queryable)).toEqual(inbounds.map(({ link }) => link).sort());
     expect(new Set(inbounds.map(({ data }) => data.object.link))).toEqual(new Set([bundle.root.link]));
   });
 
-  it("records a bundle once when it comes in again from the same one by the same channel, whenever that is", async () => {
+  it("records a bundle once when it comes in again from the same one, whenever that is", async () => {
     const { queryable, receive } = sides();
     const bundle = bundleOf(object({ text: "hello" }));
-    const first = await receive(bundle, { from: alice, via: mailbox }, 1000);
-    const second = await receive(bundle, { from: alice, via: mailbox }, 1001);
+    const first = await receive(bundle, { from: alice }, 1000);
+    const second = await receive(bundle, { from: alice }, 1001);
     expect(second.link).toBe(first.link);
     expect(await readRootLinks(queryable)).toEqual([first.link]);
   });
@@ -221,7 +205,7 @@ describe("the Inbounds committed", () => {
     const { queryable, receive } = sides();
     const bundle = bundleOf(object({ text: "hello" }));
     const first = await receive(bundle, {}, 1000);
-    const second = await receive(bundle, { via: mailbox }, 1001);
+    const second = await receive(bundle, { from: alice }, 1001);
     const rows = await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
       inboundsWithObject
         .rowsWhere("object", bundle.root.link)
@@ -238,7 +222,7 @@ describe("the Inbounds committed", () => {
     ]);
   });
 
-  it("are the only Inbound an index reads: one that someone sends is a blob of the store", async () => {
+  it("leave out one that another wrote, which came in as the object of one of them", async () => {
     const store = sides();
     const { queryable, receive } = store;
     const sentInbound = encodeObject(inboundSchema, { from: alice, object: object({ text: "hello" }) });
@@ -271,16 +255,6 @@ describe("the objects received from an identity", () => {
     expect(await readLinksOver(reads, objectsReceivedFrom(bob.link))).toEqual([]);
   });
 
-  it("hold an object once, however many Inbounds from the identity lead to it", async () => {
-    const store = sides();
-    const collection = collectionOf(letter, receipt);
-    await store.receive(await readBundleOf(collection), { from: alice });
-    await store.receive(await readBundleOf(collection), { from: alice, via: mailbox });
-    const reads = await readsOfHead(store);
-    expect(await readRows(reads, recordedInbounds.rowsWhere("from", alice.link))).toHaveLength(2);
-    expect(await readLinksOver(reads, objectsReceivedFrom(alice.link))).toEqual([collection.link]);
-  });
-
   it("are read by a query in turn as its roots, whose closure holds the roots of a Collection among them", async () => {
     const store = sides();
     await store.receive(await readBundleOf(collectionOf(letter)), { from: alice });
@@ -294,9 +268,8 @@ describe("the objects received from an identity", () => {
 
   it("leave out a blob that is not an object, which an Inbound that another wrote may link to", async () => {
     const store = sides();
-    const inboundOfAnyBlob = schema("Inbound", { from: optional(link()), object: link(), via: optional(link()) });
     const inboundsFromBob = [letter, utf8("a scan")].map((blob) =>
-      encodeObject(inboundOfAnyBlob, { from: alice, object: blob }),
+      encodeObjectLinkingAnywhere(inboundSchema, { from: alice, object: blob }),
     );
     for (const inbound of inboundsFromBob) await store.receive(await readBundleOf(inbound), { from: bob });
     const reads = await readsOfHead(store);

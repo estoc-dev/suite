@@ -4,11 +4,7 @@ import { type DataObject, encodeObject, type TaggedObject } from "@estoc/object"
 import { bytes, link, optional, schema } from "@estoc/schema";
 import { actionOver, type InboundObject, inboundSchema } from "@estoc/task";
 
-/**
- * - must: perform this on a file that was handed over out of band, as the Inbound it records names
- *   nothing that the file came by.
- * - must: give as `from` the one that the user says handed the file over, as nothing in the file is read for it.
- */
+/** must: give as `from` the one that the user says handed the file over, as nothing in the file is read for it. */
 export const receiveBundleFile = actionOver(
   schema("Receive Bundle File", {
     file: bytes(),

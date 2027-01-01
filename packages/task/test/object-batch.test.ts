@@ -3,10 +3,11 @@ import { Collection, encodeCollection } from "@estoc/collection";
 import { identitySchema } from "@estoc/identity";
 import { type Blob, decodeBlob, encodeObject, readReachedBlobs, type TaggedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
-import { link, schema, string } from "@estoc/schema";
+import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table-queryable";
 import { describe, expect, it } from "vitest";
+import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-anywhere.ts";
 import { readLinks } from "../../query/test/links-read.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
@@ -28,7 +29,7 @@ const [milk, eggs] = [encodeNote("milk"), encodeNote("eggs")];
 const collectionOf = (...roots: readonly Blob[]) => encodeCollection(new Collection(roots));
 const objectBatchOf = (...roots: readonly Blob[]) =>
   encodeObject(objectBatchSchema, { collection: collectionOf(...roots) });
-const objectBatchOfNote = encodeObject(schema("Object Batch", { collection: link() }), { collection: eggs });
+const objectBatchOfNote = encodeObjectLinkingAnywhere(objectBatchSchema, { collection: eggs });
 const emptyQueryable = () => new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), memoryDatabase());
 const receive = async (queryable: Queryable, root: TaggedObject, source: InboundSource = { from: alice }) =>
   receiveBundle(hostAt(queryable), decodeBundle(encodeBundle(root.link, await readReachedBlobs(root))), source);

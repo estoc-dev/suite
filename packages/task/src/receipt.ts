@@ -2,7 +2,7 @@ import { type CollectionObject, collectionSchema } from "@estoc/collection";
 import type { DataObject, Link } from "@estoc/object";
 import { heldBlobs, type RowQuery } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
-import { rootsReceivedFrom } from "./inbound.ts";
+import { objectsReceivedFrom } from "./inbound.ts";
 
 /**
  * - must: take a Receipt for the word of an identity only where an Inbound that the receiver itself recorded says
@@ -13,12 +13,9 @@ export const receiptSchema = schema("Receipt", { collection: link<CollectionObje
 
 export type ReceiptObject = DataObject<typeof receiptSchema>;
 
-/**
- * why: a Receipt that another store made may link to anything under `collection`, so the receipts are those that
- * are joined to a Collection there, which leaves out a Receipt that links to something else.
- */
+/** why: the Receipt schema checks that `collection` is a link but leaves its target unrestricted. */
 export function receiptsReceivedFrom(identity: Link<unknown>): RowQuery<typeof receiptSchema> {
-  const receipts = rootsReceivedFrom(identity).rowsOf(receiptSchema);
+  const receipts = objectsReceivedFrom(identity).rowsOf(receiptSchema);
   return receipts
     .rowsJoinedAt("collection", heldBlobs.rowsOf(collectionSchema))
     .collectionLinkedAt("left", receipts.memberType);

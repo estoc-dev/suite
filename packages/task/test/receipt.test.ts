@@ -8,8 +8,8 @@ import { TableQueryable } from "@estoc/table-queryable";
 import { describe, expect, it } from "vitest";
 import { readLinks } from "../../query/test/links-read.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { receiptSchema, receiptsReceivedFrom, rootsReceivedFrom, writtenObjectsOf } from "../src/index.ts";
-import { hostAt, receiveBundle, receiveCollectionBundle } from "./hosts.ts";
+import { objectsReceivedFrom, receiptSchema, receiptsReceivedFrom, writtenObjectsOf } from "../src/index.ts";
+import { hostAt, receiveBundle } from "./hosts.ts";
 
 const utf8 = (text: string) => decodeBlob(new TextEncoder().encode(text));
 const alice = encodeObject(identitySchema, { key: utf8("the key of Alice") });
@@ -25,11 +25,10 @@ const emptyQueryable = () => new TableQueryable(new Store(new BlobsBackend(memor
 describe("the Receipts received from an identity", () => {
   const [receipt, otherReceipt] = [encodeReceiptOfNote("milk"), encodeReceiptOfNote("eggs")];
 
-  it("are a Receipt that the identity handed over alone, and one among the roots of a Collection that it handed over", async () => {
+  it("are each Receipt that the identity handed over, which tell the Collections that they are of", async () => {
     const queryable = emptyQueryable();
     await receiveBundle(hostAt(queryable), await bundleOf(receipt), { from: bob });
-    const collection = collectionOf(otherReceipt, encodeObject(noteSchema, { text: "bread" }));
-    await receiveCollectionBundle(hostAt(queryable), await bundleOf(collection), { from: bob });
+    await receiveBundle(hostAt(queryable), await bundleOf(otherReceipt), { from: bob });
 
     expect(await readLinks(queryable, receiptsReceivedFrom(bob.link))).toEqual(
       [receipt.link, otherReceipt.link].sort(),
@@ -49,12 +48,15 @@ describe("the Receipts received from an identity", () => {
     expect(await readLinks(queryable, receiptsReceivedFrom(alice.link))).toEqual([receipt.link]);
   });
 
-  it("are not a Receipt that an object handed over links to", async () => {
+  it.each([
+    ["an object handed over links to", encodeObject(coverSchema, { enclosed: receipt })],
+    ["is a root of a Collection handed over", collectionOf(receipt, encodeObject(noteSchema, { text: "bread" }))],
+  ])("are not a Receipt that %s", async (_, handedObject) => {
     const queryable = emptyQueryable();
-    const cover = encodeObject(coverSchema, { enclosed: receipt });
-    await receiveBundle(hostAt(queryable), await bundleOf(cover), { from: bob });
+    await receiveBundle(hostAt(queryable), await bundleOf(handedObject), { from: bob });
 
     expect(await queryable.store.get(receipt.link)).toMatchObject({ bytes: receipt.bytes });
+    expect(await readLinks(queryable, objectsReceivedFrom(bob.link))).toEqual([handedObject.link]);
     expect(await readLinks(queryable, receiptsReceivedFrom(bob.link))).toEqual([]);
   });
 
@@ -66,7 +68,9 @@ describe("the Receipts received from an identity", () => {
     await receiveBundle(hostAt(queryable), await bundleOf(receipt), { from: bob });
     await receiveBundle(hostAt(queryable), await bundleOf(receiptOfNote), { from: bob });
 
-    expect(await readLinks(queryable, rootsReceivedFrom(bob.link))).toEqual([receipt.link, receiptOfNote.link].sort());
+    expect(await readLinks(queryable, objectsReceivedFrom(bob.link))).toEqual(
+      [receipt.link, receiptOfNote.link].sort(),
+    );
     expect(await readLinks(queryable, receiptsReceivedFrom(bob.link))).toEqual([receipt.link]);
   });
 });

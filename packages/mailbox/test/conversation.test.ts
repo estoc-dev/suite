@@ -1,21 +1,11 @@
 import { decodeBundle, encodeBundle } from "@estoc/bundle";
-import { collectionSchema } from "@estoc/collection";
-import { Closure, DataObject, type DataOf, encodeObject, type Link, objectFitting } from "@estoc/object";
-import {
-  arrivals,
-  ascending,
-  FunctionTable,
-  NamedFunction,
-  type Queryable,
-  QueryableSnapshot,
-  type RowQuery,
-  roots,
-} from "@estoc/query";
+import { Closure, DataObject, type DataOf, encodeObject, type Link } from "@estoc/object";
+import { arrivals, ascending, heldBlobs, type Queryable, QueryableSnapshot, type RowQuery, roots } from "@estoc/query";
 import { link, schema, string, unixMilliseconds } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
-import { ActionHost, inboundSchema, type Reading } from "@estoc/task";
+import { ActionHost, type Reading, recordedInbounds } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { MailboxKey, mailboxSchema, outboundSchema } from "../src/index.ts";
 import { type Faults, MemoryNetwork, type Queue } from "./memory-network.ts";
@@ -28,23 +18,19 @@ type Mailbox = Link<DataObject<typeof mailboxSchema>>;
 const delivery = schema("Delivery", { mailbox: link<DataObject>(), at: unixMilliseconds(), bundle: link() });
 type Delivery = DataOf<typeof delivery> & { readonly direction: Direction };
 
-const membersOfInbound = new NamedFunction(
-  crypto.randomUUID(),
-  "members of inbound",
-  schema("Member Of Inbound", { inbound: link(), mailbox: link<DataObject>(), bundle: link() }),
-  async function* (object) {
-    const inbound = objectFitting(object, inboundSchema);
-    // why: what was handed over out of band came in at no mailbox, and gives no row.
-    if (inbound?.data.via === undefined) return;
-    const mailbox = await inbound.readLinkedBlob(inbound.data.via.link);
-    const collection = new DataObject(await inbound.readLinkedObject(inbound.data.collection.link), collectionSchema);
-    for (const root of collection.data.roots)
-      yield { inbound, mailbox, bundle: await collection.readLinkedBlob(root.link) };
-  },
-);
+const inboundAtMailbox = schema("Inbound At Mailbox", {
+  inbound: link(),
+  mailbox: link<DataObject>(),
+  bundle: link(),
+});
 const deliveries: Record<Direction, RowQuery<typeof delivery>> = {
-  inbound: roots
-    .rowsOfFunction(membersOfInbound)
+  inbound: recordedInbounds
+    .rowsJoinedWhere(heldBlobs.rowsOf(mailboxSchema).linkRows(), (sides) => [sides.same("via", "link")])
+    .rowsTaking(inboundAtMailbox, (taking) => [
+      taking.field("inbound", "left"),
+      taking.fieldAt("mailbox", "right", "link"),
+      taking.fieldAt("bundle", "left", "object"),
+    ])
     .rowsJoinedWhere(arrivals, (sides) => [sides.same("inbound", "object")])
     .rowsTaking(delivery, (taking) => [
       taking.fieldAt("mailbox", "left", "mailbox"),
@@ -60,12 +46,7 @@ const deliveries: Record<Direction, RowQuery<typeof delivery>> = {
     ]),
 };
 
-const newQueryable = () =>
-  new TableQueryable(
-    new Store(new BlobsBackend(nodeMemoryDatabase())),
-    nodeMemoryDatabase(),
-    new FunctionTable([membersOfInbound]),
-  );
+const newQueryable = () => new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
 
 async function conversation(reading: Reading, mine: Mailbox, theirs: Mailbox): Promise<Delivery[]> {
   const first = async (direction: Direction, mailbox: Mailbox) => {

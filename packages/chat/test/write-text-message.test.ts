@@ -5,7 +5,7 @@ import { writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { recordCardOf } from "../../correspondence/test/correspondents.ts";
 import { readHeadName, signatures } from "../../correspondence/test/fixtures.ts";
-import { linksOf, readCollectionRootLinks } from "../../task/test/hosts.ts";
+import { linksOf } from "../../task/test/hosts.ts";
 import { textSchema, writeTextMessage } from "../src/index.ts";
 import { chatters, sendRequestOf, textRequestOf } from "./chatters.ts";
 
@@ -57,7 +57,7 @@ describe("Write Text Message", () => {
     await alice.host.perform(sendMessage.boundTo(alice.environment), await sendRequestOf(result));
     const inbound = await bob.inbox.receive(bob.queue.takeOne());
     assert.exists(inbound);
-    expect(await readCollectionRootLinks(inbound)).toEqual([result.data.message.link]);
+    expect(inbound.data.object.link).toBe(result.data.message.link);
     const signature = await signatures.read(
       await (await bob.queryable.store.readHead()).readObject(result.data.message.link),
     );

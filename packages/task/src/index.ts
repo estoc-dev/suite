@@ -9,14 +9,13 @@ export {
 export { ActionHost } from "./action-host.ts";
 export {
   collectionsReceivedFrom,
-  encodeCollectionInbound,
   encodeInbound,
   type InboundData,
   type InboundObject,
   type InboundSource,
   inboundSchema,
+  objectsReceivedFrom,
   recordedInbounds,
-  rootsReceivedFrom,
 } from "./inbound.ts";
 export type { Clock, Reading } from "./reading.ts";
 export { type ReceiptObject, receiptSchema, receiptsReceivedFrom } from "./receipt.ts";

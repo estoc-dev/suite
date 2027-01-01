@@ -1,16 +1,16 @@
 import { type App, Client, listedAction, Runtime } from "@estoc/app";
 import { type Channel, portChannel } from "@estoc/channel";
-import { MailboxKey, mailboxSchema, Post, type Transport } from "@estoc/mailbox";
+import { MailboxKey, mailboxSchema, objectsOpenedAt, Post, sealedBundleSchema, type Transport } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { Closure, DataObject, encodeObject, type Link, objectFitting } from "@estoc/object";
+import { Closure, DataObject, encodeObject, type Link, readBlob } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
-import { ActionHost, inboundSchema } from "@estoc/task";
+import { ActionHost, recordedInbounds } from "@estoc/task";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { StoredPost } from "../../../mailbox/test/stored-post.ts";
-import { readRootLinks } from "../../../query/test/links-read.ts";
+import { readLinks, readRootLinks } from "../../../query/test/links-read.ts";
 import { fetchMailboxOffer, openInbox, receiveArrivals } from "../../src/index.ts";
 import type { Mailboxes } from "../../src/mailboxes.ts";
 import { memoryCarrier, memoryQueryable, startServer } from "../fixtures.ts";
@@ -118,15 +118,6 @@ async function waitingCountAt(
   return (await mailboxes.waitingCiphertexts((await urlOf(queryable, mailbox)).pathname.slice(1), 0)).length;
 }
 
-async function inboundCountOf(queryable: Queryable, root: Link<unknown>): Promise<number> {
-  let count = 0;
-  for (const statement of await readRootLinks(queryable)) {
-    const inbound = await objectFitting(await (await queryable.store.readHead()).readObject(statement), inboundSchema);
-    if (inbound?.data.object.link === root) count += 1;
-  }
-  return count;
-}
-
 describe("the trigger that receives the arrivals at the mailboxes that a carrier opened", () => {
   it("has what waits at a mailbox received as it starts, and leaves none of it at the carrier", async () => {
     const { origin, mailboxes } = await startCarrier();
@@ -197,17 +188,23 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
     expect(channelCount()).toBe(1);
   });
 
-  it("is done with what does not open with the key of the mailbox, which leaves no record", async () => {
+  it("leaves none at the carrier of what does not open with the key of the mailbox, which the store keeps as a Sealed Bundle, and receives what comes after", async () => {
     const { origin, mailboxes } = await startCarrier();
     const { queryable, openInbox, runTriggers } = await receiverAt(origin);
     const mailbox = await openInbox();
-    const rootLinksBefore = await readRootLinks(queryable);
-    const response = await fetch(await urlOf(queryable, mailbox), { method: "POST", body: new Uint8Array(64) });
+    const ciphertext = new Uint8Array(64);
+    const response = await fetch(await urlOf(queryable, mailbox), { method: "POST", body: ciphertext });
     expect(response.status).toBe(204);
+    await sendNote(queryable, mailbox);
 
     runTriggers();
     await expect.poll(() => waitingCountAt(mailboxes, queryable, mailbox)).toBe(0);
-    expect(await readRootLinks(queryable)).toEqual(rootLinksBefore);
+    const sealedBundle = encodeObject(sealedBundleSchema, {
+      mailbox: await readBlob(mailbox, (await queryable.store.readHead()).scope),
+      ciphertext,
+    });
+    expect(await readLinks(queryable, recordedInbounds.blobsLinkedAt("object"))).toContain(sealedBundle.link);
+    expect(await readLinks(queryable, objectsOpenedAt(mailbox))).toEqual([note.link]);
   });
 
   it("leaves at the carrier what the store fails to take, and has it received once the store takes it", async () => {
@@ -284,6 +281,7 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
     const { queryable, openInbox, runTriggers } = await receiverAt(origin, backend);
     const mailbox = await openInbox();
     await sendNote(queryable, mailbox);
+    const rootCountBefore = (await readRootLinks(queryable)).length;
 
     isHeld = true;
     runTriggers();
@@ -295,7 +293,8 @@ describe("the trigger that receives the arrivals at the mailboxes that a carrier
     await expect.poll(channelCount, pastReopening).toBe(2);
     await expect.poll(() => waitingCountAt(mailboxes, queryable, mailbox)).toBe(0);
     expect(heldPutCount).toBe(2);
-    expect(await inboundCountOf(queryable, note.link)).toBe(1);
+    expect(await readLinks(queryable, objectsOpenedAt(mailbox))).toEqual([note.link]);
+    expect(await readRootLinks(queryable)).toHaveLength(rootCountBefore + 2);
   });
 
   it("opens the channel of a mailbox again once it closed, and has what waits received", async () => {

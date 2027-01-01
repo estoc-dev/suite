@@ -37,7 +37,7 @@ describe("the given cards of a store", () => {
       message: message.link,
       card: bob.card.link,
       name: "Bob",
-      mailbox: bob.inbox.mailbox,
+      mailbox: bob.mailbox.link,
       at,
     };
     expect(await givenCardsIn(bob.queryable)).toEqual([{ ...row, outboundBundle: message.link }]);

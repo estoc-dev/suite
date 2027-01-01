@@ -3,7 +3,7 @@ import { identitySchema } from "@estoc/identity";
 import { DataObject } from "@estoc/object";
 import { writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
-import { recordCardOf } from "../../correspondence/test/correspondents.ts";
+import { receiveWhatWaits, recordCardOf } from "../../correspondence/test/correspondents.ts";
 import { readHeadName, signatures } from "../../correspondence/test/fixtures.ts";
 import { linksOf } from "../../task/test/hosts.ts";
 import { textSchema, writeTextMessage } from "../src/index.ts";
@@ -55,9 +55,7 @@ describe("Write Text Message", () => {
     const { alice, bob } = await aliceWithContactBob();
     const { result } = await alice.host.perform(writeTextMessage, textRequestOf(alice, bob, "hi Bob"));
     await alice.host.perform(sendMessage.boundTo(alice.environment), await sendRequestOf(result));
-    const inbound = await bob.inbox.receive(bob.queue.takeOne());
-    assert.exists(inbound);
-    expect(inbound.data.object.link).toBe(result.data.message.link);
+    await receiveWhatWaits(bob);
     const signature = await signatures.read(
       await (await bob.queryable.store.readHead()).readObject(result.data.message.link),
     );

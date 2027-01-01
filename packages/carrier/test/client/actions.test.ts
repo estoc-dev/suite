@@ -1,5 +1,5 @@
 import { encodeBundle } from "@estoc/bundle";
-import { mailboxKeySchema, mailboxSchema, readInbox } from "@estoc/mailbox";
+import { mailboxKeySchema, mailboxSchema, readMailboxKey } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { AbsentBlob, type BlobAt, DataObject, encodeObject, type Link } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
@@ -133,8 +133,8 @@ describe("Open Inbox", () => {
       httpTransport.schema,
     ).data;
     expect(new URL(url).origin).toBe(origin);
-    const inbox = await readInbox(mailboxKey.link, await hostOf(queryable).reading());
-    expect(inbox.mailbox.link).toBe(mailbox.link);
+    const held = await readMailboxKey(mailboxKey.link, await hostOf(queryable).reading());
+    expect(held.mailbox.link).toBe(mailbox.link);
   });
 
   it("opens the mailbox at the carrier whose offer it is given, of two on the same terms whose offers the store holds", async () => {

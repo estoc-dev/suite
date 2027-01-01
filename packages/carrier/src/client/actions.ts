@@ -29,7 +29,8 @@ export const openInbox = actionOver(
     const mailboxOffer = new MailboxOffer(new DataObject(offer, mailboxOfferSchema));
     const key = await MailboxKey.generate();
     const transport = await mailboxOffer.open(key.publicKey);
-    const { inbox, roots } = new Post({ transports: [httpTransport] }).openInbox(key, transport, clock());
-    return { result: { mailbox: inbox.mailbox, mailboxKey: inbox.key }, roots };
+    const post = new Post({ transports: [httpTransport] });
+    const { mailbox, mailboxKey, roots } = post.openInbox(key, transport, clock());
+    return { result: { mailbox, mailboxKey }, roots };
   },
 ).taking("offer", mailboxOfferSchema);

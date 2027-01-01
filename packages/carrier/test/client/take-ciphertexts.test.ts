@@ -1,12 +1,13 @@
 import { getEventListeners, once } from "node:events";
 import { connect, createServer } from "node:net";
-import { MailboxKey, mailboxSchema, Post } from "@estoc/mailbox";
+import { MailboxKey, objectsOpenedAt, Post } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { Closure, DataObject, encodeObject } from "@estoc/object";
+import { encodeObject } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
-import { ActionHost, type InboundObject } from "@estoc/task";
+import { ActionHost } from "@estoc/task";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
-import { StoredPost } from "../../../mailbox/test/stored-post.ts";
+import { receiveAt, StoredPost } from "../../../mailbox/test/stored-post.ts";
+import { readLinks } from "../../../query/test/links-read.ts";
 import { takeCiphertexts } from "../../src/client/take-ciphertexts.ts";
 import type { Mailboxes } from "../../src/mailboxes.ts";
 import { memoryCarrier, memoryQueryable, startCarrier, startServer, terms } from "../fixtures.ts";
@@ -123,7 +124,7 @@ async function startCarrierBehindRelay(options: Parameters<typeof memoryCarrier>
 }
 
 describe("a mailbox that a carrier opened", () => {
-  it("has what a sender's post sends there handed over to whoever holds its key, which its inbox receives", async () => {
+  it("has what a sender's post sends there handed over to whoever holds its key, which opens as it is received", async () => {
     const run = await startCarrier();
     const queryable = memoryQueryable();
     const offer = await fetchOfferAt(run.origin);
@@ -131,23 +132,12 @@ describe("a mailbox that a carrier opened", () => {
     const key = await MailboxKey.generate();
     const transport = await offer.open(key.publicKey);
     const { url } = transport.data;
-    const inbox = await new StoredPost(new ActionHost(queryable, Date.now), options).openInbox(key, transport);
+    const host = new ActionHost(queryable, Date.now);
+    const { mailbox } = await new StoredPost(host, options).openInbox(key, transport);
     const note = encodeObject(schema("Note", { text: string() }), { text: "hello, Alice" });
-    const snapshot = await queryable.store.readHead();
-    const { root: mailbox } = await Closure.readFrom(await snapshot.readObject(inbox.mailbox));
-    const outbox = await new Post(options).outbox(new DataObject(mailbox, mailboxSchema));
-    await outbox.send(note, Date.now);
-    const receivedInbounds: (InboundObject | undefined)[] = [];
-    takeCiphertextsAt(url, {
-      key,
-      take: async (ciphertext) => void receivedInbounds.push(await inbox.receive(ciphertext)),
-    });
-    await expect.poll(() => receivedInbounds).toHaveLength(1);
-    const [inbound] = receivedInbounds;
-    assert.exists(inbound);
-    expect(inbound.data.via?.link).toBe(inbox.mailbox);
-    expect(inbound.data.object.link).toBe(note.link);
-    expect(await queryable.store.get(note.link)).toMatchObject({ bytes: note.bytes });
+    await (await new Post(options).outbox(mailbox)).send(note, Date.now);
+    takeCiphertextsAt(url, { key, take: async (ciphertext) => void (await receiveAt(host, mailbox, ciphertext)) });
+    await expect.poll(() => readLinks(queryable, objectsOpenedAt(mailbox.link))).toEqual([note.link]);
     await expect.poll(() => waitingAt(run.mailboxes, url)).toEqual([]);
   });
 

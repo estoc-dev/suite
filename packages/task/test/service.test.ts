@@ -86,7 +86,7 @@ describe("a host of a service", () => {
     );
   });
 
-  it("commits the roots of an action, and the answers to the other requests, where the service throws on one", async () => {
+  it("commits the roots of an action, and the answers to the other requests, where answering one throws", async () => {
     const queryable = newQueryable();
     const host = new ActionHost(queryable, () => 0, [measuringService().service]);
     await host.perform(write, requestToWrite("", "king"));

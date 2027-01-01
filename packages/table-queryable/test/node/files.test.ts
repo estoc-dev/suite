@@ -179,9 +179,9 @@ describe("a file of tables that queryables of two stores fill", () => {
     await write(other.store, 3, 2, 1);
 
     const blobsRead = vi.spyOn(other.store, "get");
-    const reads = other.queryable.readsOf(await other.store.readHead());
-    // why: counted, as reading the rows asks the store for what they link to.
-    for (const rows of rowsKeptInEachWay) expect(await reads.bind(rows).readRootCount()).toBe(3);
+    expect(await readNumbers(other.queryable, await other.store.readHead())).toEqual(
+      rowsKeptInEachWay.map(() => [1, 2, 3]),
+    );
     expect(blobsRead).not.toHaveBeenCalled();
   });
 });

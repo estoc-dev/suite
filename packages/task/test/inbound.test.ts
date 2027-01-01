@@ -19,6 +19,7 @@ import { link, optional, schema, string, unixMilliseconds } from "@estoc/schema"
 import { BlobsBackend, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table-queryable";
 import { describe, expect, it } from "vitest";
+import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-anywhere.ts";
 import { readRootLinks } from "../../query/test/links-read.ts";
 import { readRows } from "../../query/test/read-rows.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
@@ -221,7 +222,7 @@ describe("the Inbounds committed", () => {
     ]);
   });
 
-  it("are the only Inbound an index reads: one that someone sends is a blob of the store", async () => {
+  it("leave out one that another wrote, which came in as the object of one of them", async () => {
     const store = sides();
     const { queryable, receive } = store;
     const sentInbound = encodeObject(inboundSchema, { from: alice, object: object({ text: "hello" }) });
@@ -267,9 +268,8 @@ describe("the objects received from an identity", () => {
 
   it("leave out a blob that is not an object, which an Inbound that another wrote may link to", async () => {
     const store = sides();
-    const inboundOfAnyBlob = schema("Inbound", { from: optional(link()), object: link() });
     const inboundsFromBob = [letter, utf8("a scan")].map((blob) =>
-      encodeObject(inboundOfAnyBlob, { from: alice, object: blob }),
+      encodeObjectLinkingAnywhere(inboundSchema, { from: alice, object: blob }),
     );
     for (const inbound of inboundsFromBob) await store.receive(await readBundleOf(inbound), { from: bob });
     const reads = await readsOfHead(store);

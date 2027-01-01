@@ -10,7 +10,8 @@ import { link, optional, schema } from "@estoc/schema";
  * - must: record what came in with its Inbound as the root; it is a rule for programs, which the store does not
  *   enforce.
  * - why: it holds no time, as when a blob came in is told by the store that took it.
- * - why: it does not say which way the object came in, as its receiver does the same with it whichever way that was.
+ * - why: it does not say which way the object came in, as the object is the same to its receiver whichever way that
+ *   was, and `from` says who handed it over.
  */
 export const inboundSchema = schema("Inbound", {
   from: optional(link<DataObject<typeof identitySchema>>()),

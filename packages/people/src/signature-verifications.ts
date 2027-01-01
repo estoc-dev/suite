@@ -2,7 +2,7 @@ import { identityKit, signatureSchema } from "@estoc/identity";
 import { type DataObject, encodeObject } from "@estoc/object";
 import { heldBlobs, type RowQuery, roots, rowType } from "@estoc/query";
 import { boolean, link, schema } from "@estoc/schema";
-import { type Service, serviceOver } from "@estoc/task";
+import { commitServiceOver, type Service } from "@estoc/task";
 
 /**
  * why: it does not say which code verified. Where that code comes to answer otherwise of some Signature, a schema of
@@ -32,4 +32,4 @@ async function verifySignature(signature: DataObject<typeof signatureSchema>) {
   return encodeObject(signatureVerificationSchema, { signature, isVerified: identity.hasSigned(object.link, bytes) });
 }
 
-export const signatureVerificationService: Service = serviceOver(unansweredSignatures, verifySignature);
+export const signatureVerificationService: Service = commitServiceOver(unansweredSignatures, verifySignature);

@@ -1,5 +1,6 @@
 import { encodeMarkdownBody, postSchema } from "@estoc/blog";
 import { ed25519, identityKit } from "@estoc/identity";
+import { signedObjectSchema, signObjectSchema } from "@estoc/keyring";
 import { type DataObject, decodeBlob, encodeObject } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
@@ -56,9 +57,10 @@ async function writeSample(store: Store): Promise<void> {
   // why: recorded as the Create Identity action records an identity, from a secret fixed here since the
   // action draws another each run.
   const secretKey = secretKeys.encode(ed25519, new Uint8Array(32).fill(1));
-  const signatureDay = firstDay + 122 * DAY;
+  const identityDay = firstDay + 122 * DAY;
   const identity = identities.encode(secretKey.key);
-  await store.commit([secretKey.object, ...writtenObjectsOf([identity.object], signatureDay)]);
+  await store.commit([secretKey.object, ...writtenObjectsOf([identity.object], identityDay)]);
+  const request = encodeObject(signObjectSchema, { identity: identity.object, object: longPost });
   const signature = await signatures.sign(longPost, secretKey.signer);
-  await store.commit(writtenObjectsOf([signature.object], signatureDay));
+  await store.commit([request, encodeObject(signedObjectSchema, { request, signature: signature.object })]);
 }

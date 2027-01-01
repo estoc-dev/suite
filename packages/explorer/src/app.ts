@@ -32,4 +32,5 @@ export const explorerApp: App = {
   ],
   triggers: [receiveArrivals],
   services: [],
+  pageRootSchemas: [],
 };

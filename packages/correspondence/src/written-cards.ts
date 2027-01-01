@@ -1,8 +1,8 @@
 import type { identitySchema, signatureSchema } from "@estoc/identity";
+import { recordedSignedObjects } from "@estoc/keyring";
 import type { mailboxSchema } from "@estoc/mailbox";
 import type { DataObject, DataOf } from "@estoc/object";
 import { link, schema, string, unixMilliseconds } from "@estoc/schema";
-import { recordedWrittenObjects } from "@estoc/task";
 import { signedCardsAmong } from "./signed-cards.ts";
 
 const writtenCardSchema = schema("Written Card", {
@@ -15,12 +15,8 @@ const writtenCardSchema = schema("Written Card", {
 
 export type WrittenCardData = DataOf<typeof writtenCardSchema>;
 
-const signedCards = signedCardsAmong(recordedWrittenObjects.blobsLinkedAt("object"));
+const signedCards = signedCardsAmong(recordedSignedObjects.blobsLinkedAt("signature"));
 
-/**
- * why: not only the cards of an identity that the store records a Secret Key of, as `signerFor` of
- * `@estoc/keyring` tells whether the store signs as an identity when an action is performed.
- */
 export const writtenCards = signedCards.rowsTaking(writtenCardSchema, (taking) => [
   taking.field("identity", "identity"),
   taking.field("card", "signature"),

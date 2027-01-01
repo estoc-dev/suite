@@ -1,9 +1,11 @@
-import { encodeObject } from "@estoc/object";
+import type { Link } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { describe, expect, it } from "vitest";
-import { makeCard, writtenCards } from "../src/index.ts";
+import { requestToSign, signAt } from "../../keyring/test/signing.ts";
+import { writtenCards } from "../src/index.ts";
 import { Correspondents, recordCardOf, say } from "./correspondents.ts";
 import {
+  cardOf,
   contactsIn,
   hostOver,
   mailboxNamed,
@@ -22,17 +24,8 @@ async function aliceQueryable(): Promise<Queryable> {
   return queryable;
 }
 
-const makeCardIn = async (queryable: Queryable, name: string, mailbox = home, at = 1_000) =>
-  (
-    await hostOver(queryable, at).perform(
-      makeCard,
-      encodeObject(makeCard.requestSchema, {
-        actor: alice.identity.object,
-        name,
-        mailbox,
-      }),
-    )
-  ).result.data.card.link;
+const makeCardIn = async (queryable: Queryable, name: string, mailbox = home): Promise<Link<unknown>> =>
+  (await signAt(hostOver(queryable), queryable, alice.identity, cardOf(name, mailbox, 1_000))).link;
 
 describe("the written cards of a store", () => {
   const identity = alice.identity.link;
@@ -53,6 +46,16 @@ describe("the written cards of a store", () => {
     expect(await writtenCardsIn(queryable, writtenCards.rowsWhere("card", atHome))).toEqual([
       { identity, card: atHome, name: "Alice", mailbox: home.link, at: 1_000 },
     ]);
+  });
+});
+
+describe("the written cards of a store that was closed before it signed a card that it was asked to", () => {
+  it("list the card once the store is opened again and its host answers what is held", async () => {
+    const queryable = await aliceQueryable();
+    await queryable.store.commit([requestToSign(alice.identity, cardOf("Alice", home))]);
+    expect(await writtenCardsIn(queryable)).toEqual([]);
+    await hostOver(queryable).answerHeldRequests();
+    expect((await writtenCardsIn(queryable)).map(({ name }) => name)).toEqual(["Alice"]);
   });
 });
 

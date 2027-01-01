@@ -232,9 +232,6 @@ importers:
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
-      '@estoc/task':
-        specifier: workspace:*
-        version: link:../task
     devDependencies:
       '@estoc/channel':
         specifier: workspace:*

@@ -1,11 +1,13 @@
-import { sendMessage } from "@estoc/correspondence";
+import { messageSchema, sendMessage } from "@estoc/correspondence";
+import { encodeObject } from "@estoc/object";
 import { QueryableSnapshot } from "@estoc/query";
 import { assert, describe, expect, it } from "vitest";
 import { readHeldObject, receiveWhatWaits, recordCardOf, say } from "../../correspondence/test/correspondents.ts";
 import { messagesIn, receive } from "../../correspondence/test/fixtures.ts";
+import { signAt } from "../../keyring/test/signing.ts";
 import { readRows } from "../../query/test/read-rows.ts";
-import { chatMessages, writeTextMessage } from "../src/index.ts";
-import { chatMessagesIn, chatters, sayText, sendRequestOf, textRequestOf } from "./chatters.ts";
+import { chatMessages, textSchema } from "../src/index.ts";
+import { chatMessagesIn, chatters, sayText, writeText } from "./chatters.ts";
 
 async function aliceAndBob(correspondents = chatters()) {
   const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
@@ -38,15 +40,26 @@ describe("the chat messages of a store", () => {
 
   it("list a text that the store wrote as with no Outbound until the store sends it, and then with the message as the bundle that its Outbound names", async () => {
     const { alice, bob, a, b } = await aliceAndBob();
-    const { result } = await alice.host.perform(writeTextMessage, textRequestOf(alice, bob, "hi Bob"));
+    const { message } = await writeText(alice, bob, "hi Bob");
     expect(await chatMessagesIn(alice)).toEqual([[a, b, "hi Bob", false]]);
-    await alice.host.perform(sendMessage.boundTo(alice.environment), await sendRequestOf(result));
+    await alice.host.perform(
+      sendMessage.boundTo(alice.environment),
+      encodeObject(sendMessage.requestSchema, { message }),
+    );
     expect(await chatMessagesIn(alice)).toEqual([[a, b, "hi Bob", true]]);
     const rows = await readRows(
       new QueryableSnapshot(alice.queryable, await alice.queryable.store.readHead()),
       chatMessages,
     );
-    expect(rows.map(({ data }) => data.outboundBundle?.link)).toEqual([result.data.message.link]);
+    expect(rows.map(({ data }) => data.outboundBundle?.link)).toEqual([message.link]);
+  });
+
+  it("list twice one text that the store was asked to sign at two times, and once one that it was asked to sign twice at one time", async () => {
+    const { alice, bob } = await aliceAndBob();
+    const messageAt = (at: number) =>
+      encodeObject(messageSchema, { to: bob.identity.object, body: encodeObject(textSchema, { text: "hi" }), at });
+    for (const at of [1, 2, 2]) await signAt(alice.host, alice.queryable, alice.identity, messageAt(at));
+    expect((await chatMessagesIn(alice)).map(([, , text]) => text)).toEqual(["hi", "hi"]);
   });
 
   it("list a text of one whose card the store did not record", async () => {

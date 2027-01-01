@@ -16,6 +16,7 @@ const app: App = {
   actions: [listedAction(receiveBundleFile), listedAction(recordCard)],
   triggers: [],
   services: peopleServices,
+  pageRootSchemas: [],
 };
 
 async function recordCardInFile(file: Uint8Array, page: Client, giver?: Identity): Promise<InboundData> {

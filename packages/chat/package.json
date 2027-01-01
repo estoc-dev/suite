@@ -21,8 +21,7 @@
     "@estoc/people": "workspace:*",
     "@estoc/query": "workspace:*",
     "@estoc/schema": "workspace:*",
-    "@estoc/store": "workspace:*",
-    "@estoc/task": "workspace:*"
+    "@estoc/store": "workspace:*"
   },
   "devDependencies": {
     "@estoc/channel": "workspace:*",

@@ -1,8 +1,9 @@
 import { type Client, receiveBundleFile } from "@estoc/app";
-import { type ChatMessageData, writeTextMessage } from "@estoc/chat";
-import { type RecordedContactData, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
+import { type ChatMessageData, textSchema } from "@estoc/chat";
+import { messageSchema, type RecordedContactData, recordCard, sendMessage } from "@estoc/correspondence";
 import type { signatureSchema } from "@estoc/identity";
-import type { BlobAt, DataObject, Link } from "@estoc/object";
+import { signObjectSchema } from "@estoc/keyring";
+import { type BlobAt, type DataObject, encodeObject, type Link, type TaggedObject } from "@estoc/object";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cardFileIn, cardFragmentOf } from "./card-link.ts";
 import { type ChatReading, readChat, type WrittenCard } from "./chat-reading.ts";
@@ -10,7 +11,10 @@ import { type Conversation, conversationsOf } from "./conversations.ts";
 import { MessageTime } from "./message-time.tsx";
 import { makeCardAtCarrier } from "./start.ts";
 
-type ChatSource = Pick<Client, "snapshot" | "readHeadOtherThan" | "perform" | "bundleFileOf" | "readBlob">;
+type ChatSource = Pick<
+  Client,
+  "snapshot" | "readHeadOtherThan" | "perform" | "writeRoot" | "bundleFileOf" | "readBlob"
+>;
 
 type Failure = { readonly error: unknown };
 
@@ -183,7 +187,7 @@ function useSends(send: (message: ChatMessageData["message"]) => Promise<unknown
 
 type Sends = ReturnType<typeof useSends>;
 
-/** why: a reading taken after an action tells whether the store lists what it wrote, which its result does not. */
+/** why: a reading taken after a write tells whether the store lists what came of it, which the write does not. */
 async function readListedRow<Row>(
   read: () => Promise<ChatReading>,
   findRow: (reading: ChatReading) => Row | undefined,
@@ -349,34 +353,45 @@ function StartedChat({
   const shownConversation = listedConversations.find(({ other }) => other.link === pickedOther);
   const sends = useSends(async ({ link }) => source.perform(sendMessage, { message: await source.readBlob(link) }));
 
-  async function giveOwnCardTo(to: RecordedContactData["identity"]) {
-    const request = {
-      actor: await source.readBlob(writtenCard.identity.link),
-      to: await source.readBlob(to.link),
-      body: await source.readBlob(writtenCard.card.link),
-    };
-    const { message } = (await source.perform(writeMessage, request)).result.data;
-    const givenCard = await readListedRow(
+  async function writeMessage(
+    to: RecordedContactData["identity"],
+    body: BlobAt<TaggedObject>,
+    rowsIn: (reading: ChatReading) => readonly Pick<ChatMessageData, "message">[],
+    problem: string,
+  ): Promise<ChatMessageData["message"]> {
+    const message = encodeObject(messageSchema, { to: await source.readBlob(to.link), body, at: Date.now() });
+    const request = encodeObject(signObjectSchema, {
+      identity: await source.readBlob(writtenCard.identity.link),
+      object: message,
+    });
+    await source.writeRoot(request);
+    const listedRow = await readListedRow(
       onRead,
-      ({ givenCards }) => givenCards.find((card) => card.message.link === message.link),
-      "Your card was not sent. The message that carries it was written, and this store does not list it among the cards that you gave.",
+      (reading) => {
+        const signedObject = reading.signedObjects.find((signed) => signed.request.link === request.link);
+        return rowsIn(reading).find((row) => row.message.link === signedObject?.signature.link);
+      },
+      problem,
     );
-    return givenCard.message;
+    return listedRow.message;
   }
 
-  async function write(to: RecordedContactData["identity"], text: string): Promise<void> {
-    const request = {
-      actor: await source.readBlob(writtenCard.identity.link),
-      to: await source.readBlob(to.link),
-      text,
-    };
-    const { message } = (await source.perform(writeTextMessage, request)).result.data;
-    const listedMessage = await readListedRow(
-      onRead,
-      ({ messages }) => messages.find((row) => row.message.link === message.link),
-      "Your message was not sent. It was written, and this store does not list it among your messages.",
+  const giveOwnCardTo = async (to: RecordedContactData["identity"]) =>
+    writeMessage(
+      to,
+      await source.readBlob(writtenCard.card.link),
+      ({ givenCards }) => givenCards,
+      "Your card was not sent. This store was asked to sign the message that carries it, and does not list it among the cards that you gave.",
     );
-    void sends.start(listedMessage.message);
+
+  async function write(to: RecordedContactData["identity"], text: string): Promise<void> {
+    const message = await writeMessage(
+      to,
+      encodeObject(textSchema, { text }),
+      ({ messages }) => messages,
+      "Your message was not sent. This store was asked to sign it, and does not list it among your messages.",
+    );
+    void sends.start(message);
   }
 
   return (
@@ -532,7 +547,11 @@ export function ChatView({ source, carrierOrigin }: { source: ChatSource; carrie
           carrierOrigin={carrierOrigin}
           onStart={async (name) => {
             await makeCardAtCarrier(source, carrierOrigin, name);
-            await read();
+            await readListedRow(
+              read,
+              ({ writtenCard }) => writtenCard,
+              "Your card was not made. This store was asked to sign it, and does not list it among its cards.",
+            );
           }}
         />
       ) : (

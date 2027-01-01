@@ -1,4 +1,5 @@
 import { ed25519, type Identity, identityKit, type SecretKey, type signatureSchema } from "@estoc/identity";
+import { keyringServices } from "@estoc/keyring";
 import { mailboxSchema } from "@estoc/mailbox";
 import { type DataObject, encodeObject, type Link, TaggedObject } from "@estoc/object";
 import { peopleServices } from "@estoc/people";
@@ -7,7 +8,7 @@ import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
-import { ActionHost } from "@estoc/task";
+import { ActionHost, type Service } from "@estoc/task";
 import { receiveObject } from "../../task/test/hosts.ts";
 import { cardSchema, contacts, givenCards, messages, writtenCards } from "../src/index.ts";
 
@@ -26,8 +27,9 @@ export function ownIdentity(fill: number): OwnIdentity {
 export const newQueryable = (): Queryable =>
   new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
 
-export const hostOver = (queryable: Queryable, at = 1_000): ActionHost =>
-  new ActionHost(queryable, () => at, peopleServices);
+export const services: readonly Service[] = [...peopleServices, ...keyringServices];
+
+export const hostOver = (queryable: Queryable, at = 1_000): ActionHost => new ActionHost(queryable, () => at, services);
 
 const transportSchema = schema("Test Transport", { name: string() });
 

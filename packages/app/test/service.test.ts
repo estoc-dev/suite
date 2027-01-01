@@ -1,7 +1,7 @@
 import { type DataObject, encodeObject } from "@estoc/object";
 import { ascending, heldBlobs, roots, rowType } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
-import { serviceOver } from "@estoc/task";
+import { commitServiceOver } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { type App, listedAction, listOf } from "../src/index.ts";
 import { appListing, clientOf, note, noteSchema, queryableOfNote, writeLateNote } from "./fixtures.ts";
@@ -22,7 +22,7 @@ const app: App = appListing(
   [copiedTextsList],
   [listedAction(writeLateNote)],
   [],
-  [serviceOver(uncopiedNotes, async (note) => encodeObject(copiedTextSchema, { note, text: note.data.text }))],
+  [commitServiceOver(uncopiedNotes, async (note) => encodeObject(copiedTextSchema, { note, text: note.data.text }))],
 );
 
 describe("a page of a runtime whose app lists a service", () => {

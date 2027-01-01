@@ -5,11 +5,12 @@ import { fileURLToPath } from "node:url";
 import { Client, Runtime } from "@estoc/app";
 import { fetchMailboxOffer, openInbox } from "@estoc/carrier";
 import { portChannel } from "@estoc/channel";
-import { chatApp, writtenCardsList } from "@estoc/chat/app";
-import { makeCard } from "@estoc/correspondence";
+import { chatApp, signedObjectsList, writtenCardsList } from "@estoc/chat/app";
+import { cardSchema } from "@estoc/correspondence";
+import { signObjectSchema } from "@estoc/keyring";
 import { mailboxSchema } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { DataObject, type Link } from "@estoc/object";
+import { DataObject, encodeObject, type Link } from "@estoc/object";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
@@ -174,12 +175,18 @@ async function cardsOfOneIdentity(pagesOrigin: string, names: readonly [earlier:
   await makeCardAtCarrier(client, carrierOrigin, names[0]);
   const [earlier] = (await (await client.snapshot()).pageOf(writtenCardsList, 0)).rows;
   assert.exists(earlier);
-  const actor = await earlier.readLinkedBlob(earlier.data.identity.link);
+  const identity = await earlier.readLinkedBlob(earlier.data.identity.link);
   const fetchedOffer = (await client.perform(fetchMailboxOffer, { origin: carrierOrigin })).result;
   const offer = await fetchedOffer.readLinkedBlob(fetchedOffer.data.mailboxOffer.link);
   const openedInbox = (await client.perform(openInbox, { offer })).result;
   const mailbox = await openedInbox.readLinkedBlob(openedInbox.data.mailbox.link);
-  const later = (await client.perform(makeCard, { actor, name: names[1], mailbox })).result.data;
+  const laterCard = encodeObject(cardSchema, { name: names[1], mailbox, at: Date.now() });
+  const request = encodeObject(signObjectSchema, { identity, object: laterCard });
+  await client.writeRoot(request);
+  const later = (await (await client.snapshot()).pageOf(signedObjectsList, 0)).rows.find(
+    ({ data }) => data.request.link === request.link,
+  );
+  assert.exists(later);
   const cardAt = async (card: Link<unknown>, mailbox: Link<DataObject<typeof mailboxSchema>>) => {
     const { transport } = new DataObject(await (await queryable.store.readHead()).readObject(mailbox), mailboxSchema)
       .data;
@@ -193,7 +200,7 @@ async function cardsOfOneIdentity(pagesOrigin: string, names: readonly [earlier:
   };
   return [
     await cardAt(earlier.data.card.link, earlier.data.mailbox.link),
-    await cardAt(later.card.link, mailbox.link),
+    await cardAt(later.data.signature.link, mailbox.link),
   ] as const;
 }
 

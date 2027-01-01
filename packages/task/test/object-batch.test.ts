@@ -29,6 +29,7 @@ const [milk, eggs] = [encodeNote("milk"), encodeNote("eggs")];
 const collectionOf = (...roots: readonly Blob[]) => encodeCollection(new Collection(roots));
 const objectBatchOf = (...roots: readonly Blob[]) =>
   encodeObject(objectBatchSchema, { collection: collectionOf(...roots) });
+const objectBatchOfNote = encodeObject(schema("Object Batch", { collection: link() }), { collection: eggs });
 const emptyQueryable = () => new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), memoryDatabase());
 const receive = async (queryable: Queryable, root: TaggedObject, source: InboundSource = { from: alice }) =>
   receiveBundle(hostAt(queryable), decodeBundle(encodeBundle(root.link, await readReachedBlobs(root))), source);
@@ -51,17 +52,13 @@ describe("the Object Batches received from an identity", () => {
     expect(await readLinks(queryable, rootsReceivedFrom(alice.link))).toEqual(linksOf([fromAlice, milk]).sort());
   });
 
-  it("are not an Object Batch whose `collection` links to what is not a Collection, which is among the roots received and gives no others", async () => {
+  it("are not an Object Batch whose `collection` links to what is not a Collection", async () => {
     const queryable = emptyQueryable();
     const objectBatch = objectBatchOf(milk);
-    const objectBatchOfNote = encodeObject(schema("Object Batch", { collection: link() }), { collection: eggs });
     await receive(queryable, objectBatch);
     await receive(queryable, objectBatchOfNote);
 
     expect(await readLinks(queryable, objectBatchesReceivedFrom(alice.link))).toEqual([objectBatch.link]);
-    expect(await readLinks(queryable, rootsReceivedFrom(alice.link))).toEqual(
-      linksOf([objectBatch, milk, objectBatchOfNote]).sort(),
-    );
   });
 });
 
@@ -89,6 +86,13 @@ describe("the roots received from an identity", () => {
     expect(await readLinks(queryable, rootsReceivedFrom(alice.link))).toEqual(
       linksOf([collection, objectBatch, milk, eggs]).sort(),
     );
+  });
+
+  it("are an Object Batch alone where its `collection` links to what is not a Collection", async () => {
+    const queryable = emptyQueryable();
+    await receive(queryable, objectBatchOfNote);
+
+    expect(await readLinks(queryable, rootsReceivedFrom(alice.link))).toEqual([objectBatchOfNote.link]);
   });
 
   it("are not the roots of an Object Batch or a Collection that is itself in the Collection of an Object Batch", async () => {

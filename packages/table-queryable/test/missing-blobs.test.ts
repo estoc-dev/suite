@@ -7,15 +7,7 @@ import {
   type SchemaObject,
   type TaggedObject,
 } from "@estoc/object";
-import {
-  ascending,
-  FunctionTable,
-  heldBlobs,
-  linkSchema,
-  orderedRowSchema,
-  type Query,
-  type RowQuery,
-} from "@estoc/query";
+import { ascending, heldBlobs, linkSchema, orderedRowSchema, type Query, type RowQuery } from "@estoc/query";
 import { array, integer, link, optional, schema } from "@estoc/schema";
 import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { quoted, readLink, runOn, sql } from "@estoc/store/sqlite";
@@ -56,7 +48,7 @@ const pointersOfEachTimeAt = (index: number) =>
       .rowsWithin("index", index, index + 1),
   );
 
-const backendOn = (store: SqliteStore) => new TablesBackend(store, memoryDatabase(), new FunctionTable([]));
+const backendOn = (store: SqliteStore) => new TablesBackend(store, memoryDatabase());
 
 async function commitAndReadHead(store: SqliteStore, ...roots: readonly TaggedObject[]): Promise<Snapshot> {
   await store.commit(roots);

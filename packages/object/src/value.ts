@@ -64,14 +64,3 @@ const loneSurrogate = /\p{Surrogate}/u;
 export function hasLoneSurrogate(text: string): boolean {
   return loneSurrogate.test(text);
 }
-
-function* collectLinks(value: Value): Generator<LinkValue> {
-  if (value instanceof LinkValue) yield value;
-  else if (Array.isArray(value)) for (const item of value) yield* collectLinks(item);
-  else if (typeof value === "object" && !(value instanceof Uint8Array) && isMap(value))
-    for (const member of Object.values(value)) yield* collectLinks(member);
-}
-
-export function* linksIn(value: Value): Generator<Link<unknown>> {
-  for (const { link } of collectLinks(value)) yield link;
-}

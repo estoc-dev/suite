@@ -206,7 +206,6 @@ export class Runtime {
   }
 
   /**
-   * - must: `queryable` was made with a table of the functions of `app`.
    * - must: each root of the store of `queryable`, those from before included, is one that `app` is to take for a
    *   statement recorded here, since its lists and actions do so and nothing checks whose it is.
    * - must: once this is called, have whatever else writes to that store write at a host of the services of `app`, as

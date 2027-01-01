@@ -31,6 +31,5 @@ export const explorerApp: App = {
     listedAction(openInbox),
   ],
   triggers: [receiveArrivals],
-  functions: [],
   services: [],
 };

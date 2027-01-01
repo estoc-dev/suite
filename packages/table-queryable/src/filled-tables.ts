@@ -1,16 +1,14 @@
 import {
   type Blob,
-  Closure,
   DataObject,
   DecodedObject,
   encodeObject,
   type Link,
   memberOf,
   type SchemaObject,
-  TaggedObject,
 } from "@estoc/object";
-import type { MemberFunction, NamedFunction, Query } from "@estoc/query";
-import { link, schema, string } from "@estoc/schema";
+import type { MemberFunction, Query } from "@estoc/query";
+import { schema } from "@estoc/schema";
 import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { columnOf, fieldNamesOf, rowSchemaOf } from "./columns.ts";
 import { fieldValueOf } from "./field-value.ts";
@@ -46,22 +44,13 @@ export function valuesOf(rowSchema: SchemaObject | undefined, member: Blob): Sql
   );
 }
 
-type MembersGivenOfBlob = (blob: Blob) => Promise<readonly TaggedObject[]>;
-
-type NamingTable = (definition: Link<unknown>) => Sql;
-
-function tableOfMembersGivenOfEachBlob(
-  definition: Link<unknown>,
-  nameTable: NamingTable,
-  rowSchema: SchemaObject | undefined,
-  membersGivenOf: MembersGivenOfBlob,
-): FilledTable {
-  const name = nameTable(definition);
+export function tableOfMembersGiven(memberFunction: MemberFunction, membersGiven: Query, name: Sql): FilledTable {
+  const rowSchema = rowSchemaOf(membersGiven);
   return {
-    definition,
+    definition: memberFunction.object.link,
     name,
     // why: a member is kept under the blob it is given of beside its own link, since what reads the members
-    // given of some blobs alone tells them by the blob, and a member may be given of more than one.
+    // given of some blobs alone tells them by the blob.
     // why: a member is kept with no revision of the blob it is given of. What is given of a blob is settled by its
     // link, and the members given are read of the members of a collection read of one input, so they are of
     // that input, whatever the table was filled with since.
@@ -73,34 +62,13 @@ function tableOfMembersGivenOfEachBlob(
         PRIMARY KEY (input, ${columnOf()})
       ) WITHOUT ROWID`,
     async sqlKeepingRowsOf(blob) {
-      return (await membersGivenOf(blob)).map(
+      return (await memberFunction.membersGivenOf(blob)).map(
         (given) => sql`
           INSERT OR IGNORE INTO ${name} (input, ${columnOf()} ${columnsOf(rowSchema)})
           VALUES (${blob.link}, ${given.link} ${valuesOf(rowSchema, given)})`,
       );
     },
   };
-}
-
-export const tableOfMembersGiven = (
-  memberFunction: MemberFunction,
-  membersGiven: Query,
-  nameTable: NamingTable,
-): FilledTable =>
-  tableOfMembersGivenOfEachBlob(memberFunction.object.link, nameTable, rowSchemaOf(membersGiven), (blob) =>
-    memberFunction.membersGivenOf(blob),
-  );
-
-const rowsOfFunctionSchema = schema("Rows Of Function", { name: string(), rows: link<SchemaObject>() });
-
-export function tableOfFunction(namedFunction: NamedFunction<SchemaObject>, nameTable: NamingTable): FilledTable {
-  const definition = encodeObject(rowsOfFunctionSchema, {
-    name: namedFunction.name,
-    rows: namedFunction.rows,
-  }).link;
-  return tableOfMembersGivenOfEachBlob(definition, nameTable, namedFunction.rows, async (blob) =>
-    blob instanceof TaggedObject ? namedFunction.rowsGivenOf(await Closure.readFrom(blob)) : [],
-  );
 }
 
 const linksOfObjectsName = verbatim("tables.links");

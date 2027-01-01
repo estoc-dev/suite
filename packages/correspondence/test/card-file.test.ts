@@ -15,7 +15,6 @@ const app: App = {
   lists: [],
   actions: [listedAction(receiveBundleFile), listedAction(recordCard)],
   triggers: [],
-  functions: [],
   services: peopleServices,
 };
 

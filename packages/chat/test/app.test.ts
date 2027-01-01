@@ -5,7 +5,6 @@ import { makeCard, recordCard, sendMessage, writeMessage } from "@estoc/correspo
 import { ed25519, type identitySchema, signatureSchema } from "@estoc/identity";
 import { createIdentity } from "@estoc/keyring";
 import { type BlobAt, DataObject } from "@estoc/object";
-import { FunctionTable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
@@ -18,11 +17,7 @@ import { writeTextMessage } from "../src/index.ts";
 const offeredTerms: MailboxTerms = { ...terms, quotaBytes: 1 << 20, messageLimitBytes: 1 << 16 };
 
 async function pageOfChat(): Promise<Client> {
-  const queryable = new TableQueryable(
-    new Store(new BlobsBackend(nodeMemoryDatabase())),
-    nodeMemoryDatabase(),
-    new FunctionTable(chatApp.functions),
-  );
+  const queryable = new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
   const { port1, port2 } = new MessageChannel();
   const runtime = await Runtime.open(queryable, chatApp);
   const servingRun = runtime.serve(portChannel(port2));

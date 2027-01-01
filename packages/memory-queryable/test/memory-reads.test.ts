@@ -20,10 +20,9 @@ import {
   ascending,
   blobType,
   descending,
-  FunctionTable,
+  heldBlobSchema,
   inputOf,
   type MemberType,
-  NamedFunction,
   ObjectType,
   objectType,
   orderedRowSchema,
@@ -92,11 +91,11 @@ const readRoots = async <M extends Blob>(collection: Closed<Collection<M>>): Pro
 
 const readBlobs = async (collection: Closed<Collection<Blob>>): Promise<Blob[]> => [...(await collection.readBlobs())];
 
-const readMembers = async <C extends Query>(input: readonly Blob[], query: C, functions?: FunctionTable) =>
-  readRoots(new MemoryReads(await readInput(input), functions).bind(query));
+const readMembers = async <C extends Query>(input: readonly Blob[], query: C) =>
+  readRoots(new MemoryReads(await readInput(input)).bind(query));
 
 const readInTwoSteps = async (input: readonly Blob[], first: Query, next: Query) =>
-  readRoots(new MemoryReads(new MemoryReads(await readInput(input), functions).bind(first), functions).bind(next));
+  readRoots(new MemoryReads(new MemoryReads(await readInput(input)).bind(first)).bind(next));
 
 const anyBlobs = inputOf(blobType);
 const pointers = anyBlobs.rowsOf(pointer);
@@ -105,20 +104,10 @@ const selectingFar = pointers.rowsWhere("to", near.link);
 const selectingNear = pointers.rowsWhere("to", plain.link);
 
 const linked = schema("Linked", { to: link() });
-const linkedTo = (blob: Blob) => encodeObject(linked, { to: blob });
 const reach = schema("Reach", { to: link(), reached: link() });
 
-const linkedOfLinkRow = new NamedFunction(
-  crypto.randomUUID(),
-  "linked of a link row",
-  linked,
-  async function* (object) {
-    const linkRow = objectFitting(object, inputOf(blobType).linkRows().rowSchema);
-    if (linkRow !== undefined) yield { to: await linkRow.readLinkedBlob(linkRow.data.link.link) };
-  },
-);
-
-const functions = new FunctionTable([linkedOfLinkRow]);
+const heldBlobRowOf = (object: DataObject) =>
+  encodeObject(heldBlobSchema, { blob: object, size: object.bytes.length, schema: object.schema });
 
 describe("the members given as the input of a query", () => {
   const input = [far, near, apart];
@@ -231,11 +220,11 @@ describe("the members that one read of a query gives", () => {
     for (const query of [
       anyBlobs,
       anyBlobs.linkRows(),
-      anyBlobs.linkRows().rowsOfFunction(linkedOfLinkRow),
+      anyBlobs.linkRows().blobRows(),
       pointers.orderedBy(ascending("to")),
       pointers.rowsJoinedAtClosureOf("to"),
     ]) {
-      const members = (await readMembers(input, query, functions)).filter((member) => member instanceof TaggedObject);
+      const members = (await readMembers(input, query)).filter((member) => member instanceof TaggedObject);
       expect(members.length).toBeGreaterThan(1);
       for (const member of members)
         for (const other of members) {
@@ -260,7 +249,7 @@ async function expectSameReadInTwoSteps(
   nextOfFirst: Query,
 ): Promise<Blob[]> {
   const inTwoSteps = await readInTwoSteps(input, first, next);
-  const inOneStep = await readMembers(input, nextOfFirst, functions);
+  const inOneStep = await readMembers(input, nextOfFirst);
   expect(await closureLinksOfEach(inTwoSteps)).toEqual(await closureLinksOfEach(inOneStep));
   return inTwoSteps;
 }
@@ -316,12 +305,16 @@ describe("the members a query gives, passed as they are to a second query", () =
     expect(sortedLinksOf(read)).toEqual(sortedLinksOf([near, plain]));
   });
 
-  it("are given, where they are rows that link to each member, to a function with the closure of each row", async () => {
+  it("give, where they are rows that link to each member, a row of Held Blob for each of those rows", async () => {
     const linkRows = anyBlobs.linkRows();
-    const rowsOfFunction = inputOf(linkRows.memberType).rowsOfFunction(linkedOfLinkRow);
-    const rowsDeclaredOfLinkRows = linkRows.rowsOfFunction(linkedOfLinkRow);
-    const read = await expectSameReadInTwoSteps(input, linkRows, rowsOfFunction, rowsDeclaredOfLinkRows);
-    expect(sortedLinksOf(read)).toEqual(sortedLinksOf(input.map(linkedTo)));
+    const read = await expectSameReadInTwoSteps(
+      input,
+      linkRows,
+      inputOf(linkRows.memberType).blobRows(),
+      linkRows.blobRows(),
+    );
+    const linkRowsRead = await readMembers(input, linkRows);
+    expect(sortedLinksOf(read)).toEqual(sortedLinksOf(linkRowsRead.map(heldBlobRowOf)));
   });
 
   it("give, where they are joined rows, a field of the row on the left to rows taken of them", async () => {
@@ -570,59 +563,12 @@ describe("the rows read of members", () => {
     }
   });
 
-  it("are given by a function of each object and its closure, and none of an object that the function throws on", async () => {
-    const namesOfCard = new NamedFunction(crypto.randomUUID(), "names", linked, async function* (object) {
-      const read = objectFitting(object, card);
-      if (read === undefined) return;
-      yield { to: await read.readLinkedBlob(read.data.to.link) };
-      if (read.data.rank === 0) throw new Error("a card of no rank is given no row");
-    });
-    const refusedCard = cardOf({ rank: 0, to: far });
-    const rows = await readMembers(
-      [...input, refusedCard],
-      anyBlobs.rowsOfFunction(namesOfCard),
-      new FunctionTable([namesOfCard]),
-    );
-    expect(sortedLinksOf(rows)).toEqual(sortedLinksOf([plain, near].map(linkedTo)));
-    await expect(readMembers(input, anyBlobs.rowsOfFunction(namesOfCard))).rejects.toThrow(
-      "the table of functions holds none",
-    );
-  });
-
-  it("are not read where the table of functions holds no function of the name that gives rows of the schema, though no object is given to that function", async () => {
-    const linkedOfCard = new NamedFunction(crypto.randomUUID(), "linked of a card", linked, async function* (object) {
-      const read = objectFitting(object, card);
-      if (read !== undefined) yield { to: await read.readLinkedBlob(read.data.to.link) };
-    });
-    const ofOtherRows = new NamedFunction(linkedOfCard.name, "pointers", pointer, () => []);
-    const ofNoGroup = cards
-      .rowsWhere("at", 1)
-      .groupedBy("at")
-      .rowsOfEachGroup((group) => group.rowsOfFunction(linkedOfCard));
-    const taken = cards.rowsWhere("at", 300).rowsTaking(linked, (taking) => [taking.field("to", "to")]);
-    const eitherRows = taken.union(ofNoGroup);
-    const refusal = `rows of Linked are given by the function named ${linkedOfCard.name}, and the table of functions holds none`;
-    for (const functions of [undefined, new FunctionTable([ofOtherRows])]) {
-      for (const members of [input, []]) {
-        await expect(readMembers(members, ofNoGroup, functions)).rejects.toThrow(refusal);
-        await expect(readMembers(members, eitherRows, functions)).rejects.toThrow(refusal);
-      }
-      const readBack = await readQuery(eitherRows.node.object);
-      await expect(readMembers(input, readBack, functions)).rejects.toThrow(refusal);
-    }
-    const rows = await readMembers(input, eitherRows, new FunctionTable([linkedOfCard]));
-    expect(sortedLinksOf(rows)).toEqual([linkedTo(near).link]);
-  });
-
-  it("are given by a function that links each to the object it was given, so they are members that another query reads with the closure of that object", async () => {
-    const linkedToItself = new NamedFunction(crypto.randomUUID(), "linked to itself", linked, (object) => [
-      { to: object },
-    ]);
-    const given = pointers.rowsOfFunction(linkedToItself);
-    const rows = await readMembers(input, given, new FunctionTable([linkedToItself]));
-    expect(sortedLinksOf(rows)).toEqual([linkedTo(near).link]);
+  it("are, as rows of Held Blob of objects, members that another query reads with the closure of each object", async () => {
+    const rows = await readMembers(input, pointers.blobRows());
+    const rowOfNear = heldBlobRowOf(near);
+    expect(sortedLinksOf(rows)).toEqual([rowOfNear.link]);
     expect(sortedLinksOf(await readMembers(rows, anyBlobs.closure()))).toEqual(
-      sortedLinksOf([linkedTo(near), linked, near, plain, pointer, schemaRoot]),
+      sortedLinksOf([rowOfNear, heldBlobSchema, near, plain, pointer, schemaRoot]),
     );
   });
 

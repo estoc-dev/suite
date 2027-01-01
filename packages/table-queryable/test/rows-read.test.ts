@@ -11,8 +11,7 @@ beforeEach(() => {
   vi.mocked(tableOf).mockReset();
 });
 
-const describeRowsRead = () =>
-  describeRowsReadOf((store, functions) => new TableQueryable(store, memoryDatabase(), functions));
+const describeRowsRead = () => describeRowsReadOf((store) => new TableQueryable(store, memoryDatabase()));
 
 describeRowsRead();
 

@@ -45,7 +45,6 @@ export {
   isValueList,
   isValueMap,
   LinkValue,
-  linksIn,
   memberOf,
   ObjectValue,
   type Value,

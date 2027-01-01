@@ -13,7 +13,6 @@ import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table-queryable";
 import { assert, describe, expect, it } from "vitest";
-import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
 import { readRootLinks } from "../../query/test/links-read.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { recordedWrittenObjects, writtenObjectsOf } from "../src/index.ts";
@@ -24,8 +23,7 @@ const receivedSchema = schema("Received", { bundle: link() });
 const contactSchema = schema("Contact", { name: string() });
 
 const schemas = [noteSchema, replySchema, contactSchema, schemaRoot];
-const newQueryable = () =>
-  new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), memoryDatabase(), functionsMade());
+const newQueryable = () => new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), memoryDatabase());
 
 async function recordsOf<F extends SchemaObject>(queryable: Queryable, schema: F): Promise<DataObject<F>[]> {
   const statements: DataObject<F>[] = [];
@@ -100,12 +98,7 @@ describe("an object slipped into a bundle", () => {
   });
 
   it("is not among what the receiver recorded when it is in the closure of the bundle's root, though it is of a schema the receiver writes", async () => {
-    const writtenContacts = rowsOverObjects(
-      recordedWrittenObjects.blobsLinkedAt("object"),
-      contactSchema,
-      contactSchema,
-      ({ data }) => [data],
-    );
+    const writtenContacts = recordedWrittenObjects.blobsLinkedAt("object").rowsOf(contactSchema);
     const bob = newQueryable();
     const contact = encodeObject(contactSchema, { name: "Alice" });
     await bob.store.commit(writtenObjectsOf([contact], Date.now()));

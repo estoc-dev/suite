@@ -52,7 +52,6 @@ import {
   leftJoinedRowSchema,
   linkSchema,
   membersTold,
-  NamedFunction,
   type ObjectQuery,
   type OrderedRowSchema,
   objectType,
@@ -358,46 +357,6 @@ describe("rows taken of others", () => {
     // @ts-expect-error a receipt has no field `note`.
     expect(() => receiptsOfParcels.rowsTaking(moment, (taking) => [taking.fieldAt("at", "left", "note")])).toThrow(
       "a row of Receipt has no field note",
-    );
-  });
-});
-
-describe("the rows a function gives of each member", () => {
-  const destinationOfObject = new NamedFunction(crypto.randomUUID(), "destinations", destination, () => []);
-
-  it("are of the schema that the function gives rows of, which the types say", () => {
-    const destinationsGiven = heldBlobs.rowsOfFunction(destinationOfObject);
-    expect(destinationsGiven.rowSchema).toBe(destination);
-    expectTypeOf(destinationsGiven).toEqualTypeOf<RowQuery<typeof destination>>();
-  });
-
-  it("are told by the name of the function, and the query holds nothing else of it", () => {
-    const destinationBlobs = parcels.blobsLinkedAt("to");
-    expect(declaredBy(destinationBlobs.rowsOfFunction(destinationOfObject))).toEqual({
-      schema: "Rows Of Function",
-      data: {
-        collection: linkTo(destinationBlobs),
-        name: destinationOfObject.name,
-        rowSchema: new LinkValue(destination.link),
-      },
-    });
-  });
-
-  it("are not given by a function of a schema with no fields", () => {
-    const nothingOfObject = new NamedFunction(crypto.randomUUID(), "nothing", schema("Nothing", {}), () => [{}]);
-    expect(() => heldBlobs.rowsOfFunction(nothingOfObject)).toThrow(
-      "rows of Nothing hold no field, so they tell only whether there are any",
-    );
-  });
-
-  it("are rows as those of a schema are: compared, taken of, joined and put together, which the types take", () => {
-    const destinationsGiven = heldBlobs.rowsOfFunction(destinationOfObject);
-    expectTypeOf(destinationsGiven.rowsWhere("to", parcel.link).union(destinations)).toEqualTypeOf(destinations);
-    expectTypeOf(destinationsGiven.rowsJoinedAt("to", parcels)).toEqualTypeOf<
-      RowQuery<JoinedRowSchema<typeof destination, Parcel>>
-    >();
-    expect(destinationsGiven.rowsTaking(destination, (taking) => [taking.field("to", "to")]).rowSchema).toBe(
-      destination,
     );
   });
 });
@@ -1370,14 +1329,11 @@ describe("the members read as rows", () => {
 
 describe("rows declared", () => {
   const light = parcels.rowsWhere("weight", 2);
-  const destinationOfObject = new NamedFunction(crypto.randomUUID(), "destinations", destination, () => []);
   const sameAt = (sides: JoinedSides<typeof receipt, typeof parcel>) => [sides.same("at", "at")] as const;
   const firstReceiptOfEach = receipts
     .rowsJoinedAt("parcel", parcels.rowsWhere("note", "late").union(parcels.rowsLacking("weight")))
     .rowsTaking(moment, (taking) => [taking.fieldAt("at", "left", "at")])
-    .rowsJoinedWhere(heldBlobs.rowsOfFunction(destinationOfObject).blobsLinkedAt("to").rowsOf(receipt), (sides) => [
-      sides.same("at", "at"),
-    ])
+    .rowsJoinedWhere(destinations.blobsLinkedAt("to").rowsOf(receipt), (sides) => [sides.same("at", "at")])
     .blobsLinkedAt("right")
     .rowsOf(receipt)
     .groupedBy("at")
@@ -1394,7 +1350,6 @@ describe("rows declared", () => {
       heldBlobs,
       roots,
       heldBlobs.rowsOf(parcel),
-      heldBlobs.rowsOfFunction(destinationOfObject),
       heldBlobs.objects(),
       heldObjects.objectRows(),
       heldBlobs.linkRows(),
@@ -1434,7 +1389,6 @@ describe("rows declared", () => {
     expect(roots.node.dependencies).toEqual([]);
     expect(heldBlobs.node.dependencies).toEqual([roots]);
     expect(links.rowsOf(parcel).node.dependencies).toEqual([links]);
-    expect(links.rowsOfFunction(destinationOfObject).node.dependencies).toEqual([links]);
     expect(links.objects().node.dependencies).toEqual([links]);
     expect(links.linkRows().node.dependencies).toEqual([links]);
   });
@@ -1538,8 +1492,8 @@ describe("rows declared", () => {
     assert(group?.node.of === "rowsOfGroup");
     expect(group.node).not.toBe(groupAgain?.node);
     expect(once.map(linkTo)).toEqual(again.map(linkTo));
-    expect(new Set(once.map(({ node }) => node.of)).size).toBe(21);
-    expect(new Set(once.map(({ node }) => node.object.link)).size).toBe(23);
+    expect(new Set(once.map(({ node }) => node.of)).size).toBe(20);
+    expect(new Set(once.map(({ node }) => node.object.link)).size).toBe(22);
     expect(linkTo(parcels.rowsWhere("weight", 3))).not.toEqual(linkTo(light));
     expect(linkTo(receipts.rowsWhere("at", 2))).not.toEqual(linkTo(parcels.rowsWhere("at", 2)));
   });
@@ -1818,18 +1772,18 @@ describe("rows declared", () => {
       expect(node.comparedValue).toBe(parcel.link);
     });
 
-    it("are refused where a function gives them of a schema with no fields, also as rows that other rows read", async () => {
+    it("are refused where they are taken as rows of a schema with no fields, also as rows that other rows read", async () => {
       const nothing = schema("Nothing", {});
-      const givenOfNothing = writtenAs(heldBlobs.rowsOfFunction(destinationOfObject), {
-        collection: linkTo(heldBlobs),
-        name: destinationOfObject.name,
+      const takenOfNothing = writtenAs(destinations, {
+        rows: linkTo(parcels),
         rowSchema: linkOfBlob(nothing),
+        taken: setOf([]),
       });
-      const together = writtenAs(parcels.union(light), { rows: setOf([linkOfBlob(givenOfNothing)]) });
-      const givenSchema = heldBlobs.rowsOfFunction(destinationOfObject).node.object.schema;
-      const blobsRead = [givenOfNothing, givenSchema, ...collectQueryObjects(heldBlobs), nothing, schemaRoot];
+      const together = writtenAs(parcels.union(light), { rows: setOf([linkOfBlob(takenOfNothing)]) });
+      const takenSchema = destinations.node.object.schema;
+      const blobsRead = [takenOfNothing, takenSchema, ...collectQueryObjects(parcels), nothing, schemaRoot];
       const refusal = "rows of Nothing hold no field, so they tell only whether there are any";
-      await expect(declaredBy(givenOfNothing, ...blobsRead)).rejects.toThrow(refusal);
+      await expect(declaredBy(takenOfNothing, ...blobsRead)).rejects.toThrow(refusal);
       await expect(declaredBy(together, ...blobsRead)).rejects.toThrow(refusal);
     });
 

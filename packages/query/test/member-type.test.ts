@@ -11,7 +11,6 @@ import {
   joinedRowSchema,
   type MemberType,
   membersTold,
-  NamedFunction,
   type ObjectQuery,
   objectType,
   type Query,
@@ -76,11 +75,9 @@ describe("the type of the members of a query", () => {
     expect(typeLinkedAt(parcels.objectRows(), "object")).toBe(ofParcels);
   });
 
-  it("tells a link that is read of bytes, given by a function, or reached through the links of an object to lead to blobs", () => {
-    const receiptsOfObject = new NamedFunction(crypto.randomUUID(), "receipts", receipt, () => []);
+  it("tells a link that is read of bytes, or reached through the links of an object to lead to blobs", () => {
     const ofBlobs = typeLinkOf(blobType);
     expect(typeLinkedAt(receipts, "parcel")).toBe(ofBlobs);
-    expect(typeLinkedAt(heldBlobs.rowsOfFunction(receiptsOfObject), "parcel")).toBe(ofBlobs);
     expect(typeLinkedAt(receipts.rowsJoinedAtLinksOf("parcel"), "right")).toBe(ofBlobs);
     expect(typeLinkedAt(receipts.rowsJoinedAtClosureOf("parcel"), "right")).toBe(ofBlobs);
     expect(typeLinkedAt(parcels.rowsUnnestedAt("others"), "item")).toBe(ofBlobs);

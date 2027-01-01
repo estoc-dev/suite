@@ -8,7 +8,7 @@ import { describeRowsReadOf } from "../../query/test/rows-read.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { MemoryQueryable } from "../src/index.ts";
 
-describeRowsReadOf((store, functions) => new MemoryQueryable(store, functions));
+describeRowsReadOf((store) => new MemoryQueryable(store));
 
 const pointer = schema("Pointer", { to: link() });
 const pointerTo = (linked: Blob) => encodeObject(pointer, { to: linked });

@@ -2,14 +2,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Blob, type DataOf, decodeBlob, encodeObject, type SchemaObject, schemaRoot } from "@estoc/object";
-import { FunctionTable, type Queryable, QueryableSnapshot, type RowQuery } from "@estoc/query";
+import { type Queryable, QueryableSnapshot, type RowQuery } from "@estoc/query";
 import { link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
 import { onTestFinished } from "vitest";
 import { readRows } from "../../query/test/read-rows.ts";
-import { explorerApp } from "../src/app.ts";
 
 export const noteSchema = schema("Note", { text: string(), image: optional(link()) });
 export const image = decodeBlob(new TextEncoder().encode("not an object"));
@@ -24,11 +23,7 @@ export async function makeTemporaryFolder(): Promise<string> {
 }
 
 export const memoryQueryable = (): Queryable =>
-  new TableQueryable(
-    new Store(new BlobsBackend(nodeMemoryDatabase())),
-    nodeMemoryDatabase(),
-    new FunctionTable(explorerApp.functions),
-  );
+  new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
 
 export async function dataIn<F extends SchemaObject>(queryable: Queryable, rows: RowQuery<F>): Promise<DataOf<F>[]> {
   const snapshot = new QueryableSnapshot(queryable, await queryable.store.readHead());

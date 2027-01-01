@@ -8,7 +8,7 @@ import { memoryDatabase } from "../../store/test/databases.ts";
 import { TableQueryable } from "../src/index.ts";
 import { tableOf } from "../src/node-tables.ts";
 import { requireReadOfTables } from "../src/query-node.ts";
-import { commitRandomRoots, functions, queryOfMembers, randomOf, randomQuery } from "./random-queries.ts";
+import { commitRandomRoots, queryOfMembers, randomOf, randomQuery } from "./random-queries.ts";
 import { noTable, rebuiltTableOfEach, updatedTableOfEachThatCan } from "./table-choices.ts";
 
 vi.mock(import("../src/node-tables.ts"), { spy: true });
@@ -58,10 +58,10 @@ function describeRowsOfRandomQueries(): void {
       assert.exists(early);
       const rows = rowsDeclaredOf(randomQuery(random));
       const latest = await store.readHead();
-      const inMemory = new MemoryQueryable(store, functions);
+      const inMemory = new MemoryQueryable(store);
       if (!isReadOfTables(rows) || (await inMemory.readsOf(latest).bind(rows).readRootCount()) > mostRowsRead) continue;
       queriesRead += 1;
-      const tables = new TableQueryable(store, memoryDatabase(), functions);
+      const tables = new TableQueryable(store, memoryDatabase());
       for (const snapshot of [early, latest, early]) {
         const toldInMemory = await readResultLinks(inMemory.readsOf(snapshot).bind(rows));
         const bound = tables.readsOf(snapshot).bind(rows);
@@ -105,7 +105,7 @@ describe("the rows that tables give of queries made at random of a closed collec
       const random = randomOf(seed);
       const store = newStore();
       await commitRandomRoots(random, store);
-      const inMemory = new MemoryQueryable(store, functions);
+      const inMemory = new MemoryQueryable(store);
       const given = rowsDeclaredOf(randomQuery(random));
       const input = inMemory.readsOf(await store.readHead()).bind(given);
       const rows = rowsDeclaredOf(randomQuery(random, (each) => queryOfMembers(each, given)));
@@ -114,7 +114,7 @@ describe("the rows that tables give of queries made at random of a closed collec
       const rowCount = await readInMemory.readRootCount();
       if (rowCount === 0 || rowCount > mostRowsRead) continue;
       queriesRead += 1;
-      const readOfTables = new TableQueryable(store, memoryDatabase(), functions).readsOf(input).bind(rows);
+      const readOfTables = new TableQueryable(store, memoryDatabase()).readsOf(input).bind(rows);
       expect(await readResultLinks(readOfTables), `of seed ${seed}`).toEqual(await readResultLinks(readInMemory));
       expect(await readOfTables.readRootCount(), `of seed ${seed}`).toBe(rowCount);
     }
@@ -128,11 +128,11 @@ describe("the rows that tables give of queries made at random of a closed collec
       const store = newStore();
       await commitRandomRoots(random, store);
       const rows = rowsDeclaredOf(randomQuery(random));
-      const queryable = new TableQueryable(store, memoryDatabase(), functions);
+      const queryable = new TableQueryable(store, memoryDatabase());
       const reads = queryable.readsOf(await store.readHead());
       if (!isReadOfTables(rows) || (await reads.bind(rows).readRootCount()) > mostRowsRead) continue;
       queriesRead += 1;
-      const queryableOfNone = new TableQueryable(newStore(), memoryDatabase(), functions);
+      const queryableOfNone = new TableQueryable(newStore(), memoryDatabase());
       const readOfRoots = queryableOfNone.readsOf(reads.bind(roots)).bind(rows);
       expect(await readResultLinks(readOfRoots), `of seed ${seed}`).toEqual(await readResultLinks(reads.bind(rows)));
     }

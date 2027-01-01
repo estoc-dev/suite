@@ -3,12 +3,10 @@ import {
   ascending,
   blobType,
   descending,
-  FunctionTable,
   heldBlobs,
   heldObjects,
   inputOf,
   isRowQuery,
-  NamedFunction,
   objectType,
   type Query,
   type RowQuery,
@@ -60,18 +58,6 @@ const several = schema("Several", { to: link(), items: array(link()) });
 
 const schemasTaken: readonly SchemaObject[] = [pointer, pair, place, maybe, several];
 const schemasHeld: readonly SchemaObject[] = [photo, card, album, pointer, pair];
-
-const placesOfObject = new NamedFunction(
-  "11111111-2222-3333-4444-555555555555",
-  "places",
-  place,
-  async function* (object) {
-    for (const [at, linked] of [...new Set(object.links)].entries())
-      yield { at, to: await object.readLinkedBlob(linked) };
-  },
-);
-
-export const functions = new FunctionTable([placesOfObject]);
 
 const plainBlobOf = (text: string): Blob => decodeBlob(new TextEncoder().encode(text));
 
@@ -159,7 +145,6 @@ const queryOfStore = (random: Random): Any =>
     () => roots.objectRows(),
     ...schemasHeld.map((each) => () => heldBlobs.rowsOf(each)),
     ...schemasHeld.map((each) => () => roots.rowsOf(each)),
-    () => heldBlobs.rowsOfFunction(placesOfObject),
     () => heldObjects.objectRows(),
     () => heldBlobs.blobRows(),
   ])();
@@ -174,7 +159,6 @@ export const queryOfMembers = (random: Random, { memberType }: RowQuery<SchemaOb
     () => inputOf(objectType),
     () => blobs.closure(),
     ...schemasHeld.map((each) => () => blobs.closure().rowsOf(each)),
-    () => blobs.rowsOfFunction(placesOfObject),
     () => blobs.closure().blobRows(),
   ])();
 };
@@ -188,7 +172,6 @@ function queryMadeOf(random: Random, query: Any, otherQuery: () => Any): Any {
         isRowQuery(query) && random.chance(0.7) ? query.rowSchema : random.pick([...schemasHeld, ...schemasTaken]),
       ),
     () => query.objects(),
-    () => query.rowsOfFunction(placesOfObject),
     () => query.objects().objectRows(),
     () => query.blobRows(),
     () => uniteQueries(query, otherQuery()),

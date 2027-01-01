@@ -10,7 +10,6 @@ import { makeCard } from "@estoc/correspondence";
 import { mailboxSchema } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { DataObject, type Link } from "@estoc/object";
-import { FunctionTable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
@@ -163,11 +162,7 @@ describe("the pages of a chat that two browsers keep", () => {
  * and these are two of one identity that name a mailbox each.
  */
 async function cardsOfOneIdentity(pagesOrigin: string, names: readonly [earlier: string, later: string]) {
-  const queryable = new TableQueryable(
-    new Store(new BlobsBackend(nodeMemoryDatabase())),
-    nodeMemoryDatabase(),
-    new FunctionTable(chatApp.functions),
-  );
+  const queryable = new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
   const { port1, port2 } = new MessageChannel();
   const service = (await Runtime.open(queryable, chatApp)).serve(portChannel(port1));
   const channel = portChannel(port2);

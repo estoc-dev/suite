@@ -2,12 +2,11 @@ import type { Blob, SchemaObject } from "@estoc/object";
 import type { heldBlobSchema, LinkRowSchema } from "./blob-rows.ts";
 import { closureOf } from "./input.ts";
 import { rowsUnion } from "./kept-rows.ts";
+import { linkRows } from "./link-rows.ts";
 import { heldBlobOfBlob, objectOfBlob, rowOfSchema } from "./member-functions.ts";
 import type { MemberType } from "./member-type.ts";
-import type { NamedFunction } from "./named-function.ts";
 import type { ObjectQuery, RowQuery } from "./queries.ts";
 import type { QueryNode } from "./query-node.ts";
-import { linkRows, rowsOfFunction } from "./rows-of-collection.ts";
 
 // why: under symbols that the package does not export, as the fields under them tell the types what the members
 // and the class are, and hold nothing to read.
@@ -53,10 +52,6 @@ export class Query {
 
   rowsOf<T extends SchemaObject>(rowSchema: T): RowQuery<T> {
     return rowOfSchema(rowSchema).membersOf(this);
-  }
-
-  rowsOfFunction<T extends SchemaObject>(namedFunction: NamedFunction<T>): RowQuery<T> {
-    return rowsOfFunction(this, namedFunction);
   }
 
   objects(): ObjectQuery {

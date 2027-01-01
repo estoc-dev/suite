@@ -1,6 +1,6 @@
 import type { Closed, Collection } from "@estoc/collection";
 import { type Blob, decodeBlob, type Link, readBlob, type Scope } from "@estoc/object";
-import { type FunctionTable, isInputFitting, type Query, roots } from "@estoc/query";
+import { isInputFitting, type Query, roots } from "@estoc/query";
 import type { SqliteSnapshot, SqliteStore } from "@estoc/store";
 import {
   attachDerivedDatabase,
@@ -64,11 +64,9 @@ const nodeTableOf = (rows: Query): NodeTable | undefined =>
 
 export class TablesBackend {
   readonly #store: SqliteStore;
-  readonly #functions: FunctionTable;
 
-  constructor(store: SqliteStore, database: SqliteDatabase, functions: FunctionTable) {
+  constructor(store: SqliteStore, database: SqliteDatabase) {
     this.#store = store;
-    this.#functions = functions;
     defineObjectFunctionsOn(store.connection);
     defineListOrderOn(store.connection);
     attachDerivedDatabase(store.connection, "tables", database, [
@@ -166,7 +164,7 @@ export class TablesBackend {
   }
 
   #statementReadingNoTable(rows: Query, input: StatementInput): Statement {
-    return new Statement(rows, input, this.#functions, () => undefined);
+    return new Statement(rows, input, () => undefined);
   }
 
   /**
@@ -230,7 +228,7 @@ export class TablesBackend {
 
   #statementReadingTables(rows: Query, revisions: StoreRevisions, rowsNarrowed?: RowsNarrowed): Statement {
     const closedSelectionKeptOf = (each: Query) => this.#closedSelectionKeptOf(each, revisions);
-    return new Statement(rows, revisions, this.#functions, closedSelectionKeptOf, rowsNarrowed);
+    return new Statement(rows, revisions, closedSelectionKeptOf, rowsNarrowed);
   }
 
   #closedSelectionKeptOf(rows: Query, revisions: StoreRevisions): ClosedSelection | undefined {

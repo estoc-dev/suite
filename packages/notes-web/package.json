@@ -17,7 +17,6 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@estoc/query": "workspace:*",
     "@estoc/store": "workspace:*",
     "@estoc/table-queryable": "workspace:*",
     "@types/node": "^26.6.2",

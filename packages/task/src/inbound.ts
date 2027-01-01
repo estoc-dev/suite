@@ -10,7 +10,6 @@ import { link, optional, schema } from "@estoc/schema";
  *   word of its identity only where the store recorded that the Signature verifies.
  * - must: record what came in with its Inbound as the root; it is a rule for programs, which the store does not
  *   enforce.
- * - why: it holds no time, as when a blob came in is told by the store that took it.
  * - why: it does not say which way the object came in, as the object is the same to its receiver whichever way that
  *   was, and `from` says who handed it over.
  */

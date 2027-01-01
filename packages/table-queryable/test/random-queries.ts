@@ -102,7 +102,7 @@ export async function commitRandomRoots(random: Random, store: SqliteStore): Pro
       blobs.push(root);
       return root;
     });
-    await store.commit({ roots: committed, at: 0 });
+    await store.commit(committed);
     headsAfterEachCommit.push(await store.readHead());
   }
   return headsAfterEachCommit;

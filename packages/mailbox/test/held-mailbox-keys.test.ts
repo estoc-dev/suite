@@ -31,7 +31,7 @@ describe("a Mailbox Key that the store recorded", () => {
     const { queryable, host, mailbox } = await openReceiver();
     const secret = encodeObject(secretSchema, { bytes: new Uint8Array(32) });
     const wrongKey = encodeObject(mailboxKeySchema, { mailbox, secret });
-    await queryable.store.commit({ roots: [wrongKey], at: 0 });
+    await queryable.store.commit([wrongKey]);
     await expect(readMailboxKey(wrongKey.link, await host.reading())).rejects.toThrow(
       `${mailbox.link} names another key than ${wrongKey.link} holds`,
     );

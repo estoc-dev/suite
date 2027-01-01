@@ -59,7 +59,7 @@ const pointersOfEachTimeAt = (index: number) =>
 const backendOn = (store: SqliteStore) => new TablesBackend(store, memoryDatabase(), new FunctionTable([]));
 
 async function commitAndReadHead(store: SqliteStore, ...roots: readonly TaggedObject[]): Promise<Snapshot> {
-  await store.commit({ roots, at: 0 });
+  await store.commit(roots);
   return store.readHead();
 }
 

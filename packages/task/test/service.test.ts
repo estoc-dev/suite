@@ -97,7 +97,7 @@ describe("a host of a service", () => {
   it("answers what the store holds and has no answer to, and does not ask of the rest again", async () => {
     const queryable = newQueryable();
     await new ActionHost(queryable, () => 0, [measuringService().service]).perform(write, requestToWrite("ace", ""));
-    await queryable.store.commit({ roots: [word("queen")], at: 0 });
+    await queryable.store.commit([word("queen")]);
 
     const { service, askedTexts } = measuringService();
     await new ActionHost(queryable, () => 0, [service]).answerHeldRequests();

@@ -19,7 +19,7 @@ export async function queryableHoldingUnanswered(
   backend = new BlobsBackend(nodeMemoryDatabase()),
 ): Promise<Queryable> {
   const queryable = new TableQueryable(new Store(backend), nodeMemoryDatabase());
-  await queryable.store.commit({ roots, at: 0 });
+  await queryable.store.commit(roots);
   return queryable;
 }
 

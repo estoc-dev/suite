@@ -25,7 +25,7 @@ export class ActionHost {
    * from this host or that an earlier program did not answer.
    */
   async answerHeldRequests(): Promise<void> {
-    await this.#commit(await this.#answersOver(() => this.#queryable.store.readHead()));
+    await this.#queryable.store.commit(await this.#answersOver(() => this.#queryable.store.readHead()));
   }
 
   /**
@@ -43,7 +43,7 @@ export class ActionHost {
     request: NoInfer<T>,
   ): Promise<ActionOutcome<R>> {
     const outcome = await action.perform(request, await this.reading(), this.#clock);
-    await this.#commit([
+    await this.#queryable.store.commit([
       ...outcome.roots,
       ...(await this.#answersOver(() => readClosedCollection(new Collection(outcome.roots)))),
     ]);
@@ -55,9 +55,5 @@ export class ActionHost {
     for (const service of this.#services)
       answers.push(...(await service.answersOver(this.#queryable.readsOf(await readInput()))));
     return answers;
-  }
-
-  #commit(roots: readonly TaggedObject[]): Promise<void> {
-    return this.#queryable.store.commit({ roots, at: this.#clock() });
   }
 }

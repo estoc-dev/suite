@@ -51,7 +51,7 @@ describe("a client of a runtime", () => {
   it("reads the bundle file of a root as that root with the blobs of its closure, and no other blob that the store holds", async () => {
     const queryable = await queryableOfNote();
     const plainNote = encodeObject(noteSchema, { text: "with no image" });
-    await queryable.store.commit({ roots: [plainNote], at: 0 });
+    await queryable.store.commit([plainNote]);
 
     const client = clientOf(queryable);
     const bundle = decodeBundle(await client.bundleFileOf(await readStoreObject(client, plainNote.link, noteSchema)));
@@ -90,7 +90,7 @@ describe("a client of a runtime", () => {
     const secret = encodeObject(secretSchema, { bytes: new Uint8Array(32).fill(1) });
     const keeper = encodeObject(noteSchema, { text: "links to a secret", image: secret });
     const queryable = emptyQueryable();
-    await queryable.store.commit({ roots: [keeper], at: 0 });
+    await queryable.store.commit([keeper]);
 
     const client = clientOf(queryable);
     await expect(client.bundleFileOf(await readStoreObject(client, keeper.link, noteSchema))).rejects.toThrow(
@@ -112,7 +112,7 @@ async function readCollectionFile(file: Uint8Array): Promise<Closed<Collection<B
 describe("the bundle file that a client reads of a collection object", () => {
   it("is read with no other blob held as the roots under the name written, which reach a linked object whether or not it is a root too", async () => {
     const queryable = emptyQueryable();
-    await queryable.store.commit({ roots: [cover], at: 0 });
+    await queryable.store.commit([cover]);
     const client = clientOf(queryable);
     const [storeCover, storeNote] = [await client.readObject(cover.link), await client.readObject(note.link)];
 

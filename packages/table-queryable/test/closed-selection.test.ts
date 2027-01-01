@@ -36,7 +36,7 @@ describe("a closed selection of objects of no one schema", () => {
   const readOfHeld = async (sqlReading: (closedSelection: ClosedSelection) => Sql) => {
     const backend = new BlobsBackend(memoryDatabase());
     const store = new Store(backend);
-    await store.commit({ roots: [first], at: 0 });
+    await store.commit([first]);
     const input = new StoreRevisions(store, { after: 0, upTo: await backend.revision() });
     return runOn(store.connection, sqlReading(new ClosedSelection(heldObjects, input, sqlMembers, [])))
       .map((held) => [held.object, held.link])

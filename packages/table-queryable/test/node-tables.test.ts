@@ -29,7 +29,7 @@ const noteIn = (thread: Blob, at: number): Note => encodeObject(note, { thread, 
 const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase()));
 
 async function hold(store: SqliteStore, ...writtenNotes: readonly Note[]): Promise<Snapshot> {
-  await store.commit({ roots: writtenNotes, at: 0 });
+  await store.commit(writtenNotes);
   return store.readHead();
 }
 

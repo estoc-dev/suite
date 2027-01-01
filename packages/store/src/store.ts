@@ -1,24 +1,17 @@
 import { type Closed, Collection, type Continuation, readClosedCollection } from "@estoc/collection";
 import { type Blob, DecodedObject, type Link, readBlob, readObject, Scope, TaggedObject } from "@estoc/object";
-import type { UnixMilliseconds } from "@estoc/schema";
-import { type Batch, readUnheldBlobs } from "./batch.ts";
 import type { BlobsBackend } from "./blobs-backend.ts";
 import type { Sql, SqliteConnection } from "./sqlite.ts";
+import { readUnheldBlobs } from "./unheld-blobs.ts";
 
 export interface Snapshot extends Closed<Collection<TaggedObject>> {
   readBlob(link: Link<unknown>): Promise<Blob>;
   readObject(link: Link<unknown>): Promise<TaggedObject>;
-  /**
-   * must: an implementation tells one time for each batch that brought a blob into the store, later than that of
-   * each batch before it, and gives each blob of the snapshot the time of the batch that first brought it, the same
-   * in each later snapshot.
-   */
-  readArrivals(): Promise<ReadonlyMap<Link<unknown>, UnixMilliseconds>>;
 }
 
 /**
  * - must: holding a blob says that it came in, and not whose it is, so what reads the blobs
- *   themselves reads a stranger's among them, and a root is only what a batch gave.
+ *   themselves reads a stranger's among them, and a root is only what `commit` was given.
  * - must: a store keeps no rule about who reads what. Packages are given readings of it, which read the
  *   whole of it, Secrets as well, so what shows a part of it to an app, or sends a closure to another
  *   party, leaves out or refuses what is not to go there.
@@ -30,7 +23,7 @@ export interface Snapshot extends Closed<Collection<TaggedObject>> {
  */
 export interface Store extends Continuation<Snapshot> {
   get(link: Link<unknown>): Promise<Blob | undefined>;
-  commit(batch: Batch): Promise<void>;
+  commit(roots: Iterable<TaggedObject>): Promise<void>;
   snapshotNamed(name: Link<unknown>): Promise<Snapshot | undefined>;
 }
 
@@ -38,7 +31,6 @@ export interface SqliteSnapshot extends Snapshot {
   readonly revision: number;
 }
 
-/** why: apart from `Store`, so that what only reads and writes blobs is handed no connection to run statements on. */
 export interface SqliteStore extends Store {
   snapshotNamed(name: Link<unknown>): Promise<SqliteSnapshot | undefined>;
   readonly connection: SqliteConnection;
@@ -101,10 +93,6 @@ class StoreSnapshot implements SqliteSnapshot {
   async readBlobs(): Promise<Collection<Blob>> {
     return (await readClosedCollection(await this.readRoots())).readBlobs();
   }
-
-  readArrivals(): Promise<ReadonlyMap<Link<unknown>, UnixMilliseconds>> {
-    return this.#backend.readArrivalsAtRevision(this.revision);
-  }
 }
 
 async function waitForPutOrAbort(nextPut: Promise<void>, signal: AbortSignal): Promise<void> {
@@ -135,13 +123,12 @@ export class StoreOf implements SqliteStore {
     return this.#scope.get(link);
   }
 
-  async commit(batch: Batch): Promise<void> {
-    const roots = Array.from(batch.roots);
-    const unheldBlobs = await readUnheldBlobs(roots, (link) => this.#backend.has(link));
+  async commit(roots: Iterable<TaggedObject>): Promise<void> {
+    const givenRoots = Array.from(roots);
+    const unheldBlobs = await readUnheldBlobs(givenRoots, (link) => this.#backend.has(link));
     await this.#backend.put(
-      roots.map(({ link }) => link),
+      givenRoots.map(({ link }) => link),
       unheldBlobs,
-      batch.at,
     );
   }
 

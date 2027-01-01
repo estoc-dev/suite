@@ -11,7 +11,7 @@ describeBlobsBackend("a backend of blobs in memory", async () => {
 });
 
 describe("a backend of blobs that is closed", () => {
-  it("rejects every call", async () => {
+  it("rejects reads and puts", async () => {
     const backend = new BlobsBackend(memoryDatabase());
     backend.close();
     const link = decodeBlob(new TextEncoder().encode("input")).link;

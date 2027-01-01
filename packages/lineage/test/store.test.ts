@@ -58,7 +58,7 @@ const newQueryable = (...functions: readonly NamedFunction<SchemaObject>[]) =>
 
 async function recordHeads(queryable: Queryable, ...chains: readonly Lineage[]) {
   const heads = chains.map(({ object }) => object);
-  await queryable.store.commit({ roots: writtenObjectsOf(heads, Date.now()), at: 0 });
+  await queryable.store.commit(writtenObjectsOf(heads, Date.now()));
 }
 
 async function readHeads(
@@ -138,7 +138,7 @@ describe("an index that reads by a schema lineage", () => {
     await recordHeads(queryable, Lineage.startingWith(first));
     const untitledObject = encodeObject(note, { text: "untitled" });
     const titledObject = encodeObject(titledNote, { title: "Greeting", body: "titled" });
-    await queryable.store.commit({ roots: writtenObjectsOf([untitledObject, titledObject], Date.now()), at: 0 });
+    await queryable.store.commit(writtenObjectsOf([untitledObject, titledObject], Date.now()));
     const titledNotes = writtenObjects.rowsOfFunction(titledNotesOfObject);
     const rows: DataOf<typeof titledRowSchema>[] = [];
     for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(

@@ -59,7 +59,7 @@ const cardOf = (data: Partial<DataWithTargetsOf<typeof card>>): Card =>
 const newStore = (): SqliteStore => new Store(new BlobsBackend(memoryDatabase()));
 
 async function hold(store: SqliteStore, ...writtenObjects: readonly DataObject[]): Promise<Snapshot> {
-  await store.commit({ roots: writtenObjects, at: 0 });
+  await store.commit(writtenObjects);
   return store.readHead();
 }
 

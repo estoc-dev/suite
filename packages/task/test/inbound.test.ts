@@ -150,7 +150,7 @@ describe("the Inbound of a bundle", () => {
   it("takes a bundle that leaves out blobs the store holds", async () => {
     const { queryable, receive } = sides();
     const heldNote = object({ text: "held" });
-    await queryable.store.commit({ roots: [heldNote], at: 0 });
+    await queryable.store.commit([heldNote]);
     const reply = object({ to: heldNote });
     await receive(bundleOf(reply, []));
     expect(await queryable.store.get(reply.link)).toMatchObject({ bytes: reply.bytes });
@@ -178,7 +178,7 @@ describe("the Inbound of a bundle", () => {
   it("reads the closure of the bundle before it is committed, of the scope what the bundle leaves out", async () => {
     const { queryable } = sides();
     const heldNote = object({ text: "held", image: utf8("an image") });
-    await queryable.store.commit({ roots: [heldNote], at: 0 });
+    await queryable.store.commit([heldNote]);
     const reply = object({ to: heldNote });
     const reading = await readingOf(queryable);
     const output = encodeObject(inboundSchema, { object: await bundleOf(reply, []).readRootOver(reading.scope) });
@@ -189,7 +189,7 @@ describe("the Inbound of a bundle", () => {
         ...(await Closure.readFrom(await reading.readObject(heldNote.link))).blobs.keys(),
       ]),
     );
-    await queryable.store.commit({ roots: [output], at: 0 });
+    await queryable.store.commit([output]);
     const snapshot = await queryable.store.readHead();
     expect([...(await Closure.readFrom(await snapshot.readObject(output.link))).blobs.keys()].sort()).toEqual(links);
   });
@@ -263,7 +263,7 @@ describe("the objects received from an identity", () => {
     const store = sides();
     const writtenLetter = encodeObject(writtenObjectSchema, { object: letter, at: 0 });
     const collection = collectionOf(letter, receipt);
-    await store.queryable.store.commit({ roots: [writtenLetter], at: 0 });
+    await store.queryable.store.commit([writtenLetter]);
     await store.receive(await readBundleOf(collection), { from: alice });
     const inboundFromBob = await store.receive(await readBundleOf(receipt), { from: bob });
     const reads = await readsOfHead(store);

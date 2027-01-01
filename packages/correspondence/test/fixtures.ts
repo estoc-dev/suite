@@ -46,13 +46,12 @@ const objectOf = (heldObject: HeldObject): TaggedObject =>
 
 export async function queryableHolding(...heldObjects: readonly HeldObject[]): Promise<Queryable> {
   const queryable = newQueryable();
-  await queryable.store.commit({ roots: heldObjects.map(objectOf), at: 0 });
+  await queryable.store.commit(heldObjects.map(objectOf));
   await hostOver(queryable).answerHeldRequests();
   return queryable;
 }
 
-export const recordSecretKey = (store: Store, { secretKey }: OwnIdentity) =>
-  store.commit({ roots: [secretKey.object], at: 0 });
+export const recordSecretKey = (store: Store, { secretKey }: OwnIdentity) => store.commit([secretKey.object]);
 
 export async function receive(heldObject: HeldObject, queryable: Queryable, at?: number) {
   return receiveObject(hostOver(queryable, at), objectOf(heldObject));

@@ -34,7 +34,7 @@ const newQueryable = () =>
 const note = (text: string) => encodeObject(noteSchema, { text });
 
 async function record(queryable: Queryable, text: string, at: number): Promise<void> {
-  await queryable.store.commit({ roots: writtenObjectsOf([note(text)], at), at });
+  await queryable.store.commit(writtenObjectsOf([note(text)], at));
 }
 
 describe("a reading that the host of a store gives", () => {
@@ -59,9 +59,9 @@ describe("a reading that the host of a store gives", () => {
   it("gives by link the blobs the store held when it began, and none that the store came to hold since", async () => {
     const queryable = newQueryable();
     const [soup, salad] = [note("soup"), note("salad")];
-    await queryable.store.commit({ roots: [soup], at: 0 });
+    await queryable.store.commit([soup]);
     const reading = await readingOf(queryable);
-    await queryable.store.commit({ roots: [salad], at: 0 });
+    await queryable.store.commit([salad]);
     expect(await reading.get(soup.link)).toMatchObject({ bytes: soup.bytes });
     expect(await reading.get(salad.link)).toBeUndefined();
     expect(await queryable.store.get(salad.link)).toMatchObject({ bytes: salad.bytes });
@@ -70,9 +70,9 @@ describe("a reading that the host of a store gives", () => {
   it("reads an object the store held when it began, which reads what it links to of the reading, and none that the store came to hold since", async () => {
     const queryable = newQueryable();
     const [soup, salad] = [note("soup"), note("salad")];
-    await queryable.store.commit({ roots: [soup], at: 0 });
+    await queryable.store.commit([soup]);
     const reading = await readingOf(queryable);
-    await queryable.store.commit({ roots: [salad], at: 0 });
+    await queryable.store.commit([salad]);
     const readSoup = await reading.readObject(soup.link);
     expect(readSoup).toMatchObject({ bytes: soup.bytes });
     expect(await readSoup.readLinkedBlob(noteSchema.link)).toMatchObject({ bytes: noteSchema.bytes });

@@ -21,7 +21,7 @@ async function startServer() {
   await writeFile(join(pages, "assets", "font.woff2"), "a font");
   await writeFile(join(folder, "beside.txt"), "beside the pages");
   const queryable = new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
-  await queryable.store.commit({ roots: [note], at: 0 });
+  await queryable.store.commit([note]);
   const server = await serve(
     await Runtime.open(queryable, { lists: [], actions: [], triggers: [], functions: [], services: [] }),
     pages,

@@ -270,7 +270,7 @@ describe("a runtime that runs the triggers of its app", () => {
     await runtime.runTriggers(unabortedSignal());
   });
 
-  it("ends the wait of a trigger once a batch is committed to the store and not by an action", async () => {
+  it("ends the wait of a trigger once roots are committed to the store and not by an action", async () => {
     const queryable = await queryableOfNote();
     const readName = Promise.withResolvers<Link<unknown>>();
     const otherNames: Link<unknown>[] = [];
@@ -284,7 +284,7 @@ describe("a runtime that runs the triggers of its app", () => {
     const run = runtime.runTriggers(unabortedSignal());
     const name = await readName.promise;
 
-    await queryable.store.commit({ roots: [lateNote], at: 0 });
+    await queryable.store.commit([lateNote]);
     await run;
     expect(otherNames).toEqual([await readHeadName(queryable)]);
     expect(otherNames).not.toContain(name);

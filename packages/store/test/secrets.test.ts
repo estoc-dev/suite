@@ -17,7 +17,7 @@ describe("a store", () => {
     const store = new Store(backend);
     const secret = secretOf(7);
     const key = keyTo(secret, "a");
-    await store.commit({ roots: [key], at: 0 });
+    await store.commit([key]);
     const readSecret = await (await store.readHead()).readObject(secret.link);
     expect(new DataObject(readSecret, secretSchema).data.bytes).toEqual(Uint8Array.of(7));
     expect(await sortedLinksIn(backend)).toContain(secret.link);

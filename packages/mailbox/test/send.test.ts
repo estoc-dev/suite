@@ -30,7 +30,7 @@ async function prepareSender() {
   const queue = network.queue();
   const mailbox = queue.mailbox(bob.publicKey);
   await receiveObject(hostAt(queryable), mailbox);
-  await queryable.store.commit({ roots: [hello], at: 0 });
+  await queryable.store.commit([hello]);
   const environment = { transports: [network.transport] };
   return { queryable, host: new ActionHost(queryable, () => 1000), queue, mailbox, environment };
 }

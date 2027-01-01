@@ -814,19 +814,22 @@ describe("the table of what a function gives of each member", () => {
     const queryable = new TableQueryable(store, memoryDatabase());
     await hold(store, ...variedCards);
     const reads = queryable.readsOf(await store.readHead());
-    const membersRead = [
-      [pointersInOrder, 1],
-      [pointersReadAgainInOrder, 1],
-      [pointersOfTwoSchemasInOrder, 2],
-      [pointersAndCardsInOrder, 1 + variedCards.length],
-    ] as const;
+    const pointerRow = encodeObject(pointer, { to: here });
+    const otherPointerRow = encodeObject(otherPointer, { to: here });
+    const linksOf = (linked: readonly { readonly link: Link<unknown> }[]) => linked.map(({ link }) => link).toSorted();
 
-    for (const [ordered, memberCount] of membersRead) {
+    for (const [ordered, objectsLinked] of [
+      [pointersInOrder, [pointerRow]],
+      [pointersReadAgainInOrder, [pointerRow]],
+      [pointersOfTwoSchemasInOrder, [pointerRow, otherPointerRow]],
+      [pointersAndCardsInOrder, [pointerRow, ...variedCards]],
+    ] as const) {
       const objects = ordered.blobsLinkedAt("row").objects();
       const objectsGiven = spyOnFunctionOf(objects);
-      expect(await readRows(reads, objects.linkRows())).toHaveLength(memberCount);
-      expect(objectsGiven).toHaveBeenCalledTimes(memberCount);
-      expect(await reads.bind(objects).readRootCount()).toBe(memberCount);
+      const rows = await readRows(reads, objects.linkRows());
+      expect(linksOf(rows.map(({ data }) => data.link))).toEqual(linksOf(objectsLinked));
+      expect(linksOf(objectsGiven.mock.calls.map(([blob]) => blob))).toEqual(linksOf(objectsLinked));
+      expect(await reads.bind(objects).readRootCount()).toBe(objectsLinked.length);
     }
   });
 

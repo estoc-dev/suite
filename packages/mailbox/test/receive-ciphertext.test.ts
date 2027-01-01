@@ -127,7 +127,7 @@ describe("a Sealed Bundle that is handed over as a file", () => {
     expect(await readHeldLinks(queryable)).not.toContain(letter.link);
   });
 
-  it("has the Inbound of its ciphertext that is taken at its mailbox where no one is named as handing it over, and another where Alice is", async () => {
+  it("shares the Inbound of its ciphertext taken at its mailbox unless the receiver names who handed it over", async () => {
     const queryable = emptyQueryable();
     const { mailbox } = openQueue();
     const sealedBundle = await sealBundle(letterClosure, mailbox);

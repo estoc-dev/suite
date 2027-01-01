@@ -1,3 +1,5 @@
+import { openSealedBundle, receiveCiphertext, sealedBundleSchema } from "@estoc/mailbox";
+import { encodeObject } from "@estoc/object";
 import { describe, expect, it } from "vitest";
 import { contacts } from "../src/index.ts";
 import { Correspondents, giveCardOf, linesIn, receiveWhatWaits, recordCardOf, say } from "./correspondents.ts";
@@ -57,6 +59,18 @@ describe("a conversation of two stores that each recorded the card of the other"
     await say(alice, bob, "hi Bob");
     expect(await linesIn(alice)).toEqual([[a, b, "hi Bob"]]);
     expect(await linesIn(bob)).toEqual([]);
+  });
+
+  it("lists a message that was kept as a Sealed Bundle once that is opened, and not before", async () => {
+    const { alice, bob, a, b } = await aliceAndBob();
+    await say(alice, bob, "hi Bob");
+    const sealedBundleData = { mailbox: bob.mailbox, ciphertext: bob.queue.takeOne() };
+    await bob.host.perform(receiveCiphertext, encodeObject(receiveCiphertext.requestSchema, sealedBundleData));
+    expect(await linesIn(bob)).toEqual([]);
+
+    const sealedBundle = encodeObject(sealedBundleSchema, sealedBundleData);
+    await bob.host.perform(openSealedBundle, encodeObject(openSealedBundle.requestSchema, { sealedBundle }));
+    expect(await linesIn(bob)).toEqual([[a, b, "hi Bob"]]);
   });
 
   it("lists a message of one whose card the store did not record, of whom the contacts have no row", async () => {

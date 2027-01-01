@@ -21,6 +21,17 @@ export const sealedBundleSchema = schema("Sealed Bundle", {
   ciphertext: bytes(),
 });
 
+/**
+ * - why: it is not an Inbound, as opening is done by the receiver alone and nothing is handed over by it.
+ * - must: take it for what the Sealed Bundle opened to only where it is among the `recordedOpenedBundles` of your own
+ *   store, as anyone can write one that links a Sealed Bundle to an unrelated object.
+ * - must: verify what you read of `object`, as anyone can seal to a mailbox.
+ */
+export const openedBundleSchema = schema("Opened Bundle", {
+  sealedBundle: link<DataObject<typeof sealedBundleSchema>>(),
+  object: link<TaggedObject>(),
+});
+
 export const outboundSchema = schema("Outbound", {
   bundle: link<TaggedObject>(),
   mailbox: link<DataObject<typeof mailboxSchema>>(),

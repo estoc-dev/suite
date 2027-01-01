@@ -10,7 +10,6 @@ import { describe, expect, it } from "vitest";
 import { readLinks } from "../../query/test/links-read.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
-  type InboundSource,
   objectBatchesReceivedFrom,
   objectBatchSchema,
   receiptSchema,
@@ -18,7 +17,7 @@ import {
   rootsReceivedFrom,
   writtenObjectsOf,
 } from "../src/index.ts";
-import { hostAt, linksOf, receiveBundle } from "./hosts.ts";
+import { hostAt, type InboundSource, linksOf, receiveBundle } from "./hosts.ts";
 
 const utf8 = (text: string) => decodeBlob(new TextEncoder().encode(text));
 const alice = encodeObject(identitySchema, { key: utf8("the key of Alice") });

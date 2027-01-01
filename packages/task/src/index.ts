@@ -8,10 +8,8 @@ export {
 } from "./action.ts";
 export { ActionHost } from "./action-host.ts";
 export {
-  encodeInbound,
   type InboundData,
   type InboundObject,
-  type InboundSource,
   inboundSchema,
   objectsReceivedFrom,
   recordedInbounds,

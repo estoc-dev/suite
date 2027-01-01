@@ -754,6 +754,9 @@ importers:
         specifier: ^2.4.0
         version: 2.4.0
     devDependencies:
+      '@estoc/app':
+        specifier: workspace:*
+        version: link:../app
       '@estoc/identity':
         specifier: workspace:*
         version: link:../identity
@@ -1106,9 +1109,6 @@ importers:
 
   packages/task:
     dependencies:
-      '@estoc/bundle':
-        specifier: workspace:*
-        version: link:../bundle
       '@estoc/collection':
         specifier: workspace:*
         version: link:../collection
@@ -1128,6 +1128,9 @@ importers:
         specifier: workspace:*
         version: link:../store
     devDependencies:
+      '@estoc/bundle':
+        specifier: workspace:*
+        version: link:../bundle
       '@estoc/table-queryable':
         specifier: workspace:*
         version: link:../table-queryable

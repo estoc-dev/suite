@@ -15,7 +15,7 @@ export interface ActionAnswer<R extends SchemaObject> {
   readonly result: DataWithTargetsOf<R>;
   /**
    * must: give as a root a statement that the program composed itself, and put an object that came from elsewhere
-   * inside one, as `encodeInbound` does. What reads the `roots` of the store takes each for a statement recorded
+   * inside one, such as an Inbound. What reads the `roots` of the store takes each for a statement recorded
    * here, and nothing checks whose it is.
    */
   readonly roots: Iterable<TaggedObject>;
@@ -66,8 +66,7 @@ export class Action<Q extends SchemaObject, R extends SchemaObject> {
   }
 
   /**
-   * - must: commit the roots of the outcome to the store that `reading` is of where they are to be recorded, as
-   *   the action records nothing itself.
+   * - must: if you commit the outcome's roots, commit them to the store that supplied `reading`.
    * - why: what a field takes is read of the request and not of `reading`, so a request is performed that links
    *   to what the store does not hold.
    */

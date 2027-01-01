@@ -6,9 +6,8 @@ import { Aes128Gcm, CipherSuite, DhkemX25519HkdfSha256, HkdfSha256 } from "@hpke
 import { equalBytes } from "@noble/curves/utils.js";
 import { base64urlnopad } from "@scure/base";
 
-// why: HPKE (RFC 9180) in base mode, which seals to the receiver's key alone and so does not say who
-// sealed. An authenticated mode would say it of the ciphertext, which a store does not keep once it
-// is opened.
+// why: HPKE (RFC 9180) in base mode, as an authenticated mode opens only for a receiver that knows the sender's key
+// beforehand, and a mailbox takes in what senders that it does not know seal to it.
 const suite = new CipherSuite({ kem: new DhkemX25519HkdfSha256(), kdf: new HkdfSha256(), aead: new Aes128Gcm() });
 const encoder = new TextEncoder();
 const messageInfo = encoder.encode("Estoc Message");

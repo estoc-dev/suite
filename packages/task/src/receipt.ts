@@ -2,7 +2,7 @@ import { type CollectionObject, collectionSchema } from "@estoc/collection";
 import type { DataObject, Link } from "@estoc/object";
 import { heldBlobs, type RowQuery } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
-import { rootsReceivedFrom } from "./inbound.ts";
+import { objectsReceivedFrom } from "./inbound.ts";
 
 /**
  * - must: take a Receipt for the word of an identity only where an Inbound that the receiver itself recorded says
@@ -18,7 +18,7 @@ export type ReceiptObject = DataObject<typeof receiptSchema>;
  * are joined to a Collection there, which leaves out a Receipt that links to something else.
  */
 export function receiptsReceivedFrom(identity: Link<unknown>): RowQuery<typeof receiptSchema> {
-  const receipts = rootsReceivedFrom(identity).rowsOf(receiptSchema);
+  const receipts = objectsReceivedFrom(identity).rowsOf(receiptSchema);
   return receipts
     .rowsJoinedAt("collection", heldBlobs.rowsOf(collectionSchema))
     .collectionLinkedAt("left", receipts.memberType);

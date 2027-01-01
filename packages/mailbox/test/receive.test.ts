@@ -1,5 +1,4 @@
 import { encodeBundle } from "@estoc/bundle";
-import { computeCollectionName } from "@estoc/collection";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import { Closure, DataObject, encodeObject, LinkValue } from "@estoc/object";
 import { schema, string } from "@estoc/schema";
@@ -59,7 +58,7 @@ describe("Receive", () => {
     expect(
       new DataObject(await (await queryable.store.readHead()).readObject(result.data.inbound.link), inboundSchema).data,
     ).toEqual({
-      collection: new LinkValue(computeCollectionName([signature.link])),
+      object: new LinkValue(signature.link),
       via: new LinkValue(inbox.mailbox),
     });
     expect(await queryable.store.get(hello.link)).toMatchObject({ bytes: hello.bytes });

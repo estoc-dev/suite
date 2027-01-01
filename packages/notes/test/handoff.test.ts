@@ -4,7 +4,6 @@ import {
   listedAction,
   listOf,
   receiveBundleFile,
-  receiveCollectionFile,
   writeCollection,
   writeReceipt,
 } from "@estoc/app";
@@ -18,7 +17,6 @@ import {
   receiptSchema,
   receiptsReceivedFrom,
   recordedWrittenObjects,
-  rootsReceivedFrom,
 } from "@estoc/task";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { clientOf, emptyQueryable } from "../../app/test/fixtures.ts";
@@ -39,9 +37,8 @@ const handoffApp: App = {
   actions: [
     ...notesApp.actions,
     listedAction(writeCollection),
-    listedAction(receiveCollectionFile),
-    listedAction(writeReceipt),
     listedAction(receiveBundleFile),
+    listedAction(writeReceipt),
   ],
 };
 
@@ -66,8 +63,8 @@ async function readTextsOver(queryable: Queryable, roots: Query): Promise<string
   return versions.map(({ data }) => data.text).sort();
 }
 
-const readTextsReceivedFromAlice = (queryable: Queryable) =>
-  readTextsOver(queryable, rootsReceivedFrom(alice.link).objects());
+const readTextsInCollectionsFromAlice = (queryable: Queryable) =>
+  readTextsOver(queryable, collectionsReceivedFrom(alice.link).rowsUnnestedAt("roots").blobsLinkedAt("item").objects());
 
 async function writeReceiptOfCollectionFromAlice(page: Client): Promise<ReceiptObject> {
   const { rows } = await (await page.snapshot()).pageOf(collectionsFromAliceList, 0);
@@ -102,7 +99,7 @@ async function handNotesOfAliceToBob() {
   });
 
   vi.setSystemTime(5_000);
-  await bobStore.page.perform(receiveCollectionFile, {
+  await bobStore.page.perform(receiveBundleFile, {
     file: await aliceStore.page.bundleFileOf(collection),
     from: alice,
   });
@@ -126,22 +123,22 @@ describe("the notes that Alice chose of one reading and handed to Bob as the fil
     ]);
   });
 
-  it("are the notes that Bob reads among what he received from her, in the one Collection he received", async () => {
+  it("are the notes that Bob reads among the roots of the one Collection he received from her", async () => {
     const { bobStore, collection } = await handNotesOfAliceToBob();
 
     expect(await readLinks(bobStore.queryable, collectionsReceivedFrom(alice.link))).toEqual([collection.link]);
-    expect(await readTextsReceivedFromAlice(bobStore.queryable)).toEqual(["eggs", "milk"]);
+    expect(await readTextsInCollectionsFromAlice(bobStore.queryable)).toEqual(["eggs", "milk"]);
     expect(await readCurrentNoteVersions(bobStore.page)).toEqual([]);
   });
 
   it("are read the same after Bob takes the same file again, then the file of the same notes chosen in another order, then a file of each note alone", async () => {
     const { aliceStore, bobStore, chosenVersions, collection } = await handNotesOfAliceToBob();
-    const takeFromAlice = (file: Uint8Array) => bobStore.page.perform(receiveCollectionFile, { file, from: alice });
+    const takeFromAlice = (file: Uint8Array) => bobStore.page.perform(receiveBundleFile, { file, from: alice });
 
     await takeFromAlice(await aliceStore.page.bundleFileOf(collection));
     await takeFromAlice(await writeCollectionAndReadFile(chosenVersions.toReversed(), aliceStore.page));
     expect(await readLinks(bobStore.queryable, collectionsReceivedFrom(alice.link))).toEqual([collection.link]);
-    expect(await readTextsReceivedFromAlice(bobStore.queryable)).toEqual(["eggs", "milk"]);
+    expect(await readTextsInCollectionsFromAlice(bobStore.queryable)).toEqual(["eggs", "milk"]);
 
     for (const version of chosenVersions) {
       await takeFromAlice(await writeCollectionAndReadFile([version], aliceStore.page));
@@ -149,7 +146,7 @@ describe("the notes that Alice chose of one reading and handed to Bob as the fil
     expect(await readLinks(bobStore.queryable, collectionsReceivedFrom(alice.link))).toEqual(
       [collection.link, ...chosenVersions.map(({ link }) => computeCollectionName([link]))].sort(),
     );
-    expect(await readTextsReceivedFromAlice(bobStore.queryable)).toEqual(["eggs", "milk"]);
+    expect(await readTextsInCollectionsFromAlice(bobStore.queryable)).toEqual(["eggs", "milk"]);
   });
 });
 

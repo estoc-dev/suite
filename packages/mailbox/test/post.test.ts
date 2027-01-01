@@ -1,5 +1,4 @@
 import { type Bundle, encodeBundle } from "@estoc/bundle";
-import { computeCollectionName } from "@estoc/collection";
 import { ed25519, identityKit, SoftwareSigner } from "@estoc/identity";
 import {
   AbsentLinkedBlob,
@@ -298,7 +297,7 @@ describe("an inbox that an action host commits for", () => {
     const again = await (await postAt(network, queryable)).post.inbox(inbox.key);
     await sendTo(network, queryable, again.mailbox);
     expect((await again.receive(queue.takeOne()))?.data).toEqual({
-      collection: new LinkValue(computeCollectionName([signature.link])),
+      object: new LinkValue(signature.link),
       via: new LinkValue(inbox.mailbox),
     });
   });
@@ -332,7 +331,7 @@ describe("an inbox that an action host commits for", () => {
     expect(
       new DataObject(await (await queryable.store.readHead()).readObject(inbound.link), inboundSchema).data,
     ).toEqual({
-      collection: new LinkValue(computeCollectionName([signature.link])),
+      object: new LinkValue(signature.link),
       via: new LinkValue(inbox.mailbox),
     });
   });
@@ -352,7 +351,7 @@ describe("an inbox that an action host commits for", () => {
     isDiskFull = true;
     await expect(inbox.receive(ciphertext)).rejects.toThrow("the disk is full");
     isDiskFull = false;
-    expect((await inbox.receive(ciphertext))?.data.collection.link).toBe(computeCollectionName([signature.link]));
+    expect((await inbox.receive(ciphertext))?.data.object.link).toBe(signature.link);
   });
 
   it("keeps nothing of a bundle that leaves out a blob in its root's closure that the store does not hold", async () => {
@@ -377,8 +376,8 @@ describe("an inbox that an action host commits for", () => {
 
     const inbound = await inbox.receive(await sealBytes(key, encodeBundle(signature.link, sentBlobs)));
     assert.exists(inbound);
-    const collection = await inbound.readLinkedObject(inbound.data.collection.link);
-    const bundle = await collection.readLinkedObject(signature.link);
+    const bundle = await inbound.readLinkedObject(inbound.data.object.link);
+    expect(bundle.link).toBe(signature.link);
     expect(new Set((await Closure.readFrom(bundle)).blobs.keys())).toEqual(
       new Set(signatureBlobs.map(({ link }) => link)),
     );

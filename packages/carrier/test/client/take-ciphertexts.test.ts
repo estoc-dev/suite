@@ -7,7 +7,6 @@ import { schema, string } from "@estoc/schema";
 import { ActionHost, type InboundObject } from "@estoc/task";
 import { assert, describe, expect, it, onTestFinished, vi } from "vitest";
 import { StoredPost } from "../../../mailbox/test/stored-post.ts";
-import { readCollectionRootLinks } from "../../../task/test/hosts.ts";
 import { takeCiphertexts } from "../../src/client/take-ciphertexts.ts";
 import type { Mailboxes } from "../../src/mailboxes.ts";
 import { memoryCarrier, memoryQueryable, startCarrier, startServer, terms } from "../fixtures.ts";
@@ -147,7 +146,7 @@ describe("a mailbox that a carrier opened", () => {
     const [inbound] = receivedInbounds;
     assert.exists(inbound);
     expect(inbound.data.via?.link).toBe(inbox.mailbox);
-    expect(await readCollectionRootLinks(inbound)).toEqual([note.link]);
+    expect(inbound.data.object.link).toBe(note.link);
     expect(await queryable.store.get(note.link)).toMatchObject({ bytes: note.bytes });
     await expect.poll(() => waitingAt(run.mailboxes, url)).toEqual([]);
   });

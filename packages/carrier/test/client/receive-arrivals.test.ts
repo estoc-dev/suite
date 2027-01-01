@@ -11,7 +11,6 @@ import { ActionHost, inboundSchema } from "@estoc/task";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { StoredPost } from "../../../mailbox/test/stored-post.ts";
 import { readRootLinks } from "../../../query/test/links-read.ts";
-import { readCollectionRootLinks } from "../../../task/test/hosts.ts";
 import { fetchMailboxOffer, openInbox, receiveArrivals } from "../../src/index.ts";
 import type { Mailboxes } from "../../src/mailboxes.ts";
 import { memoryCarrier, memoryQueryable, startServer } from "../fixtures.ts";
@@ -123,7 +122,7 @@ async function inboundCountOf(queryable: Queryable, root: Link<unknown>): Promis
   let count = 0;
   for (const statement of await readRootLinks(queryable)) {
     const inbound = await objectFitting(await (await queryable.store.readHead()).readObject(statement), inboundSchema);
-    if (inbound !== undefined && (await readCollectionRootLinks(inbound)).includes(root)) count += 1;
+    if (inbound?.data.object.link === root) count += 1;
   }
   return count;
 }

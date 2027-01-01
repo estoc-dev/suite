@@ -9,14 +9,13 @@ import {
   LinkValue,
   TaggedObject,
 } from "@estoc/object";
-import { arrivals, ascending, heldBlobs, type Queryable, QueryableSnapshot } from "@estoc/query";
+import { ascending, heldBlobs, type Queryable, type QueryableSnapshot } from "@estoc/query";
 import { array, integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table-queryable";
 import { describe, expect, it, test } from "vitest";
 import { functionsMade } from "../../query/test/functions.ts";
 import { readHeldLinks, readRootLinks } from "../../query/test/links-read.ts";
-import { readRows } from "../../query/test/read-rows.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { ActionHost, actionOver, unboundActionOver, writtenObjectSchema, writtenObjectsOf } from "../src/index.ts";
 
@@ -130,17 +129,6 @@ describe("an action performed at the host of a store", () => {
     const host = new ActionHost(newQueryable(), tickingClock(1000));
     const { result } = await host.perform(stampTwice, encodeObject(stampTwice.requestSchema, {}));
     expect(result.data).toEqual({ before: 1000, after: 1001 });
-  });
-
-  it("commits its roots at the time that the clock of the host gives once it has answered", async () => {
-    const queryable = newQueryable();
-    const { roots } = await new ActionHost(queryable, tickingClock(1000)).perform(addCard, requestToAdd("ace"));
-    expect(linksOf(roots)).toEqual([writtenAt(card("ace"), 1000).link]);
-    const snapshot = new QueryableSnapshot(queryable, await queryable.store.readHead());
-    const times: number[] = [];
-    for (const { data } of await readRows(snapshot, arrivals.rowsWhere("object", card("ace").link)))
-      times.push(data.at);
-    expect(times).toEqual([1001]);
   });
 
   it("commits nothing where it is performed at a reading and not at the host", async () => {

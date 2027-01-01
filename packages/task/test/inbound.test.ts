@@ -14,8 +14,8 @@ import {
   schemaRoot,
   type ValueMap,
 } from "@estoc/object";
-import { arrivals, ascending, heldBlobs, type InputReads, type Query, QueryableSnapshot, roots } from "@estoc/query";
-import { link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
+import { ascending, heldBlobs, type InputReads, type Query, QueryableSnapshot, roots } from "@estoc/query";
+import { link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table-queryable";
 import { describe, expect, it } from "vitest";
@@ -200,27 +200,6 @@ describe("the Inbounds committed", () => {
     schema("Recorded Inbound", { inbound: link(), object: link() }),
     (taking) => [taking.link("inbound"), taking.field("object", "object")],
   );
-
-  it("give an index when the store first held each, the earliest first", async () => {
-    const { queryable, receive } = sides();
-    const bundle = bundleOf(object({ text: "hello" }));
-    const first = await receive(bundle, {}, 1000);
-    const second = await receive(bundle, { from: alice }, 1001);
-    const rows = await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
-      inboundsWithObject
-        .rowsWhere("object", bundle.root.link)
-        .rowsJoinedWhere(arrivals, (sides) => [sides.same("inbound", "object")])
-        .rowsTaking(schema("Inbound Arrival", { inbound: link(), at: unixMilliseconds() }), (taking) => [
-          taking.fieldAt("inbound", "left", "inbound"),
-          taking.fieldAt("at", "right", "at"),
-        ])
-        .orderedBy(ascending("at")),
-    );
-    expect(rows.map(({ data }) => data)).toEqual([
-      { inbound: new LinkValue(first.link), at: 1000 },
-      { inbound: new LinkValue(second.link), at: 1001 },
-    ]);
-  });
 
   it("leave out one that another wrote, which came in as the object of one of them", async () => {
     const store = sides();

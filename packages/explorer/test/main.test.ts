@@ -13,7 +13,7 @@ import { createIdentity, generateKey, heldKeys } from "@estoc/keyring";
 import { MailboxKey, mailboxSchema, outboundSchema, Post, send } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { Closure, DataObject, encodeObject, type Link, LinkValue, objectFitting } from "@estoc/object";
-import { arrivalSchema, ascending, FunctionTable, heldBlobSchema, heldBlobs, QueryableSnapshot } from "@estoc/query";
+import { ascending, FunctionTable, heldBlobSchema, heldBlobs, QueryableSnapshot } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase, nodeMemoryDatabase } from "@estoc/store/node";
@@ -154,7 +154,6 @@ describe("main.ts", { timeout: 20_000 }, () => {
       ["Held Keys", ["key"]],
       ["Held Mailbox Keys", ["key"]],
       ["Recorded Outbounds", ["at", "bundle", "mailbox"]],
-      ["Arrivals", ["object"]],
       ["Recorded Identities", ["identity"]],
       ["Recorded Signatures", ["object", "signature"]],
     ]);
@@ -170,10 +169,6 @@ describe("main.ts", { timeout: 20_000 }, () => {
     expect(
       signaturesPage.rows.map((row) => new DataObject(row, recordedSignatures.rowSchema).data.signature.link),
     ).toEqual([signature.link]);
-    const arrivals = await snapshot.page("Arrivals", 0, 100);
-    expect(arrivals.rows.map((row) => new DataObject(row, arrivalSchema).data.object.link)).toEqual(
-      expect.arrayContaining([note.link, noteSchema.link, signature.link, signature.identity.link]),
-    );
   });
 
   it("makes a store at a database path that has none, and performs the actions of the suite on it", async () => {

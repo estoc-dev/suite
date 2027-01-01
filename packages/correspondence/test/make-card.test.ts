@@ -1,10 +1,8 @@
 import { DataObject, encodeObject, objectFitting } from "@estoc/object";
-import { arrivals, QueryableSnapshot } from "@estoc/query";
 import { writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-anywhere.ts";
 import { readRootLinks } from "../../query/test/links-read.ts";
-import { readRows } from "../../query/test/read-rows.ts";
 import { linksOf } from "../../task/test/hosts.ts";
 import { cardSchema, makeCard } from "../src/index.ts";
 import {
@@ -58,16 +56,6 @@ describe("Make Card", () => {
       writtenObjectSchema,
     );
     expect(writtenObject?.data).toEqual({ object: result.data.card, at: 2_000 });
-  });
-
-  it("gives a Signature that arrives at the time that the clock gives", async () => {
-    const queryable = await aliceQueryable(mailbox);
-    const { result } = await hostOver(queryable, 2_000).perform(makeCard, request);
-    const arrivalsOfCard = arrivals.rowsWhere("object", result.data.card.link);
-    const snapshot = new QueryableSnapshot(queryable, await queryable.store.readHead());
-    const times: number[] = [];
-    for (const { data } of await readRows(snapshot, arrivalsOfCard)) times.push(data.at);
-    expect(times).toEqual([2_000]);
   });
 
   it.each([

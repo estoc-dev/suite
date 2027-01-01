@@ -1,4 +1,3 @@
-import type { Bundle } from "@estoc/bundle";
 import { httpTransport } from "@estoc/mailbox/http";
 import { Closure, DataObject, encodeObject, Model } from "@estoc/object";
 
@@ -25,17 +24,10 @@ export class MailboxOffer extends Model<typeof mailboxOfferSchema> {
   }
 }
 
-export function fetchMailboxOfferAnswerAt(origin: CarrierOrigin): Promise<Bundle> {
-  return fetchBundle(origin.urlAt("/"));
-}
-
-export function decodeMailboxOffer(answer: Bundle, origin: CarrierOrigin): MailboxOffer {
-  const object = new DataObject(new Closure(answer.root, answer.blobs).root, mailboxOfferSchema);
+export async function fetchMailboxOfferAt(origin: CarrierOrigin): Promise<MailboxOffer> {
+  const { root, blobs } = await fetchBundle(origin.urlAt("/"));
+  const object = new DataObject(new Closure(root, blobs).root, mailboxOfferSchema);
   if (object.data.origin !== origin.toString())
     throw new Error(`the Mailbox offer at ${origin} names ${object.data.origin}`);
   return new MailboxOffer(object);
-}
-
-export async function fetchMailboxOfferAt(origin: CarrierOrigin): Promise<MailboxOffer> {
-  return decodeMailboxOffer(await fetchMailboxOfferAnswerAt(origin), origin);
 }

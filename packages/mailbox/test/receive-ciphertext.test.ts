@@ -34,7 +34,7 @@ function openQueue() {
   return { mailbox, sendLetter };
 }
 
-const requestOf = (mailbox: DataObject<typeof mailboxSchema>, ciphertext: Uint8Array) =>
+const encodeRequest = (mailbox: DataObject<typeof mailboxSchema>, ciphertext: Uint8Array) =>
   encodeObject(receiveCiphertext.requestSchema, { mailbox, ciphertext });
 
 describe("Receive Ciphertext", () => {
@@ -45,7 +45,7 @@ describe("Receive Ciphertext", () => {
 
     const { result, roots } = await new ActionHost(queryable, () => 1000).perform(
       receiveCiphertext,
-      requestOf(mailbox, ciphertext),
+      encodeRequest(mailbox, ciphertext),
     );
     expect(linksOf(roots)).toEqual([result.data.inbound.link]);
     expect(await readRootLinks(queryable)).toEqual([result.data.inbound.link]);
@@ -58,11 +58,11 @@ describe("Receive Ciphertext", () => {
     expect((await bob.open(sealedBundle.data.ciphertext)).root.link).toBe(letter.link);
   });
 
-  it("holds the Sealed Bundle and the mailbox in the store, and nothing of what was sealed", async () => {
+  it("holds the Sealed Bundle and the mailbox in the store, and leaves the letter and its schema out of it", async () => {
     const queryable = emptyQueryable();
     const { mailbox, sendLetter } = openQueue();
     const ciphertext = await sendLetter();
-    await new ActionHost(queryable, () => 1000).perform(receiveCiphertext, requestOf(mailbox, ciphertext));
+    await new ActionHost(queryable, () => 1000).perform(receiveCiphertext, encodeRequest(mailbox, ciphertext));
 
     const heldLinks = await readHeldLinks(queryable);
     expect(heldLinks).toEqual(
@@ -79,12 +79,12 @@ describe("Receive Ciphertext", () => {
     let now = 1000;
     const host = new ActionHost(queryable, () => now++);
 
-    const { result: first } = await host.perform(receiveCiphertext, requestOf(mailbox, ciphertext));
-    const { result: second } = await host.perform(receiveCiphertext, requestOf(mailbox, ciphertext));
+    const { result: first } = await host.perform(receiveCiphertext, encodeRequest(mailbox, ciphertext));
+    const { result: second } = await host.perform(receiveCiphertext, encodeRequest(mailbox, ciphertext));
     expect(second.data.inbound).toEqual(first.data.inbound);
     expect(await readRootLinks(queryable)).toEqual([first.data.inbound.link]);
 
-    const { result: other } = await host.perform(receiveCiphertext, requestOf(openQueue().mailbox, ciphertext));
+    const { result: other } = await host.perform(receiveCiphertext, encodeRequest(openQueue().mailbox, ciphertext));
     expect(await readRootLinks(queryable)).toEqual([first.data.inbound.link, other.data.inbound.link].sort());
   });
 
@@ -93,7 +93,7 @@ describe("Receive Ciphertext", () => {
     const ciphertext = new Uint8Array([1, 2, 3]);
     const { result } = await new ActionHost(queryable, () => 1000).perform(
       receiveCiphertext,
-      requestOf(openQueue().mailbox, ciphertext),
+      encodeRequest(openQueue().mailbox, ciphertext),
     );
     expect(await readRootLinks(queryable)).toEqual([result.data.inbound.link]);
   });
@@ -111,8 +111,8 @@ describe("Receive Ciphertext", () => {
   });
 });
 
-describe("a Sealed Bundle that Alice hands over as a file", () => {
-  it("is taken in as any other object, with an Inbound from Alice that links to it, and holds nothing of what was sealed", async () => {
+describe("a Sealed Bundle that is handed over as a file", () => {
+  it("is taken in as any other object, with an Inbound that links to it and is from Alice, and leaves the letter out of the store", async () => {
     const queryable = emptyQueryable();
     const sealedBundle = await sealBundle(letterClosure, openQueue().mailbox);
     const file = await clientOf(emptyQueryable()).bundleFileOf(sealedBundle);
@@ -127,17 +127,28 @@ describe("a Sealed Bundle that Alice hands over as a file", () => {
     expect(await readHeldLinks(queryable)).not.toContain(letter.link);
   });
 
-  it("is the same object as the one recorded of its ciphertext where that is taken at its mailbox", async () => {
+  it("has the Inbound of its ciphertext that is taken at its mailbox where no one is named as handing it over, and another where Alice is", async () => {
     const queryable = emptyQueryable();
     const { mailbox } = openQueue();
     const sealedBundle = await sealBundle(letterClosure, mailbox);
-
-    const { result } = await new ActionHost(queryable, () => 1000).perform(
-      receiveCiphertext,
-      requestOf(mailbox, sealedBundle.data.ciphertext),
+    const file = await clientOf(emptyQueryable()).bundleFileOf(sealedBundle);
+    const client = clientOf(
+      queryable,
+      appListing([], [listedAction(receiveBundleFile), listedAction(receiveCiphertext)]),
     );
-    const inbound = new DataObject(await result.readLinkedObject(result.data.inbound.link), inboundSchema);
-    expect(inbound.data.object.link).toBe(sealedBundle.link);
+
+    const { ciphertext } = sealedBundle.data;
+    const atMailbox = (await client.perform(receiveCiphertext, { mailbox, ciphertext })).result.data.inbound.link;
+    const fromNoOneNamed = (await client.perform(receiveBundleFile, { file })).result.data.inbound.link;
+    expect(fromNoOneNamed).toBe(atMailbox);
+
+    const fromAlice = (await client.perform(receiveBundleFile, { file, from: alice })).result.data.inbound.link;
+    expect(await readRootLinks(queryable)).toEqual([atMailbox, fromAlice].sort());
+    const snapshot = await queryable.store.readHead();
+    for (const link of [atMailbox, fromAlice]) {
+      const inbound = new DataObject(await snapshot.readObject(link), inboundSchema);
+      expect(inbound.data.object.link).toBe(sealedBundle.link);
+    }
   });
 
   it("opens with the key of its mailbox to a bundle of the closure that was sealed", async () => {

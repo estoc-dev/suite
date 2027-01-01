@@ -1,15 +1,9 @@
-import { Collection, readClosedCollection } from "@estoc/collection";
-import type { SchemaObject, TaggedObject } from "@estoc/object";
-import type { Queryable, QueryInput } from "@estoc/query";
+import { type Closed, Collection, readClosedCollection } from "@estoc/collection";
+import type { Blob, SchemaObject, TaggedObject } from "@estoc/object";
+import type { Queryable } from "@estoc/query";
 import type { ActionOutcome } from "./action.ts";
 import { type Clock, type Reading, StoreReading } from "./reading.ts";
 import type { Service } from "./service.ts";
-
-/** why: what an action answered with has not come to the store yet, so nothing tells when it did. */
-const readInputOf = async (roots: readonly TaggedObject[]): Promise<QueryInput> => ({
-  ...(await readClosedCollection(new Collection(roots))),
-  readArrivals: async () => new Map(),
-});
 
 export class ActionHost {
   readonly #queryable: Queryable;
@@ -48,11 +42,14 @@ export class ActionHost {
     request: NoInfer<T>,
   ): Promise<ActionOutcome<R>> {
     const outcome = await action.perform(request, await this.reading(), this.#clock);
-    await this.#commit([...outcome.roots, ...(await this.#answersOver(() => readInputOf(outcome.roots)))]);
+    await this.#commit([
+      ...outcome.roots,
+      ...(await this.#answersOver(() => readClosedCollection(new Collection(outcome.roots)))),
+    ]);
     return outcome;
   }
 
-  async #answersOver(readInput: () => Promise<QueryInput>): Promise<TaggedObject[]> {
+  async #answersOver(readInput: () => Promise<Closed<Collection<Blob>>>): Promise<TaggedObject[]> {
     const answers: TaggedObject[] = [];
     for (const service of this.#services)
       answers.push(...(await service.answersOver(this.#queryable.readsOf(await readInput()))));

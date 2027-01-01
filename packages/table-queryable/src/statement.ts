@@ -187,8 +187,6 @@ function sqlRowsOf(query: Query, statement: Statement): Sql {
   switch (node.of) {
     case "input":
       return statement.input.sqlMembersReadAs(query);
-    case "arrivals":
-      return sqlLinked(query, statement.input.arrivals);
     case "membersOf":
       return sqlMembersOf(node, query, statement);
     case "rowsOfFunction":

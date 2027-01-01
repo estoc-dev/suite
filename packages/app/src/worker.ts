@@ -19,7 +19,7 @@ async function openRuntime(app: App, { directory, blobsName, tablesName }: AppFi
     [blobsName, tablesName],
     ([blobs, tables]) => new TableQueryable(new Store(new BlobsBackend(blobs)), tables, functions),
   );
-  const runtime = new Runtime(queryable, app);
+  const runtime = await Runtime.open(queryable, app);
   // why: a page ends the triggers by terminating the worker, so nothing here aborts their signal.
   void runtime.runTriggers(new AbortController().signal);
   return runtime;

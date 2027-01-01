@@ -1,6 +1,7 @@
 import { type Identity, signatureSchema } from "@estoc/identity";
 import { MailboxKey, type mailboxSchema, type Options } from "@estoc/mailbox";
 import { DataObject, encodeObject, type Link, objectFitting, type TaggedObject } from "@estoc/object";
+import { peopleServices } from "@estoc/people";
 import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { ActionHost } from "@estoc/task";
@@ -39,7 +40,7 @@ export class Correspondents {
 
   async join(name: string): Promise<Correspondent> {
     const queryable = this.#emptyQueryable();
-    const host = new ActionHost(queryable, () => ++this.#now);
+    const host = new ActionHost(queryable, () => ++this.#now, peopleServices);
     const own = ownIdentity(++this.#keyFill);
     await recordSecretKey(queryable.store, own);
     return this.makeCardFor(

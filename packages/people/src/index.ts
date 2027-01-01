@@ -1,7 +1,7 @@
-import type { SchemaObject } from "@estoc/object";
-import type { NamedFunction } from "@estoc/query";
-import { verifiedSignaturesOfObject } from "./verified-signatures.ts";
+import type { Service } from "@estoc/task";
+import { signatureVerificationService } from "./signature-verifications.ts";
 
+export { signatureVerificationSchema } from "./signature-verifications.ts";
 export {
   type VerifiedSignatureData,
   verifiedSignatureSchema,
@@ -9,4 +9,4 @@ export {
   verifiedSignaturesOver,
 } from "./verified-signatures.ts";
 
-export const peopleFunctions: readonly NamedFunction<SchemaObject>[] = [verifiedSignaturesOfObject];
+export const peopleServices: readonly Service[] = [signatureVerificationService];

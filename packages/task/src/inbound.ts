@@ -6,7 +6,8 @@ import { link, optional, schema } from "@estoc/schema";
 /**
  * - must: give as `from` the identity that handed the object to the receiver, and leave it out where the receiver
  *   does not know who that is, even where the object or one it links to bears a signature that verifies.
- * - must: an Inbound says only that the object came in, so a reader of it verifies what it reads itself.
+ * - must: an Inbound says only that the object came in, so take what a Signature that came with it signs for the
+ *   word of its identity only where the store recorded that the Signature verifies.
  * - must: record what came in with its Inbound as the root; it is a rule for programs, which the store does not
  *   enforce.
  * - why: it does not say which way the object came in, as the object is the same to its receiver whichever way that

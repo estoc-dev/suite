@@ -171,9 +171,9 @@ describe("a listed action", () => {
 });
 
 describe("a runtime", () => {
-  it("is not made with two actions that take requests of one schema", () => {
+  it("is not opened with two actions that take requests of one schema", async () => {
     const actions = [listedAction(annotate), listedAction(annotate)];
-    expect(() => new Runtime(emptyQueryable(), appListing([], actions))).toThrow(
+    await expect(Runtime.open(emptyQueryable(), appListing([], actions))).rejects.toThrow(
       `two actions take a request written to ${annotate.requestSchema.link}`,
     );
   });

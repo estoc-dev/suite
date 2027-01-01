@@ -140,7 +140,7 @@ describe("a client of a runtime", () => {
     const queryable = await queryableOfNote();
     const [near, far] = channelEnds();
     const sentReplies: Uint8Array[] = [];
-    new Runtime(queryable, appListing()).serve(channelNoting(far, sentReplies));
+    (await Runtime.open(queryable, appListing())).serve(channelNoting(far, sentReplies));
     const { rows } = await (await new Client(near).snapshot()).page("Blobs", 0, 10);
     const attachedLinks = sentReplies.flatMap((reply) => decodeBundle(reply).blobs.map(({ link }) => link));
     expect(attachedLinks).toEqual(expect.arrayContaining([heldBlobSchema.link, ...rows.map(({ link }) => link)]));
@@ -194,7 +194,7 @@ describe("a client of a runtime", () => {
   it("sends, with a call that links to an object which it read of the store, none of that object", async () => {
     const [near, far] = channelEnds();
     const sentCalls: Uint8Array[] = [];
-    new Runtime(await queryableOfNote(), appListing()).serve(far);
+    (await Runtime.open(await queryableOfNote(), appListing())).serve(far);
     const client = new Client(channelNoting(near, sentCalls));
     const bundle = decodeBundle(await client.bundleFileOf(await client.readObject(note.link)));
     expect(bundle.root.link).toBe(note.link);
@@ -592,7 +592,7 @@ describe("a client of a runtime", () => {
       await queryable.store.commit(notesByText);
       const [near, far] = channelEnds();
       const sentCalls: Uint8Array[] = [];
-      new Runtime(queryable, appListing([notes])).serve(far);
+      (await Runtime.open(queryable, appListing([notes]))).serve(far);
       const snapshot = new Client(channelNoting(near, sentCalls)).snapshotNamed(await readHeadName(queryable));
       const { rows } = await snapshot.page("Notes", 0);
       expect(rows.map(({ link }) => link)).toEqual(notesByText.toReversed().map(({ link }) => link));
@@ -643,7 +643,7 @@ describe("a client of a runtime", () => {
     const [near, far] = channelEnds();
     const sentReplies: Uint8Array[] = [];
     const queryable = await queryableOfNote();
-    new Runtime(queryable, appListing([notes])).serve(channelNoting(far, sentReplies));
+    (await Runtime.open(queryable, appListing([notes]))).serve(channelNoting(far, sentReplies));
     const { rows } = await new Client(near).snapshotNamed(await readHeadName(queryable)).page("Notes", 0);
     const [pageReply] = sentReplies;
     assert(pageReply !== undefined);
@@ -782,7 +782,7 @@ describe("a runtime", () => {
     const { backend, failFirstReadAmong, unfinishedReadCount } = backendFailingFirstRead();
     const queryable = await queryableOfNote(new Store(backend));
     const [near, far] = channelEnds();
-    const service = new Runtime(queryable, appListing()).serve(far);
+    const service = (await Runtime.open(queryable, appListing())).serve(far);
     const client = new Client(near);
     failFirstReadAmong([note.link, image.link]);
 
@@ -800,6 +800,6 @@ describe("a runtime", () => {
       .rowsTaking(schema("Text", { text: string() }), (taking) => [taking.field("text", "text")]);
     const queryable = await queryableOfNote();
     const lists = [listOf(texts, "Notes", [ascending("text")]), listOf(texts, "Notes", [ascending("text")])];
-    expect(() => new Runtime(queryable, appListing(lists))).toThrow("two lists are named Notes");
+    await expect(Runtime.open(queryable, appListing(lists))).rejects.toThrow("two lists are named Notes");
   });
 });

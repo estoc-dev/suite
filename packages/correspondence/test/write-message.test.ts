@@ -1,5 +1,6 @@
 import { identitySchema } from "@estoc/identity";
 import { DataObject, decodeBlob, encodeObject, objectFitting } from "@estoc/object";
+import { signatureVerificationSchema } from "@estoc/people";
 import { writtenObjectSchema, writtenObjectsOf } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-anywhere.ts";
@@ -41,7 +42,7 @@ describe("Write Message", () => {
     expect(message.data.body.link).toBe(body.link);
   });
 
-  it("commits a Written Object of the Signature at the time its Message says, and nothing else, and sends nothing", async () => {
+  it("commits a Written Object of the Signature at the time its Message says and the answer that the Signature verifies, and nothing else, and sends nothing", async () => {
     const { alice, bob, body } = await aliceWithContactBob();
     const rootLinksBefore = await readRootLinks(alice.queryable);
     const { result, roots } = await writeFrom(alice, writeRequestOf(alice, bob, body));
@@ -60,7 +61,10 @@ describe("Write Message", () => {
       messageSchema,
     ).data;
     expect(writtenObject?.data).toEqual({ object: result.data.message, at });
-    expect(await readRootLinks(alice.queryable)).toEqual([...rootLinksBefore, writtenObjectLink].sort());
+    const verification = encodeObject(signatureVerificationSchema, { signature: signature.object, isVerified: true });
+    expect(await readRootLinks(alice.queryable)).toEqual(
+      [...rootLinksBefore, writtenObjectLink, verification.link].sort(),
+    );
     expect(bob.queue.take()).toEqual([]);
   });
 

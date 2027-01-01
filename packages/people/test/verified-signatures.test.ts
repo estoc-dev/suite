@@ -11,30 +11,18 @@ import {
   schemaRoot,
   TaggedObject,
 } from "@estoc/object";
-import {
-  blobType,
-  FunctionTable,
-  heldBlobs,
-  inputOf,
-  type Queryable,
-  QueryableSnapshot,
-  type RowQuery,
-} from "@estoc/query";
+import { heldBlobs, type Queryable, QueryableSnapshot, type RowQuery } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
-import { BlobsBackend, Store } from "@estoc/store";
-import { nodeMemoryDatabase } from "@estoc/store/node";
-import { TableQueryable } from "@estoc/table-queryable";
 import { recordedWrittenObjects, writtenObjectsOf } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { readRows } from "../../query/test/read-rows.ts";
 import {
-  peopleFunctions,
   type VerifiedSignatureData,
   type verifiedSignatureSchema,
   verifiedSignaturesOf,
   verifiedSignaturesOver,
 } from "../src/index.ts";
-import { signatures, signer } from "./fixtures.ts";
+import { queryableHolding, retargetSignature, signatures, signer } from "./fixtures.ts";
 
 const noteSchema = schema("Note", { text: string() });
 const note = encodeObject(noteSchema, { text: "signed" });
@@ -57,19 +45,6 @@ const rowOf = ({ object, identity }: Signature, signedObject: Blob): VerifiedSig
   signature: new LinkValue(object.link),
   object: new LinkValue(signedObject.link),
 });
-
-async function queryableHolding(roots: readonly TaggedObject[]): Promise<Queryable> {
-  const queryable = new TableQueryable(
-    new Store(new BlobsBackend(nodeMemoryDatabase())),
-    nodeMemoryDatabase(),
-    new FunctionTable(peopleFunctions),
-  );
-  await queryable.store.commit(roots);
-  return queryable;
-}
-
-const retargetSignature = ({ identity, signature }: Signature, object: Blob) =>
-  encodeObject(signatures.schema, { identity: identity.object, object, signature });
 
 async function readingOf(queryable: Queryable, rows: RowQuery<typeof verifiedSignatureSchema>) {
   const snapshot = new QueryableSnapshot(queryable, await queryable.store.readHead());
@@ -132,19 +107,13 @@ describe("the verified signatures of a schema", () => {
     expect(await readingOf(queryable, noteSignatures)).toEqual([rowOf(noteSignature, note)]);
   });
 
-  it("hold the row of a Signature that is read of its closure, in which not every blob is an object, in one step or in two", async () => {
+  it("hold the row of a Signature that is read of its closure, in which not every blob is an object", async () => {
     const noteSignature = await signatureBy(43, note);
     const queryable = await queryableHolding([noteSignature.object]);
     const signatureClosure = heldBlobs.rowsOf(signatures.schema).closure();
-    const inOneStep = await readingOf(queryable, verifiedSignaturesOf(noteSchema, signatureClosure));
-    expect(inOneStep).toEqual([rowOf(noteSignature, note)]);
-
-    const snapshot = new QueryableSnapshot(queryable, await queryable.store.readHead());
-    const rowsInTwoSteps = await readRows(
-      queryable.readsOf(snapshot.bind(signatureClosure)),
-      verifiedSignaturesOf(noteSchema, inputOf(blobType)),
-    );
-    expect(rowsInTwoSteps.map(({ data }) => data)).toEqual(inOneStep);
+    expect(await readingOf(queryable, verifiedSignaturesOf(noteSchema, signatureClosure))).toEqual([
+      rowOf(noteSignature, note),
+    ]);
   });
 
   it("hold none of a Signature over such an object that is held and that the links do not give", async () => {

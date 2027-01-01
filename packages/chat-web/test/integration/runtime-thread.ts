@@ -10,7 +10,7 @@ import { TableQueryable } from "@estoc/table-queryable";
 
 const { calls } = workerData;
 assert(calls instanceof MessagePort);
-const runtime = new Runtime(
+const runtime = await Runtime.open(
   new TableQueryable(
     new Store(new BlobsBackend(nodeMemoryDatabase())),
     nodeMemoryDatabase(),

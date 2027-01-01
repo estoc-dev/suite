@@ -106,12 +106,7 @@ export class Runtime {
   readonly #host: ActionHost;
   readonly #triggers: readonly Trigger[];
 
-  /**
-   * - must: `queryable` was made with a table of the functions of `app`.
-   * - must: each root of the store of `queryable`, those from before included, is one that `app` is to take for a
-   *   statement recorded here, since its lists and actions do so and nothing checks whose it is.
-   */
-  constructor(queryable: Queryable, { lists, actions, triggers }: App) {
+  private constructor(queryable: Queryable, host: ActionHost, { lists, actions, triggers }: App) {
     const { store } = queryable;
     this.#store = store;
     this.#triggers = triggers;
@@ -137,7 +132,6 @@ export class Runtime {
       if (snapshot === undefined) throw new Error(`the store was at no collection named ${name}`);
       return new QueryableSnapshot(queryable, snapshot);
     };
-    const host = new ActionHost(queryable, Date.now);
     this.#host = host;
     this.#answers = [
       answerTo(blobsCall, async ({ data: { digests } }) => {
@@ -209,6 +203,20 @@ export class Runtime {
         return { result, commits: roots };
       }),
     ];
+  }
+
+  /**
+   * - must: `queryable` was made with a table of the functions of `app`.
+   * - must: each root of the store of `queryable`, those from before included, is one that `app` is to take for a
+   *   statement recorded here, since its lists and actions do so and nothing checks whose it is.
+   * - must: once this is called, have whatever else writes to that store write at a host of the services of `app`, as
+   *   a request committed apart from one may have no answer until the store is next opened.
+   */
+  static async open(queryable: Queryable, app: App): Promise<Runtime> {
+    const host = new ActionHost(queryable, Date.now, app.services);
+    const runtime = new Runtime(queryable, host, app);
+    await host.answerHeldRequests();
+    return runtime;
   }
 
   serve(channel: Channel): Promise<void> {

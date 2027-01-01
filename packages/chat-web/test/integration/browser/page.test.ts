@@ -169,7 +169,7 @@ async function cardsOfOneIdentity(pagesOrigin: string, names: readonly [earlier:
     new FunctionTable(chatApp.functions),
   );
   const { port1, port2 } = new MessageChannel();
-  const service = new Runtime(queryable, chatApp).serve(portChannel(port1));
+  const service = (await Runtime.open(queryable, chatApp)).serve(portChannel(port1));
   const channel = portChannel(port2);
   onTestFinished(async () => {
     channel.close();

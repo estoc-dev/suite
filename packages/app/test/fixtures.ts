@@ -13,7 +13,7 @@ import { integer, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, type SqliteStore, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
-import { actionOver, unboundActionOver } from "@estoc/task";
+import { actionOver, type Service, unboundActionOver } from "@estoc/task";
 import { onTestFinished } from "vitest";
 import {
   type App,
@@ -154,7 +154,8 @@ export const appListing = (
   actions: readonly ListedAction[] = [],
   functions: readonly NamedFunction<SchemaObject>[] = [],
   triggers: readonly Trigger[] = [],
-): App => ({ lists: [...storeLists, ...lists], actions, triggers, functions });
+  services: readonly Service[] = [],
+): App => ({ lists: [...storeLists, ...lists], actions, triggers, functions, services });
 
 export const queryableOfApp = ({ functions }: App): Queryable =>
   new TableQueryable(
@@ -165,7 +166,7 @@ export const queryableOfApp = ({ functions }: App): Queryable =>
 
 export function clientOf(queryable: Queryable, app: App = appListing()): Client {
   const [near, far] = channelEnds();
-  new Runtime(queryable, app).serve(far);
+  void Runtime.open(queryable, app).then((runtime) => runtime.serve(far));
   return new Client(near);
 }
 

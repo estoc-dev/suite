@@ -1,9 +1,8 @@
-import { identityKit, type identitySchema, type signatureSchema } from "@estoc/identity";
-import { type DataObject, type DataOf, objectFitting, type SchemaObject } from "@estoc/object";
-import { NamedFunction, type Query, type RowQuery } from "@estoc/query";
+import { type identitySchema, signatureSchema } from "@estoc/identity";
+import type { DataObject, DataOf, SchemaObject } from "@estoc/object";
+import type { Query, RowQuery } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
-
-const { signatures } = identityKit;
+import { recordedSignatureVerifications } from "./signature-verifications.ts";
 
 export const verifiedSignatureSchema = schema("Verified Signature", {
   identity: link<DataObject<typeof identitySchema>>(),
@@ -13,28 +12,26 @@ export const verifiedSignatureSchema = schema("Verified Signature", {
 
 export type VerifiedSignatureData = DataOf<typeof verifiedSignatureSchema>;
 
-export const verifiedSignaturesOfObject = new NamedFunction(
-  "a5f9b0eb-087f-49f4-80c1-861b9c69a100",
-  "verified signatures",
-  verifiedSignatureSchema,
-  async function* (object) {
-    const signatureObject = objectFitting(object, signatures.schema);
-    if (signatureObject === undefined) return;
-    const signature = await signatures.verify(signatureObject);
-    yield {
-      identity: signature.identity.object,
-      signature: signature.object,
-      object: await signature.object.readLinkedBlob(signature.signedObject),
-    };
-  },
-);
-
+/**
+ * - must: give `peopleServices` to the host of the store, as a Signature whose verification the store did not record
+ *   has no row.
+ * - must: take a row for what its identity signed only where this is read of a snapshot of that store. The
+ *   verifications are read of the `roots`, which in another input may be what a stranger sent, whatever `blobs` are.
+ */
 export function verifiedSignaturesOver(blobs: Query): RowQuery<typeof verifiedSignatureSchema> {
-  return blobs.rowsOfFunction(verifiedSignaturesOfObject);
+  return recordedSignatureVerifications
+    .rowsWhere("isVerified", true)
+    .rowsJoinedAt("signature", blobs.rowsOf(signatureSchema))
+    .rowsTaking(verifiedSignatureSchema, (taking) => [
+      taking.fieldAt("identity", "right", "identity"),
+      taking.field("signature", "right"),
+      taking.fieldAt("object", "right", "object"),
+    ]);
 }
 
+/** must: read this of what `verifiedSignaturesOver` is to be read of, and give the host the same services. */
 export function verifiedSignaturesOf(schema: SchemaObject, blobs: Query): RowQuery<typeof verifiedSignatureSchema> {
-  const candidates = blobs.rowsOf(signatures.schema);
+  const candidates = blobs.rowsOf(signatureSchema);
   const signedObjects = candidates.blobsLinkedAt("object").rowsOf(schema);
   return verifiedSignaturesOver(candidates.rowsJoinedAt("object", signedObjects).blobsLinkedAt("left"));
 }

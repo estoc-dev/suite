@@ -1,7 +1,8 @@
-import { DataObject, type DataOf, encodeObject, Model, type TaggedObject } from "@estoc/object";
+import { DataObject, type DataOf, encodeObject, type Link, Model, type TaggedObject } from "@estoc/object";
 import { link, schema } from "@estoc/schema";
-import type { PublicKey } from "./key/interface.ts";
+import { type PublicKey, verify } from "./key/interface.ts";
 import type { Key, Keys } from "./key/keys.ts";
+import { SigningText } from "./signing-text.ts";
 
 /**
  * - why: the key is the one field, as the link of an Identity is what everyone else names someone by. What
@@ -21,6 +22,10 @@ export class Identity extends Model<typeof identitySchema> {
     super(object);
     if (object.data.key.link !== key.link) throw new Error(`${object.link} does not link to ${key.link} as its key`);
     this.key = key;
+  }
+
+  hasSigned(object: Link<unknown>, signature: Uint8Array): boolean {
+    return verify(this.key, new SigningText(object), signature);
   }
 }
 

@@ -18,7 +18,7 @@ function clientOfNotes(): Client {
     new FunctionTable(notesApp.functions),
   );
   const { port1, port2 } = new MessageChannel();
-  const served = new Runtime(queryable, notesApp).serve(portChannel(port2));
+  const served = Runtime.open(queryable, notesApp).then((runtime) => runtime.serve(portChannel(port2)));
   const channel = portChannel(port1);
   onTestFinished(async () => {
     channel.close();

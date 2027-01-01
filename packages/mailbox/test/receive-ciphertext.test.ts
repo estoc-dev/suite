@@ -94,7 +94,7 @@ describe("Receive Ciphertext", () => {
 
   it("records an Opened Bundle of a bundle that leaves out a blob that the store holds", async () => {
     const { queryable, mailbox, receive } = await openReceiver();
-    await queryable.store.commit({ roots: [note], at: 0 });
+    await queryable.store.commit([note]);
     const { result } = await receive(mailbox, await sealCiphertextLeavingOutImage(mailbox));
     assert.exists(result.data.openedBundle);
     expect(await readLinks(queryable, objectsOpenedAt(mailbox.link))).toEqual([note.link]);

@@ -23,7 +23,7 @@ import {
   type ValueMap,
 } from "@estoc/object";
 import { array, boolean, bytes, integer, link, optional, schema, set, string } from "@estoc/schema";
-import { type Batch, BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
+import { BlobsBackend, type Snapshot, type SqliteStore, Store } from "@estoc/store";
 import { runOn, sql } from "@estoc/store/sqlite";
 import { assert, describe, expect, expectTypeOf, it } from "vitest";
 import { memoryDatabase } from "../../store/test/databases.ts";
@@ -205,7 +205,7 @@ const misfitOf = async (namedSchema: SchemaObject, data: ValueMap) =>
     await emptyScope.readExtended([namedSchema, schemaRoot]),
   );
 
-const hold = (store: SqliteStore, ...written: readonly TaggedObject[]) => store.commit({ roots: written, at: 0 });
+const hold = (store: SqliteStore, ...written: readonly TaggedObject[]) => store.commit(written);
 
 const linksOf = (rows: Iterable<RowReference>) => Array.from(rows, ({ link }) => link);
 
@@ -586,12 +586,12 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     const outer = encodeObject(pointer, { at: 1, to: inner });
     const last = encodeObject(pointer, { at: 3, to: inner });
     const [rootsUpToOuter, rootsUpToInner, rootsUpToLast] = [[outer], [outer, inner], [outer, inner, last]];
-    const batchesAndRootsHeldAfter: readonly (readonly [Batch, readonly TaggedObject[]])[] = [
-      [{ roots: [outer], at: 0 }, rootsUpToOuter],
-      [{ roots: [inner], at: 0 }, rootsUpToInner],
-      [{ roots: [inner], at: 0 }, rootsUpToInner],
-      [{ roots: [last], at: 0 }, rootsUpToLast],
-      [{ roots: [last], at: 0 }, rootsUpToLast],
+    const rootsCommittedAndHeldAfter: readonly (readonly [TaggedObject, readonly TaggedObject[]])[] = [
+      [outer, rootsUpToOuter],
+      [inner, rootsUpToInner],
+      [inner, rootsUpToInner],
+      [last, rootsUpToLast],
+      [last, rootsUpToLast],
     ];
 
     async function readsOfRoots(queryable: Queryable, rootsHeld: readonly TaggedObject[]) {
@@ -620,17 +620,17 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
         );
     }
 
-    async function storeOfBatches() {
+    async function storeOfRoots() {
       const store = newStore();
-      for (const [batch] of batchesAndRootsHeldAfter) await store.commit(batch);
+      for (const [root] of rootsCommittedAndHeldAfter) await store.commit([root]);
       return { store, queryable: queryableOn(store) };
     }
 
-    it("are each root of the snapshot read, as each is read while roots are added, and an object held before is one once a batch makes it a root", async () => {
+    it("are each root of the snapshot read, as each is read while roots are added, and an object held before is one once a commit makes it a root", async () => {
       const store = newStore();
       const queryable = queryableOn(store);
-      for (const [batch, rootsHeld] of batchesAndRootsHeldAfter) {
-        await store.commit(batch);
+      for (const [root, rootsHeld] of rootsCommittedAndHeldAfter) {
+        await store.commit([root]);
         await expectRootsRead(queryable, rootsHeld);
       }
 
@@ -638,24 +638,24 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     });
 
     it("are the same where the snapshots are first read once all the roots are added, the latest ahead of the others", async () => {
-      const { queryable } = await storeOfBatches();
+      const { queryable } = await storeOfRoots();
       for (const rootsHeld of [rootsUpToLast, rootsUpToOuter, rootsUpToInner])
         await expectRootsRead(queryable, rootsHeld);
     });
 
-    it("are joined to at a link once a batch makes the object there a root, though its closure was joined to before", async () => {
+    it("are joined to at a link once a commit makes the object there a root, though its closure was joined to before", async () => {
       const store = newStore();
       const queryable = queryableOn(store);
       const toRoots = pointers.rowsJoinedAt("to", roots);
       const atClosure = pointers.rowsWhere("at", 1).rowsJoinedAtClosureOf("to");
       const rowsJoinedAtClosure = (await sortedLinksOfClosures([inner])).map((link) => joinedRowOf(outer, { link }));
 
-      await store.commit({ roots: [outer], at: 0 });
+      await store.commit([outer]);
       const early = queryable.readsOf(await store.readHead());
       expect(await readRows(early, toRoots)).toEqual([]);
       expect(sortedLinksOf(await readRows(early, atClosure))).toEqual(sortedLinksOf(rowsJoinedAtClosure));
 
-      await store.commit({ roots: [inner], at: 0 });
+      await store.commit([inner]);
       const late = queryable.readsOf(await store.readHead());
       expect(linksOf(await readRows(late, toRoots))).toEqual([joinedRowOf(outer, inner).link]);
       expect(await late.bind(toRoots).readRootCount()).toBe(1);
@@ -664,7 +664,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     });
 
     it("give the blobs held as their closures put together, and a joined row for each of them that a blob is in the closure of", async () => {
-      const { queryable } = await storeOfBatches();
+      const { queryable } = await storeOfRoots();
       const atClosures = roots.linkRows().rowsJoinedAtClosureOf("link");
       for (const rootsHeld of [rootsUpToOuter, rootsUpToInner, rootsUpToLast]) {
         const reads = await readsOfRoots(queryable, rootsHeld);
@@ -679,7 +679,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
     });
 
     it("give their links to rows of Link taken of their object rows, the same as the link rows of the roots give", async () => {
-      const { store, queryable } = await storeOfBatches();
+      const { store, queryable } = await storeOfRoots();
       const reads = queryable.readsOf(await store.readHead());
       const linksTaken = roots
         .objectRows()
@@ -691,7 +691,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
 
     it("do not give their blobs once the store has lost a root or the plain blob that they lead to", async () => {
       for (const lost of [outer, inner, utf8("plain")]) {
-        const { store, queryable } = await storeOfBatches();
+        const { store, queryable } = await storeOfRoots();
         runOn(store.connection, sql`DELETE FROM blobs WHERE link = ${lost.link}`);
         await expect(
           queryable
@@ -737,7 +737,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
         const store = newStore();
         const queryable = queryableOn(store);
         for (const root of rootsInOrder) {
-          await store.commit({ roots: [root], at: 0 });
+          await store.commit([root]);
           if (isReadInBetween) await readEach(queryable.readsOf(await store.readHead()));
         }
         return readEach(queryable.readsOf(await store.readHead()));
@@ -758,7 +758,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       const late = rootPointers.rowsWithin("at", 2, 4);
 
       it("gives what it would of a store that held those roots alone, of each snapshot, while the same query gives of all the roots what it did", async () => {
-        const { queryable } = await storeOfBatches();
+        const { queryable } = await storeOfRoots();
         for (const rootsHeld of [rootsUpToInner, rootsUpToLast]) {
           const reads = await readsOfRoots(queryable, rootsHeld);
           const readsOfLate = queryable.readsOf(reads.bind(late));
@@ -805,7 +805,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       });
 
       it("gives them to a query in turn, which reads those that both keep", async () => {
-        const { store, queryable } = await storeOfBatches();
+        const { store, queryable } = await storeOfRoots();
         const reads = queryable.readsOf(await store.readHead());
         const latest = rootPointers.rowsWhere("at", 3);
         const rootsOfBoth = async (first: typeof rootPointers, next: typeof rootPointers) =>
@@ -3727,7 +3727,7 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore, functions?:
       const [reads, readsOfDeclared, declarations] = [await readsOfWritten(), await readsOfWritten(), newStore()];
       async function expectReadAsDeclared(query: Query) {
         const { object } = query.node;
-        await declarations.commit({ roots: [object], at: 0 });
+        await declarations.commit([object]);
         const snapshot = await declarations.readHead();
         const declared = await readQuery(await snapshot.readObject(object.link));
         expect(declared.node.object.link).toBe(object.link);

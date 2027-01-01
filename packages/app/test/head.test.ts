@@ -32,9 +32,9 @@ async function blobsOf(snapshot: PagedSnapshot) {
 describe("a page that asks its runtime for a head other than the one named", () => {
   it("is given a snapshot of the head at once where the head has another name", async () => {
     const queryable = emptyQueryable();
-    await queryable.store.commit({ roots: [noteSchema], at: 0 });
+    await queryable.store.commit([noteSchema]);
     const earlierName = await readHeadName(queryable);
-    await queryable.store.commit({ roots: [note], at: 0 });
+    await queryable.store.commit([note]);
     const { client } = pageOf(new Runtime(queryable, appListing()));
     const headName = await readHeadName(queryable);
 
@@ -58,12 +58,12 @@ describe("a page that asks its runtime for a head other than the one named", () 
     expect((await readStoreObject(reader.client, result.data.annotation.link, noteSchema)).data.text).toBe("seen");
   });
 
-  it("is given a snapshot of the head once a batch is committed to the store and not by an action", async () => {
+  it("is given a snapshot of the head once roots are committed to the store and not by an action", async () => {
     const queryable = await queryableOfNote();
     const { client } = pageOf(new Runtime(queryable, appListing()));
     const { name } = await client.snapshot();
     const otherHead = client.readHeadOtherThan(name);
-    await queryable.store.commit({ roots: [lateNote], at: 0 });
+    await queryable.store.commit([lateNote]);
     expect((await otherHead).name).toBe(await readHeadName(queryable));
     expect((await client.readBlob(lateNote.link)).bytes).toEqual(lateNote.bytes);
   });

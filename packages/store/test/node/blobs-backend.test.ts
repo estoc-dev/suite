@@ -108,7 +108,7 @@ describe("a store whose backend has its blobs in a file", () => {
     const path = await makeTemporaryPath();
     const store = new Store(openBlobs(path));
     const note = encodeObject(anything, { text: "hello" });
-    await store.commit({ roots: [note], at: 0 });
+    await store.commit([note]);
     const file = new DatabaseSync(path);
     onTestFinished(() => file.close());
     file.prepare("UPDATE blobs SET bytes = ? WHERE link = ?").run(new TextEncoder().encode("changed"), note.link);
@@ -117,12 +117,12 @@ describe("a store whose backend has its blobs in a file", () => {
 });
 
 describe("a store with nothing made to query it", () => {
-  it("takes batches and gives their blobs, and makes no file beside that of its blobs", async () => {
+  it("takes roots and gives their blobs, and makes no file beside that of its blobs", async () => {
     const path = await makeTemporaryPath();
     const backend = new BlobsBackend(nodeDatabase(path));
     const store = new Store(backend);
     const note = encodeObject(anything, { text: "hello" });
-    await store.commit({ roots: [note], at: 0 });
+    await store.commit([note]);
     expect(await store.get(note.link)).toMatchObject({ bytes: note.bytes });
     expect([...(await Closure.readFrom(await (await store.readHead()).readObject(note.link))).blobs.keys()]).toContain(
       anything.link,

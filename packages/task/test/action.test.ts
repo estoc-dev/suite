@@ -246,7 +246,7 @@ const requestToDeal = (data: DataWithTargetsOf<typeof dealOfUntypedLinks>) =>
 async function queryableOfCards(): Promise<Queryable> {
   const queryable = newQueryable();
   const cards = [card("ace"), card("king"), card("queen")];
-  await queryable.store.commit({ roots: [...cards, joker], at: 0 });
+  await queryable.store.commit([...cards, joker]);
   return queryable;
 }
 

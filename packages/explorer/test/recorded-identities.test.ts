@@ -15,10 +15,7 @@ describe("the recorded identities", () => {
   it("hold the link and the key of an Identity that a Written Object among the roots links to, and none of one that came in with a signature", async () => {
     const queryable = memoryQueryable();
     const receivedSignature = await signatures.sign(note, signer(2));
-    await queryable.store.commit({
-      roots: [receivedSignature.object, ...writtenObjectsOf([ownIdentity.object], 1)],
-      at: 0,
-    });
+    await queryable.store.commit([receivedSignature.object, ...writtenObjectsOf([ownIdentity.object], 1)]);
     expect(await dataIn(queryable, recordedIdentities)).toEqual([
       { identity: new LinkValue(ownIdentity.link), key: new LinkValue(ownIdentity.key.link) },
     ]);
@@ -26,7 +23,7 @@ describe("the recorded identities", () => {
 
   it("hold none of what was written that is not an Identity", async () => {
     const queryable = memoryQueryable();
-    await queryable.store.commit({ roots: writtenObjectsOf([ownIdentity.key.object, note], 1), at: 0 });
+    await queryable.store.commit(writtenObjectsOf([ownIdentity.key.object, note], 1));
     expect(await dataIn(queryable, recordedIdentities)).toEqual([]);
   });
 });

@@ -46,7 +46,7 @@ describe("the Object Batches received from an identity", () => {
     await receive(queryable, fromAlice);
     await receive(queryable, fromBob, { from: bob });
     await receive(queryable, fromNoOneKnown, {});
-    await queryable.store.commit({ roots: writtenObjectsOf([written], 0), at: 0 });
+    await queryable.store.commit(writtenObjectsOf([written], 0));
 
     expect(await readLinks(queryable, objectBatchesReceivedFrom(alice.link))).toEqual([fromAlice.link]);
     expect(await readLinks(queryable, rootsReceivedFrom(alice.link))).toEqual(linksOf([fromAlice, milk]).sort());

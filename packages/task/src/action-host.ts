@@ -29,7 +29,7 @@ export class ActionHost {
     request: NoInfer<T>,
   ): Promise<ActionOutcome<R>> {
     const outcome = await action.perform(request, await this.reading(), this.#clock);
-    await this.#queryable.store.commit({ roots: outcome.roots, at: this.#clock() });
+    await this.#queryable.store.commit(outcome.roots);
     return outcome;
   }
 }

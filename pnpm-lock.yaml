@@ -1050,13 +1050,13 @@ importers:
       '@estoc/object':
         specifier: workspace:*
         version: link:../object
-      '@estoc/schema':
-        specifier: workspace:*
-        version: link:../schema
       '@sqlite.org/sqlite-wasm':
         specifier: 3.55.0-build1
         version: 3.55.0-build1
     devDependencies:
+      '@estoc/schema':
+        specifier: workspace:*
+        version: link:../schema
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5

@@ -131,7 +131,7 @@ describe("the notes that Alice chose of one reading and handed to Bob as the fil
     expect(await readCurrentNoteVersions(bobStore.page)).toEqual([]);
   });
 
-  it("are read the same after Bob takes the same file again, then the file of the same notes chosen in another order, then a file of each note alone", async () => {
+  it("are read the same after Bob takes the same file again, then the file of the same notes chosen in another order, then the file of a separate Collection of each note version", async () => {
     const { aliceStore, bobStore, chosenVersions, collection } = await handNotesOfAliceToBob();
     const takeFromAlice = (file: Uint8Array) => bobStore.page.perform(receiveBundleFile, { file, from: alice });
 

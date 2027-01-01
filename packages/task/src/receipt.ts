@@ -13,10 +13,7 @@ export const receiptSchema = schema("Receipt", { collection: link<CollectionObje
 
 export type ReceiptObject = DataObject<typeof receiptSchema>;
 
-/**
- * why: a Receipt that another store made may link to anything under `collection`, so the receipts are those that
- * are joined to a Collection there, which leaves out a Receipt that links to something else.
- */
+/** why: the Receipt schema checks that `collection` is a link but leaves its target unrestricted. */
 export function receiptsReceivedFrom(identity: Link<unknown>): RowQuery<typeof receiptSchema> {
   const receipts = objectsReceivedFrom(identity).rowsOf(receiptSchema);
   return receipts

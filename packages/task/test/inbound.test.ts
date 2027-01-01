@@ -298,10 +298,25 @@ describe("the objects and the Collections received from an identity", () => {
     await store.receive(await readBundleOf(collectionOf(letter)), { from: alice });
     await store.receive(await readBundleOf(receipt), { from: alice });
     const reads = await readsOfHead(store);
-    const readsOfObjects = store.queryable.readsOf(reads.bind(objectsReceivedFrom(alice.link).objects()));
+    const readsOfObjects = store.queryable.readsOf(reads.bind(objectsReceivedFrom(alice.link)));
     expect(await readLinksOver(readsOfObjects, roots.rowsOf(anything))).toEqual([receipt.link]);
     expect(await readLinksOver(readsOfObjects, heldBlobs.rowsOf(anything))).toEqual([letter.link, receipt.link].sort());
     expect(await readLinksOver(readsOfObjects, heldBlobs)).toContain(image.link);
+  });
+
+  it("leave out a blob that is not an object, which an Inbound that another wrote may link to", async () => {
+    const store = sides();
+    const inboundOfAnyBlob = schema("Inbound", { from: optional(link()), object: link(), via: optional(link()) });
+    const inboundsFromBob = [letter, utf8("a scan")].map((blob) =>
+      encodeObject(inboundOfAnyBlob, { from: alice, object: blob }),
+    );
+    for (const inbound of inboundsFromBob) await store.receive(await readBundleOf(inbound), { from: bob });
+    const reads = await readsOfHead(store);
+    const readsOfObjects = store.queryable.readsOf(reads.bind(objectsReceivedFrom(bob.link)));
+    expect(await readLinksOver(readsOfObjects, recordedInbounds)).toEqual(
+      inboundsFromBob.map(({ link }) => link).sort(),
+    );
+    expect(await readLinksOver(readsOfObjects, objectsReceivedFrom(alice.link))).toEqual([letter.link]);
   });
 
   it("are none of a view that leaves the Inbounds from the identity out, which reads the closure of each root it keeps", async () => {

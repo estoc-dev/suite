@@ -8,8 +8,9 @@ import {
   encodeObject,
   type Link,
   type Scope,
+  type TaggedObject,
 } from "@estoc/object";
-import { type Query, type RowQuery, roots } from "@estoc/query";
+import { type ObjectQuery, type RowQuery, roots } from "@estoc/query";
 import { link, optional, schema } from "@estoc/schema";
 
 /**
@@ -23,7 +24,7 @@ import { link, optional, schema } from "@estoc/schema";
  */
 export const inboundSchema = schema("Inbound", {
   from: optional(link<DataObject<typeof identitySchema>>()),
-  object: link(),
+  object: link<TaggedObject>(),
   via: optional(link<DataObject>()),
 });
 
@@ -40,8 +41,8 @@ export async function encodeInbound(bundle: Bundle, scope: Scope, source: Inboun
 
 export const recordedInbounds: RowQuery<typeof inboundSchema> = roots.rowsOf(inboundSchema);
 
-export const objectsReceivedFrom = (identity: Link<unknown>): Query =>
-  recordedInbounds.rowsWhere("from", identity).blobsLinkedAt("object");
+export const objectsReceivedFrom = (identity: Link<unknown>): ObjectQuery =>
+  recordedInbounds.rowsWhere("from", identity).blobsLinkedAt("object").objects();
 
 export const collectionsReceivedFrom = (identity: Link<unknown>): RowQuery<typeof collectionSchema> =>
   objectsReceivedFrom(identity).rowsOf(collectionSchema);

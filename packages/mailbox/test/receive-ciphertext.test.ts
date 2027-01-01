@@ -28,9 +28,9 @@ type Mailbox = DataObject<typeof mailboxSchema>;
 
 const seal = async (object: TaggedObject, mailbox: Mailbox) => sealBundle(await Closure.readFrom(object), mailbox);
 
-const ciphertextOf = async (object: TaggedObject, mailbox: Mailbox) => (await seal(object, mailbox)).data.ciphertext;
+const sealCiphertext = async (object: TaggedObject, mailbox: Mailbox) => (await seal(object, mailbox)).data.ciphertext;
 
-const ciphertextLeavingOutImage = ({ data: { key } }: Mailbox) =>
+const sealCiphertextLeavingOutImage = ({ data: { key } }: Mailbox) =>
   sealBytes(
     key,
     encodeBundle(
@@ -61,7 +61,7 @@ type Receiver = Awaited<ReturnType<typeof openReceiver>>;
 describe("Receive Ciphertext", () => {
   it("records an Inbound of the Sealed Bundle of the ciphertext and the mailbox, and the Opened Bundle of that, and nothing else", async () => {
     const { queryable, mailbox, receive } = await openReceiver();
-    const ciphertext = await ciphertextOf(letter, mailbox);
+    const ciphertext = await sealCiphertext(letter, mailbox);
     const rootLinksBefore = await readRootLinks(queryable);
 
     const { result, roots } = await receive(mailbox, ciphertext);
@@ -81,9 +81,9 @@ describe("Receive Ciphertext", () => {
     });
   });
 
-  it("records nothing more of a ciphertext that is taken again at its mailbox", async () => {
+  it("records nothing more of a ciphertext that it has already opened", async () => {
     const { queryable, mailbox, receive } = await openReceiver();
-    const ciphertext = await ciphertextOf(letter, mailbox);
+    const ciphertext = await sealCiphertext(letter, mailbox);
     const { result: first } = await receive(mailbox, ciphertext);
     const rootLinksBefore = await readRootLinks(queryable);
 
@@ -95,7 +95,7 @@ describe("Receive Ciphertext", () => {
   it("records an Opened Bundle of a bundle that leaves out a blob that the store holds", async () => {
     const { queryable, mailbox, receive } = await openReceiver();
     await queryable.store.commit({ roots: [note], at: 0 });
-    const { result } = await receive(mailbox, await ciphertextLeavingOutImage(mailbox));
+    const { result } = await receive(mailbox, await sealCiphertextLeavingOutImage(mailbox));
     assert.exists(result.data.openedBundle);
     expect(await readLinks(queryable, objectsOpenedAt(mailbox.link))).toEqual([note.link]);
   });
@@ -104,7 +104,7 @@ describe("Receive Ciphertext", () => {
     const { queryable, mailbox, openMailbox, receive } = await openReceiver();
     const innerMailbox = await openMailbox();
     const inner = await seal(letter, innerMailbox);
-    await receive(mailbox, await ciphertextOf(inner, mailbox));
+    await receive(mailbox, await sealCiphertext(inner, mailbox));
     expect(await readLinks(queryable, objectsOpenedAt(mailbox.link))).toEqual([inner.link]);
     expect(await readLinks(queryable, objectsOpenedAt(innerMailbox.link))).toEqual([]);
   });
@@ -123,19 +123,19 @@ describe("Receive Ciphertext", () => {
 
   it("records the Inbound alone where the key of the mailbox does not open the ciphertext, though the key of another mailbox does", async () => {
     const receiver = await openReceiver();
-    const ciphertext = await ciphertextOf(letter, await receiver.openMailbox());
+    const ciphertext = await sealCiphertext(letter, await receiver.openMailbox());
     await expectOnlyInboundRecorded(receiver, receiver.mailbox, ciphertext);
   });
 
   it("records the Inbound alone where the store has no Mailbox Key of the mailbox", async () => {
     const { mailbox } = await openReceiver();
-    await expectOnlyInboundRecorded(await openReceiver(), mailbox, await ciphertextOf(letter, mailbox));
+    await expectOnlyInboundRecorded(await openReceiver(), mailbox, await sealCiphertext(letter, mailbox));
   });
 
   it("records the Inbound alone where the bundle leaves out a blob that the store does not hold", async () => {
     const receiver = await openReceiver();
     const { mailbox } = receiver;
-    await expectOnlyInboundRecorded(receiver, mailbox, await ciphertextLeavingOutImage(mailbox));
+    await expectOnlyInboundRecorded(receiver, mailbox, await sealCiphertextLeavingOutImage(mailbox));
   });
 
   it("fails for a request whose mailbox is not a Mailbox, and records nothing", async () => {

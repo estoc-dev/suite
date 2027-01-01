@@ -9,7 +9,7 @@ import { ActionHost, type Reading } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { MailboxKey, mailboxSchema, outboundSchema, recordedOpenedBundles, sealedBundleSchema } from "../src/index.ts";
 import { type Faults, MemoryNetwork } from "./memory-network.ts";
-import { receiveAt, receiveBundle, StoredPost } from "./stored-post.ts";
+import { receiveAt, receiveBundle, receiveObject, StoredPost } from "./stored-post.ts";
 
 const line = schema("Line", { text: string() });
 
@@ -128,6 +128,10 @@ async function chat(faults: Faults = {}) {
     alice: {
       say: (text: string) => say(alice, atBob.mailbox.link, text),
       receiveWhatWaits: () => receiveWhatWaits(alice, atAlice),
+      takeOne: () => atAlice.queue.takeOne(),
+      receive: (ciphertext: Uint8Array) => receiveAt(alice.host, atAlice.mailbox, ciphertext),
+      receiveAsFile: (ciphertext: Uint8Array) =>
+        receiveObject(alice.host, encodeObject(sealedBundleSchema, { mailbox: atAlice.mailbox, ciphertext })),
       reading: () => alice.host.reading(),
       show: async (reading?: Reading) =>
         show(atAlice.mailbox.link, atBob.mailbox.link, reading ?? (await alice.host.reading())),
@@ -166,6 +170,23 @@ describe("a conversation", () => {
     expect(await bob.show()).toEqual([
       ["inbound", "hi Bob"],
       ["outbound", "hi Alice"],
+      ["inbound", "lunch at noon?"],
+    ]);
+  });
+
+  it("shows a line by when its Sealed Bundle came in, though a line that came in later was opened before it", async () => {
+    const { alice, bob } = await chat();
+    await bob.say("hi Alice");
+    const earlier = alice.takeOne();
+    await bob.say("lunch at noon?");
+    const later = alice.takeOne();
+
+    await alice.receiveAsFile(earlier);
+    await alice.receive(later);
+    expect(await alice.show()).toEqual([["inbound", "lunch at noon?"]]);
+    await alice.receive(earlier);
+    expect(await alice.show()).toEqual([
+      ["inbound", "hi Alice"],
       ["inbound", "lunch at noon?"],
     ]);
   });

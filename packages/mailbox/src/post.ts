@@ -24,7 +24,7 @@ export class Post {
   /**
    * - must: a transport that was opened for a public key, as at a carrier, is given together with the key it was
    *   opened for, as `Transport` has no method that says which key that is.
-   * - must: commit the roots given, which record the Mailbox Key and that the mailbox was written at `at`.
+   * - must: commit the roots given.
    */
   openInbox(
     key: MailboxKey,

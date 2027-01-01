@@ -52,18 +52,18 @@ async function postAt(
 }
 
 async function prepareSender(network: MemoryNetwork, backend = new BlobsBackend(nodeMemoryDatabase())) {
-  const at = await postAt(network, new TableQueryable(new Store(backend), nodeMemoryDatabase()));
+  const sender = await postAt(network, new TableQueryable(new Store(backend), nodeMemoryDatabase()));
   const queue = network.queue();
-  return { ...at, queue, mailbox: queue.mailbox(bob.publicKey) };
+  return { ...sender, queue, mailbox: queue.mailbox(bob.publicKey) };
 }
 
 const closureRootOf = (bundle: Bundle) => new Closure(bundle.root, bundle.blobs).root;
 
 async function openReceiver(network: MemoryNetwork) {
-  const at = await postAt(network);
+  const receiver = await postAt(network);
   const queue = network.queue();
   const key = await MailboxKey.generate();
-  return { ...at, queue, key, ...(await at.post.openInbox(key, queue.transport)) };
+  return { ...receiver, queue, key, ...(await receiver.post.openInbox(key, queue.transport)) };
 }
 
 describe("an outbox that an action host commits for", () => {

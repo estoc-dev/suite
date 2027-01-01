@@ -26,8 +26,7 @@ function delayUnlessAborted(signal: AbortSignal): Promise<void> {
 /**
  * - why: the Mailbox Key and the transport of the mailbox are read here, for the one mailbox, and are not handed
  *   over from where the Mailbox Keys are listed, so a read that failed is done again for that mailbox alone.
- * - why: a ciphertext is taken once `receiveCiphertext` was performed on it, so what the store failed to take
- *   stays at the carrier and is taken again.
+ * - why: the carrier is answered once `receiveCiphertext` was performed, as it drops a ciphertext when it is answered.
  */
 async function keepReceivingAt(
   key: Link<DataObject<typeof mailboxKeySchema>>,

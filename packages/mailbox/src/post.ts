@@ -1,10 +1,10 @@
-import type { Bundle } from "@estoc/bundle";
-import { AbsentLinkedBlob, Closure, DataObject, encodeObject, type Link, type TaggedObject } from "@estoc/object";
+import { Closure, DataObject, encodeObject, type Link, type TaggedObject } from "@estoc/object";
 import type { UnixMilliseconds } from "@estoc/schema";
 import { type Clock, type InboundObject, inboundSchema, type Reading, writtenObjectsOf } from "@estoc/task";
 import { readMailboxKey } from "./held-mailbox-keys.ts";
 import type { MailboxKey } from "./key.ts";
 import { decodeTransport, type Mailbox, type Options, readMailbox, type Transport } from "./mailbox.ts";
+import { openCiphertext } from "./open-ciphertext.ts";
 import { mailboxKeySchema, mailboxSchema, outboundSchema } from "./schema.ts";
 
 export class Post {
@@ -91,18 +91,9 @@ export class Inbox {
    *   the Inbound is read of the store it is committed to alone.
    */
   async receive(ciphertext: Uint8Array, reading: Reading): Promise<InboundObject | undefined> {
-    let bundle: Bundle;
-    try {
-      bundle = await this.#opener.open(ciphertext);
-    } catch {
-      return undefined;
-    }
-    try {
-      const mailbox = new DataObject(await reading.readObject(this.mailbox.link), mailboxSchema);
-      return encodeObject(inboundSchema, { object: await bundle.readRootOver(reading.scope), via: mailbox });
-    } catch (error) {
-      if (error instanceof AbsentLinkedBlob) return undefined;
-      throw error;
-    }
+    const object = await openCiphertext(ciphertext, this.#opener, reading.scope);
+    if (object === undefined) return undefined;
+    const mailbox = new DataObject(await reading.readObject(this.mailbox.link), mailboxSchema);
+    return encodeObject(inboundSchema, { object, via: mailbox });
   }
 }

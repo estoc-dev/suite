@@ -4,5 +4,4 @@ export {
   type MailboxOfferData,
   type MailboxTerms,
   mailboxOfferSchema,
-  originSchema,
 } from "./schemas.ts";

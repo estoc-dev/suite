@@ -4,11 +4,7 @@ import { actionOver, type InboundObject, inboundSchema } from "@estoc/task";
 import { openBundle } from "./open-bundle.ts";
 import { mailboxSchema, type openedBundleSchema, sealedBundleSchema } from "./schema.ts";
 
-/**
- * - must: give as `mailbox` the one that the ciphertext was taken at, as the ciphertext does not say which it is.
- * - why: the Inbound gives no `via`, as anyone with the Mailbox has both the key to seal to and the route to
- *   deliver by, so a ciphertext taken at its mailbox is treated as one whose Sealed Bundle was handed over as a file.
- */
+/** must: give as `mailbox` the one that the ciphertext was taken at, as the ciphertext does not say which it is. */
 export const receiveCiphertext = actionOver(
   schema("Receive Ciphertext", { mailbox: link<DataObject<typeof mailboxSchema>>(), ciphertext: bytes() }),
   schema("Received Ciphertext", {

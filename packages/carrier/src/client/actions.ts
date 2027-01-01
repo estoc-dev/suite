@@ -11,10 +11,8 @@ export const fetchMailboxOffer = actionOver(
   schema("Fetch Mailbox Offer", { origin: string() }),
   schema("Fetched Mailbox Offer", { mailboxOffer: link<DataObject<typeof mailboxOfferSchema>>() }),
   async ({ data: { origin } }) => {
-    const carrierOrigin = new CarrierOrigin(origin);
-    const offer = await fetchMailboxOfferAt(carrierOrigin);
-    const inbound = encodeObject(inboundSchema, { object: offer.object, via: carrierOrigin.object });
-    return { result: { mailboxOffer: offer.object }, roots: [inbound] };
+    const { object } = await fetchMailboxOfferAt(new CarrierOrigin(origin));
+    return { result: { mailboxOffer: object }, roots: [encodeObject(inboundSchema, { object })] };
   },
 );
 

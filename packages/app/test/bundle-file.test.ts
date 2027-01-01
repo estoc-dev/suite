@@ -149,7 +149,7 @@ describe("the bundle file that a client reads of a collection object", () => {
 });
 
 describe("Receive Bundle File", () => {
-  it("keeps the root of the file with its closure, and records an Inbound of it, which names no one it was taken from and nothing it came by", async () => {
+  it("keeps the root of the file with its closure, and records an Inbound of it, which names no one it was taken from", async () => {
     const queryable = emptyQueryable();
     const file = encodeBundle(note.link, noteBlobs);
 

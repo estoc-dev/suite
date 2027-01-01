@@ -1,6 +1,3 @@
-import { type DataObject, encodeObject } from "@estoc/object";
-import { originSchema } from "./schemas.ts";
-
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 export class CarrierOrigin {
@@ -16,10 +13,6 @@ export class CarrierOrigin {
       throw new Error(`a carrier is reached over https, or over http on this machine, not at ${origin}`);
     }
     this.#origin = origin;
-  }
-
-  get object(): DataObject<typeof originSchema> {
-    return encodeObject(originSchema, { origin: this.#origin });
   }
 
   urlAt(pathname: string): URL {

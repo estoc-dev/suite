@@ -1,5 +1,6 @@
+import type { Closed, Collection } from "@estoc/collection";
 import { type Blob, decodeBlob, type Link, readBlob, type Scope } from "@estoc/object";
-import { type FunctionTable, isInputFitting, type Query, type QueryInput, roots } from "@estoc/query";
+import { type FunctionTable, isInputFitting, type Query, roots } from "@estoc/query";
 import type { SqliteSnapshot, SqliteStore } from "@estoc/store";
 import {
   attachDerivedDatabase,
@@ -79,7 +80,7 @@ export class TablesBackend {
     ]);
   }
 
-  readsOf(input: QueryInput, query: Query): QueryReads {
+  readsOf(input: Closed<Collection<Blob>>, query: Query): QueryReads {
     return {
       readMembers: async () => {
         const source = await this.#sourceOf(input, query);
@@ -97,12 +98,12 @@ export class TablesBackend {
     };
   }
 
-  async #sourceOf(input: QueryInput, query: Query): Promise<InputSource> {
+  async #sourceOf(input: Closed<Collection<Blob>>, query: Query): Promise<InputSource> {
     // why: the store tells its roots by their links alone, so an input read as rows is written to a table of its
     // own, with the fields of each.
-    return isInputFitting(query, roots) && this.#store.hasGiven(input)
-      ? this.#sourceAt(input, query)
-      : this.#sourceReadFrom(input, query);
+    if (!isInputFitting(query, roots)) return this.#sourceReadFrom(input, query);
+    const snapshot = await this.#store.snapshotNamed(await input.readName());
+    return snapshot === undefined ? this.#sourceReadFrom(input, query) : this.#sourceAt(snapshot, query);
   }
 
   async #sourceAt(snapshot: SqliteSnapshot, query: Query): Promise<InputSource> {
@@ -118,7 +119,7 @@ export class TablesBackend {
     };
   }
 
-  async #sourceReadFrom(closed: QueryInput, query: Query): Promise<InputSource> {
+  async #sourceReadFrom(closed: Closed<Collection<Blob>>, query: Query): Promise<InputSource> {
     const input = await ClosedInput.readFrom(closed, query);
     return {
       input,

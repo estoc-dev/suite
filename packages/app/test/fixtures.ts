@@ -8,7 +8,7 @@ import {
   type SchemaObject,
   schemaRoot,
 } from "@estoc/object";
-import { FunctionTable, type NamedFunction, type Queryable } from "@estoc/query";
+import type { Queryable } from "@estoc/query";
 import { integer, link, optional, schema, string } from "@estoc/schema";
 import { BlobsBackend, type SqliteStore, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
@@ -152,17 +152,9 @@ export function channelEnds(): [Channel, Channel] {
 export const appListing = (
   lists: readonly List[] = [],
   actions: readonly ListedAction[] = [],
-  functions: readonly NamedFunction<SchemaObject>[] = [],
   triggers: readonly Trigger[] = [],
   services: readonly Service[] = [],
-): App => ({ lists: [...storeLists, ...lists], actions, triggers, functions, services });
-
-export const queryableOfApp = ({ functions }: App): Queryable =>
-  new TableQueryable(
-    new Store(new BlobsBackend(nodeMemoryDatabase())),
-    nodeMemoryDatabase(),
-    new FunctionTable(functions),
-  );
+): App => ({ lists: [...storeLists, ...lists], actions, triggers, services });
 
 export function clientOf(queryable: Queryable, app: App = appListing()): Client {
   const [near, far] = channelEnds();

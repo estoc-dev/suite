@@ -175,7 +175,6 @@ function isEachRowGivenOfOneBlobOrRoot(dependency: Query | Grouping): boolean {
     case "input":
     case "closureOf":
     case "membersOf":
-    case "rowsOfFunction":
     case "linkRows":
     case "membersLinkedAt":
     case "rowsTaking":

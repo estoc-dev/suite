@@ -4,7 +4,6 @@ import { integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table-queryable";
 import { describe, expect, it } from "vitest";
-import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
 import { readLinks, readRootLinks } from "../../query/test/links-read.ts";
 import { readRows } from "../../query/test/read-rows.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
@@ -14,13 +13,11 @@ import { readingOf } from "./hosts.ts";
 
 const cardSchema = schema("Card", { name: string() });
 const takenSchema = schema("Taken", { card: link(), at: integer() });
-const namedSchema = schema("Named", { name: string(), at: integer() });
 const card = (name: string) => encodeObject(cardSchema, { name });
 const takenCardAt = (card: Blob, time: number) => encodeObject(takenSchema, { card, at: time });
 const utf8 = (text: string) => decodeBlob(new TextEncoder().encode(text));
 
-const newQueryable = () =>
-  new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), memoryDatabase(), functionsMade());
+const newQueryable = () => new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), memoryDatabase());
 
 describe("a store that several statements are committed to together", () => {
   const [alice, bob] = [card("Alice"), card("Bob")];
@@ -37,9 +34,7 @@ describe("a store that several statements are committed to together", () => {
 
 describe("an index over statements", () => {
   it("gives, of a reading, rows that link to what the reading reads", async () => {
-    const takenStatements = rowsOverObjects(roots, takenSchema, takenSchema, async function* (taken) {
-      yield { ...taken.data, card: await taken.readLinkedBlob(taken.data.card.link) };
-    });
+    const takenStatements = roots.rowsOf(takenSchema);
     const queryable = newQueryable();
     const alice = card("Alice");
     await queryable.store.commit([takenCardAt(alice, 1)]);
@@ -53,16 +48,11 @@ describe("an index over statements", () => {
 });
 
 describe("an index over written objects", () => {
-  const writtenNames = rowsOverObjects(
-    recordedWrittenObjects.blobsLinkedAt("object"),
-    cardSchema,
-    namedSchema,
-    ({ data }) => [{ name: data.name, at: 0 }],
-  );
-  const namesByName = async (queryable: Queryable, index: typeof writtenNames) =>
+  const writtenCards = recordedWrittenObjects.blobsLinkedAt("object").rowsOf(cardSchema);
+  const namesByName = async (queryable: Queryable) =>
     (
       await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
-        index.orderedBy(ascending("name")),
+        writtenCards.orderedBy(ascending("name")),
       )
     ).map(({ data }) => data.name);
 
@@ -72,7 +62,7 @@ describe("an index over written objects", () => {
     await queryable.store.commit([alice, bob]);
     await queryable.store.commit([takenCardAt(bob, 1)]);
     await queryable.store.commit(writtenObjectsOf([alice], 1));
-    expect(await namesByName(queryable, writtenNames)).toEqual(["Alice"]);
+    expect(await namesByName(queryable)).toEqual(["Alice"]);
   });
 
   it("reads nothing for a Written Object that links to a blob that is not an object, and reads the others", async () => {
@@ -80,53 +70,36 @@ describe("an index over written objects", () => {
     const alice = card("Alice");
     const image = utf8("not an object");
     await queryable.store.commit(writtenObjectsOf([alice, image], 1));
-    expect(await namesByName(queryable, writtenNames)).toEqual(["Alice"]);
+    expect(await namesByName(queryable)).toEqual(["Alice"]);
   });
 
   it("reads no object whose Written Object only came to the store", async () => {
     const queryable = newQueryable();
     const mallory = card("Mallory");
     await holdUnderRoot(queryable.store, ...writtenObjectsOf([mallory], 1));
-    expect(await namesByName(queryable, writtenNames)).toEqual([]);
+    expect(await namesByName(queryable)).toEqual([]);
   });
 
-  it("gives of a later snapshot the rows of what was recorded since, among statements of other schemas, and runs its function once on each object", async () => {
-    const readNames: string[] = [];
-    const index = rowsOverObjects(
-      recordedWrittenObjects.blobsLinkedAt("object"),
-      cardSchema,
-      namedSchema,
-      ({ data }) => {
-        readNames.push(data.name);
-        return [{ name: data.name, at: 0 }];
-      },
-    );
+  it("gives of a later snapshot the rows of what was recorded since, among statements of other schemas", async () => {
     const queryable = newQueryable();
     const [alice, bob] = [card("Alice"), card("Bob")];
     await queryable.store.commit([alice, bob]);
     await queryable.store.commit([takenCardAt(alice, 1)]);
     await queryable.store.commit(writtenObjectsOf([bob], 1));
-    expect(await namesByName(queryable, index)).toEqual(["Bob"]);
+    expect(await namesByName(queryable)).toEqual(["Bob"]);
     await queryable.store.commit([takenCardAt(bob, 2)]);
     await queryable.store.commit(writtenObjectsOf([alice], 2));
-    expect(await namesByName(queryable, index)).toEqual(["Alice", "Bob"]);
-    expect(readNames.sort()).toEqual(["Alice", "Bob"]);
+    expect(await namesByName(queryable)).toEqual(["Alice", "Bob"]);
   });
 
   it("gives the rows of an object once that was written again, which is recorded with the time of each", async () => {
-    const index = rowsOverObjects(
-      recordedWrittenObjects.blobsLinkedAt("object"),
-      cardSchema,
-      namedSchema,
-      ({ data }) => [{ name: data.name, at: 0 }],
-    );
     const queryable = newQueryable();
     const alice = card("Alice");
     await queryable.store.commit(writtenObjectsOf([alice], 1));
     await queryable.store.commit(writtenObjectsOf([alice], 1));
-    expect(await namesByName(queryable, index)).toEqual(["Alice"]);
+    expect(await namesByName(queryable)).toEqual(["Alice"]);
     await queryable.store.commit(writtenObjectsOf([alice], 2));
-    expect(await namesByName(queryable, index)).toEqual(["Alice"]);
+    expect(await namesByName(queryable)).toEqual(["Alice"]);
     const times: number[] = [];
     for (const statement of await readRootLinks(queryable))
       times.push(

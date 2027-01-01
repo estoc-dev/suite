@@ -23,7 +23,6 @@ const app: App = {
   lists: [],
   actions: [listedAction(fetchMailboxOffer), listedAction(openInbox)],
   triggers: [receiveArrivals],
-  functions: [],
   services: [],
 };
 

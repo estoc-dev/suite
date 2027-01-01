@@ -22,7 +22,6 @@ const app: App = appListing(
   [copiedTextsList],
   [listedAction(writeLateNote)],
   [],
-  [],
   [serviceOver(uncopiedNotes, async (note) => encodeObject(copiedTextSchema, { note, text: note.data.text }))],
 );
 

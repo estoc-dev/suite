@@ -45,7 +45,6 @@ export function followLinks(
 /** why: a row that a query makes may be of the bytes of a blob held, and the query does not tell whether it is held. */
 function makesRows({ node }: Query): boolean {
   switch (node.of) {
-    case "rowsOfFunction":
     case "linkRows":
     case "rowsTaking":
     case "rowsJoinedAt":
@@ -96,8 +95,6 @@ function stepsFrom({ node }: Query, path: readonly string[]): Step[] {
       if (memberFunction.of === "heldBlobOfBlob") return [{ query, path: field === "blob" ? pathBeyond : [] }];
       return tellMembersGiven(node) === "noRows" ? [] : [{ query, path }];
     }
-    case "rowsOfFunction":
-      return [{ query: node.collection, path: [] }];
     case "linkRows":
     case "rowsJoinedAt":
     case "rowsJoinedWhere":

@@ -1,6 +1,6 @@
 import { type Closed, Collection } from "@estoc/collection";
 import type { Blob } from "@estoc/object";
-import { Bound, FunctionTable, type InputReads, type Queryable, requireFunctionsHeld } from "@estoc/query";
+import { Bound, type InputReads, type Queryable } from "@estoc/query";
 import type { SqliteStore, Store } from "@estoc/store";
 import type { SqliteDatabase } from "@estoc/store/sqlite";
 import { requireReadOfTables } from "./query-node.ts";
@@ -18,19 +18,16 @@ import { TablesBackend } from "./tables-backend.ts";
 export class TableQueryable implements Queryable {
   readonly store: Store;
   readonly #backend: TablesBackend;
-  readonly #functions: FunctionTable;
 
-  constructor(store: SqliteStore, database: SqliteDatabase, functions: FunctionTable = new FunctionTable([])) {
+  constructor(store: SqliteStore, database: SqliteDatabase) {
     this.store = store;
-    this.#functions = functions;
-    this.#backend = new TablesBackend(store, database, functions);
+    this.#backend = new TablesBackend(store, database);
   }
 
   readsOf(input: Closed<Collection<Blob>>): InputReads {
     return {
       bind: (query) => {
         requireReadOfTables(query);
-        requireFunctionsHeld(query, this.#functions);
         const reads = this.#backend.readsOf(input, query);
         return new Bound(query, {
           readRoots: async () => {

@@ -6,7 +6,6 @@ import {
   type Blob,
   Closure,
   DataObject,
-  type DataWithTargetsOf,
   DecodedObject,
   decodeBlob,
   emptyScope,
@@ -14,9 +13,7 @@ import {
   type Link,
   LinkValue,
   ObjectValue,
-  objectFitting,
   objectFormat,
-  type SchemaObject,
   schemaRoot,
   setOf,
   TaggedObject,
@@ -27,7 +24,6 @@ import {
   heldBlobSchema,
   heldBlobs,
   heldObjectSchema,
-  NamedFunction,
   type Queryable,
   QueryableSnapshot,
   roots,
@@ -66,7 +62,6 @@ import {
   note,
   noteBlobs,
   noteSchema,
-  queryableOfApp,
   queryableOfNote,
   readHeadName,
   snapshotOf,
@@ -652,28 +647,16 @@ describe("a client of a runtime", () => {
   });
 });
 
-const functionOverNotes = <F extends SchemaObject>(
-  rowSchema: F,
-  label: string,
-  rows: (note: DataObject<typeof noteSchema>) => Iterable<NoInfer<DataWithTargetsOf<F>>>,
-): NamedFunction<F> =>
-  new NamedFunction(crypto.randomUUID(), label, rowSchema, async function* (object) {
-    const note = objectFitting(object, noteSchema);
-    if (note !== undefined) yield* rows(note);
-  });
-
 describe("a client of a runtime that is given the list of an index", () => {
   const notedTextSchema = schema("Noted Text", { text: string(), note: link() });
-  const notedTextsOfNote = functionOverNotes(notedTextSchema, "noted texts", (noted) => {
-    if (noted.data.text === "unreadable") throw new Error("the index does not read this note");
-    return [{ text: noted.data.text, note: noted }];
-  });
-  const notedTexts = roots.rowsOfFunction(notedTextsOfNote);
+  const notedTexts = roots
+    .rowsOf(noteSchema)
+    .rowsTaking(notedTextSchema, (taking) => [taking.field("text", "text"), taking.link("note")]);
   const notesList = listOf(notedTexts, "Notes by text", [ascending("text")]);
-  const notesApp = appListing([notesList], [], [notedTextsOfNote]);
+  const notesApp = appListing([notesList]);
 
   async function queryableRecording(...texts: readonly string[]): Promise<Queryable> {
-    const queryable = queryableOfApp(notesApp);
+    const queryable = emptyQueryable();
     await recordNotes(queryable, ...texts);
     return queryable;
   }
@@ -741,39 +724,6 @@ describe("a client of a runtime that is given the list of an index", () => {
     await recordNotes(queryable, "a");
     expect(textsIn((await (await client.snapshot()).pageOf(notesList, 1, 1)).rows)).toEqual(["b"]);
     expect(await snapshot.pageOf(notesList, 1, 1)).toEqual(earlier);
-  });
-
-  it("reads a page of it without the rows of what the index fails on", async () => {
-    const snapshot = await snapshotOf(await queryableRecording("b", "unreadable", "a"), notesApp);
-    const page = await snapshot.page("Notes by text", 0, 10);
-    expect(page).toMatchObject({ start: 0, rowCount: 2 });
-    expect(textsIn(page.rows)).toEqual(["a", "b"]);
-  });
-
-  it("reads a page of it without working out again the rows of the index that were read of the store before", async () => {
-    let readCount = 0;
-    const countedTextsOfNote = functionOverNotes(notedTextSchema, "counted texts", (noted) => {
-      readCount += 1;
-      return [{ text: noted.data.text, note: noted }];
-    });
-    const countedTexts = roots.rowsOfFunction(countedTextsOfNote);
-    const countedTextsApp = appListing(
-      [listOf(countedTexts, "Counted texts", [ascending("text")])],
-      [],
-      [countedTextsOfNote],
-    );
-    const queryable = queryableOfApp(countedTextsApp);
-    await recordNotes(queryable, "a");
-    const texts: string[] = [];
-    for (const { data } of await readRows(
-      new QueryableSnapshot(queryable, await queryable.store.readHead()),
-      countedTexts,
-    ))
-      texts.push(data.text);
-    expect(texts).toEqual(["a"]);
-    const page = await (await snapshotOf(queryable, countedTextsApp)).page("Counted texts", 0, 1);
-    expect(textsIn(page.rows)).toEqual(["a"]);
-    expect(readCount).toBe(1);
   });
 });
 

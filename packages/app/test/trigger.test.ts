@@ -18,7 +18,7 @@ import {
 } from "./fixtures.ts";
 
 const runtimeOf = async (actions: readonly ListedAction[], ...triggers: readonly Trigger[]) =>
-  Runtime.open(await queryableOfNote(), appListing([], actions, [], triggers));
+  Runtime.open(await queryableOfNote(), appListing([], actions, triggers));
 
 function pageOf(runtime: Runtime): { client: Client } {
   const [pageEnd, runtimeEnd] = channelEnds();
@@ -39,7 +39,6 @@ const handEmptyRequest = (host: TriggerHost<typeof writeLateNote.requestSchema>)
 describe("a trigger", () => {
   it("is refused by the compiler where, listed by an app, its function hands its host another request than that of its action", () => {
     appListing(
-      [],
       [],
       [],
       [
@@ -64,7 +63,7 @@ describe("a trigger", () => {
   it("is refused by the compiler where it is a plain object that holds an action and a `run` function, listed by an app", () => {
     const pair = { action: listedAction(annotate), run: async () => {} };
     // @ts-expect-error: an app lists what `Trigger` made.
-    appListing([], [], [], [pair]);
+    appListing([], [], [pair]);
   });
 });
 
@@ -280,7 +279,7 @@ describe("a runtime that runs the triggers of its app", () => {
       await host.waitForHeadOtherThan(name);
       otherNames.push(await readReadingName(host));
     });
-    const runtime = await Runtime.open(queryable, appListing([], [], [], [watchingTrigger]));
+    const runtime = await Runtime.open(queryable, appListing([], [], [watchingTrigger]));
     const run = runtime.runTriggers(unabortedSignal());
     const name = await readName.promise;
 

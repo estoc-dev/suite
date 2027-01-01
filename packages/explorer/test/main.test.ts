@@ -13,7 +13,7 @@ import { createIdentity, generateKey, heldKeys } from "@estoc/keyring";
 import { MailboxKey, mailboxSchema, outboundSchema, Post, send } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { Closure, DataObject, encodeObject, type Link, LinkValue, objectFitting } from "@estoc/object";
-import { ascending, FunctionTable, heldBlobSchema, heldBlobs, QueryableSnapshot } from "@estoc/query";
+import { ascending, heldBlobSchema, heldBlobs, QueryableSnapshot } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase, nodeMemoryDatabase } from "@estoc/store/node";
@@ -24,7 +24,6 @@ import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket } from "ws";
 import { startCarrier } from "../../carrier/test/fixtures.ts";
 import { readRootLinks } from "../../query/test/links-read.ts";
-import { explorerApp } from "../src/app.ts";
 import { recordedSignatures } from "../src/recorded-signatures.ts";
 import { makeTemporaryFolder, note, noteSchema } from "./fixtures.ts";
 
@@ -101,11 +100,7 @@ async function writeSignedNote(database: string) {
 async function openInboxAt(origin: string, database: string) {
   const backend = new BlobsBackend(nodeDatabase(database));
   try {
-    const queryable = new TableQueryable(
-      new Store(backend),
-      nodeMemoryDatabase(),
-      new FunctionTable(explorerApp.functions),
-    );
+    const queryable = new TableQueryable(new Store(backend), nodeMemoryDatabase());
     const host = new ActionHost(queryable, Date.now);
     const fetchedOffer = (
       await host.perform(fetchMailboxOffer, encodeObject(fetchMailboxOffer.requestSchema, { origin }))

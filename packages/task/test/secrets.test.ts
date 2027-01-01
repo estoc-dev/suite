@@ -5,7 +5,6 @@ import { link, schema, secretSchema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table-queryable";
 import { assert, describe, expect, it } from "vitest";
-import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
 import { readRows } from "../../query/test/read-rows.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { sendableBlobs } from "../src/index.ts";
@@ -14,9 +13,7 @@ import { hostAt, receiveBundle } from "./hosts.ts";
 const keySchema = schema("Key", { name: string(), secret: link() });
 const secretOf = (...bytes: number[]) => encodeObject(secretSchema, { bytes: Uint8Array.from(bytes) });
 const keyTo = (secret: Blob, name: string) => encodeObject(keySchema, { name, secret });
-const recordedKeys = rowsOverObjects(roots, keySchema, keySchema, async function* (key) {
-  yield { ...key.data, secret: await key.readLinkedBlob(key.data.secret.link) };
-});
+const recordedKeys = roots.rowsOf(keySchema);
 
 describe("sendableBlobs", () => {
   it("throws at a Secret among the blobs, and names it", () => {
@@ -60,11 +57,7 @@ describe("a store that a statement which links to a Secret is recorded in", () =
 
 describe("the Inbound of a bundle, once committed", () => {
   it("keeps a bundle that holds a Secret and what links to it, which records no key", async () => {
-    const queryable = new TableQueryable(
-      new Store(new BlobsBackend(memoryDatabase())),
-      memoryDatabase(),
-      functionsMade(),
-    );
+    const queryable = new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), memoryDatabase());
     const secret = secretOf(7);
     const key = keyTo(secret, "a");
     const bundle = decodeBundle(encodeBundle(key.link, [key, secret, keySchema, schemaRoot, secretSchema, schemaRoot]));

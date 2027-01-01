@@ -9,6 +9,5 @@ export const notesApp: App = {
   lists: [notesList],
   actions: [listedAction(writeNote), listedAction(reviseNote)],
   triggers: [],
-  functions: [],
   services: [],
 };

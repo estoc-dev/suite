@@ -1,5 +1,5 @@
 import type { Link } from "@estoc/object";
-import type { FunctionTable, Grouping, Query } from "@estoc/query";
+import type { Grouping, Query } from "@estoc/query";
 import { joined, quoted, type Sql, sql, verbatim } from "@estoc/store/sqlite";
 import { ClosedSelection } from "./closed-selection.ts";
 import { sqlClosureOf } from "./closures.ts";
@@ -10,7 +10,7 @@ import { sqlRowsJoined, sqlRowsJoinedBySame, sqlRowsReached } from "./joins.ts";
 import { sqlRowsKept } from "./kept-rows.ts";
 import { sqlBlobsOf, sqlLinked } from "./object-functions.ts";
 import { sqlRowsOrdered } from "./ordering.ts";
-import { sqlLinkRows, sqlMembersOf, sqlRowsOfFunction } from "./rows-of-collection.ts";
+import { sqlLinkRows, sqlMembersOf } from "./rows-of-collection.ts";
 import type { StatementInput } from "./statement-input.ts";
 import { sqlMembersLinkedAt, sqlRowsTaken } from "./taken-fields.ts";
 import { sqlRowsUnnested } from "./unnesting.ts";
@@ -40,7 +40,6 @@ interface NamedRows {
 
 export class Statement {
   readonly input: StatementInput;
-  readonly functions: FunctionTable;
   readonly #closedSelectionKeptOf: (rows: Query) => ClosedSelection | undefined;
   readonly #rowsNarrowed: RowsNarrowed | undefined;
   readonly #rows: Query;
@@ -52,12 +51,10 @@ export class Statement {
   constructor(
     rows: Query,
     input: StatementInput,
-    functions: FunctionTable,
     closedSelectionKeptOf: (rows: Query) => ClosedSelection | undefined,
     rowsNarrowed?: RowsNarrowed,
   ) {
     this.input = input;
-    this.functions = functions;
     this.#closedSelectionKeptOf = closedSelectionKeptOf;
     this.#rowsNarrowed = rowsNarrowed;
     this.#rows = rows;
@@ -189,8 +186,6 @@ function sqlRowsOf(query: Query, statement: Statement): Sql {
       return statement.input.sqlMembersReadAs(query);
     case "membersOf":
       return sqlMembersOf(node, query, statement);
-    case "rowsOfFunction":
-      return sqlRowsOfFunction(node, query, statement);
     case "linkRows":
       return sqlLinked(query, sqlLinkRows(node, statement));
     case "membersLinkedAt":

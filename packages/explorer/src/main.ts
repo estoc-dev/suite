@@ -1,5 +1,4 @@
 import { Runtime } from "@estoc/app";
-import { FunctionTable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
@@ -20,7 +19,6 @@ if (database === undefined || pages === undefined || rest.length > 0) {
   const queryable = new TableQueryable(
     new Store(new BlobsBackend(nodeDatabase(database))),
     nodeDatabase(`${database}-tables`),
-    new FunctionTable(explorerApp.functions),
   );
   const runtime = await Runtime.open(queryable, explorerApp);
   const server = await serve(runtime, pages, Number(port));

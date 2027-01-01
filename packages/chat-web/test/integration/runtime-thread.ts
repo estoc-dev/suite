@@ -3,7 +3,6 @@ import { MessagePort, workerData } from "node:worker_threads";
 import { Runtime } from "@estoc/app";
 import { portChannel } from "@estoc/channel";
 import { chatApp } from "@estoc/chat/app";
-import { FunctionTable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
@@ -11,11 +10,7 @@ import { TableQueryable } from "@estoc/table-queryable";
 const { calls } = workerData;
 assert(calls instanceof MessagePort);
 const runtime = await Runtime.open(
-  new TableQueryable(
-    new Store(new BlobsBackend(nodeMemoryDatabase())),
-    nodeMemoryDatabase(),
-    new FunctionTable(chatApp.functions),
-  ),
+  new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase()),
   chatApp,
 );
 void runtime.serve(portChannel(calls));

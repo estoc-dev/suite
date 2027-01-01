@@ -2,7 +2,6 @@ import { Client, Runtime } from "@estoc/app";
 import { portChannel } from "@estoc/channel";
 import { writeNote } from "@estoc/notes";
 import { notesApp } from "@estoc/notes/app";
-import { FunctionTable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
@@ -12,11 +11,7 @@ import { assert, beforeEach, describe, expect, it, onTestFinished, vi } from "vi
 import { type NotesSource, NotesView } from "../src/notes-view.tsx";
 
 function clientOfNotes(): Client {
-  const queryable = new TableQueryable(
-    new Store(new BlobsBackend(nodeMemoryDatabase())),
-    nodeMemoryDatabase(),
-    new FunctionTable(notesApp.functions),
-  );
+  const queryable = new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
   const { port1, port2 } = new MessageChannel();
   const served = Runtime.open(queryable, notesApp).then((runtime) => runtime.serve(portChannel(port2)));
   const channel = portChannel(port1);

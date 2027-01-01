@@ -17,7 +17,6 @@ import {
 } from "@estoc/object";
 import {
   Bound,
-  FunctionTable,
   type InputReads,
   joinedRowSchema,
   leftJoinedRowSchema,
@@ -31,7 +30,6 @@ import {
   readInputsOf,
   refusalOfGroupRead,
   requireEachGroupGiven,
-  requireFunctionsHeld,
   type TakenField,
   unnestedRowSchema,
 } from "@estoc/query";
@@ -53,16 +51,13 @@ const valueAt = (row: Row, field: string): FieldValue | undefined => memberOf(ro
  */
 export class MemoryReads implements InputReads {
   readonly #input: Closed<Collection<Blob>>;
-  readonly #functions: FunctionTable;
 
-  constructor(input: Closed<Collection<Blob>>, functions: FunctionTable = new FunctionTable([])) {
+  constructor(input: Closed<Collection<Blob>>) {
     this.#input = input;
-    this.#functions = functions;
   }
 
   bind<Q extends Query>(query: Q): Bound<Q> {
     requireEachGroupGiven(query);
-    requireFunctionsHeld(query, this.#functions);
     const readMembers = async () => {
       const inputsRead = await readInputsOf(query, this.#input);
       const membersSettled = new Map(inputsRead.map(({ input, members }) => [input.node.object.link, members]));
@@ -108,16 +103,6 @@ export class MemoryReads implements InputReads {
         const given: Blob[] = [];
         for (const member of await this.#membersOf(node.collection, membersSettled))
           given.push(...(await node.memberFunction.membersGivenOf(member)));
-        return given;
-      }
-      case "rowsOfFunction": {
-        const namedFunction = this.#functions.functionNamed(node.name, node.rowSchema);
-        const given: Blob[] = [];
-        for (const member of await this.#membersOf(node.collection, membersSettled)) {
-          const object = checkObject(member);
-          if (object instanceof TaggedObject)
-            given.push(...(await namedFunction.rowsGivenOf(await Closure.readFrom(object))));
-        }
         return given;
       }
       case "linkRows":

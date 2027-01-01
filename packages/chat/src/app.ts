@@ -50,6 +50,5 @@ export const chatApp: App = {
     listedAction(sendMessage.boundTo(environment)),
   ],
   triggers: [receiveArrivals],
-  functions: [],
   services: peopleServices,
 };

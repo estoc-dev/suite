@@ -1,4 +1,3 @@
-import { FunctionTable } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { openOriginDirectory } from "@estoc/store/wasm";
 import { TableQueryable } from "@estoc/table-queryable";
@@ -13,11 +12,10 @@ export interface AppFiles {
 }
 
 async function openRuntime(app: App, { directory, blobsName, tablesName }: AppFiles): Promise<Runtime> {
-  const functions = new FunctionTable(app.functions);
   const queryable = await openOriginDirectory(
     directory,
     [blobsName, tablesName],
-    ([blobs, tables]) => new TableQueryable(new Store(new BlobsBackend(blobs)), tables, functions),
+    ([blobs, tables]) => new TableQueryable(new Store(new BlobsBackend(blobs)), tables),
   );
   const runtime = await Runtime.open(queryable, app);
   // why: a page ends the triggers by terminating the worker, so nothing here aborts their signal.

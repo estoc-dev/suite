@@ -19,6 +19,7 @@ import {
   RowsLeftJoinedWhere,
 } from "./joins.ts";
 import { RowsAtMost, RowsLacking, RowsUnion, RowsWhere, RowsWithin } from "./kept-rows.ts";
+import { LinkRows } from "./link-rows.ts";
 import {
   HeldBlobOfBlob,
   HeldObjectOfObject,
@@ -31,7 +32,6 @@ import { MembersOf } from "./members-of.ts";
 import { RowsOrderedBy } from "./ordering.ts";
 import { type Query, type RowQuery, requireRowQuery } from "./queries.ts";
 import type { QueryNode } from "./query-node.ts";
-import { LinkRows, RowsOfFunction } from "./rows-of-collection.ts";
 import { MembersLinkedAt, RowsTaking } from "./taken-fields.ts";
 import { RowsUnnestedAt } from "./unnesting.ts";
 
@@ -58,7 +58,6 @@ function implementationsOfQueries(): Implementations<Query> {
     input: Input,
     closureOf: ClosureOf,
     membersOf: MembersOf,
-    rowsOfFunction: RowsOfFunction,
     linkRows: LinkRows,
     membersLinkedAt: MembersLinkedAt,
     rowsWhere: RowsWhere,

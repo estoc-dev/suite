@@ -4,7 +4,6 @@ import { link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table-queryable";
 import { describe, expect, it } from "vitest";
-import { functionsMade, rowsOverObjects } from "../../query/test/functions.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { type Reading, recordedWrittenObjects, writtenObjectsOf } from "../src/index.ts";
 import { readingOf } from "./hosts.ts";
@@ -13,12 +12,10 @@ const noteSchema = schema("Note", { text: string() });
 
 const listedSchema = schema("Listed", { text: string(), note: link() });
 
-const listedNotes = rowsOverObjects(
-  recordedWrittenObjects.blobsLinkedAt("object"),
-  noteSchema,
-  listedSchema,
-  (note) => [{ text: note.data.text, note }],
-);
+const listedNotes = recordedWrittenObjects
+  .blobsLinkedAt("object")
+  .rowsOf(noteSchema)
+  .rowsTaking(listedSchema, (taking) => [taking.field("text", "text"), taking.link("note")]);
 
 async function textsOfNotesListedIn(reading: Reading): Promise<string[]> {
   const texts: string[] = [];
@@ -28,8 +25,7 @@ async function textsOfNotesListedIn(reading: Reading): Promise<string[]> {
   return texts;
 }
 
-const newQueryable = () =>
-  new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), memoryDatabase(), functionsMade());
+const newQueryable = () => new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), memoryDatabase());
 
 const note = (text: string) => encodeObject(noteSchema, { text });
 

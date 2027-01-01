@@ -17,6 +17,7 @@ export {
   type RowsLeftJoinedWhere,
 } from "./joins.ts";
 export type { RowsAtMost, RowsLacking, RowsUnion, RowsWhere, RowsWithin } from "./kept-rows.ts";
+export type { LinkRows } from "./link-rows.ts";
 export {
   type HeldBlobOfBlob,
   type HeldObjectOfObject,
@@ -35,7 +36,6 @@ export {
   rowType,
 } from "./member-type.ts";
 export type { MembersOf } from "./members-of.ts";
-export { type FunctionName, FunctionTable, NamedFunction, requireFunctionsHeld } from "./named-function.ts";
 export { type IndexedRowSchema, rowsInIndexOrder } from "./ordered-rows.ts";
 export {
   ascending,
@@ -70,7 +70,6 @@ export type { InputReads, Queryable } from "./queryable.ts";
 export { QueryableSnapshot } from "./queryable-snapshot.ts";
 export { readMemberType, readQuery } from "./read-query.ts";
 export { fieldOf } from "./row-fields.ts";
-export type { LinkRows, RowsOfFunction } from "./rows-of-collection.ts";
 export type { MembersLinkedAt, RowsTaking, TakenField } from "./taken-fields.ts";
 export {
   type LinkedByItemsAt,

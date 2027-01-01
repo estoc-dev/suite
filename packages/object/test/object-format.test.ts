@@ -5,7 +5,6 @@ import {
   isLink,
   type Link,
   LinkValue,
-  linksIn,
   memberOf,
   ObjectValue,
   objectFormat,
@@ -320,12 +319,6 @@ describe("the links in an object", () => {
 
   it("leave out the CBOR held in bytes", () => {
     expect(decodeHex(objectHex(`d8185827${linkHex(a)}`)).links).toEqual([type]);
-  });
-});
-
-describe("the links in the data of an object", () => {
-  it("are those in the object less its type", () => {
-    expect([...linksIn({ list: [new LinkValue(a), { nested: [new LinkValue(b)] }] })]).toEqual([a, b]);
   });
 });
 

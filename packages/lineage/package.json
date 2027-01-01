@@ -14,10 +14,7 @@
     "@estoc/schema": "workspace:*"
   },
   "devDependencies": {
-    "@estoc/query": "workspace:*",
     "@estoc/store": "workspace:*",
-    "@estoc/table-queryable": "workspace:*",
-    "@estoc/task": "workspace:*",
     "@types/node": "^26.6.2",
     "typescript": "~7.0.0",
     "vitest": "^5.1.1"

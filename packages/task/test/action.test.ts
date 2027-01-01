@@ -14,7 +14,6 @@ import { array, integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table-queryable";
 import { describe, expect, it, test } from "vitest";
-import { functionsMade } from "../../query/test/functions.ts";
 import { readHeldLinks, readRootLinks } from "../../query/test/links-read.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import { ActionHost, actionOver, unboundActionOver, writtenObjectSchema, writtenObjectsOf } from "../src/index.ts";
@@ -31,8 +30,7 @@ async function cardNamesIn(snapshot: Pick<QueryableSnapshot, "rowsInOrderOf">): 
   return names;
 }
 
-const newQueryable = () =>
-  new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), memoryDatabase(), functionsMade());
+const newQueryable = () => new TableQueryable(new Store(new BlobsBackend(memoryDatabase())), memoryDatabase());
 const hostOver = (queryable: Queryable) => new ActionHost(queryable, () => 0);
 
 const tickingClock = (start: number) => {

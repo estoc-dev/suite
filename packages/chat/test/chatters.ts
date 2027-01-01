@@ -1,19 +1,14 @@
 import { sendMessage } from "@estoc/correspondence";
 import { type DataObject, encodeObject, type Link } from "@estoc/object";
-import { ascending, FunctionTable, type Queryable, QueryableSnapshot } from "@estoc/query";
+import { ascending, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
 import { type Correspondent, Correspondents } from "../../correspondence/test/correspondents.ts";
-import { chatApp } from "../src/app.ts";
 import { chatMessages, writeTextMessage } from "../src/index.ts";
 
 const emptyQueryable = (): Queryable =>
-  new TableQueryable(
-    new Store(new BlobsBackend(nodeMemoryDatabase())),
-    nodeMemoryDatabase(),
-    new FunctionTable(chatApp.functions),
-  );
+  new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
 
 export const chatters = (): Correspondents => new Correspondents({}, emptyQueryable);
 

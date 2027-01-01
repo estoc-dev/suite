@@ -705,18 +705,9 @@ importers:
         specifier: workspace:*
         version: link:../schema
     devDependencies:
-      '@estoc/query':
-        specifier: workspace:*
-        version: link:../query
       '@estoc/store':
         specifier: workspace:*
         version: link:../store
-      '@estoc/table-queryable':
-        specifier: workspace:*
-        version: link:../table-queryable
-      '@estoc/task':
-        specifier: workspace:*
-        version: link:../task
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5

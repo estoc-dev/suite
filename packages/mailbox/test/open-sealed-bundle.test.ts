@@ -1,16 +1,7 @@
 import { listedAction, receiveBundleFile } from "@estoc/app";
 import { encodeBundle } from "@estoc/bundle";
 import { identitySchema } from "@estoc/identity";
-import {
-  type Blob,
-  Closure,
-  DataObject,
-  decodeBlob,
-  encodeObject,
-  type Link,
-  LinkValue,
-  type TaggedObject,
-} from "@estoc/object";
+import { Closure, DataObject, decodeBlob, encodeObject, LinkValue, type TaggedObject } from "@estoc/object";
 import { QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { ActionHost, recordedInbounds } from "@estoc/task";
@@ -38,8 +29,8 @@ import { linksOf, receiveObject, StoredPost } from "./stored-post.ts";
 type SealedBundle = DataObject<typeof sealedBundleSchema>;
 
 const letterSchema = schema("Letter", { text: string() });
-const letterOf = (text: string) => encodeObject(letterSchema, { text });
-const letter = letterOf("hello, Bob");
+const encodeLetter = (text: string) => encodeObject(letterSchema, { text });
+const letter = encodeLetter("hello, Bob");
 const alice = encodeObject(identitySchema, { key: decodeBlob(new TextEncoder().encode("the key of Alice")) });
 
 const seal = async (object: TaggedObject, mailbox: DataObject<typeof mailboxSchema>) =>
@@ -185,7 +176,7 @@ describe("the objects opened at a mailbox", () => {
     const { queryable, openMailbox, receive, open } = openReceiver();
     const key = await MailboxKey.generate();
     const [mailbox, otherMailbox] = [await openMailbox(key), await openMailbox(key)];
-    const otherLetter = letterOf("hello at the other mailbox");
+    const otherLetter = encodeLetter("hello at the other mailbox");
     for (const sealedBundle of [await seal(letter, mailbox), await seal(otherLetter, otherMailbox)]) {
       await receive(sealedBundle);
       await open(sealedBundle);
@@ -196,8 +187,6 @@ describe("the objects opened at a mailbox", () => {
 });
 
 describe("the Sealed Bundles to open", () => {
-  const sortedLinksOf = (blobs: readonly Blob[]): Link<unknown>[] => blobs.map(({ link }) => link).sort();
-
   it("are those whose mailbox the store has a Mailbox Key of, until each is opened", async () => {
     const { queryable, openMailbox, receive, open } = openReceiver();
     const mailbox = await openMailbox();
@@ -205,7 +194,7 @@ describe("the Sealed Bundles to open", () => {
     const withoutKey = await seal(letter, await openReceiver().openMailbox());
     for (const sealedBundle of [first, second, withoutKey]) await receive(sealedBundle);
 
-    expect(await readLinks(queryable, sealedBundlesToOpen)).toEqual(sortedLinksOf([first, second]));
+    expect(await readLinks(queryable, sealedBundlesToOpen)).toEqual(linksOf([first, second]).sort());
     await open(first);
     expect(await readLinks(queryable, sealedBundlesToOpen)).toEqual([second.link]);
     await open(second);
@@ -237,7 +226,10 @@ describe("the Sealed Bundles to open", () => {
     const { queryable, host, openMailbox, receive } = openReceiver();
     const sealedBundle = await seal(letter, await openMailbox());
     await receive(sealedBundle);
-    await receiveObject(host, encodeObject(openedBundleSchema, { sealedBundle, object: letterOf("something else") }));
+    await receiveObject(
+      host,
+      encodeObject(openedBundleSchema, { sealedBundle, object: encodeLetter("something else") }),
+    );
     expect(await readLinks(queryable, recordedOpenedBundles)).toEqual([]);
     expect(await readLinks(queryable, sealedBundlesToOpen)).toEqual([sealedBundle.link]);
   });

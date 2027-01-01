@@ -22,10 +22,10 @@ export const sealedBundleSchema = schema("Sealed Bundle", {
 });
 
 /**
- * - why: it is not an Inbound, as the receiver came to the object by opening the ciphertext, and no one handed it over.
- *   Who handed over the ciphertext is told by an Inbound of the Sealed Bundle.
- * - must: take it only for what the ciphertext opened to and verify what you read of `object`, as anyone can seal to
- *   a mailbox.
+ * - why: it is not an Inbound, as opening is done by the receiver alone and nothing is handed over by it.
+ * - must: take it for what the Sealed Bundle opened to only where it is among the `recordedOpenedBundles` of your own
+ *   store, as anyone can write one that links a Sealed Bundle to an unrelated object.
+ * - must: verify what you read of `object`, as anyone can seal to a mailbox.
  */
 export const openedBundleSchema = schema("Opened Bundle", {
   sealedBundle: link<DataObject<typeof sealedBundleSchema>>(),

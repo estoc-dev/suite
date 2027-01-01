@@ -64,11 +64,11 @@ describe("a conversation of two stores that each recorded the card of the other"
   it("lists a message that was kept as a Sealed Bundle once that is opened, and not before", async () => {
     const { alice, bob, a, b } = await aliceAndBob();
     await say(alice, bob, "hi Bob");
-    const sealed = { mailbox: bob.mailbox, ciphertext: bob.queue.takeOne() };
-    await bob.host.perform(receiveCiphertext, encodeObject(receiveCiphertext.requestSchema, sealed));
+    const sealedBundleData = { mailbox: bob.mailbox, ciphertext: bob.queue.takeOne() };
+    await bob.host.perform(receiveCiphertext, encodeObject(receiveCiphertext.requestSchema, sealedBundleData));
     expect(await linesIn(bob)).toEqual([]);
 
-    const sealedBundle = encodeObject(sealedBundleSchema, sealed);
+    const sealedBundle = encodeObject(sealedBundleSchema, sealedBundleData);
     await bob.host.perform(openSealedBundle, encodeObject(openSealedBundle.requestSchema, { sealedBundle }));
     expect(await linesIn(bob)).toEqual([[a, b, "hi Bob"]]);
   });

@@ -1,7 +1,7 @@
 import type { Bundle } from "@estoc/bundle";
 import { AbsentLinkedBlob, Closure, DataObject, encodeObject, type Link, type TaggedObject } from "@estoc/object";
 import type { UnixMilliseconds } from "@estoc/schema";
-import { type Clock, encodeInbound, type InboundObject, type Reading, writtenObjectsOf } from "@estoc/task";
+import { type Clock, type InboundObject, inboundSchema, type Reading, writtenObjectsOf } from "@estoc/task";
 import { readMailboxKey } from "./held-mailbox-keys.ts";
 import type { MailboxKey } from "./key.ts";
 import { decodeTransport, type Mailbox, type Options, readMailbox, type Transport } from "./mailbox.ts";
@@ -99,7 +99,7 @@ export class Inbox {
     }
     try {
       const mailbox = new DataObject(await reading.readObject(this.mailbox.link), mailboxSchema);
-      return await encodeInbound(bundle, reading.scope, { via: mailbox });
+      return encodeObject(inboundSchema, { object: await bundle.readRootOver(reading.scope), via: mailbox });
     } catch (error) {
       if (error instanceof AbsentLinkedBlob) return undefined;
       throw error;

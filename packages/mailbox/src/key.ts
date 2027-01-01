@@ -7,8 +7,8 @@ import { equalBytes } from "@noble/curves/utils.js";
 import { base64urlnopad } from "@scure/base";
 
 // why: HPKE (RFC 9180) in base mode, which seals to the receiver's key alone and so does not say who
-// sealed. An authenticated mode would say it of the ciphertext, which a store does not keep once it
-// is opened.
+// sealed. An authenticated mode needs the receiver to know the sender's key before it opens anything, and
+// shows who sealed to that receiver alone, where a signature in the bundle shows it to whoever reads it.
 const suite = new CipherSuite({ kem: new DhkemX25519HkdfSha256(), kdf: new HkdfSha256(), aead: new Aes128Gcm() });
 const encoder = new TextEncoder();
 const messageInfo = encoder.encode("Estoc Message");

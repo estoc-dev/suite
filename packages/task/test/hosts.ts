@@ -1,15 +1,10 @@
 import { type Bundle, decodeBundle, encodeBundle } from "@estoc/bundle";
-import { encodeObject, readReachedBlobs, type TaggedObject } from "@estoc/object";
+import { type DataWithTargetsOf, encodeObject, readReachedBlobs, type TaggedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { schema } from "@estoc/schema";
-import {
-  ActionHost,
-  type Clock,
-  encodeInbound,
-  type InboundObject,
-  type InboundSource,
-  type Reading,
-} from "../src/index.ts";
+import { ActionHost, type Clock, type InboundObject, inboundSchema, type Reading } from "../src/index.ts";
+
+export type InboundSource = Omit<DataWithTargetsOf<typeof inboundSchema>, "object">;
 
 export const hostAt = (queryable: Queryable, at = 0): ActionHost => new ActionHost(queryable, () => at);
 
@@ -37,7 +32,7 @@ export async function recordAt<O>(
 
 export const receiveBundle = (host: ActionHost, bundle: Bundle, source?: InboundSource): Promise<InboundObject> =>
   recordAt(host, async (reading) => {
-    const inbound = await encodeInbound(bundle, reading.scope, source);
+    const inbound = encodeObject(inboundSchema, { ...source, object: await bundle.readRootOver(reading.scope) });
     return { output: inbound, roots: [inbound] };
   });
 

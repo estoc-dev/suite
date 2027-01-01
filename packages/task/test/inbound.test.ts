@@ -8,7 +8,6 @@ import {
   type DataObject,
   type DataWithTargetsOf,
   decodeBlob,
-  emptyScope,
   encodeObject,
   LinkValue,
   readReachedBlobs,
@@ -24,15 +23,13 @@ import { readRootLinks } from "../../query/test/links-read.ts";
 import { readRows } from "../../query/test/read-rows.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
-  encodeInbound,
-  type InboundSource,
   inboundSchema,
   objectsReceivedFrom,
   recordedInbounds,
   recordedWrittenObjects,
   writtenObjectSchema,
 } from "../src/index.ts";
-import { hostAt, readingOf, receiveBundle } from "./hosts.ts";
+import { hostAt, type InboundSource, readingOf, receiveBundle } from "./hosts.ts";
 
 const anything = schema("Anything", {
   text: optional(string()),
@@ -89,11 +86,6 @@ describe("inboundSchema", () => {
 });
 
 describe("the Inbound of a bundle", () => {
-  it("is refused by the compiler where it is asked of an object, which reads its links of what it was made with", () => {
-    // @ts-expect-error: the root is read of a bundle over the scope given.
-    () => encodeInbound(object({ text: "a note" }), emptyScope);
-  });
-
   it("keeps the bundle in the store once it is committed, and links to its root", async () => {
     const { queryable, receive } = sides();
     const image = utf8("an image");
@@ -205,7 +197,7 @@ describe("the Inbound of a bundle", () => {
     await queryable.store.commit({ roots: [heldNote], at: 0 });
     const reply = object({ to: heldNote });
     const reading = await readingOf(queryable);
-    const output = await encodeInbound(bundleOf(reply, []), reading.scope);
+    const output = encodeObject(inboundSchema, { object: await bundleOf(reply, []).readRootOver(reading.scope) });
     const links = [...(await Closure.readFrom(output)).blobs.keys()].sort();
     expect(links).toEqual(
       expect.arrayContaining([

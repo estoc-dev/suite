@@ -1,8 +1,8 @@
 import { MailboxKey, type mailboxKeySchema, type mailboxSchema, Post } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { DataObject } from "@estoc/object";
+import { DataObject, encodeObject } from "@estoc/object";
 import { link, schema, string } from "@estoc/schema";
-import { actionOver, encodeInbound } from "@estoc/task";
+import { actionOver, inboundSchema } from "@estoc/task";
 import { CarrierOrigin } from "../carrier-origin.ts";
 import { mailboxOfferSchema } from "../schemas.ts";
 import { decodeMailboxOffer, fetchMailboxOfferAnswerAt, MailboxOffer } from "./mailbox-offer.ts";
@@ -14,10 +14,11 @@ export const fetchMailboxOffer = actionOver(
     const carrierOrigin = new CarrierOrigin(origin);
     const answer = await fetchMailboxOfferAnswerAt(carrierOrigin);
     const offer = decodeMailboxOffer(answer, carrierOrigin);
-    return {
-      result: { mailboxOffer: offer.object },
-      roots: [await encodeInbound(answer, reading.scope, { via: carrierOrigin.object })],
-    };
+    const inbound = encodeObject(inboundSchema, {
+      object: await answer.readRootOver(reading.scope),
+      via: carrierOrigin.object,
+    });
+    return { result: { mailboxOffer: offer.object }, roots: [inbound] };
   },
 );
 

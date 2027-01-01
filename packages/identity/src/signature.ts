@@ -11,7 +11,6 @@ import {
 } from "@estoc/object";
 import { bytes, link, schema } from "@estoc/schema";
 import type { Identities, Identity, identitySchema } from "./identity.ts";
-import { verify } from "./key/interface.ts";
 import type { Signer } from "./signer.ts";
 import { SigningText } from "./signing-text.ts";
 
@@ -37,7 +36,7 @@ export class Signature extends Model<typeof signatureSchema> {
     if (data.identity.link !== identity.link) {
       throw new Error(`${object.link} does not link to ${identity.link} as its identity`);
     }
-    if (!verify(identity.key, new SigningText(data.object.link), data.signature)) {
+    if (!identity.hasSigned(data.object.link, data.signature)) {
       throw new Error(`the signature does not verify for ${data.object.link}`);
     }
     this.identity = identity;

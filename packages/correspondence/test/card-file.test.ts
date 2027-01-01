@@ -1,7 +1,7 @@
 import { type App, type Client, listedAction, receiveBundleFile } from "@estoc/app";
 import { type Identity, signatureSchema } from "@estoc/identity";
 import { DataObject } from "@estoc/object";
-import { peopleFunctions } from "@estoc/people";
+import { peopleServices } from "@estoc/people";
 import { QueryableSnapshot } from "@estoc/query";
 import { type InboundData, inboundSchema, objectsReceivedFrom } from "@estoc/task";
 import { describe, expect, it } from "vitest";
@@ -15,7 +15,8 @@ const app: App = {
   lists: [],
   actions: [listedAction(receiveBundleFile), listedAction(recordCard)],
   triggers: [],
-  functions: peopleFunctions,
+  functions: [],
+  services: peopleServices,
 };
 
 async function recordCardInFile(file: Uint8Array, page: Client, giver?: Identity): Promise<InboundData> {

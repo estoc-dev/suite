@@ -35,7 +35,7 @@ describe("a page that asks its runtime for a head other than the one named", () 
     await queryable.store.commit({ roots: [noteSchema], at: 0 });
     const earlierName = await readHeadName(queryable);
     await queryable.store.commit({ roots: [note], at: 0 });
-    const { client } = pageOf(new Runtime(queryable, appListing()));
+    const { client } = pageOf(await Runtime.open(queryable, appListing()));
     const headName = await readHeadName(queryable);
 
     const names: Link<unknown>[] = [];
@@ -44,7 +44,7 @@ describe("a page that asks its runtime for a head other than the one named", () 
   });
 
   it("is given a snapshot of the head once an action that another page had performed wrote, of which it reads what the action wrote", async () => {
-    const runtime = new Runtime(await queryableOfNote(), appListing([], [listedAction(annotate)]));
+    const runtime = await Runtime.open(await queryableOfNote(), appListing([], [listedAction(annotate)]));
     const [writer, reader] = [pageOf(runtime), pageOf(runtime)];
     const readSnapshot = await reader.client.snapshot();
     const otherHead = reader.client.readHeadOtherThan(readSnapshot.name);
@@ -60,7 +60,7 @@ describe("a page that asks its runtime for a head other than the one named", () 
 
   it("is given a snapshot of the head once a batch is committed to the store and not by an action", async () => {
     const queryable = await queryableOfNote();
-    const { client } = pageOf(new Runtime(queryable, appListing()));
+    const { client } = pageOf(await Runtime.open(queryable, appListing()));
     const { name } = await client.snapshot();
     const otherHead = client.readHeadOtherThan(name);
     await queryable.store.commit({ roots: [lateNote], at: 0 });
@@ -70,7 +70,7 @@ describe("a page that asks its runtime for a head other than the one named", () 
 
   it("waits while an action that wrote nothing is performed for it, and is given a snapshot of the head once one wrote", async () => {
     const actions = [listedAction(tellTime.boundTo({ clock: () => 9_000 })), listedAction(annotate)];
-    const { client } = pageOf(new Runtime(await queryableOfNote(), appListing([], actions)));
+    const { client } = pageOf(await Runtime.open(await queryableOfNote(), appListing([], actions)));
     const { name } = await client.snapshot();
     let otherName: Link<unknown> | undefined;
     const otherHead = client.readHeadOtherThan(name).then((snapshot) => {
@@ -87,7 +87,7 @@ describe("a page that asks its runtime for a head other than the one named", () 
 
   it("is refused where the head is not read, and is given a snapshot of the head once it is", async () => {
     const { store, failHeads, mendHeads } = storeWithFailingHeads();
-    const runtime = new Runtime(await queryableOfNote(store), appListing([], [listedAction(annotate)]));
+    const runtime = await Runtime.open(await queryableOfNote(store), appListing([], [listedAction(annotate)]));
     const { client } = pageOf(runtime);
     const { name } = await client.snapshot();
     failHeads();
@@ -101,7 +101,7 @@ describe("a page that asks its runtime for a head other than the one named", () 
 
   it("is refused once its channel closes, which the runtime is then done with, and the runtime performs for the others", async () => {
     const { queryable, headWaitStart } = await queryableOfNoteWithHeadWaitStart();
-    const runtime = new Runtime(queryable, appListing([], [listedAction(annotate)]));
+    const runtime = await Runtime.open(queryable, appListing([], [listedAction(annotate)]));
     const waiting = pageOf(runtime);
     const { name } = await waiting.client.snapshot();
     const otherHead = expect(waiting.client.readHeadOtherThan(name)).rejects.toThrow(

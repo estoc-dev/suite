@@ -12,7 +12,7 @@ import {
 import { createIdentity } from "@estoc/keyring";
 import type { Options } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { peopleFunctions } from "@estoc/people";
+import { peopleServices } from "@estoc/people";
 import { ascending } from "@estoc/query";
 import { chatMessages } from "./chat-messages.ts";
 import { writeTextMessage } from "./write-text-message.ts";
@@ -50,5 +50,6 @@ export const chatApp: App = {
     listedAction(sendMessage.boundTo(environment)),
   ],
   triggers: [receiveArrivals],
-  functions: peopleFunctions,
+  functions: [],
+  services: peopleServices,
 };

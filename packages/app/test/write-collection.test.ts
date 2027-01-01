@@ -79,7 +79,8 @@ describe("Write Collection", () => {
       },
     };
     const [near, far] = channelEnds();
-    const service = new Runtime(queryable, appListing([], [writeCollectionOverFailingStore])).serve(far);
+    const runtime = await Runtime.open(queryable, appListing([], [writeCollectionOverFailingStore]));
+    const service = runtime.serve(far);
     const client = new Client(near);
     const roots = [await client.readBlob(note.link), await client.readBlob(image.link)];
 

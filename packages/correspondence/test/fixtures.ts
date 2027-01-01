@@ -1,8 +1,8 @@
 import { ed25519, type Identity, identityKit, type SecretKey, type signatureSchema } from "@estoc/identity";
 import { mailboxSchema } from "@estoc/mailbox";
 import { type DataObject, encodeObject, type Link, TaggedObject } from "@estoc/object";
-import { peopleFunctions } from "@estoc/people";
-import { ascending, FunctionTable, type Queryable, QueryableSnapshot } from "@estoc/query";
+import { peopleServices } from "@estoc/people";
+import { ascending, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
@@ -24,13 +24,10 @@ export function ownIdentity(fill: number): OwnIdentity {
 }
 
 export const newQueryable = (): Queryable =>
-  new TableQueryable(
-    new Store(new BlobsBackend(nodeMemoryDatabase())),
-    nodeMemoryDatabase(),
-    new FunctionTable(peopleFunctions),
-  );
+  new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
 
-export const hostOver = (queryable: Queryable, at = 1_000): ActionHost => new ActionHost(queryable, () => at);
+export const hostOver = (queryable: Queryable, at = 1_000): ActionHost =>
+  new ActionHost(queryable, () => at, peopleServices);
 
 const transportSchema = schema("Test Transport", { name: string() });
 
@@ -50,6 +47,7 @@ const objectOf = (heldObject: HeldObject): TaggedObject =>
 export async function queryableHolding(...heldObjects: readonly HeldObject[]): Promise<Queryable> {
   const queryable = newQueryable();
   await queryable.store.commit({ roots: heldObjects.map(objectOf), at: 0 });
+  await hostOver(queryable).answerHeldRequests();
   return queryable;
 }
 

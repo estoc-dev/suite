@@ -18,7 +18,7 @@ import {
 } from "./fixtures.ts";
 
 const runtimeOf = async (actions: readonly ListedAction[], ...triggers: readonly Trigger[]) =>
-  new Runtime(await queryableOfNote(), appListing([], actions, [], triggers));
+  Runtime.open(await queryableOfNote(), appListing([], actions, [], triggers));
 
 function pageOf(runtime: Runtime): { client: Client } {
   const [pageEnd, runtimeEnd] = channelEnds();
@@ -280,7 +280,8 @@ describe("a runtime that runs the triggers of its app", () => {
       await host.waitForHeadOtherThan(name);
       otherNames.push(await readReadingName(host));
     });
-    const run = new Runtime(queryable, appListing([], [], [], [watchingTrigger])).runTriggers(unabortedSignal());
+    const runtime = await Runtime.open(queryable, appListing([], [], [], [watchingTrigger]));
+    const run = runtime.runTriggers(unabortedSignal());
     const name = await readName.promise;
 
     await queryable.store.commit({ roots: [lateNote], at: 0 });

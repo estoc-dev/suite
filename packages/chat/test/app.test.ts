@@ -17,14 +17,14 @@ import { writeTextMessage } from "../src/index.ts";
 // why: the terms that a carrier of the fixtures offers take no message as long as a signed text.
 const offeredTerms: MailboxTerms = { ...terms, quotaBytes: 1 << 20, messageLimitBytes: 1 << 16 };
 
-function pageOfChat(): Client {
+async function pageOfChat(): Promise<Client> {
   const queryable = new TableQueryable(
     new Store(new BlobsBackend(nodeMemoryDatabase())),
     nodeMemoryDatabase(),
     new FunctionTable(chatApp.functions),
   );
   const { port1, port2 } = new MessageChannel();
-  const runtime = new Runtime(queryable, chatApp);
+  const runtime = await Runtime.open(queryable, chatApp);
   const servingRun = runtime.serve(portChannel(port2));
   const channel = portChannel(port1);
   const controller = new AbortController();
@@ -99,7 +99,7 @@ const givenCardsAt = async (page: Client) =>
 
 describe("a client of the chat app", () => {
   it("lists Contacts, Written Cards, Given Cards and Chat Messages, and the actions by which a page opens a mailbox, records and gives cards and writes and sends a text", async () => {
-    const page = pageOfChat();
+    const page = await pageOfChat();
     expect((await page.lists()).map(({ name }) => name)).toEqual([
       "Contacts",
       "Written Cards",
@@ -125,7 +125,7 @@ describe("a client of the chat app", () => {
 describe("two pages of the chat app that each opened a mailbox at one carrier and recorded the card file of the other", () => {
   it("each read in Written Cards the identity to write as and the card to hand over, and in Chat Messages the texts that the two wrote and sent to each other, which the trigger of the app received", async () => {
     const { origin } = await startCarrier({ offeredTerms });
-    const [alicePage, bobPage] = [pageOfChat(), pageOfChat()];
+    const [alicePage, bobPage] = [await pageOfChat(), await pageOfChat()];
     await makeCardAt(origin, alicePage, "Alice");
     await makeCardAt(origin, bobPage, "Bob");
     const [alice, bob] = [await writtenCardAt(alicePage), await writtenCardAt(bobPage)];
@@ -160,7 +160,7 @@ describe("two pages of the chat app that each opened a mailbox at one carrier an
 describe("two pages of the chat app that each opened a mailbox at one carrier, of which one recorded the card file of the other", () => {
   it("each read in Given Cards the card that the one gave the other in a message, and in Chat Messages the texts that the two then wrote and sent to each other", async () => {
     const { origin } = await startCarrier({ offeredTerms });
-    const [alicePage, bobPage] = [pageOfChat(), pageOfChat()];
+    const [alicePage, bobPage] = [await pageOfChat(), await pageOfChat()];
     await makeCardAt(origin, alicePage, "Alice");
     await makeCardAt(origin, bobPage, "Bob");
     const [alice, bob] = [await writtenCardAt(alicePage), await writtenCardAt(bobPage)];

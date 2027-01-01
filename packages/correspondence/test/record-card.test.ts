@@ -15,19 +15,21 @@ const request = encodeObject(recordCard.requestSchema, { card: signature.object 
 describe("Record Card", () => {
   it("records a Contact of the Signature of the card, and commits nothing else", async () => {
     const queryable = await queryableHolding(signature);
+    const rootLinksBefore = await readRootLinks(queryable);
     const { result, roots } = await hostOver(queryable).perform(recordCard, request);
     expect(
       new DataObject(await (await queryable.store.readHead()).readObject(result.data.contact.link), contactSchema).data,
     ).toEqual(request.data);
     expect(linksOf(roots)).toEqual([result.data.contact.link]);
-    expect(await readRootLinks(queryable)).toEqual([signature.link, ...linksOf(roots)].sort());
+    expect(await readRootLinks(queryable)).toEqual([...rootLinksBefore, ...linksOf(roots)].sort());
   });
 
   it("records one Contact of a card it is asked to record twice", async () => {
     const queryable = await queryableHolding(signature);
+    const rootLinksBefore = await readRootLinks(queryable);
     await hostOver(queryable).perform(recordCard, request);
     const { result } = await hostOver(queryable).perform(recordCard, request);
-    expect(await readRootLinks(queryable)).toEqual([signature.link, result.data.contact.link].sort());
+    expect(await readRootLinks(queryable)).toEqual([...rootLinksBefore, result.data.contact.link].sort());
   });
 
   it("records a Signature that the store does not hold, which the store holds once the contact is recorded", async () => {

@@ -22,7 +22,11 @@ async function startServer() {
   await writeFile(join(folder, "beside.txt"), "beside the pages");
   const queryable = new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
   await queryable.store.commit({ roots: [note], at: 0 });
-  const server = await serve(new Runtime(queryable, { lists: [], actions: [], triggers: [], functions: [] }), pages, 0);
+  const server = await serve(
+    await Runtime.open(queryable, { lists: [], actions: [], triggers: [], functions: [], services: [] }),
+    pages,
+    0,
+  );
   onTestFinished(() => server.close());
   return server;
 }

@@ -23,7 +23,7 @@ describe("a page of a worker that serves a runtime", () => {
     const opening = Promise.withResolvers<Runtime>();
     const client = pageOfWorker(opening.promise);
     const snapshot = client.snapshot();
-    opening.resolve(new Runtime(await queryableOfNote(), appListing([], [listedAction(annotate)])));
+    opening.resolve(Runtime.open(await queryableOfNote(), appListing([], [listedAction(annotate)])));
     const { name } = await snapshot;
     const otherHead = client.readHeadOtherThan(name);
 

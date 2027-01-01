@@ -24,6 +24,7 @@ const app: App = {
   actions: [listedAction(fetchMailboxOffer), listedAction(openInbox)],
   triggers: [receiveArrivals],
   functions: [],
+  services: [],
 };
 
 // why: the channel of a mailbox is opened again a second after it closed.
@@ -69,7 +70,7 @@ async function startCarrier({ closedChannelCount = 0 } = {}) {
 async function receiverAt(origin: string, backend = new BlobsBackend(nodeMemoryDatabase())) {
   const queryable = memoryQueryable(backend);
   const { port1, port2 } = new MessageChannel();
-  const runtime = new Runtime(queryable, app);
+  const runtime = await Runtime.open(queryable, app);
   const served = runtime.serve(portChannel(port2));
   const channel = portChannel(port1);
   onTestFinished(async () => {

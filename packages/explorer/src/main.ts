@@ -20,7 +20,7 @@ if (database === undefined || pages === undefined || rest.length > 0) {
     nodeDatabase(`${database}-tables`),
     new FunctionTable(explorerApp.functions),
   );
-  const runtime = new Runtime(queryable, explorerApp);
+  const runtime = await Runtime.open(queryable, explorerApp);
   const server = await serve(runtime, pages, Number(port));
   const triggersEnd = new AbortController();
   void runtime.runTriggers(triggersEnd.signal);

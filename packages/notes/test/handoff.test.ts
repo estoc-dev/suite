@@ -5,18 +5,22 @@ import {
   listOf,
   receiveBundleFile,
   writeCollection,
+  writeObjectBatch,
   writeReceipt,
 } from "@estoc/app";
-import { collectionSchema, computeCollectionName } from "@estoc/collection";
+import { type CollectionObject, collectionSchema } from "@estoc/collection";
 import { identitySchema } from "@estoc/identity";
-import { type Blob, DataObject, decodeBlob, encodeObject, setOf, type TaggedObject } from "@estoc/object";
+import { type Blob, DataObject, decodeBlob, encodeObject, setOf } from "@estoc/object";
 import type { Query, Queryable } from "@estoc/query";
 import {
-  collectionsReceivedFrom,
+  type ObjectBatchObject,
+  objectBatchesReceivedFrom,
+  objectBatchSchema,
   type ReceiptObject,
   receiptSchema,
   receiptsReceivedFrom,
   recordedWrittenObjects,
+  rootsReceivedFrom,
 } from "@estoc/task";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { clientOf, emptyQueryable } from "../../app/test/fixtures.ts";
@@ -29,14 +33,15 @@ const encodeIdentity = (key: string) =>
   encodeObject(identitySchema, { key: decodeBlob(new TextEncoder().encode(key)) });
 const [alice, bob] = [encodeIdentity("the key of Alice"), encodeIdentity("the key of Bob")];
 
-const collectionsFromAliceList = listOf(collectionsReceivedFrom(alice.link), "Collections from Alice", []);
+const objectBatchesFromAliceList = listOf(objectBatchesReceivedFrom(alice.link), "Object Batches from Alice", []);
 
 const handoffApp: App = {
   ...notesApp,
-  lists: [...notesApp.lists, collectionsFromAliceList],
+  lists: [...notesApp.lists, objectBatchesFromAliceList],
   actions: [
     ...notesApp.actions,
     listedAction(writeCollection),
+    listedAction(writeObjectBatch),
     listedAction(receiveBundleFile),
     listedAction(writeReceipt),
   ],
@@ -49,13 +54,15 @@ function storeWithPage() {
 
 const readCurrentNoteVersions = async (page: Client) => (await (await page.snapshot()).pageOf(notesList, 0)).rows;
 
-async function writeCollectionOf(roots: Iterable<Blob>, page: Client): Promise<TaggedObject> {
+async function writeCollectionOf(roots: Iterable<Blob>, page: Client): Promise<CollectionObject> {
   const { result } = await page.perform(writeCollection, { roots: setOf(roots) });
-  return result.readLinkedObject(result.data.collection.link);
+  return new DataObject(await result.readLinkedObject(result.data.collection.link), collectionSchema);
 }
 
-const writeCollectionAndReadFile = async (roots: Iterable<Blob>, page: Client) =>
-  page.bundleFileOf(await writeCollectionOf(roots, page));
+async function writeObjectBatchOf(collection: CollectionObject, page: Client): Promise<ObjectBatchObject> {
+  const { result } = await page.perform(writeObjectBatch, { collection });
+  return new DataObject(await result.readLinkedObject(result.data.objectBatch.link), objectBatchSchema);
+}
 
 async function readTextsOver(queryable: Queryable, roots: Query): Promise<string[]> {
   const readsOfHead = queryable.readsOf(await queryable.store.readHead());
@@ -63,13 +70,13 @@ async function readTextsOver(queryable: Queryable, roots: Query): Promise<string
   return versions.map(({ data }) => data.text).sort();
 }
 
-const readTextsInCollectionsFromAlice = (queryable: Queryable) =>
-  readTextsOver(queryable, collectionsReceivedFrom(alice.link).rowsUnnestedAt("roots").blobsLinkedAt("item").objects());
+const readTextsFromAlice = (queryable: Queryable) => readTextsOver(queryable, rootsReceivedFrom(alice.link).objects());
 
 async function writeReceiptOfCollectionFromAlice(page: Client): Promise<ReceiptObject> {
-  const { rows } = await (await page.snapshot()).pageOf(collectionsFromAliceList, 0);
-  const [collection] = rows;
-  if (collection === undefined || rows.length > 1) throw new Error("Alice handed over no one Collection");
+  const { rows } = await (await page.snapshot()).pageOf(objectBatchesFromAliceList, 0);
+  const [objectBatch] = rows;
+  if (objectBatch === undefined || rows.length > 1) throw new Error("Alice handed over no one Object Batch");
+  const collection = await objectBatch.readLinkedBlob(objectBatch.data.collection.link);
   const { result } = await page.perform(writeReceipt, { collection });
   return new DataObject(await result.readLinkedObject(result.data.receipt.link), receiptSchema);
 }
@@ -88,6 +95,7 @@ async function handNotesOfAliceToBob() {
   const chosenVersions = await readCurrentNoteVersions(aliceStore.page);
   vi.setSystemTime(3_000);
   const collection = await writeCollectionOf(chosenVersions, aliceStore.page);
+  const objectBatch = await writeObjectBatchOf(collection, aliceStore.page);
 
   vi.setSystemTime(4_000);
   await aliceStore.page.perform(writeNote, { text: "bread" });
@@ -100,22 +108,21 @@ async function handNotesOfAliceToBob() {
 
   vi.setSystemTime(5_000);
   await bobStore.page.perform(receiveBundleFile, {
-    file: await aliceStore.page.bundleFileOf(collection),
+    file: await aliceStore.page.bundleFileOf(objectBatch),
     from: alice,
   });
-  return { aliceStore, bobStore, chosenVersions, collection };
+  return { aliceStore, bobStore, chosenVersions, collection, objectBatch };
 }
 
-describe("the notes that Alice chose of one reading and handed to Bob as the file of their Collection", () => {
-  it("are the roots of the one Collection that her store records as written, though it lists other notes since", async () => {
-    const { aliceStore, chosenVersions, collection } = await handNotesOfAliceToBob();
+describe("the notes that Alice chose of one reading and handed to Bob as the file of an Object Batch", () => {
+  it("are the roots of the Collection of the Object Batch, both of which her store records as written, though it lists other notes since", async () => {
+    const { aliceStore, chosenVersions, collection, objectBatch } = await handNotesOfAliceToBob();
 
-    expect(await readLinks(aliceStore.queryable, recordedWrittenObjects.blobsLinkedAt("object"))).toEqual([
-      collection.link,
-    ]);
-    expect(new DataObject(collection, collectionSchema).data.roots.map(({ link }) => link).sort()).toEqual(
-      chosenVersions.map(({ link }) => link).sort(),
+    expect(await readLinks(aliceStore.queryable, recordedWrittenObjects.blobsLinkedAt("object"))).toEqual(
+      [collection.link, objectBatch.link].sort(),
     );
+    expect(objectBatch.data.collection.link).toBe(collection.link);
+    expect(collection.data.roots.map(({ link }) => link).sort()).toEqual(chosenVersions.map(({ link }) => link).sort());
     expect((await readCurrentNoteVersions(aliceStore.page)).map(({ data }) => data.text).sort()).toEqual([
       "bread",
       "eggs",
@@ -123,34 +130,40 @@ describe("the notes that Alice chose of one reading and handed to Bob as the fil
     ]);
   });
 
-  it("are the notes that Bob reads among the roots of the one Collection he received from her", async () => {
-    const { bobStore, collection } = await handNotesOfAliceToBob();
+  it("are the notes that Bob reads among what he received from her, and not among those of his own", async () => {
+    const { bobStore, chosenVersions, objectBatch } = await handNotesOfAliceToBob();
 
-    expect(await readLinks(bobStore.queryable, collectionsReceivedFrom(alice.link))).toEqual([collection.link]);
-    expect(await readTextsInCollectionsFromAlice(bobStore.queryable)).toEqual(["eggs", "milk"]);
+    expect(await readLinks(bobStore.queryable, rootsReceivedFrom(alice.link))).toEqual(
+      [objectBatch, ...chosenVersions].map(({ link }) => link).sort(),
+    );
+    expect(await readTextsFromAlice(bobStore.queryable)).toEqual(["eggs", "milk"]);
     expect(await readCurrentNoteVersions(bobStore.page)).toEqual([]);
   });
 
-  it("are read the same after Bob takes the same file again, then the file of the same notes chosen in another order, then the file of a separate Collection of each note version", async () => {
-    const { aliceStore, bobStore, chosenVersions, collection } = await handNotesOfAliceToBob();
-    const takeFromAlice = (file: Uint8Array) => bobStore.page.perform(receiveBundleFile, { file, from: alice });
+  it("are read the same after Bob takes the same file again, then the file of the same notes chosen in another order, then the file of a separate Object Batch of each note version", async () => {
+    const { aliceStore, bobStore, chosenVersions, objectBatch } = await handNotesOfAliceToBob();
+    const takeFromAlice = async (taken: ObjectBatchObject) =>
+      bobStore.page.perform(receiveBundleFile, { file: await aliceStore.page.bundleFileOf(taken), from: alice });
+    const writeObjectBatchOfVersions = async (versions: Iterable<Blob>) =>
+      writeObjectBatchOf(await writeCollectionOf(versions, aliceStore.page), aliceStore.page);
 
-    await takeFromAlice(await aliceStore.page.bundleFileOf(collection));
-    await takeFromAlice(await writeCollectionAndReadFile(chosenVersions.toReversed(), aliceStore.page));
-    expect(await readLinks(bobStore.queryable, collectionsReceivedFrom(alice.link))).toEqual([collection.link]);
-    expect(await readTextsInCollectionsFromAlice(bobStore.queryable)).toEqual(["eggs", "milk"]);
+    await takeFromAlice(objectBatch);
+    await takeFromAlice(await writeObjectBatchOfVersions(chosenVersions.toReversed()));
+    expect(await readLinks(bobStore.queryable, objectBatchesReceivedFrom(alice.link))).toEqual([objectBatch.link]);
+    expect(await readTextsFromAlice(bobStore.queryable)).toEqual(["eggs", "milk"]);
 
-    for (const version of chosenVersions) {
-      await takeFromAlice(await writeCollectionAndReadFile([version], aliceStore.page));
-    }
-    expect(await readLinks(bobStore.queryable, collectionsReceivedFrom(alice.link))).toEqual(
-      [collection.link, ...chosenVersions.map(({ link }) => computeCollectionName([link]))].sort(),
+    const objectBatchesOfOne = await Array.fromAsync(chosenVersions, (version) =>
+      writeObjectBatchOfVersions([version]),
     );
-    expect(await readTextsInCollectionsFromAlice(bobStore.queryable)).toEqual(["eggs", "milk"]);
+    for (const objectBatchOfOne of objectBatchesOfOne) await takeFromAlice(objectBatchOfOne);
+    expect(await readLinks(bobStore.queryable, objectBatchesReceivedFrom(alice.link))).toEqual(
+      [objectBatch, ...objectBatchesOfOne].map(({ link }) => link).sort(),
+    );
+    expect(await readTextsFromAlice(bobStore.queryable)).toEqual(["eggs", "milk"]);
   });
 });
 
-describe("the Receipt that Bob wrote of the Collection that he lists as received from Alice", () => {
+describe("the Receipt that Bob wrote of the Collection of the Object Batch that he lists as received from Alice", () => {
   async function handNotesAndWriteReceipt() {
     const stores = await handNotesOfAliceToBob();
     vi.setSystemTime(6_000);
@@ -168,16 +181,16 @@ describe("the Receipt that Bob wrote of the Collection that he lists as received
     expect(await readLinks(bobStore.queryable, receiptsReceivedFrom(alice.link))).toEqual([]);
   });
 
-  it("is read by Alice among what she received from Bob only once she takes its file from him, and is then of the one Collection that her store records as written", async () => {
-    const { aliceStore, collection, receipt, file } = await handNotesAndWriteReceipt();
+  it("is read by Alice among what she received from Bob only once she takes its file from him, and is then of the Collection that her store records as written", async () => {
+    const { aliceStore, collection, objectBatch, receipt, file } = await handNotesAndWriteReceipt();
     expect(await readCollectionsWithReceiptFromBob(aliceStore.queryable)).toEqual([]);
 
     await aliceStore.page.perform(receiveBundleFile, { file, from: bob });
     expect(await readLinks(aliceStore.queryable, receiptsReceivedFrom(bob.link))).toEqual([receipt.link]);
     expect(await readCollectionsWithReceiptFromBob(aliceStore.queryable)).toEqual([collection.link]);
-    expect(await readLinks(aliceStore.queryable, recordedWrittenObjects.blobsLinkedAt("object"))).toEqual([
-      collection.link,
-    ]);
+    expect(await readLinks(aliceStore.queryable, recordedWrittenObjects.blobsLinkedAt("object"))).toEqual(
+      [collection.link, objectBatch.link].sort(),
+    );
     expect((await readCurrentNoteVersions(aliceStore.page)).map(({ data }) => data.text).sort()).toEqual([
       "bread",
       "eggs",

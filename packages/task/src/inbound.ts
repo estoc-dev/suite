@@ -1,5 +1,4 @@
 import type { Bundle } from "@estoc/bundle";
-import { collectionSchema } from "@estoc/collection";
 import type { identitySchema } from "@estoc/identity";
 import {
   type DataObject,
@@ -43,6 +42,3 @@ export const recordedInbounds: RowQuery<typeof inboundSchema> = roots.rowsOf(inb
 
 export const objectsReceivedFrom = (identity: Link<unknown>): ObjectQuery =>
   recordedInbounds.rowsWhere("from", identity).blobsLinkedAt("object").objects();
-
-export const collectionsReceivedFrom = (identity: Link<unknown>): RowQuery<typeof collectionSchema> =>
-  objectsReceivedFrom(identity).rowsOf(collectionSchema);

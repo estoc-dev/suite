@@ -66,8 +66,8 @@ export class Action<Q extends SchemaObject, R extends SchemaObject> {
   }
 
   /**
-   * - must: commit the roots of the outcome to the store that `reading` is of, as the action records nothing
-   *   itself.
+   * - must: commit the roots of the outcome to the store that `reading` is of where they are to be recorded, as
+   *   the action records nothing itself.
    * - why: what a field takes is read of the request and not of `reading`, so a request is performed that links
    *   to what the store does not hold.
    */

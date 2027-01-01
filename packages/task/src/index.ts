@@ -8,7 +8,6 @@ export {
 } from "./action.ts";
 export { ActionHost } from "./action-host.ts";
 export {
-  collectionsReceivedFrom,
   encodeInbound,
   type InboundData,
   type InboundObject,
@@ -17,6 +16,12 @@ export {
   objectsReceivedFrom,
   recordedInbounds,
 } from "./inbound.ts";
+export {
+  type ObjectBatchObject,
+  objectBatchesReceivedFrom,
+  objectBatchSchema,
+  rootsReceivedFrom,
+} from "./object-batch.ts";
 export type { Clock, Reading } from "./reading.ts";
 export { type ReceiptObject, receiptSchema, receiptsReceivedFrom } from "./receipt.ts";
 export { sendableBlobs } from "./sendable-blobs.ts";

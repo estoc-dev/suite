@@ -24,7 +24,6 @@ import { readRootLinks } from "../../query/test/links-read.ts";
 import { readRows } from "../../query/test/read-rows.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
 import {
-  collectionsReceivedFrom,
   encodeInbound,
   type InboundSource,
   inboundSchema,
@@ -265,11 +264,11 @@ describe("the Inbounds committed", () => {
   });
 });
 
-describe("the objects and the Collections received from an identity", () => {
+describe("the objects received from an identity", () => {
   const image = utf8("an image");
   const [letter, receipt] = [object({ text: "a letter", image }), object({ text: "a receipt" })];
 
-  it("are each object that it handed over and the Collections among them, and none of what another or no one known handed over", async () => {
+  it("are each object that it handed over, a Collection as itself, and none of what another or no one known handed over", async () => {
     const store = sides();
     const collection = collectionOf(receipt);
     await store.receive(await readBundleOf(letter), { from: alice });
@@ -277,9 +276,7 @@ describe("the objects and the Collections received from an identity", () => {
     await store.receive(bundleOf(object({ text: "a note" })));
     const reads = await readsOfHead(store);
     expect(await readLinksOver(reads, objectsReceivedFrom(alice.link))).toEqual([letter.link, collection.link].sort());
-    expect(await readLinksOver(reads, collectionsReceivedFrom(alice.link))).toEqual([collection.link]);
     expect(await readLinksOver(reads, objectsReceivedFrom(bob.link))).toEqual([]);
-    expect(await readLinksOver(reads, collectionsReceivedFrom(bob.link))).toEqual([]);
   });
 
   it("hold an object once, however many Inbounds from the identity lead to it", async () => {
@@ -290,7 +287,6 @@ describe("the objects and the Collections received from an identity", () => {
     const reads = await readsOfHead(store);
     expect(await readRows(reads, recordedInbounds.rowsWhere("from", alice.link))).toHaveLength(2);
     expect(await readLinksOver(reads, objectsReceivedFrom(alice.link))).toEqual([collection.link]);
-    expect(await readLinksOver(reads, collectionsReceivedFrom(alice.link))).toEqual([collection.link]);
   });
 
   it("are read by a query in turn as its roots, whose closure holds the roots of a Collection among them", async () => {

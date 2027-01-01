@@ -15,10 +15,10 @@
   "dependencies": {
     "@estoc/collection": "workspace:*",
     "@estoc/object": "workspace:*",
-    "@estoc/schema": "workspace:*",
     "@sqlite.org/sqlite-wasm": "3.55.0-build1"
   },
   "devDependencies": {
+    "@estoc/schema": "workspace:*",
     "@types/node": "^26.6.2",
     "playwright": "1.65.1",
     "typescript": "~7.0.0",

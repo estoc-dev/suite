@@ -14,7 +14,7 @@ export const hostAt = (queryable: Queryable, at: number) => new ActionHost(query
 export const noteAt = (at: number): NoteObject => encodeObject(noteSchema, { at, nonce: new Uint8Array(16) });
 
 export async function record(queryable: Queryable, note: NoteObject): Promise<void> {
-  await queryable.store.commit({ roots: [note], at: 0 });
+  await queryable.store.commit([note]);
 }
 
 export async function write(queryable: Queryable, text: string, at: number): Promise<NoteObject> {

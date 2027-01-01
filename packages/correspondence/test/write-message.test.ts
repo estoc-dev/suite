@@ -81,7 +81,7 @@ describe("Write Message", () => {
   it("writes no message of a body that is not an object", async () => {
     const { alice, bob } = await aliceWithContactBob();
     const bytes = decodeBlob(new Uint8Array([1, 2, 3]));
-    await alice.queryable.store.commit({ roots: writtenObjectsOf([bytes], 0), at: 0 });
+    await alice.queryable.store.commit(writtenObjectsOf([bytes], 0));
     const request = encodeObjectLinkingAnywhere(writeMessage.requestSchema, {
       ...writeRequestDataOf(alice, bob, alice.card),
       body: bytes,
@@ -108,7 +108,7 @@ describe("Write Message", () => {
   it("fails for one whose card the store holds, and neither recorded nor took in a message, and writes nothing", async () => {
     const correspondents = new Correspondents();
     const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
-    await alice.queryable.store.commit({ roots: [bob.card], at: 0 });
+    await alice.queryable.store.commit([bob.card]);
     const body = await writeNote(alice, "hi Bob");
     const headName = await readHeadName(alice.queryable);
     const writing = writeFrom(alice, writeRequestOf(alice, bob, body));

@@ -45,7 +45,7 @@ function openUntilFinishedIn(folder: string, blobsName?: string) {
 }
 
 async function write(store: SqliteStore, ...ats: readonly number[]): Promise<Snapshot> {
-  await store.commit({ roots: ats.map(entryAt), at: 0 });
+  await store.commit(ats.map(entryAt));
   return store.readHead();
 }
 
@@ -170,7 +170,7 @@ describe("a file of tables that queryables of two stores fill", () => {
     }
   });
 
-  it("is read as one store filled it by the other, once that has come to the same roots in batches of its own", async () => {
+  it("is read as one store filled it by the other, once that has come to the same roots in commits of its own", async () => {
     const folder = await makeFolder();
     const [one, other] = [openUntilFinishedIn(folder, "one.db"), openUntilFinishedIn(folder, "other.db")];
     await write(one.store, 1, 2);

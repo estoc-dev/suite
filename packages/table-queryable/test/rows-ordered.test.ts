@@ -138,7 +138,7 @@ describe("the rows a table queryable puts in order", () => {
       { weight: 1, tier: 8, aisle: "" },
     ].map((data) => encodeObject(crate, { ...data, from: crate }));
     const store = new Store(new BlobsBackend(memoryDatabase()));
-    await store.commit({ roots: writtenCrates, at: 0 });
+    await store.commit(writtenCrates);
     const snapshot = await store.readHead();
     const queryable = queryableOn(store);
 

@@ -32,7 +32,7 @@ async function writePost(store: Store, day: number, text: string): Promise<DataO
     publishedOn: new Date(at).toISOString().slice(0, 10),
     body,
   });
-  await store.commit({ roots: writtenObjectsOf([post], at), at });
+  await store.commit(writtenObjectsOf([post], at));
   return post;
 }
 
@@ -50,7 +50,7 @@ async function writeSample(store: Store): Promise<void> {
   );
   const photo = encodeObject(photoSchema, { caption: "A circle", image });
   const photoDay = firstDay + 121 * DAY;
-  await store.commit({ roots: writtenObjectsOf([photo], photoDay), at: photoDay });
+  await store.commit(writtenObjectsOf([photo], photoDay));
 
   const { identities, secretKeys, signatures } = identityKit;
   // why: recorded as the Create Identity action records an identity, from a secret fixed here since the
@@ -58,10 +58,7 @@ async function writeSample(store: Store): Promise<void> {
   const secretKey = secretKeys.encode(ed25519, new Uint8Array(32).fill(1));
   const signatureDay = firstDay + 122 * DAY;
   const identity = identities.encode(secretKey.key);
-  await store.commit({
-    roots: [secretKey.object, ...writtenObjectsOf([identity.object], signatureDay)],
-    at: signatureDay,
-  });
+  await store.commit([secretKey.object, ...writtenObjectsOf([identity.object], signatureDay)]);
   const signature = await signatures.sign(longPost, secretKey.signer);
-  await store.commit({ roots: writtenObjectsOf([signature.object], signatureDay), at: signatureDay });
+  await store.commit(writtenObjectsOf([signature.object], signatureDay));
 }

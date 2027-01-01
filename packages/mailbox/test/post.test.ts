@@ -124,7 +124,7 @@ describe("an outbox that an action host commits for", () => {
     const network = new MemoryNetwork();
     const { queryable, post, queue, mailbox } = await prepareSender(network);
     const source = new Store(new BlobsBackend(nodeMemoryDatabase()));
-    await source.commit({ roots: [signature.object], at: 0 });
+    await source.commit([signature.object]);
 
     const root = await (await source.readHead()).readObject(signature.link);
     const outbound = await (await post.outbox(mailbox)).send(root);
@@ -141,7 +141,7 @@ describe("an outbox that an action host commits for", () => {
     const { queryable, post, queue, mailbox } = await prepareSender(network);
     const sourceBackend = new BlobsBackend(nodeMemoryDatabase());
     const source = new Store(sourceBackend);
-    await source.commit({ roots: [mailbox], at: 0 });
+    await source.commit([mailbox]);
     const heldMailbox = new DataObject(new TaggedObject(mailbox, (await source.readHead()).scope), mailboxSchema);
 
     const outbox = await post.outbox(heldMailbox);
@@ -207,7 +207,7 @@ describe("an outbox that an action host commits for", () => {
     })(nodeMemoryDatabase());
     const network = new MemoryNetwork();
     const { queryable, post, queue, mailbox } = await prepareSender(network, backend);
-    await queryable.store.commit({ roots: [signature.object], at: 0 });
+    await queryable.store.commit([signature.object]);
     const outbox = await post.outbox(mailbox);
     const snapshot = await queryable.store.readHead();
     const heldSignature = await snapshot.readObject(signature.link);
@@ -250,7 +250,7 @@ describe("an inbox that an action host commits for", () => {
     expect(await queryable.store.get(queue.transport.link)).toMatchObject({ bytes: queue.transport.bytes });
   });
 
-  it("records its Mailbox Key and its mailbox in one batch", async () => {
+  it("records its Mailbox Key and its mailbox in one commit", async () => {
     const network = new MemoryNetwork();
     let writesLeft = 1;
     const backend = new (class extends BlobsBackend {
@@ -267,7 +267,7 @@ describe("an inbox that an action host commits for", () => {
   it("is opened at a transport object read of another store, in a store that holds nothing of it, which comes to hold its closure", async () => {
     const elsewhere = new Store(new BlobsBackend(nodeMemoryDatabase()));
     const writtenTransport = encodeObject(httpTransport.schema, { url: "https://mail.example/inbox" });
-    await elsewhere.commit({ roots: [writtenTransport], at: 0 });
+    await elsewhere.commit([writtenTransport]);
     const transport = await (await elsewhere.readHead()).readObject(writtenTransport.link);
     const queryable = new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
     const post = new StoredPost(hostAt(queryable), { transports: [httpTransport] });

@@ -36,7 +36,7 @@ export const emptyQueryable = (backend = new BlobsBackend(nodeMemoryDatabase()))
   new TableQueryable(new Store(backend), nodeMemoryDatabase());
 
 export async function queryableOfNote(store = new Store(new BlobsBackend(nodeMemoryDatabase()))): Promise<Queryable> {
-  await store.commit({ roots: [note], at: 0 });
+  await store.commit([note]);
   return new TableQueryable(store, nodeMemoryDatabase());
 }
 

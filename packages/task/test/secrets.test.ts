@@ -30,7 +30,7 @@ describe("sendableBlobs", () => {
   it("throws at a Secret that a store gives", async () => {
     const store = new Store(new BlobsBackend(memoryDatabase()));
     const secret = secretOf(7);
-    await store.commit({ roots: [keyTo(secret, "a")], at: 0 });
+    await store.commit([keyTo(secret, "a")]);
     const secretGiven = await store.get(secret.link);
     assert.exists(secretGiven);
     expect(() => [...sendableBlobs([secretGiven])]).toThrow(`${secret.link} is a Secret, which is not sent`);
@@ -50,7 +50,7 @@ describe("a store that a statement which links to a Secret is recorded in", () =
     const store = new Store(new BlobsBackend(memoryDatabase()));
     const secret = secretOf(7);
     const key = keyTo(secret, "a");
-    await store.commit({ roots: [key], at: 0 });
+    await store.commit([key]);
     const heldKey = await (await store.readHead()).readObject(key.link);
     expect([...(await Closure.readFrom(heldKey)).blobs.keys()]).toEqual(
       expect.arrayContaining([key.link, secret.link]),

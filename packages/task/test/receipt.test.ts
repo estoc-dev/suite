@@ -43,7 +43,7 @@ describe("the Receipts received from an identity", () => {
     const queryable = emptyQueryable();
     await receiveBundle(hostAt(queryable), await bundleOf(receipt), { from: alice });
     await receiveBundle(hostAt(queryable), await bundleOf(receipt));
-    await queryable.store.commit({ roots: writtenObjectsOf([receipt], 0), at: 0 });
+    await queryable.store.commit(writtenObjectsOf([receipt], 0));
 
     expect(await readLinks(queryable, receiptsReceivedFrom(bob.link))).toEqual([]);
     expect(await readLinks(queryable, receiptsReceivedFrom(alice.link))).toEqual([receipt.link]);

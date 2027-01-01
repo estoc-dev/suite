@@ -89,9 +89,9 @@ async function writeSignedNote(database: string) {
   const backend = new BlobsBackend(nodeDatabase(database));
   try {
     const store = new Store(backend);
-    await store.commit({ roots: [secretKey.object], at: 0 });
-    await store.commit({ roots: writtenObjectsOf([note], 2), at: 0 });
-    await store.commit({ roots: writtenObjectsOf([signature.object], 3), at: 0 });
+    await store.commit([secretKey.object]);
+    await store.commit(writtenObjectsOf([note], 2));
+    await store.commit(writtenObjectsOf([signature.object], 3));
   } finally {
     backend.close();
   }
@@ -205,10 +205,7 @@ describe("main.ts", { timeout: 20_000 }, () => {
     const mailbox = encodeObject(mailboxSchema, { key: publicKey, transport });
     const note = encodeObject(noteSchema, { text: "sent as it stops" });
     const backend = new BlobsBackend(nodeDatabase(database));
-    await new Store(backend).commit({
-      roots: [mailbox, note],
-      at: 0,
-    });
+    await new Store(backend).commit([mailbox, note]);
     backend.close();
 
     const runtime = await start([database, pages]);

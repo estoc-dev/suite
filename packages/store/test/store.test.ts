@@ -75,7 +75,7 @@ describe("a store", () => {
   it("gives a blob back by its link, and nothing for a link it does not hold", async () => {
     const store = newStore();
     const image = utf8("not an object");
-    await store.commit({ roots: [object({ image })], at: 0 });
+    await store.commit([object({ image })]);
     expect(await store.get(image.link)).toEqual(image);
     expect(await store.get(utf8("never written").link)).toBeUndefined();
   });
@@ -83,11 +83,11 @@ describe("a store", () => {
   it("refuses to give a blob when its backend gives other bytes under the link", async () => {
     const [keptObject, other] = [object({ text: "kept" }), object({ text: "other" })];
     const store = newStore(backendGiving(keptObject.link, other.link));
-    await store.commit({ roots: [keptObject, other], at: 0 });
+    await store.commit([keptObject, other]);
     await expect(store.get(keptObject.link)).rejects.toThrow(`the blob given for ${keptObject.link} is another blob`);
   });
 
-  it("keeps the roots of a batch and the blobs they link to directly or indirectly, and no other blob that a root reads", async () => {
+  it("keeps the roots of a commit and the blobs they link to directly or indirectly, and no other blob that a root reads", async () => {
     const store = newStore();
     const image = utf8("an image");
     const stray = utf8("led to by nothing written");
@@ -96,14 +96,14 @@ describe("a store", () => {
       { inner: new LinkValue(inner.link) },
       await scopeOf(inner, image, stray, anything, schemaRoot),
     );
-    await store.commit({ roots: [outer], at: 0 });
+    await store.commit([outer]);
     expect((await linksOfClosureAt(store, outer.link)).sort()).toEqual(
       [outer.link, inner.link, image.link, anything.link, schemaRoot.link].sort(),
     );
     expect(await store.get(stray.link)).toBeUndefined();
   });
 
-  it("keeps none of a batch in which a root fails to read a blob that it links to", async () => {
+  it("keeps none of a commit in which a root fails to read a blob that it links to", async () => {
     const store = newStore();
     const image = utf8("an image");
     const failure = new Error("the image is not read");
@@ -113,7 +113,7 @@ describe("a store", () => {
       return scope.get(link);
     });
     const note = objectReading({ image: new LinkValue(image.link) }, scopeFailingAtImage);
-    await expect(store.commit({ roots: [object({ text: "kept with it" }), note], at: 0 })).rejects.toBe(failure);
+    await expect(store.commit([object({ text: "kept with it" }), note])).rejects.toBe(failure);
     expect(await (await store.readHead()).readName()).toBe(nameOf());
   });
 
@@ -126,7 +126,7 @@ describe("a store", () => {
       const store = newStore();
       const deep = new TaggedObject(objectOfHex(hexNestedBy(253)), await scopeOf(image, anything, schemaRoot));
       const pointer = object({ inner: deep });
-      await store.commit({ roots: [pointer], at: 0 });
+      await store.commit([pointer]);
       for (let read = 0; read < 2; read++) expect(await linksOfClosureAt(store, pointer.link)).toContain(image.link);
     });
 
@@ -134,7 +134,7 @@ describe("a store", () => {
       const store = newStore();
       const deep = blobOfHex(hexNestedBy(10_000));
       const pointer = object({ inner: deep });
-      await store.commit({ roots: [pointer], at: 0 });
+      await store.commit([pointer]);
       for (let read = 0; read < 2; read++) {
         const closure = await linksOfClosureAt(store, pointer.link);
         expect(closure).toContain(deep.link);
@@ -153,13 +153,13 @@ describe("a store", () => {
         override put = () => Promise.reject(diskError);
       })(memoryDatabase()),
     );
-    await expect(failingStore.commit({ roots: [note], at: 0 })).rejects.toBe(diskError);
+    await expect(failingStore.commit([note])).rejects.toBe(diskError);
   });
 
   it("takes a string that is a link as a whole as a string, and does not ask for the blob it names", async () => {
     const store = newStore();
     const commitment = object({ hash: utf8("a secret").link });
-    await store.commit({ roots: [commitment], at: 0 });
+    await store.commit([commitment]);
     expect((await linksOfClosureAt(store, commitment.link)).sort()).toEqual(
       [commitment.link, anything.link, schemaRoot.link].sort(),
     );
@@ -168,22 +168,22 @@ describe("a store", () => {
   it("asks an object for no blob that it holds already, nor for what that one links to", async () => {
     const store = newStore();
     const held = object({ image: utf8("an image") });
-    await store.commit({ roots: [held], at: 0 });
+    await store.commit([held]);
     const scopeNotAsked = new Scope(() => {
       throw new Error("the store reads a blob that it holds");
     });
     const unread = new TaggedObject(held, scopeNotAsked);
     const reply = object({ inner: unread });
-    await store.commit({ roots: [unread, reply], at: 0 });
+    await store.commit([unread, reply]);
     expect(await store.get(reply.link)).toMatchObject({ bytes: reply.bytes });
   });
 
   it("takes an object that reads of it what the object links to", async () => {
     const store = newStore();
     const held = object({ text: "held" });
-    await store.commit({ roots: [held], at: 0 });
+    await store.commit([held]);
     const reply = objectReading({ inner: new LinkValue(held.link) }, (await store.readHead()).scope);
-    await store.commit({ roots: [reply], at: 0 });
+    await store.commit([reply]);
     expect(await store.get(reply.link)).toMatchObject({ bytes: reply.bytes });
   });
 });
@@ -200,9 +200,9 @@ describe("a snapshot of a store", () => {
   it("gives the blobs the store held as it was taken, and none written since", async () => {
     const store = newStore();
     const [early, late] = [object({ text: "early" }), object({ text: "late" })];
-    await store.commit({ roots: [early], at: 0 });
+    await store.commit([early]);
     const snapshot = await store.readHead();
-    await store.commit({ roots: [late], at: 0 });
+    await store.commit([late]);
     expect(await snapshot.get(early.link)).toMatchObject({ bytes: early.bytes });
     expect(await snapshot.get(late.link)).toBeUndefined();
     expect(await store.get(late.link)).toMatchObject({ bytes: late.bytes });
@@ -211,8 +211,8 @@ describe("a snapshot of a store", () => {
   it("given for the name of an earlier collection, is of the blobs written up to it, and of none for that of no root", async () => {
     const store = newStore();
     const [early, late] = [object({ text: "early" }), object({ text: "late" })];
-    await store.commit({ roots: [early], at: 0 });
-    await store.commit({ roots: [late], at: 0 });
+    await store.commit([early]);
+    await store.commit([late]);
     const earlier = await readSnapshotOfRoots(store, early);
     expect(await earlier.get(early.link)).toMatchObject({ bytes: early.bytes });
     expect(await earlier.get(late.link)).toBeUndefined();
@@ -222,8 +222,8 @@ describe("a snapshot of a store", () => {
   it("reads the roots the store was given, each as an object that reads its closure", async () => {
     const store = newStore();
     const [early, late] = [object({ text: "early" }), object({ text: "late", image: utf8("an image") })];
-    await store.commit({ roots: [early], at: 0 });
-    await store.commit({ roots: [late, early], at: 0 });
+    await store.commit([early]);
+    await store.commit([late, early]);
     const roots = await (await store.readHead()).readRoots();
     expect(linksOf(roots).toSorted()).toEqual([early.link, late.link].toSorted());
     for (const root of roots)
@@ -234,9 +234,9 @@ describe("a snapshot of a store", () => {
     const store = newStore();
     const [image, inner] = [utf8("an image"), object({ text: "inner" })];
     const outer = object({ image, inner });
-    await store.commit({ roots: [outer], at: 0 });
+    await store.commit([outer]);
     const snapshot = await store.readHead();
-    await store.commit({ roots: [object({ text: "late" })], at: 0 });
+    await store.commit([object({ text: "late" })]);
     const links = linksOf(await snapshot.readBlobs());
     expect(links.toSorted()).toEqual(
       linksOf(await (await readClosedCollection(await snapshot.readRoots())).readBlobs()).toSorted(),
@@ -250,79 +250,13 @@ describe("a snapshot of a store", () => {
   it("is given for the name of the collection that the store was at, and for no other name", async () => {
     const store = newStore();
     const [first, second] = [object({ text: "first" }), object({ text: "second" })];
-    await store.commit({ roots: [first], at: 0 });
-    await store.commit({ roots: [second], at: 0 });
+    await store.commit([first]);
+    await store.commit([second]);
     for (const roots of [[], [first], [second, first]]) {
       const snapshot = await readSnapshotOfRoots(store, ...roots);
       expect(linksOf(await snapshot.readRoots()).toSorted()).toEqual(linksOf(roots).toSorted());
     }
     for (const name of [nameOf(second), first.link]) expect(await store.snapshotNamed(name)).toBeUndefined();
-  });
-});
-
-describe("the arrivals that a snapshot tells", () => {
-  const timesOf = (at: number, ...blobs: Blob[]) => blobs.map(({ link }) => [link, at] as const);
-
-  it("are of each blob that a batch brought in, at the time of that batch", async () => {
-    const store = newStore();
-    const [image, inner] = [utf8("an image"), object({ text: "inner" })];
-    const outer = object({ image, inner });
-    await store.commit({ roots: [outer], at: 5 });
-    expect(await (await store.readHead()).readArrivals()).toEqual(
-      new Map(timesOf(5, outer, inner, image, anything, schemaRoot)),
-    );
-  });
-
-  it("keep the time of the batch that first brought a blob in, whichever batch brings it again or makes it a root", async () => {
-    const store = newStore();
-    const [inner, late] = [object({ text: "inner" }), object({ text: "late" })];
-    const outer = object({ inner });
-    await store.commit({ roots: [outer], at: 5 });
-    await store.commit({ roots: [inner, late], at: 9 });
-    await store.commit({ roots: [object({ inner: outer })], at: 12 });
-    const arrivals = await (await store.readHead()).readArrivals();
-    expect([outer, inner, late].map(({ link }) => arrivals.get(link))).toEqual([5, 5, 9]);
-  });
-
-  it("are none of a blob brought in since the snapshot was taken, and the same of the others", async () => {
-    const store = newStore();
-    const [early, late] = [object({ text: "early" }), object({ text: "late" })];
-    await store.commit({ roots: [early], at: 5 });
-    const snapshot = await store.readHead();
-    await store.commit({ roots: [late], at: 9 });
-    expect(await snapshot.readArrivals()).toEqual(new Map(timesOf(5, early, anything, schemaRoot)));
-    expect(await (await readSnapshotOfRoots(store, early)).readArrivals()).toEqual(await snapshot.readArrivals());
-  });
-
-  it("are left as they were by a batch that adds no root, as is the name of the head", async () => {
-    const store = newStore();
-    const outer = object({ inner: object({ text: "inner" }) });
-    await store.commit({ roots: [outer], at: 5 });
-    const snapshot = await store.readHead();
-    await store.commit({ roots: [outer], at: 9 });
-    await store.commit({ roots: [], at: 12 });
-    const head = await store.readHead();
-    expect(await head.readName()).toBe(await snapshot.readName());
-    expect(await head.readArrivals()).toEqual(await snapshot.readArrivals());
-  });
-
-  it("are later for what a later batch brought in, where the time of that batch is not later", async () => {
-    const store = newStore();
-    const [first, second, third, fourth] = ["first", "second", "third", "fourth"].map((text) => object({ text }));
-    assert.exists(first);
-    assert.exists(second);
-    assert.exists(third);
-    assert.exists(fourth);
-    await store.commit({ roots: [first], at: 5 });
-    await store.commit({ roots: [second], at: 5 });
-    await store.commit({ roots: [third], at: 2 });
-    await store.commit({ roots: [fourth], at: 100 });
-    const arrivals = await (await store.readHead()).readArrivals();
-    expect([first, second, third, fourth].map(({ link }) => arrivals.get(link))).toEqual([5, 6, 7, 100]);
-  });
-
-  it("are none in a store that no batch was committed to", async () => {
-    expect(await (await newStore().readHead()).readArrivals()).toEqual(new Map());
   });
 });
 
@@ -334,7 +268,7 @@ describe("the name of a snapshot", () => {
     const store = newStore();
     const snapshots = [await store.readHead()];
     for (const roots of [[first], [third, second]]) {
-      await store.commit({ roots, at: 0 });
+      await store.commit(roots);
       snapshots.push(await store.readHead());
     }
     expect(await Array.fromAsync(snapshots, (snapshot) => snapshot.readName())).toEqual([
@@ -344,31 +278,31 @@ describe("the name of a snapshot", () => {
     ]);
   });
 
-  it("is the same for stores given the same roots in different orders and batches", async () => {
+  it("is the same for stores given the same roots in different orders and commits", async () => {
     const [store, another] = [newStore(), newStore()];
-    for (const roots of [[first], [second], [third]]) await store.commit({ roots, at: 0 });
+    for (const roots of [[first], [second], [third]]) await store.commit(roots);
     for (const roots of [
       [third, first],
       [first, second],
     ])
-      await another.commit({ roots, at: 0 });
+      await another.commit(roots);
     expect(await (await another.readHead()).readName()).toBe(await (await store.readHead()).readName());
   });
 
-  it("stays the same for repeats and empty batches, and changes when a held object becomes a root", async () => {
+  it("stays the same for repeats and empty commits, and changes when a held object becomes a root", async () => {
     const store = newStore();
     const outer = object({ inner: first });
-    await store.commit({ roots: [outer], at: 0 });
-    await store.commit({ roots: [outer], at: 0 });
-    await store.commit({ roots: [], at: 0 });
+    await store.commit([outer]);
+    await store.commit([outer]);
+    await store.commit([]);
     expect(await (await store.readHead()).readName()).toBe(nameOf(outer));
-    await store.commit({ roots: [first], at: 0 });
+    await store.commit([first]);
     expect(await (await store.readHead()).readName()).toBe(nameOf(outer, first));
   });
 
-  it("is of every root, those of batches committed at the same time among them", async () => {
+  it("is of every root, those of commits made at the same time among them", async () => {
     const store = newStore();
-    await Promise.all([first, second, third].map((root) => store.commit({ roots: [root], at: 0 })));
+    await Promise.all([first, second, third].map((root) => store.commit([root])));
     expect(await (await store.readHead()).readName()).toBe(nameOf(first, second, third));
   });
 });
@@ -379,51 +313,51 @@ describe("a store asked for a head other than the one named", () => {
 
   it("gives its head at once for the name of a collection that it was at before, and for one that it was not at", async () => {
     const store = newStore();
-    await store.commit({ roots: [first], at: 0 });
-    await store.commit({ roots: [second], at: 0 });
+    await store.commit([first]);
+    await store.commit([second]);
     for (const name of [nameOf(), nameOf(first), nameOf(second)])
       expect(await (await store.readHeadOtherThan(name, unabortedSignal())).readName()).toBe(nameOf(first, second));
   });
 
   it("gives its head at once for the name of a collection of a root more, and that collection once the root is committed", async () => {
     const store = newStore();
-    await store.commit({ roots: [first], at: 0 });
+    await store.commit([first]);
     const head = await store.readHeadOtherThan(nameOf(first, second), unabortedSignal());
     expect(await head.readName()).toBe(nameOf(first));
 
     const next = store.readHeadOtherThan(await head.readName(), unabortedSignal());
-    await store.commit({ roots: [second], at: 0 });
+    await store.commit([second]);
     expect(await (await next).readName()).toBe(nameOf(first, second));
   });
 
-  it("gives its head for the name of that head once a batch adds a root, and not as one that adds none is committed", async () => {
+  it("gives its head for the name of that head once a commit adds a root, and not as one adds none", async () => {
     const store = newStore();
-    await store.commit({ roots: [first], at: 0 });
+    await store.commit([first]);
     let isGiven = false;
     const head = store.readHeadOtherThan(nameOf(first), unabortedSignal()).then((snapshot) => {
       isGiven = true;
       return snapshot;
     });
 
-    await store.commit({ roots: [first], at: 0 });
-    await store.commit({ roots: [], at: 0 });
+    await store.commit([first]);
+    await store.commit([]);
     await setImmediate();
     expect(isGiven).toBe(false);
-    await store.commit({ roots: [second], at: 0 });
+    await store.commit([second]);
     expect(await (await head).readName()).toBe(nameOf(first, second));
   });
 
-  it("gives each of several that wait the head once a batch adds a root", async () => {
+  it("gives each of several that wait the head once a commit adds a root", async () => {
     const store = newStore();
     const heads = [unabortedSignal(), unabortedSignal()].map((signal) => store.readHeadOtherThan(nameOf(), signal));
-    await store.commit({ roots: [first], at: 0 });
+    await store.commit([first]);
     for (const head of heads) expect(await (await head).readName()).toBe(nameOf(first));
   });
 
-  it("gives its head once a batch adds a root through another store of its backend", async () => {
+  it("gives its head once a commit adds a root through another store of its backend", async () => {
     const backend = new BlobsBackend(memoryDatabase());
     const head = newStore(backend).readHeadOtherThan(nameOf(), unabortedSignal());
-    await newStore(backend).commit({ roots: [first], at: 0 });
+    await newStore(backend).commit([first]);
     expect(await (await head).readName()).toBe(nameOf(first));
   });
 
@@ -438,7 +372,7 @@ describe("a store asked for a head other than the one named", () => {
       await expect(store.readHeadOtherThan(name, controller.signal)).rejects.toBe(controller.signal.reason);
   });
 
-  it("is refused where its signal aborts as it reads its head again, though a batch has added a root", async () => {
+  it("is refused where its signal aborts as it reads its head again, though a commit has added a root", async () => {
     let heldRead = Promise.resolve();
     const store = newStore(
       new (class extends BlobsBackend {
@@ -454,8 +388,8 @@ describe("a store asked for a head other than the one named", () => {
 
     const release = Promise.withResolvers<void>();
     heldRead = release.promise;
-    await store.commit({ roots: [], at: 0 });
-    await store.commit({ roots: [first], at: 0 });
+    await store.commit([]);
+    await store.commit([first]);
     await setImmediate();
     controller.abort();
     release.resolve();
@@ -466,7 +400,7 @@ describe("a store asked for a head other than the one named", () => {
     const store = newStore();
     const controller = new AbortController();
     const head = store.readHeadOtherThan(nameOf(), controller.signal);
-    await store.commit({ roots: [first], at: 0 });
+    await store.commit([first]);
     await head;
     expect(getEventListeners(controller.signal, "abort")).toEqual([]);
 
@@ -484,7 +418,7 @@ describe("an object read of a snapshot", () => {
     const image = utf8("an image");
     const inner = object({ image });
     const outer = object({ inner });
-    await store.commit({ roots: [outer], at: 0 });
+    await store.commit([outer]);
     const readOuter = await (await store.readHead()).readObject(outer.link);
     expect(readOuter).toMatchObject({ bytes: outer.bytes });
     const readInner = await readOuter.readLinkedBlob(inner.link);
@@ -495,19 +429,19 @@ describe("an object read of a snapshot", () => {
   it("is kept by another store with its closure, which that store reads of the snapshot", async () => {
     const store = newStore();
     const outer = object({ inner: object({ image: utf8("an image") }) });
-    await store.commit({ roots: [outer], at: 0 });
+    await store.commit([outer]);
     const otherStore = newStore();
-    await otherStore.commit({ roots: [await (await store.readHead()).readObject(outer.link)], at: 0 });
+    await otherStore.commit([await (await store.readHead()).readObject(outer.link)]);
     expect(await linksOfClosureAt(otherStore, outer.link)).toEqual(await linksOfClosureAt(store, outer.link));
   });
 
   it("reads the same closure, whatever the store comes to hold after", async () => {
     const store = newStore();
     const early = object({ text: "early", image: utf8("an image") });
-    await store.commit({ roots: [early], at: 0 });
+    await store.commit([early]);
     const readEarly = await (await store.readHead()).readObject(early.link);
     const { blobs } = await Closure.readFrom(readEarly);
-    await store.commit({ roots: [object({ text: "late", inner: readEarly })], at: 0 });
+    await store.commit([object({ text: "late", inner: readEarly })]);
     expect((await Closure.readFrom(readEarly)).blobs).toEqual(blobs);
   });
 
@@ -515,14 +449,14 @@ describe("an object read of a snapshot", () => {
     const store = newStore();
     const snapshot = await store.readHead();
     const late = object({ text: "late" });
-    await store.commit({ roots: [late], at: 0 });
+    await store.commit([late]);
     await expect(snapshot.readObject(late.link)).rejects.toThrow(new AbsentBlob(late.link).message);
   });
 
   it("is refused at a blob that is not an object", async () => {
     const store = newStore();
     const image = utf8("an image");
-    await store.commit({ roots: [object({ image })], at: 0 });
+    await store.commit([object({ image })]);
     const snapshot = await store.readHead();
     expect(await snapshot.get(image.link)).toEqual(image);
     await expect(snapshot.readObject(image.link)).rejects.toThrow();
@@ -534,7 +468,7 @@ describe("a blob read of a snapshot", () => {
     const store = newStore();
     const image = utf8("an image");
     const note = object({ image });
-    await store.commit({ roots: [note], at: 0 });
+    await store.commit([note]);
     const readNote = await (await store.readHead()).readBlob(note.link);
     assert.instanceOf(readNote, TaggedObject);
     expect(await readNote.readLinkedBlob(image.link)).toEqual(image);
@@ -543,7 +477,7 @@ describe("a blob read of a snapshot", () => {
   it("is the blob as the store gives it, where its bytes are no object", async () => {
     const store = newStore();
     const image = utf8("an image");
-    await store.commit({ roots: [object({ image })], at: 0 });
+    await store.commit([object({ image })]);
     const readImage = await (await store.readHead()).readBlob(image.link);
     expect(readImage).toEqual(image);
     expect(readImage).not.toBeInstanceOf(TaggedObject);
@@ -563,7 +497,7 @@ describe("the closure of an object read of a store", () => {
     const image = utf8("an image");
     const inner = object({ image });
     const outer = object({ inner });
-    await store.commit({ roots: [outer], at: 0 });
+    await store.commit([outer]);
     const { blobs } = await Closure.readFrom(await (await store.readHead()).readObject(outer.link));
     expect([...blobs.keys()].sort()).toEqual(
       [outer.link, inner.link, image.link, anything.link, schemaRoot.link].sort(),
@@ -581,7 +515,7 @@ describe("the closure of an object read of a store", () => {
       decodeBlob(Uint8Array.of(...object({ received: target }).bytes, 0)),
     ];
     const outer = object({ attachments: blobs });
-    await store.commit({ roots: [outer], at: 0 });
+    await store.commit([outer]);
     expect((await linksOfClosureAt(store, outer.link)).sort()).toEqual(
       [outer.link, ...blobs.map((blob) => blob.link), anything.link, schemaRoot.link].sort(),
     );
@@ -592,7 +526,7 @@ describe("the closure of an object read of a store", () => {
     const [inner, other] = [object({ text: "inner" }), object({ text: "other" })];
     const outer = object({ inner });
     const store = newStore(backendGiving(inner.link, other.link));
-    await store.commit({ roots: [outer, other], at: 0 });
+    await store.commit([outer, other]);
     await expect(linksOfClosureAt(store, outer.link)).rejects.toThrow(`the blob given for ${inner.link}`);
   });
 
@@ -600,7 +534,7 @@ describe("the closure of an object read of a store", () => {
     const [inner, absent] = [object({ text: "inner" }), object({ text: "absent" })];
     const outer = object({ inner });
     const store = newStore(backendGiving(inner.link, absent.link));
-    await store.commit({ roots: [outer], at: 0 });
+    await store.commit([outer]);
     await expect(linksOfClosureAt(store, outer.link)).rejects.toThrow(new AbsentBlob(inner.link).message);
   });
 });

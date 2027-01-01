@@ -218,7 +218,7 @@ describe("a conversation", () => {
     for (const rootsInOrder of [recorded, recorded.toReversed()]) {
       const copy = newQueryable();
       for (const root of [...rootsInOrder, ...rootsInOrder])
-        await copy.store.commit({ roots: [(await Closure.readFrom(root)).root], at: 0 });
+        await copy.store.commit([(await Closure.readFrom(root)).root]);
       const copied = await new ActionHost(copy, () => 0).reading();
       expect(await alice.show(copied)).toEqual(await alice.show());
     }

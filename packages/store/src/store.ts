@@ -31,7 +31,6 @@ export interface SqliteSnapshot extends Snapshot {
   readonly revision: number;
 }
 
-/** why: apart from `Store`, so that what only reads and writes blobs is handed no connection to run statements on. */
 export interface SqliteStore extends Store {
   snapshotNamed(name: Link<unknown>): Promise<SqliteSnapshot | undefined>;
   readonly connection: SqliteConnection;

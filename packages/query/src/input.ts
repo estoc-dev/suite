@@ -1,15 +1,15 @@
 import { type Closed, Collection } from "@estoc/collection";
 import { type Blob, type DataObject, encodeObject } from "@estoc/object";
-import { link, schema, unixMilliseconds } from "@estoc/schema";
+import { link, schema } from "@estoc/schema";
 import { CollectionNode } from "./collection-node.ts";
 import { collectDefinitions } from "./definitions.ts";
-import { blobType, type MemberType, rowType } from "./member-type.ts";
-import { Query, type QueryOf, queryOfType, RowQuery } from "./queries.ts";
+import { blobType, type MemberType } from "./member-type.ts";
+import { Query, type QueryOf, queryOfType } from "./queries.ts";
 import { readLinkedMemberType, readLinkedQuery } from "./read-query.ts";
 
 /**
- * why: a query reads the members of one input, so each of these in a query stands for the same members, and its type
- * tells what the query takes them to be there.
+ * why: a query reads one input, so each of these in a query stands for the same members, and its type tells what the
+ * query takes them to be there.
  */
 class Input extends CollectionNode<typeof Input.schema> {
   static readonly schema = schema("Input", { memberType: link() });
@@ -27,32 +27,6 @@ class Input extends CollectionNode<typeof Input.schema> {
     super([]);
     this.memberType = memberType;
     this.object = encodeObject(Input.schema, { memberType: memberType.object });
-  }
-
-  collectionLinkedAt(_field: string): undefined {
-    return undefined;
-  }
-}
-
-export const arrivalSchema = schema("Arrival", { object: link(), at: unixMilliseconds() });
-
-/**
- * why: when a blob came in is told by what gives the input, of each blob that the input holds, and by no object among
- * its members, which holds what whoever wrote it chose to say.
- */
-class Arrivals extends CollectionNode<typeof Arrivals.schema> {
-  static readonly schema = schema("Arrivals", {});
-
-  static read(): RowQuery<typeof arrivalSchema> {
-    return arrivalRows();
-  }
-
-  readonly of = "arrivals";
-  readonly memberType: MemberType = rowType(arrivalSchema);
-  readonly object: DataObject<typeof Arrivals.schema> = encodeObject(Arrivals.schema, {});
-
-  constructor() {
-    super([]);
   }
 
   collectionLinkedAt(_field: string): undefined {
@@ -107,9 +81,7 @@ export async function readInputsOf(query: Query, closed: Closed<Collection<Blob>
   }));
 }
 
-export { Arrivals, ClosureOf, Input };
-
-export const arrivalRows = (): RowQuery<typeof arrivalSchema> => new RowQuery(new Arrivals(), arrivalSchema);
+export { ClosureOf, Input };
 
 export const inputOf = <M extends Blob>(memberType: MemberType<M>): QueryOf<M> =>
   // biome-ignore lint/nursery/noUnsafeTypeAssertion: the query is of the class that the type tells, and the types tell that class of the members of the type.

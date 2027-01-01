@@ -1,6 +1,5 @@
 import { type Blob, decodeBlob, encodeObject, type SchemaObject, setOf } from "@estoc/object";
 import {
-  arrivals,
   ascending,
   blobType,
   descending,
@@ -163,7 +162,6 @@ const queryOfStore = (random: Random): Any =>
     () => heldBlobs.rowsOfFunction(placesOfObject),
     () => heldObjects.objectRows(),
     () => heldBlobs.blobRows(),
-    () => arrivals,
   ])();
 
 /** why: the members are read as each type that they fit, so one query may read them as more than one. */

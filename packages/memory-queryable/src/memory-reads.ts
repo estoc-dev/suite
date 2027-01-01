@@ -1,4 +1,4 @@
-import { Collection, readClosedCollection } from "@estoc/collection";
+import { type Closed, Collection, readClosedCollection } from "@estoc/collection";
 import {
   type Blob,
   Closure,
@@ -16,7 +16,6 @@ import {
   TaggedObject,
 } from "@estoc/object";
 import {
-  arrivalSchema,
   Bound,
   FunctionTable,
   type InputReads,
@@ -27,7 +26,6 @@ import {
   type MemberType,
   orderedRowSchema,
   type Query,
-  type QueryInput,
   type RowQuery,
   RowType,
   readInputsOf,
@@ -54,10 +52,10 @@ const valueAt = (row: Row, field: string): FieldValue | undefined => memberOf(ro
  *   the members given, the collection given is split, or it is the input of another query.
  */
 export class MemoryReads implements InputReads {
-  readonly #input: QueryInput;
+  readonly #input: Closed<Collection<Blob>>;
   readonly #functions: FunctionTable;
 
-  constructor(input: QueryInput, functions: FunctionTable = new FunctionTable([])) {
+  constructor(input: Closed<Collection<Blob>>, functions: FunctionTable = new FunctionTable([])) {
     this.#input = input;
     this.#functions = functions;
   }
@@ -81,11 +79,7 @@ export class MemoryReads implements InputReads {
         ),
       );
     };
-    return new Bound(query, {
-      readRoots,
-      readRootCount: async () => (await readMembers()).size,
-      readArrivals: () => this.#input.readArrivals(),
-    });
+    return new Bound(query, { readRoots, readRootCount: async () => (await readMembers()).size });
   }
 
   async #membersOf<C extends Query>(query: C, membersSettled: MembersSettled): Promise<Collection<MemberOf<C>>> {
@@ -105,13 +99,6 @@ export class MemoryReads implements InputReads {
         const members = membersSettled.get(node.object.link);
         if (members === undefined) throw new Error("an input is read before the query that is declared of it");
         return members;
-      }
-      case "arrivals": {
-        const [blobs, arrivals] = [await this.#input.readBlobs(), await this.#input.readArrivals()];
-        return Array.from(blobs).flatMap((object) => {
-          const at = arrivals.get(object.link);
-          return at === undefined ? [] : [encodeObject(arrivalSchema, { object, at })];
-        });
       }
       case "closureOf": {
         const members = await readClosedCollection(await this.#membersOf(node.collection, membersSettled));

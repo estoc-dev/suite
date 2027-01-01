@@ -1,8 +1,8 @@
 import { signatureSchema } from "@estoc/identity";
-import { type Options, outboundSchema, UndeliveredMessage } from "@estoc/mailbox";
+import { type Options, objectsOpenedAt, outboundSchema, UndeliveredMessage } from "@estoc/mailbox";
 import { DataObject, encodeObject, type Link, LinkValue } from "@estoc/object";
 import { assert, describe, expect, it } from "vitest";
-import { readRootLinks } from "../../query/test/links-read.ts";
+import { readLinks, readRootLinks } from "../../query/test/links-read.ts";
 import { receiveObject } from "../../task/test/hosts.ts";
 import { sendMessage } from "../src/index.ts";
 import {
@@ -40,9 +40,8 @@ describe("Send Message", () => {
     const { alice, bob } = await aliceWithContactBob();
     const message = await write(alice, bob, "hi Bob");
     await send(alice, message);
-    const inbound = await bob.inbox.receive(bob.queue.takeOne());
-    assert.exists(inbound);
-    expect(inbound.data.object.link).toBe(message.link);
+    await receiveWhatWaits(bob);
+    expect(await readLinks(bob.queryable, objectsOpenedAt(bob.mailbox.link))).toEqual([message.link]);
     const [listedMessage] = await messagesIn(bob.queryable);
     assert.exists(listedMessage);
     expect(
@@ -86,9 +85,8 @@ describe("Send Message", () => {
     const writtenMessages = await messagesIn(alice.queryable);
 
     await send(alice, message);
-    const inbound = await bob.inbox.receive(bob.queue.takeOne());
-    assert.exists(inbound);
-    expect(inbound.data.object.link).toBe(message.link);
+    await receiveWhatWaits(bob);
+    expect(await readLinks(bob.queryable, objectsOpenedAt(bob.mailbox.link))).toEqual([message.link]);
     expect(await messagesIn(alice.queryable)).toEqual(writtenMessages);
     expect(writtenMessages).toHaveLength(1);
   });
@@ -143,14 +141,14 @@ describe("the mailbox that Send Message sends to", () => {
 
   it("is that of a card that the one written to gave in a message to the signer, where the store recorded no card of that one", async () => {
     const { alice, bob } = await bobWhoGaveAliceACard();
-    expect(await mailboxSentTo(alice, bob)).toBe(bob.inbox.mailbox);
+    expect(await mailboxSentTo(alice, bob)).toBe(bob.mailbox.link);
   });
 
   it("is that of the card made last, where an earlier one was given in a message and the later one recorded", async () => {
     const { alice, bob, correspondents } = await bobWhoGaveAliceACard();
     const bobAtWork = await correspondents.makeCardFor(bob, "Bob at work");
     await recordCardOf(bobAtWork, alice);
-    expect(await mailboxSentTo(alice, bob)).toBe(bobAtWork.inbox.mailbox);
+    expect(await mailboxSentTo(alice, bob)).toBe(bobAtWork.mailbox.link);
   });
 
   it("is that of the card made last, where an earlier one was recorded and the later one given in a message", async () => {
@@ -161,7 +159,7 @@ describe("the mailbox that Send Message sends to", () => {
     const bobAtWork = await correspondents.makeCardFor(bob, "Bob at work");
     await giveCardOf(bobAtWork, alice);
     await receiveWhatWaits(alice);
-    expect(await mailboxSentTo(alice, bob)).toBe(bobAtWork.inbox.mailbox);
+    expect(await mailboxSentTo(alice, bob)).toBe(bobAtWork.mailbox.link);
   });
 
   it("is that of the card made last, where an earlier one came after it", async () => {
@@ -172,7 +170,7 @@ describe("the mailbox that Send Message sends to", () => {
     await recordCardOf(bobAtWork, alice);
     await giveCardOf(bob, alice);
     await receiveWhatWaits(alice);
-    expect(await mailboxSentTo(alice, bob)).toBe(bobAtWork.inbox.mailbox);
+    expect(await mailboxSentTo(alice, bob)).toBe(bobAtWork.mailbox.link);
   });
 
   it("is not that of a later card that the one written to gave in a message to another, which the store took", async () => {
@@ -182,7 +180,7 @@ describe("the mailbox that Send Message sends to", () => {
     const bobForCarol = await correspondents.makeCardFor(bob, "Bob for Carol");
     const { message } = await giveCardOf(bobForCarol, carol);
     await take(message.link, bob, alice);
-    expect(await mailboxSentTo(alice, bob)).toBe(bob.inbox.mailbox);
+    expect(await mailboxSentTo(alice, bob)).toBe(bob.mailbox.link);
   });
 
   it("is that of a card made after the message was written, each time the message is sent from then on", async () => {
@@ -190,11 +188,11 @@ describe("the mailbox that Send Message sends to", () => {
     const [alice, bob] = [await correspondents.join("Alice"), await correspondents.join("Bob")];
     await recordCardOf(bob, alice);
     const message = await write(alice, bob);
-    expect(await mailboxSentTo(alice, bob, message)).toBe(bob.inbox.mailbox);
+    expect(await mailboxSentTo(alice, bob, message)).toBe(bob.mailbox.link);
 
     const bobAtWork = await correspondents.makeCardFor(bob, "Bob at work");
     await recordCardOf(bobAtWork, alice);
-    expect(await mailboxSentTo(alice, bob, message)).toBe(bobAtWork.inbox.mailbox);
-    expect(await mailboxSentTo(alice, bob, message)).toBe(bobAtWork.inbox.mailbox);
+    expect(await mailboxSentTo(alice, bob, message)).toBe(bobAtWork.mailbox.link);
+    expect(await mailboxSentTo(alice, bob, message)).toBe(bobAtWork.mailbox.link);
   });
 });

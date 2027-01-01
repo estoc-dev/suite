@@ -42,7 +42,7 @@ describe("two stores whose pages each take in the bundle file of the card of the
         identity: alice.identity.link,
         card: alice.card.link,
         name: "Alice",
-        mailbox: alice.inbox.mailbox,
+        mailbox: alice.mailbox.link,
         at: expect.any(Number),
       },
     ]);
@@ -51,7 +51,7 @@ describe("two stores whose pages each take in the bundle file of the card of the
         identity: bob.identity.link,
         card: bob.card.link,
         name: "Bob",
-        mailbox: bob.inbox.mailbox,
+        mailbox: bob.mailbox.link,
         at: expect.any(Number),
       },
     ]);
@@ -88,7 +88,7 @@ describe("a store whose page takes in from Bob the bundle file of the card that 
         identity: alice.identity.link,
         card: alice.card.link,
         name: "Alice",
-        mailbox: alice.inbox.mailbox,
+        mailbox: alice.mailbox.link,
         at: expect.any(Number),
       },
     ]);

@@ -5,11 +5,11 @@ import { link, schema, string, unixMilliseconds } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
-import { ActionHost, type Reading, recordedInbounds } from "@estoc/task";
+import { ActionHost, type Reading } from "@estoc/task";
 import { describe, expect, it } from "vitest";
-import { MailboxKey, mailboxSchema, outboundSchema } from "../src/index.ts";
-import { type Faults, MemoryNetwork, type Queue } from "./memory-network.ts";
-import { receiveBundle, type StoredInbox, StoredPost } from "./stored-post.ts";
+import { MailboxKey, mailboxSchema, outboundSchema, recordedOpenedBundles, sealedBundleSchema } from "../src/index.ts";
+import { type Faults, MemoryNetwork } from "./memory-network.ts";
+import { receiveAt, receiveBundle, receiveObject, StoredPost } from "./stored-post.ts";
 
 const line = schema("Line", { text: string() });
 
@@ -18,20 +18,20 @@ type Mailbox = Link<DataObject<typeof mailboxSchema>>;
 const delivery = schema("Delivery", { mailbox: link<DataObject>(), at: unixMilliseconds(), bundle: link() });
 type Delivery = DataOf<typeof delivery> & { readonly direction: Direction };
 
-const inboundAtMailbox = schema("Inbound At Mailbox", {
-  inbound: link(),
+const openedAtMailbox = schema("Opened At Mailbox", {
+  sealedBundle: link(),
   mailbox: link<DataObject>(),
   bundle: link(),
 });
 const deliveries: Record<Direction, RowQuery<typeof delivery>> = {
-  inbound: recordedInbounds
-    .rowsJoinedWhere(heldBlobs.rowsOf(mailboxSchema).linkRows(), (sides) => [sides.same("via", "link")])
-    .rowsTaking(inboundAtMailbox, (taking) => [
-      taking.field("inbound", "left"),
-      taking.fieldAt("mailbox", "right", "link"),
+  inbound: recordedOpenedBundles
+    .rowsJoinedAt("sealedBundle", heldBlobs.rowsOf(sealedBundleSchema))
+    .rowsTaking(openedAtMailbox, (taking) => [
+      taking.field("sealedBundle", "right"),
+      taking.fieldAt("mailbox", "right", "mailbox"),
       taking.fieldAt("bundle", "left", "object"),
     ])
-    .rowsJoinedWhere(arrivals, (sides) => [sides.same("inbound", "object")])
+    .rowsJoinedWhere(arrivals, (sides) => [sides.same("sealedBundle", "object")])
     .rowsTaking(delivery, (taking) => [
       taking.fieldAt("mailbox", "left", "mailbox"),
       taking.fieldAt("at", "right", "at"),
@@ -94,9 +94,9 @@ async function chat(faults: Faults = {}) {
 
   const mailboxFor = async (owner: Person, peer: Person) => {
     const queue = network.queue();
-    const inbox = await owner.post.openInbox(await MailboxKey.generate(), queue.transport);
-    await handOver(owner, peer, inbox.mailbox);
-    return { mailbox: inbox.mailbox, inbox, queue };
+    const { mailbox } = await owner.post.openInbox(await MailboxKey.generate(), queue.transport);
+    await handOver(owner, peer, mailbox.link);
+    return { mailbox, queue };
   };
   const atAlice = await mailboxFor(alice, bob);
   const atBob = await mailboxFor(bob, alice);
@@ -108,8 +108,8 @@ async function chat(faults: Faults = {}) {
     await (await outboxOf(person, to)).send(object);
     return object;
   };
-  const receiveWhatWaits = async ({ inbox, queue }: { inbox: StoredInbox; queue: Queue }) => {
-    for (const ciphertext of queue.take()) await inbox.receive(ciphertext);
+  const receiveWhatWaits = async ({ host }: Person, { mailbox, queue }: Awaited<ReturnType<typeof mailboxFor>>) => {
+    for (const ciphertext of queue.take()) await receiveAt(host, mailbox, ciphertext);
   };
 
   const show = async (mine: Mailbox, theirs: Mailbox, reading: Reading) =>
@@ -126,29 +126,34 @@ async function chat(faults: Faults = {}) {
 
   return {
     alice: {
-      say: (text: string) => say(alice, atBob.mailbox, text),
-      receiveWhatWaits: () => receiveWhatWaits(atAlice),
+      say: (text: string) => say(alice, atBob.mailbox.link, text),
+      receiveWhatWaits: () => receiveWhatWaits(alice, atAlice),
+      takeOne: () => atAlice.queue.takeOne(),
+      receive: (ciphertext: Uint8Array) => receiveAt(alice.host, atAlice.mailbox, ciphertext),
+      receiveAsFile: (ciphertext: Uint8Array) =>
+        receiveObject(alice.host, encodeObject(sealedBundleSchema, { mailbox: atAlice.mailbox, ciphertext })),
       reading: () => alice.host.reading(),
-      show: async (reading?: Reading) => show(atAlice.mailbox, atBob.mailbox, reading ?? (await alice.host.reading())),
+      show: async (reading?: Reading) =>
+        show(atAlice.mailbox.link, atBob.mailbox.link, reading ?? (await alice.host.reading())),
       recorded: (direction: Direction) => recorded(alice, direction),
       resend: async (root: Link<unknown>) => {
         const snapshot = await alice.queryable.store.readHead();
-        return (await outboxOf(alice, atBob.mailbox)).send(await snapshot.readObject(root));
+        return (await outboxOf(alice, atBob.mailbox.link)).send(await snapshot.readObject(root));
       },
       queryable: alice.queryable,
-      conversation: (reading: Reading) => conversation(reading, atAlice.mailbox, atBob.mailbox),
+      conversation: (reading: Reading) => conversation(reading, atAlice.mailbox.link, atBob.mailbox.link),
     },
     bob: {
-      say: (text: string) => say(bob, atAlice.mailbox, text),
-      receiveWhatWaits: () => receiveWhatWaits(atBob),
-      show: async () => show(atBob.mailbox, atAlice.mailbox, await bob.host.reading()),
+      say: (text: string) => say(bob, atAlice.mailbox.link, text),
+      receiveWhatWaits: () => receiveWhatWaits(bob, atBob),
+      show: async () => show(atBob.mailbox.link, atAlice.mailbox.link, await bob.host.reading()),
       recorded: (direction: Direction) => recorded(bob, direction),
     },
   };
 }
 
 describe("a conversation", () => {
-  it("is ordered at each side by when the store there first held each Inbound and by the time on each Outbound", async () => {
+  it("is ordered at each side by when the store there first held each Sealed Bundle and by the time on each Outbound", async () => {
     const { alice, bob } = await chat();
     await alice.say("hi Bob");
     await bob.receiveWhatWaits();
@@ -165,6 +170,23 @@ describe("a conversation", () => {
     expect(await bob.show()).toEqual([
       ["inbound", "hi Bob"],
       ["outbound", "hi Alice"],
+      ["inbound", "lunch at noon?"],
+    ]);
+  });
+
+  it("shows a line by when its Sealed Bundle came in, though a line that came in later was opened before it", async () => {
+    const { alice, bob } = await chat();
+    await bob.say("hi Alice");
+    const earlier = alice.takeOne();
+    await bob.say("lunch at noon?");
+    const later = alice.takeOne();
+
+    await alice.receiveAsFile(earlier);
+    await alice.receive(later);
+    expect(await alice.show()).toEqual([["inbound", "lunch at noon?"]]);
+    await alice.receive(earlier);
+    expect(await alice.show()).toEqual([
+      ["inbound", "hi Alice"],
       ["inbound", "lunch at noon?"],
     ]);
   });

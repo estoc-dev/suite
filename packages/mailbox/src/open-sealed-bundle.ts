@@ -1,9 +1,8 @@
-import { DataObject, encodeObject } from "@estoc/object";
+import { DataObject } from "@estoc/object";
 import { link, optional, schema } from "@estoc/schema";
 import { actionOver } from "@estoc/task";
-import { readOpenerOf } from "./held-mailbox-keys.ts";
-import { openCiphertext } from "./open-ciphertext.ts";
-import { openedBundleSchema, sealedBundleSchema } from "./schema.ts";
+import { openBundle } from "./open-bundle.ts";
+import { type openedBundleSchema, sealedBundleSchema } from "./schema.ts";
 
 export const openSealedBundle = actionOver(
   schema("Open Sealed Bundle", { sealedBundle: link<DataObject<typeof sealedBundleSchema>>() }),
@@ -13,11 +12,7 @@ export const openSealedBundle = actionOver(
       await request.readLinkedObject(request.data.sealedBundle.link),
       sealedBundleSchema,
     );
-    const { mailbox, ciphertext } = sealedBundle.data;
-    const opener = await readOpenerOf(mailbox.link, reading);
-    const object = opener && (await openCiphertext(ciphertext, opener, reading.scope));
-    if (object === undefined) return { result: {}, roots: [] };
-    const openedBundle = encodeObject(openedBundleSchema, { sealedBundle, object });
-    return { result: { openedBundle }, roots: [openedBundle] };
+    const openedBundle = await openBundle(sealedBundle, reading);
+    return openedBundle === undefined ? { result: {}, roots: [] } : { result: { openedBundle }, roots: [openedBundle] };
   },
 ).taking("sealedBundle", sealedBundleSchema);

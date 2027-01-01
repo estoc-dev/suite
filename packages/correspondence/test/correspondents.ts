@@ -1,11 +1,11 @@
 import { type Identity, signatureSchema } from "@estoc/identity";
-import { MailboxKey, mailboxSchema, type Options } from "@estoc/mailbox";
+import { MailboxKey, type mailboxSchema, type Options } from "@estoc/mailbox";
 import { DataObject, encodeObject, type Link, objectFitting, type TaggedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { ActionHost } from "@estoc/task";
 import { type Faults, MemoryNetwork, type Queue } from "../../mailbox/test/memory-network.ts";
-import { type StoredInbox, StoredPost } from "../../mailbox/test/stored-post.ts";
+import { receiveAt, StoredPost } from "../../mailbox/test/stored-post.ts";
 import { receiveObject } from "../../task/test/hosts.ts";
 import { makeCard, recordCard, sendMessage, writeMessage } from "../src/index.ts";
 import { messagesIn, newQueryable, ownIdentity, recordSecretKey } from "./fixtures.ts";
@@ -20,7 +20,6 @@ export interface Correspondent {
   readonly queryable: Queryable;
   readonly host: ActionHost;
   readonly identity: Identity;
-  readonly inbox: StoredInbox;
   readonly queue: Queue;
   readonly mailbox: DataObject<typeof mailboxSchema>;
   readonly card: DataObject<typeof signatureSchema>;
@@ -50,12 +49,12 @@ export class Correspondents {
   }
 
   async makeCardFor(
-    { queryable, host, identity, environment }: Omit<Correspondent, "inbox" | "queue" | "mailbox" | "card">,
+    { queryable, host, identity, environment }: Omit<Correspondent, "queue" | "mailbox" | "card">,
     name: string,
   ): Promise<Correspondent> {
     const queue = this.network.queue();
-    const inbox = await new StoredPost(host, environment).openInbox(await MailboxKey.generate(), queue.transport);
-    const mailbox = new DataObject(await readHeldObject(queryable, inbox.mailbox), mailboxSchema);
+    const post = new StoredPost(host, environment);
+    const { mailbox } = await post.openInbox(await MailboxKey.generate(), queue.transport);
     const request = encodeObject(makeCard.requestSchema, {
       actor: identity.object,
       name,
@@ -63,7 +62,7 @@ export class Correspondents {
     });
     const { result } = await host.perform(makeCard, request);
     const card = new DataObject(await readHeldObject(queryable, result.data.card.link), signatureSchema);
-    return { queryable, host, identity, inbox, queue, mailbox, card, environment };
+    return { queryable, host, identity, queue, mailbox, card, environment };
   }
 }
 
@@ -104,8 +103,8 @@ export async function say(from: Correspondent, to: Correspondent, text: string):
 
 export const giveCardOf = (from: Correspondent, to: Correspondent) => writeAndSend(from, to, from.card);
 
-export async function receiveWhatWaits({ inbox, queue }: Correspondent): Promise<void> {
-  for (const ciphertext of queue.take()) await inbox.receive(ciphertext);
+export async function receiveWhatWaits({ host, mailbox, queue }: Correspondent): Promise<void> {
+  for (const ciphertext of queue.take()) await receiveAt(host, mailbox, ciphertext);
 }
 
 type Line = [from: Link<unknown>, to: Link<unknown>, text: string];

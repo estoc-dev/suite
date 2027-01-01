@@ -1,6 +1,7 @@
-import { openSealedBundle, receiveCiphertext, sealedBundleSchema } from "@estoc/mailbox";
+import { openSealedBundle, sealedBundleSchema } from "@estoc/mailbox";
 import { encodeObject } from "@estoc/object";
 import { describe, expect, it } from "vitest";
+import { receiveObject } from "../../task/test/hosts.ts";
 import { contacts } from "../src/index.ts";
 import { Correspondents, giveCardOf, linesIn, receiveWhatWaits, recordCardOf, say } from "./correspondents.ts";
 import { contactsIn } from "./fixtures.ts";
@@ -61,14 +62,13 @@ describe("a conversation of two stores that each recorded the card of the other"
     expect(await linesIn(bob)).toEqual([]);
   });
 
-  it("lists a message that was kept as a Sealed Bundle once that is opened, and not before", async () => {
+  it("lists a message that was handed over as a Sealed Bundle once that is opened, and not before", async () => {
     const { alice, bob, a, b } = await aliceAndBob();
     await say(alice, bob, "hi Bob");
-    const sealedBundleData = { mailbox: bob.mailbox, ciphertext: bob.queue.takeOne() };
-    await bob.host.perform(receiveCiphertext, encodeObject(receiveCiphertext.requestSchema, sealedBundleData));
+    const sealedBundle = encodeObject(sealedBundleSchema, { mailbox: bob.mailbox, ciphertext: bob.queue.takeOne() });
+    await receiveObject(bob.host, sealedBundle);
     expect(await linesIn(bob)).toEqual([]);
 
-    const sealedBundle = encodeObject(sealedBundleSchema, sealedBundleData);
     await bob.host.perform(openSealedBundle, encodeObject(openSealedBundle.requestSchema, { sealedBundle }));
     expect(await linesIn(bob)).toEqual([[a, b, "hi Bob"]]);
   });

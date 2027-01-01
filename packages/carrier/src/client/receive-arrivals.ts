@@ -1,11 +1,11 @@
 import { listedAction, Trigger, type TriggerHost } from "@estoc/app";
-import { heldMailboxKeys, type mailboxKeySchema, readMailboxKey, receive } from "@estoc/mailbox";
+import { heldMailboxKeys, type mailboxKeySchema, readMailboxKey, receiveCiphertext } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
-import { type DataObject, type Link, objectNaming, readBlob } from "@estoc/object";
+import { type DataObject, type Link, objectNaming } from "@estoc/object";
 
 import { takeCiphertexts } from "./take-ciphertexts.ts";
 
-type Host = TriggerHost<typeof receive.requestSchema>;
+type Host = TriggerHost<typeof receiveCiphertext.requestSchema>;
 
 const RETRY_DELAY_MILLISECONDS = 1000;
 
@@ -26,10 +26,7 @@ function delayUnlessAborted(signal: AbortSignal): Promise<void> {
 /**
  * - why: the Mailbox Key and the transport of the mailbox are read here, for the one mailbox, and are not handed
  *   over from where the Mailbox Keys are listed, so a read that failed is done again for that mailbox alone.
- * - why: a ciphertext is taken once `receive` was performed on it, so what the store failed to take stays at
- *   the carrier and is taken again.
- * - why: one that `receive` gave no Inbound of is taken as well, rather than wait for the blobs that its
- *   bundle leaves out to reach the store.
+ * - why: the carrier is answered once `receiveCiphertext` was performed, as it drops a ciphertext when it is answered.
  */
 async function keepReceivingAt(
   key: Link<DataObject<typeof mailboxKeySchema>>,
@@ -40,11 +37,10 @@ async function keepReceivingAt(
     try {
       const reading = await host.reading();
       const { mailbox, opener } = await readMailboxKey(key, reading);
-      const mailboxKey = await readBlob(key, reading.scope);
       const transport = objectNaming(await mailbox.readLinkedBlob(mailbox.data.transport.link), httpTransport.schema);
       if (transport === undefined) return;
-      const receiveCiphertext = (ciphertext: Uint8Array) => host.perform({ mailboxKey, ciphertext });
-      await takeCiphertexts(new URL(transport.data.url), opener, receiveCiphertext, signal);
+      const take = (ciphertext: Uint8Array) => host.perform({ mailbox, ciphertext });
+      await takeCiphertexts(new URL(transport.data.url), opener, take, signal);
     } catch {
       // why: a failure is thrown no further, as it leaves what a channel that closed does: this to do again.
     }
@@ -56,7 +52,7 @@ async function keepReceivingAt(
  * must: a program records a Mailbox Key of a mailbox with an HTTP transport only where a carrier opened the
  * mailbox, as the transport does not say whether what waits at its url is handed over there.
  */
-export const receiveArrivals = new Trigger(listedAction(receive), async (host, signal) => {
+export const receiveArrivals = new Trigger(listedAction(receiveCiphertext), async (host, signal) => {
   const receivers = new Map<Link<unknown>, Promise<void>>();
   while (!signal.aborted) {
     try {

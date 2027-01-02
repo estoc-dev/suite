@@ -34,7 +34,7 @@ function watchSends(source: Source) {
     sends,
     sendsByText,
     shownKinds,
-    sendAgainOf(text: string): () => void {
+    requireSendAgain(text: string): () => void {
       const send = sendsByText()[text];
       assert(send !== undefined && "sendAgain" in send && send.sendAgain !== undefined);
       return send.sendAgain;
@@ -122,11 +122,11 @@ describe("a message that a page sends", () => {
 
   it("is told to be refused where its mailbox does not take it, and is sent again only once that is asked for", async () => {
     const { alicePage, textToBob } = await startPair();
-    const deliveryRequests = new Set<Link<unknown>>();
-    const { sends, sendsByText, sendAgainOf } = watchSends(
+    const deliveryRequests: Link<unknown>[] = [];
+    const { sends, sendsByText, requireSendAgain } = watchSends(
       sourceOver(alicePage.client, {
         writeRoot: (root) => {
-          if (isDeliveryRequest(root)) deliveryRequests.add(root.link);
+          if (isDeliveryRequest(root)) deliveryRequests.push(root.link);
           return alicePage.client.writeRoot(root);
         },
       }),
@@ -134,11 +134,12 @@ describe("a message that a page sends", () => {
     const refused = { kind: "refused", problem: expect.stringContaining("413"), failure: undefined, sendAgain };
     await sends.send(textToBob(longText));
     await expect.poll(sendsByText).toEqual({ [longText]: refused });
-    expect(deliveryRequests.size).toBe(1);
-    sendAgainOf(longText)();
+    expect(deliveryRequests).toHaveLength(1);
+    requireSendAgain(longText)();
     expect(sendsByText()).toEqual({ [longText]: { kind: "sending" } });
     await expect.poll(sendsByText).toEqual({ [longText]: refused });
-    expect(deliveryRequests.size).toBe(2);
+    expect(deliveryRequests).toHaveLength(2);
+    expect(new Set(deliveryRequests).size).toBe(2);
   });
 
   it("is not listed where it fails to be signed, which the one that sends it is told", async () => {
@@ -202,11 +203,11 @@ describe("a message that its mailbox did not take", () => {
   it("is sent again only from what is told of it now", async () => {
     const { alicePage, textToBob } = await startPair();
     const isFailing = { snapshot: false };
-    const deliveryRequests = new Set<Link<unknown>>();
-    const { reading, sends, sendsByText, sendAgainOf } = watchSends(
+    const deliveryRequests: Link<unknown>[] = [];
+    const { reading, sends, sendsByText, requireSendAgain } = watchSends(
       sourceReadUnless(isFailing, alicePage.client, {
         writeRoot: (root) => {
-          if (isDeliveryRequest(root)) deliveryRequests.add(root.link);
+          if (isDeliveryRequest(root)) deliveryRequests.push(root.link);
           return alicePage.client.writeRoot(root);
         },
       }),
@@ -214,7 +215,7 @@ describe("a message that its mailbox did not take", () => {
     const refused = { kind: "refused", problem: expect.stringContaining("413"), failure: undefined, sendAgain };
     await sends.send(textToBob(longText));
     await expect.poll(sendsByText).toEqual({ [longText]: refused });
-    const sendAgainEarlier = sendAgainOf(longText);
+    const sendAgainEarlier = requireSendAgain(longText);
     isFailing.snapshot = true;
     void reading.readAgain();
     await expect.poll(() => reading.current.kind).toBe("failed");
@@ -223,11 +224,12 @@ describe("a message that its mailbox did not take", () => {
     await reading.readAgain();
     expect(sendAgainEarlier).toThrow("only from what is told of it now");
 
-    const sendAgainNow = sendAgainOf(longText);
+    const sendAgainNow = requireSendAgain(longText);
     sendAgainNow();
     expect(sendAgainNow).toThrow("only from what is told of it now");
     await expect.poll(sendsByText).toEqual({ [longText]: refused });
-    expect(deliveryRequests.size).toBe(2);
+    expect(deliveryRequests).toHaveLength(2);
+    expect(new Set(deliveryRequests).size).toBe(2);
   });
 });
 
@@ -236,7 +238,7 @@ describe("a send whose request fails to be written", () => {
     const { alicePage, textToBob, textsAtBob } = await startPair();
     const failure = new Error("the disk is full");
     let isWritingFailing = true;
-    const { sends, sendsByText, sendAgainOf } = watchSends(
+    const { sends, sendsByText, requireSendAgain } = watchSends(
       sourceOver(alicePage.client, {
         writeRoot: async (root) => {
           if (isDeliveryRequest(root) && isWritingFailing) throw failure;
@@ -251,7 +253,7 @@ describe("a send whose request fails to be written", () => {
     await sends.send(textToBob("lunch?"));
     await expect.poll(sendsByText).toEqual({ "hi Bob": notSent, "lunch?": { kind: "accepted" } });
 
-    sendAgainOf("hi Bob")();
+    requireSendAgain("hi Bob")();
     await expect.poll(sendsByText).toEqual({ "hi Bob": { kind: "accepted" }, "lunch?": { kind: "accepted" } });
     await expect.poll(async () => (await textsAtBob()).sort()).toEqual(["hi Bob", "lunch?"]);
   });
@@ -296,7 +298,7 @@ describe("a send whose outcome fails to be written", () => {
     await expect
       .poll(reopened.sendsByText)
       .toEqual({ "hi Bob": { kind: "unknown", problem: expect.any(String), failure: undefined, sendAgain } });
-    reopened.sendAgainOf("hi Bob")();
+    reopened.requireSendAgain("hi Bob")();
     await expect.poll(reopened.sendsByText).toEqual({ "hi Bob": { kind: "accepted" } });
     await expect.poll(textsAtBob).toEqual(["hi Bob"]);
   });

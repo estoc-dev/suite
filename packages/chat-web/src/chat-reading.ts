@@ -1,4 +1,4 @@
-import type { Client } from "@estoc/app";
+import type { Client, PagedSnapshot } from "@estoc/app";
 import type { ChatMessageData } from "@estoc/chat";
 import {
   chatMessagesList,
@@ -8,14 +8,12 @@ import {
   writtenCardsList,
 } from "@estoc/chat/app";
 import type { GivenCardData, MessageDeliveryData, RecordedContactData, WrittenCardData } from "@estoc/correspondence";
-import type { Link } from "@estoc/object";
 
 export interface WrittenCard extends WrittenCardData {
   readonly file: Uint8Array;
 }
 
 export interface ChatReading {
-  readonly snapshot: Link<unknown>;
   readonly writtenCard: WrittenCard | undefined;
   readonly contacts: readonly RecordedContactData[];
   readonly givenCards: readonly GivenCardData[];
@@ -23,8 +21,7 @@ export interface ChatReading {
   readonly messageDeliveries: readonly MessageDeliveryData[];
 }
 
-export async function readChat(source: Pick<Client, "snapshot" | "bundleFileOf">): Promise<ChatReading> {
-  const snapshot = await source.snapshot();
+export async function readChat(snapshot: PagedSnapshot, source: Pick<Client, "bundleFileOf">): Promise<ChatReading> {
   const writtenCards = await snapshot.pageOf(writtenCardsList, 0);
   const contacts = await snapshot.pageOf(contactsList, 0);
   const givenCards = await snapshot.pageOf(givenCardsList, 0);
@@ -32,7 +29,6 @@ export async function readChat(source: Pick<Client, "snapshot" | "bundleFileOf">
   const messageDeliveries = await snapshot.pageOf(messageDeliveriesList, 0);
   const [writtenCard] = writtenCards.rows;
   return {
-    snapshot: snapshot.name,
     writtenCard:
       writtenCard === undefined
         ? undefined

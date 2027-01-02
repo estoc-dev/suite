@@ -28,6 +28,7 @@ function sourceOf(client: Client, reading: { isFailing: boolean }): NotesSource 
       if (reading.isFailing) throw new Error("the store reads nothing");
       return client.snapshot();
     },
+    readHeadOtherThan: (name) => client.readHeadOtherThan(name),
     perform: (action, request) => client.perform(action, request),
   };
 }
@@ -147,6 +148,7 @@ describe("the page of notes", () => {
     const client = clientOfNotes();
     const root = show({
       snapshot: () => client.snapshot(),
+      readHeadOtherThan: (name) => client.readHeadOtherThan(name),
       perform: async () => {
         throw new Error("the store is full");
       },
@@ -166,6 +168,7 @@ describe("the page of notes", () => {
     });
     const root = show({
       snapshot: () => client.snapshot(),
+      readHeadOtherThan: (name) => client.readHeadOtherThan(name),
       perform: async (action, request) => {
         await completion;
         return client.perform(action, request);
@@ -190,6 +193,7 @@ describe("the page of notes", () => {
         await new Promise<void>((release) => releases.push(release));
         return client.snapshot();
       },
+      readHeadOtherThan: (name) => client.readHeadOtherThan(name),
       perform: (action, request) => {
         const performed = client.perform(action, request);
         performance = performed;
@@ -222,6 +226,7 @@ describe("the page of notes", () => {
     await client.perform(writeNote, { text: "milk" });
     const root = show({
       snapshot: () => client.snapshot(),
+      readHeadOtherThan: (name) => client.readHeadOtherThan(name),
       perform: async () => {
         throw new Error("the store is full");
       },
@@ -270,28 +275,40 @@ describe("the page of notes", () => {
     expect(alertsOf(root)).toEqual([]);
   });
 
-  it("gives no note to revise while it shows the notes as they were read before a failure, and gives the text that was saved once it reads them again", async () => {
+  it("shows a note that is written elsewhere, with nothing done on the page", async () => {
+    const client = clientOfNotes();
+    const root = show(client);
+    await expect.poll(() => root.textContent).toContain("The store has no notes.");
+    await client.perform(writeNote, { text: "milk" });
+    await expect.poll(() => textsOf(root)).toEqual(["milk"]);
+  });
+
+  it("keeps a text that was saved in its form, and gives no other note to revise, while it shows the notes as they were read before a failure, and gives each once it reads them again", async () => {
     const reading = { isFailing: false };
     const root = show(sourceOf(clientOfNotes(), reading));
     await write(root, "bread");
-    await revise(root, "bread, milk");
+    vi.setSystemTime(2_000);
+    await write(root, "call Bob");
+    await revise(noteShowing(root, "bread"), "bread, milk");
 
     reading.isFailing = true;
-    vi.setSystemTime(2_000);
+    vi.setSystemTime(3_000);
     buttonNamed(root, "Save")?.click();
     await expect.poll(() => alertsOf(root)).toEqual(["the store reads nothing"]);
-    await expect.poll(() => textsOf(root)).toEqual(["bread"]);
+    expect(textsOf(root)).toEqual(["call Bob"]);
+    expect(revisedTextsOf(root).map((field) => [field.value, field.closest("fieldset")?.disabled])).toEqual([
+      ["bread, milk", true],
+    ]);
     expect(buttonNamed(root, "Revise")).toBeUndefined();
 
     reading.isFailing = false;
     buttonNamed(root, "Read again")?.click();
-    await expect.poll(() => textsOf(root)).toEqual(["bread, milk"]);
-    buttonNamed(root, "Revise")?.click();
-    await expect.poll(() => revisedTextsOf(root).map(({ value }) => value)).toEqual(["bread, milk"]);
-    for (const revisedText of revisedTextsOf(root)) revisedText.value += ", eggs";
-    vi.setSystemTime(3_000);
+    await expect.poll(() => textsOf(root)).toEqual(["bread, milk", "call Bob"]);
+    expect(alertsOf(root)).toEqual([]);
+    await revise(noteShowing(root, "bread, milk"), "bread, milk, eggs");
+    vi.setSystemTime(4_000);
     buttonNamed(root, "Save")?.click();
-    await expect.poll(() => textsOf(root)).toEqual(["bread, milk, eggs"]);
+    await expect.poll(() => textsOf(root)).toEqual(["bread, milk, eggs", "call Bob"]);
   });
 
   it("says why the notes are not read", async () => {
@@ -300,6 +317,7 @@ describe("the page of notes", () => {
       snapshot: async () => {
         throw new Error("the channel is closed");
       },
+      readHeadOtherThan: (name) => client.readHeadOtherThan(name),
       perform: (action, request) => client.perform(action, request),
     });
     await expect.poll(() => alertsOf(root)).toEqual(["the channel is closed"]);

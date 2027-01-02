@@ -272,9 +272,6 @@ importers:
       '@estoc/keyring':
         specifier: workspace:*
         version: link:../keyring
-      '@estoc/mailbox':
-        specifier: workspace:*
-        version: link:../mailbox
       '@estoc/object':
         specifier: workspace:*
         version: link:../object
@@ -291,6 +288,9 @@ importers:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
     devDependencies:
+      '@estoc/mailbox':
+        specifier: workspace:*
+        version: link:../mailbox
       '@estoc/store':
         specifier: workspace:*
         version: link:../store

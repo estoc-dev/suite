@@ -2,7 +2,7 @@ export { type ListedAction, listedAction } from "./action.ts";
 export type { App } from "./app.ts";
 export type { OrderingFieldData } from "./calls.ts";
 export { type ActionDescription, Client, type ListDescription } from "./client.ts";
-export { CurrentReading, lastValueOf, type ReadingState } from "./current-reading.ts";
+export { CurrentReading, type ReadingState, selectLastValue } from "./current-reading.ts";
 export { type List, listOf, type RowPage } from "./list.ts";
 export { combineStates, HeldState, type PageState } from "./page-state.ts";
 export type { LinkPage, Page, PagedSnapshot } from "./paged-snapshot.ts";

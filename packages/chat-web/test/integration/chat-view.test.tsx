@@ -766,7 +766,7 @@ describe("the page of a chat with a contact", () => {
     await expect.poll(() => [alertsOf(root), sendsOfferedIn(root)]).toEqual([[], []]);
   });
 
-  it("says of a text that is still to have an outcome when the page is told that its send failed that the outcome was not recorded, and offers no other send", async () => {
+  it("says of a text that is still to have an outcome when the page is told that its send failed that no outcome is recorded yet, and why, and offers no other send", async () => {
     const { origin, pause } = await startTestCarrier();
     const [alice, bob] = [startChatPage(), startChatPage()];
     await makeCardAtCarrier(bob.client, origin, "Bob");
@@ -795,12 +795,11 @@ describe("the page of a chat with a contact", () => {
     await once(silentServer, "listening");
 
     await say(root, "hi Bob");
-    await expect
-      .poll(() => alertsOf(root))
-      .toEqual([
-        "What came of a send of this message was not recorded. Load the page again to send it again: the disk is full",
-      ]);
-    expect([sendNotesIn(root), sendsOfferedIn(root)]).toEqual([[], []]);
+    await expect.poll(() => alertsOf(root)).toEqual(["the disk is full"]);
+    expect([sendNotesIn(root), sendsOfferedIn(root)]).toEqual([
+      ["A send of this message is recorded, and no outcome of it yet. If none comes, load the page again."],
+      [],
+    ]);
   });
 });
 

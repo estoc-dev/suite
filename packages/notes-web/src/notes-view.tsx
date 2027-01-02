@@ -2,10 +2,10 @@ import {
   type Client,
   CurrentReading,
   type Failure,
-  lastValueOf,
   type PageState,
   type ReadingState,
   Submission,
+  selectLastValue,
 } from "@estoc/app";
 import { type NoteVersionObject, reviseNote, writeNote } from "@estoc/notes";
 import { notesList } from "@estoc/notes/app";
@@ -119,7 +119,7 @@ function NotesList({
   onRevise: (version: NoteVersionObject, text: string) => Promise<void>;
 }) {
   if (reading.kind === "unread") return <p className="note">Reading the notes.</p>;
-  const lastEditedFirst = [...(lastValueOf(reading) ?? [])].reverse();
+  const lastEditedFirst = [...(selectLastValue(reading) ?? [])].reverse();
   return (
     <>
       {reading.kind === "failed" && (

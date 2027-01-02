@@ -17,8 +17,8 @@ export class Submission implements PageState<SubmissionState> {
     return this.#state.current;
   }
 
-  /** must: run one task of a submission at a time, as the state is that of the one that was run last. */
   async run(task: () => Promise<void>): Promise<void> {
+    if (this.current.isRunning) throw new Error("a submission runs one task at a time");
     this.#state.current = { isRunning: true, failure: undefined };
     const failure = await task().then(
       () => undefined,

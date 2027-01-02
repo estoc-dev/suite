@@ -13,7 +13,7 @@ export type ReadingState<V> =
   | { readonly kind: "read"; readonly value: V }
   | { readonly kind: "failed"; readonly failure: Failure; readonly earlierValue: V | undefined };
 
-export function lastValueOf<V>(state: ReadingState<V>): V | undefined {
+export function selectLastValue<V>(state: ReadingState<V>): V | undefined {
   if (state.kind === "unread") return undefined;
   return state.kind === "read" ? state.value : state.earlierValue;
 }
@@ -23,7 +23,6 @@ interface Reading<V> {
   readonly value: V;
 }
 
-/** why: a store that failed to be read is read again only once that is asked for, and is followed from then on. */
 export class CurrentReading<V> implements PageState<ReadingState<V>> {
   readonly #source: Pick<Client, "snapshot" | "readHeadOtherThan">;
   readonly #readValue: (snapshot: PagedSnapshot) => Promise<V>;
@@ -58,18 +57,32 @@ export class CurrentReading<V> implements PageState<ReadingState<V>> {
     return (await this.#readNext()).value;
   }
 
-  /**
-   * why: what a write comes to is read where it fails as well, as it may have committed a part of what it writes. A
-   * reading that fails then does not hold up the failure of the write.
-   */
   async readAfter(write: () => Promise<unknown>): Promise<V> {
-    try {
-      await write();
-    } catch (error) {
-      await this.#attemptNext();
-      throw error;
-    }
-    return this.readAgain();
+    const { value, writeFailure } = await this.#endAndRead(write);
+    if (writeFailure !== undefined) throw writeFailure.error;
+    return value;
+  }
+
+  /** why: what was to be written is looked for where the write fails as well, as it may fail after it is committed. */
+  async findAfter<T>(
+    write: () => Promise<unknown>,
+    find: (value: V) => T | undefined,
+    problemOfAbsence: string,
+  ): Promise<T> {
+    const { value, writeFailure } = await this.#endAndRead(write);
+    const found = find(value);
+    if (found !== undefined) return found;
+    throw writeFailure === undefined ? new Error(problemOfAbsence) : writeFailure.error;
+  }
+
+  async #endAndRead(
+    write: () => Promise<unknown>,
+  ): Promise<{ readonly value: V; readonly writeFailure: Failure | undefined }> {
+    const writeFailure = await write().then(
+      () => undefined,
+      (error: unknown): Failure => ({ error }),
+    );
+    return { value: await this.readAgain(), writeFailure };
   }
 
   async #readNext(): Promise<Reading<V>> {
@@ -102,7 +115,7 @@ export class CurrentReading<V> implements PageState<ReadingState<V>> {
   }
 
   #fail(error: unknown): void {
-    this.#state.current = { kind: "failed", failure: { error }, earlierValue: lastValueOf(this.#state.current) };
+    this.#state.current = { kind: "failed", failure: { error }, earlierValue: selectLastValue(this.#state.current) };
   }
 
   async #follow(): Promise<void> {

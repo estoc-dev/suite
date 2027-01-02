@@ -1,4 +1,4 @@
-import { type Failure, lastValueOf, type PageState, Submission } from "@estoc/app";
+import { type Failure, type PageState, Submission, selectLastValue } from "@estoc/app";
 import type { MessageSend } from "@estoc/chat";
 import type { Link } from "@estoc/object";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -144,39 +144,42 @@ function MessageForm({ isShown, onWrite }: { isShown: boolean; onWrite: (text: s
   );
 }
 
-function problemOfSend(
-  what: string,
-  send: Extract<MessageSend, { kind: "refused" | "unknown" | "unrecorded" }>,
-): string {
+function describeSend(what: string, send: Exclude<MessageSend, { kind: "sending" | "accepted" }>): ReactNode {
   switch (send.kind) {
+    case "notSent":
+      return <p className="note">No send of {what} is recorded.</p>;
+    case "awaited":
+      return (
+        <p className="note">
+          A send of {what} is recorded, and no outcome of it yet. If none comes, load the page again.
+        </p>
+      );
     case "refused":
-      return `Its mailbox did not take a send of ${what}: ${send.problem}`;
+      return (
+        <p className="problem" role="alert">
+          Its mailbox did not take a send of {what}: {send.problem}
+        </p>
+      );
     case "unknown":
-      return `Whether its mailbox took a send of ${what} is not known: ${send.problem}`;
-    case "unrecorded":
-      return `What came of a send of ${what} was not recorded. Load the page again to send it again: ${messageOf(send.failure.error)}`;
+      return (
+        <p className="problem" role="alert">
+          Whether its mailbox took a send of {what} is not known: {send.problem}
+        </p>
+      );
   }
 }
 
-function SendOfMessage({ what, send, onSendAgain }: { what: string; send: MessageSend; onSendAgain: () => void }) {
+function SendOfMessage({ what, send }: { what: string; send: MessageSend }) {
   if (send.kind === "accepted") return null;
   if (send.kind === "sending") return <p className="note">Sending.</p>;
   return (
     <div className="unsent">
-      {send.kind === "notSent" ? (
-        <p className="note">No send of {what} is recorded.</p>
-      ) : (
-        <p className="problem" role="alert">
-          {problemOfSend(what, send)}
-        </p>
-      )}
-      {send.kind !== "unrecorded" && (
-        <>
-          {send.failure !== undefined && failureView(send.failure)}
-          <button type="button" className="quiet" onClick={onSendAgain}>
-            Send it
-          </button>
-        </>
+      {describeSend(what, send)}
+      {send.failure !== undefined && failureView(send.failure)}
+      {send.kind !== "awaited" && send.sendAgain !== undefined && (
+        <button type="button" className="quiet" onClick={send.sendAgain}>
+          Send it
+        </button>
       )}
     </div>
   );
@@ -186,13 +189,11 @@ function ConversationView({
   self,
   conversation,
   sends,
-  onSendAgain,
   children,
 }: {
   self: Link<unknown>;
   conversation: Conversation;
   sends: ReadonlyMap<Link<unknown>, MessageSend>;
-  onSendAgain: (message: Link<unknown>) => void;
   children: ReactNode;
 }) {
   const list = useRef<HTMLOListElement>(null);
@@ -220,9 +221,7 @@ function ConversationView({
             <li key={message.message.link} className={message.from.link === self ? "message mine" : "message"}>
               <p className="text">{message.text}</p>
               <MessageTime at={message.at} />
-              {send !== undefined && (
-                <SendOfMessage what="this message" send={send} onSendAgain={() => onSendAgain(message.message.link)} />
-              )}
+              {send !== undefined && <SendOfMessage what="this message" send={send} />}
             </li>
           );
         })}
@@ -232,7 +231,7 @@ function ConversationView({
         <ul className="given-cards">
           {unacceptedCards.map(({ message, send }) => (
             <li key={message}>
-              <SendOfMessage what="your card" send={send} onSendAgain={() => onSendAgain(message)} />
+              <SendOfMessage what="your card" send={send} />
             </li>
           ))}
         </ul>
@@ -341,12 +340,7 @@ function StartedChat({
         )}
       </aside>
       {shownConversation !== undefined ? (
-        <ConversationView
-          self={self}
-          conversation={shownConversation}
-          sends={sends}
-          onSendAgain={(message) => page.sends.sendAgain(message)}
-        >
+        <ConversationView self={self} conversation={shownConversation} sends={sends}>
           {/* why: a form for each conversation for as long as it is listed, and not one for the conversation
               that is shown, so what is typed in one and what came of writing it are kept while another is shown. */}
           {listedConversations
@@ -399,7 +393,7 @@ function useOfferedFragment() {
 export function ChatView({ page, carrierOrigin }: { page: ChatPage; carrierOrigin: string }) {
   const readingState = useCurrent(page.reading);
   const { offeredFragment, dismissOfferedCardIn } = useOfferedFragment();
-  const reading = lastValueOf(readingState);
+  const reading = selectLastValue(readingState);
   return (
     <>
       {readingState.kind === "failed" && (

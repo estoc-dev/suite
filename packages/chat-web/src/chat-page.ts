@@ -23,9 +23,11 @@ export class ChatPage {
   }
 
   async start(carrierOrigin: string, name: string): Promise<void> {
-    const { writtenCard } = await this.reading.readAfter(() => makeCardAtCarrier(this.#source, carrierOrigin, name));
-    if (writtenCard === undefined)
-      throw new Error("Your card was not made. This store was asked to sign it, and does not list it among its cards.");
+    await this.reading.findAfter(
+      () => makeCardAtCarrier(this.#source, carrierOrigin, name),
+      ({ writtenCard }) => writtenCard,
+      "Your card was not made. This store was asked to sign it, and does not list it among its cards.",
+    );
   }
 
   async addContact(cardFile: Uint8Array): Promise<RecordedContactData> {
@@ -33,10 +35,11 @@ export class ChatPage {
     const root = await receivedBundle.readLinkedBlob(receivedBundle.data.root.link);
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: `recordCard` reads the root as a card of `signatureSchema`, and refuses one of another schema.
     const card = root as BlobAt<DataObject<typeof signatureSchema>>;
-    const { contacts } = await this.reading.readAfter(() => this.#source.perform(recordCard, { card }));
-    const contact = contacts.find((each) => each.card.link === root.link);
-    if (contact === undefined) throw new Error("The link holds no card that the contacts of this store list.");
-    return contact;
+    return this.reading.findAfter(
+      () => this.#source.perform(recordCard, { card }),
+      ({ contacts }) => contacts.find((contact) => contact.card.link === root.link),
+      "The link holds no card that the contacts of this store list.",
+    );
   }
 
   async giveCard({ identity, card }: WrittenCardData, to: RecordedContactData["identity"]): Promise<void> {

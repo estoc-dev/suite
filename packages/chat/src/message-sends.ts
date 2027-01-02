@@ -4,10 +4,11 @@ import {
   combineStates,
   type Failure,
   HeldState,
-  lastValueOf,
   type PageState,
+  type ReadingState,
   Submission,
   type SubmissionState,
+  selectLastValue,
 } from "@estoc/app";
 import { type MessageDeliveryData, messageSchema } from "@estoc/correspondence";
 import type { identitySchema } from "@estoc/identity";
@@ -16,18 +17,25 @@ import { deliverBundleSchema } from "@estoc/mailbox";
 import { type BlobAt, type DataObject, encodeObject, type Link, type TaggedObject } from "@estoc/object";
 
 /**
- * why: `unrecorded` is told apart from `unknown`, as it has no outcome that another request could come after until the
- * store is next opened.
+ * - why: `awaited` is told apart from `sending`, as the store tells of a request with no outcome and not of whether
+ *   another page is still sending it.
+ * - why: `sendAgain` is left out while the store fails to be read, as it starts from what was read of the message: the
+ *   mailbox it goes to next, and the outcome that the user asks again on seeing.
  */
 export type MessageSend =
   | { readonly kind: "sending" }
   | { readonly kind: "accepted" }
-  | { readonly kind: "unrecorded"; readonly failure: Failure }
-  | { readonly kind: "notSent"; readonly failure: Failure | undefined }
+  | { readonly kind: "awaited"; readonly failure: Failure | undefined }
+  | {
+      readonly kind: "notSent";
+      readonly failure: Failure | undefined;
+      readonly sendAgain: (() => void) | undefined;
+    }
   | {
       readonly kind: "refused" | "unknown";
       readonly problem: string | undefined;
       readonly failure: Failure | undefined;
+      readonly sendAgain: (() => void) | undefined;
     };
 
 export interface WrittenMessage {
@@ -36,22 +44,11 @@ export interface WrittenMessage {
   readonly body: BlobAt<TaggedObject>;
 }
 
-type DeliveriesReading = Pick<
-  CurrentReading<{ readonly messageDeliveries: readonly MessageDeliveryData[] }>,
-  "current" | "subscribe" | "readAfter"
->;
-
-function sendOf(
-  { awaitedBundle, outcome, isAccepted, problem }: MessageDeliveryData,
-  ask: SubmissionState | undefined,
-): MessageSend {
-  if (isAccepted === true) return { kind: "accepted" };
-  if (ask?.isRunning === true) return { kind: "sending" };
-  const failure = ask?.failure;
-  if (awaitedBundle !== undefined) return failure === undefined ? { kind: "sending" } : { kind: "unrecorded", failure };
-  if (outcome === undefined) return { kind: "notSent", failure };
-  return { kind: isAccepted === undefined ? "unknown" : "refused", problem, failure };
+interface DeliveriesValue {
+  readonly messageDeliveries: readonly MessageDeliveryData[];
 }
+
+type DeliveriesReading = Pick<CurrentReading<DeliveriesValue>, "current" | "subscribe" | "findAfter" | "readAfter">;
 
 /** why: each ask is held by the request to sign its message, as the message has no link before it is signed. */
 export class MessageSends implements PageState<ReadonlyMap<Link<unknown>, MessageSend>> {
@@ -63,17 +60,7 @@ export class MessageSends implements PageState<ReadonlyMap<Link<unknown>, Messag
   constructor(source: Pick<Client, "readBlob" | "writeRoot">, reading: DeliveriesReading) {
     this.#source = source;
     this.#reading = reading;
-    this.#sends = combineStates(
-      reading,
-      this.#asks,
-      (state, asks) =>
-        new Map(
-          lastValueOf(state)?.messageDeliveries.map((delivery) => [
-            delivery.message.link,
-            sendOf(delivery, asks.get(delivery.signRequest.link)),
-          ]),
-        ),
-    );
+    this.#sends = combineStates(reading, this.#asks, (state, asks) => this.#describeSends(state, asks));
     this.subscribe = this.#sends.subscribe;
   }
 
@@ -91,19 +78,27 @@ export class MessageSends implements PageState<ReadonlyMap<Link<unknown>, Messag
     const message = encodeObject(messageSchema, { to: await this.#source.readBlob(to), body, at: Date.now() });
     const request = encodeObject(signObjectSchema, { identity: await this.#source.readBlob(from), object: message });
     const signing = this.#sign(request);
-    this.#ask(request.link, async () => this.#deliver(await signing));
+    // why: no outcome is given even where one is listed by then, as only the user asks again on seeing one. What another
+    // page asked for first is then the same request, which the store takes once.
+    this.#ask(request.link, async () => this.#deliver(await signing, undefined));
     await signing;
   }
 
-  sendAgain(message: Link<unknown>): void {
-    const delivery = lastValueOf(this.#reading.current)?.messageDeliveries.find(
-      (each) => each.message.link === message,
+  #describeSends(
+    state: ReadingState<DeliveriesValue>,
+    asks: ReadonlyMap<Link<unknown>, SubmissionState>,
+  ): ReadonlyMap<Link<unknown>, MessageSend> {
+    const deliveries = selectLastValue(state)?.messageDeliveries ?? [];
+    return new Map(
+      deliveries.map((delivery) => {
+        const { message, signRequest, outcome } = delivery;
+        const sendAgain = () => this.#ask(signRequest.link, () => this.#deliver(delivery, outcome));
+        return [
+          message.link,
+          describeSend(delivery, asks.get(signRequest.link), state.kind === "read" ? sendAgain : undefined),
+        ];
+      }),
     );
-    if (delivery === undefined) throw new Error(`the page lists no message ${message} to send`);
-    const { kind } = sendOf(delivery, this.#asks.current.get(delivery.signRequest.link));
-    if (kind === "sending" || kind === "accepted" || kind === "unrecorded")
-      throw new Error(`the send of ${message} is ${kind}, and is not asked for again`);
-    this.#ask(delivery.signRequest.link, () => this.#deliver(delivery));
   }
 
   #ask(signRequest: Link<unknown>, run: () => Promise<void>): void {
@@ -114,22 +109,36 @@ export class MessageSends implements PageState<ReadonlyMap<Link<unknown>, Messag
     void ask.run(run);
   }
 
-  async #sign(request: DataObject<typeof signObjectSchema>): Promise<MessageDeliveryData> {
-    const { messageDeliveries } = await this.#reading.readAfter(() => this.#source.writeRoot(request));
-    const delivery = messageDeliveries.find(({ signRequest }) => signRequest.link === request.link);
-    if (delivery === undefined)
-      throw new Error(
-        "Nothing was sent. This store was asked to sign your message, and does not list it among those to send.",
-      );
-    return delivery;
+  #sign(request: DataObject<typeof signObjectSchema>): Promise<MessageDeliveryData> {
+    return this.#reading.findAfter(
+      () => this.#source.writeRoot(request),
+      ({ messageDeliveries }) => messageDeliveries.find(({ signRequest }) => signRequest.link === request.link),
+      "Nothing was sent. This store was asked to sign your message, and does not list it among those to send.",
+    );
   }
 
-  async #deliver({ message, mailbox, outcome }: MessageDeliveryData): Promise<void> {
+  async #deliver(
+    { message, mailbox }: MessageDeliveryData,
+    seenOutcome: MessageDeliveryData["outcome"],
+  ): Promise<void> {
     const request = encodeObject(deliverBundleSchema, {
       bundle: await this.#source.readBlob(message.link),
       mailbox: await this.#source.readBlob(mailbox.link),
-      ...(outcome !== undefined && { after: await this.#source.readBlob(outcome.link) }),
+      ...(seenOutcome !== undefined && { after: await this.#source.readBlob(seenOutcome.link) }),
     });
     await this.#reading.readAfter(() => this.#source.writeRoot(request));
   }
+}
+
+function describeSend(
+  { awaitedBundle, outcome, isAccepted, problem }: MessageDeliveryData,
+  ask: SubmissionState | undefined,
+  sendAgain: (() => void) | undefined,
+): MessageSend {
+  if (isAccepted === true) return { kind: "accepted" };
+  if (ask?.isRunning === true) return { kind: "sending" };
+  const failure = ask?.failure;
+  if (awaitedBundle !== undefined) return { kind: "awaited", failure };
+  if (outcome === undefined) return { kind: "notSent", failure, sendAgain };
+  return { kind: isAccepted === undefined ? "unknown" : "refused", problem, failure, sendAgain };
 }

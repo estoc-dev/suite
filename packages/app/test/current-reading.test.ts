@@ -1,6 +1,6 @@
 import { encodeObject } from "@estoc/object";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { type Client, CurrentReading, lastValueOf, type ReadingState } from "../src/index.ts";
+import { type Client, CurrentReading, type ReadingState, selectLastValue } from "../src/index.ts";
 import { appListing, clientOf, emptyQueryable, noteSchema } from "./fixtures.ts";
 
 const app = appListing([], [], [], [], [noteSchema]);
@@ -32,7 +32,7 @@ function watch<V>(reading: CurrentReading<V>): ReadingState<V>[] {
 }
 
 describe("a current reading", () => {
-  it("is unread before something shows it, and then read, and read again at each head of the store", async () => {
+  it("is unread before something shows it, and then read, and read again once the store is written to", async () => {
     const client = clientOf(emptyQueryable(), app);
     const reading = rootCountReading(client);
     expect(reading.current).toEqual({ kind: "unread" });
@@ -67,7 +67,7 @@ describe("a current reading", () => {
     expect(reading.current).toEqual({ kind: "read", value: 2 });
   });
 
-  it("keeps what it read apart from a later failure, and is not read again before that is asked for", async () => {
+  it("keeps what it read where a later head fails to be read, and reads no other head before that is asked for", async () => {
     const client = clientOf(emptyQueryable(), app);
     const isFailing = { snapshot: false, head: false };
     const reading = rootCountReading(sourceFailingWhile(client, isFailing));
@@ -81,7 +81,7 @@ describe("a current reading", () => {
       failure: { error: new Error("the store reads nothing") },
       earlierValue: 0,
     });
-    expect(lastValueOf(reading.current)).toBe(0);
+    expect(selectLastValue(reading.current)).toBe(0);
 
     isFailing.snapshot = false;
     await write(client, "two");
@@ -138,10 +138,49 @@ describe("a write that a reading is to come after", () => {
     expect(reading.current).toEqual({ kind: "read", value: 1 });
   });
 
-  it("fails as the write does where the store fails to be read as well", async () => {
+  it("fails as the write does once the store is read again, where it failed to be read as well", async () => {
     const client = clientOf(emptyQueryable(), app);
-    const reading = rootCountReading(sourceFailingWhile(client, { snapshot: true, head: false }));
+    const isFailing = { snapshot: true, head: false };
+    const reading = rootCountReading(sourceFailingWhile(client, isFailing));
     const failure = new Error("the disk is full");
-    await expect(reading.readAfter(() => Promise.reject(failure))).rejects.toBe(failure);
+    const end = reading.readAfter(() => Promise.reject(failure));
+    await expect
+      .poll(() => reading.current)
+      .toEqual({
+        kind: "failed",
+        failure: { error: new Error("the store reads nothing") },
+        earlierValue: undefined,
+      });
+    isFailing.snapshot = false;
+    await reading.readAgain();
+    await expect(end).rejects.toBe(failure);
+  });
+});
+
+describe("what a write is to leave in the store", () => {
+  const findFirst = (rootCount: number) => (rootCount === 0 ? undefined : "the first");
+
+  it("is found where the write fails after it is committed", async () => {
+    const client = clientOf(emptyQueryable(), app);
+    const found = rootCountReading(client).findAfter(
+      async () => {
+        await write(client, "one");
+        throw new Error("the answer is lost");
+      },
+      findFirst,
+      "the store lists nothing",
+    );
+    expect(await found).toBe("the first");
+  });
+
+  it("is told to be absent by the failure of the write, or as the page says it where the write succeeds", async () => {
+    const reading = rootCountReading(clientOf(emptyQueryable(), app));
+    const failure = new Error("the disk is full");
+    await expect(reading.findAfter(() => Promise.reject(failure), findFirst, "the store lists nothing")).rejects.toBe(
+      failure,
+    );
+    await expect(reading.findAfter(async () => {}, findFirst, "the store lists nothing")).rejects.toThrow(
+      "the store lists nothing",
+    );
   });
 });

@@ -33,7 +33,7 @@ function routeTo({ url }: DataOf<typeof transportSchema>): Route {
 
 /**
  * - why: fetch refuses some urls that parse, as one with a user name, so such a url is turned back
- *   as gone with the route rather than at each send as one to send later.
+ *   as gone with the route rather than at each send as if no answer came.
  * - why: the request made here is not kept for the sends, since fetch resets the referrer policy of
  *   a request it is given with options.
  */
@@ -51,7 +51,7 @@ async function deliverTo(url: string, ciphertext: Uint8Array<ArrayBuffer>): Prom
   try {
     response = await fetch(url, { ...post, body: ciphertext });
   } catch (error) {
-    throw new UndeliveredMessage("later", "the mailbox's server did not answer", { cause: error });
+    throw new UndeliveredMessage("unknown", "the mailbox's server did not answer", { cause: error });
   }
   await response.body?.cancel();
   if (!response.ok)
@@ -60,6 +60,5 @@ async function deliverTo(url: string, ciphertext: Uint8Array<ArrayBuffer>): Prom
 
 function kindOf(status: number): UndeliveredMessage["kind"] {
   if (status === 404 || status === 410) return "gone";
-  if (status === 408 || status === 429 || status >= 500) return "later";
-  return "refused";
+  return status >= 500 ? "unknown" : "refused";
 }

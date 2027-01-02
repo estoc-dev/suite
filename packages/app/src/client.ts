@@ -142,7 +142,10 @@ export class Client {
     );
   }
 
-  /** must: tell whether a request that is written here was answered from a snapshot taken afterwards. */
+  /**
+   * must: tell what came of a request that is written here from a snapshot taken afterwards. This ends once the outcome
+   * of what the request asks for is committed, so show what is under way from the snapshots taken meanwhile.
+   */
   async writeRoot(root: DataObject): Promise<void> {
     await this.#caller.call(writeRootCall, { root });
   }

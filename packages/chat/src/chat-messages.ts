@@ -2,7 +2,7 @@ import { messages } from "@estoc/correspondence";
 import type { identitySchema, signatureSchema } from "@estoc/identity";
 import type { DataObject, DataOf } from "@estoc/object";
 import { heldBlobs, type RowQuery } from "@estoc/query";
-import { link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
+import { link, schema, string, unixMilliseconds } from "@estoc/schema";
 import { textSchema } from "./text.ts";
 
 const chatMessageSchema = schema("Chat Message", {
@@ -11,7 +11,6 @@ const chatMessageSchema = schema("Chat Message", {
   to: link<DataObject<typeof identitySchema>>(),
   at: unixMilliseconds(),
   text: string(),
-  outboundBundle: optional(link()),
 });
 
 export type ChatMessageData = DataOf<typeof chatMessageSchema>;
@@ -30,6 +29,5 @@ export const chatMessages: RowQuery<typeof chatMessageSchema> = messagesOfTexts.
     taking.fieldAt("to", "left", "to"),
     taking.fieldAt("at", "left", "at"),
     taking.fieldAt("text", "right", "text"),
-    taking.fieldAt("outboundBundle", "left", "outboundBundle"),
   ],
 );

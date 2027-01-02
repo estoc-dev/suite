@@ -1,6 +1,5 @@
-import { encodeObject } from "@estoc/object";
 import { describe, expect, it } from "vitest";
-import { givenCards, sendMessage } from "../src/index.ts";
+import { givenCards } from "../src/index.ts";
 import {
   type Correspondent,
   Correspondents,
@@ -8,6 +7,7 @@ import {
   receiveWhatWaits,
   recordCardOf,
   say,
+  send,
   writeAndSend,
   writeMessageFrom,
 } from "./correspondents.ts";
@@ -40,16 +40,8 @@ describe("the given cards of a store", () => {
       mailbox: bob.mailbox.link,
       at,
     };
-    expect(await givenCardsIn(bob.queryable)).toEqual([{ ...row, outboundBundle: message.link }]);
-    expect(await givenCardsIn(alice.queryable)).toEqual([{ ...row, outboundBundle: undefined }]);
-  });
-
-  it("list a card that the store wrote a message of as with no Outbound until the store sends that message", async () => {
-    const { alice, bob } = await aliceAndBob();
-    const { message } = await writeMessageFrom(bob, alice, bob.card);
-    expect((await givenCardsIn(bob.queryable)).map(({ outboundBundle }) => outboundBundle)).toEqual([undefined]);
-    await bob.host.perform(sendMessage.boundTo(bob.environment), encodeObject(sendMessage.requestSchema, { message }));
-    expect((await givenCardsIn(bob.queryable)).map(({ outboundBundle }) => outboundBundle)).toEqual([message.link]);
+    expect(await givenCardsIn(bob.queryable)).toEqual([row]);
+    expect(await givenCardsIn(alice.queryable)).toEqual([row]);
   });
 
   it("list no message whose body is no card", async () => {
@@ -70,25 +62,20 @@ describe("the given cards of a store", () => {
     expect(await givenCardsIn(alice.queryable)).toEqual([]);
   });
 
-  it("list a row of each message that gives one card, with the bundle that an Outbound of that message names where the store records one", async () => {
+  it("list a row of each message that gives one card, whether or not it was sent", async () => {
     const { correspondents, alice, bob, a } = await aliceAndBob();
     const carol = await correspondents.join("Carol");
     await recordCardOf(carol, bob);
     const write = (to: Correspondent) => writeMessageFrom(bob, to, bob.card);
     const [toAlice, toCarol] = [await write(alice), await write(carol)];
-    await bob.host.perform(sendMessage.boundTo(bob.environment), encodeObject(sendMessage.requestSchema, toAlice));
+    await send(toAlice.message.link, bob);
     const c = carol.identity.link;
-    const rows = (await givenCardsIn(bob.queryable)).map(({ to, message, card, outboundBundle }) => [
-      to,
-      message,
-      card,
-      outboundBundle,
-    ]);
+    const rows = (await givenCardsIn(bob.queryable)).map(({ to, message, card }) => [to, message, card]);
     expect(rows).toHaveLength(2);
     expect(rows).toEqual(
       expect.arrayContaining([
-        [a, toAlice.message.link, bob.card.link, toAlice.message.link],
-        [c, toCarol.message.link, bob.card.link, undefined],
+        [a, toAlice.message.link, bob.card.link],
+        [c, toCarol.message.link, bob.card.link],
       ]),
     );
   });

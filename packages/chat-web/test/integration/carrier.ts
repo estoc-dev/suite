@@ -11,6 +11,8 @@ const main = join(import.meta.dirname, "../../../carrier/src/main.ts");
 
 export interface RunningCarrier {
   readonly origin: string;
+  pause(): Promise<void>;
+  resume(): Promise<void>;
   stop(): Promise<void>;
 }
 
@@ -33,19 +35,29 @@ export async function startCarrier(): Promise<RunningCarrier> {
     CARRIER_DATABASE: join(folder, "carrier.db"),
     CARRIER_PORT: String(port),
   };
-  const child = spawn(process.execPath, [main], { env, stdio: ["ignore", "pipe", "inherit"] });
-  await new Promise<void>((resolve, reject) => {
-    child.stdout.once("data", () => resolve());
-    child.once("exit", (code) => reject(new Error(`main.ts exited with ${code}`)));
-  });
-  child.stdout.resume();
+  async function run() {
+    const child = spawn(process.execPath, [main], { env, stdio: ["ignore", "pipe", "inherit"] });
+    await new Promise<void>((resolve, reject) => {
+      child.stdout.once("data", () => resolve());
+      child.once("exit", (code) => reject(new Error(`main.ts exited with ${code}`)));
+    });
+    child.stdout.resume();
+    return child;
+  }
+  let child = await run();
+  async function pause(): Promise<void> {
+    if (child.exitCode !== null) return;
+    child.kill("SIGTERM");
+    await once(child, "exit");
+  }
   return {
     origin,
+    pause,
+    async resume() {
+      child = await run();
+    },
     async stop() {
-      if (child.exitCode === null) {
-        child.kill("SIGTERM");
-        await once(child, "exit");
-      }
+      await pause();
       await rm(folder, { recursive: true, force: true });
     },
   };

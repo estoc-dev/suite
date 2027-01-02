@@ -1,12 +1,10 @@
-import { messageSchema, sendMessage } from "@estoc/correspondence";
+import { messageSchema } from "@estoc/correspondence";
 import { encodeObject } from "@estoc/object";
-import { QueryableSnapshot } from "@estoc/query";
 import { assert, describe, expect, it } from "vitest";
 import { readHeldObject, receiveWhatWaits, recordCardOf, say } from "../../correspondence/test/correspondents.ts";
 import { messagesIn, receive } from "../../correspondence/test/fixtures.ts";
 import { signAt } from "../../keyring/test/signing.ts";
-import { readRows } from "../../query/test/read-rows.ts";
-import { chatMessages, textSchema } from "../src/index.ts";
+import { textSchema } from "../src/index.ts";
 import { chatMessagesIn, chatters, sayText, writeText } from "./chatters.ts";
 
 async function aliceAndBob(correspondents = chatters()) {
@@ -17,7 +15,7 @@ async function aliceAndBob(correspondents = chatters()) {
 }
 
 describe("the chat messages of a store", () => {
-  it("list the texts of two that each recorded the card of the other by when each was written, those that the store sent as with an Outbound and those that came in as with none", async () => {
+  it("list the texts of two that each recorded the card of the other, at each of the two, by when each was written", async () => {
     const { alice, bob, a, b } = await aliceAndBob();
     await sayText(alice, bob, "hi Bob");
     await receiveWhatWaits(bob);
@@ -27,31 +25,21 @@ describe("the chat messages of a store", () => {
     await receiveWhatWaits(bob);
 
     expect(await chatMessagesIn(alice)).toEqual([
-      [a, b, "hi Bob", true],
-      [b, a, "hi Alice", false],
-      [a, b, "lunch at noon?", true],
+      [a, b, "hi Bob"],
+      [b, a, "hi Alice"],
+      [a, b, "lunch at noon?"],
     ]);
     expect(await chatMessagesIn(bob)).toEqual([
-      [a, b, "hi Bob", false],
-      [b, a, "hi Alice", true],
-      [a, b, "lunch at noon?", false],
+      [a, b, "hi Bob"],
+      [b, a, "hi Alice"],
+      [a, b, "lunch at noon?"],
     ]);
   });
 
-  it("list a text that the store wrote as with no Outbound until the store sends it, and then with the message as the bundle that its Outbound names", async () => {
+  it("list a text that the store wrote and did not send", async () => {
     const { alice, bob, a, b } = await aliceAndBob();
-    const { message } = await writeText(alice, bob, "hi Bob");
-    expect(await chatMessagesIn(alice)).toEqual([[a, b, "hi Bob", false]]);
-    await alice.host.perform(
-      sendMessage.boundTo(alice.environment),
-      encodeObject(sendMessage.requestSchema, { message }),
-    );
-    expect(await chatMessagesIn(alice)).toEqual([[a, b, "hi Bob", true]]);
-    const rows = await readRows(
-      new QueryableSnapshot(alice.queryable, await alice.queryable.store.readHead()),
-      chatMessages,
-    );
-    expect(rows.map(({ data }) => data.outboundBundle?.link)).toEqual([message.link]);
+    await writeText(alice, bob, "hi Bob");
+    expect(await chatMessagesIn(alice)).toEqual([[a, b, "hi Bob"]]);
   });
 
   it("list twice one text that the store was asked to sign at two times, and once one that it was asked to sign twice at one time", async () => {
@@ -68,7 +56,7 @@ describe("the chat messages of a store", () => {
     await recordCardOf(bob, carol);
     await sayText(carol, bob, "hi Bob, Carol here");
     await receiveWhatWaits(bob);
-    expect(await chatMessagesIn(bob)).toEqual([[carol.identity.link, bob.identity.link, "hi Bob, Carol here", false]]);
+    expect(await chatMessagesIn(bob)).toEqual([[carol.identity.link, bob.identity.link, "hi Bob, Carol here"]]);
   });
 
   it("leave out a message whose body is not a Text", async () => {
@@ -77,7 +65,7 @@ describe("the chat messages of a store", () => {
     await sayText(alice, bob, "hi Bob");
     await receiveWhatWaits(bob);
     expect(await messagesIn(bob.queryable)).toHaveLength(2);
-    expect(await chatMessagesIn(bob)).toEqual([[a, b, "hi Bob", false]]);
+    expect(await chatMessagesIn(bob)).toEqual([[a, b, "hi Bob"]]);
   });
 
   it("list a text to another identity that was handed on to the store, as a row says nothing of whom the store is", async () => {
@@ -88,6 +76,6 @@ describe("the chat messages of a store", () => {
     const [writtenMessage] = await messagesIn(alice.queryable);
     assert.exists(writtenMessage);
     await receive(await readHeldObject(alice.queryable, writtenMessage.message), carol.queryable);
-    expect(await chatMessagesIn(carol)).toEqual([[a, b, "hi Bob", false]]);
+    expect(await chatMessagesIn(carol)).toEqual([[a, b, "hi Bob"]]);
   });
 });

@@ -1,5 +1,5 @@
 import type { DataObject, TaggedObject } from "@estoc/object";
-import { bytes, link, schema, unixMilliseconds } from "@estoc/schema";
+import { boolean, bytes, link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
 
 export const mailboxSchema = schema("Mailbox", {
   key: bytes(),
@@ -35,5 +35,25 @@ export const openedBundleSchema = schema("Opened Bundle", {
 export const outboundSchema = schema("Outbound", {
   bundle: link<TaggedObject>(),
   mailbox: link<DataObject<typeof mailboxSchema>>(),
+  at: unixMilliseconds(),
+});
+
+/**
+ * - must: write one as a root only where the user of the store asks for `bundle` to be delivered, as the delivery
+ *   service delivers each that is written as a root.
+ * - why: `after` is the Delivery Outcome that the user asks again on seeing, and not the time of asking, so asking
+ *   twice on one outcome is one request, and none is asked again while nothing is known to have come of it.
+ */
+export const deliverBundleSchema = schema("Deliver Bundle", {
+  bundle: link<TaggedObject>(),
+  mailbox: link<DataObject<typeof mailboxSchema>>(),
+  after: optional(link()),
+});
+
+/** why: `isAccepted` is left out where it is not known, as a mailbox may take a bundle whose sender gets no answer. */
+export const deliveryOutcomeSchema = schema("Delivery Outcome", {
+  request: link<DataObject<typeof deliverBundleSchema>>(),
+  isAccepted: optional(boolean()),
+  problem: optional(string()),
   at: unixMilliseconds(),
 });

@@ -1835,6 +1835,46 @@ export function describeRowsReadOf(queryableOn: (store: SqliteStore) => Queryabl
     });
   });
 
+  describe("rows less the members of another collection", () => {
+    it("are those of the rows that are none of the members, whatever the members are", async () => {
+      const { snapshot, queryable } = await storeOfRootParcels();
+      const [light, sentThere] = [rootParcels.rowsWhere("weight", 2), rootParcels.rowsWhere("to", toThere.link)];
+      const rowsLess = async (others: Query) =>
+        sortedLinksOf(await readRows(queryable.readsOf(snapshot), rootParcels.subtracting(others)));
+      expect(await rowsLess(light.union(sentThere))).toEqual(
+        sortedLinksOf(variedParcels.filter(({ data }) => data.weight !== 2 && data.to.link !== toThere.link)),
+      );
+      expect(await rowsLess(rootParcels.blobsLinkedAt("to"))).toEqual(sortedLinksOf(variedParcels));
+      expect(await rowsLess(heldBlobs)).toEqual([]);
+    });
+
+    it("are those that no row of another schema links to", async () => {
+      const store = newStore();
+      const [received, unreceived] = [parcelOf({ at: 1 }), parcelOf({ at: 2 })];
+      await hold(store, received, unreceived, receiptOf(received, 5), receiptOf(received, 6));
+      const rows = parcels.subtracting(receipts.blobsLinkedAt("parcel"));
+      expect(linksOf(await readRows(queryableOn(store).readsOf(await store.readHead()), rows))).toEqual([
+        unreceived.link,
+      ]);
+    });
+
+    it("are read by their fields, as those that they are of", async () => {
+      const { snapshot, queryable } = await storeOfRootParcels();
+      const reads = queryable.readsOf(snapshot);
+      const rest = rootParcels.subtracting(rootParcels.rowsWhere("weight", 2));
+      const restWritten = variedParcels.filter(({ data }) => data.weight !== 2);
+      expect(sortedLinksOf(await readRows(reads, rest.rowsWhere("to", toThere.link)))).toEqual(
+        sortedLinksOf(restWritten.filter(({ data }) => data.to.link === toThere.link)),
+      );
+      const takenOfRest = destinations
+        .rowsLeftJoinedWhere(rest, (sides) => [sides.same("to", "to")])
+        .rowsTaking(schema("At", { at: optional(integer()) }), (taking) => [taking.fieldAt("at", "right", "at")]);
+      expect((await readRows(reads, takenOfRest)).map(({ data }) => data.at).toSorted()).toEqual(
+        restWritten.map(({ data }) => data.at).toSorted(),
+      );
+    });
+  });
+
   describe("rows joined at a link to others", () => {
     const [sent, kept, lost] = [parcelOf({ at: 1, note: "sent" }), parcelOf({ at: 2, to: there }), parcelOf({ at: 3 })];
     const [first, second, third] = [receiptOf(sent, 10), receiptOf(sent, 11), receiptOf(kept, 12)];

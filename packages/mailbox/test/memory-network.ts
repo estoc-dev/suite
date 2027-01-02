@@ -15,12 +15,12 @@ export interface Queue {
   mailbox(key: Uint8Array): DataObject<typeof mailboxSchema>;
   take(): Uint8Array[];
   takeOne(): Uint8Array;
-  turnBack(kind: UndeliveredMessage["kind"]): void;
+  turnBack(kind: UndeliveredMessage["kind"] | undefined): void;
 }
 
 interface QueueState {
   readonly waiting: Uint8Array[];
-  turnedBackAs?: UndeliveredMessage["kind"];
+  turnedBackAs: UndeliveredMessage["kind"] | undefined;
 }
 
 export const transportSchema = schema("Memory transport", { name: string() });
@@ -40,7 +40,7 @@ export class MemoryNetwork {
     // why: a random name, so that a mailbox taken to another network names no queue there rather
     // than someone else's.
     const name = hex.encode(crypto.getRandomValues(new Uint8Array(16)));
-    const state: QueueState = { waiting: [] };
+    const state: QueueState = { waiting: [], turnedBackAs: undefined };
     const { waiting } = state;
     const transport = encodeObject(transportSchema, { name });
     this.#queues.set(name, state);

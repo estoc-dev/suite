@@ -161,8 +161,14 @@ describe("the latest outcomes of bundles", () => {
 
   const { mailbox } = prepareDelivery();
 
-  function attemptOf(bundle: TaggedObject, after: Outcome | undefined, isAccepted: boolean | undefined, at: number) {
-    const request = encodeObject(deliverBundleSchema, { bundle, mailbox, ...(after !== undefined && { after }) });
+  function attemptOf(
+    bundle: TaggedObject,
+    after: Outcome | undefined,
+    isAccepted: boolean | undefined,
+    at: number,
+    to = mailbox,
+  ) {
+    const request = encodeObject(deliverBundleSchema, { bundle, mailbox: to, ...(after !== undefined && { after }) });
     const outcome = encodeObject(deliveryOutcomeSchema, {
       request,
       at,
@@ -210,6 +216,32 @@ describe("the latest outcomes of bundles", () => {
       at: 3,
     });
     expect(await latestAmong(first.outcome, accepted.outcome, refused)).toEqual([[hello.link, accepted.outcome.link]]);
+  });
+
+  it.each([
+    { refusedAt: 2, unknownAt: 3 },
+    { refusedAt: 3, unknownAt: 2 },
+  ])(
+    "hold one that is not known before one that was refused at another mailbox, where both come after one outcome: $unknownAt, $refusedAt",
+    async ({ refusedAt, unknownAt }) => {
+      const first = attemptOf(hello, undefined, false, 1);
+      const unknown = attemptOf(hello, first.outcome, undefined, unknownAt);
+      const elsewhere = new MemoryNetwork().queue().mailbox(bob.publicKey);
+      const refused = attemptOf(hello, first.outcome, false, refusedAt, elsewhere);
+      expect(await latestAmong(first.outcome, unknown.outcome, refused.outcome)).toEqual([
+        [hello.link, unknown.outcome.link],
+      ]);
+    },
+  );
+
+  it("hold the refusal of the latest time, where each that comes after one outcome was refused", async () => {
+    const first = attemptOf(hello, undefined, undefined, 1);
+    const elsewhere = new MemoryNetwork().queue().mailbox(bob.publicKey);
+    const earlier = attemptOf(hello, first.outcome, false, 2);
+    const later = attemptOf(hello, first.outcome, false, 3, elsewhere);
+    expect(await latestAmong(first.outcome, earlier.outcome, later.outcome)).toEqual([
+      [hello.link, later.outcome.link],
+    ]);
   });
 
   it("hold none of a bundle while the request that comes after its last outcome has none", async () => {

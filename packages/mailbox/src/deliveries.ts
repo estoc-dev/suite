@@ -30,15 +30,28 @@ const outcomesOfBundles = recordedDeliveryOutcomes
     taking.fieldAt("at", "left", "at"),
   ]);
 
-/**
- * why: the latest is one that no request comes after, and not the one of the latest time, as a clock may be set back.
- * Two stores that each asked again and were then merged hold more than one, of which one that was accepted is given,
- * as the bundle was then delivered whatever came of the others.
- */
-export const latestOutcomesOfBundles: RowQuery<typeof outcomeOfBundleSchema> = outcomesOfBundles
+/** why: told by the links and not by the time of each, as a clock may be set back. */
+const outcomesThatNoneComesAfter = outcomesOfBundles
   .rowsLeftJoinedWhere(recordedRequests, (sides) => [sides.same("outcome", "after")])
   .rowsLacking("right")
-  .collectionLinkedAt("left", outcomesOfBundles.memberType)
+  .collectionLinkedAt("left", outcomesOfBundles.memberType);
+
+const refusals = outcomesThatNoneComesAfter.rowsWhere("isAccepted", false);
+
+const outcomesNotRefused = outcomesThatNoneComesAfter.subtracting(refusals);
+
+const refusalsOfBundlesOnlyRefused = refusals
+  .rowsLeftJoinedWhere(outcomesNotRefused, (sides) => [sides.same("bundle", "bundle")])
+  .rowsLacking("right")
+  .collectionLinkedAt("left", outcomesOfBundles.memberType);
+
+/**
+ * why: two requests may come after one outcome, as where two pages ask again or two stores are merged, and neither is
+ * the later. One that was accepted is given first, as the bundle was then delivered whatever came of the others, and
+ * one that is not known before one that was refused, as the bundle may then have been delivered.
+ */
+export const latestOutcomesOfBundles: RowQuery<typeof outcomeOfBundleSchema> = outcomesNotRefused
+  .union(refusalsOfBundlesOnlyRefused)
   .groupedBy("bundle")
   .rowsOfEachGroup((outcomes) =>
     outcomes

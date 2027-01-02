@@ -63,8 +63,7 @@ export class ActionHost {
 
   /**
    * must: tell what came of a request that is written here from a reading, and take one with no outcome there for one
-   * that is still awaited. This waits for the attempts that it starts alone, and it starts none for a request that the
-   * store held before, whose attempt may be under way.
+   * that is still awaited, as an attempt that an earlier write of the same root started may be under way.
    */
   async write(root: TaggedObject): Promise<void> {
     await this.#commit([root]);
@@ -72,7 +71,7 @@ export class ActionHost {
 
   async #commit(givenRoots: readonly TaggedObject[]): Promise<void> {
     const attempts = await this.#runAfterLastCommit(() => this.#commitNewRoots(givenRoots));
-    // why: waited for whole before one that failed is told of, as the store may be released once this ends.
+    // why: a failure that is told of early lets the caller release the store while another attempt commits its outcome.
     const commits = await Promise.allSettled(
       attempts.map(async (attempt) => this.#commit([await attempt(this.#clock)])),
     );
@@ -100,10 +99,7 @@ export class ActionHost {
     return attempts;
   }
 
-  /**
-   * why: an answer may be a request to any of the services, so the answers are added as the roots that are given are,
-   * without those that the store holds, until nothing is added.
-   */
+  /** why: the answers are added as the roots that are given are, as an answer may be a request to another service. */
   async #addNewRoots(
     newRoots: Collection<TaggedObject>,
     addedRoots: readonly TaggedObject[],

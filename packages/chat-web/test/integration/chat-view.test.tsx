@@ -652,7 +652,7 @@ describe("the page of a chat with a contact", () => {
     await say(root, "a".repeat(1 << 20));
     await expect
       .poll(() => alertsOf(root))
-      .toEqual(["Its mailbox did not take the last send of this message: the mailbox's server answered 413"]);
+      .toEqual(["Its mailbox did not take a send of this message: the mailbox's server answered 413"]);
     expect(sendsOfferedIn(root)).toEqual(["Send it"]);
   });
 

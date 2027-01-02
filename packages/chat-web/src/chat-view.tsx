@@ -214,8 +214,8 @@ function DeliveryOfMessage({ what, delivery, sends }: { what: string; delivery: 
       ) : (
         <p className="problem" role="alert">
           {delivery.isAccepted === undefined
-            ? `Whether its mailbox took the last send of ${what} is not known`
-            : `Its mailbox did not take the last send of ${what}`}
+            ? `Whether its mailbox took a send of ${what} is not known`
+            : `Its mailbox did not take a send of ${what}`}
           : {delivery.problem}
         </p>
       )}

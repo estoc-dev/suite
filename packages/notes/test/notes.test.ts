@@ -4,14 +4,14 @@ import { describe, expect, it } from "vitest";
 import { readRows } from "../../query/test/read-rows.ts";
 import { holdUnderRoot } from "../../store/test/hold-under-root.ts";
 import {
+  composeNote,
   currentNoteVersions,
   type NoteObject,
   type NoteVersionObject,
-  notes,
   noteVersionSchema,
   noteVersions,
 } from "../src/index.ts";
-import { newQueryable, noteAt, record, revise, write } from "./store.ts";
+import { newQueryable, noteAt, revise, write } from "./store.ts";
 
 const snapshotOf = async (queryable: Queryable) => new QueryableSnapshot(queryable, await queryable.store.readHead());
 
@@ -25,16 +25,6 @@ async function currentVersionOf(
   const [version] = await readRows(snapshot, currentNoteVersions.rowsWhere("note", note));
   return version;
 }
-
-describe("the notes of a store", () => {
-  it("are the Notes it recorded, and not one it only holds", async () => {
-    const queryable = newQueryable();
-    const note = await write(queryable, "milk", 1000);
-    const heldNote = noteAt(5);
-    await holdUnderRoot(queryable.store, heldNote);
-    expect((await readRows(await snapshotOf(queryable), notes)).map(({ link }) => link)).toEqual([note.link]);
-  });
-});
 
 describe("the versions of a note", () => {
   it("are every Note Version recorded of it, and none of another note", async () => {
@@ -81,7 +71,6 @@ describe("the current notes", () => {
       ["milk, flour", "milk, eggs"],
     ]) {
       const queryable = newQueryable();
-      await record(queryable, note);
       for (const text of texts) await revise(queryable, note, text, 2000);
       expect((await currentVersionOf(await snapshotOf(queryable), note.link))?.data.text).toBe("milk, eggs");
       expect(await currentVersions(queryable)).toHaveLength(1);
@@ -99,10 +88,12 @@ describe("the current notes", () => {
     expect(await currentVersions(queryable)).toHaveLength(2);
   });
 
-  it("give no version of a note that none was recorded of", async () => {
+  it("give no version that the store holds and did not record", async () => {
     const queryable = newQueryable();
-    await write(queryable, "milk", 1000);
-    expect(await currentVersionOf(await snapshotOf(queryable), noteAt(5).link)).toBeUndefined();
+    const recordedVersion = composeNote("milk", 1000);
+    await queryable.store.commit([recordedVersion]);
+    await holdUnderRoot(queryable.store, composeNote("eggs", 1500));
+    expect(await currentVersions(queryable)).toEqual([recordedVersion.link]);
   });
 
   it("take in a version recorded after a snapshot only when read of a later one", async () => {

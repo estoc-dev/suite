@@ -1,4 +1,4 @@
-import { type BlobAt, type DataObject, encodeObject } from "@estoc/object";
+import { type DataObject, encodeObject } from "@estoc/object";
 import { bytes, link, schema, string, type UnixMilliseconds, unixMilliseconds } from "@estoc/schema";
 
 /** must: a writer draws `nonce` at random for each note, as it tells apart two written at one `at`. */
@@ -14,6 +14,11 @@ export const noteVersionSchema = schema("Note Version", {
 
 export type NoteVersionObject = DataObject<typeof noteVersionSchema>;
 
-export function noteVersionOf(note: BlobAt<NoteObject>, text: string, at: UnixMilliseconds): NoteVersionObject {
+/**
+ * why: the note is given only inside its first version, as the two written as a root each would leave a note with no
+ * text where the second is not written.
+ */
+export function composeNote(text: string, at: UnixMilliseconds): NoteVersionObject {
+  const note = encodeObject(noteSchema, { at, nonce: crypto.getRandomValues(new Uint8Array(16)) });
   return encodeObject(noteVersionSchema, { note, text, at });
 }

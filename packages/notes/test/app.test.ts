@@ -1,11 +1,12 @@
 import { Client, Runtime } from "@estoc/app";
 import { portChannel } from "@estoc/channel";
+import { encodeObject } from "@estoc/object";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
-import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { notesApp, notesList } from "../src/app.ts";
-import { reviseNote, writeNote } from "../src/index.ts";
+import { composeNote, noteVersionSchema } from "../src/index.ts";
 
 function clientOfNotes(): Client {
   const queryable = new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
@@ -20,31 +21,21 @@ function clientOfNotes(): Client {
 }
 
 describe("a client of the notes app", () => {
-  it("lists Notes alone, and the actions that write a note and revise one", async () => {
+  it("lists Notes alone, and no action", async () => {
     const client = clientOfNotes();
     expect((await client.lists()).map(({ name }) => name)).toEqual(["Notes"]);
-    expect((await client.actions()).map(({ requestSchema }) => requestSchema.link)).toEqual([
-      writeNote.requestSchema.link,
-      reviseNote.requestSchema.link,
-    ]);
+    expect(await client.actions()).toEqual([]);
   });
 
   it("reads each note it wrote as a row of Notes that holds its latest text, the one revised last at the end", async () => {
-    vi.useFakeTimers({ now: 1_000, toFake: ["Date"] });
-    onTestFinished(() => void vi.useRealTimers());
     const client = clientOfNotes();
-    const writtenMilk = (await client.perform(writeNote, { text: "milk" })).result;
-    const milk = writtenMilk.data.note;
-    vi.setSystemTime(2_000);
-    const eggs = (await client.perform(writeNote, { text: "eggs" })).result.data.note;
-    vi.setSystemTime(3_000);
-    await client.perform(reviseNote, { note: await writtenMilk.readLinkedBlob(milk.link), text: "milk, bread" });
+    const [milk, eggs] = [composeNote("milk", 1_000), composeNote("eggs", 2_000)];
+    const note = await milk.readLinkedBlob(milk.data.note.link);
+    const revisedMilk = encodeObject(noteVersionSchema, { note, text: "milk, bread", at: 3_000 });
+    for (const version of [milk, eggs, revisedMilk]) await client.writeRoot(version);
 
     const { rows, rowCount } = await (await client.snapshot()).pageOf(notesList, -20, 20);
     expect(rowCount).toBe(2);
-    expect(rows.map(({ data }) => [data.note, data.text])).toEqual([
-      [eggs, "eggs"],
-      [milk, "milk, bread"],
-    ]);
+    expect(rows.map(({ link }) => link)).toEqual([eggs.link, revisedMilk.link]);
   });
 });

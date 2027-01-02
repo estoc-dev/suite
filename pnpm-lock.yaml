@@ -32,9 +32,6 @@ importers:
       '@estoc/channel':
         specifier: workspace:*
         version: link:../channel
-      '@estoc/collection':
-        specifier: workspace:*
-        version: link:../collection
       '@estoc/identity':
         specifier: workspace:*
         version: link:../identity
@@ -57,6 +54,9 @@ importers:
         specifier: workspace:*
         version: link:../task
     devDependencies:
+      '@estoc/collection':
+        specifier: workspace:*
+        version: link:../collection
       '@estoc/keyring':
         specifier: workspace:*
         version: link:../keyring
@@ -367,9 +367,6 @@ importers:
       '@estoc/schema':
         specifier: workspace:*
         version: link:../schema
-      '@estoc/task':
-        specifier: workspace:*
-        version: link:../task
     devDependencies:
       '@estoc/app':
         specifier: workspace:*
@@ -380,6 +377,9 @@ importers:
       '@estoc/table-queryable':
         specifier: workspace:*
         version: link:../table-queryable
+      '@estoc/task':
+        specifier: workspace:*
+        version: link:../task
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5
@@ -803,9 +803,6 @@ importers:
       '@estoc/schema':
         specifier: workspace:*
         version: link:../schema
-      '@estoc/task':
-        specifier: workspace:*
-        version: link:../task
     devDependencies:
       '@estoc/channel':
         specifier: workspace:*
@@ -822,6 +819,9 @@ importers:
       '@estoc/table-queryable':
         specifier: workspace:*
         version: link:../table-queryable
+      '@estoc/task':
+        specifier: workspace:*
+        version: link:../task
       '@types/node':
         specifier: ^26.6.2
         version: 26.6.5
@@ -843,6 +843,9 @@ importers:
       '@estoc/notes':
         specifier: workspace:*
         version: link:../notes
+      '@estoc/object':
+        specifier: workspace:*
+        version: link:../object
       '@estoc/palette':
         specifier: workspace:*
         version: link:../palette

@@ -1,14 +1,14 @@
-import { type App, listedAction, listOf } from "@estoc/app";
+import { type App, listOf } from "@estoc/app";
 import { ascending } from "@estoc/query";
-import { reviseNote, writeNote } from "./actions.ts";
 import { currentNoteVersions } from "./notes.ts";
+import { noteVersionSchema } from "./schema.ts";
 
 export const notesList = listOf(currentNoteVersions, "Notes", [ascending("at")]);
 
 export const notesApp: App = {
   lists: [notesList],
-  actions: [listedAction(writeNote), listedAction(reviseNote)],
+  actions: [],
   triggers: [],
   services: [],
-  pageRootSchemas: [],
+  pageRootSchemas: [noteVersionSchema],
 };

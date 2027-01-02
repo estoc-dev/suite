@@ -13,11 +13,11 @@ import {
   signedObjectsList,
   writtenCardsList,
 } from "@estoc/chat/app";
-import { cardSchema, messageSchema, recordCard } from "@estoc/correspondence";
-import type { signatureSchema } from "@estoc/identity";
+import { cardSchema, contactSchema, messageSchema } from "@estoc/correspondence";
+import { signatureSchema } from "@estoc/identity";
 import { signObjectSchema } from "@estoc/keyring";
 import { deliverBundleSchema } from "@estoc/mailbox";
-import { type BlobAt, type DataObject, encodeObject, type TaggedObject } from "@estoc/object";
+import { type BlobAt, DataObject, encodeObject, type TaggedObject } from "@estoc/object";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, assert, describe, expect, it, onTestFinished } from "vitest";
@@ -66,9 +66,6 @@ function show({ client }: Page, carrierOrigin: string, source: ChatSource = clie
   });
   return root;
 }
-
-// why: the compiler refuses `===` between an action of any schemas and one of the schemas it is told.
-const isSameAction = (one: object, other: object) => one === other;
 
 const buttonNamed = (root: HTMLElement, name: string) =>
   Array.from(root.querySelectorAll("button")).find((button) => button.textContent === name);
@@ -142,10 +139,8 @@ async function writtenCardAt({ client }: Page) {
 async function recordCardOf(other: Page, { client }: Page) {
   const { file } = await writtenCardAt(other);
   const receivedBundle = (await client.perform(receiveBundleFile, { file })).result;
-  const root = await receivedBundle.readLinkedBlob(receivedBundle.data.root.link);
-  // biome-ignore lint/nursery/noUnsafeTypeAssertion: `recordCard` reads the root as a card of `signatureSchema`, and refuses one of another schema.
-  await client.perform(recordCard, { card: root as BlobAt<DataObject<typeof signatureSchema>> });
-  return root;
+  const root = await receivedBundle.readLinkedObject(receivedBundle.data.root.link);
+  await client.writeRoot(encodeObject(contactSchema, { card: new DataObject(root, signatureSchema) }));
 }
 
 async function sign({ client }: Page, object: TaggedObject) {
@@ -498,12 +493,11 @@ describe("the page of a chat that is opened at the link of a card", () => {
         return snapshot;
       },
       readHeadOtherThan: (name) => alice.client.readHeadOtherThan(name),
-      perform: async (action, request) => {
-        const answer = await alice.client.perform(action, request);
-        if (isSameAction(action, recordCard)) recordOfBob.resolve();
-        return answer;
+      perform: (action, request) => alice.client.perform(action, request),
+      writeRoot: async (root) => {
+        await alice.client.writeRoot(root);
+        if (root.type === contactSchema.link) recordOfBob.resolve();
       },
-      writeRoot: (root) => alice.client.writeRoot(root),
       bundleFileOf: (card) => alice.client.bundleFileOf(card),
       readBlob: (link) => alice.client.readBlob(link),
     });

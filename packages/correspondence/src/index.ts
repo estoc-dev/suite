@@ -6,5 +6,4 @@ export { type CardOfCorrespondent, type CardsOfStore, latestCardGivenBy } from "
 export { type MessageData, messageSchema } from "./message.ts";
 export { type MessageDeliveryData, messageDeliveries } from "./message-deliveries.ts";
 export { messages } from "./messages.ts";
-export { recordCard } from "./record-card.ts";
 export { type WrittenCardData, writtenCards } from "./written-cards.ts";

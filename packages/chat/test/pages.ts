@@ -1,7 +1,7 @@
 import { Client, Runtime, receiveBundleFile } from "@estoc/app";
 import { fetchMailboxOffer, type MailboxTerms, openInbox } from "@estoc/carrier";
 import { portChannel } from "@estoc/channel";
-import { cardSchema, recordCard } from "@estoc/correspondence";
+import { cardSchema, contactSchema } from "@estoc/correspondence";
 import { ed25519, type identitySchema, signatureSchema } from "@estoc/identity";
 import { createIdentity, signObjectSchema } from "@estoc/keyring";
 import { type BlobAt, DataObject, encodeObject, type TaggedObject } from "@estoc/object";
@@ -73,7 +73,7 @@ export async function writtenCardAt(page: Client): Promise<{ identity: IdentityB
 export async function recordCardInFile(file: Uint8Array, page: Client) {
   const { result } = await page.perform(receiveBundleFile, { file });
   const card = new DataObject(await result.readLinkedObject(result.data.root.link), signatureSchema);
-  await page.perform(recordCard, { card });
+  await page.writeRoot(encodeObject(contactSchema, { card }));
   const { rows } = await (await page.snapshot()).pageOf(contactsList, 0);
   const [contact, ...others] = rows;
   assert.exists(contact);

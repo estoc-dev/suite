@@ -1,6 +1,6 @@
 import { type Client, receiveBundleFile } from "@estoc/app";
 import { fetchMailboxOffer, openInbox } from "@estoc/carrier";
-import { messageSchema, recordCard } from "@estoc/correspondence";
+import { messageSchema } from "@estoc/correspondence";
 import { createIdentity } from "@estoc/keyring";
 import { deliverBundleSchema } from "@estoc/mailbox";
 import { type BlobAt, encodeObject, type TaggedObject } from "@estoc/object";
@@ -61,7 +61,7 @@ const givenCardsAt = async (page: Client) =>
   ]);
 
 describe("a client of the chat app", () => {
-  it("lists Contacts, Written Cards, Given Cards, Chat Messages, Message Deliveries and Signed Objects, and the actions by which a page opens a mailbox and records a card", async () => {
+  it("lists Contacts, Written Cards, Given Cards, Chat Messages, Message Deliveries and Signed Objects, and the actions by which a page opens a mailbox and takes in a file", async () => {
     const page = await pageOfChat();
     expect((await page.lists()).map(({ name }) => name)).toEqual([
       "Contacts",
@@ -72,9 +72,7 @@ describe("a client of the chat app", () => {
       "Signed Objects",
     ]);
     expect((await page.actions()).map(({ requestSchema }) => requestSchema.link)).toEqual(
-      [createIdentity, fetchMailboxOffer, openInbox, receiveBundleFile, recordCard].map(
-        ({ requestSchema }) => requestSchema.link,
-      ),
+      [createIdentity, fetchMailboxOffer, openInbox, receiveBundleFile].map(({ requestSchema }) => requestSchema.link),
     );
   });
 });

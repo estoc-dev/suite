@@ -1,0 +1,236 @@
+import { type Client, CurrentReading } from "@estoc/app";
+import { deliverBundleSchema } from "@estoc/mailbox";
+import { type DataObject, encodeObject, type Link } from "@estoc/object";
+import { BlobsBackend } from "@estoc/store";
+import { nodeMemoryDatabase } from "@estoc/store/node";
+import { assert, describe, expect, it, onTestFinished } from "vitest";
+import { startCarrier } from "../../carrier/test/fixtures.ts";
+import { chatMessagesList, messageDeliveriesList } from "../src/app.ts";
+import { type MessageSend, MessageSends, textSchema } from "../src/index.ts";
+import { makeCardAt, offeredTerms, openPage, queryableOver, recordCardInFile, writtenCardAt } from "./pages.ts";
+
+type Source = Pick<Client, "snapshot" | "readHeadOtherThan" | "readBlob" | "writeRoot">;
+
+/** why: what is told of a send is collected at each change, as what is shown between two of them is seen too. */
+function watchSends(source: Source) {
+  const reading = new CurrentReading(source, async (snapshot) => ({
+    messages: (await snapshot.pageOf(chatMessagesList, 0)).rows.map(({ data }) => data),
+    messageDeliveries: (await snapshot.pageOf(messageDeliveriesList, 0)).rows.map(({ data }) => data),
+  }));
+  const sends = new MessageSends(source, reading);
+  const sendsByText = (): Record<string, MessageSend | undefined> => {
+    const state = reading.current;
+    const messages = state.kind === "read" ? state.value.messages : [];
+    return Object.fromEntries(messages.map(({ text, message }) => [text, sends.current.get(message.link)]));
+  };
+  const toldKinds: string[] = [];
+  onTestFinished(
+    sends.subscribe(() => {
+      for (const send of Object.values(sendsByText()))
+        if (send !== undefined && send.kind !== toldKinds.at(-1)) toldKinds.push(send.kind);
+    }),
+  );
+  return {
+    reading,
+    sends,
+    sendsByText,
+    toldKinds,
+    messageOf(text: string): Link<unknown> {
+      const state = reading.current;
+      const message = state.kind === "read" ? state.value.messages.find((each) => each.text === text) : undefined;
+      assert.exists(message);
+      return message.message.link;
+    },
+  };
+}
+
+async function startPair(backend?: BlobsBackend) {
+  const carrier = await startCarrier({ offeredTerms });
+  const queryable = queryableOver(backend);
+  const [alicePage, bobPage] = [await openPage(queryable), await openPage()];
+  await makeCardAt(carrier.origin, alicePage.client, "Alice");
+  await makeCardAt(carrier.origin, bobPage.client, "Bob");
+  const [alice, bob] = [await writtenCardAt(alicePage.client), await writtenCardAt(bobPage.client)];
+  await recordCardInFile(
+    await bobPage.client.bundleFileOf(await bobPage.client.readObject(bob.card.link)),
+    alicePage.client,
+  );
+  return {
+    carrier,
+    queryable,
+    alicePage,
+    textToBob: (text: string) => ({
+      from: alice.identity.link,
+      to: bob.identity.link,
+      body: encodeObject(textSchema, { text }),
+    }),
+    textsAtBob: async () =>
+      (await (await bobPage.client.snapshot()).pageOf(chatMessagesList, 0)).rows.map(({ data }) => data.text),
+  };
+}
+
+const sourceOver = (client: Client, changes: Partial<Source> = {}): Source => ({
+  snapshot: () => client.snapshot(),
+  readHeadOtherThan: (name) => client.readHeadOtherThan(name),
+  readBlob: (link) => client.readBlob(link),
+  writeRoot: (root) => client.writeRoot(root),
+  ...changes,
+});
+
+const isDeliveryRequest = (root: DataObject) => root.type === deliverBundleSchema.link;
+
+describe("a message that a page sends", () => {
+  it("is told to be sending from when it is listed, and accepted once its mailbox took it, and nothing else between", async () => {
+    const { alicePage, textToBob, textsAtBob } = await startPair();
+    const delivery = Promise.withResolvers<void>();
+    const { sends, sendsByText, toldKinds } = watchSends(
+      sourceOver(alicePage.client, {
+        writeRoot: async (root) => {
+          if (isDeliveryRequest(root)) await delivery.promise;
+          await alicePage.client.writeRoot(root);
+        },
+      }),
+    );
+    await sends.send(textToBob("hi Bob"));
+    expect(sendsByText()).toEqual({ "hi Bob": { kind: "sending" } });
+    expect(await textsAtBob()).toEqual([]);
+    delivery.resolve();
+    await expect.poll(sendsByText).toEqual({ "hi Bob": { kind: "accepted" } });
+    await expect.poll(textsAtBob).toEqual(["hi Bob"]);
+    expect(toldKinds).toEqual(["sending", "accepted"]);
+  });
+
+  it("is told to be unknown, with the problem that is recorded, where its mailbox is not reached", async () => {
+    const { carrier, alicePage, textToBob } = await startPair();
+    const { sends, sendsByText } = watchSends(alicePage.client);
+    await carrier.close();
+    await sends.send(textToBob("hi Bob"));
+    await expect
+      .poll(sendsByText)
+      .toEqual({ "hi Bob": { kind: "unknown", problem: expect.any(String), failure: undefined } });
+  });
+
+  it("is told to be refused where its mailbox does not take it, and is sent again only once that is asked for", async () => {
+    const { alicePage, textToBob } = await startPair();
+    const deliveryRequests = new Set<Link<unknown>>();
+    const { sends, sendsByText, messageOf } = watchSends(
+      sourceOver(alicePage.client, {
+        writeRoot: (root) => {
+          if (isDeliveryRequest(root)) deliveryRequests.add(root.link);
+          return alicePage.client.writeRoot(root);
+        },
+      }),
+    );
+    const text = "a".repeat(1 << 17);
+    const refused = { kind: "refused", problem: expect.stringContaining("413"), failure: undefined };
+    await sends.send(textToBob(text));
+    await expect.poll(sendsByText).toEqual({ [text]: refused });
+    expect(deliveryRequests.size).toBe(1);
+    sends.sendAgain(messageOf(text));
+    expect(sendsByText()).toEqual({ [text]: { kind: "sending" } });
+    await expect.poll(sendsByText).toEqual({ [text]: refused });
+    expect(deliveryRequests.size).toBe(2);
+  });
+
+  it("is not listed where it fails to be signed, which the one that sends it is told", async () => {
+    const { alicePage, textToBob } = await startPair();
+    const { reading, sends, sendsByText } = watchSends(
+      sourceOver(alicePage.client, { writeRoot: () => Promise.reject(new Error("the disk is full")) }),
+    );
+    await expect(sends.send(textToBob("hi Bob"))).rejects.toThrow("the disk is full");
+    expect(reading.current.kind).toBe("read");
+    expect(sendsByText()).toEqual({});
+  });
+
+  it("is delivered once the store is read again, where it fails to be read after the message is signed", async () => {
+    const { alicePage, textToBob, textsAtBob } = await startPair();
+    let isReadingFailing = false;
+    const { reading, sends, sendsByText } = watchSends(
+      sourceOver(alicePage.client, {
+        snapshot: async () => {
+          if (isReadingFailing) throw new Error("the store reads nothing");
+          return alicePage.client.snapshot();
+        },
+      }),
+    );
+    await reading.readAgain();
+    isReadingFailing = true;
+    const send = sends.send(textToBob("hi Bob"));
+    await expect.poll(() => reading.current.kind).toBe("failed");
+    expect(await textsAtBob()).toEqual([]);
+    isReadingFailing = false;
+    await reading.readAgain();
+    await send;
+    await expect.poll(sendsByText).toEqual({ "hi Bob": { kind: "accepted" } });
+  });
+});
+
+describe("a send whose request fails to be written", () => {
+  it("is told of its own message alone, which is sent once that is asked for again", async () => {
+    const { alicePage, textToBob, textsAtBob } = await startPair();
+    const failure = new Error("the disk is full");
+    let isWritingFailing = true;
+    const { sends, sendsByText, messageOf } = watchSends(
+      sourceOver(alicePage.client, {
+        writeRoot: async (root) => {
+          if (isDeliveryRequest(root) && isWritingFailing) throw failure;
+          await alicePage.client.writeRoot(root);
+        },
+      }),
+    );
+    const notSent = { kind: "notSent", failure: { error: failure } };
+    await sends.send(textToBob("hi Bob"));
+    await expect.poll(sendsByText).toEqual({ "hi Bob": notSent });
+    isWritingFailing = false;
+    await sends.send(textToBob("lunch?"));
+    await expect.poll(sendsByText).toEqual({ "hi Bob": notSent, "lunch?": { kind: "accepted" } });
+
+    sends.sendAgain(messageOf("hi Bob"));
+    await expect.poll(sendsByText).toEqual({ "hi Bob": { kind: "accepted" }, "lunch?": { kind: "accepted" } });
+    await expect.poll(async () => (await textsAtBob()).sort()).toEqual(["hi Bob", "lunch?"]);
+  });
+});
+
+describe("a send whose outcome fails to be written", () => {
+  it("is told to be unrecorded and is not asked for again, until the store is next opened and tells that it is unknown", async () => {
+    let putsLeft = Number.POSITIVE_INFINITY;
+    const backend = new (class extends BlobsBackend {
+      override put(...given: Parameters<BlobsBackend["put"]>): Promise<void> {
+        return putsLeft-- > 0 ? super.put(...given) : Promise.reject(new Error("the disk is full"));
+      }
+    })(nodeMemoryDatabase());
+    const { queryable, alicePage, textToBob, textsAtBob } = await startPair(backend);
+    const { sends, sendsByText, toldKinds, messageOf } = watchSends(
+      sourceOver(alicePage.client, {
+        writeRoot: (root) => {
+          if (isDeliveryRequest(root)) putsLeft = 1;
+          return alicePage.client.writeRoot(root);
+        },
+      }),
+    );
+    await sends.send(textToBob("hi Bob"));
+    await expect.poll(sendsByText).toEqual({ "hi Bob": { kind: "unrecorded", failure: { error: expect.any(Error) } } });
+    expect(toldKinds).toEqual(["sending", "unrecorded"]);
+    expect(() => sends.sendAgain(messageOf("hi Bob"))).toThrow("is unrecorded");
+
+    putsLeft = Number.POSITIVE_INFINITY;
+    await alicePage.close();
+    const reopened = watchSends((await openPage(queryable)).client);
+    await expect
+      .poll(reopened.sendsByText)
+      .toEqual({ "hi Bob": { kind: "unknown", problem: expect.any(String), failure: undefined } });
+    reopened.sends.sendAgain(reopened.messageOf("hi Bob"));
+    await expect.poll(reopened.sendsByText).toEqual({ "hi Bob": { kind: "accepted" } });
+    await expect.poll(textsAtBob).toEqual(["hi Bob"]);
+  });
+});
+
+describe("a message that its mailbox took", () => {
+  it("is not sent again", async () => {
+    const { alicePage, textToBob } = await startPair();
+    const { sends, sendsByText, messageOf } = watchSends(alicePage.client);
+    await sends.send(textToBob("hi Bob"));
+    await expect.poll(sendsByText).toEqual({ "hi Bob": { kind: "accepted" } });
+    expect(() => sends.sendAgain(messageOf("hi Bob"))).toThrow("is accepted");
+  });
+});

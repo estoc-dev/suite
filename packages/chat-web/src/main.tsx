@@ -1,6 +1,7 @@
 import { Client, callsChannel } from "@estoc/app";
 import { ServingWorker } from "@estoc/channel";
 import { createRoot } from "react-dom/client";
+import { ChatPage } from "./chat-page.ts";
 import { ChatView } from "./chat-view.tsx";
 
 // why: Vite bundles the worker it finds at an address that is made this way.
@@ -9,4 +10,4 @@ const worker = new ServingWorker(new Worker(new URL("./worker.ts", import.meta.u
 const client = new Client(callsChannel(worker));
 const app = document.querySelector("#app");
 if (app === null) throw new Error("the page holds no element #app");
-createRoot(app).render(<ChatView source={client} carrierOrigin={CARRIER_ORIGIN} />);
+createRoot(app).render(<ChatView page={new ChatPage(client)} carrierOrigin={CARRIER_ORIGIN} />);

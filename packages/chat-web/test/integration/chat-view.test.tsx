@@ -1,3 +1,5 @@
+import { once } from "node:events";
+import { createServer } from "node:net";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { Worker as Thread, MessageChannel as ThreadMessageChannel } from "node:worker_threads";
@@ -20,6 +22,7 @@ import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, assert, describe, expect, it, onTestFinished } from "vitest";
 import { cardFragmentOf } from "../../src/card-link.ts";
+import { ChatPage, type ChatSource } from "../../src/chat-page.ts";
 import { ChatView } from "../../src/chat-view.tsx";
 import { makeCardAtCarrier } from "../../src/start.ts";
 import { type RunningCarrier, startCarrier } from "./carrier.ts";
@@ -51,14 +54,12 @@ function startChatPage(): Page {
   return { client: new Client(callsChannel) };
 }
 
-type Source = Pick<Client, "snapshot" | "readHeadOtherThan" | "perform" | "writeRoot" | "bundleFileOf" | "readBlob">;
-
-function show({ client }: Page, carrierOrigin: string, source: Source = client): HTMLElement {
+function show({ client }: Page, carrierOrigin: string, source: ChatSource = client): HTMLElement {
   const root = document.createElement("div");
   document.body.append(root);
   const reactRoot = createRoot(root);
   // why: the page is shown before the test looks at it, while React otherwise renders it later.
-  flushSync(() => reactRoot.render(<ChatView source={source} carrierOrigin={carrierOrigin} />));
+  flushSync(() => reactRoot.render(<ChatView page={new ChatPage(source)} carrierOrigin={carrierOrigin} />));
   onTestFinished(() => {
     reactRoot.unmount();
     root.remove();
@@ -105,9 +106,6 @@ const messageFieldOf = (root: HTMLElement) =>
   root.querySelector<HTMLTextAreaElement>("form:not([hidden]) [aria-label='Message']");
 const sendOfShownFormIn = (root: HTMLElement) =>
   messageFieldOf(root)?.closest("form")?.querySelector<HTMLButtonElement>("button[type=submit]");
-const readShownFormAlert = (root: HTMLElement) =>
-  messageFieldOf(root)?.closest("form")?.querySelector("[role=alert]")?.textContent;
-const readOfferAlert = (root: HTMLElement) => root.querySelector(".offer [role=alert]")?.textContent;
 const sendNotesIn = (root: HTMLElement) => textsOf(root, ".message .note");
 const sendsOfferedIn = (root: HTMLElement) => textsOf(root, ".message button");
 const cardSendNotesIn = (root: HTMLElement) => textsOf(root, ".given-cards .note");
@@ -439,7 +437,7 @@ describe("the page of a chat that is opened at the link of a card", () => {
     await expect.poll(() => buttonNamed(root, "Add to contacts")).toBeDefined();
   });
 
-  it("keeps asking about a card and says why when the lists are not read after its own card is written", async () => {
+  it("says why when the lists are not read after its own card is written, and gives the card and takes the other out of the address once they are read again", async () => {
     const { origin } = await startTestCarrier();
     const [alice, bob] = [startChatPage(), startChatPage()];
     await makeCardAtCarrier(bob.client, origin, "Bob");
@@ -453,7 +451,7 @@ describe("the page of a chat that is opened at the link of a card", () => {
       perform: (action, request) => alice.client.perform(action, request),
       writeRoot: async (root) => {
         await alice.client.writeRoot(root);
-        areListsRead = false;
+        if (root.type === signObjectSchema.link) areListsRead = false;
       },
       bundleFileOf: (card) => alice.client.bundleFileOf(card),
       readBlob: (link) => alice.client.readBlob(link),
@@ -461,10 +459,18 @@ describe("the page of a chat that is opened at the link of a card", () => {
     await expect.poll(() => buttonNamed(root, "Add to contacts")).toBeDefined();
 
     buttonNamed(root, "Add to contacts")?.click();
-    await expect.poll(() => readOfferAlert(root)).toBe("the list is not read");
-    expect(buttonNamed(root, "Add to contacts")).toBeDefined();
+    await expect.poll(() => alertsOf(root)).toEqual(["the list is not read"]);
+    expect(buttonNamed(root, "Add to contacts")?.closest("fieldset")?.disabled).toBe(true);
     expect(location.hash).toBe(fragment);
     expect(await givenCardNamesIn(bob)).toEqual([]);
+
+    areListsRead = true;
+    buttonNamed(root, "Read again")?.click();
+    await expect
+      .poll(() => addOf(root))
+      .toEqual({ contacts: ["Bob"], shownName: "Bob", isAsking: false, fragment: "" });
+    await expect.poll(() => givenCardNamesIn(bob)).toEqual(["Alice"]);
+    expect(alertsOf(root)).toEqual([]);
   });
 
   it("reads for the card it adds once a reading asked for before it has ended, and then shows a later text with what is typed kept", async () => {
@@ -690,7 +696,7 @@ describe("the page of a chat with a contact", () => {
     expect(alertsOf(root)).toEqual([]);
   });
 
-  it("keeps a text and says why when the lists are not read after it is written", async () => {
+  it("keeps a text and says why when the lists are not read after it is written, and sends it once they are read again", async () => {
     const { origin } = await startTestCarrier();
     const [alice, bob] = [startChatPage(), startChatPage()];
     await makeCardAtCarrier(bob.client, origin, "Bob");
@@ -709,9 +715,92 @@ describe("the page of a chat with a contact", () => {
     areListsRead = false;
 
     await say(root, "hi Bob");
-    await expect.poll(() => readShownFormAlert(root)).toBe("the list is not read");
+    await expect.poll(() => alertsOf(root)).toEqual(["the list is not read"]);
     expect(messageFieldOf(root)?.value).toBe("hi Bob");
+    expect(messageFieldOf(root)?.closest("fieldset")?.disabled).toBe(true);
     expect(await textsAt(bob)).toEqual([]);
+
+    areListsRead = true;
+    buttonNamed(root, "Read again")?.click();
+    await expect.poll(() => textsAt(bob)).toEqual(["hi Bob"]);
+    await expect.poll(() => [messagesOf(root), messageFieldOf(root)?.value]).toEqual([[["mine", "hi Bob"]], ""]);
+    expect(await textsAt(alice)).toEqual(["hi Bob"]);
+    expect(alertsOf(root)).toEqual([]);
+  });
+
+  it("says of a text whose request to be sent fails to be written that no send of it is recorded, and why, and nothing of it at another text", async () => {
+    const { origin } = await startTestCarrier();
+    const [alice, bob] = [startChatPage(), startChatPage()];
+    await makeCardAtCarrier(bob.client, origin, "Bob");
+    await makeCardAtCarrier(alice.client, origin, "Alice");
+    await addContact(bob, alice);
+    let isWriting = false;
+    const root = show(alice, origin, {
+      snapshot: () => alice.client.snapshot(),
+      readHeadOtherThan: (name) => alice.client.readHeadOtherThan(name),
+      perform: (action, request) => alice.client.perform(action, request),
+      writeRoot: async (root) => {
+        if (root.type === deliverBundleSchema.link && !isWriting) throw new Error("the store is not written");
+        await alice.client.writeRoot(root);
+      },
+      bundleFileOf: (card) => alice.client.bundleFileOf(card),
+      readBlob: (link) => alice.client.readBlob(link),
+    });
+    await pickContact(root, "Bob");
+
+    await say(root, "hi Bob");
+    await expect.poll(() => alertsOf(root)).toEqual(["the store is not written"]);
+    isWriting = true;
+    await expect.poll(() => messageFieldOf(root)?.value).toBe("");
+    await say(root, "lunch at noon?");
+    await expect.poll(() => textsAt(bob)).toEqual(["lunch at noon?"]);
+    await expect
+      .poll(() => textsOf(root, ".message"))
+      .toEqual([
+        expect.stringMatching(/^hi Bob.*No send of this message is recorded\.the store is not writtenSend it$/),
+        expect.not.stringContaining("the store is not written"),
+      ]);
+
+    buttonNamed(root, "Send it")?.click();
+    await expect.poll(() => textsAt(bob)).toEqual(["hi Bob", "lunch at noon?"]);
+    await expect.poll(() => [alertsOf(root), sendsOfferedIn(root)]).toEqual([[], []]);
+  });
+
+  it("says of a text that is still to have an outcome when the page is told that its send failed that the outcome was not recorded, and offers no other send", async () => {
+    const { origin, pause } = await startTestCarrier();
+    const [alice, bob] = [startChatPage(), startChatPage()];
+    await makeCardAtCarrier(bob.client, origin, "Bob");
+    await makeCardAtCarrier(alice.client, origin, "Alice");
+    await addContact(bob, alice);
+    const root = show(alice, origin, {
+      snapshot: () => alice.client.snapshot(),
+      readHeadOtherThan: (name) => alice.client.readHeadOtherThan(name),
+      perform: (action, request) => alice.client.perform(action, request),
+      writeRoot: async (root) => {
+        if (root.type !== deliverBundleSchema.link) return alice.client.writeRoot(root);
+        void alice.client.writeRoot(root).catch(() => undefined);
+        await expect
+          .poll(() => deliveriesAt(alice))
+          .toContainEqual(expect.objectContaining({ awaitedBundle: expect.anything() }));
+        throw new Error("the disk is full");
+      },
+      bundleFileOf: (card) => alice.client.bundleFileOf(card),
+      readBlob: (link) => alice.client.readBlob(link),
+    });
+    await pickContact(root, "Bob");
+    await pause();
+    // why: what takes the connection at the address of the carrier answers nothing, so the send has no outcome.
+    const silentServer = createServer().listen(Number(new URL(origin).port), "127.0.0.1");
+    onTestFinished(() => void silentServer.close());
+    await once(silentServer, "listening");
+
+    await say(root, "hi Bob");
+    await expect
+      .poll(() => alertsOf(root))
+      .toEqual([
+        "What came of a send of this message was not recorded. Load the page again to send it again: the disk is full",
+      ]);
+    expect([sendNotesIn(root), sendsOfferedIn(root)]).toEqual([[], []]);
   });
 });
 
@@ -719,7 +808,7 @@ describe("the page of a chat with two contacts", () => {
   async function showWithContacts(
     origin: string,
     names: readonly [string, string],
-    sourceOver: (client: Client) => Source = (client) => client,
+    sourceOver: (client: Client) => ChatSource = (client) => client,
   ) {
     const [alice, first, second] = [startChatPage(), startChatPage(), startChatPage()];
     await makeCardAtCarrier(first.client, origin, names[0]);

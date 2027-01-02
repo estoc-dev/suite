@@ -141,7 +141,11 @@ describe("a Deliver Bundle whose store was closed before it had an outcome", () 
     await host.write(request);
     expect(queue.take()).toEqual([]);
     expect(await readOutcomes(queryable)).toEqual([
-      { request: request.link, isAccepted: undefined, problem: "the store was closed before an answer came" },
+      {
+        request: request.link,
+        isAccepted: undefined,
+        problem: "no outcome was recorded before the store was opened again",
+      },
     ]);
   });
 });

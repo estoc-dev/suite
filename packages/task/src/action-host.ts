@@ -7,6 +7,13 @@ import type { Attempt, Service } from "./service.ts";
 
 const rootLinks = roots.linkRows();
 
+async function readRootsNotIn(held: InputReads, candidates: readonly TaggedObject[]): Promise<TaggedObject[]> {
+  const newRoots: TaggedObject[] = [];
+  for (const root of candidates)
+    if ((await held.bind(rootLinks.rowsWhere("link", root.link)).readRootCount()) === 0) newRoots.push(root);
+  return newRoots;
+}
+
 /**
  * must: make one host alone of a store that is open, and have all that writes requests to the store write at it, as
  * the host tells which requests are new from what it committed, and takes those with no outcome that the store holds
@@ -55,9 +62,9 @@ export class ActionHost {
   }
 
   /**
-   * must: tell what came of a request that is written here from a reading taken afterwards, as this ends once the
-   * outcome of each attempt is committed, whatever the outcome says, and a request that the store held before is
-   * neither answered nor attempted again.
+   * must: tell what came of a request that is written here from a reading, and take one with no outcome there for one
+   * that is still awaited. This waits for the attempts that it starts alone, and it starts none for a request that the
+   * store held before, whose attempt may be under way.
    */
   async write(root: TaggedObject): Promise<void> {
     await this.#commit([root]);
@@ -65,7 +72,11 @@ export class ActionHost {
 
   async #commit(givenRoots: readonly TaggedObject[]): Promise<void> {
     const attempts = await this.#runAfterLastCommit(() => this.#commitNewRoots(givenRoots));
-    await Promise.all(attempts.map(async (attempt) => this.#commit([await attempt(this.#clock)])));
+    // why: waited for whole before one that failed is told of, as the store may be released once this ends.
+    const commits = await Promise.allSettled(
+      attempts.map(async (attempt) => this.#commit([await attempt(this.#clock)])),
+    );
+    for (const commit of commits) if (commit.status === "rejected") throw commit.reason;
   }
 
   /** why: one commit after another, so that of two that bring one request only the first finds it new. */
@@ -82,25 +93,27 @@ export class ActionHost {
    */
   async #commitNewRoots(givenRoots: readonly TaggedObject[]): Promise<readonly Attempt[]> {
     const held = await this.#readHeld();
-    const newRoots: TaggedObject[] = [];
-    for (const root of givenRoots)
-      if ((await held.bind(rootLinks.rowsWhere("link", root.link)).readRootCount()) === 0) newRoots.push(root);
-    const newRootsWithAnswers = await this.#collectRootsWithAnswers(new Collection(newRoots), held);
-    const requests = await this.#readRequestsIn(newRootsWithAnswers);
+    const newRoots = await this.#addNewRoots(new Collection([]), givenRoots, held);
+    const requests = await this.#readRequestsIn(newRoots);
     const attempts = await this.#collectFrom((service) => service.attemptsAfterCommit(requests));
-    await this.#queryable.store.commit(newRootsWithAnswers);
+    await this.#queryable.store.commit(newRoots);
     return attempts;
   }
 
-  /** why: asked until nothing is added, as an answer may be a request to any of the services. */
-  async #collectRootsWithAnswers(
+  /**
+   * why: an answer may be a request to any of the services, so the answers are added as the roots that are given are,
+   * without those that the store holds, until nothing is added.
+   */
+  async #addNewRoots(
     newRoots: Collection<TaggedObject>,
+    addedRoots: readonly TaggedObject[],
     held: InputReads,
   ): Promise<Collection<TaggedObject>> {
-    const requests = await this.#readRequestsIn(newRoots);
+    const nextRoots = new Collection([...newRoots, ...(await readRootsNotIn(held, addedRoots))]);
+    if (nextRoots.size === newRoots.size) return newRoots;
+    const requests = await this.#readRequestsIn(nextRoots);
     const answers = await this.#collectFrom((service) => service.answersInCommit(requests, held));
-    const rootsWithAnswers = new Collection([...newRoots, ...answers]);
-    return rootsWithAnswers.size === newRoots.size ? newRoots : this.#collectRootsWithAnswers(rootsWithAnswers, held);
+    return this.#addNewRoots(nextRoots, answers, held);
   }
 
   async #readHeld(): Promise<InputReads> {

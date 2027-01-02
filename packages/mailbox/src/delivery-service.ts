@@ -1,6 +1,6 @@
 import { Closure, DataObject, type DataOf, encodeObject } from "@estoc/object";
 import { type Service, singleAttemptService } from "@estoc/task";
-import { undeliveredRequests } from "./deliveries.ts";
+import { requestsWithoutOutcome } from "./deliveries.ts";
 import { type Options, readMailbox, UndeliveredMessage } from "./mailbox.ts";
 import { type deliverBundleSchema, deliveryOutcomeSchema, mailboxSchema } from "./schema.ts";
 
@@ -22,11 +22,15 @@ async function deliver(request: DataObject<typeof deliverBundleSchema>, options:
 
 export const deliveryService = (options: Options): Service =>
   singleAttemptService(
-    undeliveredRequests,
+    requestsWithoutOutcome,
     async (request, clock) => {
       const outcome = await deliver(request, options);
       return encodeObject(deliveryOutcomeSchema, { request, ...outcome, at: clock() });
     },
     (request, at) =>
-      encodeObject(deliveryOutcomeSchema, { request, problem: "the store was closed before an answer came", at }),
+      encodeObject(deliveryOutcomeSchema, {
+        request,
+        problem: "no outcome was recorded before the store was opened again",
+        at,
+      }),
   );

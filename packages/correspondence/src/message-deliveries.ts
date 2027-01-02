@@ -4,7 +4,7 @@ import {
   type deliveryOutcomeSchema,
   latestOutcomesOfBundles,
   type mailboxSchema,
-  undeliveredRequests,
+  requestsWithoutOutcome,
 } from "@estoc/mailbox";
 import type { DataObject, DataOf } from "@estoc/object";
 import { descending, type RowQuery } from "@estoc/query";
@@ -88,12 +88,12 @@ export type MessageDeliveryData = DataOf<typeof messageDeliverySchema>;
 
 /**
  * - why: `mailbox` is where the message is to be delivered next and not where it was last, as the card that the one it is
- *   to gave since says where to write from then on. A message to one who gave no card has no row.
+ *   to gave since says where to write from then on.
  * - why: `awaitedBundle` is the bundle that a request with no outcome names, which is the message, and not the request, so
  *   a message is one row however many of them have none.
  */
 export const messageDeliveries: RowQuery<typeof messageDeliverySchema> = latestCardsOfReceivers
-  .rowsLeftJoinedWhere(undeliveredRequests, (sides) => [sides.same("message", "bundle")])
+  .rowsLeftJoinedWhere(requestsWithoutOutcome, (sides) => [sides.same("message", "bundle")])
   .rowsTaking(awaitedDeliverySchema, (taking) => [
     taking.fieldAt("signRequest", "left", "signRequest"),
     taking.fieldAt("message", "left", "message"),

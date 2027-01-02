@@ -41,8 +41,8 @@ export const outboundSchema = schema("Outbound", {
 /**
  * - must: write one as a root only where the user of the store asks for `bundle` to be delivered, as the delivery
  *   service delivers each that is written as a root.
- * - why: `after` is the Delivery Outcome that the user asks again on seeing, and not the time of asking, so asking
- *   twice on one outcome is one request, and none is asked again while nothing is known to have come of it.
+ * - why: `after` is the Delivery Outcome that the user asks again on seeing, and not the time of asking, so which of two
+ *   requests came later is told with no clock.
  */
 export const deliverBundleSchema = schema("Deliver Bundle", {
   bundle: link<TaggedObject>(),

@@ -8,7 +8,7 @@ const recordedRequests = roots.rowsOf(deliverBundleSchema);
 /** why: read of the roots, as a stranger may send a Delivery Outcome that says anything of a request. */
 export const recordedDeliveryOutcomes: RowQuery<typeof deliveryOutcomeSchema> = roots.rowsOf(deliveryOutcomeSchema);
 
-export const undeliveredRequests: RowQuery<typeof deliverBundleSchema> = recordedRequests.subtracting(
+export const requestsWithoutOutcome: RowQuery<typeof deliverBundleSchema> = recordedRequests.subtracting(
   recordedDeliveryOutcomes.blobsLinkedAt("request"),
 );
 

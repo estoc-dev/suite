@@ -33,7 +33,7 @@ async function answersGivenBy(answer: () => Promise<TaggedObject>): Promise<Tagg
     return [await answer()];
   } catch {
     // why: a request may be what a stranger sent, so one that is not answered holds up neither the answers to the
-    // others nor the commit that it comes with. It is asked again when the store is next opened.
+    // others nor the commit that it comes with.
     return [];
   }
 }

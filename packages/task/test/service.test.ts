@@ -314,6 +314,61 @@ describe("a host of a service that attempts a request once", () => {
     expect(await readPosted(queryable)).toEqual([[posting.link, true, 0]]);
   });
 
+  it("attempts nothing for a request that the store holds where a service gives it again as an answer", async () => {
+    const queryable = newQueryable();
+    const attempted: Link<unknown>[] = [];
+    const repostingService = recomputableService(heldBlobs.rowsOf(dictionaryEntrySchema), async () => posting);
+    const host = new ActionHost(queryable, () => 0, [
+      repostingService,
+      postingService(async ({ link }) => void attempted.push(link)),
+    ]);
+    await host.write(encodeObject(dictionaryEntrySchema, { text: "king", translatedWord: word("roi") }));
+    expect(attempted).toEqual([posting.link]);
+    await host.write(encodeObject(dictionaryEntrySchema, { text: "king", translatedWord: word("rey") }));
+    expect(attempted).toEqual([posting.link]);
+    expect(await readPosted(queryable)).toEqual([[posting.link, true, 0]]);
+  });
+
+  it("ends the write of a request that is held before the attempt that another write started has an outcome", async () => {
+    const queryable = newQueryable();
+    const answer = Promise.withResolvers<void>();
+    const { host, attempted } = hostPosting(queryable, () => answer.promise);
+    const firstWrite = host.write(posting);
+    await host.write(posting);
+    expect(await readPosted(queryable)).toEqual([]);
+    answer.resolve();
+    await firstWrite;
+    expect(attempted).toEqual([posting.link]);
+    expect(await readPosted(queryable)).toEqual([[posting.link, true, 0]]);
+  });
+
+  it("ends with the failure of one attempt only once the outcome of every other is committed", async () => {
+    const queryable = newQueryable();
+    const nextPosting = encodeObject(postingSchema, { word: word("queen") });
+    const answer = Promise.withResolvers<void>();
+    const failure = new Error("the attempt threw");
+    const service = postingService(async ({ link }) => {
+      if (link === posting.link) throw failure;
+      await answer.promise;
+    });
+    const host = new ActionHost(queryable, () => 0, [service]);
+    const requestBoth = actionOver(schema("Post Both", {}), schema("Posted Both", {}), async () => ({
+      result: {},
+      roots: [posting, nextPosting],
+    }));
+    let hasEnded = false;
+    const ending = host.perform(requestBoth, encodeObject(requestBoth.requestSchema, {})).finally(() => {
+      hasEnded = true;
+    });
+    const rejection = expect(ending).rejects.toBe(failure);
+    await expect.poll(() => queryable.store.get(nextPosting.link)).toBeDefined();
+    await host.write(word("ace"));
+    expect(hasEnded).toBe(false);
+    answer.resolve();
+    await rejection;
+    expect(await readPosted(queryable)).toEqual([[nextPosting.link, true, 0]]);
+  });
+
   it("attempts a request that comes after the outcome of another for the same", async () => {
     const queryable = newQueryable();
     const { host, attempted } = hostPosting(queryable);

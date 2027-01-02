@@ -27,8 +27,7 @@ export const signedObjectsList = listOf(recordedSignedObjects, "Signed Objects",
 /**
  * must: serve this app only to pages that are trusted, as a page has any of these actions performed on any
  * request. A page also writes any Sign Object, and the store signs any object as any Identity whose key it
- * records a Secret Key of, and any Deliver Bundle, and the closure of any object that the store holds or that
- * the page gives is delivered to any mailbox.
+ * records a Secret Key of, and any Deliver Bundle, which names the bundle to deliver and the mailbox to deliver it to.
  */
 export const chatApp: App = {
   lists: [contactsList, writtenCardsList, givenCardsList, chatMessagesList, messageDeliveriesList, signedObjectsList],

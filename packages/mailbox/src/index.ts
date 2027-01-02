@@ -1,4 +1,4 @@
-export { latestOutcomesOfBundles, recordedDeliveryOutcomes, undeliveredRequests } from "./deliveries.ts";
+export { latestOutcomesOfBundles, recordedDeliveryOutcomes, requestsWithoutOutcome } from "./deliveries.ts";
 export { deliveryService } from "./delivery-service.ts";
 export { heldMailboxKeys, readMailboxKey } from "./held-mailbox-keys.ts";
 export { MailboxKey, MailboxPublicKey } from "./key.ts";

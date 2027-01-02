@@ -13,7 +13,6 @@
   "dependencies": {
     "@estoc/bundle": "workspace:*",
     "@estoc/channel": "workspace:*",
-    "@estoc/collection": "workspace:*",
     "@estoc/identity": "workspace:*",
     "@estoc/object": "workspace:*",
     "@estoc/query": "workspace:*",
@@ -23,6 +22,7 @@
     "@estoc/task": "workspace:*"
   },
   "devDependencies": {
+    "@estoc/collection": "workspace:*",
     "@estoc/keyring": "workspace:*",
     "@types/node": "^26.6.2",
     "typescript": "~7.0.0",

@@ -1,8 +1,8 @@
 import { type Client, CurrentReading, receiveBundleFile } from "@estoc/app";
 import { MessageSends, textSchema } from "@estoc/chat";
-import { type RecordedContactData, recordCard, type WrittenCardData } from "@estoc/correspondence";
-import type { signatureSchema } from "@estoc/identity";
-import { type BlobAt, type DataObject, encodeObject } from "@estoc/object";
+import { contactSchema, type RecordedContactData, type WrittenCardData } from "@estoc/correspondence";
+import { signatureSchema } from "@estoc/identity";
+import { DataObject, encodeObject } from "@estoc/object";
 import { type ChatReading, readChat } from "./chat-reading.ts";
 import { makeCardAtCarrier } from "./start.ts";
 
@@ -32,12 +32,11 @@ export class ChatPage {
 
   async addContact(cardFile: Uint8Array): Promise<RecordedContactData> {
     const receivedBundle = (await this.#source.perform(receiveBundleFile, { file: cardFile })).result;
-    const root = await receivedBundle.readLinkedBlob(receivedBundle.data.root.link);
-    // biome-ignore lint/nursery/noUnsafeTypeAssertion: `recordCard` reads the root as a card of `signatureSchema`, and refuses one of another schema.
-    const card = root as BlobAt<DataObject<typeof signatureSchema>>;
+    const root = await receivedBundle.readLinkedObject(receivedBundle.data.root.link);
+    const card = new DataObject(root, signatureSchema);
     return this.reading.findAfter(
-      () => this.#source.perform(recordCard, { card }),
-      ({ contacts }) => contacts.find((contact) => contact.card.link === root.link),
+      () => this.#source.writeRoot(encodeObject(contactSchema, { card })),
+      ({ contacts }) => contacts.find((contact) => contact.card.link === card.link),
       "The link holds no card that the contacts of this store list.",
     );
   }

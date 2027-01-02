@@ -7,11 +7,12 @@ import {
   Submission,
   selectLastValue,
 } from "@estoc/app";
-import { type NoteVersionObject, reviseNote, writeNote } from "@estoc/notes";
+import { composeNote, type NoteVersionObject, noteVersionSchema } from "@estoc/notes";
 import { notesList } from "@estoc/notes/app";
+import { encodeObject } from "@estoc/object";
 import { type ReactNode, useRef, useState, useSyncExternalStore } from "react";
 
-export type NotesSource = Pick<Client, "snapshot" | "readHeadOtherThan" | "perform">;
+export type NotesSource = Pick<Client, "snapshot" | "readHeadOtherThan" | "writeRoot">;
 
 const useCurrent = <T,>(state: PageState<T>): T => useSyncExternalStore(state.subscribe, () => state.current);
 
@@ -54,7 +55,7 @@ function TextForm({
         });
       }}
     >
-      {/* why: what is typed while the action runs would be lost as the form is emptied, so nothing is typed then. */}
+      {/* why: what is typed while the note is written would be lost as the form is emptied, so nothing is typed then. */}
       <fieldset disabled={isRunning}>
         <textarea ref={field} aria-label={label} rows={3} defaultValue={text} />
         <p className="foot">
@@ -156,6 +157,13 @@ export function NotesView({ source }: { source: NotesSource }) {
   const [reading] = useState(
     () => new CurrentReading(source, async (snapshot) => (await snapshot.pageOf(notesList, 0)).rows),
   );
+  const write = async (version: NoteVersionObject): Promise<void> => {
+    await reading.findAfter(
+      () => source.writeRoot(version),
+      (currentVersions) => currentVersions.find(({ link }) => link === version.link),
+      "This store was asked to record what you wrote, and does not list it as the latest text of its note.",
+    );
+  };
   return (
     <main>
       <h1>Notes</h1>
@@ -164,9 +172,7 @@ export function NotesView({ source }: { source: NotesSource }) {
           label="New note"
           text=""
           actionName="Write"
-          onSubmit={async (text) => {
-            await reading.readAfter(() => source.perform(writeNote, { text }));
-          }}
+          onSubmit={(text) => write(composeNote(text, Date.now()))}
         />
       </section>
       <NotesList
@@ -174,7 +180,7 @@ export function NotesView({ source }: { source: NotesSource }) {
         onReadAgain={() => void reading.readAgain()}
         onRevise={async (version, text) => {
           const note = await version.readLinkedBlob(version.data.note.link);
-          await reading.readAfter(() => source.perform(reviseNote, { note, text }));
+          await write(encodeObject(noteVersionSchema, { note, text, at: Date.now() }));
         }}
       />
     </main>

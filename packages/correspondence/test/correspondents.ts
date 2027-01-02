@@ -10,7 +10,7 @@ import { type Faults, MemoryNetwork, type Queue } from "../../mailbox/test/memor
 import { receiveAt, StoredPost } from "../../mailbox/test/stored-post.ts";
 import { readRows } from "../../query/test/read-rows.ts";
 import { receiveObject } from "../../task/test/hosts.ts";
-import { cardSchema, messageDeliveries, messageSchema, recordCard } from "../src/index.ts";
+import { cardSchema, contactSchema, messageDeliveries, messageSchema } from "../src/index.ts";
 import { messagesIn, newQueryable, ownIdentity, recordSecretKey, services } from "./fixtures.ts";
 
 export const noteSchema = schema("Note", { text: string() });
@@ -65,7 +65,7 @@ export class Correspondents {
 
 export async function recordCardOf({ card }: Correspondent, at: Correspondent): Promise<void> {
   await receiveObject(at.host, card);
-  await at.host.perform(recordCard, encodeObject(recordCard.requestSchema, { card }));
+  await at.host.write(encodeObject(contactSchema, { card }));
 }
 
 export async function writeNote({ queryable }: Correspondent, text: string) {

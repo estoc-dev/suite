@@ -1,22 +1,22 @@
 import { type App, type Client, listedAction, receiveBundleFile } from "@estoc/app";
 import { type Identity, signatureSchema } from "@estoc/identity";
-import { DataObject } from "@estoc/object";
+import { DataObject, encodeObject } from "@estoc/object";
 import { peopleServices } from "@estoc/people";
 import { QueryableSnapshot } from "@estoc/query";
 import { type InboundData, inboundSchema, objectsReceivedFrom } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { clientOf } from "../../app/test/fixtures.ts";
-import { recordCard } from "../src/index.ts";
+import { contactSchema } from "../src/index.ts";
 import { signedCardsAmong } from "../src/signed-cards.ts";
 import { Correspondents } from "./correspondents.ts";
 import { contactsIn } from "./fixtures.ts";
 
 const app: App = {
   lists: [],
-  actions: [listedAction(receiveBundleFile), listedAction(recordCard)],
+  actions: [listedAction(receiveBundleFile)],
   triggers: [],
   services: peopleServices,
-  pageRootSchemas: [],
+  pageRootSchemas: [contactSchema],
 };
 
 async function recordCardInFile(file: Uint8Array, page: Client, giver?: Identity): Promise<InboundData> {
@@ -25,7 +25,7 @@ async function recordCardInFile(file: Uint8Array, page: Client, giver?: Identity
     giver === undefined ? { file } : { file, from: giver.object },
   );
   const card = new DataObject(await result.readLinkedObject(result.data.root.link), signatureSchema);
-  await page.perform(recordCard, { card });
+  await page.writeRoot(encodeObject(contactSchema, { card }));
   return new DataObject(await result.readLinkedObject(result.data.inbound.link), inboundSchema).data;
 }
 

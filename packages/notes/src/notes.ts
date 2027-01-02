@@ -1,7 +1,5 @@
 import { ascending, descending, type RowQuery, roots } from "@estoc/query";
-import { noteSchema, noteVersionSchema } from "./schema.ts";
-
-export const notes = roots.rowsOf(noteSchema);
+import { noteVersionSchema } from "./schema.ts";
 
 export const noteVersions = roots.rowsOf(noteVersionSchema);
 

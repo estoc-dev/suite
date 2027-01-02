@@ -1,16 +1,7 @@
-import {
-  type App,
-  type Client,
-  listedAction,
-  listOf,
-  receiveBundleFile,
-  writeCollection,
-  writeObjectBatch,
-  writeReceipt,
-} from "@estoc/app";
-import { type CollectionObject, collectionSchema } from "@estoc/collection";
+import { type App, type Client, listedAction, listOf, receiveBundleFile } from "@estoc/app";
+import { Collection, type CollectionObject, encodeCollection } from "@estoc/collection";
 import { identitySchema } from "@estoc/identity";
-import { type Blob, DataObject, decodeBlob, encodeObject, setOf } from "@estoc/object";
+import { type Blob, decodeBlob, encodeObject } from "@estoc/object";
 import type { Query, Queryable } from "@estoc/query";
 import {
   type ObjectBatchObject,
@@ -21,13 +12,14 @@ import {
   receiptsReceivedFrom,
   recordedWrittenObjects,
   rootsReceivedFrom,
+  writtenObjectSchema,
 } from "@estoc/task";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { clientOf, emptyQueryable } from "../../app/test/fixtures.ts";
 import { readLinks } from "../../query/test/links-read.ts";
 import { readRows } from "../../query/test/read-rows.ts";
 import { notesApp, notesList } from "../src/app.ts";
-import { currentNoteVersions, reviseNote, writeNote } from "../src/index.ts";
+import { composeNote, currentNoteVersions, noteVersionSchema } from "../src/index.ts";
 
 const encodeIdentity = (key: string) =>
   encodeObject(identitySchema, { key: decodeBlob(new TextEncoder().encode(key)) });
@@ -38,13 +30,8 @@ const objectBatchesFromAliceList = listOf(objectBatchesReceivedFrom(alice.link),
 const handoffApp: App = {
   ...notesApp,
   lists: [...notesApp.lists, objectBatchesFromAliceList],
-  actions: [
-    ...notesApp.actions,
-    listedAction(writeCollection),
-    listedAction(writeObjectBatch),
-    listedAction(receiveBundleFile),
-    listedAction(writeReceipt),
-  ],
+  actions: [...notesApp.actions, listedAction(receiveBundleFile)],
+  pageRootSchemas: [...notesApp.pageRootSchemas, writtenObjectSchema],
 };
 
 function storeWithPage() {
@@ -54,15 +41,16 @@ function storeWithPage() {
 
 const readCurrentNoteVersions = async (page: Client) => (await (await page.snapshot()).pageOf(notesList, 0)).rows;
 
-async function writeCollectionOf(roots: Iterable<Blob>, page: Client): Promise<CollectionObject> {
-  const { result } = await page.perform(writeCollection, { roots: setOf(roots) });
-  return new DataObject(await result.readLinkedObject(result.data.collection.link), collectionSchema);
+async function writeObject<T extends Blob>(object: T, page: Client): Promise<T> {
+  await page.writeRoot(encodeObject(writtenObjectSchema, { object, at: Date.now() }));
+  return object;
 }
 
-async function writeObjectBatchOf(collection: CollectionObject, page: Client): Promise<ObjectBatchObject> {
-  const { result } = await page.perform(writeObjectBatch, { collection });
-  return new DataObject(await result.readLinkedObject(result.data.objectBatch.link), objectBatchSchema);
-}
+const writeCollectionOf = async (roots: Iterable<Blob>, page: Client): Promise<CollectionObject> =>
+  writeObject(encodeCollection(new Collection(roots)), page);
+
+const writeObjectBatchOf = async (collection: CollectionObject, page: Client): Promise<ObjectBatchObject> =>
+  writeObject(encodeObject(objectBatchSchema, { collection }), page);
 
 async function readTextsOver(queryable: Queryable, roots: Query): Promise<string[]> {
   const readsOfHead = queryable.readsOf(await queryable.store.readHead());
@@ -77,8 +65,7 @@ async function writeReceiptOfCollectionFromAlice(page: Client): Promise<ReceiptO
   const [objectBatch] = rows;
   if (objectBatch === undefined || rows.length > 1) throw new Error("Alice handed over no one Object Batch");
   const collection = await objectBatch.readLinkedBlob(objectBatch.data.collection.link);
-  const { result } = await page.perform(writeReceipt, { collection });
-  return new DataObject(await result.readLinkedObject(result.data.receipt.link), receiptSchema);
+  return writeObject(encodeObject(receiptSchema, { collection }), page);
 }
 
 const readCollectionsWithReceiptFromBob = (queryable: Queryable) =>
@@ -89,22 +76,20 @@ async function handNotesOfAliceToBob() {
   onTestFinished(() => void vi.useRealTimers());
   const [aliceStore, bobStore] = [storeWithPage(), storeWithPage()];
 
-  await aliceStore.page.perform(writeNote, { text: "milk" });
+  await aliceStore.page.writeRoot(composeNote("milk", Date.now()));
   vi.setSystemTime(2_000);
-  await aliceStore.page.perform(writeNote, { text: "eggs" });
+  await aliceStore.page.writeRoot(composeNote("eggs", Date.now()));
   const chosenVersions = await readCurrentNoteVersions(aliceStore.page);
   vi.setSystemTime(3_000);
   const collection = await writeCollectionOf(chosenVersions, aliceStore.page);
   const objectBatch = await writeObjectBatchOf(collection, aliceStore.page);
 
   vi.setSystemTime(4_000);
-  await aliceStore.page.perform(writeNote, { text: "bread" });
+  await aliceStore.page.writeRoot(composeNote("bread", Date.now()));
   const [milk] = chosenVersions.filter(({ data }) => data.text === "milk");
   if (milk === undefined) throw new Error("Alice chose no note of milk");
-  await aliceStore.page.perform(reviseNote, {
-    note: await milk.readLinkedBlob(milk.data.note.link),
-    text: "milk, oats",
-  });
+  const note = await milk.readLinkedBlob(milk.data.note.link);
+  await aliceStore.page.writeRoot(encodeObject(noteVersionSchema, { note, text: "milk, oats", at: Date.now() }));
 
   vi.setSystemTime(5_000);
   await bobStore.page.perform(receiveBundleFile, {

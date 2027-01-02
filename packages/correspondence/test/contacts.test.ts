@@ -5,7 +5,7 @@ import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
 import { signAt } from "../../keyring/test/signing.ts";
 import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-anywhere.ts";
-import { cardSchema, contacts, recordCard } from "../src/index.ts";
+import { cardSchema, contactSchema, contacts } from "../src/index.ts";
 import {
   cardOf,
   contactsIn,
@@ -29,8 +29,8 @@ const [homeCard, workCard, carolCard] = [
 
 const signedBy = (object: TaggedObject, author = alice) => signatures.sign(object, author.secretKey.signer);
 
-const record = (card: DataObject<typeof signatureSchema>, queryable: Queryable, at?: number) =>
-  hostOver(queryable, at).perform(recordCard, encodeObject(recordCard.requestSchema, { card }));
+const record = (card: DataObject<typeof signatureSchema>, queryable: Queryable) =>
+  hostOver(queryable).write(encodeObject(contactSchema, { card }));
 
 describe("the contacts of a store", () => {
   const identity = alice.identity.link;

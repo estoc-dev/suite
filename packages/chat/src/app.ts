@@ -1,6 +1,6 @@
 import { type App, listedAction, listOf, receiveBundleFile } from "@estoc/app";
 import { fetchMailboxOffer, openInbox, receiveArrivals } from "@estoc/carrier";
-import { contacts, givenCards, messageDeliveries, recordCard, writtenCards } from "@estoc/correspondence";
+import { contactSchema, contacts, givenCards, messageDeliveries, writtenCards } from "@estoc/correspondence";
 import { createIdentity, keyringServices, recordedSignedObjects, signObjectSchema } from "@estoc/keyring";
 import { deliverBundleSchema, deliveryService } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
@@ -36,9 +36,8 @@ export const chatApp: App = {
     listedAction(fetchMailboxOffer),
     listedAction(openInbox),
     listedAction(receiveBundleFile),
-    listedAction(recordCard),
   ],
   triggers: [receiveArrivals],
   services: [...peopleServices, ...keyringServices, deliveryService({ transports: [httpTransport] })],
-  pageRootSchemas: [signObjectSchema, deliverBundleSchema],
+  pageRootSchemas: [signObjectSchema, deliverBundleSchema, contactSchema],
 };

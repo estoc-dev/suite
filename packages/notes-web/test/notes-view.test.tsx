@@ -1,6 +1,6 @@
 import { Client, Runtime } from "@estoc/app";
 import { portChannel } from "@estoc/channel";
-import { writeNote } from "@estoc/notes";
+import { composeNote } from "@estoc/notes";
 import { notesApp } from "@estoc/notes/app";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
@@ -29,7 +29,7 @@ function sourceOf(client: Client, reading: { isFailing: boolean }): NotesSource 
       return client.snapshot();
     },
     readHeadOtherThan: (name) => client.readHeadOtherThan(name),
-    perform: (action, request) => client.perform(action, request),
+    writeRoot: (root) => client.writeRoot(root),
   };
 }
 
@@ -129,7 +129,7 @@ describe("the page of notes", () => {
     const texts = Array.from({ length: 20 }, (_, index) => `note ${index}`);
     for (const [index, text] of texts.entries()) {
       vi.setSystemTime(1_000 + index);
-      await source.perform(writeNote, { text });
+      await source.writeRoot(composeNote(text, Date.now()));
     }
     const root = show(source);
     await expect.poll(() => textsOf(root)).toEqual([...texts].reverse());
@@ -149,7 +149,7 @@ describe("the page of notes", () => {
     const root = show({
       snapshot: () => client.snapshot(),
       readHeadOtherThan: (name) => client.readHeadOtherThan(name),
-      perform: async () => {
+      writeRoot: async () => {
         throw new Error("the store is full");
       },
     });
@@ -158,6 +158,34 @@ describe("the page of notes", () => {
     buttonNamed(root, "Write")?.click();
     await expect.poll(() => alertsOf(root)).toEqual(["the store is full"]);
     expect(newTextOf(root).value).toBe("milk");
+  });
+
+  it("shows a note that the store recorded as written where the write fails all the same, and writes no other of its text", async () => {
+    const client = clientOfNotes();
+    const root = show({
+      snapshot: () => client.snapshot(),
+      readHeadOtherThan: (name) => client.readHeadOtherThan(name),
+      writeRoot: async (root) => {
+        await client.writeRoot(root);
+        throw new Error("the answer was lost");
+      },
+    });
+    await write(root, "milk");
+    expect(textsOf(root)).toEqual(["milk"]);
+    expect(alertsOf(root)).toEqual([]);
+  });
+
+  it("says that a text is not the latest of its note where the note has one of a later time, and keeps the text", async () => {
+    const root = show(clientOfNotes());
+    vi.setSystemTime(2_000);
+    await write(root, "milk");
+    await revise(root, "milk, bread");
+    vi.setSystemTime(1_000);
+    buttonNamed(root, "Save")?.click();
+    await expect
+      .poll(() => alertsOf(root))
+      .toEqual(["This store was asked to record what you wrote, and does not list it as the latest text of its note."]);
+    expect(revisedTextsOf(root).map(({ value }) => value)).toEqual(["milk, bread"]);
   });
 
   it("takes no other text of a note while it writes the note", async () => {
@@ -169,9 +197,9 @@ describe("the page of notes", () => {
     const root = show({
       snapshot: () => client.snapshot(),
       readHeadOtherThan: (name) => client.readHeadOtherThan(name),
-      perform: async (action, request) => {
+      writeRoot: async (root) => {
         await completion;
-        return client.perform(action, request);
+        await client.writeRoot(root);
       },
     });
     newTextOf(root).value = "milk";
@@ -187,17 +215,16 @@ describe("the page of notes", () => {
   it("empties the text a note was written from only once it shows the note, when the note is written before the notes are read the first time", async () => {
     const client = clientOfNotes();
     const releases: (() => void)[] = [];
-    let performance: Promise<unknown> | undefined;
+    const writeEnd = Promise.withResolvers<void>();
     const root = show({
       snapshot: async () => {
         await new Promise<void>((release) => releases.push(release));
         return client.snapshot();
       },
       readHeadOtherThan: (name) => client.readHeadOtherThan(name),
-      perform: (action, request) => {
-        const performed = client.perform(action, request);
-        performance = performed;
-        return performed;
+      writeRoot: async (root) => {
+        await client.writeRoot(root);
+        writeEnd.resolve();
       },
     });
     let textsAtReset: (string | null)[] | undefined;
@@ -210,8 +237,7 @@ describe("the page of notes", () => {
 
     newTextOf(root).value = "milk";
     buttonNamed(root, "Write")?.click();
-    await expect.poll(() => performance).toBeDefined();
-    await performance;
+    await writeEnd.promise;
     for (const release of releases.splice(0)) release();
     await expect.poll(() => releases).toHaveLength(1);
     expect(newNoteFormOf(root)).toEqual({ text: "milk", isDisabled: true });
@@ -223,11 +249,11 @@ describe("the page of notes", () => {
 
   it("says why a note was not revised, and keeps the text it was to be revised to", async () => {
     const client = clientOfNotes();
-    await client.perform(writeNote, { text: "milk" });
+    await client.writeRoot(composeNote("milk", Date.now()));
     const root = show({
       snapshot: () => client.snapshot(),
       readHeadOtherThan: (name) => client.readHeadOtherThan(name),
-      perform: async () => {
+      writeRoot: async () => {
         throw new Error("the store is full");
       },
     });
@@ -279,7 +305,7 @@ describe("the page of notes", () => {
     const client = clientOfNotes();
     const root = show(client);
     await expect.poll(() => root.textContent).toContain("The store has no notes.");
-    await client.perform(writeNote, { text: "milk" });
+    await client.writeRoot(composeNote("milk", Date.now()));
     await expect.poll(() => textsOf(root)).toEqual(["milk"]);
   });
 
@@ -318,7 +344,7 @@ describe("the page of notes", () => {
         throw new Error("the channel is closed");
       },
       readHeadOtherThan: (name) => client.readHeadOtherThan(name),
-      perform: (action, request) => client.perform(action, request),
+      writeRoot: (root) => client.writeRoot(root),
     });
     await expect.poll(() => alertsOf(root)).toEqual(["the channel is closed"]);
   });

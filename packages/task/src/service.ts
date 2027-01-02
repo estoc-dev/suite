@@ -54,9 +54,9 @@ export const serviceOver = <Q extends SchemaObject>(
 
 /**
  * - must: give for `unansweredRequests` and `answer` what `serviceOver` takes, and an `answer` that gives the same
- *   object whichever row of `heldRowsFor` the request it is given.
- * - must: take a request that no row is held for before the commit that it comes with as one that is answered when the
- *   store is next opened, and not once such a row is committed.
+ *   object for a request whichever of the rows that `heldRowsFor` reads for it is given.
+ * - must: allow for a request that has no answer, as one has none when the store holds no row for it before the commit
+ *   that it comes with. It is asked again when the store is next opened, and not once such a row is committed.
  */
 export const serviceWithHeldRow = <Q extends SchemaObject, H extends SchemaObject>(
   unansweredRequests: RowQuery<Q>,

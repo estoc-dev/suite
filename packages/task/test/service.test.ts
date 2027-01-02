@@ -49,11 +49,11 @@ const parityService = serviceOver(lengthsWithoutParity, async (length) =>
 
 const translationSchema = schema("Translation", {
   word: link<DataObject<typeof wordSchema>>(),
-  translated: link<DataObject<typeof wordSchema>>(),
+  translatedWord: link<DataObject<typeof wordSchema>>(),
 });
 const dictionaryEntrySchema = schema("Dictionary Entry", {
   text: string(),
-  translated: link<DataObject<typeof wordSchema>>(),
+  translatedWord: link<DataObject<typeof wordSchema>>(),
 });
 
 const recordedTranslations = roots.rowsOf(translationSchema);
@@ -68,7 +68,10 @@ const translatingService = serviceWithHeldRow(
   untranslatedWords,
   (word) => roots.rowsOf(dictionaryEntrySchema).rowsWhere("text", word.data.text),
   async (word, entry) =>
-    encodeObject(translationSchema, { word, translated: await entry.readLinkedBlob(entry.data.translated.link) }),
+    encodeObject(translationSchema, {
+      word,
+      translatedWord: await entry.readLinkedBlob(entry.data.translatedWord.link),
+    }),
 );
 
 const newQueryable = (store = new Store(new BlobsBackend(memoryDatabase()))): Queryable =>
@@ -190,12 +193,12 @@ describe("a host of two services, one of which answers the answers of the other"
 });
 
 describe("a host of a service that is given a row that the store holds", () => {
-  const entry = encodeObject(dictionaryEntrySchema, { text: "king", translated: word("roi") });
+  const entry = encodeObject(dictionaryEntrySchema, { text: "king", translatedWord: word("roi") });
   const hostOver = (queryable: Queryable) => new ActionHost(queryable, () => 0, [translatingService]);
   const readTranslations = async (queryable: Queryable) =>
     (await readRows(await hostOver(queryable).reading(), recordedTranslations)).map(({ data }) => [
       data.word.link,
-      data.translated.link,
+      data.translatedWord.link,
     ]);
 
   it("commits the answer along with the request that the row is for, and none to another request", async () => {

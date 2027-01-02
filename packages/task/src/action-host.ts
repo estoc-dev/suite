@@ -25,7 +25,7 @@ export class ActionHost {
    * from this host, that came no later than what they need or that an earlier program did not answer.
    */
   async answerHeldRequests(): Promise<void> {
-    await this.#commit(await this.#answersOver(await this.#queryable.store.readHead()));
+    await this.#commit(await this.#collectAnswers(await this.#queryable.store.readHead()));
   }
 
   /**
@@ -59,19 +59,19 @@ export class ActionHost {
    * that is answered later.
    */
   async #commit(roots: readonly TaggedObject[]): Promise<void> {
-    await this.#queryable.store.commit(await this.#rootsWithAnswers(new Collection(roots)));
+    await this.#queryable.store.commit(await this.#collectRootsWithAnswers(new Collection(roots)));
   }
 
   /** why: asked until nothing is added, as an answer may be a request to any of the services. */
-  async #rootsWithAnswers(roots: Collection<TaggedObject>): Promise<Collection<TaggedObject>> {
+  async #collectRootsWithAnswers(roots: Collection<TaggedObject>): Promise<Collection<TaggedObject>> {
     const rootsWithAnswers = new Collection([
       ...roots,
-      ...(await this.#answersOver(await readClosedCollection(roots))),
+      ...(await this.#collectAnswers(await readClosedCollection(roots))),
     ]);
-    return rootsWithAnswers.size === roots.size ? roots : this.#rootsWithAnswers(rootsWithAnswers);
+    return rootsWithAnswers.size === roots.size ? roots : this.#collectRootsWithAnswers(rootsWithAnswers);
   }
 
-  async #answersOver(input: Closed<Collection<Blob>>): Promise<TaggedObject[]> {
+  async #collectAnswers(input: Closed<Collection<Blob>>): Promise<TaggedObject[]> {
     const requests = this.#queryable.readsOf(input);
     const held = this.#queryable.readsOf(await this.#queryable.store.readHead());
     const answers: TaggedObject[] = [];

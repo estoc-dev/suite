@@ -9,8 +9,8 @@ export interface App {
   readonly actions: readonly ListedAction[];
   readonly triggers: readonly Trigger[];
   /**
-   * must: holds each service that is to answer in the stores that this app opens, and leaves out one whose recorded
-   * answers the app only lists, as what a store holds with no answer is answered when it is opened.
+   * must: holds each service that the app runs, on the requests that come with a commit and on those that a store holds
+   * with no answer when it is opened, and leaves out one whose recorded answers the app only lists.
    */
   readonly services: readonly Service[];
   /**

@@ -58,7 +58,7 @@ describe("the chat messages of a store", () => {
     const { alice, bob } = await aliceAndBob();
     const messageAt = (at: number) =>
       encodeObject(messageSchema, { to: bob.identity.object, body: encodeObject(textSchema, { text: "hi" }), at });
-    for (const at of [1, 2, 2]) await signAt(alice.host, alice.queryable, alice.identity, messageAt(at));
+    for (const at of [1, 2, 2]) await signAt(alice.host, alice.identity, messageAt(at));
     expect((await chatMessagesIn(alice)).map(([, , text]) => text)).toEqual(["hi", "hi"]);
   });
 

@@ -1,12 +1,12 @@
-import { DataObject, encodeObject, type TaggedObject } from "@estoc/object";
+import { DataObject, encodeObject, type Link, type TaggedObject } from "@estoc/object";
 import { heldBlobs, type Queryable, QueryableSnapshot, roots, rowType } from "@estoc/query";
 import { boolean, integer, link, schema, string } from "@estoc/schema";
 import { BlobsBackend, type Snapshot, Store } from "@estoc/store";
 import { TableQueryable } from "@estoc/table-queryable";
-import { assert, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { readRows } from "../../query/test/read-rows.ts";
 import { memoryDatabase } from "../../store/test/databases.ts";
-import { ActionHost, actionOver, commitServiceOver, headServiceOver, writtenObjectsOf } from "../src/index.ts";
+import { ActionHost, actionOver, serviceOver, serviceWithHeldRow, writtenObjectsOf } from "../src/index.ts";
 
 const wordSchema = schema("Word", { text: string() });
 const lengthSchema = schema("Length", { word: link<DataObject<typeof wordSchema>>(), length: integer() });
@@ -20,7 +20,7 @@ const unmeasuredWords = wordLinks
   .collectionLinkedAt("left", wordLinks.memberType)
   .collectionLinkedAt("link", rowType(wordSchema));
 
-function measuringService(serviceOver = commitServiceOver) {
+function measuringService() {
   const askedTexts: string[] = [];
   const service = serviceOver(unmeasuredWords, async (word) => {
     askedTexts.push(word.data.text);
@@ -43,8 +43,32 @@ const lengthsWithoutParity = lengthLinks
   .collectionLinkedAt("left", lengthLinks.memberType)
   .collectionLinkedAt("link", rowType(lengthSchema));
 
-const parityService = commitServiceOver(lengthsWithoutParity, async (length) =>
+const parityService = serviceOver(lengthsWithoutParity, async (length) =>
   encodeObject(parityOfLengthSchema, { length, isEven: length.data.length % 2 === 0 }),
+);
+
+const translationSchema = schema("Translation", {
+  word: link<DataObject<typeof wordSchema>>(),
+  translated: link<DataObject<typeof wordSchema>>(),
+});
+const dictionaryEntrySchema = schema("Dictionary Entry", {
+  text: string(),
+  translated: link<DataObject<typeof wordSchema>>(),
+});
+
+const recordedTranslations = roots.rowsOf(translationSchema);
+const rootWordLinks = roots.rowsOf(wordSchema).linkRows();
+const untranslatedWords = rootWordLinks
+  .rowsLeftJoinedWhere(recordedTranslations, (sides) => [sides.same("link", "word")])
+  .rowsLacking("right")
+  .collectionLinkedAt("left", rootWordLinks.memberType)
+  .collectionLinkedAt("link", rowType(wordSchema));
+
+const translatingService = serviceWithHeldRow(
+  untranslatedWords,
+  (word) => roots.rowsOf(dictionaryEntrySchema).rowsWhere("text", word.data.text),
+  async (word, entry) =>
+    encodeObject(translationSchema, { word, translated: await entry.readLinkedBlob(entry.data.translated.link) }),
 );
 
 const newQueryable = (store = new Store(new BlobsBackend(memoryDatabase()))): Queryable =>
@@ -80,7 +104,16 @@ async function readLengths(queryable: Queryable, head = queryable.store.readHead
   return lengths;
 }
 
-describe("a host of a service that answers in the commit", () => {
+class StoreKeepingHeads extends Store {
+  readonly heads: Snapshot[] = [];
+
+  override async commit(roots: Iterable<TaggedObject>) {
+    await super.commit(roots);
+    this.heads.push(await this.readHead());
+  }
+}
+
+describe("a host of a service", () => {
   it("commits the answers to the requests that the roots of an action lead to along with the roots", async () => {
     const queryable = newQueryable();
     const host = new ActionHost(queryable, () => 0, [measuringService().service]);
@@ -128,71 +161,81 @@ describe("a host of a service that answers in the commit", () => {
   });
 });
 
-function queryableKeepingHeads(): { queryable: Queryable; heads: Snapshot[] } {
-  const heads: Snapshot[] = [];
-  const store = new (class extends Store {
-    override async commit(roots: Iterable<TaggedObject>) {
-      await super.commit(roots);
-      heads.push(await this.readHead());
-    }
-  })(new BlobsBackend(memoryDatabase()));
-  return { queryable: newQueryable(store), heads };
-}
+describe("a host of two services, one of which answers the answers of the other", () => {
+  describe.each([
+    ["first", [measuringService().service, parityService]],
+    ["last", [parityService, measuringService().service]],
+  ])("with the one whose answers are answered listed %s", (_, services) => {
+    const hostOver = (queryable: Queryable) => new ActionHost(queryable, () => 0, services);
+    const readParities = async (queryable: Queryable) =>
+      (await readRows(await hostOver(queryable).reading(), recordedParities)).map(({ data }) => data.isEven);
 
-describe("a host of a service that answers over the head", () => {
-  const hostOver = (queryable: Queryable) =>
-    new ActionHost(queryable, () => 0, [measuringService(headServiceOver).service, parityService]);
+    it("commits the answers of both along with a root that is written", async () => {
+      const store = new StoreKeepingHeads(new BlobsBackend(memoryDatabase()));
+      const queryable = newQueryable(store);
+      await hostOver(queryable).write(word("king"));
+      expect(store.heads).toHaveLength(1);
+      expect(await readLengths(queryable)).toEqual(new Map([["king", 4]]));
+      expect(await readParities(queryable)).toEqual([true]);
+    });
 
-  const readParities = async (queryable: Queryable, head: Snapshot) =>
-    (await readRows(new QueryableSnapshot(queryable, head), recordedParities)).map(({ data }) => data.isEven);
+    it("answers what the store holds and has no answer to, and then what it answered", async () => {
+      const queryable = newQueryable();
+      await queryable.store.commit([word("king")]);
+      await hostOver(queryable).answerHeldRequests();
+      expect(await readLengths(queryable)).toEqual(new Map([["king", 4]]));
+      expect(await readParities(queryable)).toEqual([true]);
+    });
+  });
+});
 
-  it.each([
-    ["a root that is written", (host: ActionHost) => host.write(word("king"))],
-    [
-      "the roots of an action",
-      async (host: ActionHost) => void (await host.perform(write, requestToWrite("king", ""))),
-    ],
-  ])(
-    "commits %s and then the answer, and along with the answer what is answered to it in the commit",
-    async (_, commitAt) => {
-      const { queryable, heads } = queryableKeepingHeads();
-      await commitAt(hostOver(queryable));
-      const [firstHead, secondHead, ...others] = heads;
-      assert.exists(firstHead);
-      assert.exists(secondHead);
-      expect(others).toEqual([]);
-      expect(await firstHead.get(word("king").link)).toBeDefined();
-      expect(await readLengths(queryable, Promise.resolve(firstHead))).toEqual(new Map());
-      expect(await readLengths(queryable, Promise.resolve(secondHead))).toEqual(new Map([["king", 4]]));
-      expect(await readParities(queryable, secondHead)).toEqual([true]);
-    },
-  );
+describe("a host of a service that is given a row that the store holds", () => {
+  const entry = encodeObject(dictionaryEntrySchema, { text: "king", translated: word("roi") });
+  const hostOver = (queryable: Queryable) => new ActionHost(queryable, () => 0, [translatingService]);
+  const readTranslations = async (queryable: Queryable) =>
+    (await readRows(await hostOver(queryable).reading(), recordedTranslations)).map(({ data }) => [
+      data.word.link,
+      data.translated.link,
+    ]);
 
-  it("commits no more than the roots where there is nothing to answer", async () => {
-    const { queryable, heads } = queryableKeepingHeads();
-    const host = hostOver(queryable);
-    await host.write(word("king"));
-    heads.length = 0;
-    await host.write(word("king"));
-    expect(heads).toHaveLength(1);
+  it("commits the answer along with the request that the row is for, and none to another request", async () => {
+    const store = new StoreKeepingHeads(new BlobsBackend(memoryDatabase()));
+    const queryable = newQueryable(store);
+    await store.commit([entry]);
+    store.heads.length = 0;
+    await hostOver(queryable).write(word("king"));
+    await hostOver(queryable).write(word("queen"));
+    expect(store.heads).toHaveLength(2);
+    expect(await readTranslations(queryable)).toEqual([[word("king").link, word("roi").link]]);
   });
 
-  it("answers after a commit what the store held before it with no answer, and does not ask of the rest again", async () => {
+  it("commits a request that no row is held for, and answers it when asked for what is held once one is", async () => {
     const queryable = newQueryable();
-    await queryable.store.commit([word("ace")]);
-    const { service, askedTexts } = measuringService(headServiceOver);
-    const host = new ActionHost(queryable, () => 0, [service]);
-    await host.write(word("king"));
-    await host.write(word("queen"));
-    expect(askedTexts.slice(0, 2).sort()).toEqual(["ace", "king"]);
-    expect(askedTexts.slice(2)).toEqual(["queen"]);
-  });
-
-  it("answers what the store holds and has no answer to where the host is asked to", async () => {
-    const queryable = newQueryable();
-    await queryable.store.commit([word("king")]);
+    await hostOver(queryable).write(word("king"));
+    expect(await queryable.store.get(word("king").link)).toBeDefined();
+    await hostOver(queryable).write(entry);
+    expect(await readTranslations(queryable)).toEqual([]);
     await hostOver(queryable).answerHeldRequests();
-    expect(await readLengths(queryable)).toEqual(new Map([["king", 4]]));
-    expect(await readParities(queryable, await queryable.store.readHead())).toEqual([true]);
+    expect(await readTranslations(queryable)).toEqual([[word("king").link, word("roi").link]]);
+  });
+
+  it("fails and commits nothing where the store fails to read what the row leads to", async () => {
+    const readError = new Error("the disk is gone");
+    let isFailing = false;
+    const backend = new (class extends BlobsBackend {
+      override async get(link: Link<unknown>) {
+        if (isFailing && link === word("roi").link) throw readError;
+        return super.get(link);
+      }
+    })(memoryDatabase());
+    const queryable = newQueryable(new Store(backend));
+    await queryable.store.commit([entry]);
+    // why: a reading fills the tables from what the entry leads to, and it is the reading for the answer that is to fail.
+    await hostOver(queryable).write(word("queen"));
+    const headName = await (await queryable.store.readHead()).readName();
+
+    isFailing = true;
+    await expect(hostOver(queryable).write(word("king"))).rejects.toBe(readError);
+    expect(await (await queryable.store.readHead()).readName()).toBe(headName);
   });
 });

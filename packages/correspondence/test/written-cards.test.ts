@@ -25,7 +25,7 @@ async function aliceQueryable(): Promise<Queryable> {
 }
 
 const makeCardIn = async (queryable: Queryable, name: string, mailbox = home): Promise<Link<unknown>> =>
-  (await signAt(hostOver(queryable), queryable, alice.identity, cardOf(name, mailbox, 1_000))).link;
+  (await signAt(hostOver(queryable), alice.identity, cardOf(name, mailbox, 1_000))).link;
 
 describe("the written cards of a store", () => {
   const identity = alice.identity.link;

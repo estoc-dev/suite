@@ -38,7 +38,7 @@ describe("the contacts of a store", () => {
   it("list the signer, the name and the mailbox of a card that another store made and this one recorded", async () => {
     const [aliceQueryable, bobQueryable] = [await queryableHolding(home), newQueryable()];
     await recordSecretKey(aliceQueryable.store, alice);
-    const card = await signAt(hostOver(aliceQueryable), aliceQueryable, alice.identity, homeCard);
+    const card = await signAt(hostOver(aliceQueryable), alice.identity, homeCard);
     await receive(card, bobQueryable);
     await record(card, bobQueryable);
     expect(await contactsIn(bobQueryable)).toEqual([

@@ -58,7 +58,7 @@ export class Correspondents {
     const queue = this.network.queue();
     const post = new StoredPost(host, environment);
     const { mailbox } = await post.openInbox(await MailboxKey.generate(), queue.transport);
-    const card = await signAt(host, queryable, identity, encodeObject(cardSchema, { name, mailbox, at: clock() }));
+    const card = await signAt(host, identity, encodeObject(cardSchema, { name, mailbox, at: clock() }));
     return { queryable, host, clock, identity, queue, mailbox, card, environment };
   }
 }
@@ -75,12 +75,12 @@ export async function writeNote({ queryable }: Correspondent, text: string) {
 }
 
 export async function writeMessageFrom(
-  { host, queryable, identity, clock }: Correspondent,
+  { host, identity, clock }: Correspondent,
   to: Correspondent,
   body: TaggedObject,
 ) {
   const message = encodeObject(messageSchema, { to: to.identity.object, body, at: clock() });
-  return { message: await signAt(host, queryable, identity, message) };
+  return { message: await signAt(host, identity, message) };
 }
 
 export async function writeAndSend(from: Correspondent, to: Correspondent, body: TaggedObject) {

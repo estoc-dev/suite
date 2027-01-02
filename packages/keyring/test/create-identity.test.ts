@@ -26,7 +26,7 @@ describe("Create Identity", () => {
     const { result } = await hostOver(queryable).perform(createIdentity, requestOf(scheme.name));
     const identity = await identities.read(await result.readLinkedObject(result.data.identity.link));
     expect(identity.key.scheme).toBe(scheme);
-    const signature = await signatures.read(await signAt(hostOver(queryable), queryable, identity, note));
+    const signature = await signatures.read(await signAt(hostOver(queryable), identity, note));
     expect(signature.identity.link).toBe(identity.link);
   });
 

@@ -28,7 +28,7 @@ describe("Generate Key", () => {
     const key = await keys.read(await (await queryable.store.readHead()).readObject(result.data.key.link));
     expect(key.scheme).toBe(scheme);
     const identity = identities.encode(key);
-    const signature = await signatures.read(await signAt(hostOver(queryable), queryable, identity, note));
+    const signature = await signatures.read(await signAt(hostOver(queryable), identity, note));
     expect(signature.identity.key.link).toBe(key.link);
   });
 

@@ -23,7 +23,7 @@ export {
 export type { Clock, Reading } from "./reading.ts";
 export { type ReceiptObject, receiptSchema, receiptsReceivedFrom } from "./receipt.ts";
 export { sendableBlobs } from "./sendable-blobs.ts";
-export { commitServiceOver, headServiceOver, type Service } from "./service.ts";
+export { type Service, serviceOver, serviceWithHeldRow } from "./service.ts";
 export {
   recordedWrittenObjects,
   type WrittenObject,

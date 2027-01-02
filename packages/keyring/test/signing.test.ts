@@ -5,7 +5,7 @@ import { ed25519, eip191, identityKit, solanaOffchain } from "@estoc/identity";
 import { DataObject, encodeObject, type Link, readReachedBlobs, type TaggedObject } from "@estoc/object";
 import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
-import { BlobsBackend, type Snapshot, Store } from "@estoc/store";
+import { BlobsBackend, Store } from "@estoc/store";
 import { nodeDatabase, nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
 import { ActionHost } from "@estoc/task";
@@ -63,7 +63,7 @@ describe("a Sign Object written at a host of the services", () => {
     async (scheme) => {
       const { secretKey, identity } = ownKey(1, scheme);
       const queryable = await queryableHolding([secretKey.object]);
-      const signature = await signatures.read(await signAt(hostOver(queryable), queryable, identity, note));
+      const signature = await signatures.read(await signAt(hostOver(queryable), identity, note));
       expect([signature.identity.link, signature.signedObject]).toEqual([identity.link, note.link]);
     },
   );
@@ -78,24 +78,12 @@ describe("a Sign Object written at a host of the services", () => {
     );
   });
 
-  it("is held by the store before it is answered", async () => {
-    const heads: Snapshot[] = [];
-    const store = new (class extends Store {
-      override async commit(roots: Iterable<TaggedObject>) {
-        await super.commit(roots);
-        heads.push(await this.readHead());
-      }
-    })(new BlobsBackend(nodeMemoryDatabase()));
-    const queryable = await queryableHolding([alice.secretKey.object], store);
-    heads.length = 0;
+  it("is committed along with its answer", async () => {
+    const queryable = await queryableHolding([alice.secretKey.object]);
+    const nextHead = queryable.store.readHeadOtherThan(await readHeadName(queryable), new AbortController().signal);
     await hostOver(queryable).write(request);
-    const [firstHead, secondHead, ...others] = heads;
-    assert.exists(firstHead);
-    assert.exists(secondHead);
-    expect(others).toEqual([]);
-    expect(await firstHead.get(request.link)).toBeDefined();
-    expect(await signedIn(queryable, Promise.resolve(firstHead))).toEqual([]);
-    expect(await signedIn(queryable, Promise.resolve(secondHead))).toEqual(signedByAlice);
+    expect(await (await nextHead).get(request.link)).toBeDefined();
+    expect(await signedIn(queryable, nextHead)).toEqual(signedByAlice);
   });
 
   it("changes nothing when it is written again", async () => {
@@ -112,12 +100,13 @@ describe("a Sign Object written at a host of the services", () => {
     expect(await signedIn(queryable)).toEqual(signedByAlice);
   });
 
-  it("is recorded and has no answer where the store records no Secret Key of its identity, and has one once an action records that Secret Key", async () => {
+  it("is recorded and has no answer where the store records no Secret Key of its identity, and has one once it is asked for again after that Secret Key is recorded", async () => {
     const queryable = await queryableHolding([bob.secretKey.object]);
     await hostOver(queryable).write(request);
     expect(await readRootLinks(queryable)).toContain(request.link);
     expect(await signedIn(queryable)).toEqual([]);
     await recordAt(hostOver(queryable), async () => ({ output: undefined, roots: [alice.secretKey.object] }));
+    await hostOver(queryable).answerHeldRequests();
     expect(await signedIn(queryable)).toEqual(signedByAlice);
   });
 

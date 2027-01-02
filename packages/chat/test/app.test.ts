@@ -40,9 +40,9 @@ async function pageOfChat(): Promise<Client> {
 }
 
 type IdentityBlob = BlobAt<DataObject<typeof identitySchema>>;
-type Card = BlobAt<DataObject<typeof signatureSchema>>;
+type SignatureBlob = BlobAt<DataObject<typeof signatureSchema>>;
 
-async function sign(page: Client, identity: IdentityBlob, object: TaggedObject): Promise<Card> {
+async function sign(page: Client, identity: IdentityBlob, object: TaggedObject): Promise<SignatureBlob> {
   const request = encodeObject(signObjectSchema, { identity, object });
   await page.writeRoot(request);
   const { rows } = await (await page.snapshot()).pageOf(signedObjectsList, 0);
@@ -61,7 +61,7 @@ async function makeCardAt(origin: string, page: Client, name: string): Promise<v
   await sign(page, identity, encodeObject(cardSchema, { name, mailbox, at: Date.now() }));
 }
 
-async function writtenCardAt(page: Client): Promise<{ identity: IdentityBlob; card: Card }> {
+async function writtenCardAt(page: Client): Promise<{ identity: IdentityBlob; card: SignatureBlob }> {
   const { rows } = await (await page.snapshot()).pageOf(writtenCardsList, 0);
   const [writtenCard, ...others] = rows;
   assert.exists(writtenCard);

@@ -8,14 +8,12 @@ import type { Service } from "./service.ts";
 export class ActionHost {
   readonly #queryable: Queryable;
   readonly #clock: Clock;
-  readonly #commitServices: readonly Service[];
-  readonly #headServices: readonly Service[];
+  readonly #services: readonly Service[];
 
   constructor(queryable: Queryable, clock: Clock, services: readonly Service[] = []) {
     this.#queryable = queryable;
     this.#clock = clock;
-    this.#commitServices = services.filter(({ answersInCommit }) => answersInCommit);
-    this.#headServices = services.filter(({ answersInCommit }) => !answersInCommit);
+    this.#services = services;
   }
 
   async reading(): Promise<Reading> {
@@ -24,10 +22,10 @@ export class ActionHost {
 
   /**
    * must: call this when a store is opened and before it is read, as it may hold requests that were committed apart
-   * from this host, that were not answered before the store was closed or that an earlier program did not answer.
+   * from this host, that came no later than what they need or that an earlier program did not answer.
    */
   async answerHeldRequests(): Promise<void> {
-    await this.#commit(await this.#answersOfHead([...this.#commitServices, ...this.#headServices]));
+    await this.#commit(await this.#answersOver(await this.#queryable.store.readHead()));
   }
 
   /**
@@ -43,7 +41,7 @@ export class ActionHost {
     request: NoInfer<T>,
   ): Promise<ActionOutcome<R>> {
     const outcome = await action.perform(request, await this.reading(), this.#clock);
-    await this.#record(outcome.roots);
+    await this.#commit(outcome.roots);
     return outcome;
   }
 
@@ -52,39 +50,32 @@ export class ActionHost {
    * service answers is written all the same.
    */
   async write(root: TaggedObject): Promise<void> {
-    await this.#record([root]);
-  }
-
-  /**
-   * why: the roots are committed before the services are asked of the head, so a request among them is held and is
-   * answered when the store is next opened where the program ends before it is answered here.
-   */
-  async #record(roots: readonly TaggedObject[]): Promise<void> {
-    await this.#commit(roots);
-    const answers = await this.#answersOfHead(this.#headServices);
-    if (answers.length > 0) await this.#commit(answers);
+    await this.#commit([root]);
   }
 
   /**
    * why: the answers are committed with the roots, so whoever reads the roots that were committed here reads what the
-   * services answered to the requests that came with them as well.
+   * services answered to the requests that came with them as well, and a commit that fails leaves no request behind
+   * that is answered later.
    */
   async #commit(roots: readonly TaggedObject[]): Promise<void> {
-    const answers = await this.#answersOver(this.#commitServices, () => readClosedCollection(new Collection(roots)));
-    await this.#queryable.store.commit([...roots, ...answers]);
+    await this.#queryable.store.commit(await this.#rootsWithAnswers(new Collection(roots)));
   }
 
-  #answersOfHead(services: readonly Service[]): Promise<TaggedObject[]> {
-    return this.#answersOver(services, () => this.#queryable.store.readHead());
+  /** why: asked until nothing is added, as an answer may be a request to any of the services. */
+  async #rootsWithAnswers(roots: Collection<TaggedObject>): Promise<Collection<TaggedObject>> {
+    const rootsWithAnswers = new Collection([
+      ...roots,
+      ...(await this.#answersOver(await readClosedCollection(roots))),
+    ]);
+    return rootsWithAnswers.size === roots.size ? roots : this.#rootsWithAnswers(rootsWithAnswers);
   }
 
-  async #answersOver(
-    services: readonly Service[],
-    readInput: () => Promise<Closed<Collection<Blob>>>,
-  ): Promise<TaggedObject[]> {
+  async #answersOver(input: Closed<Collection<Blob>>): Promise<TaggedObject[]> {
+    const requests = this.#queryable.readsOf(input);
+    const held = this.#queryable.readsOf(await this.#queryable.store.readHead());
     const answers: TaggedObject[] = [];
-    for (const service of services)
-      answers.push(...(await service.answersOver(this.#queryable.readsOf(await readInput()))));
+    for (const service of this.#services) answers.push(...(await service.answersOver(requests, held)));
     return answers;
   }
 }

@@ -70,8 +70,8 @@ export class CurrentReading<V> implements PageState<ReadingState<V>> {
     problemOfAbsence: string,
   ): Promise<T> {
     const { value, writeFailure } = await this.#endAndRead(write);
-    const found = find(value);
-    if (found !== undefined) return found;
+    const match = find(value);
+    if (match !== undefined) return match;
     throw writeFailure === undefined ? new Error(problemOfAbsence) : writeFailure.error;
   }
 

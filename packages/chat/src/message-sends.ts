@@ -17,8 +17,8 @@ import { deliverBundleSchema } from "@estoc/mailbox";
 import { type BlobAt, type DataObject, encodeObject, type Link, type TaggedObject } from "@estoc/object";
 
 /**
- * - why: `awaited` is told apart from `sending`, as the store tells of a request with no outcome and not of whether
- *   another page is still sending it.
+ * - why: `awaited` is told apart from `sending`, as a request whose outcome failed to be written has none although
+ *   nothing sends it any more.
  * - why: `sendAgain` is left out while the store fails to be read, as it starts from what was read of the message: the
  *   mailbox it goes to next, and the outcome that the user asks again on seeing.
  */
@@ -78,8 +78,7 @@ export class MessageSends implements PageState<ReadonlyMap<Link<unknown>, Messag
     const message = encodeObject(messageSchema, { to: await this.#source.readBlob(to), body, at: Date.now() });
     const request = encodeObject(signObjectSchema, { identity: await this.#source.readBlob(from), object: message });
     const signing = this.#sign(request);
-    // why: no outcome is given even where one is listed by then, as only the user asks again on seeing one. What another
-    // page asked for first is then the same request, which the store takes once.
+    // why: no outcome is given even where the row that is read names one, as only the user asks again on seeing one.
     this.#ask(request.link, async () => this.#deliver(await signing, undefined));
     await signing;
   }
@@ -92,7 +91,12 @@ export class MessageSends implements PageState<ReadonlyMap<Link<unknown>, Messag
     return new Map(
       deliveries.map((delivery) => {
         const { message, signRequest, outcome } = delivery;
-        const sendAgain = () => this.#ask(signRequest.link, () => this.#deliver(delivery, outcome));
+        const sendAgain = () => {
+          const send = this.current.get(message.link);
+          if (send === undefined || !("sendAgain" in send) || send.sendAgain !== sendAgain)
+            throw new Error("a message is sent again only from what is told of it now");
+          this.#ask(signRequest.link, () => this.#deliver(delivery, outcome));
+        };
         return [
           message.link,
           describeSend(delivery, asks.get(signRequest.link), state.kind === "read" ? sendAgain : undefined),

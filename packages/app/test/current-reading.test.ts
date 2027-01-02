@@ -162,7 +162,7 @@ describe("what a write is to leave in the store", () => {
 
   it("is found where the write fails after it is committed", async () => {
     const client = clientOf(emptyQueryable(), app);
-    const found = rootCountReading(client).findAfter(
+    const result = rootCountReading(client).findAfter(
       async () => {
         await write(client, "one");
         throw new Error("the answer is lost");
@@ -170,7 +170,7 @@ describe("what a write is to leave in the store", () => {
       findFirst,
       "the store lists nothing",
     );
-    expect(await found).toBe("the first");
+    expect(await result).toBe("the first");
   });
 
   it("is told to be absent by the failure of the write, or as the page says it where the write succeeds", async () => {

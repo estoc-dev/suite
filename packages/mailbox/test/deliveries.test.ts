@@ -201,22 +201,21 @@ describe("the latest outcomes of bundles", () => {
     );
   });
 
-  it("hold one that was accepted, where two requests come after one outcome or after none", async () => {
-    const first = attemptOf(hello, undefined, undefined, 1);
-    const accepted = attemptOf(hello, first.outcome, true, 2);
-    const elsewhere = encodeObject(deliverBundleSchema, {
-      bundle: hello,
-      mailbox: new MemoryNetwork().queue().mailbox(bob.publicKey),
-      after: first.outcome,
-    });
-    const refused = encodeObject(deliveryOutcomeSchema, {
-      request: elsewhere,
-      isAccepted: false,
-      problem: "full",
-      at: 3,
-    });
-    expect(await latestAmong(first.outcome, accepted.outcome, refused)).toEqual([[hello.link, accepted.outcome.link]]);
-  });
+  it.each([
+    { other: "was refused", isAccepted: false },
+    { other: "is not known", isAccepted: undefined },
+  ])(
+    "hold one that was accepted before a later one that $other, where both come after one outcome",
+    async ({ isAccepted }) => {
+      const first = attemptOf(hello, undefined, undefined, 1);
+      const accepted = attemptOf(hello, first.outcome, true, 2);
+      const elsewhere = new MemoryNetwork().queue().mailbox(bob.publicKey);
+      const other = attemptOf(hello, first.outcome, isAccepted, 3, elsewhere);
+      expect(await latestAmong(first.outcome, accepted.outcome, other.outcome)).toEqual([
+        [hello.link, accepted.outcome.link],
+      ]);
+    },
+  );
 
   it.each([
     { refusedAt: 2, unknownAt: 3 },

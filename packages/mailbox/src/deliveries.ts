@@ -30,7 +30,6 @@ const outcomesOfBundles = recordedDeliveryOutcomes
     taking.fieldAt("at", "left", "at"),
   ]);
 
-/** why: told by the links and not by the time of each, as a clock may be set back. */
 const outcomesThatNoneComesAfter = outcomesOfBundles
   .rowsLeftJoinedWhere(recordedRequests, (sides) => [sides.same("outcome", "after")])
   .rowsLacking("right")
@@ -47,7 +46,7 @@ const refusalsOfBundlesOnlyRefused = refusals
 
 /**
  * why: two requests may come after one outcome, as where two pages ask again or two stores are merged, and neither is
- * the later. One that was accepted is given first, as the bundle was then delivered whatever came of the others, and
+ * the later. One that was accepted is given first, as a mailbox accepted the bundle whatever came of the others, and
  * one that is not known before one that was refused, as the bundle may then have been delivered.
  */
 export const latestOutcomesOfBundles: RowQuery<typeof outcomeOfBundleSchema> = outcomesNotRefused

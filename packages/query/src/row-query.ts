@@ -10,7 +10,7 @@ import {
   rowsLeftJoinedWhere,
 } from "./joins.ts";
 import { rowsAtMost, rowsLacking, rowsWhere, rowsWithin } from "./kept-rows.ts";
-import type { MemberType } from "./member-type.ts";
+import { type MemberType, rowType } from "./member-type.ts";
 import { ObjectQuery } from "./object-query.ts";
 import { type OrderedRowSchema, type OrderingField, rowsOrderedBy } from "./ordering.ts";
 import {
@@ -114,6 +114,20 @@ export class RowQuery<out S extends SchemaObject> extends ObjectQuery {
   ): RowQuery<LeftJoinedRowSchema<S, DataObject<T>>> {
     const same = sameFieldsOf(new JoinedSides()).map(({ sameFields }) => sameFields);
     return rowsLeftJoinedWhere(this, right, same);
+  }
+
+  /**
+   * why: joined to the rows again at the end and not read of their links, as tables hold the fields of rows one link
+   * away from others and not of those two links away.
+   */
+  subtracting(others: Query): RowQuery<S> {
+    const rowLinks = this.linkRows();
+    return rowLinks
+      .rowsLeftJoinedWhere(others.linkRows(), (sides) => [sides.same("link", "link")])
+      .rowsLacking("right")
+      .collectionLinkedAt("left", rowLinks.memberType)
+      .rowsJoinedAt("link", this)
+      .collectionLinkedAt("right", rowType(this.rowSchema));
   }
 
   /**

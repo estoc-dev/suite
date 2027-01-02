@@ -1,7 +1,7 @@
 import { type DataObject, encodeObject } from "@estoc/object";
-import { ascending, heldBlobs, roots, rowType } from "@estoc/query";
+import { ascending, heldBlobs, roots } from "@estoc/query";
 import { link, schema, string } from "@estoc/schema";
-import { serviceOver } from "@estoc/task";
+import { recomputableService } from "@estoc/task";
 import { describe, expect, it } from "vitest";
 import { type App, listedAction, listOf } from "../src/index.ts";
 import { appListing, clientOf, note, noteSchema, queryableOfNote, writeLateNote } from "./fixtures.ts";
@@ -9,12 +9,7 @@ import { appListing, clientOf, note, noteSchema, queryableOfNote, writeLateNote 
 const copiedTextSchema = schema("Copied Text", { note: link<DataObject<typeof noteSchema>>(), text: string() });
 
 const copiedTexts = roots.rowsOf(copiedTextSchema);
-const noteLinks = heldBlobs.rowsOf(noteSchema).linkRows();
-const uncopiedNotes = noteLinks
-  .rowsLeftJoinedWhere(copiedTexts, (sides) => [sides.same("link", "note")])
-  .rowsLacking("right")
-  .collectionLinkedAt("left", noteLinks.memberType)
-  .collectionLinkedAt("link", rowType(noteSchema));
+const uncopiedNotes = heldBlobs.rowsOf(noteSchema).subtracting(copiedTexts.blobsLinkedAt("note"));
 
 const copiedTextsList = listOf(copiedTexts, "Copied Texts", [ascending("text")]);
 
@@ -22,7 +17,7 @@ const app: App = appListing(
   [copiedTextsList],
   [listedAction(writeLateNote)],
   [],
-  [serviceOver(uncopiedNotes, async (note) => encodeObject(copiedTextSchema, { note, text: note.data.text }))],
+  [recomputableService(uncopiedNotes, async (note) => encodeObject(copiedTextSchema, { note, text: note.data.text }))],
 );
 
 describe("a page of a runtime whose app lists a service", () => {

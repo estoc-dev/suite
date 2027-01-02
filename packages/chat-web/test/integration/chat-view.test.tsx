@@ -4,10 +4,17 @@ import { Worker as Thread, MessageChannel as ThreadMessageChannel } from "node:w
 import { Client, receiveBundleFile } from "@estoc/app";
 import { portChannel } from "@estoc/channel";
 import { textSchema } from "@estoc/chat";
-import { chatMessagesList, givenCardsList, signedObjectsList, writtenCardsList } from "@estoc/chat/app";
-import { cardSchema, messageSchema, recordCard, sendMessage } from "@estoc/correspondence";
+import {
+  chatMessagesList,
+  givenCardsList,
+  messageDeliveriesList,
+  signedObjectsList,
+  writtenCardsList,
+} from "@estoc/chat/app";
+import { cardSchema, messageSchema, recordCard } from "@estoc/correspondence";
 import type { signatureSchema } from "@estoc/identity";
 import { signObjectSchema } from "@estoc/keyring";
+import { deliverBundleSchema } from "@estoc/mailbox";
 import { type BlobAt, type DataObject, encodeObject, type TaggedObject } from "@estoc/object";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -163,9 +170,22 @@ const writeOwnCard = async (page: Page, to: Page) => writeMessage(page, to, (awa
 
 const writeText = (page: Page, to: Page, text: string) => writeMessage(page, to, encodeObject(textSchema, { text }));
 
+const deliveriesAt = async ({ client }: Page) =>
+  (await (await client.snapshot()).pageOf(messageDeliveriesList, 0)).rows.map(({ data }) => data);
+
+async function send({ link }: BlobAt<DataObject<typeof signatureSchema>>, page: Page): Promise<void> {
+  const delivery = (await deliveriesAt(page)).find(({ message }) => message.link === link);
+  assert.exists(delivery);
+  const [bundle, mailbox] = [
+    await page.client.readBlob(delivery.message.link),
+    await page.client.readBlob(delivery.mailbox.link),
+  ];
+  await page.client.writeRoot(encodeObject(deliverBundleSchema, { bundle, mailbox }));
+}
+
 async function addContact(other: Page, page: Page): Promise<void> {
   await recordCardOf(other, page);
-  await page.client.perform(sendMessage, { message: await writeOwnCard(page, other) });
+  await send(await writeOwnCard(page, other), page);
 }
 
 async function giveLaterCard(page: Page, to: Page, name: string): Promise<void> {
@@ -178,7 +198,7 @@ async function giveLaterCard(page: Page, to: Page, name: string): Promise<void> 
     )
     .toBe(true);
   const card = await sign(page, encodeObject(cardSchema, { name, mailbox, at: Date.now() }));
-  await page.client.perform(sendMessage, { message: await writeMessage(page, to, card) });
+  await send(await writeMessage(page, to, card), page);
 }
 
 const givenCardNamesIn = async ({ client }: Page) =>
@@ -186,7 +206,7 @@ const givenCardNamesIn = async ({ client }: Page) =>
 
 async function sayText(page: Page, to: Page, text: string): Promise<void> {
   await recordCardOf(to, page);
-  await page.client.perform(sendMessage, { message: await writeText(page, to, text) });
+  await send(await writeText(page, to, text), page);
 }
 
 const textsAt = async ({ client }: Page) =>
@@ -560,46 +580,79 @@ describe("the page of a chat with a contact", () => {
     await expect.poll(() => [sendNotesIn(root), sendsOfferedIn(root)]).toEqual([[], []]);
   });
 
-  it("says nothing more of a text once it is sent on request, though the lists are not read after it", async () => {
+  it("says of a text that it is being sent from when the page asks for that until the lists show what came of it", async () => {
     const { origin } = await startTestCarrier();
     const [alice, bob] = [startChatPage(), startChatPage()];
     await makeCardAtCarrier(bob.client, origin, "Bob");
     await makeCardAtCarrier(alice.client, origin, "Alice");
     await addContact(bob, alice);
-    await writeText(alice, bob, "hi Bob");
-    let areListsRead = true;
+    const release = Promise.withResolvers<void>();
     const root = show(alice, origin, {
-      snapshot: () => (areListsRead ? alice.client.snapshot() : Promise.reject(new Error("the list is not read"))),
+      snapshot: () => alice.client.snapshot(),
       readHeadOtherThan: (name) => alice.client.readHeadOtherThan(name),
       perform: (action, request) => alice.client.perform(action, request),
-      writeRoot: (root) => alice.client.writeRoot(root),
+      writeRoot: async (root) => {
+        if (root.type === deliverBundleSchema.link) await release.promise;
+        return alice.client.writeRoot(root);
+      },
       bundleFileOf: (card) => alice.client.bundleFileOf(card),
       readBlob: (link) => alice.client.readBlob(link),
     });
     await pickContact(root, "Bob");
-    await expect.poll(() => sendsOfferedIn(root)).toEqual(["Send it"]);
-    areListsRead = false;
+    const shownOfSends: string[] = [];
+    const observer = new MutationObserver(() => shownOfSends.push(...sendNotesIn(root), ...sendsOfferedIn(root)));
+    observer.observe(root, { childList: true, subtree: true });
+    onTestFinished(() => observer.disconnect());
 
-    buttonNamed(root, "Send it")?.click();
+    await say(root, "hi Bob");
+    await expect.poll(() => [messageFieldOf(root)?.value, sendNotesIn(root)]).toEqual(["", ["Sending."]]);
+    expect(await textsAt(bob)).toEqual([]);
+    release.resolve();
+    await expect.poll(() => sendNotesIn(root)).toEqual([]);
+    expect(await deliveriesAt(alice)).toContainEqual(expect.objectContaining({ isAccepted: true }));
+    expect(new Set(shownOfSends)).toEqual(new Set(["Sending."]));
     await expect.poll(() => textsAt(bob)).toEqual(["hi Bob"]);
-    await expect.poll(() => alertsOf(root)).toEqual(["the list is not read"]);
-    expect(messagesOf(root)).toEqual([["mine", "hi Bob"]]);
-    await expect.poll(() => [sendNotesIn(root), sendsOfferedIn(root)]).toEqual([[], []]);
   });
 
-  it("shows a text that is written and says that the mailbox of the contact is not known to have taken it when that mailbox is not reached", async () => {
-    const { origin, stop } = await startTestCarrier();
+  it("says of a text whose mailbox is not reached that the mailbox is not known to have taken it, and sends it once asked to after the mailbox is reached again, and not before", async () => {
+    const { origin, pause, resume } = await startTestCarrier();
     const [alice, bob] = [startChatPage(), startChatPage()];
     await makeCardAtCarrier(bob.client, origin, "Bob");
     await makeCardAtCarrier(alice.client, origin, "Alice");
     await addContact(bob, alice);
     const root = show(alice, origin);
     await pickContact(root, "Bob");
-    await stop();
+    await pause();
 
     await say(root, "hi Bob");
     await expect.poll(() => alertsOf(root)).toEqual([expect.stringContaining("is not known")]);
     expect(messagesOf(root)).toEqual([["mine", "hi Bob"]]);
+    expect(sendsOfferedIn(root)).toEqual(["Send it"]);
+
+    await resume();
+    await say(root, "lunch at noon?");
+    await expect.poll(() => textsAt(bob)).toEqual(["lunch at noon?"]);
+    await expect.poll(() => sendsOfferedIn(root)).toEqual(["Send it"]);
+    expect(alertsOf(root)).toEqual([expect.stringContaining("is not known")]);
+
+    buttonNamed(root, "Send it")?.click();
+    await expect.poll(() => textsAt(bob)).toEqual(["hi Bob", "lunch at noon?"]);
+    await expect.poll(() => [alertsOf(root), sendNotesIn(root), sendsOfferedIn(root)]).toEqual([[], [], []]);
+  });
+
+  it("says of a text that is longer than the mailbox of the contact takes that the mailbox did not take it, and why", async () => {
+    const { origin } = await startTestCarrier();
+    const [alice, bob] = [startChatPage(), startChatPage()];
+    await makeCardAtCarrier(bob.client, origin, "Bob");
+    await makeCardAtCarrier(alice.client, origin, "Alice");
+    await addContact(bob, alice);
+    const root = show(alice, origin);
+    await pickContact(root, "Bob");
+
+    await say(root, "a".repeat(1 << 20));
+    await expect
+      .poll(() => alertsOf(root))
+      .toEqual(["Its mailbox did not take a send of this message: the mailbox's server answered 413"]);
     expect(sendsOfferedIn(root)).toEqual(["Send it"]);
   });
 
@@ -766,51 +819,23 @@ describe("the page of a chat with two contacts", () => {
     await expect.poll(() => [messageFieldOf(root)?.value, alertsOf(root)]).toEqual(["", []]);
   });
 
-  it("says what came of a send that fails while the other contact is shown once the first is picked again, and sends the text once asked to", async () => {
-    const { origin } = await startTestCarrier();
-    const heldSend = Promise.withResolvers<never>();
-    const sendRequest = Promise.withResolvers<void>();
-    let isSendHeld = true;
-    const {
-      root,
-      first: bob,
-      second: carol,
-    } = await showWithContacts(origin, ["Bob", "Carol"], (client) => ({
-      snapshot: () => client.snapshot(),
-      readHeadOtherThan: (name) => client.readHeadOtherThan(name),
-      perform: (action, request) => {
-        if (!isSameAction(action, sendMessage) || !isSendHeld) return client.perform(action, request);
-        sendRequest.resolve();
-        return heldSend.promise;
-      },
-      writeRoot: (root) => client.writeRoot(root),
-      bundleFileOf: (card) => client.bundleFileOf(card),
-      readBlob: (link) => client.readBlob(link),
-    }));
+  it("says what came of a send that ends while the other contact is shown once the first is picked again", async () => {
+    const { origin, pause } = await startTestCarrier();
+    const { root } = await showWithContacts(origin, ["Bob", "Carol"]);
     contactNamed(root, "Bob")?.click();
     await expect.poll(() => conversationHeadOf(root)[0]).toBe("Bob");
+    await pause();
     await say(root, "hi Bob");
-    await expect.poll(() => sendNotesIn(root)).toEqual(["Sending."]);
+    await expect.poll(() => messageFieldOf(root)?.value).toBe("");
     expect(messageFieldOf(root)?.closest("fieldset")?.disabled).toBe(false);
-    // why: the page reads what a request links to before it asks for the action, which is held from then on.
-    await sendRequest.promise;
 
     contactNamed(root, "Carol")?.click();
     await expect.poll(() => conversationHeadOf(root)[0]).toBe("Carol");
-    isSendHeld = false;
-    heldSend.reject(new Error("the mailbox is not reached"));
-    await say(root, "hi Carol");
-    await expect.poll(() => textsAt(carol)).toEqual(["hi Carol"]);
-    expect(alertsOf(root)).toEqual([]);
+    expect([messagesOf(root), alertsOf(root)]).toEqual([[], []]);
 
     contactNamed(root, "Bob")?.click();
-    await expect.poll(() => alertsOf(root)).toEqual([expect.stringContaining("the mailbox is not reached")]);
+    await expect.poll(() => alertsOf(root)).toEqual([expect.stringContaining("is not known")]);
     expect(messagesOf(root)).toEqual([["mine", "hi Bob"]]);
-    expect(await textsAt(bob)).toEqual([]);
-
-    buttonNamed(root, "Send it")?.click();
-    await expect.poll(() => textsAt(bob)).toEqual(["hi Bob"]);
-    await expect.poll(() => [alertsOf(root), sendNotesIn(root), sendsOfferedIn(root)]).toEqual([[], [], []]);
   });
 
   it("shows the identity of each of two that have one name, beside the name and over the conversation", async () => {

@@ -9,8 +9,9 @@ import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
 import { ActionHost, type Service } from "@estoc/task";
+import { readRows } from "../../query/test/read-rows.ts";
 import { receiveObject } from "../../task/test/hosts.ts";
-import { cardSchema, contacts, givenCards, messages, writtenCards } from "../src/index.ts";
+import { cardSchema, contacts, givenCards, messageDeliveries, messages, writtenCards } from "../src/index.ts";
 
 export const { signatures } = identityKit;
 
@@ -122,15 +123,23 @@ export async function messagesIn(queryable: Queryable, rows: typeof messages = m
   return listedMessages;
 }
 
-export async function messagesWithOutboundIn(
-  queryable: Queryable,
-): Promise<[message: Link<unknown>, outboundBundle: Link<unknown> | undefined][]> {
-  const listedMessages: [message: Link<unknown>, outboundBundle: Link<unknown> | undefined][] = [];
-  for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
-    messages.orderedBy(ascending("at"), ascending("message")),
-  ))
-    listedMessages.push([data.message.link, data.outboundBundle?.link]);
-  return listedMessages;
+export interface ListedDelivery {
+  readonly message: Link<unknown>;
+  readonly mailbox: Link<unknown>;
+  readonly isAwaited: boolean;
+  readonly isAccepted: boolean | undefined;
+  readonly problem: string | undefined;
+}
+
+export async function deliveriesIn(queryable: Queryable): Promise<ListedDelivery[]> {
+  const rows = await readRows(new QueryableSnapshot(queryable, await queryable.store.readHead()), messageDeliveries);
+  return rows.map(({ data }) => ({
+    message: data.message.link,
+    mailbox: data.mailbox.link,
+    isAwaited: data.awaitedBundle !== undefined,
+    isAccepted: data.isAccepted,
+    problem: data.problem,
+  }));
 }
 
 export interface ListedGivenCard {
@@ -141,7 +150,6 @@ export interface ListedGivenCard {
   readonly name: string;
   readonly mailbox: Link<unknown>;
   readonly at: number;
-  readonly outboundBundle: Link<unknown> | undefined;
 }
 
 export async function givenCardsIn(
@@ -160,7 +168,6 @@ export async function givenCardsIn(
       name: data.name,
       mailbox: data.mailbox.link,
       at: data.at,
-      outboundBundle: data.outboundBundle?.link,
     });
   return listedCards;
 }

@@ -244,6 +244,7 @@ describe("the page of a chat that added two cards of one identity, each of a mai
 
     await alice.reload();
     await alice.getByRole("navigation", { name: "Contacts" }).getByText("Bob at work").click();
+    await expect.poll(sendOfTextAt).toEqual({ postCount: 4, ...turnedBack });
     await sendOfText.click();
     await expect.poll(sendOfTextAt).toEqual({ postCount: 5, alertCount: 0, noteCount: 0, sendsOffered: [] });
     expect(posts.slice(2)).toEqual([work.mailboxAddress, work.mailboxAddress, work.mailboxAddress]);

@@ -96,10 +96,10 @@ describe("an HTTP mailbox", () => {
   it.each<[number, UndeliveredMessage["kind"]]>([
     [404, "gone"],
     [410, "gone"],
-    [408, "later"],
-    [429, "later"],
-    [500, "later"],
-    [503, "later"],
+    [408, "refused"],
+    [429, "refused"],
+    [500, "unknown"],
+    [503, "unknown"],
     [400, "refused"],
     [413, "refused"],
   ])("rejects a send that the server answers %i as undelivered, %s", async (status, kind) => {
@@ -107,19 +107,19 @@ describe("an HTTP mailbox", () => {
     expect(await rejectedAs(mailbox.send(await Closure.readFrom(hello)))).toBe(kind);
   });
 
-  it("rejects a send that the server redirects as one to send later, and the message goes no further", async () => {
+  it("rejects a send that the server redirects as one of which it is not known what came, and the message goes no further", async () => {
     const mailbox = await mailboxTo(`http://127.0.0.1:${port}/moved`);
-    expect(await rejectedAs(mailbox.send(await Closure.readFrom(hello)))).toBe("later");
+    expect(await rejectedAs(mailbox.send(await Closure.readFrom(hello)))).toBe("unknown");
     expect(take().map(({ path }) => path)).toEqual(["/moved"]);
   });
 
-  it("rejects a send as one to send later when nothing listens at its url", async () => {
+  it("rejects a send as one of which it is not known what came when nothing listens at its url", async () => {
     const gone = createServer();
     const closedPort = await listen(gone);
     await close(gone);
     expect(
       await rejectedAs((await mailboxTo(`http://127.0.0.1:${closedPort}/inbox`)).send(await Closure.readFrom(hello))),
-    ).toBe("later");
+    ).toBe("unknown");
   });
 });
 
@@ -129,7 +129,7 @@ describe("an HTTP outbox that an action host commits for", () => {
     const queryable = new TableQueryable(new Store(backend), nodeMemoryDatabase());
     const post = new StoredPost(new ActionHost(queryable, Date.now), options);
     const outbox = await post.outbox(mailboxWithUrl(`http://127.0.0.1:${port}/late-once`));
-    expect(await rejectedAs(outbox.send(hello))).toBe("later");
+    expect(await rejectedAs(outbox.send(hello))).toBe("refused");
     expect(await recordedIn(queryable)).toEqual([]);
 
     const outbound = await outbox.send(hello);

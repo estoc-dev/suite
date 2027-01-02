@@ -1,8 +1,8 @@
 import { identityKit, identitySchema, type signatureSchema } from "@estoc/identity";
-import { DataObject, type DataOf, encodeObject } from "@estoc/object";
-import { heldBlobs, type RowQuery, roots } from "@estoc/query";
+import { DataObject, encodeObject } from "@estoc/object";
+import { type RowQuery, roots } from "@estoc/query";
 import { link, schema } from "@estoc/schema";
-import { type Service, serviceWithHeldRow } from "@estoc/task";
+import { type Service, singleAnswerService } from "@estoc/task";
 import { heldKeys } from "./held-keys.ts";
 
 /**
@@ -19,33 +19,17 @@ export const signedObjectSchema = schema("Signed Object", {
   signature: link<DataObject<typeof signatureSchema>>(),
 });
 
-export type SignedObjectData = DataOf<typeof signedObjectSchema>;
-
 export const recordedSignedObjects: RowQuery<typeof signedObjectSchema> = roots.rowsOf(signedObjectSchema);
 
-const keyedRequestSchema = schema("Sign Object With Key", {
-  request: link<DataObject<typeof signObjectSchema>>(),
-  key: link(),
-});
+const unansweredRequests = roots.rowsOf(signObjectSchema).subtracting(recordedSignedObjects.blobsLinkedAt("request"));
 
-const keyedRequests = roots
-  .rowsOf(signObjectSchema)
-  .rowsJoinedAt("identity", heldBlobs.rowsOf(identitySchema))
-  .rowsTaking(keyedRequestSchema, (taking) => [taking.field("request", "left"), taking.fieldAt("key", "right", "key")]);
-
-const unansweredRequests = keyedRequests
-  .rowsLeftJoinedWhere(recordedSignedObjects, (sides) => [sides.same("request", "request")])
-  .rowsLacking("right")
-  .collectionLinkedAt("left", keyedRequests.memberType);
-
-export const signingService: Service = serviceWithHeldRow(
+export const signingService: Service = singleAnswerService(
   unansweredRequests,
-  ({ data: { key } }) => heldKeys.rowsWhere("key", key.link),
-  async (keyedRequest, heldKey) => {
-    const request = new DataObject(
-      await keyedRequest.readLinkedObject(keyedRequest.data.request.link),
-      signObjectSchema,
-    );
+  async (request) => {
+    const identity = new DataObject(await request.readLinkedObject(request.data.identity.link), identitySchema);
+    return heldKeys.rowsWhere("key", identity.data.key.link);
+  },
+  async (request, heldKey) => {
     const { signer } = await identityKit.secretKeys.read(await heldKey.readLinkedObject(heldKey.data.secretKey.link));
     const signature = await identityKit.signatures.sign(await request.readLinkedBlob(request.data.object.link), signer);
     return encodeObject(signedObjectSchema, { request, signature: signature.object });

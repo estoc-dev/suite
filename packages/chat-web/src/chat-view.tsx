@@ -1,8 +1,9 @@
 import { type Client, receiveBundleFile } from "@estoc/app";
-import { type ChatMessageData, textSchema } from "@estoc/chat";
-import { messageSchema, type RecordedContactData, recordCard, sendMessage } from "@estoc/correspondence";
+import { textSchema } from "@estoc/chat";
+import { type MessageDeliveryData, messageSchema, type RecordedContactData, recordCard } from "@estoc/correspondence";
 import type { signatureSchema } from "@estoc/identity";
 import { signObjectSchema } from "@estoc/keyring";
+import { deliverBundleSchema } from "@estoc/mailbox";
 import { type BlobAt, type DataObject, encodeObject, type Link, type TaggedObject } from "@estoc/object";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cardFileIn, cardFragmentOf } from "./card-link.ts";
@@ -163,30 +164,6 @@ function MessageForm({ isShown, onWrite }: { isShown: boolean; onWrite: (text: s
   );
 }
 
-type StartedSend = "pending" | "sent" | Failure;
-
-/**
- * why: what came of a send is kept by its message and not by the form that wrote the message, as a message
- * is also sent from the list, and the next is written while one is sent.
- */
-function useSends(send: (message: ChatMessageData["message"]) => Promise<unknown>) {
-  const [sendsByMessage, setSendsByMessage] = useState<ReadonlyMap<Link<unknown>, StartedSend>>(new Map());
-  const put = (message: Link<unknown>, startedSend: StartedSend) =>
-    setSendsByMessage((heldSends) => new Map(heldSends).set(message, startedSend));
-  return {
-    startedSendOf: (message: Link<unknown>): StartedSend | undefined => sendsByMessage.get(message),
-    async start(message: ChatMessageData["message"]): Promise<void> {
-      put(message.link, "pending");
-      await send(message).then(
-        () => put(message.link, "sent"),
-        (error: unknown) => put(message.link, { error }),
-      );
-    },
-  };
-}
-
-type Sends = ReturnType<typeof useSends>;
-
 /** why: a reading taken after a write tells whether the store lists what came of it, which the write does not. */
 async function readListedRow<Row>(
   read: () => Promise<ChatReading>,
@@ -198,42 +175,67 @@ async function readListedRow<Row>(
   return row;
 }
 
-function SendOfMessage({
-  what,
-  startedSend,
-  onSend,
-}: {
-  what: string;
-  startedSend: StartedSend | undefined;
-  onSend: () => void;
-}) {
-  if (startedSend === "sent") return null;
-  if (startedSend === "pending") return <p className="note">Sending.</p>;
+/**
+ * why: what came of a send is read of the store, which tells it after the page is loaded again as well. The page itself
+ * holds only which sends it is asking for, by the request to sign each message, as the store lists the message from
+ * when it is signed and a request to deliver it only after that.
+ */
+function useSends(deliver: (delivery: MessageDeliveryData) => Promise<void>) {
+  const [askedSignRequests, setAskedSignRequests] = useState<readonly Link<unknown>[]>([]);
+  async function runSending<T>(signRequest: Link<unknown>, run: () => Promise<T>): Promise<T> {
+    setAskedSignRequests((asked) => [...asked, signRequest]);
+    try {
+      return await run();
+    } finally {
+      setAskedSignRequests((asked) => asked.toSpliced(asked.indexOf(signRequest), 1));
+    }
+  }
+  const submission = useSubmission(async (delivery: MessageDeliveryData) =>
+    runSending(delivery.signRequest.link, () => deliver(delivery)),
+  );
+  return {
+    failure: submission.failure,
+    runSending,
+    isSending: ({ signRequest, awaitedBundle }: MessageDeliveryData): boolean =>
+      awaitedBundle !== undefined || askedSignRequests.includes(signRequest.link),
+    start: (delivery: MessageDeliveryData): void => void submission.submit(delivery),
+  };
+}
+
+type Sends = ReturnType<typeof useSends>;
+
+function DeliveryOfMessage({ what, delivery, sends }: { what: string; delivery: MessageDeliveryData; sends: Sends }) {
+  if (delivery.isAccepted === true) return null;
+  if (sends.isSending(delivery)) return <p className="note">Sending.</p>;
   return (
-    <>
-      {startedSend === undefined ? (
+    <div className="unsent">
+      {delivery.outcome === undefined ? (
         <p className="note">No send of {what} is recorded.</p>
       ) : (
         <p className="problem" role="alert">
-          {/* why: the mailbox may have taken a message whose `send` fails, as when its answer is lost. */}
-          Whether its mailbox took the last send of {what} is not known: {messageOf(startedSend.error)}
+          {delivery.isAccepted === undefined
+            ? `Whether its mailbox took a send of ${what} is not known`
+            : `Its mailbox did not take a send of ${what}`}
+          : {delivery.problem}
         </p>
       )}
-      <button type="button" className="quiet" onClick={onSend}>
+      <button type="button" className="quiet" onClick={() => sends.start(delivery)}>
         Send it
       </button>
-    </>
+    </div>
   );
 }
 
 function ConversationView({
   self,
   conversation,
+  deliveries,
   sends,
   children,
 }: {
   self: Link<unknown>;
   conversation: Conversation;
+  deliveries: ReadonlyMap<Link<unknown>, MessageDeliveryData>;
   sends: Sends;
   children: ReactNode;
 }) {
@@ -243,7 +245,10 @@ function ConversationView({
   useLayoutEffect(() => {
     if (list.current !== null) list.current.scrollTop = list.current.scrollHeight;
   }, [conversation.other.link, conversation.messages.length]);
-  const ownUnsentCards = conversation.ownGivenCards.filter(({ outboundBundle }) => outboundBundle === undefined);
+  const unacceptedCards = conversation.ownGivenCards.flatMap(({ message }) => {
+    const delivery = deliveries.get(message.link);
+    return delivery === undefined || delivery.isAccepted === true ? [] : [delivery];
+  });
   return (
     <section className="conversation">
       <header className="foot" title={conversation.other.link}>
@@ -253,30 +258,23 @@ function ConversationView({
         )}
       </header>
       <ol ref={list} className="messages">
-        {conversation.messages.map((message) => (
-          <li key={message.message.link} className={message.from.link === self ? "message mine" : "message"}>
-            <p className="text">{message.text}</p>
-            <MessageTime at={message.at} />
-            {message.from.link === self && message.outboundBundle === undefined && (
-              <SendOfMessage
-                what="this message"
-                startedSend={sends.startedSendOf(message.message.link)}
-                onSend={() => void sends.start(message.message)}
-              />
-            )}
-          </li>
-        ))}
+        {conversation.messages.map((message) => {
+          const delivery = message.from.link === self ? deliveries.get(message.message.link) : undefined;
+          return (
+            <li key={message.message.link} className={message.from.link === self ? "message mine" : "message"}>
+              <p className="text">{message.text}</p>
+              <MessageTime at={message.at} />
+              {delivery !== undefined && <DeliveryOfMessage what="this message" delivery={delivery} sends={sends} />}
+            </li>
+          );
+        })}
       </ol>
       {conversation.messages.length === 0 && <p className="note">No messages yet.</p>}
-      {ownUnsentCards.length > 0 && (
+      {unacceptedCards.length > 0 && (
         <ul className="given-cards">
-          {ownUnsentCards.map((card) => (
-            <li key={card.message.link}>
-              <SendOfMessage
-                what="your card"
-                startedSend={sends.startedSendOf(card.message.link)}
-                onSend={() => void sends.start(card.message)}
-              />
+          {unacceptedCards.map((delivery) => (
+            <li key={delivery.message.link}>
+              <DeliveryOfMessage what="your card" delivery={delivery} sends={sends} />
             </li>
           ))}
         </ul>
@@ -351,47 +349,34 @@ function StartedChat({
   const listedConversations = [...conversations.contacts, ...conversations.others];
   const [pickedOther, setPickedOther] = useState<Link<unknown>>();
   const shownConversation = listedConversations.find(({ other }) => other.link === pickedOther);
-  const sends = useSends(async ({ link }) => source.perform(sendMessage, { message: await source.readBlob(link) }));
+  const deliveries = new Map(reading.messageDeliveries.map((delivery) => [delivery.message.link, delivery]));
+  const sends = useSends(async ({ message, mailbox, outcome }) => {
+    const request = encodeObject(deliverBundleSchema, {
+      bundle: await source.readBlob(message.link),
+      mailbox: await source.readBlob(mailbox.link),
+      ...(outcome !== undefined && { after: await source.readBlob(outcome.link) }),
+    });
+    await source.writeRoot(request);
+    await onRead();
+  });
 
   async function writeMessage(
     to: RecordedContactData["identity"],
     body: BlobAt<TaggedObject>,
-    rowsIn: (reading: ChatReading) => readonly Pick<ChatMessageData, "message">[],
-    problem: string,
-  ): Promise<ChatMessageData["message"]> {
+  ): Promise<MessageDeliveryData> {
     const message = encodeObject(messageSchema, { to: await source.readBlob(to.link), body, at: Date.now() });
     const request = encodeObject(signObjectSchema, {
       identity: await source.readBlob(writtenCard.identity.link),
       object: message,
     });
-    await source.writeRoot(request);
-    const listedRow = await readListedRow(
-      onRead,
-      (reading) => {
-        const signedObject = reading.signedObjects.find((signed) => signed.request.link === request.link);
-        return rowsIn(reading).find((row) => row.message.link === signedObject?.signature.link);
-      },
-      problem,
-    );
-    return listedRow.message;
-  }
-
-  const giveOwnCardTo = async (to: RecordedContactData["identity"]) =>
-    writeMessage(
-      to,
-      await source.readBlob(writtenCard.card.link),
-      ({ givenCards }) => givenCards,
-      "Your card was not sent. This store was asked to sign the message that carries it, and does not list it among the cards that you gave.",
-    );
-
-  async function write(to: RecordedContactData["identity"], text: string): Promise<void> {
-    const message = await writeMessage(
-      to,
-      encodeObject(textSchema, { text }),
-      ({ messages }) => messages,
-      "Your message was not sent. This store was asked to sign it, and does not list it among your messages.",
-    );
-    void sends.start(message);
+    return sends.runSending(request.link, async () => {
+      await source.writeRoot(request);
+      return readListedRow(
+        onRead,
+        ({ messageDeliveries }) => messageDeliveries.find(({ signRequest }) => signRequest.link === request.link),
+        "Nothing was sent. This store was asked to sign your message, and does not list it among those to send.",
+      );
+    });
   }
 
   return (
@@ -404,7 +389,7 @@ function StartedChat({
             onAdd={async () => {
               if (!isOfferedAtAddress(offeredFragment)) return;
               const { identity } = await onAddCardIn(offeredFragment);
-              void sends.start(await giveOwnCardTo(identity));
+              sends.start(await writeMessage(identity, await source.readBlob(writtenCard.card.link)));
               if (onDismissOfferedCardIn(offeredFragment)) setPickedOther(identity.link);
             }}
             onDismiss={() => onDismissOfferedCardIn(offeredFragment)}
@@ -430,7 +415,8 @@ function StartedChat({
         )}
       </aside>
       {shownConversation !== undefined ? (
-        <ConversationView self={self} conversation={shownConversation} sends={sends}>
+        <ConversationView self={self} conversation={shownConversation} deliveries={deliveries} sends={sends}>
+          {sends.failure !== undefined && failureView(sends.failure)}
           {/* why: a form for each conversation for as long as it is listed, and not one for the conversation
               that is shown, so what is typed in one and what came of writing it are kept while another is shown. */}
           {listedConversations
@@ -439,7 +425,9 @@ function StartedChat({
               <MessageForm
                 key={conversation.other.link}
                 isShown={conversation.other.link === shownConversation.other.link}
-                onWrite={(text) => write(conversation.other, text)}
+                onWrite={async (text) =>
+                  sends.start(await writeMessage(conversation.other, encodeObject(textSchema, { text })))
+                }
               />
             ))}
           {shownConversation.cardOfOther === undefined && (

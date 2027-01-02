@@ -1,9 +1,10 @@
 import { Client, Runtime, receiveBundleFile } from "@estoc/app";
 import { fetchMailboxOffer, type MailboxTerms, openInbox } from "@estoc/carrier";
 import { portChannel } from "@estoc/channel";
-import { cardSchema, messageSchema, recordCard, sendMessage } from "@estoc/correspondence";
+import { cardSchema, messageSchema, recordCard } from "@estoc/correspondence";
 import { ed25519, type identitySchema, signatureSchema } from "@estoc/identity";
 import { createIdentity, signObjectSchema } from "@estoc/keyring";
+import { deliverBundleSchema } from "@estoc/mailbox";
 import { type BlobAt, DataObject, encodeObject, type TaggedObject } from "@estoc/object";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
@@ -15,6 +16,7 @@ import {
   chatMessagesList,
   contactsList,
   givenCardsList,
+  messageDeliveriesList,
   signedObjectsList,
   writtenCardsList,
 } from "../src/app.ts";
@@ -89,15 +91,32 @@ async function writeMessage(page: Client, from: IdentityBlob, to: IdentityBlob["
 }
 
 async function sayText(page: Client, from: IdentityBlob, to: IdentityBlob["link"], text: string): Promise<void> {
-  await page.perform(sendMessage, { message: await writeMessage(page, from, to, encodeObject(textSchema, { text })) });
+  await deliver(await writeMessage(page, from, to, encodeObject(textSchema, { text })), page);
 }
+
+const deliveriesAt = async (page: Client) => (await (await page.snapshot()).pageOf(messageDeliveriesList, 0)).rows;
+
+async function deliver({ link }: SignatureBlob, page: Client): Promise<void> {
+  const delivery = (await deliveriesAt(page)).find(({ data }) => data.message.link === link);
+  assert.exists(delivery);
+  const { message, mailbox, outcome } = delivery.data;
+  await page.writeRoot(
+    encodeObject(deliverBundleSchema, {
+      bundle: await page.readBlob(message.link),
+      mailbox: await page.readBlob(mailbox.link),
+      ...(outcome !== undefined && { after: await page.readBlob(outcome.link) }),
+    }),
+  );
+}
+
+const outcomesAt = async (page: Client) =>
+  (await deliveriesAt(page)).map(({ data }) => [data.message.link, data.outcome !== undefined, data.isAccepted]);
 
 const chatMessagesAt = async (page: Client) =>
   (await (await page.snapshot()).pageOf(chatMessagesList, 0)).rows.map(({ data }) => [
     data.from.link,
     data.to.link,
     data.text,
-    data.outboundBundle !== undefined,
   ]);
 
 const givenCardsAt = async (page: Client) =>
@@ -106,21 +125,21 @@ const givenCardsAt = async (page: Client) =>
     data.to.link,
     data.card.link,
     data.name,
-    data.outboundBundle !== undefined,
   ]);
 
 describe("a client of the chat app", () => {
-  it("lists Contacts, Written Cards, Given Cards, Chat Messages and Signed Objects, and the actions by which a page opens a mailbox, records a card and sends a message", async () => {
+  it("lists Contacts, Written Cards, Given Cards, Chat Messages, Message Deliveries and Signed Objects, and the actions by which a page opens a mailbox and records a card", async () => {
     const page = await pageOfChat();
     expect((await page.lists()).map(({ name }) => name)).toEqual([
       "Contacts",
       "Written Cards",
       "Given Cards",
       "Chat Messages",
+      "Message Deliveries",
       "Signed Objects",
     ]);
     expect((await page.actions()).map(({ requestSchema }) => requestSchema.link)).toEqual(
-      [createIdentity, fetchMailboxOffer, openInbox, receiveBundleFile, recordCard, sendMessage].map(
+      [createIdentity, fetchMailboxOffer, openInbox, receiveBundleFile, recordCard].map(
         ({ requestSchema }) => requestSchema.link,
       ),
     );
@@ -147,17 +166,17 @@ describe("two pages of the chat app that each opened a mailbox at one carrier an
     expect([aliceAtBob.identity.link, bobAtAlice.identity.link]).toEqual([a, b]);
 
     await sayText(alicePage, alice.identity, bobAtAlice.identity.link, "hi Bob");
-    await expect.poll(() => chatMessagesAt(bobPage)).toEqual([[a, b, "hi Bob", false]]);
+    await expect.poll(() => chatMessagesAt(bobPage)).toEqual([[a, b, "hi Bob"]]);
     await sayText(bobPage, bob.identity, aliceAtBob.identity.link, "hi Alice");
     await expect
       .poll(() => chatMessagesAt(alicePage))
       .toEqual([
-        [a, b, "hi Bob", true],
-        [b, a, "hi Alice", false],
+        [a, b, "hi Bob"],
+        [b, a, "hi Alice"],
       ]);
     expect(await chatMessagesAt(bobPage)).toEqual([
-      [a, b, "hi Bob", false],
-      [b, a, "hi Alice", true],
+      [a, b, "hi Bob"],
+      [b, a, "hi Alice"],
     ]);
   });
 });
@@ -176,20 +195,21 @@ describe("two pages of the chat app that each opened a mailbox at one carrier, o
     const [a, b] = [alice.identity.link, bob.identity.link];
 
     const message = await writeMessage(bobPage, bob.identity, aliceAtBob.identity.link, bob.card);
-    expect(await givenCardsAt(bobPage)).toEqual([[b, a, bob.card.link, "Bob", false]]);
-    await bobPage.perform(sendMessage, { message });
-    expect(await givenCardsAt(bobPage)).toEqual([[b, a, bob.card.link, "Bob", true]]);
-    await expect.poll(() => givenCardsAt(alicePage)).toEqual([[b, a, bob.card.link, "Bob", false]]);
+    expect(await givenCardsAt(bobPage)).toEqual([[b, a, bob.card.link, "Bob"]]);
+    expect(await outcomesAt(bobPage)).toEqual([[message.link, false, undefined]]);
+    await deliver(message, bobPage);
+    expect(await outcomesAt(bobPage)).toEqual([[message.link, true, true]]);
+    await expect.poll(() => givenCardsAt(alicePage)).toEqual([[b, a, bob.card.link, "Bob"]]);
     expect((await (await alicePage.snapshot()).pageOf(contactsList, 0)).rows).toEqual([]);
 
     await sayText(alicePage, alice.identity, b, "hi Bob");
-    await expect.poll(() => chatMessagesAt(bobPage)).toEqual([[a, b, "hi Bob", false]]);
+    await expect.poll(() => chatMessagesAt(bobPage)).toEqual([[a, b, "hi Bob"]]);
     await sayText(bobPage, bob.identity, aliceAtBob.identity.link, "hi Alice");
     await expect
       .poll(() => chatMessagesAt(alicePage))
       .toEqual([
-        [a, b, "hi Bob", true],
-        [b, a, "hi Alice", false],
+        [a, b, "hi Bob"],
+        [b, a, "hi Alice"],
       ]);
   });
 });

@@ -1,20 +1,17 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { ed25519, eip191, identityKit, solanaOffchain } from "@estoc/identity";
 import { DataObject, encodeObject, type Link, readReachedBlobs, type TaggedObject } from "@estoc/object";
 import { type Queryable, QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { BlobsBackend, Store } from "@estoc/store";
-import { nodeDatabase, nodeMemoryDatabase } from "@estoc/store/node";
+import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
 import { ActionHost } from "@estoc/task";
-import { assert, describe, expect, it, onTestFinished } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-anywhere.ts";
 import { readRootLinks } from "../../query/test/links-read.ts";
 import { readRows } from "../../query/test/read-rows.ts";
 import { holdUnderRoot } from "../../store/test/hold-under-root.ts";
-import { receiveObject, recordAt } from "../../task/test/hosts.ts";
+import { receiveObject } from "../../task/test/hosts.ts";
 import { keyringServices, recordedSignedObjects, signedObjectSchema, signObjectSchema } from "../src/index.ts";
 import { requestToSign, signAt } from "./signing.ts";
 
@@ -32,10 +29,8 @@ const request = requestToSign(alice.identity, note);
 
 const hostOver = (queryable: Queryable) => new ActionHost(queryable, () => 0, keyringServices);
 
-async function queryableHolding(
-  roots: readonly TaggedObject[],
-  store = new Store(new BlobsBackend(nodeMemoryDatabase())),
-): Promise<Queryable> {
+async function queryableHolding(roots: readonly TaggedObject[]): Promise<Queryable> {
+  const store = new Store(new BlobsBackend(nodeMemoryDatabase()));
   await store.commit(roots);
   return new TableQueryable(store, nodeMemoryDatabase());
 }
@@ -94,34 +89,50 @@ describe("a Sign Object written at a host of the services", () => {
     expect(await readHeadName(queryable)).toBe(headName);
   });
 
-  it("is given one answer where it is written by two at one time", async () => {
+  it("is given one answer where it is written twice at one time", async () => {
     const queryable = await queryableHolding([alice.secretKey.object]);
-    await Promise.all([hostOver(queryable).write(request), hostOver(queryable).write(request)]);
+    const host = hostOver(queryable);
+    await Promise.all([host.write(request), host.write(request)]);
     expect(await signedIn(queryable)).toEqual(signedByAlice);
   });
 
-  it("is recorded and has no answer where the store records no Secret Key of its identity, and has one once it is asked for again after that Secret Key is recorded", async () => {
-    const queryable = await queryableHolding([bob.secretKey.object]);
-    await hostOver(queryable).write(request);
-    expect(await readRootLinks(queryable)).toContain(request.link);
-    expect(await signedIn(queryable)).toEqual([]);
-    await recordAt(hostOver(queryable), async () => ({ output: undefined, roots: [alice.secretKey.object] }));
-    await hostOver(queryable).answerHeldRequests();
-    expect(await signedIn(queryable)).toEqual(signedByAlice);
+  it.each<[string, () => Promise<Queryable>, DataObject<typeof signObjectSchema>, string]>([
+    [
+      "the store records no Secret Key of its identity",
+      () => queryableHolding([bob.secretKey.object]),
+      request,
+      "the store has no Held Key for it",
+    ],
+    [
+      "the Secret Key of its identity only came to the store, with its Secret",
+      async () => {
+        const queryable = await queryableHolding([]);
+        await holdUnderRoot(queryable.store, alice.secretKey.object);
+        return queryable;
+      },
+      request,
+      "the store has no Held Key for it",
+    ],
+    [
+      "it names as its identity an object of another schema",
+      () => queryableHolding([alice.secretKey.object]),
+      encodeObjectLinkingAnywhere(signObjectSchema, { identity: alice.identity.key.object, object: note }),
+      "the object is written to",
+    ],
+  ])("is refused where %s, and nothing is committed", async (_, holding, refusedRequest, problem) => {
+    const queryable = await holding();
+    const headName = await readHeadName(queryable);
+    await expect(hostOver(queryable).write(refusedRequest)).rejects.toThrow(problem);
+    expect(await readHeadName(queryable)).toBe(headName);
+    expect(await readRootLinks(queryable)).not.toContain(refusedRequest.link);
   });
 
-  it("has no answer where the Secret Key of its identity only came to the store, with its Secret", async () => {
+  it("is answered where it was refused before and the store records the Secret Key of its identity since", async () => {
     const queryable = await queryableHolding([]);
-    await holdUnderRoot(queryable.store, alice.secretKey.object);
+    await expect(hostOver(queryable).write(request)).rejects.toThrow(request.link);
+    await queryable.store.commit([alice.secretKey.object]);
     await hostOver(queryable).write(request);
-    expect(await signedIn(queryable)).toEqual([]);
-  });
-
-  it("has no answer where it names as its identity an object of another schema", async () => {
-    const queryable = await queryableHolding([alice.secretKey.object]);
-    const misfit = encodeObjectLinkingAnywhere(signObjectSchema, { identity: alice.identity.key.object, object: note });
-    await hostOver(queryable).write(misfit);
-    expect(await signedIn(queryable)).toEqual([]);
+    expect(await signedIn(queryable)).toEqual(signedByAlice);
   });
 
   it("is given an answer that leads to neither the Secret Key nor its Secret", async () => {
@@ -160,21 +171,10 @@ describe("a Signed Object that a stranger sent", () => {
   });
 });
 
-describe("a Sign Object that was not answered before its store was closed", () => {
-  it("is answered once the store is opened again and its host answers what is held", async () => {
-    const folder = await mkdtemp(join(tmpdir(), "keyring-"));
-    onTestFinished(() => rm(folder, { recursive: true }));
-    const open = () => new BlobsBackend(nodeDatabase(join(folder, "blobs.db")));
-    const closedBackend = open();
-    await new Store(closedBackend).commit([alice.secretKey.object]);
-    await new Store(closedBackend).commit([request]);
-    closedBackend.close();
-
-    const backend = open();
-    onTestFinished(() => backend.close());
-    const queryable = await queryableHolding([], new Store(backend));
-    expect(await signedIn(queryable)).toEqual([]);
+describe("a Sign Object that a store records with no Signed Object for it", () => {
+  it("is given none when the store is opened", async () => {
+    const queryable = await queryableHolding([alice.secretKey.object, request]);
     await hostOver(queryable).answerHeldRequests();
-    expect(await signedIn(queryable)).toEqual(signedByAlice);
+    expect(await signedIn(queryable)).toEqual([]);
   });
 });

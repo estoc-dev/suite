@@ -2,7 +2,7 @@ import type { identitySchema, signatureSchema } from "@estoc/identity";
 import type { mailboxSchema } from "@estoc/mailbox";
 import type { DataObject, DataOf } from "@estoc/object";
 import type { RowQuery } from "@estoc/query";
-import { link, optional, schema, string, unixMilliseconds } from "@estoc/schema";
+import { link, schema, string, unixMilliseconds } from "@estoc/schema";
 import { messages } from "./messages.ts";
 import { signedCardsAmong } from "./signed-cards.ts";
 
@@ -14,7 +14,6 @@ const givenCardSchema = schema("Given Card", {
   name: string(),
   mailbox: link<DataObject<typeof mailboxSchema>>(),
   at: unixMilliseconds(),
-  outboundBundle: optional(link()),
 });
 
 export type GivenCardData = DataOf<typeof givenCardSchema>;
@@ -40,5 +39,4 @@ export const givenCards: RowQuery<typeof givenCardSchema> = messages
     taking.fieldAt("name", "right", "name"),
     taking.fieldAt("mailbox", "right", "mailbox"),
     taking.fieldAt("at", "right", "at"),
-    taking.fieldAt("outboundBundle", "left", "outboundBundle"),
   ]);

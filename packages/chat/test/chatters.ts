@@ -23,13 +23,13 @@ export async function sayText(from: Correspondent, to: Correspondent, text: stri
   await writeAndSend(from, to, encodeObject(textSchema, { text }));
 }
 
-export type ListedChatMessage = [from: Link<unknown>, to: Link<unknown>, text: string, hasOutbound: boolean];
+export type ListedChatMessage = [from: Link<unknown>, to: Link<unknown>, text: string];
 
 export async function chatMessagesIn({ queryable }: Correspondent): Promise<ListedChatMessage[]> {
   const listedMessages: ListedChatMessage[] = [];
   for (const { data } of await new QueryableSnapshot(queryable, await queryable.store.readHead()).rowsInOrderOf(
     chatMessages.orderedBy(ascending("at"), ascending("message")),
   ))
-    listedMessages.push([data.from.link, data.to.link, data.text, data.outboundBundle !== undefined]);
+    listedMessages.push([data.from.link, data.to.link, data.text]);
   return listedMessages;
 }

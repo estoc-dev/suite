@@ -1,7 +1,6 @@
 import type { Link } from "@estoc/object";
-import type { Reading } from "@estoc/task";
-import { contacts, type RecordedContactData } from "./contacts.ts";
-import { type GivenCardData, givenCards } from "./given-cards.ts";
+import type { RecordedContactData } from "./contacts.ts";
+import type { GivenCardData } from "./given-cards.ts";
 
 export type CardOfCorrespondent = Pick<RecordedContactData, "card" | "name" | "mailbox" | "at">;
 
@@ -30,23 +29,4 @@ export function latestCardGivenBy(
         one.at - other.at || Number(one.card.link > other.card.link) - Number(one.card.link < other.card.link),
     )
     .at(-1);
-}
-
-export async function readLatestCardGivenBy(
-  correspondent: Link<unknown>,
-  recipient: Link<unknown>,
-  reading: Reading,
-): Promise<CardOfCorrespondent> {
-  const [contactRows, givenCardRows] = [
-    await reading.bind(contacts).readRoots(),
-    await reading.bind(givenCards).readRoots(),
-  ];
-  const cards = {
-    contacts: Array.from(contactRows, ({ data }) => data),
-    givenCards: Array.from(givenCardRows, ({ data }) => data),
-  };
-  const latest = latestCardGivenBy(correspondent, recipient, cards);
-  if (latest === undefined)
-    throw new Error(`the store recorded no card of ${correspondent}, and took none that it gave to ${recipient}`);
-  return latest;
 }

@@ -1,8 +1,13 @@
 import type { Client } from "@estoc/app";
 import type { ChatMessageData } from "@estoc/chat";
-import { chatMessagesList, contactsList, givenCardsList, signedObjectsList, writtenCardsList } from "@estoc/chat/app";
-import type { GivenCardData, RecordedContactData, WrittenCardData } from "@estoc/correspondence";
-import type { SignedObjectData } from "@estoc/keyring";
+import {
+  chatMessagesList,
+  contactsList,
+  givenCardsList,
+  messageDeliveriesList,
+  writtenCardsList,
+} from "@estoc/chat/app";
+import type { GivenCardData, MessageDeliveryData, RecordedContactData, WrittenCardData } from "@estoc/correspondence";
 import type { Link } from "@estoc/object";
 
 export interface WrittenCard extends WrittenCardData {
@@ -15,7 +20,7 @@ export interface ChatReading {
   readonly contacts: readonly RecordedContactData[];
   readonly givenCards: readonly GivenCardData[];
   readonly messages: readonly ChatMessageData[];
-  readonly signedObjects: readonly SignedObjectData[];
+  readonly messageDeliveries: readonly MessageDeliveryData[];
 }
 
 export async function readChat(source: Pick<Client, "snapshot" | "bundleFileOf">): Promise<ChatReading> {
@@ -24,7 +29,7 @@ export async function readChat(source: Pick<Client, "snapshot" | "bundleFileOf">
   const contacts = await snapshot.pageOf(contactsList, 0);
   const givenCards = await snapshot.pageOf(givenCardsList, 0);
   const messages = await snapshot.pageOf(chatMessagesList, 0);
-  const signedObjects = await snapshot.pageOf(signedObjectsList, 0);
+  const messageDeliveries = await snapshot.pageOf(messageDeliveriesList, 0);
   const [writtenCard] = writtenCards.rows;
   return {
     snapshot: snapshot.name,
@@ -38,6 +43,6 @@ export async function readChat(source: Pick<Client, "snapshot" | "bundleFileOf">
     contacts: contacts.rows.map(({ data }) => data),
     givenCards: givenCards.rows.map(({ data }) => data),
     messages: messages.rows.map(({ data }) => data),
-    signedObjects: signedObjects.rows.map(({ data }) => data),
+    messageDeliveries: messageDeliveries.rows.map(({ data }) => data),
   };
 }

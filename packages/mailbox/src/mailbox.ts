@@ -34,14 +34,14 @@ export interface Route {
 }
 
 /**
- * must: a transport picks the kind by what a sender can do next: `later` when the same can be sent
- * again later, as when the network is down or the mailbox is full; `gone` when the mailbox takes
- * nothing more and another is needed; `refused` when the mailbox takes others but not this one, as
- * when it is too large.
+ * must: a transport picks the kind by what it knows came of the message: `unknown` when the mailbox may
+ * have taken it, as when no answer came or one that a server on the way may have given; `gone` when the
+ * mailbox takes nothing more and another is needed; `refused` when the mailbox did not take this one, as
+ * when it is full or the message is too large.
  */
 export class UndeliveredMessage extends Error {
   override readonly name = "UndeliveredMessage";
-  readonly kind: "later" | "gone" | "refused";
+  readonly kind: "unknown" | "gone" | "refused";
 
   constructor(kind: UndeliveredMessage["kind"], message: string, options?: ErrorOptions) {
     super(message, options);

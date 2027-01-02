@@ -8,7 +8,8 @@ import { TableQueryable } from "@estoc/table-queryable";
 import { ActionHost, writtenObjectSchema } from "@estoc/task";
 import { assert, describe, expect, it } from "vitest";
 import { readRootLinks } from "../../query/test/links-read.ts";
-import { createIdentity, signerFor } from "../src/index.ts";
+import { createIdentity, keyringServices } from "../src/index.ts";
+import { signAt } from "./signing.ts";
 
 const schemes = [ed25519, eip191, solanaOffchain];
 const { identities, secretKeys, signatures } = identityKit;
@@ -16,22 +17,18 @@ const note = encodeObject(schema("Note", { text: string() }), { text: "hello" })
 const NOW = 1_700_000_000_000;
 
 const newQueryable = () => new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
-const hostOver = (queryable: Queryable) => new ActionHost(queryable, () => NOW);
+const hostOver = (queryable: Queryable) => new ActionHost(queryable, () => NOW, keyringServices);
 const requestOf = (scheme: string) => encodeObject(createIdentity.requestSchema, { scheme });
 
 describe("Create Identity", () => {
-  it.each(schemes)(
-    "gives an Identity of a key in the scheme named $name, which a later reading of the store signs as",
-    async (scheme) => {
-      const queryable = newQueryable();
-      const { result } = await hostOver(queryable).perform(createIdentity, requestOf(scheme.name));
-      const reading = await hostOver(queryable).reading();
-      const identity = await identities.read(await reading.readObject(result.data.identity.link));
-      expect(identity.key.scheme).toBe(scheme);
-      const signature = await signatures.sign(note, await signerFor(identity.key.link, reading));
-      expect(signature.identity.link).toBe(identity.link);
-    },
-  );
+  it.each(schemes)("gives an Identity of a key in the scheme named $name, which the store signs as", async (scheme) => {
+    const queryable = newQueryable();
+    const { result } = await hostOver(queryable).perform(createIdentity, requestOf(scheme.name));
+    const identity = await identities.read(await result.readLinkedObject(result.data.identity.link));
+    expect(identity.key.scheme).toBe(scheme);
+    const signature = await signatures.read(await signAt(hostOver(queryable), identity, note));
+    expect(signature.identity.link).toBe(identity.link);
+  });
 
   it("commits the Secret Key of its key and a Written Object of the Identity at the time that the clock gives, and nothing else", async () => {
     const queryable = newQueryable();

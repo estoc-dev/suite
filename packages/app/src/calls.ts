@@ -107,6 +107,11 @@ export const actionsCall = {
   result: schema("Actions Result", { actions: array(link<DataObject<typeof actionSchema>>()) }),
 };
 
+export const writeRootCall = {
+  parameters: schema("Write Root Parameters", { root: link<DataObject>() }),
+  result: schema("Write Root Result", {}),
+};
+
 export const performCall = {
   parameters: schema("Perform Parameters", { request: link<DataObject>() }),
   result: schema("Perform Result", { result: link<DataObject>(), commits: array(link()) }),

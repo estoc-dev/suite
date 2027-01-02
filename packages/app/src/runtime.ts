@@ -2,6 +2,7 @@ import { encodeBundle } from "@estoc/bundle";
 import { type Answer, answerCalls, answerTo, type Channel, type SharedBlobs } from "@estoc/channel";
 import {
   Closure,
+  DataObject,
   type DataOf,
   type DataWithTargetsOf,
   digestOf,
@@ -44,6 +45,7 @@ import {
   schemasCall,
   snapshotCall,
   sourcesCall,
+  writeRootCall,
 } from "./calls.ts";
 import { indexRangeIn, type List } from "./list.ts";
 import { heldLinks } from "./store-lists.ts";
@@ -96,8 +98,9 @@ const describeAction = ({ requestSchema, resultSchema, targetSchemas }: ListedAc
 const readNameDigest = async (snapshot: Snapshot) => digestOf(await snapshot.readName());
 
 /**
- * must: a page is given the whole of the store, Secrets as well, and has any of the actions of the app
- * performed on any request, so serve only pages whose user is inside the boundary that the store is in.
+ * must: a page is given the whole of the store, Secrets as well, has any of the actions of the app performed on any
+ * request and writes any root of the schemas that the app lists for a page, so serve only pages whose user is inside
+ * the boundary that the store is in.
  */
 export class Runtime {
   readonly #answers: readonly Answer[];
@@ -106,7 +109,7 @@ export class Runtime {
   readonly #host: ActionHost;
   readonly #triggers: readonly Trigger[];
 
-  private constructor(queryable: Queryable, host: ActionHost, { lists, actions, triggers }: App) {
+  private constructor(queryable: Queryable, host: ActionHost, { lists, actions, triggers, pageRootSchemas }: App) {
     const { store } = queryable;
     this.#store = store;
     this.#triggers = triggers;
@@ -121,6 +124,9 @@ export class Runtime {
       if (actionsByRequestSchema.has(link)) throw new Error(`two actions take a request written to ${link}`);
       actionsByRequestSchema.set(link, action);
     }
+    const pageRootSchemasByLink = new Map<Link<unknown>, SchemaObject>(
+      pageRootSchemas.map((schema) => [schema.link, schema]),
+    );
     // why: a page reads a blob of the store by a call, so a blob of the store is one that both ends hold.
     this.#storeBlobs = {
       scope: new Scope((link) => store.get(link)),
@@ -195,6 +201,13 @@ export class Runtime {
       answerTo(actionsCall, async () => ({
         actions: actions.map((action) => describeAction(action)),
       })),
+      answerTo(writeRootCall, async (parameters) => {
+        const root = await parameters.readLinkedObject(parameters.data.root.link);
+        const schema = pageRootSchemasByLink.get(root.type);
+        if (schema === undefined) throw new Error(`a page writes no root written to ${root.type}`);
+        await host.write(new DataObject(root, schema));
+        return {};
+      }),
       answerTo(performCall, async (parameters) => {
         const requestObject = await parameters.readLinkedObject(parameters.data.request.link);
         const action = actionsByRequestSchema.get(requestObject.type);

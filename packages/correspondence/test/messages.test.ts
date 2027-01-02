@@ -1,9 +1,16 @@
 import { curveScheme, ed25519, ed25519Curve, type Identity, loadIdentity } from "@estoc/identity";
+import { signedObjectSchema } from "@estoc/keyring";
 import { outboundSchema, send, UndeliveredMessage } from "@estoc/mailbox";
 import { type Blob, DataObject, encodeObject, LinkValue, type TaggedObject } from "@estoc/object";
+import { QueryableSnapshot } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
+import { BlobsBackend, type Snapshot, Store } from "@estoc/store";
+import { nodeMemoryDatabase } from "@estoc/store/node";
+import { TableQueryable } from "@estoc/table-queryable";
 import { describe, expect, it } from "vitest";
+import { requestToSign } from "../../keyring/test/signing.ts";
 import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-anywhere.ts";
+import { readRows } from "../../query/test/read-rows.ts";
 import { messageSchema, messages } from "../src/index.ts";
 import {
   type Correspondent,
@@ -15,12 +22,14 @@ import {
 } from "./correspondents.ts";
 import {
   contactsIn,
+  hostOver,
   messagesIn,
   messagesWithOutboundIn,
   newQueryable,
   ownIdentity,
   queryableHolding,
   receive,
+  recordSecretKey,
   signatures,
 } from "./fixtures.ts";
 
@@ -58,6 +67,24 @@ describe("the messages of a store", () => {
     expect(await linksIn(messages)).toEqual([fromAlice.link, fromBob.link]);
     expect(await linksIn(messages.rowsWhere("to", alice.identity.link))).toEqual([fromBob.link]);
     expect(await linksIn(messages.rowsWhere("from", alice.identity.link))).toEqual([fromAlice.link]);
+  });
+
+  it("list a Message that the store was asked to sign from the first head that holds its Signed Object", async () => {
+    const signingHead = Promise.withResolvers<Snapshot>();
+    const store = new (class extends Store {
+      override async commit(roots: Iterable<TaggedObject>) {
+        const committed = Array.from(roots);
+        await super.commit(committed);
+        if (committed.some(({ type }) => type === signedObjectSchema.link)) signingHead.resolve(await this.readHead());
+      }
+    })(new BlobsBackend(nodeMemoryDatabase()));
+    const queryable = new TableQueryable(store, nodeMemoryDatabase());
+    await recordSecretKey(store, alice);
+    await hostOver(queryable).write(requestToSign(alice.identity, toBob));
+    const rows = await readRows(new QueryableSnapshot(queryable, await signingHead.promise), messages);
+    expect(rows.map(({ data }) => [data.from.link, data.to.link, data.body.link, data.at])).toEqual([
+      [alice.identity.link, bob.identity.link, hello.link, 7],
+    ]);
   });
 
   it("list no Message that no Signature the store holds signs", async () => {

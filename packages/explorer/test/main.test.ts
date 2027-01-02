@@ -9,7 +9,7 @@ import { Client, type OrderingFieldData } from "@estoc/app";
 import { postSchema } from "@estoc/blog";
 import { fetchMailboxOffer, openInbox } from "@estoc/carrier";
 import { ed25519, identityKit } from "@estoc/identity";
-import { createIdentity, generateKey, heldKeys } from "@estoc/keyring";
+import { createIdentity, generateKey, heldKeys, signedObjectSchema } from "@estoc/keyring";
 import { MailboxKey, mailboxSchema, outboundSchema, Post, send } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { Closure, DataObject, encodeObject, type Link, LinkValue, objectFitting } from "@estoc/object";
@@ -23,6 +23,7 @@ import { socketChannel } from "@estoc/websocket";
 import { assert, describe, expect, it, onTestFinished } from "vitest";
 import { WebSocket } from "ws";
 import { startCarrier } from "../../carrier/test/fixtures.ts";
+import { requestToSign } from "../../keyring/test/signing.ts";
 import { readRootLinks } from "../../query/test/links-read.ts";
 import { recordedSignatures } from "../src/recorded-signatures.ts";
 import { makeTemporaryFolder, note, noteSchema } from "./fixtures.ts";
@@ -90,7 +91,8 @@ async function writeSignedNote(database: string) {
     const store = new Store(backend);
     await store.commit([secretKey.object]);
     await store.commit(writtenObjectsOf([note], 2));
-    await store.commit(writtenObjectsOf([signature.object], 3));
+    const request = requestToSign(signature.identity, note);
+    await store.commit([request, encodeObject(signedObjectSchema, { request, signature: signature.object })]);
   } finally {
     backend.close();
   }
@@ -306,7 +308,7 @@ async function summarizeSample(database: string) {
 }
 
 describe("sample.ts", { timeout: 20_000 }, () => {
-  it("records posts, a photo and a signature as written, and adds nothing when run again", async () => {
+  it("records posts and a photo as written and a signature as signed, and adds nothing when run again", async () => {
     const { database } = await makePaths();
     expect(await run(sample, [database])).toEqual({ code: 0, stderr: "" });
     const summary = await summarizeSample(database);

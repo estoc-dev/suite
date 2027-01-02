@@ -22,10 +22,10 @@ export class ActionHost {
 
   /**
    * must: call this when a store is opened and before it is read, as it may hold requests that were committed apart
-   * from this host or that an earlier program did not answer.
+   * from this host, that came no later than what they need or that an earlier program did not answer.
    */
   async answerHeldRequests(): Promise<void> {
-    await this.#queryable.store.commit(await this.#answersOver(() => this.#queryable.store.readHead()));
+    await this.#commit(await this.#collectAnswers(await this.#queryable.store.readHead()));
   }
 
   /**
@@ -34,8 +34,6 @@ export class ActionHost {
    * - must: tell what the store makes of what an action gave from a reading taken afterwards and not from its
    *   result. Other actions may commit after the action was given its reading, and its roots may bring in
    *   objects of its request along with them.
-   * - why: the answers are committed with the roots, so whoever reads the roots that an action gave here reads what
-   *   the services answered to the requests that came with them as well.
    * - why: the request takes no part in inferring `T`, so it is checked against the request that `action` takes.
    */
   async perform<T extends TaggedObject, R extends SchemaObject>(
@@ -43,17 +41,41 @@ export class ActionHost {
     request: NoInfer<T>,
   ): Promise<ActionOutcome<R>> {
     const outcome = await action.perform(request, await this.reading(), this.#clock);
-    await this.#queryable.store.commit([
-      ...outcome.roots,
-      ...(await this.#answersOver(() => readClosedCollection(new Collection(outcome.roots)))),
-    ]);
+    await this.#commit(outcome.roots);
     return outcome;
   }
 
-  async #answersOver(readInput: () => Promise<Closed<Collection<Blob>>>): Promise<TaggedObject[]> {
+  /**
+   * must: tell whether a request that is written here was answered from a reading taken afterwards, as one that no
+   * service answers is written all the same.
+   */
+  async write(root: TaggedObject): Promise<void> {
+    await this.#commit([root]);
+  }
+
+  /**
+   * why: the answers are committed with the roots, so whoever reads the roots that were committed here reads what the
+   * services answered to the requests that came with them as well, and a commit that fails leaves no request behind
+   * that is answered later.
+   */
+  async #commit(roots: readonly TaggedObject[]): Promise<void> {
+    await this.#queryable.store.commit(await this.#collectRootsWithAnswers(new Collection(roots)));
+  }
+
+  /** why: asked until nothing is added, as an answer may be a request to any of the services. */
+  async #collectRootsWithAnswers(roots: Collection<TaggedObject>): Promise<Collection<TaggedObject>> {
+    const rootsWithAnswers = new Collection([
+      ...roots,
+      ...(await this.#collectAnswers(await readClosedCollection(roots))),
+    ]);
+    return rootsWithAnswers.size === roots.size ? roots : this.#collectRootsWithAnswers(rootsWithAnswers);
+  }
+
+  async #collectAnswers(input: Closed<Collection<Blob>>): Promise<TaggedObject[]> {
+    const requests = this.#queryable.readsOf(input);
+    const held = this.#queryable.readsOf(await this.#queryable.store.readHead());
     const answers: TaggedObject[] = [];
-    for (const service of this.#services)
-      answers.push(...(await service.answersOver(this.#queryable.readsOf(await readInput()))));
+    for (const service of this.#services) answers.push(...(await service.answersOver(requests, held)));
     return answers;
   }
 }

@@ -3,11 +3,12 @@ import { setImmediate } from "node:timers/promises";
 import { Worker as Thread, MessageChannel as ThreadMessageChannel } from "node:worker_threads";
 import { Client, receiveBundleFile } from "@estoc/app";
 import { portChannel } from "@estoc/channel";
-import { writeTextMessage } from "@estoc/chat";
-import { chatMessagesList, givenCardsList, writtenCardsList } from "@estoc/chat/app";
-import { makeCard, recordCard, sendMessage, writeMessage } from "@estoc/correspondence";
+import { textSchema } from "@estoc/chat";
+import { chatMessagesList, givenCardsList, signedObjectsList, writtenCardsList } from "@estoc/chat/app";
+import { cardSchema, messageSchema, recordCard, sendMessage } from "@estoc/correspondence";
 import type { signatureSchema } from "@estoc/identity";
-import type { BlobAt, DataObject } from "@estoc/object";
+import { signObjectSchema } from "@estoc/keyring";
+import { type BlobAt, type DataObject, encodeObject, type TaggedObject } from "@estoc/object";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, assert, describe, expect, it, onTestFinished } from "vitest";
@@ -43,7 +44,7 @@ function startChatPage(): Page {
   return { client: new Client(callsChannel) };
 }
 
-type Source = Pick<Client, "snapshot" | "readHeadOtherThan" | "perform" | "bundleFileOf" | "readBlob">;
+type Source = Pick<Client, "snapshot" | "readHeadOtherThan" | "perform" | "writeRoot" | "bundleFileOf" | "readBlob">;
 
 function show({ client }: Page, carrierOrigin: string, source: Source = client): HTMLElement {
   const root = document.createElement("div");
@@ -142,12 +143,25 @@ async function recordCardOf(other: Page, { client }: Page) {
   return root;
 }
 
-async function writeOwnCard(page: Page, to: Page) {
-  const { identity, card } = await writtenCardAt(page);
-  const request = { actor: identity, to: (await writtenCardAt(to)).identity, body: card };
-  const writtenMessage = (await page.client.perform(writeMessage, request)).result;
-  return writtenMessage.readLinkedBlob(writtenMessage.data.message.link);
+async function sign({ client }: Page, object: TaggedObject) {
+  const [writtenCard] = (await (await client.snapshot()).pageOf(writtenCardsList, 0)).rows;
+  assert.exists(writtenCard);
+  const identity = await writtenCard.readLinkedBlob(writtenCard.data.identity.link);
+  const request = encodeObject(signObjectSchema, { identity, object });
+  await client.writeRoot(request);
+  const signedObject = (await (await client.snapshot()).pageOf(signedObjectsList, 0)).rows.find(
+    ({ data }) => data.request.link === request.link,
+  );
+  assert.exists(signedObject);
+  return signedObject.readLinkedBlob(signedObject.data.signature.link);
 }
+
+const writeMessage = async (page: Page, to: Page, body: BlobAt<TaggedObject>) =>
+  sign(page, encodeObject(messageSchema, { to: (await writtenCardAt(to)).identity, body, at: Date.now() }));
+
+const writeOwnCard = async (page: Page, to: Page) => writeMessage(page, to, (await writtenCardAt(page)).card);
+
+const writeText = (page: Page, to: Page, text: string) => writeMessage(page, to, encodeObject(textSchema, { text }));
 
 async function addContact(other: Page, page: Page): Promise<void> {
   await recordCardOf(other, page);
@@ -163,29 +177,16 @@ async function giveLaterCard(page: Page, to: Page, name: string): Promise<void> 
       ),
     )
     .toBe(true);
-  const madeCard = (await page.client.perform(makeCard, { actor: identity, name, mailbox })).result;
-  const request = {
-    actor: identity,
-    to: recipient.identity,
-    body: await madeCard.readLinkedBlob(madeCard.data.card.link),
-  };
-  const writtenMessage = (await page.client.perform(writeMessage, request)).result;
-  await page.client.perform(sendMessage, {
-    message: await writtenMessage.readLinkedBlob(writtenMessage.data.message.link),
-  });
+  const card = await sign(page, encodeObject(cardSchema, { name, mailbox, at: Date.now() }));
+  await page.client.perform(sendMessage, { message: await writeMessage(page, to, card) });
 }
 
 const givenCardNamesIn = async ({ client }: Page) =>
   (await (await client.snapshot()).pageOf(givenCardsList, 0)).rows.map(({ data }) => data.name).sort();
 
 async function sayText(page: Page, to: Page, text: string): Promise<void> {
-  const { identity } = await writtenCardAt(page);
   await recordCardOf(to, page);
-  const request = { actor: identity, to: (await writtenCardAt(to)).identity, text };
-  const writtenMessage = (await page.client.perform(writeTextMessage, request)).result;
-  await page.client.perform(sendMessage, {
-    message: await writtenMessage.readLinkedBlob(writtenMessage.data.message.link),
-  });
+  await page.client.perform(sendMessage, { message: await writeText(page, to, text) });
 }
 
 const textsAt = async ({ client }: Page) =>
@@ -363,6 +364,7 @@ describe("the page of a chat that is opened at the link of a card", () => {
         performCount += 1;
         return alice.client.perform(action, request);
       },
+      writeRoot: (root) => alice.client.writeRoot(root),
       bundleFileOf: (card) => alice.client.bundleFileOf(card),
       readBlob: (link) => alice.client.readBlob(link),
     });
@@ -428,10 +430,10 @@ describe("the page of a chat that is opened at the link of a card", () => {
     const root = show(alice, origin, {
       snapshot: () => (areListsRead ? alice.client.snapshot() : Promise.reject(new Error("the list is not read"))),
       readHeadOtherThan: (name) => alice.client.readHeadOtherThan(name),
-      perform: async (action, request) => {
-        const answer = await alice.client.perform(action, request);
-        if (isSameAction(action, writeMessage)) areListsRead = false;
-        return answer;
+      perform: (action, request) => alice.client.perform(action, request),
+      writeRoot: async (root) => {
+        await alice.client.writeRoot(root);
+        areListsRead = false;
       },
       bundleFileOf: (card) => alice.client.bundleFileOf(card),
       readBlob: (link) => alice.client.readBlob(link),
@@ -475,6 +477,7 @@ describe("the page of a chat that is opened at the link of a card", () => {
         if (isSameAction(action, recordCard)) recordOfBob.resolve();
         return answer;
       },
+      writeRoot: (root) => alice.client.writeRoot(root),
       bundleFileOf: (card) => alice.client.bundleFileOf(card),
       readBlob: (link) => alice.client.readBlob(link),
     });
@@ -544,11 +547,7 @@ describe("the page of a chat with a contact", () => {
     await makeCardAtCarrier(bob.client, origin, "Bob");
     await makeCardAtCarrier(alice.client, origin, "Alice");
     await addContact(bob, alice);
-    const request = {
-      actor: (await writtenCardAt(alice)).identity,
-      to: (await writtenCardAt(bob)).identity,
-    };
-    await alice.client.perform(writeTextMessage, { ...request, text: "hi Bob" });
+    await writeText(alice, bob, "hi Bob");
     const root = show(alice, origin);
     await pickContact(root, "Bob");
 
@@ -567,16 +566,13 @@ describe("the page of a chat with a contact", () => {
     await makeCardAtCarrier(bob.client, origin, "Bob");
     await makeCardAtCarrier(alice.client, origin, "Alice");
     await addContact(bob, alice);
-    const request = {
-      actor: (await writtenCardAt(alice)).identity,
-      to: (await writtenCardAt(bob)).identity,
-    };
-    await alice.client.perform(writeTextMessage, { ...request, text: "hi Bob" });
+    await writeText(alice, bob, "hi Bob");
     let areListsRead = true;
     const root = show(alice, origin, {
       snapshot: () => (areListsRead ? alice.client.snapshot() : Promise.reject(new Error("the list is not read"))),
       readHeadOtherThan: (name) => alice.client.readHeadOtherThan(name),
       perform: (action, request) => alice.client.perform(action, request),
+      writeRoot: (root) => alice.client.writeRoot(root),
       bundleFileOf: (card) => alice.client.bundleFileOf(card),
       readBlob: (link) => alice.client.readBlob(link),
     });
@@ -621,6 +617,7 @@ describe("the page of a chat with a contact", () => {
       },
       readHeadOtherThan: (name) => alice.client.readHeadOtherThan(name),
       perform: (action, request) => alice.client.perform(action, request),
+      writeRoot: (root) => alice.client.writeRoot(root),
       bundleFileOf: (card) => alice.client.bundleFileOf(card),
       readBlob: (link) => alice.client.readBlob(link),
     });
@@ -651,6 +648,7 @@ describe("the page of a chat with a contact", () => {
       snapshot: () => (areListsRead ? alice.client.snapshot() : Promise.reject(new Error("the list is not read"))),
       readHeadOtherThan: (name) => alice.client.readHeadOtherThan(name),
       perform: (action, request) => alice.client.perform(action, request),
+      writeRoot: (root) => alice.client.writeRoot(root),
       bundleFileOf: (card) => alice.client.bundleFileOf(card),
       readBlob: (link) => alice.client.readBlob(link),
     });
@@ -731,8 +729,9 @@ describe("the page of a chat with two contacts", () => {
     } = await showWithContacts(origin, ["Bob", "Carol"], (client) => ({
       snapshot: () => client.snapshot(),
       readHeadOtherThan: (name) => client.readHeadOtherThan(name),
-      perform: (action, request) => {
-        if (!isSameAction(action, writeTextMessage) || !isWritingHeld) return client.perform(action, request);
+      perform: (action, request) => client.perform(action, request),
+      writeRoot: (root) => {
+        if (!isWritingHeld) return client.writeRoot(root);
         writingRequest.resolve();
         return heldWriting.promise;
       },
@@ -743,7 +742,7 @@ describe("the page of a chat with two contacts", () => {
     await expect.poll(() => conversationHeadOf(root)[0]).toBe("Bob");
     await say(root, "hi Bob");
     await expect.poll(() => messageFieldOf(root)?.closest("fieldset")?.disabled).toBe(true);
-    // why: the page reads what a request links to before it asks for the action, which is held from then on.
+    // why: the page reads what a request links to before it writes the request, which is held from then on.
     await writingRequest.promise;
 
     contactNamed(root, "Carol")?.click();
@@ -784,6 +783,7 @@ describe("the page of a chat with two contacts", () => {
         sendRequest.resolve();
         return heldSend.promise;
       },
+      writeRoot: (root) => client.writeRoot(root),
       bundleFileOf: (card) => client.bundleFileOf(card),
       readBlob: (link) => client.readBlob(link),
     }));

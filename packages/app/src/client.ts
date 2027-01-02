@@ -32,6 +32,7 @@ import {
   orderingFieldSchema,
   performCall,
   snapshotCall,
+  writeRootCall,
 } from "./calls.ts";
 import { type PagedSnapshot, RemoteSnapshot } from "./paged-snapshot.ts";
 
@@ -139,6 +140,11 @@ export class Client {
         return { requestSchema, resultSchema, targets };
       }),
     );
+  }
+
+  /** must: tell whether a request that is written here was answered from a snapshot taken afterwards. */
+  async writeRoot(root: DataObject): Promise<void> {
+    await this.#caller.call(writeRootCall, { root });
   }
 
   async performEncoded(request: DataObject): Promise<{ result: TaggedObject; commits: Link<unknown>[] }> {

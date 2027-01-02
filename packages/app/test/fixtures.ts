@@ -154,7 +154,8 @@ export const appListing = (
   actions: readonly ListedAction[] = [],
   triggers: readonly Trigger[] = [],
   services: readonly Service[] = [],
-): App => ({ lists: [...storeLists, ...lists], actions, triggers, services });
+  pageRootSchemas: readonly SchemaObject[] = [],
+): App => ({ lists: [...storeLists, ...lists], actions, triggers, services, pageRootSchemas });
 
 export function clientOf(queryable: Queryable, app: App = appListing()): Client {
   const [near, far] = channelEnds();

@@ -24,6 +24,7 @@ const app: App = {
   actions: [listedAction(fetchMailboxOffer), listedAction(openInbox)],
   triggers: [receiveArrivals],
   services: [],
+  pageRootSchemas: [],
 };
 
 // why: the channel of a mailbox is opened again a second after it closed.

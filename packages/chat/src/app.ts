@@ -1,21 +1,12 @@
 import { type App, listedAction, listOf, receiveBundleFile } from "@estoc/app";
 import { fetchMailboxOffer, openInbox, receiveArrivals } from "@estoc/carrier";
-import {
-  contacts,
-  givenCards,
-  makeCard,
-  recordCard,
-  sendMessage,
-  writeMessage,
-  writtenCards,
-} from "@estoc/correspondence";
-import { createIdentity } from "@estoc/keyring";
+import { contacts, givenCards, recordCard, sendMessage, writtenCards } from "@estoc/correspondence";
+import { createIdentity, keyringServices, recordedSignedObjects, signObjectSchema } from "@estoc/keyring";
 import type { Options } from "@estoc/mailbox";
 import { httpTransport } from "@estoc/mailbox/http";
 import { peopleServices } from "@estoc/people";
 import { ascending } from "@estoc/query";
 import { chatMessages } from "./chat-messages.ts";
-import { writeTextMessage } from "./write-text-message.ts";
 
 const environment: Options = { transports: [httpTransport] };
 
@@ -31,24 +22,25 @@ export const givenCardsList = listOf(givenCards, "Given Cards", [ascending("at")
 
 export const chatMessagesList = listOf(chatMessages, "Chat Messages", [ascending("at"), ascending("message")]);
 
+export const signedObjectsList = listOf(recordedSignedObjects, "Signed Objects", [ascending("request")]);
+
 /**
  * must: serve this app only to pages that are trusted, as a page has any of these actions performed on any
  * request: `sendMessage` delivers the closure of a message that the store lists to a mailbox of the one it
- * is to, and the actions that take an `actor` sign as any Identity whose key the store records a Secret Key of.
+ * is to. A page also writes any Sign Object, and the store signs any object as any Identity whose key it
+ * records a Secret Key of.
  */
 export const chatApp: App = {
-  lists: [contactsList, writtenCardsList, givenCardsList, chatMessagesList],
+  lists: [contactsList, writtenCardsList, givenCardsList, chatMessagesList, signedObjectsList],
   actions: [
     listedAction(createIdentity),
     listedAction(fetchMailboxOffer),
     listedAction(openInbox),
-    listedAction(makeCard),
     listedAction(receiveBundleFile),
     listedAction(recordCard),
-    listedAction(writeMessage),
-    listedAction(writeTextMessage),
     listedAction(sendMessage.boundTo(environment)),
   ],
   triggers: [receiveArrivals],
-  services: peopleServices,
+  services: [...peopleServices, ...keyringServices],
+  pageRootSchemas: [signObjectSchema],
 };

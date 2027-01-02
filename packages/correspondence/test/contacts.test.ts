@@ -1,11 +1,11 @@
 import type { signatureSchema } from "@estoc/identity";
-import { DataObject, encodeObject, type TaggedObject } from "@estoc/object";
+import { type DataObject, encodeObject, type TaggedObject } from "@estoc/object";
 import type { Queryable } from "@estoc/query";
 import { schema, string } from "@estoc/schema";
 import { describe, expect, it } from "vitest";
+import { signAt } from "../../keyring/test/signing.ts";
 import { encodeObjectLinkingAnywhere } from "../../object/test/objects-linking-anywhere.ts";
-import { cardSchema, contacts, makeCard, recordCard } from "../src/index.ts";
-import { readHeldObject } from "./correspondents.ts";
+import { cardSchema, contacts, recordCard } from "../src/index.ts";
 import {
   cardOf,
   contactsIn,
@@ -38,17 +38,11 @@ describe("the contacts of a store", () => {
   it("list the signer, the name and the mailbox of a card that another store made and this one recorded", async () => {
     const [aliceQueryable, bobQueryable] = [await queryableHolding(home), newQueryable()];
     await recordSecretKey(aliceQueryable.store, alice);
-    const request = encodeObject(makeCard.requestSchema, {
-      actor: alice.identity.object,
-      name: "Alice",
-      mailbox: home,
-    });
-    const { result } = await hostOver(aliceQueryable).perform(makeCard, request);
-    const card = new DataObject(await readHeldObject(aliceQueryable, result.data.card.link), signatures.schema);
+    const card = await signAt(hostOver(aliceQueryable), alice.identity, homeCard);
     await receive(card, bobQueryable);
     await record(card, bobQueryable);
     expect(await contactsIn(bobQueryable)).toEqual([
-      { identity, card: card.link, name: "Alice", mailbox: home.link, at: 1_000 },
+      { identity, card: card.link, name: "Alice", mailbox: home.link, at: 0 },
     ]);
   });
 

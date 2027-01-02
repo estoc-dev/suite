@@ -1,32 +1,26 @@
-import { sendMessage } from "@estoc/correspondence";
-import { type DataObject, encodeObject, type Link } from "@estoc/object";
+import { encodeObject, type Link } from "@estoc/object";
 import { ascending, type Queryable, QueryableSnapshot } from "@estoc/query";
 import { BlobsBackend, Store } from "@estoc/store";
 import { nodeMemoryDatabase } from "@estoc/store/node";
 import { TableQueryable } from "@estoc/table-queryable";
-import { type Correspondent, Correspondents } from "../../correspondence/test/correspondents.ts";
-import { chatMessages, writeTextMessage } from "../src/index.ts";
+import {
+  type Correspondent,
+  Correspondents,
+  writeAndSend,
+  writeMessageFrom,
+} from "../../correspondence/test/correspondents.ts";
+import { chatMessages, textSchema } from "../src/index.ts";
 
 const emptyQueryable = (): Queryable =>
   new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
 
 export const chatters = (): Correspondents => new Correspondents({}, emptyQueryable);
 
-export const textRequestOf = (from: Correspondent, to: Correspondent, text: string) =>
-  encodeObject(writeTextMessage.requestSchema, {
-    actor: from.identity.object,
-    to: to.identity.object,
-    text,
-  });
-
-export const sendRequestOf = async (writtenMessage: DataObject<typeof writeTextMessage.resultSchema>) =>
-  encodeObject(sendMessage.requestSchema, {
-    message: await writtenMessage.readLinkedBlob(writtenMessage.data.message.link),
-  });
+export const writeText = (from: Correspondent, to: Correspondent, text: string) =>
+  writeMessageFrom(from, to, encodeObject(textSchema, { text }));
 
 export async function sayText(from: Correspondent, to: Correspondent, text: string): Promise<void> {
-  const { result } = await from.host.perform(writeTextMessage, textRequestOf(from, to, text));
-  await from.host.perform(sendMessage.boundTo(from.environment), await sendRequestOf(result));
+  await writeAndSend(from, to, encodeObject(textSchema, { text }));
 }
 
 export type ListedChatMessage = [from: Link<unknown>, to: Link<unknown>, text: string, hasOutbound: boolean];

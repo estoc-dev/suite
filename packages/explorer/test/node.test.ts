@@ -23,7 +23,7 @@ async function startServer() {
   const queryable = new TableQueryable(new Store(new BlobsBackend(nodeMemoryDatabase())), nodeMemoryDatabase());
   await queryable.store.commit([note]);
   const server = await serve(
-    await Runtime.open(queryable, { lists: [], actions: [], triggers: [], services: [] }),
+    await Runtime.open(queryable, { lists: [], actions: [], triggers: [], services: [], pageRootSchemas: [] }),
     pages,
     0,
   );
